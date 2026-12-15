@@ -78,11 +78,11 @@ internal sealed interface PhoneStep {
 }
 
 /** A code's sign-in that failed, as `sign_in_failed` names it. */
-internal fun signInError(issue: PhoneIssue): SignInError = when (issue) {
+private fun signInError(issue: PhoneIssue, status: Int?): SignInError = when (issue) {
     PhoneIssue.Invalid -> SignInError.InvalidToken
-    PhoneIssue.Gone -> SignInError.Expired
+    PhoneIssue.Gone -> if (status == 404 || status == 409) SignInError.InvalidToken else SignInError.Expired
     PhoneIssue.Denied -> SignInError.Denied
-    PhoneIssue.Unavailable -> SignInError.Unreachable
+    PhoneIssue.Unavailable -> if (status == 429) SignInError.RateLimited else SignInError.Unreachable
 }
 
 object PhoneSignInSpec {
@@ -120,7 +120,6 @@ internal class PhoneSignInRequest : ViewModel() {
     private var serverAccount: (String) -> AnalyticsAccount = { AnalyticsAccount.HappyCloud(null, null, null) }
     /** This try's end is told. */
     private var told = false
-    internal var record: (AnalyticsEvent, AnalyticsAccount) -> Unit = Analytics::record
 
     /** [keep] answers the connection to open and whether it is new to this phone. */
     fun start(
@@ -129,6 +128,7 @@ internal class PhoneSignInRequest : ViewModel() {
         serverAccount: (String) -> AnalyticsAccount,
         keep: suspend (com.slopus.happy.connection.PhoneGrant) -> Pair<String, Boolean>,
     ) {
+        if (work?.isActive == true) return
         this.surface = surface
         this.serverAccount = serverAccount
         told = false
@@ -156,7 +156,7 @@ internal class PhoneSignInRequest : ViewModel() {
                         secret = null
                         val (id, added) = keep(grant)
                         tell(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, isNewAccount = null, surface, SignInProvider.QrCode))
-                        if (added) record(AnalyticsEvent.CloudServerJoined(CloudJoinVia.SignIn), serverAccount(id))
+                        if (added) Analytics.record(AnalyticsEvent.CloudServerJoined(CloudJoinVia.SignIn), serverAccount(id))
                         step = PhoneStep.Opening(claim.emoji, id)
                         return@launch
                     }
@@ -165,20 +165,20 @@ internal class PhoneSignInRequest : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: PhoneFailure) {
-                fail(e.issue)
+                fail(e.issue, e.status)
             } catch (_: Exception) {
                 fail(PhoneIssue.Unavailable)
             }
         }
     }
 
-    private fun fail(issue: PhoneIssue) {
+    private fun fail(issue: PhoneIssue, status: Int? = null) {
         // A code that is over needs a new one; Unavailable keeps it (and its secret) for Try again.
         if (issue != PhoneIssue.Unavailable) {
             letGo()
             code = null
         }
-        tell(AnalyticsEvent.SignInFailed(SignInMethod.HappyCloud, signInError(issue), SignInProvider.QrCode))
+        tell(AnalyticsEvent.SignInFailed(SignInMethod.HappyCloud, signInError(issue, status), SignInProvider.QrCode))
         step = PhoneStep.Failed(issue)
     }
 
@@ -186,7 +186,7 @@ internal class PhoneSignInRequest : ViewModel() {
     private fun tell(event: AnalyticsEvent) {
         if (told) return
         told = true
-        record(event, AnalyticsAccount.HappyCloud(null, null, null))
+        Analytics.record(event, AnalyticsAccount.HappyCloud(null, null, null))
     }
 
     /** The computer stops waiting for this phone: on Cancel and whenever the page goes unredeemed. */

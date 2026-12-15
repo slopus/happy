@@ -98,7 +98,7 @@ interface SignInSteps {
  * retries came before, as the server's ([AnalyticsAccounts]): a team
  * server's `sign_in_completed` (and, for one release, `team_server_signed_in`),
  * a Happy Cloud server new to the phone its `cloud_server_joined`
- * ([joinedVia]), either one's `sign_in_failed`; nothing when it was left.
+ * ([joinedVia]), either one's `sign_in_failed`, or `sign_in_cancelled` when a team sign-in is left.
  */
 class ServerSignInFlow(
     private val scope: CoroutineScope,
@@ -467,7 +467,7 @@ class ServerSignInFlow(
         reported = true
         val cloud = HappyCloud.isServer(origin?.value)
         val method = if (cloud) SignInMethod.HappyCloud else SignInMethod.TeamServer
-        // Left without signing in sends nothing; only a connection new to this phone is a join.
+        // Only a connection new to this phone is a join.
         val state = mutableState.value
         val events = when (state) {
             is ServerSignInState.Done -> when {
@@ -484,10 +484,12 @@ class ServerSignInFlow(
                     AnalyticsEvent.CloudServerJoinFailed(it, if (state.reason == ServerAuthException.Reason.Unreachable) JoinError.Unreachable else JoinError.Unknown)
                 },
             )
-            // Left with a team server's page out, nothing come back.
-            is ServerSignInState.InBrowser -> listOfNotNull(AnalyticsEvent.SignInCancelled(SignInFlow.TeamServer, began).takeIf { !cloud })
-            is ServerSignInState.NeedsName -> listOfNotNull(AnalyticsEvent.SignInFailed(method, SignInError.ProfileRequired).takeIf { state.failed })
-            else -> emptyList()
+            // A person can also leave during the callback or at the name prompt.
+            else -> when {
+                state is ServerSignInState.NeedsName && state.failed -> listOf(AnalyticsEvent.SignInFailed(method, SignInError.ProfileRequired))
+                begun -> listOf(AnalyticsEvent.SignInCancelled(SignInFlow.TeamServer, began))
+                else -> emptyList()
+            }
         }
         val account = (state as? ServerSignInState.Done)?.account?.let { AnalyticsAccounts.of(it) } ?: AnalyticsAccounts.server(origin?.value)
         events.forEach { record(it, account) }

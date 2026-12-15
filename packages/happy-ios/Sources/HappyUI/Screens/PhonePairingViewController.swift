@@ -79,8 +79,10 @@ final class PhonePairingViewController: CloudStageViewController {
         work = Task { [weak self, pairing] in
             do {
                 let claim = try await pairing.claim()
+                try Task.checkCancellation()
                 self?.stage = .confirming(claim.emoji)
                 let redeemed = try await pairing.waitForApproval(until: claim.expiresAt)
+                try Task.checkCancellation()
                 self?.stage = .opening
                 try await self?.open(redeemed)
             } catch is CancellationError {

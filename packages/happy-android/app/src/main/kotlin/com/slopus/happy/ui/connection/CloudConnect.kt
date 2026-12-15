@@ -422,6 +422,26 @@ private fun CloudEmailStart(account: CloudAccount, nav: NavHostController, remem
     )
 }
 
+/** Send code starts the first attempt. Leaving the code step ends it, even on system Back. */
+private class EmailAttempt(private val account: CloudAccount) : ViewModel() {
+    private var waiting = true
+
+    suspend fun verify(email: String, code: String): EmailSignIn {
+        val retry = !waiting
+        waiting = false
+        return try {
+            account.verifyEmail(email, code, retry)
+        } catch (e: CancellationException) {
+            account.cancelEmail()
+            throw e
+        }
+    }
+
+    override fun onCleared() {
+        if (waiting) account.cancelEmail()
+    }
+}
+
 /**
  * Continue with email's code step, for [email]: the code is checked as its
  * sixth digit comes, typed or arriving whole in the field (the keyboard's
@@ -434,6 +454,7 @@ private fun CloudEmailStart(account: CloudAccount, nav: NavHostController, remem
  */
 @Composable
 private fun CloudEmailCode(account: CloudAccount, nav: NavHostController, email: String) {
+    val attempt = viewModel { EmailAttempt(account) }
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<EmailSignIn?>(null) }
@@ -466,7 +487,7 @@ private fun CloudEmailCode(account: CloudAccount, nav: NavHostController, email:
             }
         }
     }
-    val verify = { if (!busy && wait <= 0 && code.length == CloudEmail.CODE_LENGTH) ask { account.verifyEmail(email, code) } }
+    val verify = { if (!busy && wait <= 0 && code.length == CloudEmail.CODE_LENGTH) ask { attempt.verify(email, code) } }
     CloudEmailCodeScreen(
         email = email,
         code = code,
@@ -868,7 +889,9 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         if (result.resultCode == AuthTabIntent.RESULT_OK) result.resultUri?.let { graph.oauthCallback(it.toString()) }
         account.browserGivenUp()
     }
-    val openBrowser = { provider: CloudProvider -> if (!openAuthTab(context, authTab, account.browserUrl(provider), dark)) account.browserGivenUp() }
+    fun openBrowser(provider: CloudProvider, continuingGoogle: Boolean = false) {
+        if (!openAuthTab(context, authTab, account.browserUrl(provider, continuingGoogle), dark)) account.browserGivenUp()
+    }
     CloudBrowserReturn(account)
     // Google's own sheet; with no Google account or Play services here, Google's sign-in in the Auth Tab instead.
     val google = remember { GoogleSignIn() }
@@ -886,8 +909,8 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         here = accounts.filter { !it.signInRequired }.mapNotNull { it.server }.toSet(),
         joins = server?.let { mapOf(it.id to CloudJoin.Joining) }.orEmpty(),
         image = account::image,
-        onOpenBrowser = openBrowser,
-        onSignInWithGoogle = { scope.launch { if (!account.signInWithGoogle { nonce -> google.credential(context, nonce) }) openBrowser(CloudProvider.Google) } },
+        onOpenBrowser = { openBrowser(it) },
+        onSignInWithGoogle = { scope.launch { if (!account.signInWithGoogle { nonce -> google.credential(context, nonce) }) openBrowser(CloudProvider.Google, continuingGoogle = true) } },
         onEmail = { nav.navigate(CloudEmailRoute) { launchSingleTop = true } },
         signInWithPassword = account::signInWithPassword,
         onReload = { driver.send(Event.Retry) },

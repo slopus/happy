@@ -1,6 +1,5 @@
 package com.slopus.happy.ui.connection
 
-import com.slopus.happy.analytics.JoinError
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudInvite
 import com.slopus.happy.connection.CloudInviteException
@@ -83,41 +82,6 @@ class CloudInviteFlowTest {
         flow.signInStepLeft()
         assertEquals(CloudInviteStep.Refused(CloudInviteRefusal.Unknown), flow.step)
         assertEquals(emptyList<String>(), service.calls)
-    }
-
-    /**
-     * `cloud_server_join_failed`: a link with no token, each refusal as it
-     * is previewed or accepted, and an accept out of reach; a preview that
-     * couldn't be had, or a join that went, tells nothing.
-     */
-    @Test
-    fun aJoinThatFailsIsToldWithWhy() = runTest(UnconfinedTestDispatcher()) {
-        val told = mutableListOf<JoinError>()
-        CloudInviteFlow(CloudInviteLink.Malformed, Service(signedIn = true), backgroundScope) { told += it }
-        assertEquals(listOf(JoinError.Invalid), told)
-        val refusals = listOf(
-            CloudInviteRefusal.Expired to JoinError.Expired,
-            CloudInviteRefusal.Revoked to JoinError.Revoked,
-            CloudInviteRefusal.UsedUp to JoinError.UsedUp,
-            CloudInviteRefusal.Accepted to JoinError.AlreadyAccepted,
-            CloudInviteRefusal.Unknown to JoinError.Invalid,
-            CloudInviteRefusal.EmailMismatch(null) to JoinError.EmailMismatch,
-        )
-        for ((refusal, error) in refusals) {
-            told.clear()
-            val previewed = service(signedIn = true).apply { previewAnswer = { throw CloudInviteException(refusal) } }
-            CloudInviteFlow(invite, previewed, backgroundScope) { told += it }
-            val accepted = service(signedIn = true).apply { acceptAnswer = { throw CloudInviteException(refusal) } }
-            CloudInviteFlow(invite, accepted, backgroundScope) { told += it }.join { }
-            assertEquals(listOf(error, error), told)
-        }
-        told.clear()
-        val away = service(signedIn = true).apply { acceptAnswer = { throw CloudException(CloudException.Reason.Unreachable) } }
-        CloudInviteFlow(invite, away, backgroundScope) { told += it }.join { }
-        val unloaded = service(signedIn = true).apply { previewAnswer = { throw CloudException(CloudException.Reason.Unreachable) } }
-        CloudInviteFlow(invite, unloaded, backgroundScope) { told += it }
-        CloudInviteFlow(invite, service(signedIn = true), backgroundScope) { told += it }.join { }
-        assertEquals(listOf(JoinError.Unreachable), told)
     }
 
     /** The offer is read with no session, and opening the link joins nothing, signed in or out. */

@@ -126,6 +126,7 @@ final class ServerSignInViewController: UIViewController, ASWebAuthenticationPre
             // was shown in goes with the adding.
             if navigationController?.presentingViewController != nil { dismiss(animated: true) }
         } catch is CancellationError {
+            report.cancelled()
         } catch OAuthError.cancelled {
             report.cancelled()
         } catch {

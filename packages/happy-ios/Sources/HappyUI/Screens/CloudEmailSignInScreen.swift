@@ -129,10 +129,12 @@ final class CloudEmailViewController: CloudEmailStepViewController {
         Analytics.shared.cloudSignInStarted(provider: .email)
         do {
             try await CloudAccount.startEmailSignIn(email: email, http: http)
+            guard CloudScreens.isShown(self) else { return Analytics.shared.cloudSignInCancelled(provider: .email) }
             let code = CloudEmailCodeViewController(context: context, email: email, http: http, sentAt: now())
             code.now = now
             CloudScreens.pushTyping(code, on: navigationController)
         } catch {
+            Analytics.shared.cloudSignInFailed(error, provider: .email)
             say(Strings.CloudEmail.failure(error))
             if let ends = waitEnds(error) { sendAt = ends; tick() }
         }
@@ -170,6 +172,16 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
     private(set) var verifyAt: Date?
     /// What the field held after the last edit.
     private var entered = ""
+    // The first verification continues Send code. After a failure, each retry is a new attempt.
+    private var waitingForCode = true
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if waitingForCode && !CloudScreens.isShown(self) {
+            waitingForCode = false
+            Analytics.shared.cloudSignInCancelled(provider: .email)
+        }
+    }
 
     init(context: AppContext, email: String, http: any HTTPTransport, sentAt: Date) {
         self.email = email
@@ -229,6 +241,8 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
     func verify() async {
         let code = code
         guard code.count == Self.length else { return }
+        if !waitingForCode { Analytics.shared.cloudSignInStarted(provider: .email) }
+        waitingForCode = false
         say(nil)
         do {
             let account = try await CloudAccount.signIn(email: email, code: code, http: http)

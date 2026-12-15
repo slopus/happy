@@ -145,7 +145,7 @@ final class CloudInviteViewController: CloudStageViewController {
         switch phase {
         case .loading: load()
         case .joining: join()
-        case .refused(let refusal): warn(Strings.CloudConnect.invite(refusal))
+        case .refused(let refusal): settle(refusal)
         default: break
         }
     }
@@ -157,13 +157,13 @@ final class CloudInviteViewController: CloudStageViewController {
         apply()
     }
 
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .invite }
+
     /// Back on top for good (not an edge swipe let go of halfway): the
     /// sign-in it sent the person to is over, so nothing later joins on
     /// the strength of that tap. (While the welcome is on its way out it
     /// is already out of the stack, and no sign-in of its is the
     /// consent's: `PendingJoin.belongs`.)
-    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .invite }
-
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if let invite, CloudScreens.pendingJoin?.invite == invite { CloudScreens.pendingJoin = nil }
@@ -272,7 +272,6 @@ final class CloudInviteViewController: CloudStageViewController {
     }
 
     private func settle(_ error: any Error) {
-        if case CloudAccountError.signInRequired = error {} else { Analytics.shared.cloudServerJoinFailed(error, invite: true) }
         switch error {
         case CloudAccountError.signInRequired:
             // The account's sign-in ended on the way: the invite again,
@@ -282,9 +281,13 @@ final class CloudInviteViewController: CloudStageViewController {
             phase = .offered(offer)
             warn(Strings.CloudConnect.expired)
         case let refusal as CloudInviteRefusal:
+            Analytics.shared.cloudServerJoinFailed(refusal, invite: true)
             phase = .refused(refusal)
             warn(Strings.CloudConnect.invite(refusal))
-        default: fail(CloudScreens.problem(error))
+        default:
+            // An unreachable preview is not an attempt to join.
+            if offer != nil { Analytics.shared.cloudServerJoinFailed(error, invite: true) }
+            fail(CloudScreens.problem(error))
         }
     }
 

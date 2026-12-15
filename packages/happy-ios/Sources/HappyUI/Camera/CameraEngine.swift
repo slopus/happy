@@ -113,9 +113,6 @@ enum CameraInterruption: Equatable, Sendable {
 
 struct CameraState: Equatable {
     var availability: CameraAvailability = .unknown
-    /// How the system's camera prompt this engine showed was answered;
-    /// nil when it showed none.
-    var permissionAnswer: Bool?
     /// What it was last asked to run, nil when stopped.
     var configuration: CameraConfiguration?
     /// The session runs.

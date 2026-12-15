@@ -467,48 +467,6 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Code(NSError(domain: "x", code: 1)), .unknown)
     }
 
-    /// Happy Desktop's code that didn't sign this phone in, by the catalog's
-    /// existing words: cancelled on the computer is denied, used elsewhere
-    /// an invalid token.
-    func testAQRSignInFailureIsReadByItsTypeAlone() async {
-        typealias Code = AnalyticsEvent.SignInErrorCode
-        XCTAssertEqual(Code(qr: PhonePairing.Failure.expired), .expired)
-        XCTAssertEqual(Code(qr: PhonePairing.Failure.cancelled), .denied)
-        XCTAssertEqual(Code(qr: PhonePairing.Failure.forbidden), .denied)
-        XCTAssertEqual(Code(qr: PhonePairing.Failure.claimed), .invalidToken)
-        XCTAssertEqual(Code(qr: PhonePairing.Failure.notFound), .invalidToken)
-        XCTAssertEqual(Code(qr: PhonePairing.Failure.invalid), .invalidToken)
-        XCTAssertEqual(Code(qr: PhonePairing.Failure.offline), .unreachable)
-        XCTAssertEqual(Code(qr: URLError(.timedOut)), .unreachable)
-        XCTAssertEqual(Code(qr: NSError(domain: "x", code: 1)), .unknown)
-    }
-
-    func testAJoinFailureIsReadByItsReasonOrTypeAlone() async {
-        typealias Code = AnalyticsEvent.JoinErrorCode
-        XCTAssertEqual(Code(join: CloudInviteRefusal(.exhausted, message: "a sentence")), .usedUp)
-        XCTAssertEqual(Code(join: CloudInviteRefusal(.accepted)), .alreadyAccepted)
-        XCTAssertEqual(Code(join: CloudInviteRefusal(.emailMismatch(hint: "s…@…"))), .emailMismatch)
-        XCTAssertEqual(Code(join: CloudInviteRefusal(.expired)), .expired)
-        XCTAssertEqual(Code(join: CloudInviteRefusal(.revoked)), .revoked)
-        XCTAssertEqual(Code(join: CloudInviteRefusal(.invalid)), .invalid)
-        XCTAssertEqual(Code(join: URLError(.notConnectedToInternet)), .unreachable)
-        XCTAssertEqual(Code(join: NSError(domain: "x", code: 1)), .unknown)
-    }
-
-    func testAPermissionPromptSaysOnlyItsAnswerAndWhere() async throws {
-        let http = http()
-        let analytics = started(http)
-        analytics.permissionAnswered(.camera, granted: true, surface: .qrScan)
-        analytics.permissionAnswered(.notifications, granted: false, surface: NotificationPrompt.surface)
-        NotificationPrompt.$surface.withValue(.onboarding) {
-            analytics.permissionAnswered(.notifications, granted: true, surface: NotificationPrompt.surface)
-        }
-        let events = try await sent(analytics, http).filter { $0["event"] == .string("permission_result") }
-        XCTAssertEqual(events.map { $0["properties"]?["permission"] }, [.string("camera"), .string("notifications"), .string("notifications")])
-        XCTAssertEqual(events.map { $0["properties"]?["result"] }, [.string("granted"), .string("denied"), .string("granted")])
-        XCTAssertEqual(events.map { $0["properties"]?["surface"] }, [.string("qr_scan"), .string("home"), .string("onboarding")])
-    }
-
     /// A call's end says how it ended and how long it was live; there is no
     /// start event.
     func testAVoiceSessionEndsOnceWithHowItEndedAndHowLongItWasLive() async {

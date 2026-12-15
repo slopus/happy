@@ -1,5 +1,4 @@
 #if canImport(UIKit)
-import HappyAnalytics
 import HappyCore
 import HappyLayout
 import OSLog
@@ -43,8 +42,6 @@ public final class QRScannerViewController: UIViewController {
     private let closeButton = UIButton(type: .system)
     private let moreButton = UIButton(type: .system)
     private var finished = false
-    /// The camera prompt's answer has been reported.
-    private var answerReported = false
     private var viewfinder: CGRect?
     /// The last area handed to the camera, so a layout that changes
     /// nothing sends nothing.
@@ -162,10 +159,6 @@ public final class QRScannerViewController: UIViewController {
     }
 
     private func apply(_ state: CameraState) {
-        if let granted = state.permissionAnswer, !answerReported {
-            answerReported = true
-            Analytics.shared.permissionAnswered(.camera, granted: granted, surface: .qrScan)
-        }
         mode = switch state.availability {
         case .denied, .notDetermined: .denied
         case .restricted: .restricted

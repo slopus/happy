@@ -145,7 +145,10 @@ final class CloudFlowDriver {
             begin(inPlaceOf: controller)
         }
         let home = await read()
-        if case .signedOut = screen { return }
+        if case .signedOut = screen {
+            Analytics.shared.cloudSignInCancelled(provider: method)
+            return
+        }
         CloudLastSignIn.remember(email: home?.account?.email, method: method)
         Analytics.shared.cloudSignedIn(listed: home?.servers.count, provider: method)
     }
@@ -449,6 +452,7 @@ final class CloudFlowDriver {
     /// left unsaved, the flow gone).
     private func joinFailed(_ error: any Error, _ server: CloudFlowServer) {
         if error is CloudScreens.NameNeeded || error is CancellationError { return }
+        if let origin = server.server.origin, OnboardingPresenter.created.contains(origin) { return }
         Analytics.shared.cloudServerJoinFailed(error, invite: invited == server.server.id)
     }
 

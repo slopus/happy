@@ -309,13 +309,19 @@ Definitions:
   the flow didn't list them (an invite's sign-in). `sign_in_provider` is
   the welcome's pill (Apple, Google, GitHub) or `email` for the email
   code, on `sign_in_completed` and `sign_in_failed` alike, invite or not;
-  a test account's sign-in and a Happy Cloud server's own sign-in leave it
+  `qr_code` identifies a computer signing the phone in. A test account's
+  sign-in and a Happy Cloud server's own sign-in leave it
   out. A server's own sign-in
   (`ServerSignInScreen`) reads its kind from the server's address and its
   surface as it starts: a team server's is `team_server` with
   `team_server_signed_in`; a Happy Cloud server's (its sign-in renewed) is
   the Happy Cloud account's, on no server. `cloud_server_joined` is sent
   only when `AccountController.addServer` says the connection is new here.
+  `sign_in_started` counts provider, password and server sign-ins, Send code
+  and retries after a failed verification. Resending keeps the same attempt.
+  Leaving an unfinished sign-in sends `sign_in_cancelled`. An invite refusal
+  or failed join sends `cloud_server_join_failed`. `permission_result` records
+  QR camera and notification prompt answers, including the mobile app gate.
 - `account_switched` is sent when the account switcher, a profile in
   Settings or Your servers' list opened another account than the one on
   screen; a pick that fails or picks the open account sends nothing.
@@ -341,7 +347,8 @@ Definitions:
   Open Happy on your computer, `server_sign_in` `ServerSignInScreen`,
   `sign_in` Happy Cloud's welcome, `email` and `email_code` its email
   steps, `servers` Your servers, `create_server` Create your server and
-  `waitlist` the waitlist (the switcher's too). `pair` has no screen of
+  `waitlist` the waitlist (the switcher's too). The other arrivals are
+  `qr_sign_in`, `invite` and `profile` (only before entering a server). `pair` has no screen of
   its own: it is sent as the scanner opens to add (`AccountAdding.begin`:
   Start, install desktop, home's Connect and Settings; Your servers' Scan
   QR code) and as Enter link's prompt opens (`AccountAdding.enterLink`,
@@ -595,8 +602,8 @@ can stay or go:
   `mobile_pairing_completed`). `sign_in_failed` adds `happy_cloud` (the
   account's sign-in, with its `sign_in_provider`, `email` for sending the
   code too; and a Happy Cloud server's, with none). `sign_in_started`: a
-  provider pressed (`CloudAccount.browserUrl`, Google's sheet once it
-  answers, the browser's instead when the phone has none), Send code
+  provider pressed (`CloudAccount.browserUrl`, Google's browser fallback
+  continues the same attempt), Send code
   (`startEmail`, never a resend), a team server's page first opened
   (`ServerSignInFlow.browserUrl`). `sign_in_cancelled`: the browser's
   sign-in given up with no answer (`browserGivenUp`), Google's sheet
@@ -614,7 +621,7 @@ can stay or go:
   (`qr_scan`), and the notifications prompt, Android 13 on, from the
   mobile app gate (`onboarding`) and home's own asks (`home`:
   `PushPermissionPromptEffect`, `PushRegistrationEffect`), through
-  `NotificationPermission.telling`. `app_opened`'s `notifications` is
+  `rememberNotificationPermission` on the system callback. `app_opened`'s `notifications` is
   `not_asked` until the prompt was shown (`notificationsDecided`).
   `cloud_server_created`
   times `POST /v1/servers`; `cloud_server_joined` is a Happy Cloud server
@@ -758,21 +765,19 @@ app code calls `Analytics` and its typed events, and maps its own types in
      `.also(::told)`, `.also { told(…) }` and `told(…)` call (with the
      `.also { … }` after the password sign-in), the three `told`
      functions, and the `CloudSignInReport` class.
-   - `connection/CloudAccount.kt` also: `pendingWay`, the `report?.started`
+   - `connection/CloudAccount.kt` also: the `report?.started`
      and `report?.cancelled` calls, and `startEmail`'s `resend` (with
      `resend = true` in `ui/connection/CloudConnect.kt`).
    - `connection/PhoneSignIn.kt`: `keepPhoneGrant` back to answering the
      id alone; `ui/connection/PhoneSignIn.kt`: `signInError`, the
-     request's `surface`, `serverAccount`, `told`, `record` and `tell`
+     request's `surface`, `serverAccount`, `told` and `tell`
      with their calls, `start`'s first two new parameters, and the
      `OnboardingStepShown(…)` line.
    - `ui/connection/CloudInviteFlow.kt`: the `joinFailed` parameter with
      its calls, and `joinError`.
    - `ui/connect/QrScannerActivity.kt`: the `PermissionResult` line.
-   - `push/PushPermission.kt`: `telling` and
-     `rememberNotificationPermission(surface)`, its callers back to
-     `rememberNotificationPermission()` (there,
-     `push/PushPermissionPrompt.kt` and `ui/gates/CloudOnboardingFlow.kt`).
+   - `push/PushPermission.kt`: the `PermissionResult` call and `surface`
+     parameter, including the argument in `ui/gates/CloudOnboardingFlow.kt`.
    - `connection/PairingFlow.kt`: the `record` and `surface` parameters, the `mismatch`
      and `reported` fields, `mismatch = true` in `reject`, and `report()`
      with its call in `close`.

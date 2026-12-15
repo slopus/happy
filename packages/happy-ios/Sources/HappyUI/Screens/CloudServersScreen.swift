@@ -179,6 +179,7 @@ enum CloudScreens {
     /// account nor a consent given on the newer screen is touched.
     static func signedIn(_ account: CloudAccount, method: CloudLastSignIn.Method?, context: AppContext, from controller: UIViewController) async {
         guard isShown(controller) else {
+            Analytics.shared.cloudSignInCancelled(provider: method)
             Task { await account.signOut() }
             return
         }

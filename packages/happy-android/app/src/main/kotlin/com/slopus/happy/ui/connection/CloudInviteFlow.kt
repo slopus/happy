@@ -204,7 +204,9 @@ class CloudInviteFlow(
                 joinFailed(joinError(e.refusal))
                 CloudInviteStep.Refused(e.refusal, preview, e.sentence)
             } catch (e: CloudException) {
-                joinFailed(if (e.reason == CloudException.Reason.Unreachable) JoinError.Unreachable else JoinError.Unknown)
+                if (e.reason != CloudException.Reason.SignInRequired) {
+                    joinFailed(if (e.reason == CloudException.Reason.Unreachable) JoinError.Unreachable else JoinError.Unknown)
+                }
                 // The session gone on the way (a 401), or the account changed: the offer again, for whoever is there now to press anew.
                 CloudInviteStep.Ready(preview, failure = e.reason)
             }

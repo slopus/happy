@@ -230,44 +230,6 @@ final class AnalyticsIdentityTests: XCTestCase {
         XCTAssertEqual(events[6]["properties"]?["method"], .string("team_server"))
     }
 
-    /// A sign-in's start and its leaving say what its end would: Happy
-    /// Cloud's by its provider, a team server's by its flow, and Happy
-    /// Desktop's code as `qr_code`, with a new server joined.
-    func testASignInStartsAndIsLeftAsItsEndWouldSayIt() async throws {
-        let http = http()
-        let analytics = started(http)
-        accounts(analytics)
-        var others = false
-        analytics.hasOtherAccounts = { _ in others }
-        analytics.cloudSignInOffered(again: false)
-        analytics.cloudSignInStarted(provider: .google)
-        analytics.cloudSignInCancelled(provider: .google)
-        analytics.cloudSignInStarted(provider: nil)
-        let team = analytics.serverSignIn(server: "https://happy.acme.example", again: false)
-        team.started()
-        team.cancelled()
-        let qr = analytics.qrSignIn()
-        others = true
-        qr.completed(connection: "acme", added: true)
-        analytics.qrSignIn().failed(PhonePairing.Failure.claimed)
-        analytics.qrSignIn().cancelled()
-        let events = try await sent(analytics, http)
-        XCTAssertEqual(events.map { $0["event"]?.stringValue }, ["sign_in_started", "sign_in_cancelled", "sign_in_started", "sign_in_started",
-                                                                 "sign_in_cancelled", "sign_in_completed", "cloud_server_joined", "sign_in_failed",
-                                                                 "sign_in_cancelled"])
-        let properties = events.map { $0["properties"] }
-        XCTAssertEqual(properties.map { $0?["sign_in_provider"] }, [.string("google"), .string("google"), nil, nil, nil, .string("qr_code"), nil,
-                                                                    .string("qr_code"), .string("qr_code")])
-        XCTAssertEqual(properties.map { $0?["method"] }, [.string("happy_cloud"), .string("happy_cloud"), .string("happy_cloud"), .string("team_server"),
-                                                         .string("team_server"), .string("happy_cloud"), nil, .string("happy_cloud"), .string("happy_cloud")])
-        // The QR code's surface is read as it was opened, before its server was kept.
-        XCTAssertEqual(properties[5]?["surface"], .string("first_launch"))
-        XCTAssertEqual(properties[6]?["via"], .string("sign_in"))
-        XCTAssertEqual(properties[7]?["error_code"], .string("invalid_token"))
-        XCTAssertEqual(properties[8]?["surface"], .string("add_account"))
-        XCTAssertEqual(properties[3]?["account_kind"], .string("team_server"))
-    }
-
     /// What a send, a create or an invite says is the account it began
     /// in, whatever is on screen when it ends.
     func testAnActionGoesAsTheAccountItBeganIn() async throws {

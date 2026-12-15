@@ -66,31 +66,6 @@ suspend fun NotificationPermission.requestOrOpenSettings(): PushPermissionReques
     return PushPermissionRequest(granted = false, openedSettings = true, permission = existing)
 }
 
-/**
- * This permission, its system prompt's answer told as `permission_result`
- * from [surface] each time the prompt is shown (Android 13 on; before it
- * there is none to show).
- */
-fun NotificationPermission.telling(surface: PermissionSurface): NotificationPermission {
-    val asked = this
-    return object : NotificationPermission by asked {
-        override suspend fun request(): PushPermission {
-            val answer = asked.request()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Analytics.record(AnalyticsEvent.PermissionResult(PermissionKind.Notifications, answer.granted, surface))
-            }
-            return answer
-        }
-    }
-}
-
-/** [rememberNotificationPermission], [telling] its prompts' answers from [surface]. */
-@Composable
-fun rememberNotificationPermission(surface: PermissionSurface): NotificationPermission {
-    val permission = rememberNotificationPermission()
-    return remember(permission, surface) { permission.telling(surface) }
-}
-
 private fun permission(status: PushPermissionStatus, canAskAgain: Boolean) =
     PushPermission(status, granted = status == PushPermissionStatus.Granted, canAskAgain = canAskAgain)
 
@@ -102,10 +77,11 @@ private fun permission(status: PushPermissionStatus, canAskAgain: Boolean) =
  * would still show its prompt (the rationale flag).
  */
 @Composable
-fun rememberNotificationPermission(): NotificationPermission {
+fun rememberNotificationPermission(surface: PermissionSurface = PermissionSurface.Home): NotificationPermission {
     val context = LocalContext.current
     val pending = remember { arrayOfNulls<CompletableDeferred<Boolean>>(1) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        Analytics.record(AnalyticsEvent.PermissionResult(PermissionKind.Notifications, granted, surface))
         pending[0]?.complete(granted)
         pending[0] = null
     }
@@ -189,7 +165,7 @@ fun PushRegistrationEffect(graph: AppGraph) {
     PushRegistrationEffect(
         authToken = (auth as? AuthState.SignedIn)?.credentials?.token,
         supported = { services.fcm.supported },
-        permission = rememberNotificationPermission(PermissionSurface.Home),
+        permission = rememberNotificationPermission(),
         sync = { token -> services.registrar.sync(token) },
         forget = services.registrar::forget,
     )

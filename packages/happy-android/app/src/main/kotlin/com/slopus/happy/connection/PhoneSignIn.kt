@@ -67,7 +67,7 @@ internal class PhoneGrant(val origin: AgentOrigin, val access: AccessToken, val 
 }
 
 internal enum class PhoneIssue { Invalid, Gone, Denied, Unavailable }
-internal class PhoneFailure(val issue: PhoneIssue) : Exception(issue.name)
+internal class PhoneFailure(val issue: PhoneIssue, val status: Int? = null) : Exception(issue.name)
 
 /**
  * The Happy Cloud API's phone pairing (`/v1/phone-pairing/…`): claim the
@@ -117,7 +117,7 @@ internal class PhoneSignInApi(http: OkHttpClient, private val api: AgentOrigin, 
         404, 409, 410 -> PhoneIssue.Gone
         403 -> PhoneIssue.Denied
         else -> PhoneIssue.Unavailable
-    })
+    }, status)
 
     private suspend fun post(action: String, body: JsonObject): Pair<Int, JsonObject> = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("${api.value}/v1/phone-pairing/$action")
