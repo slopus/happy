@@ -2,8 +2,8 @@
  * Phase 1: Inspect the conversation token JWT
  * Phase 3: After a voice session, check what the ElevenLabs conversation API returns
  *
- * Run Phase 1: ELEVENLABS_API_KEY=sk_... npx tsx packages/happy-server/sources/recipes/testConvTokenMatch.ts
- * Run Phase 3: ELEVENLABS_API_KEY=sk_... npx tsx packages/happy-server/sources/recipes/testConvTokenMatch.ts check <conv_id>
+ * Run Phase 1: ELEVENLABS_API_KEY=sk_... node --import tsx packages/happy-server/sources/recipes/testConvTokenMatch.ts
+ * Run Phase 3: ELEVENLABS_API_KEY=sk_... node --import tsx packages/happy-server/sources/recipes/testConvTokenMatch.ts check <conv_id>
  */
 
 const API_KEY = process.env.ELEVENLABS_API_KEY;
@@ -123,7 +123,7 @@ async function main() {
         console.log('\n========== NEXT STEPS ==========');
         console.log('1. Start a voice session in the app — check logs for conv_id');
         console.log('2. After the session, run:');
-        console.log('   ELEVENLABS_API_KEY=... npx tsx packages/happy-server/sources/recipes/testConvTokenMatch.ts check <conv_id>');
+        console.log('   ELEVENLABS_API_KEY=... node --import tsx packages/happy-server/sources/recipes/testConvTokenMatch.ts check <conv_id>');
     }
 }
 

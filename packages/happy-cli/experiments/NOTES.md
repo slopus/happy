@@ -48,10 +48,10 @@ What this demonstrates:
 
 ```bash
 # Legacy MCP exploration (auto-approve path)
-npx tsx experiments/codex.ts
+node --import tsx experiments/codex.ts
 
 # Legacy MCP rejection/unblock exploration
-npx tsx experiments/codex-reject.ts
+node --import tsx experiments/codex-reject.ts
 
 # Current app-server protocol smoke test
 node experiments/test-codex-protocol.cjs

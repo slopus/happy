@@ -87,8 +87,12 @@ alpha.
 ## Store folders
 
 ```sh
-rsync -a mac:happy-store-v8/tour/ /tmp/tour/
-python3 scripts/mobile-captures/tour/build-store-assets.py /tmp/tour
+mkdir -p "$PWD/.context"
+work=$(mktemp -d "$PWD/.context/tour.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+export TMPDIR="$work" TEMP="$work" TMP="$work"
+rsync -a --exclude=.context/ mac:happy-store-v8/tour/ "$work/"
+python3 scripts/mobile-captures/tour/build-store-assets.py "$work"
 ```
 
 This writes each format's files in slot order, `manifest.json` (size, duration, slot

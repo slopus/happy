@@ -99,10 +99,12 @@ Apply these filters in order to pick the sessions worth deep-diving:
 Create a per-run throwaway scratch directory:
 
 ```bash
-SCRATCH=$(mktemp -d -t ce-sessions-XXXXXX)
+mkdir -p "$PWD/.context"
+SCRATCH=$(mktemp -d "$PWD/.context/ce-sessions.XXXXXXXX")
+export TMPDIR="$SCRATCH" TEMP="$SCRATCH" TMP="$SCRATCH"
 ```
 
-Capture the absolute path; thread it into Step 5 and Step 6. The OS handles cleanup on session end; an explicit `rm -rf "$SCRATCH"` at the end of Step 7 is harmless and makes intent explicit.
+Capture the absolute path; thread it into Step 5 and Step 6. Keep the directory until all readers finish. Remove it in Step 7, including when extraction fails.
 
 ### Step 5 — Extract per-session content (file-mediated)
 
@@ -163,9 +165,9 @@ Synthesize findings from these prior sessions:
 Problem topic: <one-line topic>
 
 Sessions to read (paths in $SCRATCH):
-1. /tmp/ce-sessions-XXXX/abc123.skeleton.txt
+1. $SCRATCH/abc123.skeleton.txt
    platform=claude branch=feat/auth-fix ts=2026-05-01
-2. /tmp/ce-sessions-XXXX/def456.skeleton.txt  errors=/tmp/ce-sessions-XXXX/def456.errors.txt
+2. $SCRATCH/def456.skeleton.txt  errors=$SCRATCH/def456.errors.txt
    platform=codex cwd=/Users/.../my-project ts=2026-05-03
 ...
 
@@ -185,7 +187,7 @@ The agent reads each path via the platform's native file-read tool and returns p
 
 Return the synthesizer's output text to the caller verbatim. If discovery or keyword filtering returned zero sessions (Step 2 or Step 3), return the literal string `no relevant prior sessions` instead.
 
-Optionally clean up scratch:
+Clean up scratch:
 
 ```bash
 rm -rf "$SCRATCH"

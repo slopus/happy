@@ -1,4 +1,5 @@
 #!/bin/bash
+source "$(dirname "$0")/scratch.sh" || exit 1
 # Sets up ~/happy-store-v8/tour on Kirill's Mac from this folder: the scripts, plus the
 # inputs that are not committed here (Apple artwork, SF Pro, the shader loop).
 # Run on the Mac from a checkout: bash scripts/mobile-captures/tour/prepare.sh
@@ -6,7 +7,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); mc=$(dirname "$here"); repo=$(cd "$mc/../.." && pwd)
 dst=$HOME/happy-store-v8/tour; R=$dst/renderer
 mkdir -p "$dst"
-rsync -a "$here/" "$dst/"
+rsync -a --exclude=.context/ "$here/" "$dst/"
 # Apple frames and their screen masks: node artwork.mjs iphone --download && node artwork.mjs duo --download
 F=$mc/.cache/frames
 mkdir -p "$R/frames" "$R/fonts" "$dst/fonts" "$R/img-v8n"
@@ -14,7 +15,7 @@ cp "$F/iphone-16-pro-black.png" "$F/screen-alpha.png" "$F/duo-inner-marketing.pn
 cp "$F/duo-inner-screen-mask.png" "$R/frames/inner-screen-mask.png"
 cp "$F/duo-outer-screen-mask.png" "$R/frames/outer-screen-mask.png"
 cp "$mc/assets/pixel9/pixel9-back.webp" "$mc/assets/pixel9/pixel9-mask.webp" "$R/frames/"
-printf 'P3\n1 1\n255\n255 255 255\n' > /tmp/white.ppm && sips -s format png /tmp/white.ppm --out "$R/frames/white.png" >/dev/null
+printf 'P3\n1 1\n255\n255 255 255\n' > "$tour_scratch/white.ppm" && sips -s format png "$tour_scratch/white.ppm" --out "$R/frames/white.png" >/dev/null
 # The search video's art.html and its layers.
 cp "$F/iphone-16-pro-black.png" "$dst/"
 cp "$F/screen-alpha.png" "$dst/layers2/mask.png"

@@ -86,7 +86,9 @@ def main() -> None:
 
     story_fixture.check_roundtrip()
     days = story_fixture.days_until(args.shift_to)
-    with tempfile.TemporaryDirectory() as work:
+    scratch = repo / '.context'
+    scratch.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='story-', dir=scratch) as work:
         story = Path(work) / 'StoryData.swift'
         story_fixture.write_story(story, days, args.wide_chart)
         for name, value in story_fixture.records(story).items():
