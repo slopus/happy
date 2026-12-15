@@ -6,7 +6,8 @@ cd "$src"
 case "${1:-}" in
     edge-sso-mock) scheme=HappyDirectUI; suite=HappyDirectUITests/ServerSignInUITests ;;
     cloud-email-mock) scheme=HappyChatUI; suite=HappyChatUITests/CloudEmailSignInUITests ;;
-    *) echo 'Expected edge-sso-mock or cloud-email-mock' >&2; exit 2 ;;
+    composer-panel-mock) scheme=HappyChatUI; suite=HappyChatUITests/ComposerPanelKeyboardUITests ;;
+    *) echo 'Expected edge-sso-mock, cloud-email-mock or composer-panel-mock' >&2; exit 2 ;;
 esac
 mock=$1; shift
 mkdir -p .context
@@ -31,6 +32,9 @@ trap cleanup EXIT
 if [[ $mock == edge-sso-mock ]]; then
     export HAPPY_EDGE_CERTS="$run"
     scripts/edge-sso-mock/certs.sh
+elif [[ $mock == composer-panel-mock ]]; then
+    TEST_RUNNER_AGENT_TOKEN=$(openssl rand -hex 32)
+    export TEST_RUNNER_AGENT_TOKEN TEST_RUNNER_COMPOSER_PANEL_QA=1 TEST_RUNNER_COMPOSER_PANEL_ROW='Draft controls'
 fi
 node "scripts/$mock/server.mjs" >"$run/server.log" &
 pid=$!
@@ -46,6 +50,9 @@ if [[ $mock == edge-sso-mock ]]; then
     HAPPY_EDGE_MOCK_PORT=$(port plainPort)
     HAPPY_EDGE_MOCK_TLS_PORT=$(port port)
     export HAPPY_EDGE_MOCK_PORT HAPPY_EDGE_MOCK_TLS_PORT TEST_RUNNER_HAPPY_EDGE_MOCK_TLS_PORT="$HAPPY_EDGE_MOCK_TLS_PORT"
+elif [[ $mock == composer-panel-mock ]]; then
+    TEST_RUNNER_AGENT_PORT=$(port port)
+    export TEST_RUNNER_AGENT_PORT
 else
     origin="http://127.0.0.1:$(port port)"
     export TEST_RUNNER_HAPPY_CLOUD_EMAIL_MOCK="$origin"
