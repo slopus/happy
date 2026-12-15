@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Devices on Happy Cloud (ui/connection/AccountDevices.kt). -->
+    <string name="devices_title">Dispositius</string>
+    <string name="devices_footer">Tots els dispositius amb la sessió iniciada al teu compte de Happy, primer els usats més recentment.</string>
+    <string name="devices_empty">No hi ha dispositius</string>
+    <string name="devices_failed">No s\'han pogut llegir els teus dispositius.</string>
+    <string name="devices_unavailable">Aquest servidor no mostra dispositius.</string>
+    <string name="devices_unsupported">Aquest servidor encara no pot mostrar dispositius.</string>
+    <string name="devices_kind_phone">Telèfon</string>
+    <string name="devices_kind_tablet">Tauleta</string>
+    <string name="devices_kind_computer">Ordinador</string>
+    <string name="devices_kind_browser">Navegador</string>
+    <string name="devices_unknown">Dispositiu desconegut</string>
+    <string name="devices_account">Compte</string>
+    <string name="devices_hours_ago">fa %1$d h</string>
+</resources>

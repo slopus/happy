@@ -49,6 +49,10 @@
         <activity
             android:name=".ui.connection.ComputeLiveActivity"
             android:exported="true" />
+        <!-- Happy Cloud's Settings with Devices, and Settings › Devices over fixed devices (ui/connection/AccountDevicesFixturesActivity). -->
+        <activity
+            android:name=".ui.connection.AccountDevicesFixturesActivity"
+            android:exported="true" />
         <!-- A policy document's page over an in-memory server (ui/connection/PolicyDocumentFixturesActivity). -->
         <activity
             android:name=".ui.connection.PolicyDocumentFixturesActivity"

@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.agent.AccountDevicesSource
 import com.slopus.happy.agent.ComputeRole
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.AutoJoinKind
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -197,6 +199,8 @@ class AgentSettingsActions(
     val onDataStorage: (() -> Unit)? = null,
     /** Notifications (it was Sharing): joining other people's tasks and docs, and a Cloud server's push settings. */
     val onSharing: (() -> Unit)? = null,
+    /** Devices: everywhere the person's Happy account is signed in, read-only; null where the server doesn't list them. */
+    val onDevices: (() -> Unit)? = null,
     /** Agents: what a new chat starts on (desktop's New sessions); null where it isn't offered. */
     val onAgents: (() -> Unit)? = null,
     /** Members: who is on this Happy Cloud server, and leaving it; null for any other connection. */
@@ -243,7 +247,8 @@ data class AgentPerson(val name: String = "", val photo: ImageBitmap? = null, va
  * name (nothing is sent until the person sends it), its name and link
  * status under it; every account on the phone with Add Agent; then
  * desktop's sidebar groups: the first (Appearance, the theme and the
- * desktop's Hide projects; the person's own Profile; Voice;
+ * desktop's Hide projects; the person's own Profile; Devices, on a Cloud
+ * server that lists them; Voice;
  * Data and Storage; Notifications, which is Sharing and on a Cloud server
  * its push settings too), Support Happy's boba row under it, Agents
  * (Agents, Inference: a Happy Agent's accounts or Cloud's providers, Compute, Usage, Plugins), Server (Members,
@@ -310,6 +315,15 @@ fun AgentConnectionSettingsScreen(
                     detail = person.name.takeIf { it.isNotEmpty() },
                     onClick = actions.onProfile,
                 ),
+                // Devices follows Profile: both are the person's own account (desktop's Settings › Devices).
+                actions.onDevices?.let { open ->
+                    SettingsEntry(
+                        id = AccountDevicesTags.ROW,
+                        title = stringResource(R.string.devices_title),
+                        icon = { SettingsTile(Ionicon.PhonePortraitOutline, SettingsTiles.blue) },
+                        onClick = open,
+                    )
+                },
                 agentVoiceEntry(voice, actions.onVoice),
                 actions.onDataStorage?.let { open ->
                     SettingsEntry(
@@ -649,10 +663,13 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     // Asked again each time Settings shows: a team granted or losing `payments.manage` shows or hides the row.
     LaunchedEffect(session) { session?.checkBilling() }
     val billing = session?.billingAvailable?.collectAsStateWithLifecycle()?.value == true
-    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing) {
+    // Asked of the server's health each time Settings shows: only a Cloud server that lists the account's devices has the row.
+    val devices by produceState(false, session, cloud) { value = cloud && session?.client?.let(::AccountDevicesSource)?.offered() == true }
+    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
+            onDevices = if (devices) ({ nav.navigate(AccountDevicesRoute(connectionId)) }) else null,
             onAppearance = { nav.navigate(AgentAppearanceRoute(connectionId)) },
             onVoice = { nav.navigate(AgentVoiceRoute(connectionId)) },
             onDataStorage = { nav.navigate(AgentDataStorageRoute(connectionId)) },

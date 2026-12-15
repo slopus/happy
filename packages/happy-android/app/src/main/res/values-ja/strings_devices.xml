@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Devices on Happy Cloud (ui/connection/AccountDevices.kt). -->
+    <string name="devices_title">デバイス</string>
+    <string name="devices_footer">Happy アカウントにサインインしているすべてのデバイス。最近使ったものから順に表示します。</string>
+    <string name="devices_empty">デバイスはありません</string>
+    <string name="devices_failed">デバイスを読み込めませんでした。</string>
+    <string name="devices_unavailable">このサーバーはデバイスを表示しません。</string>
+    <string name="devices_unsupported">このサーバーはまだデバイスを表示できません。</string>
+    <string name="devices_kind_phone">スマートフォン</string>
+    <string name="devices_kind_tablet">タブレット</string>
+    <string name="devices_kind_computer">コンピュータ</string>
+    <string name="devices_kind_browser">ブラウザ</string>
+    <string name="devices_unknown">不明なデバイス</string>
+    <string name="devices_account">アカウント</string>
+    <string name="devices_hours_ago">%1$d時間前</string>
+</resources>
