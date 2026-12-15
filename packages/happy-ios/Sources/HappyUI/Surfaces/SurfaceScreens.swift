@@ -5,8 +5,8 @@ import UIKit
 /// The screen a Surface opens on the phone, from a link, the Feed or
 /// search, so a kind's screen is chosen in one place. Todo lists,
 /// documents and calendars are artifacts (`ArtifactScreens`); a system
-/// monitor is the connection's, in Settings; chats and vaults say they
-/// aren't available while `SurfaceKinds.chatsAndVaultsEnabled` is off.
+/// monitor is the connection's, in Settings; chats say they aren't
+/// available, as vaults do while `SurfaceKinds.vaultsEnabled` is off.
 @MainActor
 enum SurfaceScreens {
     /// The screen for `surface`, which the person is opening: the Feed
