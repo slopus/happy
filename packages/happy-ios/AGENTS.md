@@ -373,7 +373,9 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     this install's APNs token becomes the relay's `HappyPushToken`, which
     is registered on the server (`PUT /v0/cloud/push/registrations/:id`,
     one id kept per connection). A Happy Cloud server always takes it, and
-    its onboarding's `mobileApp` step asks for the permission. Any other
+    its onboarding's `mobileApp` step asks for the permission, and is
+    passed over while it doesn't block once iOS's permission is decided
+    (`Onboarding.notificationsDecided`). Any other
     server (a paired computer's Happy Agent daemon, a team's own) takes
     it only when its health says `capabilities.pushRegistrations`; one
     that doesn't is asked for nothing. Such a server has no onboarding,

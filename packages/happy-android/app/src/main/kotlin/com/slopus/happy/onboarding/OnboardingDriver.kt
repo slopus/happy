@@ -28,6 +28,8 @@ class OnboardingDriver(
     initial: CloudOnboarding? = null,
     private val completeLimit: Long = 10_000L,
     private val mark: () -> ComputerStepMark? = { null },
+    /** Whether the phone's notification permission is decided ([CloudOnboarding.withNotificationsDecided]). */
+    private val notificationsDecided: () -> Boolean = { false },
     private val generation: () -> Long = { 0L },
     private val received: suspend (CloudOnboarding, Long) -> Unit = { _, _ -> },
     private val waiting: () -> Boolean = { false },
@@ -156,7 +158,7 @@ class OnboardingDriver(
     }
 
     private suspend fun answer(current: Long, onboarding: CloudOnboarding) {
-        val answer = onboarding.withComputerStep(mark())
+        val answer = onboarding.withNotificationsDecided(notificationsDecided()).withComputerStep(mark())
         synchronized(this) {
             grantChanged()
             if (current != grant) return
@@ -181,7 +183,7 @@ class OnboardingDriver(
     suspend fun pending(current: Long, pending: DesktopHandoff) = reads.withLock {
         val previous = live.value ?: return@withLock
         if (previous.desktopHandoff?.state == DesktopHandoff.State.None && flow.value.pinned == OnboardingGate.CONTINUE_ON_COMPUTER) {
-            answer(current, previous.copy(desktopHandoff = pending.copy(sessionBinding = previous.desktopHandoff.sessionBinding)))
+            answer(current, previous.copy(desktopHandoff = pending.copy(sessionBinding = previous.desktopHandoff.sessionBinding, desktop = previous.desktopHandoff.desktop)))
         }
         asks.trySend(Unit)
     }

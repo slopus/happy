@@ -270,12 +270,12 @@ final class CloudPictureSlot: NSObject {
         show()
     }
 
-    /// What is shown, as a JPEG for the server: the picture picked, else
-    /// the placeholder still.
+    /// The picture picked, as a JPEG for the server; nil when none was.
+    /// The placeholder is never sent (Steve, 2026-12-15): a server without
+    /// a picture has none, and each app draws its own placeholder for it.
     func jpeg() async -> Data? {
-        if let photo { return await ProfilePhotoPicker.jpeg(photo) }
-        guard let still = await AvatarPlaceholderImages.image(seed: seed, side: 512) else { return nil }
-        return await ProfilePhotoPicker.jpeg(still)
+        guard let photo else { return nil }
+        return await ProfilePhotoPicker.jpeg(photo)
     }
 
     private func show() {

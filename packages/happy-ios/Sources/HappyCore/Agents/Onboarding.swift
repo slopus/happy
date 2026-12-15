@@ -89,6 +89,18 @@ public struct Onboarding: Decodable, Equatable, Sendable {
 
     public func gate(_ id: String) -> OnboardingGate? { gates.first { $0.id == id } }
 
+    /// The phone's notification permission is decided, allowed or turned
+    /// off: Turn on notifications has nothing to ask, so the mobileApp gate
+    /// is passed over unless it holds the person back. Allowed, the phone
+    /// registers on its own and the server marks the gate done; finishing
+    /// skips it otherwise.
+    public func notificationsDecided(_ decided: Bool) -> Onboarding {
+        guard decided else { return self }
+        var shaped = self
+        shaped.gates.removeAll { if case .mobileApp = $0.kind { !$0.blocking } else { false } }
+        return shaped
+    }
+
     /// The events after which it is read again; the app coming back to the
     /// foreground reads it too (a sign-in on another phone sends nothing).
     public static let refreshEvents = [
@@ -111,7 +123,7 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case plugins(Plugins)
         /// One of the person's computers runs their agents' work: added on a
         /// computer, so a phone passes it over (`OnboardingPlan.passesOver`).
-        case computer
+        case computer(Computer)
         case teammates(Teammates)
         case mobileApp(MobileApp)
         /// A card on file (`hasPaymentMethod`), through Stripe's page: Add
@@ -229,6 +241,17 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         }
     }
 
+    /// `own`: one of the person's own computers runs work now.
+    public struct Computer: Decodable, Equatable, Sendable {
+        public var own: Bool
+
+        enum CodingKeys: String, CodingKey { case own }
+        public init(own: Bool = false) { self.own = own }
+        public init(from decoder: Decoder) throws {
+            own = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Bool.self, forKey: .own)) ?? false
+        }
+    }
+
     /// `registered`: this person has a live push registration from a phone.
     public struct MobileApp: Decodable, Equatable, Sendable {
         public var registered: Bool
@@ -272,7 +295,7 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         func data<T: Decodable>(_ type: T.Type) -> T? { try? c.decode(T.self, forKey: .data) }
         kind = switch id {
         case "profile": .profile
-        case "computer": .computer
+        case "computer": .computer(data(Computer.self) ?? Computer())
         case "inference": .inference(data(Inference.self) ?? Inference())
         case "plugins": .plugins(data(Plugins.self) ?? Plugins())
         case "teammates": .teammates(data(Teammates.self) ?? Teammates())
