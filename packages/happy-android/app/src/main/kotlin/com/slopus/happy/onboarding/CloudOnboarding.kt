@@ -108,8 +108,13 @@ data class OnboardingGate(
         data class Teammates(val invited: Boolean, val members: Int) : Kind
         /** [registered]: a live push registration from a phone. */
         data class MobileApp(val registered: Boolean, val appStoreUrl: String?, val playStoreUrl: String?) : Kind
-        /** Payment is set up on a computer; a phone passes it over ([OnboardingPlan.passesOver]). */
+        /**
+         * A card on file for the server (`hasPaymentMethod`), added on Stripe's
+         * page; only an owner (`payments.manage`) can. Any credit for it is the
+         * server's promotion ([com.slopus.happy.agent.Promotion.CARD_BONUS]), read as the step shows.
+         */
         data object PaymentMethod : Kind
+        /** Credit bought on a computer; a phone passes it over ([OnboardingPlan.passesOver]). */
         data object Payment : Kind
         /**
          * The phone's own step, never the server's ([CloudOnboarding.withComputerStep]):
@@ -219,8 +224,8 @@ fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
  * OnboardingPlan: desktop's flow (happy-desktop
  * `happyAgentOnboardingFlowDerive`) over the gates a phone shows, so the
  * steps and their order are desktop's. A phone passes over what is
- * only done on a computer ([passesOver]: adding a computer, payment): never
- * a step, never waited on.
+ * only done on a computer ([passesOver]: adding a computer, buying credit):
+ * never a step, never waited on.
  *
  * The gate on screen stays there after it turns done until the person
  * continues ([pinned]), so a step finished in the background still says so
@@ -291,9 +296,15 @@ data class OnboardingPlan(
             )
         }
 
-        /** Done on a computer, so a phone never shows or waits on it: adding a computer, and payment (none on phones for now). */
+        /**
+         * Done on a computer, so a phone never shows or waits on it: adding a
+         * computer, and buying credit. Adding a card is a step here: Steve
+         * decided on 2026-12-15 that Cloud onboarding asks owners, optionally,
+         * to add a card (for the server's credit promotion), on Android in
+         * every country, accepting Google Play's billing-policy risk.
+         */
         fun passesOver(gate: OnboardingGate): Boolean = when (gate.kind) {
-            OnboardingGate.Kind.Computer, OnboardingGate.Kind.PaymentMethod, OnboardingGate.Kind.Payment -> true
+            OnboardingGate.Kind.Computer, OnboardingGate.Kind.Payment -> true
             else -> false
         }
 

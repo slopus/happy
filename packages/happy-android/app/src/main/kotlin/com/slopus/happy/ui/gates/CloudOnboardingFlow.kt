@@ -94,6 +94,9 @@ import com.slopus.happy.plugins.PluginsSource
 import com.slopus.happy.ui.connection.rememberDestinations
 import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.CloudSignInRun
+import com.slopus.happy.agent.CardSetup
+import com.slopus.happy.agent.PaymentsSource
+import com.slopus.happy.agent.Promotion
 import com.slopus.happy.ui.plugins.PluginRoute
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.NavMotion
@@ -426,6 +429,29 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         share = { link -> shareLink(context, link) },
                     )
                 },
+                card = current.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let {
+                    val promotion by produceState<Promotion?>(null, connectionId) { value = Promotion.read(client, Promotion.CARD_BONUS) }
+                    val dark = HappyTheme.colors.dark
+                    // Stripe tells the server, which tells the phone: the server reads the card, and the gate says it is done.
+                    LaunchedEffect(connectionId) {
+                        session.events.filter { it.type == PaymentsSource.EVENT }.collect {
+                            runCatching { CardSetup.sync(client) }
+                            runCatching { driver.check() }
+                        }
+                    }
+                    remember(promotion, dark) {
+                        CardHost(
+                            promotion = promotion,
+                            start = { CardSetup.start(client) },
+                            open = { url -> openCustomTab(context, url, dark) },
+                            sync = {
+                                // A sync refused still leaves onboarding to say where the gate stands.
+                                runCatching { CardSetup.sync(client) }
+                                driver.check()
+                            },
+                        )
+                    }
+                },
                 notifications = (current.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
                     val permission = rememberNotificationPermission()
                     val services = remember(context) { PushServices.get(context) }
@@ -481,6 +507,8 @@ class OnboardingActions(
     val teammates: TeammatesHost? = null,
     /** The mobileApp gate's push; null while it isn't shown. */
     val notifications: NotificationsHost? = null,
+    /** The paymentMethod gate's card; null while it isn't shown. */
+    val card: CardHost? = null,
     /**
      * Set up AI on your computer: home waits for the computer's setup
      * ([AgentSession.awaitComputerSetup]) instead of this walk, which is
@@ -636,6 +664,7 @@ private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server
         is OnboardingGate.Kind.Plugins -> PluginsStep(gate.kind, actions)
         is OnboardingGate.Kind.Teammates -> TeammatesStep(server, actions)
         is OnboardingGate.Kind.MobileApp -> NotificationsStep(actions)
+        OnboardingGate.Kind.PaymentMethod -> CardStep(actions, gate.id)
         is OnboardingGate.Kind.ContinueOnComputer -> ContinueOnComputerStep(gate, server, actions)
         // Passed over on a phone, or one this app can't show: never the gate on screen while the person can act on it.
         else -> HeldScreen(gate, OnboardingPlan.Stance.Update, emptyList(), onboarding, actions)

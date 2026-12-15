@@ -567,6 +567,15 @@ win:
   Settings shows, never on connect; any refusal, 403 included, hides it
   silently). The page reads again on `payments.updated`, `hello` and each
   resume after the first.
+- **Cloud onboarding's card step** (`CardStep`, `agent/Promotion.kt`) is
+  the one place the phone touches a card (Steve, 2026-12-15: every country,
+  Play's billing-policy risk accepted): the `paymentMethod` gate, optional,
+  for owners. Add card is `POST /v0/payments/setup` `{returnTo: "app"}` in
+  a Custom Tab; a resume or `payments.updated` runs `POST /v0/payments/sync`
+  and reads onboarding again, and the done gate moves on by itself. The
+  bonus words come from `GET /v0/promotions/card-bonus` only while it is
+  `available` (any error is no promotion); `503 payments_unavailable`
+  leaves Skip. Buying credit (`payment`) is still passed over.
 - **Settings › System monitor** (`ui/monitor/SystemMonitorSettings.kt`;
   desktop ce24ec454) is the machine the agent runs on, live, in Server after
   Members (`SystemMonitorTags.ROW`), listed where health says

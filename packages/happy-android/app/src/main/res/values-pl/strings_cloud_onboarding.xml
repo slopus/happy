@@ -62,4 +62,16 @@
     <string name="cloud_onboarding_tools_more">I wiele więcej</string>
     <string name="cloud_onboarding_set_up_ai_on_computer">Skonfiguruj AI na komputerze</string>
     <string name="cloud_setup_wait_body">Otwórz Happy Cloud na komputerze, zalogowany na to samo konto i serwer. Happy otworzy się tutaj po zakończeniu konfiguracji.</string>
+    <string name="cloud_onboarding_card_title">Dodaj kartę</string>
+    <string name="cloud_onboarding_add_card">Dodaj kartę</string>
+    <string name="cloud_onboarding_card_body">Zapisz kartę, aby później doładować środki jednym krokiem. Teraz nic nie zostanie pobrane.</string>
+    <plurals name="cloud_onboarding_card_body_bonus">
+        <item quantity="one">Otrzymaj %1$s środków, ważnych przez %2$d dzień. Teraz nic nie zostanie pobrane.</item>
+        <item quantity="few">Otrzymaj %1$s środków, ważnych przez %2$d dni. Teraz nic nie zostanie pobrane.</item>
+        <item quantity="many">Otrzymaj %1$s środków, ważnych przez %2$d dni. Teraz nic nie zostanie pobrane.</item>
+        <item quantity="other">Otrzymaj %1$s środków, ważnych przez %2$d dnia. Teraz nic nie zostanie pobrane.</item>
+    </plurals>
+    <string name="cloud_onboarding_card_waiting">Dokończ dodawanie karty w przeglądarce. Ta strona przejdzie dalej sama.</string>
+    <string name="cloud_onboarding_card_unavailable">Ten serwer nie przyjmuje teraz kart. Możesz pominąć ten krok i dodać kartę później.</string>
+    <string name="cloud_onboarding_card_failed">Nie udało się otworzyć strony karty. Spróbuj ponownie.</string>
 </resources>

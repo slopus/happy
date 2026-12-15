@@ -27,6 +27,17 @@ data class Money(val minor: Long, val currency: String) {
         return format.format(BigDecimal.valueOf(minor, exponent))
     }
 
+    /** As an offer says it, without a whole amount's cents: "$10", "$12.50". */
+    fun short(locale: Locale = Locale.getDefault()): String {
+        val whole = exponent == 0 || minor % BigDecimal.TEN.pow(exponent).toLong() == 0L
+        if (!whole) return text(locale)
+        val format = NumberFormat.getCurrencyInstance(locale)
+        currencyOf(currency)?.let { format.currency = it }
+        format.minimumFractionDigits = 0
+        format.maximumFractionDigits = 0
+        return format.format(BigDecimal.valueOf(minor, exponent))
+    }
+
     /** A ledger amount, signed: "+$25.00", "−$1.20". */
     fun signed(locale: Locale = Locale.getDefault()): String =
         (if (minor < 0) "\u2212" else "+") + copy(minor = kotlin.math.abs(minor)).text(locale)

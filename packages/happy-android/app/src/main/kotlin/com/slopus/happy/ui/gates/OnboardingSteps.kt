@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
 import com.slopus.happy.agent.CloudProvidersSource
+import com.slopus.happy.agent.PaymentsUnavailable
+import com.slopus.happy.agent.Promotion
 import com.slopus.happy.onboarding.EmailAddress
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.TeamInvite
@@ -59,6 +62,7 @@ import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
 import com.slopus.happy.plugins.PluginImage
 import com.slopus.happy.plugins.PluginsState
+import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.chat.error
 import com.slopus.happy.ui.chat.rememberShake
 import com.slopus.happy.ui.chat.shake
@@ -83,6 +87,8 @@ object OnboardingStepTags {
     const val MORE = "cloudOnboarding.morePlugins"
     /** The AI step's Set up AI on your computer. */
     const val ON_COMPUTER = "cloudOnboarding.onComputer"
+    /** The card step's note while Stripe's page is open. */
+    const val CARD_WAITING = "cloudOnboarding.cardWaiting"
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
     fun sent(index: Int) = "cloudOnboarding.sent.$index"
 }
@@ -766,6 +772,90 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mob
         secondary = skipAction(actions, runner, gateId),
     ) {
         note?.let { NotePill(it, null) }
+        Problem(runner.problem)
+    }
+}
+
+/** The paymentMethod gate's card: the server's promotion for it, and Stripe's setup page. */
+class CardHost(
+    /** The card bonus ([Promotion.CARD_BONUS]); null while it is read, and where there is none. */
+    val promotion: Promotion?,
+    /** Stripe's setup page's address; [com.slopus.happy.agent.PaymentsUnavailable] where the server takes no card now. */
+    val start: suspend () -> String,
+    /** Opens Stripe's page outside the app, in a Custom Tab. */
+    val open: (url: String) -> Unit,
+    /** Has the server read the card from Stripe, then reads onboarding again. */
+    val sync: suspend () -> Unit,
+)
+
+/**
+ * The paymentMethod gate, desktop's card step, for an owner: Add card opens
+ * Stripe's setup page in a Custom Tab, and the step waits meanwhile. Coming
+ * back has the server read Stripe ([CardHost.sync]), as `payments.updated`
+ * does, and once the server has the card the walk moves on by itself. With
+ * the card bonus available it says what it gives, from the promotion's
+ * reward. A server that takes no card now says so and leaves Skip for now.
+ */
+@Composable
+internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMethod") {
+    val host = actions.card
+    val runner = rememberRunner()
+    // Stripe's page is open in the browser.
+    var away by rememberSaveable { mutableStateOf(false) }
+    var unavailable by rememberSaveable { mutableStateOf(host == null) }
+    val failed = stringResource(R.string.cloud_onboarding_card_failed)
+    val checkFailed = stringResource(R.string.cloud_onboarding_couldnt_check)
+    LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!away || host == null) return@LifecycleEventEffect
+        runner.run(0, checkFailed) {
+            try {
+                host.sync()
+            } finally {
+                away = false
+            }
+        }
+    }
+    val add = {
+        if (host == null) {
+            unavailable = true
+        } else {
+            runner.run(0, failed) {
+                try {
+                    host.open(host.start())
+                    unavailable = false
+                    away = true
+                } catch (_: PaymentsUnavailable) {
+                    unavailable = true
+                }
+            }
+        }
+    }
+    val primary = when {
+        actions.done -> continueAction(actions)
+        unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0)
+        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0)
+    }
+    val bonus = host?.promotion?.takeIf { it.status == Promotion.Status.Available }?.reward
+    CloudFrame(
+        pinActions = true,
+        raised = true,
+        title = stringResource(R.string.cloud_onboarding_card_title),
+        onBack = null,
+        closeAction = exitAction(actions),
+        body = if (bonus != null) {
+            pluralResource(R.plurals.cloud_onboarding_card_body_bonus, bonus.expiresInDays, bonus.credit.short(), bonus.expiresInDays)
+        } else {
+            stringResource(R.string.cloud_onboarding_card_body)
+        },
+        art = R.raw.state_tickets,
+        primary = primary,
+        secondary = skipAction(actions, runner, gateId),
+    ) {
+        when {
+            unavailable -> NotePill(stringResource(R.string.cloud_onboarding_card_unavailable), null)
+            away && !actions.done -> Box(Modifier.testTag(OnboardingStepTags.CARD_WAITING)) { NotePill(stringResource(R.string.cloud_onboarding_card_waiting), null) }
+        }
         Problem(runner.problem)
     }
 }

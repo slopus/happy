@@ -1,6 +1,10 @@
 package com.slopus.happy.onboarding
 
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.CardSetup
+import com.slopus.happy.agent.Money
+import com.slopus.happy.agent.PaymentsUnavailable
+import com.slopus.happy.agent.Promotion
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
@@ -119,6 +123,67 @@ class CloudOnboardingTest {
             assertEquals(listOf("paymentMethod"), e.blocking)
         }
         assertEquals(listOf("POST /v0/onboarding/gates/teammates/skip", "POST /v0/onboarding/complete"), server.asked)
+    }
+
+    /** Adding a card is a phone step (Steve, 2026-12-15), for an owner; buying credit is still a computer's. */
+    @Test
+    fun theCardIsAStepAndCreditIsPassedOver() {
+        val owner = parse("""{"finished":false,"gates":[
+            {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}},
+            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{"hasPaymentMethod":false}}
+        ]}""")
+        val plan = OnboardingPlan.of(owner)
+        assertEquals("paymentMethod", plan.current?.id)
+        assertEquals(listOf("paymentMethod"), plan.sequence)
+        assertEquals(Stance.Act, plan.stance)
+        assertTrue(plan.skippable)
+        // A member without payments.manage can't add one: an optional card is never their step.
+        val member = parse("""{"finished":false,"gates":[
+            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":false,"data":{}}
+        ]}""")
+        assertNull(OnboardingPlan.of(member).current)
+        // Once the server has a card, the step on screen is done and Continue (or the step itself) leaves it.
+        val done = parse("""{"finished":true,"gates":[
+            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"done","blocking":false,"canComplete":true,"data":{"hasPaymentMethod":true}}
+        ]}""")
+        assertTrue(OnboardingPlan.of(done, pinned = "paymentMethod").currentDone)
+    }
+
+    @Test
+    fun theCardBonusIsReadAndAnythingElseIsNone() = runBlocking {
+        val path = "GET /v0/promotions/card-bonus"
+        val available = Server(mapOf(path to (200 to """{"id":"card-bonus","title":"Card bonus","description":"d","howTo":"h",
+            "reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"available","claimedAt":null,"reason":null,"endsAt":null}""")))
+        val promotion = Promotion.read(AgentClient(available, "t"), Promotion.CARD_BONUS)!!
+        assertEquals(listOf(path), available.asked)
+        assertEquals(Promotion.Status.Available, promotion.status)
+        assertEquals(Promotion.Reward(Money(1000, "usd"), 30), promotion.reward)
+        assertEquals("$10", promotion.reward.credit.short(java.util.Locale.US))
+        assertEquals("$12.50", Money(1250, "usd").short(java.util.Locale.US))
+        val claimed = Server(mapOf(path to (200 to """{"id":"card-bonus","reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"claimed","claimedAt":1765800000000}""")))
+        assertEquals(1765800000000, Promotion.read(AgentClient(claimed, "t"), Promotion.CARD_BONUS)!!.claimedAt)
+        // Switched off, refused, or a status this build doesn't know: no promotion.
+        assertNull(Promotion.read(AgentClient(Server(mapOf(path to (404 to """{"code":"promotion_not_found"}"""))), "t"), Promotion.CARD_BONUS))
+        assertNull(Promotion.read(AgentClient(Server(mapOf(path to (500 to """{"code":"internal"}"""))), "t"), Promotion.CARD_BONUS))
+        assertNull(Promotion.read(AgentClient(Server(mapOf(path to (200 to """{"id":"card-bonus","reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"later"}"""))), "t"), Promotion.CARD_BONUS))
+    }
+
+    @Test
+    fun addingACardAsksStripesPageForTheApp() = runBlocking {
+        val setup = "POST /v0/payments/setup"
+        val server = Server(mapOf(setup to (200 to """{"url":"https://checkout.stripe.com/c/pay/x"}"""), "POST /v0/payments/sync" to (200 to "{}")))
+        val client = AgentClient(server, "t")
+        assertEquals("https://checkout.stripe.com/c/pay/x", CardSetup.start(client))
+        assertEquals("""{"returnTo":"app"}""", server.lastBody)
+        CardSetup.sync(client)
+        assertEquals(listOf(setup, "POST /v0/payments/sync"), server.asked)
+        // A server that takes no payments now leaves only Skip for now.
+        val off = Server(mapOf(setup to (503 to """{"error":"Payments are unavailable","code":"payments_unavailable"}""")))
+        try {
+            CardSetup.start(AgentClient(off, "t"))
+            fail()
+        } catch (_: PaymentsUnavailable) {
+        }
     }
 
     @Test

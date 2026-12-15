@@ -62,4 +62,16 @@
     <string name="cloud_onboarding_tools_more">И многое другое</string>
     <string name="cloud_onboarding_set_up_ai_on_computer">Настроить ИИ на компьютере</string>
     <string name="cloud_setup_wait_body">Откройте Happy Cloud на компьютере, войдя в тот же аккаунт и на тот же сервер. Happy откроется здесь, когда настройка завершится.</string>
+    <string name="cloud_onboarding_card_title">Добавьте карту</string>
+    <string name="cloud_onboarding_add_card">Добавить карту</string>
+    <string name="cloud_onboarding_card_body">Сохраните карту, чтобы потом пополнять баланс в один шаг. Сейчас деньги не спишутся.</string>
+    <plurals name="cloud_onboarding_card_body_bonus">
+        <item quantity="one">Получите %1$s на счёт, действует %2$d день. Сейчас деньги не спишутся.</item>
+        <item quantity="few">Получите %1$s на счёт, действует %2$d дня. Сейчас деньги не спишутся.</item>
+        <item quantity="many">Получите %1$s на счёт, действует %2$d дней. Сейчас деньги не спишутся.</item>
+        <item quantity="other">Получите %1$s на счёт, действует %2$d дня. Сейчас деньги не спишутся.</item>
+    </plurals>
+    <string name="cloud_onboarding_card_waiting">Закончите добавление карты в браузере. Эта страница продолжит сама.</string>
+    <string name="cloud_onboarding_card_unavailable">Сейчас этот сервер не принимает карты. Можно пропустить этот шаг и добавить карту позже.</string>
+    <string name="cloud_onboarding_card_failed">Не удалось открыть страницу карты. Попробуйте ещё раз.</string>
 </resources>

@@ -62,4 +62,13 @@
     <string name="cloud_onboarding_tools_more">还有更多</string>
     <string name="cloud_onboarding_set_up_ai_on_computer">在电脑上设置 AI</string>
     <string name="cloud_setup_wait_body">请在电脑上打开 Happy Cloud，并登录同一账户和服务器。设置完成后，Happy 会在这里打开。</string>
+    <string name="cloud_onboarding_card_title">添加银行卡</string>
+    <string name="cloud_onboarding_add_card">添加银行卡</string>
+    <string name="cloud_onboarding_card_body">保存一张银行卡，以后充值只需一步。现在不会扣款。</string>
+    <plurals name="cloud_onboarding_card_body_bonus">
+        <item quantity="other">获得 %1$s 额度，有效期 %2$d 天。现在不会扣款。</item>
+    </plurals>
+    <string name="cloud_onboarding_card_waiting">请在浏览器中完成添加银行卡。此页面会自动继续。</string>
+    <string name="cloud_onboarding_card_unavailable">此服务器目前无法添加银行卡。你可以跳过这一步，稍后再添加。</string>
+    <string name="cloud_onboarding_card_failed">无法打开银行卡页面。请重试。</string>
 </resources>

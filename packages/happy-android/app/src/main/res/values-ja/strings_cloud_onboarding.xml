@@ -62,4 +62,13 @@
     <string name="cloud_onboarding_tools_more">ほかにもたくさん</string>
     <string name="cloud_onboarding_set_up_ai_on_computer">コンピュータでAIを設定</string>
     <string name="cloud_setup_wait_body">コンピュータで、同じアカウントとサーバーでサインインしたHappy Cloudを開いてください。設定が完了すると、ここでHappyが開きます。</string>
+    <string name="cloud_onboarding_card_title">カードを追加</string>
+    <string name="cloud_onboarding_add_card">カードを追加</string>
+    <string name="cloud_onboarding_card_body">カードを登録しておくと、あとでクレジットを1ステップで追加できます。今は請求されません。</string>
+    <plurals name="cloud_onboarding_card_body_bonus">
+        <item quantity="other">%1$sのクレジット（%2$d日間有効）がもらえます。今は請求されません。</item>
+    </plurals>
+    <string name="cloud_onboarding_card_waiting">ブラウザでカードの追加を完了してください。このページは自動で次に進みます。</string>
+    <string name="cloud_onboarding_card_unavailable">このサーバーは現在カードを受け付けられません。このステップをスキップして、あとで追加できます。</string>
+    <string name="cloud_onboarding_card_failed">カードのページを開けませんでした。もう一度お試しください。</string>
 </resources>

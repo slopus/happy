@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.gates
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.Money
+import com.slopus.happy.agent.Promotion
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.OnboardingGate.Kind
@@ -51,6 +54,7 @@ class CloudOnboardingFlowTest {
         teammates: TeammatesHost? = null,
         notifications: NotificationsHost? = null,
         onComputer: (() -> Unit)? = null,
+        card: CardHost? = null,
     ) = OnboardingActions(
         skip = { asked += "skip $it" },
         check = { asked += "check"; if (checkFails) error("offline") },
@@ -65,6 +69,7 @@ class CloudOnboardingFlowTest {
         teammates = teammates,
         notifications = notifications,
         onComputer = onComputer,
+        card = card,
     )
 
     private fun show(onboarding: CloudOnboarding, passed: Set<String> = emptySet(), pinned: String? = null, build: (OnboardingPlan) -> OnboardingActions = { actions(it) }) {
@@ -304,6 +309,79 @@ class CloudOnboardingFlowTest {
         rule.waitForIdle()
         rule.onNodeWithText("Open Google Play").performClick()
         assertEquals(listOf("store"), opened)
+    }
+
+    private val cardGate = OnboardingGate("paymentMethod", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.PaymentMethod)
+
+    private fun bonus(status: Promotion.Status) = Promotion(
+        Promotion.CARD_BONUS, "Card bonus", "", "", Promotion.Reward(Money(1000, "usd"), 30), status,
+    )
+
+    private fun cardHost(promotion: Promotion?, start: suspend () -> String = { asked += "setup"; "https://checkout.stripe.com/x" }) =
+        CardHost(promotion, start = start, open = { asked += "open $it" }, sync = { asked += "sync" })
+
+    /** Its own lifecycle, so the test can send the person to Stripe's page and back. */
+    private class Owner : androidx.lifecycle.LifecycleOwner {
+        val registry = androidx.lifecycle.LifecycleRegistry.createUnsafe(this).apply { currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        override val lifecycle: androidx.lifecycle.Lifecycle get() = registry
+    }
+
+    private fun showCard(onboarding: CloudOnboarding, host: CardHost?, owner: Owner = Owner(), pinned: String? = null) {
+        val plan = OnboardingPlan.of(onboarding, pinned = pinned)
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.compose.LocalLifecycleOwner provides owner) {
+                CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan, card = host))
+            }
+        }
+    }
+
+    /** The card step with the bonus available: its words from the reward, Add card to Stripe's page, a wait, and a sync on the way back. */
+    @Test
+    fun theCardStepOpensStripeWaitsAndSyncsOnReturn() {
+        val owner = Owner()
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Available)), owner)
+        rule.onNodeWithText("Add a card").assertIsDisplayed()
+        rule.onNodeWithText("Get $10 of credit, valid for 30 days. You won't be charged now.").assertIsDisplayed()
+        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        rule.onNodeWithText("Add card").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("setup", "open https://checkout.stripe.com/x"), asked)
+        rule.onNodeWithTag(OnboardingStepTags.CARD_WAITING, useUnmergedTree = true).assertExists()
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertEquals(listOf("setup", "open https://checkout.stripe.com/x", "sync"), asked)
+        rule.onNodeWithTag(OnboardingStepTags.CARD_WAITING, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** Claimed, not eligible, or no promotion at all: plain words, no credit promised. */
+    @Test
+    fun withoutAnAvailableBonusTheCardStepPromisesNothing() {
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Claimed)))
+        rule.onNodeWithText("Add a card").assertIsDisplayed()
+        rule.onNodeWithText("Keep a card on file so adding credit later takes one step. You won't be charged now.").assertIsDisplayed()
+        rule.onAllNodesWithText("Get $10", substring = true).assertCountEquals(0)
+    }
+
+    /** `503 payments_unavailable`: the server takes no card now, so it says so and Skip for now stays. */
+    @Test
+    fun aServerWithoutPaymentsLeavesTheCardStepToSkip() {
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(null, start = { throw com.slopus.happy.agent.PaymentsUnavailable() }))
+        rule.onNodeWithText("Add card").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("This server can't take a card right now. You can skip this step and add one later.").assertIsDisplayed()
+        rule.onNodeWithText("Skip for now").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("skip paymentMethod"), asked)
+    }
+
+    /** Once the server has the card, the step moves on by itself. */
+    @Test
+    fun aCardOnFileMovesTheStepOn() {
+        val done = cardGate.copy(status = Status.Done)
+        showCard(CloudOnboarding(true, gates = listOf(done)), cardHost(null), pinned = "paymentMethod")
+        rule.waitForIdle()
+        assertEquals(listOf("leave"), asked)
     }
 
     @Test

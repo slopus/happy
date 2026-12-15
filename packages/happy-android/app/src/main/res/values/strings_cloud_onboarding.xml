@@ -68,4 +68,14 @@
     <string name="cloud_onboarding_tools_more">And many more</string>
     <string name="cloud_onboarding_set_up_ai_on_computer">Set up AI on your computer</string>
     <string name="cloud_setup_wait_body">Open Happy Cloud on your computer, signed in with the same account and server. Happy will open here when setup is complete.</string>
+    <string name="cloud_onboarding_card_title">Add a card</string>
+    <string name="cloud_onboarding_add_card">Add card</string>
+    <string name="cloud_onboarding_card_body">Keep a card on file so adding credit later takes one step. You won\'t be charged now.</string>
+    <plurals name="cloud_onboarding_card_body_bonus">
+        <item quantity="one">Get %1$s of credit, valid for %2$d day. You won\'t be charged now.</item>
+        <item quantity="other">Get %1$s of credit, valid for %2$d days. You won\'t be charged now.</item>
+    </plurals>
+    <string name="cloud_onboarding_card_waiting">Finish adding your card in the browser. This page moves on by itself.</string>
+    <string name="cloud_onboarding_card_unavailable">This server can\'t take a card right now. You can skip this step and add one later.</string>
+    <string name="cloud_onboarding_card_failed">Couldn\'t open the card page. Try again.</string>
 </resources>

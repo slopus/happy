@@ -62,4 +62,15 @@
     <string name="cloud_onboarding_tools_more">Y muchas más</string>
     <string name="cloud_onboarding_set_up_ai_on_computer">Configurar la IA en tu ordenador</string>
     <string name="cloud_setup_wait_body">Abre Happy Cloud en tu ordenador con la misma cuenta y el mismo servidor. Happy se abrirá aquí cuando termine la configuración.</string>
+    <string name="cloud_onboarding_card_title">Añade una tarjeta</string>
+    <string name="cloud_onboarding_add_card">Añadir tarjeta</string>
+    <string name="cloud_onboarding_card_body">Guarda una tarjeta para que añadir crédito después sea un solo paso. No se te cobrará nada ahora.</string>
+    <plurals name="cloud_onboarding_card_body_bonus">
+        <item quantity="one">Consigue %1$s de crédito, válido durante %2$d día. No se te cobrará nada ahora.</item>
+        <item quantity="many">Consigue %1$s de crédito, válido durante %2$d días. No se te cobrará nada ahora.</item>
+        <item quantity="other">Consigue %1$s de crédito, válido durante %2$d días. No se te cobrará nada ahora.</item>
+    </plurals>
+    <string name="cloud_onboarding_card_waiting">Termina de añadir la tarjeta en el navegador. Esta página avanzará sola.</string>
+    <string name="cloud_onboarding_card_unavailable">Este servidor no puede aceptar tarjetas ahora. Puedes omitir este paso y añadir una más tarde.</string>
+    <string name="cloud_onboarding_card_failed">No se pudo abrir la página de la tarjeta. Inténtalo de nuevo.</string>
 </resources>

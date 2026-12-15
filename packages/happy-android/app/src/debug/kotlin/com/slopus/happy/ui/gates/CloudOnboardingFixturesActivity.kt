@@ -24,8 +24,9 @@ import kotlinx.coroutines.launch
 /**
  * Debug builds only: a Happy Cloud server's onboarding flow over an
  * in-memory server, walked by the real plan. `--es gates <set>`:
- * `walk` (desktop's steps: profile, AI, tools, team, phone, with a
- * computer and a payment method a phone passes over; the default),
+ * `walk` (desktop's steps: profile, AI, tools, team, phone, a card, with
+ * a computer a phone passes over; the default; the card step here has no
+ * server, so it says the server takes no card now),
  * `waiting` (tools only an owner connects; `--es owners Olga,Sam`),
  * `unavailable`, `update` (a gate this app doesn't know), `team`
  * (teammates, notifications; with `--es invites ok|nomail|none` and
@@ -218,7 +219,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                 OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open, kind = github),
                 OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)),
                 OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)),
-                OnboardingGate("paymentMethod", Scope.Server, Requirement.Required, Status.Open, kind = Kind.PaymentMethod),
+                OnboardingGate("paymentMethod", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.PaymentMethod),
             ))
         }
     }
