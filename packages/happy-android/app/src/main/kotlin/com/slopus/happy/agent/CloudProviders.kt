@@ -160,9 +160,9 @@ data class CloudSignIn(
 
 /**
  * What a server lets people add (contract v1.5, `capabilities` beside the
- * connections). A server that doesn't say yet offers API keys, ChatGPT's
- * sign-in where `/v0/provider-clis` lists it, and no setup token. Claude
- * connects only through a setup token or an API key.
+ * connections). Where a server doesn't say, or can't be read, everything
+ * the app knows is offered ([Permissive]): the server refuses what it
+ * can't do. Claude connects only through a setup token or an API key.
  */
 data class CloudCapabilities(
     val apiKeys: Boolean,
@@ -178,20 +178,9 @@ data class CloudCapabilities(
             )
         }
 
-        /** Before `capabilities`: by the sign-ins listed ([CloudProviders.signIns]). */
-        fun listed(signIns: Set<String>) = CloudCapabilities(
-            apiKeys = true,
-            claudeSetupToken = false,
-            codexSignIn = CloudProviders.CODEX in signIns,
-        )
+        /** Every way the app knows, until or unless the server says otherwise (Kirill, 2026-12-15). */
+        val Permissive = CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true)
     }
-
-    /**
-     * With ChatGPT's sign-in only where a phone can finish it: the server
-     * says where its browser sign-in comes back ([CloudProviders.phoneSignIns]).
-     */
-    fun withSignIns(signIns: Set<String>): CloudCapabilities =
-        copy(codexSignIn = codexSignIn && CloudProviders.CODEX in signIns)
 }
 
 /**
@@ -378,9 +367,9 @@ object CloudProviders {
         answer["provider"].obj?.let(PluginProvider::parse)
     }
 
-    /** What this server lets people add: its own word, else what [signIns] lists. */
+    /** What this server lets people add: its own word, else [CloudCapabilities.Permissive]. */
     suspend fun capabilities(client: AgentClient): CloudCapabilities =
-        read(client).capabilities ?: CloudCapabilities.listed(signIns(client))
+        read(client).capabilities ?: CloudCapabilities.Permissive
 
     /**
      * Checks [secret] (an API key, or a Claude setup token as `oauth_token`)
@@ -424,19 +413,6 @@ object CloudProviders {
             ?.let(CloudLoopback::parse)
     } catch (e: AgentApiException) {
         if (e.status == 404 || e.status == 501) null else throw e
-    }
-
-    /**
-     * The sign-ins a phone can finish here: [signIns], but `codex` only
-     * where its browser sign-in says where it comes back ([CloudLoopback]):
-     * a phone has no device code.
-     */
-    suspend fun phoneSignIns(client: AgentClient): Set<String> = try {
-        client.decode<JsonObject>("GET", "/v0/provider-clis")["providerClis"].arr.orEmpty().mapNotNull { it.obj }
-            .filter { it["id"].str != CODEX || CloudLoopback.parse(it) != null }
-            .mapNotNull { it["id"].str }.toSet()
-    } catch (e: AgentApiException) {
-        if (e.status == 404 || e.status == 501) emptySet() else throw e
     }
 
     /** AWS access keys as a credential's secret: the JSON text Happy Cloud reads them from. */
@@ -594,17 +570,19 @@ object CloudProviders {
 
 /**
  * A server's connections as a screen shows them: read at once, and again on
- * every event that may change them ([CloudProviders.changes]); with what
- * the server lets people add: its `capabilities`, or until it sends them,
- * the sign-ins `/v0/provider-clis` lists, read once.
+ * every event that may change them ([CloudProviders.changes]); a failed
+ * read is tried again after [retryMillis], doubling, up to [retries] times.
+ * What the server lets people add is its `capabilities` beside them, else
+ * [CloudCapabilities.Permissive]: null only before the first answer.
  */
 class CloudProvidersSource(
     private val read: suspend () -> CloudProviderList,
-    private val readSignIns: suspend () -> Set<String>,
     events: kotlinx.coroutines.flow.SharedFlow<AgentEvent>,
     private val scope: kotlinx.coroutines.CoroutineScope,
     /** The team's own endpoints, counted ([CloudProviders.customCount]) with each read; none asked for when null. */
     private val readCustom: (suspend () -> Int)? = null,
+    private val retries: Int = 3,
+    private val retryMillis: Long = 1_000,
 ) {
     sealed interface State {
         data object Loading : State
@@ -615,10 +593,8 @@ class CloudProvidersSource(
     private val state = kotlinx.coroutines.flow.MutableStateFlow<State>(State.Loading)
     val connections: kotlinx.coroutines.flow.StateFlow<State> = state
 
-    private var reported: CloudCapabilities? = null
-    private var listed: Set<String>? = null
     private val capabilityState = kotlinx.coroutines.flow.MutableStateFlow<CloudCapabilities?>(null)
-    /** What may be added here; null until known. */
+    /** What may be added here; null until the first answer, [CloudCapabilities.Permissive] where there is none. */
     val capabilities: kotlinx.coroutines.flow.StateFlow<CloudCapabilities?> = capabilityState
 
     private val customState = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -630,16 +606,6 @@ class CloudProvidersSource(
             events.collect { if (CloudProviders.changes(it)) reload() }
         }
         scope.launch { reload() }
-        scope.launch {
-            listed = try {
-                readSignIns()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptySet()
-            }
-            capabilityState.value = (reported ?: CloudCapabilities.listed(listed.orEmpty())).withSignIns(listed.orEmpty())
-        }
     }
 
     fun retry() {
@@ -658,17 +624,24 @@ class CloudProvidersSource(
                 }
             }
         }
-        state.value = try {
-            val list = read()
-            reported = list.capabilities
-            // Only once the sign-ins are known: what a sheet offers never changes under it.
-            listed?.let { signIns -> capabilityState.value = (reported ?: CloudCapabilities.listed(signIns)).withSignIns(signIns) }
-            State.Loaded(list.connections, list.pluginProviders)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            state.value.takeIf { it is State.Loaded } ?: State.Failed
+        var wait = retryMillis
+        for (attempt in 0..retries) {
+            try {
+                val list = read()
+                capabilityState.value = list.capabilities ?: CloudCapabilities.Permissive
+                state.value = State.Loaded(list.connections, list.pluginProviders)
+                return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (attempt < retries) {
+                    kotlinx.coroutines.delay(wait)
+                    wait *= 2
+                }
+            }
         }
+        if (capabilityState.value == null) capabilityState.value = CloudCapabilities.Permissive
+        state.value = state.value.takeIf { it is State.Loaded } ?: State.Failed
     }
 }
 

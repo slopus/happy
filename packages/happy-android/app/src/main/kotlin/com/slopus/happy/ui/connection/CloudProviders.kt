@@ -173,13 +173,21 @@ fun NavHostController.openCloudProviders(connectionId: String, add: CloudProvide
     }
 }
 
-/** Where the person may keep what they add: My account with providers.own, Team with providers.manage; My account first. */
+/**
+ * Where the person may keep what they add: My account with providers.own, Team with providers.manage; My account first.
+ * Permissions not read yet, or unreadable, allow both: the server refuses what it doesn't allow (Kirill, 2026-12-15).
+ */
 internal fun destinations(session: AgentSession): List<CloudDestination> = destinations(session.permissions.value)
 
-private fun destinations(permissions: ServerPermissions): List<CloudDestination> = listOfNotNull(
-    CloudDestination.Private.takeIf { permissions.allows(Permission.PROVIDERS_OWN) },
-    CloudDestination.Team.takeIf { permissions.allows(Permission.PROVIDERS_MANAGE) },
-)
+private fun destinations(permissions: ServerPermissions): List<CloudDestination> =
+    if (permissions == ServerPermissions.Unknown) {
+        listOf(CloudDestination.Private, CloudDestination.Team)
+    } else {
+        listOfNotNull(
+            CloudDestination.Private.takeIf { permissions.allows(Permission.PROVIDERS_OWN) },
+            CloudDestination.Team.takeIf { permissions.allows(Permission.PROVIDERS_MANAGE) },
+        )
+    }
 
 /** [destinations] as the permissions are read, and again as they change. */
 @Composable
@@ -197,7 +205,7 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val scope = rememberCoroutineScope()
     val source = remember(session, scope) {
-        CloudProvidersSource({ CloudProviders.read(session.client) }, { CloudProviders.phoneSignIns(session.client) }, session.events, scope)
+        CloudProvidersSource({ CloudProviders.read(session.client) }, session.events, scope)
     }
     val state by source.connections.collectAsStateWithLifecycle()
     val capabilities by source.capabilities.collectAsStateWithLifecycle()
@@ -234,7 +242,7 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
         val context = LocalContext.current
         CloudAddChooser(
             // One who may add only a plugin's provider is offered nothing else.
-            capabilities = capabilities.takeIf { allowed.isNotEmpty() },
+            capabilities = (capabilities ?: CloudCapabilities.Permissive).takeIf { allowed.isNotEmpty() },
             custom = CloudDestination.Team in allowed,
             opened = ProviderFamily.Kind.ChatGpt.takeIf { chatGpt },
             plugins = plugins.filter { !it.added },

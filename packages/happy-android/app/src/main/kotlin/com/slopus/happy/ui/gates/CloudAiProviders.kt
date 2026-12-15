@@ -423,7 +423,7 @@ internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: 
 @Composable
 internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: String, onBusy: (Boolean) -> Unit, onClose: () -> Unit) {
     val capabilities by host.capabilities.collectAsStateWithLifecycle()
-    val ways = capabilities?.let { aiWays(provider, it) }.orEmpty()
+    val ways = aiWays(provider, capabilities ?: CloudCapabilities.Permissive)
     // Each Add another is a new form: what was typed and the sign-in are let go.
     var attempt by remember { mutableIntStateOf(0) }
     var way by remember(attempt) { mutableStateOf(ways.firstOrNull() ?: AiWay.Key) }

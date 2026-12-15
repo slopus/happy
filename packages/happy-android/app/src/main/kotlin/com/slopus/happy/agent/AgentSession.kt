@@ -353,12 +353,18 @@ class AgentSession internal constructor(
      * them, read on every connect and `team.*` and `member.updated` event;
      * any other server gates nothing.
      */
-    val permissions: StateFlow<ServerPermissions> =
+    private val permissionsSource: AgentPermissionsSource? =
         if (com.slopus.happy.connection.HappyCloud.isServer(server)) {
-            AgentPermissionsSource({ client.decode<JsonObject>("GET", "/v0/permissions") }, events, scope).permissions
+            AgentPermissionsSource({ client.decode<JsonObject>("GET", "/v0/permissions") }, events, scope)
         } else {
-            MutableStateFlow(ServerPermissions.Ungated).asStateFlow()
+            null
         }
+    val permissions: StateFlow<ServerPermissions> = permissionsSource?.permissions ?: MutableStateFlow(ServerPermissions.Ungated).asStateFlow()
+
+    /** Reads the permissions now where they aren't known yet, without waiting for the next connect. */
+    fun refreshPermissions() {
+        permissionsSource?.refresh()
+    }
 
     private val gitSnapshots = MutableStateFlow<Map<String, WorkspaceLineChanges>>(emptyMap())
     private val taskChanges = MutableStateFlow(TaskLineChanges())

@@ -98,8 +98,8 @@ class CloudProvidersScreenTest {
 
     @Test
     fun theChooserOffersOnlyWhatTheServerDoes() {
-        // Before `capabilities`: the listed sign-ins and keys, never a setup token; Custom only for those who may define it.
-        rule.setHappyContent { CloudAddChooser(CloudCapabilities.listed(setOf("codex")), onPick = {}, onDismiss = {}) }
+        // ChatGPT's sign-in and keys, no setup token; Custom only for those who may define it.
+        rule.setHappyContent { CloudAddChooser(CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true), onPick = {}, onDismiss = {}) }
         rule.onNodeWithText("Sign in or API key").assertIsDisplayed()
         rule.onNodeWithText("API key").assertIsDisplayed()
         rule.onNodeWithText("xAI API key").assertIsDisplayed()

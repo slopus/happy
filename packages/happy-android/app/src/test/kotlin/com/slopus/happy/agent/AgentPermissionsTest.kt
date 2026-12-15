@@ -2,6 +2,7 @@ package com.slopus.happy.agent
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -85,5 +86,26 @@ class AgentPermissionsTest {
         runCurrent()
         assertEquals(ServerPermissions.Unknown, source.permissions.value)
         assertEquals(6, reads)
+    }
+
+    @Test
+    fun aFailedReadIsTriedAgainAndOnboardingMayAskBeforeTheNextConnect() = runTest {
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 16)
+        val answers = ArrayDeque<() -> JsonObject>()
+        var reads = 0
+        val source = AgentPermissionsSource({ reads += 1; answers.removeFirst()() }, events, backgroundScope)
+        // Asked before any connect said hello.
+        answers += { throw AgentApiException(500, "internal", null) }
+        answers += { answer("providers.manage") }
+        source.refresh()
+        runCurrent()
+        assertEquals(ServerPermissions.Unknown, source.permissions.value)
+        advanceTimeBy(1_001)
+        assertTrue(source.permissions.value.allows("providers.manage"))
+        assertEquals(2, reads)
+        // Known: a refresh asks nothing.
+        source.refresh()
+        runCurrent()
+        assertEquals(2, reads)
     }
 }

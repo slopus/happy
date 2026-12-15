@@ -74,6 +74,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
+import com.slopus.happy.agent.CloudCapabilities
 import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.PaymentsUnavailable
 import com.slopus.happy.agent.Promotion
@@ -204,7 +205,8 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     val state = host?.providers?.collectAsStateWithLifecycle()?.value
     val custom = host?.customCount?.collectAsStateWithLifecycle()?.value ?: 0
     val connections = (state as? CloudProvidersSource.State.Loaded)?.connections.orEmpty()
-    val providers = if (host == null) emptyList() else aiProviders(capabilities, host.team)
+    // The rows never wait: every provider the app knows until the server says otherwise.
+    val providers = if (host == null) emptyList() else aiProviders(capabilities ?: CloudCapabilities.Permissive, host.team)
     val accounts = { provider: AiProvider -> aiAccounts(provider, connections, custom) }
     val connected = !gate.blocking && providers.any { accounts(it) > 0 }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -227,11 +229,7 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
     ) {
-        when {
-            // The server put this step in front of the person ([OnboardingGate.canComplete]): they may connect one.
-            capabilities == null -> CircularProgressIndicator(color = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText, strokeWidth = 2.5.dp, modifier = Modifier.padding(8.dp))
-            else -> AiProviderRows(providers, accounts, onOpen = { open = it.name })
-        }
+        AiProviderRows(providers, accounts, onOpen = { open = it.name })
         Problem(runner.problem)
     }
     val shown = open?.let { name -> AiProvider.entries.firstOrNull { it.name == name } }

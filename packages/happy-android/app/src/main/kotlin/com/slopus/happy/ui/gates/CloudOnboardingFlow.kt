@@ -328,6 +328,18 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             null
         }
     }
+    // The AI step's providers and the permissions, read as the walk opens rather than as the step comes: by then the rows are known.
+    LaunchedEffect(session) { session.refreshPermissions() }
+    val inferenceScope = rememberCoroutineScope()
+    val providers = remember(session, inferenceScope) {
+        CloudProvidersSource(
+            { CloudProviders.read(client) },
+            session.events,
+            inferenceScope,
+            // Asked as each read is, so a change of permissions never starts the reads again.
+            readCustom = suspend { if (CloudDestination.Team in com.slopus.happy.ui.connection.destinations(session)) CloudProviders.customCount(client) else 0 },
+        )
+    }
     val serverName = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty()
     val accounts = rememberAccountMenu(graph).shownAs(connectionId)
     val header = showsOnboardingHeader(accounts, connectionId)
@@ -364,17 +376,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
                     // Only where what is added is kept, and whether Bedrock and a custom endpoint show: the step itself is the server's word.
                     val allowed = rememberDestinations(session)
-                    val team = CloudDestination.Team in allowed
-                    val scope = androidx.compose.runtime.key(session, team) { rememberCoroutineScope() }
-                    val providers = remember(scope) {
-                        CloudProvidersSource(
-                            { CloudProviders.read(client) },
-                            { CloudProviders.phoneSignIns(client) },
-                            session.events,
-                            scope,
-                            readCustom = if (team) suspend { CloudProviders.customCount(client) } else null,
-                        )
-                    }
+                    val scope = inferenceScope
                     remember(providers, allowed) {
                         InferenceHost(
                             providers = providers.connections,

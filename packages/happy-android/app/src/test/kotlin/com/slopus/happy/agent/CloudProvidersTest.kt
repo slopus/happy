@@ -84,46 +84,44 @@ class CloudProvidersTest {
     }
 
     @Test
-    fun whatMayBeAddedIsTheServersWordElseTheListedSignIns() = runBlocking {
+    fun whatMayBeAddedIsTheServersWordElseEverything() = runBlocking {
         val said = AgentClient(Server(mapOf("GET /v0/cloud/providers" to listOf(200 to """{"providers":[],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":false,"claudeSignIn":true}}"""))), "t")
         assertEquals(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = false), CloudProviders.capabilities(said))
-        val silent = AgentClient(
-            Server(
-                mapOf(
-                    "GET /v0/cloud/providers" to listOf(200 to listing),
-                    "GET /v0/provider-clis" to listOf(200 to """{"providerClis":[{"id":"codex"},{"id":"claude"}]}"""),
-                ),
-            ),
-            "t",
-        )
-        assertEquals(CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true), CloudProviders.capabilities(silent))
+        val silent = AgentClient(Server(mapOf("GET /v0/cloud/providers" to listOf(200 to listing))), "t")
+        assertEquals(CloudCapabilities.Permissive, CloudProviders.capabilities(silent))
     }
 
     @Test
-    fun chatGptsPlanIsOfferedOnAPhoneOnlyWhereItsBrowserSignInComesBack() = runTest {
-        val older = """{"providerClis":[{"id":"codex","signIn":{"methods":["device"]}},{"id":"claude"}]}"""
-        assertEquals(setOf("claude"), CloudProviders.phoneSignIns(AgentClient(Server(mapOf("GET /v0/provider-clis" to listOf(200 to older))), "t")))
-        assertEquals(setOf("codex", "claude"), CloudProviders.phoneSignIns(AgentClient(Server(mapOf("GET /v0/provider-clis" to listOf(200 to clis))), "t")))
-        val said = CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true)
-        assertFalse(said.withSignIns(setOf("claude")).codexSignIn)
-        assertTrue(said.withSignIns(setOf("codex")).codexSignIn)
-        // The source says nothing until it knows, so a sheet never changes under the person.
-        for ((answer, offered) in listOf(older to false, clis to true)) {
-            val server = Server(
-                mapOf(
-                    "GET /v0/cloud/providers" to listOf(200 to """{"providers":[],"capabilities":{"apiKeys":true,"claudeSetupToken":false,"codexSignIn":true}}"""),
-                    "GET /v0/provider-clis" to listOf(200 to answer),
+    fun theSourceReadsOnlyTheProvidersAndTriesAgainThenOffersEverything() = runTest {
+        val server = Server(
+            mapOf(
+                "GET /v0/cloud/providers" to listOf(
+                    500 to """{"error":"internal","code":"internal"}""",
+                    200 to """{"providers":[],"capabilities":{"apiKeys":true,"claudeSetupToken":false,"codexSignIn":true}}""",
                 ),
-            )
-            val client = AgentClient(server, "t")
-            val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-            val source = CloudProvidersSource({ CloudProviders.read(client) }, { CloudProviders.phoneSignIns(client) }, kotlinx.coroutines.flow.MutableSharedFlow(), scope)
-            assertEquals(null, source.capabilities.value)
-            runCurrent()
-            assertEquals(offered, source.capabilities.value!!.codexSignIn)
-            assertTrue(source.capabilities.value!!.apiKeys)
-            scope.cancel()
-        }
+            ),
+        )
+        val client = AgentClient(server, "t")
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val source = CloudProvidersSource({ CloudProviders.read(client) }, kotlinx.coroutines.flow.MutableSharedFlow(), scope)
+        runCurrent()
+        // The first read failed: nothing said yet, tried again in a second.
+        assertEquals(null, source.capabilities.value)
+        advanceTimeBy(1_001)
+        assertEquals(CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true), source.capabilities.value)
+        assertTrue(source.connections.value is CloudProvidersSource.State.Loaded)
+        assertEquals(listOf("GET /v0/cloud/providers", "GET /v0/cloud/providers"), server.asked.map { it.first })
+        scope.cancel()
+
+        // Never readable: everything the app knows, once the tries are spent.
+        val down = Server(mapOf("GET /v0/cloud/providers" to listOf(500 to """{"error":"internal","code":"internal"}""")))
+        val failing = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val failed = CloudProvidersSource({ CloudProviders.read(AgentClient(down, "t")) }, kotlinx.coroutines.flow.MutableSharedFlow(), failing)
+        advanceTimeBy(7_001)
+        assertEquals(CloudCapabilities.Permissive, failed.capabilities.value)
+        assertEquals(CloudProvidersSource.State.Failed, failed.connections.value)
+        assertEquals(4, down.asked.size)
+        failing.cancel()
     }
 
     @Test
