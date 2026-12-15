@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import {
@@ -14,11 +15,13 @@ import {
     type StewardUsageBucket,
 } from '@slopus/happy-wire';
 import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
+import { useIsDesktopModalScene } from '@/components/DesktopModalScene';
 import { Item } from '@/components/Item';
 import { ItemGroup } from '@/components/ItemGroup';
 import { ItemList } from '@/components/ItemList';
 import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
+import { Modal } from '@/modal';
 import {
     deleteStewardMemory,
     fetchStewardState,
@@ -96,6 +99,25 @@ function formatDuration(bucket: StewardUsageBucket): string {
     return `${(bucket.totalDurationMs / bucket.runs / 1000).toFixed(1)}s`;
 }
 
+// Close, Escape, backdrop and settings sidebar changes all remove the modal route.
+function StewardDraftGuard({ dirty }: { dirty: boolean }) {
+    const navigation = useNavigation();
+    const confirming = React.useRef(false);
+    usePreventRemove(dirty, async ({ data }) => {
+        if (confirming.current) return;
+        confirming.current = true;
+        try {
+            const discard = await Modal.confirm(t('delegation.unsavedTitle'), t('delegation.unsavedHint'), {
+                confirmText: t('delegation.discardChanges'), cancelText: t('delegation.keepEditing'), destructive: true,
+            });
+            if (discard && navigation.isFocused()) navigation.dispatch(data.action);
+        } finally {
+            confirming.current = false;
+        }
+    });
+    return null;
+}
+
 export const StewardSettingsManager = React.memo(function StewardSettingsManager(props: StewardSettingsManagerProps) {
     const { theme } = useUnistyles();
     const capabilityVersion = useStewardCapabilityVersion();
@@ -140,8 +162,14 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
     const [saving, setSaving] = React.useState(false);
     const [errorText, setErrorText] = React.useState<string | null>(null);
     const [statsRange, setStatsRange] = React.useState<StatsRange>('today');
-    const [customModelDraft, setCustomModelDraft] = React.useState(config.model);
+    const savedModel = config.model === 'default' ? '' : config.model;
+    const [customModelDraft, setCustomModelDraft] = React.useState(savedModel);
     const [editingMemory, setEditingMemory] = React.useState<MemoryDraft | null>(null);
+    const memoryBaseline = React.useRef('');
+
+    const inDesktopModal = useIsDesktopModalScene();
+    const dirty = customModelDraft.trim() !== savedModel
+        || (editingMemory !== null && JSON.stringify(editingMemory) !== memoryBaseline.current);
 
     const loadSeqRef = React.useRef(0);
     const lastLoadAttemptKeyRef = React.useRef<string | null>(null);
@@ -190,8 +218,8 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
 
     // Always reset custom model draft when switching machines even if both share the same model name (P2-15).
     React.useEffect(() => {
-        setCustomModelDraft(config.model === 'default' ? '' : config.model);
-    }, [selectedMachineId, config.engine, config.model]);
+        setCustomModelDraft(savedModel);
+    }, [selectedMachineId, config.engine, savedModel]);
 
     const loadState = React.useCallback(async () => {
         if (!selectedMachineId) return;
@@ -322,26 +350,17 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
     const openMemoryEditor = (rule?: StewardMemoryRule) => {
         // Block preference mutations until target machine is online with a loaded snapshot (R5 P2-5, R6 P2-4).
         if (!selectedMachineId || !canEditMachine) return;
-        if (rule) {
-            setEditingMemory({
-                machineId: selectedMachineId,
-                id: rule.id,
-                polarity: rule.polarity,
-                scope: rule.scope,
-                scopeTarget: rule.scopeTarget ?? '',
-                trigger: rule.trigger,
-                choice: rule.choice,
-            });
-        } else {
-            setEditingMemory({
-                machineId: selectedMachineId,
-                polarity: 'positive',
-                scope: 'project',
-                scopeTarget: '',
-                trigger: '',
-                choice: '',
-            });
-        }
+        const draft: MemoryDraft = {
+            machineId: selectedMachineId,
+            id: rule?.id,
+            polarity: rule?.polarity ?? 'positive',
+            scope: rule?.scope ?? 'project',
+            scopeTarget: rule?.scopeTarget ?? '',
+            trigger: rule?.trigger ?? '',
+            choice: rule?.choice ?? '',
+        };
+        memoryBaseline.current = JSON.stringify(draft);
+        setEditingMemory(draft);
     };
 
     const saveMemoryDraft = async () => {
@@ -434,6 +453,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
 
     return (
         <ItemList>
+            {inDesktopModal && <StewardDraftGuard dirty={dirty} />}
             {stewardMachines.length > 1 && (
                 <ItemGroup title={t('steward.machineGroup')}>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>

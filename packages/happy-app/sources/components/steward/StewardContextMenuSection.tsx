@@ -3,6 +3,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { StewardConfig, StewardFeedback, StewardJudgmentRecord } from '@slopus/happy-wire';
+import { useDesktopSettingsModal } from '@/components/DesktopSettingsModal';
 import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
@@ -14,7 +15,7 @@ export interface StewardContextMenuSectionProps {
     recentLogs: StewardJudgmentRecord[];
     onToggleSessionMute: () => void | Promise<void>;
     onRateLog: (logId: string, feedback: StewardFeedback, note?: string | null) => void | Promise<void>;
-    onOpenSettings: () => void;
+    machineId?: string;
     onBeforeAction?: (dismiss?: boolean) => void;
 }
 
@@ -52,6 +53,7 @@ function formatTotalTokens(record: StewardJudgmentRecord): string | null {
  */
 export const StewardContextMenuSection = React.memo(function StewardContextMenuSection(props: StewardContextMenuSectionProps) {
     const { theme } = useUnistyles();
+    const { isDesktop, openRoute } = useDesktopSettingsModal();
     const [logsOpen, setLogsOpen] = React.useState(false);
     const [downNoteLogId, setDownNoteLogId] = React.useState<string | null>(null);
     const [downNoteText, setDownNoteText] = React.useState('');
@@ -126,10 +128,11 @@ export const StewardContextMenuSection = React.memo(function StewardContextMenuS
 
                 <Pressable
                     testID="steward-menu-open-settings"
+                    aria-haspopup={isDesktop ? 'dialog' : undefined}
                     accessibilityRole="button"
                     onPress={() => {
                         props.onBeforeAction?.(true);
-                        props.onOpenSettings();
+                        openRoute('/settings/steward', props.machineId ? { machineId: props.machineId } : {});
                     }}
                     style={({ pressed }) => [styles.actionChip, pressed && styles.actionChipPressed]}
                 >

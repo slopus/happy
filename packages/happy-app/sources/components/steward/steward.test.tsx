@@ -12,6 +12,16 @@ import {
 } from '@slopus/happy-wire';
 import type { Message } from '@/sync/typesMessage';
 
+const mockNavigation = vi.hoisted(() => ({
+    push: vi.fn(),
+    desktop: true,
+    confirm: vi.fn(),
+}));
+vi.mock('@react-navigation/native', () => import('@react-navigation/core'));
+vi.mock('@/modal', () => ({ Modal: { confirm: mockNavigation.confirm } }));
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: mockNavigation.push }) }));
+vi.mock('@/utils/responsive', () => ({ useIsTablet: () => mockNavigation.desktop }));
+
 const mockApi = vi.hoisted(() => ({
     fetchStewardState: vi.fn(),
     updateStewardConfig: vi.fn(),
@@ -191,6 +201,11 @@ vi.mock('@/sync/apiSteward', () => ({
 import { IMAGE_AGENT_STYLE_PRESETS } from '@/components/agents/imageAgentPrompt';
 import { formatImageStyleOption } from '@/components/agents/imageStyleOptions';
 import { StewardSuggestionCapsule } from './StewardSuggestionCapsule';
+import { StackActions, type ParamListBase } from '@react-navigation/routers';
+import { BaseNavigationContainer, createNavigationContainerRef, createNavigatorFactory, useNavigationBuilder } from '@react-navigation/core';
+import { createDesktopModalRouter, getDesktopModalStart } from '@/navigation/desktopModalRouter';
+import { DesktopModalSceneContext } from '@/components/DesktopModalScene';
+import { DesktopSettingsModalProvider } from '@/components/DesktopSettingsModal';
 import { StewardContextMenuSection } from './StewardContextMenuSection';
 import { StewardSettingsManager } from './StewardSettingsManager';
 import {
@@ -230,6 +245,8 @@ beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     resetStewardStore();
     vi.clearAllMocks();
+    mockNavigation.push.mockReset();
+    mockNavigation.desktop = true;
     mockStorageState.socketStatus = 'connected';
     mockStorageState.machines = {
         'm-a': { id: 'm-a', active: true, metadata: { host: 'mac-a', steward: 1 }, metadataVersion: 1, daemonState: null, daemonStateVersion: 1 },
@@ -304,26 +321,92 @@ describe('StewardContextMenuSection (+ menu integration)', () => {
         usage: { inputTokens: 1500, cachedInputTokens: 500, outputTokens: 60, reported: true },
     };
 
-    it('supports session mute, expands recent logs for thumbs up/down + note, avoids redundant repeat votes, and opens settings', () => {
-        const onToggleSessionMute = vi.fn();
-        const onRateLog = vi.fn();
-        const onOpenSettings = vi.fn();
-        const onBeforeAction = vi.fn();
-
-        act(() => {
-            renderer = TestRenderer.create(
+    function menu(log: StewardJudgmentRecord, onRateLog: () => void, onBeforeAction: () => void) {
+        return (
+            <DesktopSettingsModalProvider>
                 <StewardContextMenuSection
                     config={DEFAULT_STEWARD_CONFIG}
                     sessionMuted={false}
                     checking={false}
-                    recentLogs={[sampleLog]}
-                    onToggleSessionMute={onToggleSessionMute}
+                    recentLogs={[log]}
+                    onToggleSessionMute={vi.fn()}
                     onRateLog={onRateLog}
-                    onOpenSettings={onOpenSettings}
+                    machineId="m-b"
                     onBeforeAction={onBeforeAction}
-                />,
-            );
+                />
+            </DesktopSettingsModalProvider>
+        );
+    }
+
+    it('preserves the machine and regular navigation on narrow Web', () => {
+        mockNavigation.desktop = false;
+        act(() => { renderer = TestRenderer.create(menu(sampleLog, vi.fn(), vi.fn())); });
+        act(() => renderer!.root.findByProps({ testID: 'steward-menu-open-settings' }).props.onPress());
+        expect(mockNavigation.push).toHaveBeenCalledExactlyOnceWith({
+            pathname: '/settings/steward', params: { machineId: 'm-b' },
         });
+    });
+
+    it('returns to the same conversation on close and protects unsaved edits until discarded', async () => {
+        mockApi.fetchStewardState.mockResolvedValue(makeSnapshot());
+        function Navigator(props: any) {
+            const { state, descriptors, NavigationContent } = useNavigationBuilder(createDesktopModalRouter, props);
+            const start = getDesktopModalStart(state);
+            return <NavigationContent>
+                {state.routes.map((route, index) => (
+                    <DesktopModalSceneContext.Provider key={route.key} value={start >= 0 && index >= start}>
+                        {descriptors[route.key].render()}
+                    </DesktopModalSceneContext.Provider>
+                ))}
+            </NavigationContent>;
+        }
+        const Stack = createNavigatorFactory(Navigator)();
+        const Session = () => menu(sampleLog, vi.fn(), vi.fn());
+        const Settings = ({ route }: any) => <StewardSettingsManager initialMachineId={route.params.machineId} />;
+        const ref = createNavigationContainerRef<ParamListBase>();
+        mockNavigation.push.mockImplementation(({ pathname, params }) => ref.dispatch(StackActions.push(pathname.slice(1), params)));
+        await act(async () => {
+            renderer = TestRenderer.create(<BaseNavigationContainer ref={ref}>
+                <Stack.Navigator>
+                    <Stack.Screen name="session/[id]" component={Session} />
+                    <Stack.Screen name="settings/steward" component={Settings} />
+                </Stack.Navigator>
+            </BaseNavigationContainer>);
+        });
+        const field = (testID: string) => renderer!.root.findByProps({ testID }).props;
+        const open = () => act(async () => { field('steward-menu-open-settings').onPress(); });
+        const close = () => act(async () => { ref.dispatch({ type: 'CLOSE_DESKTOP_MODAL' }); });
+        const conversation = renderer!.root.findByType(Session);
+        expect(field('steward-menu-open-settings')['aria-haspopup']).toBe('dialog');
+        await open();
+        expect(mockApi.fetchStewardState).toHaveBeenCalledWith('m-b');
+        expect(renderer!.root.findByType(Session)).toBe(conversation);
+        await close();
+        expect(renderer!.root.findAllByType(Settings)).toHaveLength(0);
+        expect(mockNavigation.confirm).not.toHaveBeenCalled();
+        await open();
+        const original = field('steward-custom-model-input').value;
+        act(() => field('steward-custom-model-input').onChangeText('draft-model'));
+        mockNavigation.confirm.mockResolvedValueOnce(false);
+        await close();
+        expect(mockNavigation.confirm).toHaveBeenCalledOnce();
+        expect(field('steward-custom-model-input').value).toBe('draft-model');
+        act(() => field('steward-custom-model-input').onChangeText(original));
+        act(() => field('steward-memory-add-btn').onPress());
+        act(() => field('steward-edit-choice').onChangeText('unsaved choice'));
+        mockNavigation.confirm.mockResolvedValueOnce(true);
+        await close();
+        expect(mockNavigation.confirm).toHaveBeenCalledTimes(2);
+        expect(renderer!.root.findAllByType(Settings)).toHaveLength(0);
+        expect(renderer!.root.findByType(Session)).toBe(conversation);
+        expect(mockApi.updateStewardConfig).not.toHaveBeenCalled();
+        expect(mockApi.upsertStewardMemory).not.toHaveBeenCalled();
+    });
+
+    it('supports log feedback and dismisses the menu before opening the machine’s desktop settings dialog', () => {
+        const onRateLog = vi.fn();
+        const onBeforeAction = vi.fn();
+        act(() => { renderer = TestRenderer.create(menu(sampleLog, onRateLog, onBeforeAction)); });
 
         expect(renderer!.root.findAllByProps({ testID: 'steward-menu-logs-list' })).toHaveLength(0);
 
@@ -352,18 +435,7 @@ describe('StewardContextMenuSection (+ menu integration)', () => {
         // Re-render with log already marked down -> tapping down opens note editor WITHOUT firing redundant RPC (P2-6)
         onRateLog.mockClear();
         act(() => {
-            renderer!.update(
-                <StewardContextMenuSection
-                    config={DEFAULT_STEWARD_CONFIG}
-                    sessionMuted={false}
-                    checking={false}
-                    recentLogs={[{ ...sampleLog, feedback: 'down', feedbackNote: '前端别推 Codex' }]}
-                    onToggleSessionMute={onToggleSessionMute}
-                    onRateLog={onRateLog}
-                    onOpenSettings={onOpenSettings}
-                    onBeforeAction={onBeforeAction}
-                />,
-            );
+            renderer!.update(menu({ ...sampleLog, feedback: 'down', feedbackNote: '前端别推 Codex' }, onRateLog, onBeforeAction));
         });
         act(() => {
             renderer!.root.findByProps({ testID: 'steward-log-down-log-1' }).props.onPress();
@@ -374,7 +446,10 @@ describe('StewardContextMenuSection (+ menu integration)', () => {
             renderer!.root.findByProps({ testID: 'steward-menu-open-settings' }).props.onPress();
         });
         expect(onBeforeAction).toHaveBeenCalledWith(true);
-        expect(onOpenSettings).toHaveBeenCalledTimes(1);
+        expect(mockNavigation.push).toHaveBeenCalledExactlyOnceWith({
+            pathname: '/settings/steward', params: { machineId: 'm-b', desktopModal: '1' },
+        });
+        expect(onBeforeAction).toHaveBeenCalledBefore(mockNavigation.push);
     });
 });
 

@@ -3958,10 +3958,10 @@ function SessionViewLoaded({
                 recentLogs={steward.recentLogs}
                 onToggleSessionMute={steward.toggleSessionMute}
                 onRateLog={steward.rateLog}
-                onOpenSettings={() => router.push({ pathname: '/settings/steward', params: machineId ? { machineId } : {} } as any)}
+                machineId={machineId}
             />
         );
-    }, [steward.supported, steward.config, steward.sessionMuted, steward.checking, steward.recentLogs, steward.toggleSessionMute, steward.rateLog, router, machineId]);
+    }, [steward.supported, steward.config, steward.sessionMuted, steward.checking, steward.recentLogs, steward.toggleSessionMute, steward.rateLog, machineId]);
 
     const hasTranscript = messages.length > 0 || !!session.metadata?.continuationOfSessionId
         || !!pendingPortableFork
