@@ -404,8 +404,9 @@ public actor SyncEngine {
         guard !stopped else { return }
         let wasBackgrounded = backgrounded
         // Past its deadline, or ended while away, the held run is over.
+        // It winds down behind the new run, which never waits on it.
         if backgrounded, holdDeadline.map({ ContinuousClock.now >= $0 }) == true || (runner != nil && eventStream == nil) {
-            guard await pause() else { return }
+            pauseSoon()
         }
         backgrounded = false
         await viewers.setForeground(true)
