@@ -21,7 +21,9 @@
     <string name="computer_step_title">Продолжите на компьютере</string>
     <string name="computer_step_title_optional">Настройте компьютер</string>
     <string name="computer_step_body">Войдите в %1$s на компьютере с помощью этого телефона.</string>
-    <string name="computer_step_body_ai">Войдите в %1$s на компьютере с помощью этого телефона, затем настройте там ИИ.</string>
-    <string name="computer_step_scan">Нажмите «Сканировать QR-код».</string>
+    <string name="computer_step_body_ai">Войдите в %1$s на компьютере с помощью этого телефона. ИИ вы настроите на компьютере.</string>
+    <string name="computer_step_download">Скачайте Happy с %1$s на компьютер и откройте его.</string>
+    <string name="computer_step_switch">Переключитесь на %1$s вверху, затем нажмите радужную кнопку %2$s.</string>
+    <string name="computer_step_scan">Нажмите радужную кнопку %1$s ниже и отсканируйте код, который показывает компьютер.</string>
     <string name="computer_step_not_code">Это не код входа. Отсканируйте QR-код, который показывает Happy на компьютере.</string>
 </resources>

@@ -234,10 +234,14 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
 
 /**
  * Continue on your computer, titled Set up your desktop while optional (AI
- * already linked; Steve), the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): the install
- * screen's numbered steps (download Happy from happy.engineering, follow
- * setup to its QR code) and a third, tap Scan QR code, under the TV. Scan
- * QR code reads the computer's sign-in code and signs it in to this server
+ * already linked; Steve), the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): three
+ * numbered steps under the TV, the install screen's in onboarding's words
+ * and iOS's (download Happy from happy.engineering and open it; switch to
+ * Happy Cloud and click the rainbow Continue mobile onboarding; tap the
+ * rainbow Scan QR code), each control named as it reads, in the title's
+ * colour. Scan QR code is desktop's rainbow pill ([CloudAction.rainbow]),
+ * so the phone's button matches the computer's (Kirill, 2026-12-15); once
+ * the step is done it is the plain secondary. Scan QR code reads the computer's sign-in code and signs it in to this server
  * ([OnboardingActions.signInComputer]); any other code says what to scan.
  * Skip for now, a ghost pill under Scan QR code as Invite your team's, only
  * while an AI provider is linked: without one, the computer is the way on,
@@ -274,6 +278,7 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
         },
         enabled = runner.running == null && actions.signInComputer != null,
         loading = runner.running == 0,
+        rainbow = !actions.done,
     )
     // Signed in from here already (a return after the computer was left to finish): Continue, and the code again if need be.
     val done = actions.done
@@ -290,11 +295,17 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
         // The whole step scrolls, the TV, title and words with the install steps (Kirill, 2026-12-15).
         scrollsHeader = true,
     ) {
+        val text = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
+        // Desktop's toggle and its rainbow button, named as the computer shows them.
+        val cloud = stringResource(R.string.computer_step_cloud)
+        val desktopButton = stringResource(R.string.computer_step_desktop_button)
         com.slopus.happy.ui.start.InstallSteps(
-            if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText,
-            (if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText).copy(alpha = StartSpec.SECONDARY_ALPHA),
+            text,
+            text.copy(alpha = StartSpec.SECONDARY_ALPHA),
             onOpenSite = { uriHandler.openUri(com.slopus.happy.ui.onboarding.DESKTOP_URL) },
-            third = stringResource(R.string.computer_step_scan),
+            download = R.string.computer_step_download,
+            second = com.slopus.happy.ui.start.emphasized(stringResource(R.string.computer_step_switch, cloud, desktopButton), text, cloud, desktopButton),
+            third = com.slopus.happy.ui.start.emphasized(stringResource(R.string.computer_step_scan, scan.title), text, scan.title),
         )
         Problem(runner.problem)
     }

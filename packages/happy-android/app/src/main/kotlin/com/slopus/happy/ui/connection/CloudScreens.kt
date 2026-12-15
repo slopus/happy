@@ -462,7 +462,11 @@ internal fun CloudFrame(
                     loading = primary.loading,
                     // A ghost primary in the dark is the filled one's light pill (Kirill): the dark surface vanished on the
                     // dark cards. In the light it stands opaque on the whole surface, so a step scrolling under it never shows through.
-                    display = if (primary.ghost && !HappyTheme.colors.dark) RoundButtonDisplay.Ghost else RoundButtonDisplay.Default,
+                    display = when {
+                        primary.rainbow -> RoundButtonDisplay.Rainbow
+                        primary.ghost && !HappyTheme.colors.dark -> RoundButtonDisplay.Ghost
+                        else -> RoundButtonDisplay.Default
+                    },
                     modifier = buttonWidth.testTag(CloudTags.PRIMARY)
                         .then(if (primary.ghost && !HappyTheme.colors.dark) Modifier.clip(RoundedCornerShape(percent = 50)).background(HappyTheme.colors.surface) else Modifier),
                 )
@@ -823,6 +827,12 @@ internal class CloudAction(
      * surface, as the filled one is: a step may scroll under it.
      */
     val ghost: Boolean = false,
+    /**
+     * As [CloudFrame]'s primary, desktop's rainbow pill
+     * ([RoundButtonDisplay.Rainbow]): Continue on your computer's Scan QR
+     * code, matching the button the computer shows its code under.
+     */
+    val rainbow: Boolean = false,
 )
 
 @Composable

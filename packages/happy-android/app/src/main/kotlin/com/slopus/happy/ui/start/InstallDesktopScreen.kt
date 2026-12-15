@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.start
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -394,22 +395,33 @@ internal object InstallStepsSpec {
  * "1." and "2." (and "3.", [third], onboarding's Continue on your computer) in one column, each step's words starting on one line down
  * the block and wrapping under themselves: as wide as its longest line, so
  * the block sits centred under the title. The first step opens the site
- * (the domain underlined, in the title's colour).
+ * (the domain underlined, in the title's colour). Onboarding words its own
+ * steps: [download] (a format taking the domain) and [second] in place of
+ * the install screen's, its named controls in the title's colour
+ * ([installStepEmphasis]).
  */
 @Composable
-internal fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, modifier: Modifier = Modifier, unseenRoom: Boolean = false, third: String? = null) {
+internal fun InstallSteps(
+    text: Color,
+    secondary: Color,
+    onOpenSite: () -> Unit,
+    modifier: Modifier = Modifier,
+    unseenRoom: Boolean = false,
+    @StringRes download: Int = R.string.start_install_step_download,
+    second: AnnotatedString? = null,
+    third: AnnotatedString? = null,
+) {
     val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     val domain = stringResource(R.string.onboarding_install_body_link)
-    val first = stringResource(R.string.start_install_step_download, domain)
-    val second = stringResource(R.string.start_install_step_setup)
+    val first = stringResource(download, domain)
     val steps = listOf(
         buildAnnotatedString {
             append(first)
             val start = first.indexOf(domain)
-            if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline), start, start + domain.length)
+            if (start >= 0) addStyle(installStepEmphasis(text).merge(SpanStyle(textDecoration = TextDecoration.Underline)), start, start + domain.length)
         },
-        AnnotatedString(second),
-    ) + listOfNotNull(third?.let(::AnnotatedString))
+        second ?: AnnotatedString(stringResource(R.string.start_install_step_setup)),
+    ) + listOfNotNull(third)
     val numbers = listOf("1.", "2.", "3.").take(steps.size)
     val style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading)
     val measurer = rememberTextMeasurer()
@@ -440,6 +452,22 @@ internal fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit,
         }
     }
 }
+
+/** A name in an install step (the site, a control to find): semibold, in the title's colour [text]. */
+internal fun installStepEmphasis(text: Color) = SpanStyle(color = text, fontWeight = FontWeight.SemiBold)
+
+/** [filled], a step's words, with each of [names] in it set in [installStepEmphasis]. */
+internal fun emphasized(filled: String, text: Color, vararg names: String): AnnotatedString =
+    buildAnnotatedString {
+        append(filled)
+        var from = 0
+        for (name in names) {
+            val start = filled.indexOf(name, from).takeIf { it >= 0 } ?: filled.indexOf(name)
+            if (start < 0) continue
+            addStyle(installStepEmphasis(text), start, start + name.length)
+            from = start + name.length
+        }
+    }
 
 /**
  * "Download from happy.engineering", [linked] (the domain) underlined in

@@ -315,7 +315,7 @@ class OnboardingKeyboardTest {
     @Config(qualifiers = PHONE)
     fun aStepThatFitsDoesntStretch() {
         show(computer, 0)
-        val line = rule.onNodeWithText("Tap Scan QR code.", useUnmergedTree = true)
+        val line = rule.onNodeWithText("Tap the rainbow Scan QR code button below and scan the code your computer shows.", useUnmergedTree = true)
         line.performTouchInput { swipeDown() }
         line.performTouchInput { swipeUp() }
         rule.waitForIdle()

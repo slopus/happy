@@ -21,7 +21,9 @@
     <string name="computer_step_title">Continue no computador</string>
     <string name="computer_step_title_optional">Configure o computador</string>
     <string name="computer_step_body">Entre em %1$s no computador com este telefone.</string>
-    <string name="computer_step_body_ai">Entre em %1$s no computador com este telefone e configure a IA lá.</string>
-    <string name="computer_step_scan">Toque em Escanear código QR.</string>
+    <string name="computer_step_body_ai">Entre em %1$s no computador com este telefone. Você vai configurar a IA no computador.</string>
+    <string name="computer_step_download">Baixe o Happy em %1$s no computador e abra-o.</string>
+    <string name="computer_step_switch">Mude para %1$s no topo e clique no botão arco-íris %2$s.</string>
+    <string name="computer_step_scan">Toque no botão arco-íris %1$s abaixo e escaneie o código que o computador mostra.</string>
     <string name="computer_step_not_code">Este não é um código de login. Escaneie o código QR que o Happy mostra no computador.</string>
 </resources>
