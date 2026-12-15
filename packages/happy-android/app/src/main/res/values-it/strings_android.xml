@@ -34,7 +34,7 @@
     <string name="state_animation_replay">Riproduci di nuovo</string>
     <string name="scan_no_camera">Questo dispositivo non ha una fotocamera. Incolla il link.</string>
     <string name="scan_camera_failed">Impossibile avviare la fotocamera. Riprova o incolla il link.</string>
-    <string name="scan_explanation">Scansiona il codice QR mostrato dall’app desktop di Happy.</string>
+    <string name="scan_explanation">Scansiona il codice che Happy mostra sul computer, nella schermata di benvenuto o nelle Impostazioni.</string>
     <string name="review_enjoying_happy">Ti sta piacendo Happy?</string>
     <string name="review_yeah">Sì!</string>
 </resources>

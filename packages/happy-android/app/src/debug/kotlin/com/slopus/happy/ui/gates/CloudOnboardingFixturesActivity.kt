@@ -47,7 +47,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
             HappyTheme {
                 var onboarding by remember {
                     mutableStateOf(start(set).let { o ->
-                        o.copy(owners = owners, gates = o.gates.map { if (it.id == require) it.copy(requirement = Requirement.Required, blocking = true) else it })
+                        o.copy(owners = owners, gates = o.gates.map { if (it.id == require) it.copy(requirement = Requirement.Required, blocking = it.id != OnboardingGate.CONTINUE_ON_COMPUTER) else it })
                     })
                 }
                 var passed by remember { mutableStateOf(setOf<String>()) }
@@ -66,9 +66,9 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                 CloudOnboardingFlow(
                     onboarding = onboarding,
                     plan = plan,
-                    server = "@acme",
+                    server = intent.getStringExtra("server") ?: "Acme",
                     seed = "acme",
-                    name = "Olga Petrova",
+                    name = intent.getStringExtra("name") ?: "Alex Rivera",
                     actions = OnboardingActions(
                         skip = { id -> delay(500); change(id, Status.Skipped); leave(id) },
                         check = { delay(700); throw IllegalStateException("offline") },
@@ -78,6 +78,8 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
                         skippable = plan.skippable,
                         leave = { leave(gate.id) },
+                        signInComputer = {},
+                        onComputer = { leave(gate.id) },
                         inference = remember { aiHost { change("inference", Status.Done) } },
                         plugins = PluginsHost(plugins, open = { key -> connect(key); change("plugins", Status.Done) }, refresh = {}),
                         teammates = TeammatesHost(
@@ -201,6 +203,11 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
     private fun start(set: String): CloudOnboarding {
         val github = Kind.Plugins(emptyList(), listOf(Kind.Plugins.Plugin("github", "GitHub", required = false, active = false)))
         return when (set) {
+            "computer" -> CloudOnboarding(false, gates = listOf(
+                OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
+                OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Done, kind = Kind.Inference(emptyList(), freeModel = true)),
+                OnboardingGate(OnboardingGate.CONTINUE_ON_COMPUTER, Scope.Member, Requirement.Optional, Status.Open, kind = Kind.ContinueOnComputer(intent.getStringExtra("require") != OnboardingGate.CONTINUE_ON_COMPUTER)),
+            ))
             "waiting" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("plugins", Scope.Server, Requirement.Required, Status.Open, canComplete = false, kind = github),

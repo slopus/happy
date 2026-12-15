@@ -33,13 +33,20 @@
     <string name="phone_sign_in_title">コンピュータで確認してください</string>
     <string name="phone_sign_in_body">コンピュータに同じ4つの絵文字が表示されていることを確認してください。</string>
     <string name="phone_sign_in_denied">コンピュータのサインインが終了しました。コンピュータで再度サインインし、新しいコードをスキャンしてください。</string>
-    <string name="start_guide_open_self_hosted">Happy をインストールして開きます。セルフホストを選んだまま、下に示すボタンをクリックします。</string>
-    <string name="start_guide_cloud_download">パソコンで %1$s から Happy をダウンロードし、インストールして開きます。</string>
-    <string name="start_guide_cloud_choose">クラウドを選び、「Happy Cloud を設定」をクリックします。</string>
-    <string name="start_guide_cloud_continue">「モバイルのセットアップを続ける」をクリックします。</string>
-    <string name="start_desktop_continue">モバイルのセットアップを続ける</string>
+    <string name="start_guide_open_self_hosted">Happy をインストールして開きます。「Happy をセルフホスト」で、下に示すボタンをクリックします。</string>
+    <string name="start_guide_cloud_download">パソコンで %1$s から Happy Desktop をダウンロードして開きます。</string>
     <string name="start_toggle_cloud">クラウド</string>
     <string name="start_desktop_preview">パソコンの Happy デスクトップアプリ</string>
     <string name="start_desktop_self_host">このパソコンでセルフホスト</string>
     <string name="emoji_match_title">絵文字は一致していますか？</string>
+    <string name="start_guide_cloud_code">ようこそ画面の「モバイルで始めた」の下に、Happy がコードを表示します。</string>
+    <string name="start_guide_cloud_scan">「QR コードをスキャン」をタップして、そのコードをスキャンします。</string>
+    <string name="start_desktop_from_mobile">モバイルで始めた</string>
+    <string name="start_desktop_self_host_card">Happy をセルフホスト</string>
+    <string name="start_get_started">はじめる</string>
+    <string name="start_choice_title">どのように始めますか？</string>
+    <string name="start_choice_desktop_title">デスクトップアプリを持っている</string>
+    <string name="start_choice_desktop_body">パソコンの Happy に表示されたコードをスキャンします。</string>
+    <string name="start_choice_cloud_title">モバイルで Happy Cloud を設定</string>
+    <string name="start_choice_cloud_body">このスマホでアカウントとサーバーを作成します。</string>
 </resources>

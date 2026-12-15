@@ -302,6 +302,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                         }
                         page<UnlockAccountRoute> { entry -> UnlockAccount(graph, nav, entry.toRoute<UnlockAccountRoute>().id) }
                         page<InstallDesktopRoute> { InstallDesktop(graph, nav, add) }
+                        page<com.slopus.happy.ui.start.StartChoicesRoute> { com.slopus.happy.ui.start.StartChoices(graph, nav, add) }
                         page<com.slopus.happy.ui.connection.ConnectRoute> { com.slopus.happy.ui.connection.Connect(graph, nav, add) }
                         // Home itself, or with home in the tablet's sidebar the empty main panel.
                         page<HomeRoute> { if (LocalHomeInSidebar.current) MainPanelPlaceholder() else home(MainPanelOpener.Push) }

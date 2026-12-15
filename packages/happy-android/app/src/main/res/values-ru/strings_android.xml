@@ -35,7 +35,7 @@
     <string name="state_animation_replay">Воспроизвести снова</string>
     <string name="scan_no_camera">На этом устройстве нет камеры. Вставьте ссылку.</string>
     <string name="scan_camera_failed">Не удалось запустить камеру. Попробуйте снова или вставьте ссылку.</string>
-    <string name="scan_explanation">Отсканируйте QR-код, который показывает приложение Happy на компьютере.</string>
+    <string name="scan_explanation">Отсканируйте код, который Happy показывает на компьютере: на экране приветствия или в настройках.</string>
     <string name="review_enjoying_happy">Вам нравится Happy?</string>
     <string name="review_yeah">Да!</string>
 </resources>

@@ -179,10 +179,11 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
 
 /**
  * Continue on your computer, the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): Happy
- * Cloud's desktop guide (download Happy from happy.engineering, choose Cloud
- * and Setup Happy Cloud, then Continue mobile onboarding, as its miniature
- * shows) under the TV, Scan QR code low where the first screen's is. Scan
- * QR code reads the computer's sign-in code and signs it in to this server
+ * Cloud's desktop guide (download and open Happy Desktop, find the code on
+ * its welcome under I started from mobile, as its miniature shows, and
+ * scan it) under the TV, Scan QR code low where the first screen's is. Scan
+ * QR code reads the computer's sign-in code (its link, or Desktop's plain
+ * `HAPPY1:sign-in:` code) and signs it in to this server
  * ([OnboardingActions.signInComputer]); any other code says what to scan.
  * Skip for now only while an AI provider is linked: without one, the
  * computer is the way on, and AI is set up there.
@@ -204,8 +205,8 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
                 when (val result = scanner.scan(com.slopus.happy.ui.connect.ScanRequest())) {
                     is com.slopus.happy.ui.connect.ScanResult.Scanned -> {
                         val text = result.value.trim()
-                        if (text.startsWith(com.slopus.happy.connection.ComputerCode.PREFIX)) {
-                            actions.signInComputer?.invoke(com.slopus.happy.connection.ComputerCode.parse(text))
+                        if (com.slopus.happy.connection.ComputerCode.claims(text, scanned = true)) {
+                            actions.signInComputer?.invoke(com.slopus.happy.connection.ComputerCode.parseScanned(text))
                         } else {
                             runner.problem = notCode
                         }
@@ -223,8 +224,8 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
     val done = actions.done
     val first = if (done) continueAction(actions) else scan
     val second = if (done) scan else skip?.takeIf { linked }
-    // Happy Cloud's desktop guide, as Self Hosted's is ([com.slopus.happy.ui.start.DesktopGuidePage]): Setup Happy Cloud there, then
-    // Continue mobile onboarding; the step's words say whether AI is set up there too.
+    // Happy Cloud's desktop guide, as Self Hosted's is ([com.slopus.happy.ui.start.DesktopGuidePage]): the code on Desktop's
+    // welcome, scanned here; the step's words say whether AI is set up there too.
     com.slopus.happy.ui.components.PortraitOnPhone()
     com.slopus.happy.ui.start.DesktopGuidePage(
         guide = com.slopus.happy.ui.start.DesktopGuide.Cloud,

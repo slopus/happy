@@ -20,4 +20,7 @@
     <string name="computer_step_body">Entre em %1$s no computador com este telefone.</string>
     <string name="computer_step_body_ai">Entre em %1$s no computador com este telefone e configure a IA lá.</string>
     <string name="computer_step_not_code">Este não é um código de login. Escaneie o código QR que o Happy mostra no computador.</string>
+    <string name="computer_sign_in_no_server_title">Primeiro configure o Happy Cloud neste celular</string>
+    <string name="computer_sign_in_no_server_body">Para entrar no seu computador, este celular precisa de uma conta do Happy Cloud.</string>
+    <string name="computer_sign_in_set_up_cloud">Configurar o Happy Cloud</string>
 </resources>

@@ -33,13 +33,20 @@
     <string name="phone_sign_in_title">Potwierdź na komputerze</string>
     <string name="phone_sign_in_body">Sprawdź, czy komputer pokazuje te same cztery emoji.</string>
     <string name="phone_sign_in_denied">Logowanie na komputerze wygasło. Zaloguj się na komputerze ponownie i zeskanuj nowy kod.</string>
-    <string name="start_guide_open_self_hosted">Zainstaluj i otwórz Happy. Pozostaw wybrane Własny serwer, a potem kliknij przycisk pokazany poniżej.</string>
-    <string name="start_guide_cloud_download">Na komputerze pobierz Happy z %1$s, a potem zainstaluj je i otwórz.</string>
-    <string name="start_guide_cloud_choose">Wybierz Chmura, a potem kliknij Skonfiguruj Happy Cloud.</string>
-    <string name="start_guide_cloud_continue">Kliknij Kontynuuj konfigurację na telefonie.</string>
-    <string name="start_desktop_continue">Kontynuuj konfigurację na telefonie</string>
+    <string name="start_guide_open_self_hosted">Zainstaluj i otwórz Happy. W sekcji Hostuj Happy samodzielnie kliknij przycisk pokazany poniżej.</string>
+    <string name="start_guide_cloud_download">Na komputerze pobierz Happy Desktop z %1$s i otwórz je.</string>
     <string name="start_toggle_cloud">Chmura</string>
     <string name="start_desktop_preview">Aplikacja Happy na Twoim komputerze</string>
     <string name="start_desktop_self_host">Hostuj na tym komputerze</string>
     <string name="emoji_match_title">Czy emoji się zgadzają?</string>
+    <string name="start_guide_cloud_code">Na ekranie powitalnym, pod Zaczynam od telefonu, Happy pokazuje kod.</string>
+    <string name="start_guide_cloud_scan">Stuknij Zeskanuj kod QR i zeskanuj ten kod.</string>
+    <string name="start_desktop_from_mobile">Zaczynam od telefonu</string>
+    <string name="start_desktop_self_host_card">Hostuj Happy samodzielnie</string>
+    <string name="start_get_started">Zaczynamy</string>
+    <string name="start_choice_title">Jak chcesz zacząć?</string>
+    <string name="start_choice_desktop_title">Mam już aplikację na komputer</string>
+    <string name="start_choice_desktop_body">Zeskanuj kod z Happy na komputerze.</string>
+    <string name="start_choice_cloud_title">Skonfiguruj Happy Cloud na telefonie</string>
+    <string name="start_choice_cloud_body">Utwórz konto i serwer na tym telefonie.</string>
 </resources>

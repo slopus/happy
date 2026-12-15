@@ -20,4 +20,7 @@
     <string name="computer_step_body">用此手機在電腦上登入 %1$s。</string>
     <string name="computer_step_body_ai">用此手機在電腦上登入 %1$s，然後在那裡設定 AI。</string>
     <string name="computer_step_not_code">這不是登入代碼。請掃描電腦上 Happy 顯示的 QR 碼。</string>
+    <string name="computer_sign_in_no_server_title">請先在這支手機上設定 Happy Cloud</string>
+    <string name="computer_sign_in_no_server_body">要登入你的電腦，這支手機需要一個 Happy Cloud 帳號。</string>
+    <string name="computer_sign_in_set_up_cloud">設定 Happy Cloud</string>
 </resources>

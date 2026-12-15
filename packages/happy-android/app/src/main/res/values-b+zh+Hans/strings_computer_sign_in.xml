@@ -20,4 +20,7 @@
     <string name="computer_step_body">用此手机在电脑上登录 %1$s。</string>
     <string name="computer_step_body_ai">用此手机在电脑上登录 %1$s，然后在那里设置 AI。</string>
     <string name="computer_step_not_code">这不是登录代码。请扫描电脑上 Happy 显示的二维码。</string>
+    <string name="computer_sign_in_no_server_title">请先在这部手机上设置 Happy Cloud</string>
+    <string name="computer_sign_in_no_server_body">要登录你的电脑，这部手机需要一个 Happy Cloud 账户。</string>
+    <string name="computer_sign_in_set_up_cloud">设置 Happy Cloud</string>
 </resources>

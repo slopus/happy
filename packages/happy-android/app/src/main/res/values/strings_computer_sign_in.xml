@@ -25,4 +25,7 @@
     <string name="computer_step_body">Sign in to %1$s on your computer with this phone.</string>
     <string name="computer_step_body_ai">Sign in to %1$s on your computer with this phone, then set up AI there.</string>
     <string name="computer_step_not_code">This isn\'t a sign-in code. Scan the QR code Happy shows on your computer.</string>
+    <string name="computer_sign_in_no_server_title">Set up Happy Cloud on this phone first</string>
+    <string name="computer_sign_in_no_server_body">To sign in your computer, this phone needs a Happy Cloud account.</string>
+    <string name="computer_sign_in_set_up_cloud">Set up Happy Cloud</string>
 </resources>

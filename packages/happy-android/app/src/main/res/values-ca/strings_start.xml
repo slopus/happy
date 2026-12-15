@@ -33,13 +33,20 @@
     <string name="phone_sign_in_title">Confirma-ho a l\'ordinador</string>
     <string name="phone_sign_in_body">Comprova que l\'ordinador mostra els mateixos quatre emojis.</string>
     <string name="phone_sign_in_denied">La sessió de l\'ordinador ha acabat. Torna a iniciar sessió a l\'ordinador i escaneja el codi nou.</string>
-    <string name="start_guide_open_self_hosted">Instal·la i obre Happy. Deixa seleccionat Autoallotjat i fes clic al botó que es mostra a sota.</string>
-    <string name="start_guide_cloud_download">A l’ordinador, baixa Happy de %1$s, i després instal·la’l i obre’l.</string>
-    <string name="start_guide_cloud_choose">Tria Núvol i fes clic a Configura Happy Cloud.</string>
-    <string name="start_guide_cloud_continue">Fes clic a Continua la configuració al mòbil.</string>
-    <string name="start_desktop_continue">Continua la configuració al mòbil</string>
+    <string name="start_guide_open_self_hosted">Instal·la i obre Happy. A Allotja Happy tu mateix, fes clic al botó que es mostra a sota.</string>
+    <string name="start_guide_cloud_download">A l’ordinador, baixa Happy Desktop de %1$s i obre’l.</string>
     <string name="start_toggle_cloud">Núvol</string>
     <string name="start_desktop_preview">L’app d’escriptori de Happy a l’ordinador</string>
     <string name="start_desktop_self_host">Allotja en aquest ordinador</string>
     <string name="emoji_match_title">Coincideixen els emojis?</string>
+    <string name="start_guide_cloud_code">A la pantalla de benvinguda, a sota de He començat al mòbil, Happy mostra un codi.</string>
+    <string name="start_guide_cloud_scan">Toca Escaneja el codi QR i escaneja aquest codi.</string>
+    <string name="start_desktop_from_mobile">He començat al mòbil</string>
+    <string name="start_desktop_self_host_card">Allotja Happy tu mateix</string>
+    <string name="start_get_started">Comença</string>
+    <string name="start_choice_title">Com vols començar?</string>
+    <string name="start_choice_desktop_title">Ja tinc l’app d’escriptori</string>
+    <string name="start_choice_desktop_body">Escaneja un codi de Happy a l’ordinador.</string>
+    <string name="start_choice_cloud_title">Configura Happy Cloud al mòbil</string>
+    <string name="start_choice_cloud_body">Crea el compte i el servidor en aquest mateix mòbil.</string>
 </resources>

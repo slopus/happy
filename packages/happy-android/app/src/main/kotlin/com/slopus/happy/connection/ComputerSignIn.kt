@@ -36,10 +36,24 @@ class ComputerCode private constructor(internal val key: String, internal val ra
     companion object {
         const val PREFIX = "${HappyShareLinks.PREFIX}1/sign-in?"
 
+        /**
+         * Desktop's welcome code: plain ASCII, no URL, read only by Happy's own scanner (never a link
+         * the system opens). The same 43-character key as [PREFIX]'s, for the same sign-in.
+         */
+        const val SCANNED_PREFIX = "HAPPY1:sign-in:"
+
         /** Match the raw fragment exactly. No percent decoding, URL parameters, hosts or redirects. */
-        fun parse(link: String): ComputerCode? {
-            if (!link.startsWith(PREFIX) || link.length != PREFIX.length + 43) return null
-            val key = link.substring(PREFIX.length)
+        fun parse(link: String): ComputerCode? = key(link, PREFIX)
+
+        /** What Happy's scanner read: [SCANNED_PREFIX]'s code, or any [parse] reads. Exact case, nothing around the key. */
+        fun parseScanned(text: String): ComputerCode? = key(text, SCANNED_PREFIX) ?: parse(text)
+
+        /** Whether [text] claims to be a sign-in code at all, readable or not. */
+        fun claims(text: String, scanned: Boolean): Boolean = text.startsWith(PREFIX) || scanned && text.startsWith(SCANNED_PREFIX)
+
+        private fun key(text: String, prefix: String): ComputerCode? {
+            if (!text.startsWith(prefix) || text.length != prefix.length + 43) return null
+            val key = text.substring(prefix.length)
             val raw = CanonicalBase64Url.decode(key)?.takeIf { it.size == 32 } ?: return null
             return ComputerCode(key, raw)
         }

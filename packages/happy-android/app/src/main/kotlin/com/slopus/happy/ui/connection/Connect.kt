@@ -7,14 +7,12 @@ import androidx.compose.runtime.remember
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.ui.connect.ConnectFlow
-import com.slopus.happy.ui.start.Start
 import kotlinx.serialization.Serializable
 
 /**
- * Connect, the account menu's and Settings' Add: the first screen itself
- * ([Start]), its toggle between Happy Cloud and Self Hosted, Start straight
- * to the way chosen and Scan QR code under it, with ✕ at its top left, as
- * iOS's. One screen asks where agents run, however the person comes to it.
+ * Connect, the account menu's and Settings' Add: first launch's choices
+ * ([com.slopus.happy.ui.start.StartChoices]) with ✕ at their top left, as
+ * iOS's: scan Happy on a computer, or set up Happy Cloud on this phone.
  */
 @Serializable data object ConnectRoute
 
@@ -29,5 +27,5 @@ fun rememberConnect(nav: NavHostController): () -> Unit = remember(nav) {
 
 @Composable
 fun Connect(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
-    Start(graph, nav, add, onClose = { nav.popBackStack() })
+    com.slopus.happy.ui.start.StartChoices(graph, nav, add, onClose = { nav.popBackStack() })
 }

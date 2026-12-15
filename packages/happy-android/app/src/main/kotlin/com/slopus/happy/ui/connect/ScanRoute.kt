@@ -52,7 +52,7 @@ sealed interface ScanRoute {
 
     /**
      * Happy on a computer asking to be signed in from this phone
-     * (`#1/sign-in?…`), to the Happy Cloud server open here; null for one
+     * (`#1/sign-in?…`, or Desktop welcome's plain `HAPPY1:sign-in:…`), to the Happy Cloud server open here; null for one
      * that can't be read, which its screen says.
      */
     class ComputerSignIn(val code: ComputerCode?) : ScanRoute
@@ -66,6 +66,10 @@ sealed interface ScanRoute {
             // First: a phone sign-in and an invite are at web addresses any other code would call not Happy.
             if (text.trim().startsWith(PhoneCode.PREFIX)) return PhoneSignIn(PhoneCode.parse(text.trim()))
             if (text.trim().startsWith(ComputerCode.PREFIX)) return ComputerSignIn(ComputerCode.parse(text.trim()))
+            // Desktop's plain welcome code is the camera's alone: typed or pasted, it is no link.
+            if (text.trim().startsWith(ComputerCode.SCANNED_PREFIX)) {
+                return if (pasted) Problem(ScanProblem.InvalidUrl) else ComputerSignIn(ComputerCode.parseScanned(text.trim()))
+            }
             // The phone no longer approves a computer's sign-in: that code opens nothing, and says so.
             if (PhoneCode.isRetired(text.trim())) return Problem(ScanProblem.Retired)
             CloudInviteLink.of(text.trim())?.let { return CloudInvite(it) }

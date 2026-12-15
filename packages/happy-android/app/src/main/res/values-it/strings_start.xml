@@ -33,13 +33,20 @@
     <string name="phone_sign_in_title">Conferma sul computer</string>
     <string name="phone_sign_in_body">Verifica che il computer mostri le stesse quattro emoji.</string>
     <string name="phone_sign_in_denied">L\'accesso sul computer è terminato. Accedi di nuovo sul computer e scansiona il nuovo codice.</string>
-    <string name="start_guide_open_self_hosted">Installa e apri Happy. Lascia selezionato Self-hosted, poi fai clic sul pulsante mostrato qui sotto.</string>
-    <string name="start_guide_cloud_download">Sul computer, scarica Happy da %1$s, poi installalo e aprilo.</string>
-    <string name="start_guide_cloud_choose">Scegli Cloud, poi fai clic su Configura Happy Cloud.</string>
-    <string name="start_guide_cloud_continue">Fai clic su Continua la configurazione sul telefono.</string>
-    <string name="start_desktop_continue">Continua la configurazione sul telefono</string>
+    <string name="start_guide_open_self_hosted">Installa e apri Happy. In Ospita Happy da te, fai clic sul pulsante mostrato qui sotto.</string>
+    <string name="start_guide_cloud_download">Sul computer, scarica Happy Desktop da %1$s e aprilo.</string>
     <string name="start_toggle_cloud">Cloud</string>
     <string name="start_desktop_preview">L’app desktop di Happy sul tuo computer</string>
     <string name="start_desktop_self_host">Ospita su questo computer</string>
     <string name="emoji_match_title">Le emoji corrispondono?</string>
+    <string name="start_guide_cloud_code">Nella schermata di benvenuto, sotto Ho iniziato dal telefono, Happy mostra un codice.</string>
+    <string name="start_guide_cloud_scan">Tocca Scansiona codice QR e scansiona quel codice.</string>
+    <string name="start_desktop_from_mobile">Ho iniziato dal telefono</string>
+    <string name="start_desktop_self_host_card">Ospita Happy da te</string>
+    <string name="start_get_started">Inizia</string>
+    <string name="start_choice_title">Come vuoi iniziare?</string>
+    <string name="start_choice_desktop_title">Ho già l’app desktop</string>
+    <string name="start_choice_desktop_body">Scansiona un codice da Happy sul computer.</string>
+    <string name="start_choice_cloud_title">Configura Happy Cloud sul telefono</string>
+    <string name="start_choice_cloud_body">Crea account e server direttamente su questo telefono.</string>
 </resources>

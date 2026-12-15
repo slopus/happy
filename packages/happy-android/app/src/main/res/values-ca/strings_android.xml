@@ -34,7 +34,7 @@
     <string name="state_animation_replay">Torna a reproduir</string>
     <string name="scan_no_camera">Aquest dispositiu no té càmera. Enganxa l\'enllaç.</string>
     <string name="scan_camera_failed">No s\'ha pogut iniciar la càmera. Torna-ho a provar o enganxa l\'enllaç.</string>
-    <string name="scan_explanation">Escaneja el codi QR que mostra l’app d’escriptori de Happy.</string>
+    <string name="scan_explanation">Escaneja el codi que Happy mostra a l’ordinador, a la pantalla de benvinguda o a Configuració.</string>
     <string name="review_enjoying_happy">T’agrada Happy fins ara?</string>
     <string name="review_yeah">I tant!</string>
 </resources>

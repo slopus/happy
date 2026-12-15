@@ -39,13 +39,20 @@
     <string name="phone_sign_in_title">Confirm on your computer</string>
     <string name="phone_sign_in_body">Check that your computer shows the same four emoji.</string>
     <string name="phone_sign_in_denied">Your computer\'s sign-in has ended. Sign in on your computer again, then scan its new code.</string>
-    <string name="start_guide_open_self_hosted">Install and open Happy. Keep Self Hosted selected, then click the button shown below.</string>
-    <string name="start_guide_cloud_download">On your computer, download Happy from %1$s, then install and open it.</string>
-    <string name="start_guide_cloud_choose">Select Cloud, then click Setup Happy Cloud.</string>
-    <string name="start_guide_cloud_continue">Click Continue mobile onboarding.</string>
-    <string name="start_desktop_continue">Continue mobile onboarding</string>
+    <string name="start_guide_open_self_hosted">Install and open Happy. Under Self-host Happy, click the button shown below.</string>
+    <string name="start_guide_cloud_download">On your computer, download Happy Desktop from %1$s and open it.</string>
     <string name="start_toggle_cloud">Cloud</string>
     <string name="start_desktop_preview">Happy desktop app on your computer</string>
     <string name="start_desktop_self_host">Self host on this computer</string>
     <string name="emoji_match_title">Do the emoji match?</string>
+    <string name="start_guide_cloud_code">On its welcome screen, under I started from mobile, Happy shows a code.</string>
+    <string name="start_guide_cloud_scan">Tap Scan QR code and scan that code.</string>
+    <string name="start_desktop_from_mobile">I started from mobile</string>
+    <string name="start_desktop_self_host_card">Self-host Happy</string>
+    <string name="start_get_started">Get Started</string>
+    <string name="start_choice_title">How would you like to start?</string>
+    <string name="start_choice_desktop_title">I already have the desktop app</string>
+    <string name="start_choice_desktop_body">Scan a code from Happy on your computer.</string>
+    <string name="start_choice_cloud_title">Set up Happy Cloud on mobile</string>
+    <string name="start_choice_cloud_body">Create your account and server right on this phone.</string>
 </resources>

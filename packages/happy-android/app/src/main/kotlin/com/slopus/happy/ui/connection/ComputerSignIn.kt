@@ -142,6 +142,7 @@ object ComputerSignInTags {
     const val NAME = "computerSignIn.name"
     const val MATCH = "computerSignIn.match"
     const val MISMATCH = "computerSignIn.mismatch"
+    const val SET_UP_CLOUD = "computerSignIn.setUpCloud"
     const val DONE = "computerSignIn.done"
     const val RETRY = "computerSignIn.retry"
 }
@@ -342,6 +343,7 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
     val route = entry.toRoute<ComputerSignInRoute>()
     val request = viewModel<ComputerSignInRequest>(entry)
     val target = computerTarget(graph, route.connectionId, route.onboarding)
+    val cloud = LocalCloudConnect.current
     val leave = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
     val close = {
         request.cancel()
@@ -361,6 +363,7 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
         onReject = close,
         onRetry = request::retry,
         onClose = close,
+        onSetUpCloud = cloud?.let { open -> { leave(); open() } },
     )
 }
 
@@ -400,6 +403,8 @@ internal fun ComputerSignInScreen(
     onReject: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    /** Happy Cloud's sign-in, for a phone with no Happy Cloud server to sign the computer in to; null without Happy Cloud. */
+    onSetUpCloud: (() -> Unit)? = null,
 ) {
     val ink = heroText()
     val secondaryInk = heroText(secondary = true)
@@ -464,7 +469,19 @@ internal fun ComputerSignInScreen(
             words = { step.request?.let { Request(it) } }
             actions = { HeroActionsTop(); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
         }
-        is ComputerStep.Failed -> {
+        // Nothing to sign the computer in to yet: Happy Cloud on this phone first, or back where the scan began.
+        is ComputerStep.Failed -> if (step.issue == ComputerIssue.NoServer && onSetUpCloud != null) {
+            words = {
+                HeroTitle(stringResource(R.string.computer_sign_in_no_server_title))
+                Line(stringResource(R.string.computer_sign_in_no_server_body))
+            }
+            actions = {
+                HeroActionsTop()
+                RoundButton(stringResource(R.string.computer_sign_in_set_up_cloud), onSetUpCloud, Modifier.testTag(ComputerSignInTags.SET_UP_CLOUD))
+                Spacer(Modifier.height(PairingSpec.actionGap))
+                NeutralAction(stringResource(R.string.common_cancel), onClose, ink)
+            }
+        } else {
             words = {
                 HeroTitle(stringResource(R.string.computer_sign_in_failed))
                 Line(stringResource(computerIssueText(step.issue)))

@@ -20,4 +20,7 @@
     <string name="computer_step_body">このスマートフォンを使って、コンピュータで %1$s にサインインします。</string>
     <string name="computer_step_body_ai">このスマートフォンを使って、コンピュータで %1$s にサインインし、そこで AI を設定します。</string>
     <string name="computer_step_not_code">これはサインインコードではありません。コンピュータの Happy に表示される QR コードをスキャンしてください。</string>
+    <string name="computer_sign_in_no_server_title">まずこのスマホで Happy Cloud を設定してください</string>
+    <string name="computer_sign_in_no_server_body">パソコンにサインインするには、このスマホに Happy Cloud アカウントが必要です。</string>
+    <string name="computer_sign_in_set_up_cloud">Happy Cloud を設定</string>
 </resources>

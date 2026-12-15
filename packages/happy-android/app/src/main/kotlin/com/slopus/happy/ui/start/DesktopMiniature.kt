@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,11 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -52,22 +52,20 @@ object DesktopMiniatureTags {
     /** The button the guide says to click, the cursor on it. */
     const val BUTTON = "desktopMiniature.button"
     const val CURSOR = "desktopMiniature.cursor"
+    const val CODE = "desktopMiniature.code"
 }
 
 /** Which of Happy Desktop's screens a [DesktopMiniature] shows, and the button on it to click. */
 enum class DesktopView {
-    /** The welcome with Self Hosted chosen: Self host on this computer. */
+    /** The welcome's Self-host Happy card: Self host on this computer, to click. */
     SelfHosted,
-    /** The welcome with Cloud chosen: Setup Happy Cloud. */
-    CloudSetup,
-    /** After Setup Happy Cloud: the rainbow Continue mobile onboarding alone. */
-    CloudContinue,
+    /** The welcome's I started from mobile card: its live code, to scan from this phone. */
+    StartedFromMobile,
 }
 
 /**
- * Happy Desktop, small: its welcome (the Self Hosted / Cloud toggle and
- * its action) or, after Setup Happy Cloud, the rainbow Continue mobile
- * onboarding alone. Fixed
+ * Happy Desktop's welcome, small: its Self-host Happy card or its I
+ * started from mobile card with the code. Fixed
  * colours and sizes: a picture of the computer's screen, not of this
  * phone's theme or text size.
  */
@@ -80,8 +78,15 @@ object DesktopMiniatureSpec {
     val controlHeight = 28.dp
     val controlGap = 8.dp
     val skyPadding = 22.dp
-    /** The Cloud guide's windows, inside its steps: less sky over and under. */
+    /** The Cloud guide's window, inside its steps: less sky over and under. */
     val compactSkyPadding = 14.dp
+    /** Desktop's Happy code on I started from mobile: a white disc this wide, its modules across, and the share of the disc they span. */
+    val code = 76.dp
+    const val CODE_MODULES = 21
+    const val CODE_SPAN = 0.62f
+    /** The code's middle: Happy's H, in Desktop's violet, over this many clear modules. */
+    val mark = Color(0xFF6D28D9)
+    const val MARK_MODULES = 5
     /** The controls' one width: the widest label with [side] at each end (room for the cursor), never past the window less [margin]. */
     val side = 20.dp
     val margin = 16.dp
@@ -98,32 +103,22 @@ object DesktopMiniatureSpec {
     val blue = Color(0xB31E46F0)
     val caption = Color(0xFFD1D1E8)
     val dots = listOf(Color(0xFFFF5F57), Color(0xFFFEBC2E), Color(0xFF28C840))
-    /** Desktop's secondary pills and its toggle's track: foreground at 6%, its edge at 16%. */
-    val quiet = Color(0x0FFFFFFF)
-    val quietLine = Color(0x29FFFFFF)
     val white = Color(0xFFFFFFFF)
     /** Desktop's action label on its white fill. */
     val ink = Color(0xFF14112E)
-    val beta = Color(0xFF7C3AED)
-    /** Continue mobile onboarding's rainbow, Desktop's at 100°, still. */
-    val rainbow = listOf(
-        Color(0xFFE11D48), Color(0xFFEA580C), Color(0xFFB45309), Color(0xFF15803D),
-        Color(0xFF0369A1), Color(0xFF6D28D9), Color(0xFFBE185D), Color(0xFFE11D48),
-    )
 }
 
 /**
  * Happy on the computer, small, dark and still, as wide as the guide's
  * words: a window titled "Happy desktop app on your computer" (its three
- * coloured dots before it) over Desktop's dark sky. [DesktopView.SelfHosted]
- * and [DesktopView.CloudSetup] show its welcome, the Self Hosted / Cloud
- * toggle (that half chosen, Cloud's Beta) over the white action for it;
- * [DesktopView.CloudContinue] the rainbow Continue mobile onboarding alone.
- * [compact] keeps less sky round them. Every control one width, hugging the widest label; what
- * isn't to be clicked is faded, and a desktop arrow
- * rests in the end of the one that is, past its words. A picture only:
- * nothing in it can be tapped, and a screen reader hears it as one ("Happy
- * desktop app on your computer, Self host on this computer").
+ * coloured dots before it) over Desktop's dark sky, showing one card of its
+ * welcome. [DesktopView.SelfHosted]: "Self-host Happy", faded, over a white
+ * Self host on this computer with a desktop arrow resting in its end.
+ * [DesktopView.StartedFromMobile]: "I started from mobile" over Desktop's round
+ * Happy code (a drawing, not a code anything reads). [compact] keeps less sky round
+ * them. A picture only: nothing in it can be tapped, and a screen reader
+ * hears it as one ("Happy desktop app on your computer, Self host on this
+ * computer").
  */
 @Composable
 fun DesktopMiniature(view: DesktopView, modifier: Modifier = Modifier, compact: Boolean = false) {
@@ -131,22 +126,15 @@ fun DesktopMiniature(view: DesktopView, modifier: Modifier = Modifier, compact: 
     val shape = RoundedCornerShape(spec.radius)
     val title = stringResource(R.string.start_desktop_preview)
     val selfHost = stringResource(R.string.start_desktop_self_host)
-    val resume = stringResource(R.string.start_desktop_continue)
-    val selfHosted = stringResource(R.string.start_toggle_self_hosted)
-    val cloud = stringResource(R.string.start_toggle_cloud)
-    val setup = stringResource(R.string.start_cloud_action)
+    val heading = stringResource(if (view == DesktopView.SelfHosted) R.string.start_desktop_self_host_card else R.string.start_desktop_from_mobile)
     // Sized in dp, as a picture is: the phone's text size doesn't grow the computer's.
     val density = LocalDensity.current
     fun type(size: Int, weight: FontWeight = FontWeight.Normal) = with(density) { happyTextStyle(fontSize = 1, lineHeight = 1, weight = weight).copy(fontSize = size.dp.toSp(), lineHeight = (size + 3).dp.toSp()) }
     val caption = type(10)
     val label = type(12, FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
-    val welcome = view != DesktopView.CloudContinue
-    val action = when (view) {
-        DesktopView.SelfHosted -> selfHost
-        DesktopView.CloudSetup -> setup
-        DesktopView.CloudContinue -> resume
-    }
+    val selfHosting = view == DesktopView.SelfHosted
+    val action = if (selfHosting) selfHost else heading
     Column(
         modifier
             .fillMaxWidth()
@@ -174,28 +162,15 @@ fun DesktopMiniature(view: DesktopView, modifier: Modifier = Modifier, compact: 
         ) {
             val width = with(density) {
                 val text = { s: String -> measurer.measure(s, label).size.width.toDp() }
-                val labels = if (welcome) listOf(text(action), (maxOf(text(selfHosted), text(cloud)) + spec.side) * 2 - spec.side * 2)
-                else listOf(text(action))
-                minOf(labels.max() + spec.side * 2, maxWidth - spec.margin * 2)
+                minOf(maxOf(text(action), text(heading)) + spec.side * 2, maxWidth - spec.margin * 2)
             }
             Column(
                 Modifier.width(width).padding(vertical = if (compact) spec.compactSkyPadding else spec.skyPadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(spec.controlGap),
             ) {
-                if (welcome) {
-                    MiniToggle(selfHosted, cloud, cloudChosen = view == DesktopView.CloudSetup, label, Modifier.fillMaxWidth().alpha(spec.FADED))
-                    MiniButton(action, label, Modifier.background(spec.white), spec.ink)
-                } else {
-                    MiniButton(
-                        action, label.copy(shadow = Shadow(Color(0x73000000), Offset(0f, 2f), 4f)),
-                        // Desktop's rainbow at 100°, its top sheen over it.
-                        Modifier
-                            .background(Brush.linearGradient(spec.rainbow, start = Offset.Zero, end = Offset(Float.POSITIVE_INFINITY, 300f)))
-                            .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.28f), 0.6f to Color.Transparent)),
-                        spec.white,
-                    )
-                }
+                Text(heading, style = label, color = spec.white, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alpha(if (selfHosting) spec.FADED else 1f))
+                if (selfHosting) MiniButton(selfHost, label, Modifier.background(spec.white), spec.ink) else MiniCode(Modifier.size(spec.code))
             }
         }
     }
@@ -240,37 +215,41 @@ private fun Cursor(modifier: Modifier) {
     }
 }
 
-/** Desktop's Self Hosted / Cloud toggle, small, with Self Hosted or [cloudChosen] chosen and Cloud's Beta tag. */
+/**
+ * Desktop's welcome code, drawn: round dots and three rounded finders on
+ * white. A fixed pattern, not a code anything reads.
+ */
 @Composable
-private fun MiniToggle(selfHosted: String, cloud: String, cloudChosen: Boolean, style: TextStyle, modifier: Modifier = Modifier) {
+private fun MiniCode(modifier: Modifier) {
     val spec = DesktopMiniatureSpec
-    val pill = RoundedCornerShape(percent = 50)
-    // Room over it for Cloud's Beta, inside the fade's layer, which clips.
-    Box(modifier.padding(top = 7.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = spec.controlHeight)
-                .clip(pill)
-                .background(spec.quiet)
-                .border(1.dp, spec.quietLine, pill)
-                .padding(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            listOf(selfHosted to !cloudChosen, cloud to cloudChosen).forEach { (half, chosen) ->
-                Box(
-                    Modifier.weight(1f).heightIn(min = spec.controlHeight - 4.dp).clip(pill).then(if (chosen) Modifier.background(spec.white) else Modifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(half, style = style, color = if (chosen) spec.ink else spec.white, maxLines = 1)
-                }
-            }
+    Canvas(modifier.testTag(DesktopMiniatureTags.CODE)) {
+        val radius = size.minDimension / 2
+        val middle = Offset(size.width / 2, size.height / 2)
+        // Desktop's disc: a faint violet rim, white inside, the code square with its quiet space round it.
+        drawCircle(spec.violet.copy(alpha = 0.5f), radius = radius, center = middle)
+        drawCircle(spec.white, radius = radius * 0.96f, center = middle)
+        val n = spec.CODE_MODULES
+        val cell = radius * 2 * spec.CODE_SPAN / n
+        val corner = middle - Offset(cell * n / 2, cell * n / 2)
+        val finders = listOf(0 to 0, n - 7 to 0, 0 to n - 7)
+        val clear = (n - spec.MARK_MODULES) / 2 until (n + spec.MARK_MODULES) / 2 + 1
+        fun inFinder(x: Int, y: Int) = finders.any { (fx, fy) -> x in fx - 1..fx + 7 && y in fy - 1..fy + 7 }
+        for (y in 0 until n) for (x in 0 until n) {
+            // A steady scatter, about half the modules.
+            if (inFinder(x, y) || x in clear && y in clear || (x * 7 + y * 13 + x * y) % 5 >= 2) continue
+            drawCircle(spec.ink, radius = cell * 0.42f, center = corner + Offset((x + 0.5f) * cell, (y + 0.5f) * cell))
         }
-        Text(
-            stringResource(R.string.start_toggle_beta),
-            style = style.copy(fontSize = style.fontSize * 0.75f, lineHeight = style.lineHeight * 0.75f, fontWeight = FontWeight.Bold),
-            color = spec.white,
-            modifier = Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = (-7).dp).clip(pill).background(spec.beta).padding(horizontal = 5.dp, vertical = 1.dp),
-        )
+        for ((fx, fy) in finders) {
+            val origin = corner + Offset(fx * cell, fy * cell)
+            drawRoundRect(spec.ink, origin + Offset(cell / 2, cell / 2), Size(cell * 6, cell * 6), CornerRadius(cell * 2), style = Stroke(width = cell))
+            drawRoundRect(spec.ink, origin + Offset(cell * 2, cell * 2), Size(cell * 3, cell * 3), CornerRadius(cell))
+        }
+        // Happy's H: three squares a side and one between, in the clear middle.
+        val square = cell * spec.MARK_MODULES / 3.4f
+        val step = square * 1.2f
+        val start = middle - Offset(step * 1.5f - (step - square) / 2, step * 1.5f - (step - square) / 2)
+        for ((col, row) in listOf(0 to 0, 0 to 1, 0 to 2, 1 to 1, 2 to 0, 2 to 1, 2 to 2)) {
+            drawRoundRect(spec.mark, start + Offset(col * step, row * step), Size(square, square), CornerRadius(square * 0.2f))
+        }
     }
 }

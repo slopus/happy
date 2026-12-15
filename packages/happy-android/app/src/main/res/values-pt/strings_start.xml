@@ -33,13 +33,20 @@
     <string name="phone_sign_in_title">Confirme no seu computador</string>
     <string name="phone_sign_in_body">Verifique se o seu computador mostra os mesmos quatro emojis.</string>
     <string name="phone_sign_in_denied">A sessão do seu computador terminou. Entre novamente no computador e escaneie o novo código.</string>
-    <string name="start_guide_open_self_hosted">Instale e abra o Happy. Mantenha Auto-hospedado selecionado e clique no botão mostrado abaixo.</string>
-    <string name="start_guide_cloud_download">No computador, baixe o Happy em %1$s, depois instale e abra.</string>
-    <string name="start_guide_cloud_choose">Escolha Nuvem e clique em Configurar o Happy Cloud.</string>
-    <string name="start_guide_cloud_continue">Clique em Continuar a configuração no celular.</string>
-    <string name="start_desktop_continue">Continuar a configuração no celular</string>
+    <string name="start_guide_open_self_hosted">Instale e abra o Happy. Em Hospede o Happy você mesmo, clique no botão mostrado abaixo.</string>
+    <string name="start_guide_cloud_download">No computador, baixe o Happy Desktop em %1$s e abra.</string>
     <string name="start_toggle_cloud">Nuvem</string>
     <string name="start_desktop_preview">O app Happy para computador no seu computador</string>
     <string name="start_desktop_self_host">Hospedar neste computador</string>
     <string name="emoji_match_title">Os emojis são iguais?</string>
+    <string name="start_guide_cloud_code">Na tela de boas-vindas, em Comecei pelo celular, o Happy mostra um código.</string>
+    <string name="start_guide_cloud_scan">Toque em Escanear código QR e escaneie esse código.</string>
+    <string name="start_desktop_from_mobile">Comecei pelo celular</string>
+    <string name="start_desktop_self_host_card">Hospede o Happy você mesmo</string>
+    <string name="start_get_started">Começar</string>
+    <string name="start_choice_title">Como você quer começar?</string>
+    <string name="start_choice_desktop_title">Já tenho o app para computador</string>
+    <string name="start_choice_desktop_body">Escaneie um código do Happy no seu computador.</string>
+    <string name="start_choice_cloud_title">Configure o Happy Cloud no celular</string>
+    <string name="start_choice_cloud_body">Crie sua conta e seu servidor neste celular.</string>
 </resources>

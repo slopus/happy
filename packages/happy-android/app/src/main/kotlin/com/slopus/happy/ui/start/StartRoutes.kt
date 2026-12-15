@@ -23,56 +23,70 @@ import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
 import kotlinx.serialization.Serializable
 
-/** The first screen's Pair my computer ([InstallDesktopScreen]). */
+/** The self-hosted guide ([InstallDesktopScreen]): from Happy Cloud's sign-in and an account that can't be unlocked, never first launch. */
 @Serializable data object InstallDesktopRoute
 
+/** First launch's second screen, and Add account's only one ([StartChoices]). */
+@Serializable data object StartChoicesRoute
+
 /**
- * The first screen: its toggle between Happy Cloud and Self Hosted, Start
- * straight to the way chosen: Happy Cloud's sign-in ([LocalCloudConnect])
- * or [InstallDesktopRoute] (the download, Scan QR code and, without a
- * computer, Continue on this phone), whose ⋮ has the other ways in; and
- * under it Scan QR code, Add's scanner ([add]), either way. Connect's is
- * the same screen ([com.slopus.happy.ui.connection.Connect]).
+ * First launch: the pitch ([PitchScreen]), whose Get Started opens the
+ * choices ([StartChoicesRoute]). Its ⋮ keeps the other ways in.
  */
 @Composable
-fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
+fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
     // Nothing to read from disk: the first frame is the whole screen.
     ReportDrawn()
-
-    val cloud = LocalCloudConnect.current
-    // A Happy Cloud server keeping this phone waiting tags Happy Cloud "Waitlist", but Sign up is still the sign-in:
-    // the account may be let in to another server, and the waitlist opens only from its own server.
-    val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
-    val waiting = agents.firstOrNull { it.waitlisted }
     OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() })
-    // Scan QR code and Enter link manually: what is read decides the rest. Restore and Happy CLI server are no way of the catalog's.
-    // Read as the person chooses: a phone whose only account can't be used is adding one, even with no ✕.
+    val scanCode = rememberScanCode(graph)
+    PitchScreen(
+        onGetStarted = { nav.navigate(StartChoicesRoute) { launchSingleTop = true } },
+        customServerLabel = rememberCustomServerLabel(graph),
+        onEnterLink = { scanCode { add.enteringLink = true } },
+        onRestore = { nav.navigate(RestoreRoute) },
+        onServer = { nav.navigate(ServerRoute) },
+    )
+}
+
+/**
+ * How would you like to start: Scan straight into Add's scanner ([add]),
+ * which routes any code (a computer's sign-in, its Settings' code, a local
+ * pairing, a Happy Cloud invite); or Happy Cloud's sign-in
+ * ([LocalCloudConnect]), then Create and the whole mobile onboarding.
+ * Back to the pitch on first launch; ✕ ([onClose]) from Add account.
+ */
+@Composable
+fun StartChoices(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
+    val cloud = LocalCloudConnect.current
+    val scanCode = rememberScanCode(graph)
     val surface = { if (graph.signInSurface() == OnboardingSurface.FirstLaunch) StartSurface.FirstLaunch else StartSurface.AddAccount }
-    val scanCode = { open: () -> Unit ->
-        Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.ScanCode, surface()))
-        OnboardingSteps.pairOpened(graph.signInSurface())
-        open()
-    }
-    StartScreen(
-        connecting = add.isLoading,
-        onStart = { way ->
-            // Self Hosted's Start is Pair my computer.
-            Analytics.record(
-                AnalyticsEvent.OnboardingWayChosen(if (way == StartWay.Cloud) OnboardingWay.HappyCloud else OnboardingWay.MyComputer, surface()),
-            )
-            when {
-                way == StartWay.Cloud && cloud != null -> cloud()
-                else -> nav.navigate(InstallDesktopRoute)
+    StartChoicesScreen(
+        onScan = { scanCode(add::scan) },
+        onCloud = cloud?.let { open ->
+            {
+                Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.HappyCloud, surface()))
+                open()
             }
         },
-        onScan = { scanCode(add::scan) },
+        scanning = add.isLoading,
+        onBack = { nav.popBackStack(); Unit }.takeIf { onClose == null },
         onClose = onClose,
         customServerLabel = rememberCustomServerLabel(graph),
         onEnterLink = { scanCode { add.enteringLink = true } },
         onRestore = { nav.navigate(RestoreRoute) },
         onServer = { nav.navigate(ServerRoute) },
-        waitlist = waiting != null,
     )
+}
+
+/** Scan QR code and Enter link manually: what is read decides the rest. Read as the person chooses. */
+@Composable
+private fun rememberScanCode(graph: AppGraph): (() -> Unit) -> Unit = remember(graph) {
+    { open ->
+        val surface = if (graph.signInSurface() == OnboardingSurface.FirstLaunch) StartSurface.FirstLaunch else StartSurface.AddAccount
+        Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.ScanCode, surface))
+        OnboardingSteps.pairOpened(graph.signInSurface())
+        open()
+    }
 }
 
 /**

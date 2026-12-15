@@ -33,13 +33,20 @@
     <string name="phone_sign_in_title">请在电脑上确认</string>
     <string name="phone_sign_in_body">请确认电脑上显示的是相同的四个表情。</string>
     <string name="phone_sign_in_denied">电脑上的登录已结束。请在电脑上重新登录，然后扫描新的代码。</string>
-    <string name="start_guide_open_self_hosted">安装并打开 Happy。保持选中自托管，然后点击下方所示的按钮。</string>
-    <string name="start_guide_cloud_download">在电脑上，从 %1$s 下载 Happy，然后安装并打开。</string>
-    <string name="start_guide_cloud_choose">选择云端，然后点击“设置 Happy Cloud”。</string>
-    <string name="start_guide_cloud_continue">点击“继续移动端引导”。</string>
-    <string name="start_desktop_continue">继续移动端引导</string>
+    <string name="start_guide_open_self_hosted">安装并打开 Happy。在“自托管 Happy”下，点击下方所示的按钮。</string>
+    <string name="start_guide_cloud_download">在电脑上，从 %1$s 下载 Happy Desktop 并打开。</string>
     <string name="start_toggle_cloud">云端</string>
     <string name="start_desktop_preview">你电脑上的 Happy 桌面应用</string>
     <string name="start_desktop_self_host">在这台电脑上自托管</string>
     <string name="emoji_match_title">表情符号一致吗？</string>
+    <string name="start_guide_cloud_code">在欢迎页面的“我从手机开始”下方，Happy 会显示一个代码。</string>
+    <string name="start_guide_cloud_scan">点击“扫描二维码”，扫描该代码。</string>
+    <string name="start_desktop_from_mobile">我从手机开始</string>
+    <string name="start_desktop_self_host_card">自托管 Happy</string>
+    <string name="start_get_started">开始</string>
+    <string name="start_choice_title">你想如何开始？</string>
+    <string name="start_choice_desktop_title">我已有桌面应用</string>
+    <string name="start_choice_desktop_body">扫描电脑上 Happy 显示的代码。</string>
+    <string name="start_choice_cloud_title">在手机上设置 Happy Cloud</string>
+    <string name="start_choice_cloud_body">直接在这部手机上创建账户和服务器。</string>
 </resources>

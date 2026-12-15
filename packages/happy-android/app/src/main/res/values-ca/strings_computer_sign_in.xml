@@ -20,4 +20,7 @@
     <string name="computer_step_body">Inicia la sessió a %1$s a l\'ordinador amb aquest telèfon.</string>
     <string name="computer_step_body_ai">Inicia la sessió a %1$s a l\'ordinador amb aquest telèfon i configura-hi la IA.</string>
     <string name="computer_step_not_code">Aquest no és un codi d\'inici de sessió. Escaneja el codi QR que mostra Happy a l\'ordinador.</string>
+    <string name="computer_sign_in_no_server_title">Primer configura Happy Cloud en aquest mòbil</string>
+    <string name="computer_sign_in_no_server_body">Per iniciar la sessió a l’ordinador, aquest mòbil necessita un compte de Happy Cloud.</string>
+    <string name="computer_sign_in_set_up_cloud">Configura Happy Cloud</string>
 </resources>

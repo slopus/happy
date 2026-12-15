@@ -33,13 +33,20 @@
     <string name="phone_sign_in_title">Confirma en tu ordenador</string>
     <string name="phone_sign_in_body">Comprueba que tu ordenador muestra los mismos cuatro emojis.</string>
     <string name="phone_sign_in_denied">La sesión de tu ordenador ha terminado. Inicia sesión de nuevo en el ordenador y escanea el nuevo código.</string>
-    <string name="start_guide_open_self_hosted">Instala y abre Happy. Deja seleccionado Autoalojado y haz clic en el botón que se muestra abajo.</string>
-    <string name="start_guide_cloud_download">En tu ordenador, descarga Happy desde %1$s, instálalo y ábrelo.</string>
-    <string name="start_guide_cloud_choose">Elige Nube y haz clic en Configurar Happy Cloud.</string>
-    <string name="start_guide_cloud_continue">Haz clic en Continuar la configuración en el móvil.</string>
-    <string name="start_desktop_continue">Continuar la configuración en el móvil</string>
+    <string name="start_guide_open_self_hosted">Instala y abre Happy. En Aloja Happy tú mismo, haz clic en el botón que se muestra abajo.</string>
+    <string name="start_guide_cloud_download">En tu ordenador, descarga Happy Desktop desde %1$s y ábrelo.</string>
     <string name="start_toggle_cloud">Nube</string>
     <string name="start_desktop_preview">La app de escritorio de Happy en tu ordenador</string>
     <string name="start_desktop_self_host">Alojar en este ordenador</string>
     <string name="emoji_match_title">¿Coinciden los emoji?</string>
+    <string name="start_guide_cloud_code">En la pantalla de bienvenida, debajo de Empecé en el móvil, Happy muestra un código.</string>
+    <string name="start_guide_cloud_scan">Toca Escanear código QR y escanea ese código.</string>
+    <string name="start_desktop_from_mobile">Empecé en el móvil</string>
+    <string name="start_desktop_self_host_card">Aloja Happy tú mismo</string>
+    <string name="start_get_started">Empezar</string>
+    <string name="start_choice_title">¿Cómo quieres empezar?</string>
+    <string name="start_choice_desktop_title">Ya tengo la app de escritorio</string>
+    <string name="start_choice_desktop_body">Escanea un código de Happy en tu ordenador.</string>
+    <string name="start_choice_cloud_title">Configura Happy Cloud en el móvil</string>
+    <string name="start_choice_cloud_body">Crea tu cuenta y tu servidor en este mismo móvil.</string>
 </resources>

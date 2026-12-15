@@ -96,8 +96,9 @@ object InstallDesktopTags {
 enum class DesktopGuide { SelfHosted, Cloud }
 
 /**
- * After the first screen's Pair self hosted agent: get Happy on the
- * computer, keep Self Hosted and click Self host on this computer there;
+ * The self-hosted guide (from Happy Cloud's sign-in or an account that
+ * can't be unlocked): get Happy on the computer, and click Self host on
+ * this computer under its Self-host Happy;
  * then scan its code. In the first screen's frame ([DesktopGuidePage]), so
  * the two read as one, with the first screen's top row: back where its ✕
  * is and its ⋮ ([StartMore]) where its ⋮ is. Scan QR code, where its Scan
@@ -452,9 +453,9 @@ internal object InstallStepsSpec {
  * starting on one line down the block and wrapping under themselves: as
  * wide as its longest line, so the block sits centred under the title. The
  * first step opens the site (the domain underlined, in the title's colour).
- * Happy Cloud's second and third steps each show their Desktop window
- * ([DesktopMiniature], compact) under their words, as wide as the words'
- * column.
+ * Happy Cloud's second step shows Desktop's welcome code under I started
+ * from mobile ([DesktopMiniature], compact) under its words, as wide as the
+ * words' column.
  */
 @Composable
 internal fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, guide: DesktopGuide, modifier: Modifier = Modifier, unseenRoom: Boolean = false) {
@@ -472,11 +473,11 @@ internal fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit,
     }
     val rest = if (cloud) {
         listOf(
-            named(stringResource(R.string.start_guide_cloud_choose), listOf(stringResource(R.string.start_toggle_cloud), stringResource(R.string.start_cloud_action))),
-            named(stringResource(R.string.start_guide_cloud_continue), listOf(stringResource(R.string.start_desktop_continue))),
+            named(stringResource(R.string.start_guide_cloud_code), listOf(stringResource(R.string.start_desktop_from_mobile))),
+            named(stringResource(R.string.start_guide_cloud_scan), listOf(stringResource(R.string.onboarding_scan_button))),
         )
     } else {
-        listOf(named(stringResource(R.string.start_guide_open_self_hosted), listOf(stringResource(R.string.start_toggle_self_hosted))))
+        listOf(named(stringResource(R.string.start_guide_open_self_hosted), listOf(stringResource(R.string.start_desktop_self_host_card))))
     }
     val steps = listOf(
         buildAnnotatedString {
@@ -485,7 +486,7 @@ internal fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit,
             if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline), start, start + domain.length)
         },
     ) + rest
-    val pictures = if (cloud) listOf(null, DesktopView.CloudSetup, DesktopView.CloudContinue) else emptyList()
+    val pictures = if (cloud) listOf(null, DesktopView.StartedFromMobile) else emptyList()
     val numbers = listOf("1.", "2.", "3.").take(steps.size)
     val style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading)
     val measurer = rememberTextMeasurer()
