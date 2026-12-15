@@ -565,8 +565,19 @@ final class ChatScrollProbe: NSObject {
         }
     }
 
+    // The prediction row can cover the last strip of list between the
+    // navigation bar and the composer on a landscape phone. Configure this
+    // input once the chat mounts its card, before reporting it ready.
+    private var hidePredictions = ProcessInfo.processInfo.arguments.contains("-noKeyboardPredictions")
+
     private func idleTick() {
         guard let chat, let list else { return }
+        if hidePredictions, let card = Self.subview(AgentInputCardView.self, in: chat.view) {
+            card.textView.autocorrectionType = .no
+            card.textView.inlinePredictionType = .no
+            card.textView.spellCheckingType = .no
+            hidePredictions = false
+        }
         window.bringSubviewToFront(element)
         if endEditing.superview != nil { window.bringSubviewToFront(endEditing) }
         if focusWhenFilled, list.rows > 20, list.isDisplayReady,
@@ -581,7 +592,7 @@ final class ChatScrollProbe: NSObject {
     }
 
     private func currentReport() -> String {
-        guard let chat, let list else { return "{}" }
+        guard !hidePredictions, let chat, let list else { return "{}" }
         return report(list: list, chat: chat)
     }
 
