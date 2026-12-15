@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Velocity
@@ -36,8 +37,12 @@ import com.slopus.happy.onboarding.OnboardingPlan
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.connection.CloudCreateScreen
+import com.slopus.happy.ui.connection.CloudProfileScreen
+import com.slopus.happy.ui.connection.CloudProfileTags
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.CloudTags
+import com.slopus.happy.ui.connection.ServerSignInTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.start.StartGallerySpec
 import com.slopus.happy.ui.start.StartSpec
@@ -51,7 +56,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Onboarding's raised steps with the keyboard up (iOS's 7c00cef3b), told to
+ * Create server and Profile under a moving keyboard, then onboarding's
+ * raised steps with the keyboard up (iOS's 7c00cef3b), told to
  * the window as the IME's insets: the actions ride 16 over it, a step that
  * fits never scrolls, and on a small phone Invite your team's field comes
  * into sight over the actions once. A step stretches at its edges only
@@ -133,6 +139,89 @@ class OnboardingKeyboardTest {
             teammates = TeammatesHost(invite = { error("not sent") }, share = {}),
         )
         CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun serverNameMovesWithTheKeyboard() = nameMotion(CloudTags.NAME, 350) {
+        CloudCreateScreen("", null, false, null, {}, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun profileMovesWithTheKeyboard() = nameMotion(ServerSignInTags.NAME, 350) {
+        CloudProfileScreen("Acme", "acme", "Olga", null, false, false, {}, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun smallServerNameMovesWithTheKeyboard() = nameMotion(CloudTags.NAME, SMALL_KEYBOARD) {
+        CloudCreateScreen("", null, false, null, {}, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun smallProfileMovesWithTheKeyboard() = nameMotion(ServerSignInTags.NAME, SMALL_KEYBOARD) {
+        CloudProfileScreen("Acme", "acme", "Olga", null, false, false, {}, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun aDragCanReachThePictureAndReopeningRevealsTheStatusAgain() {
+        rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
+        rule.setContent { HappyTheme(preference = ThemePreference.Light) { CloudCreateScreen("", null, false, null, {}, {}, {}) } }
+        insets(0)
+        val field = rule.node(CloudTags.NAME)
+        field.performClick()
+        keyboardUp(SMALL_KEYBOARD)
+        val up = field.bounds
+        field.performTouchInput { swipe(center, center + Offset(0f, 320.dp.toPx())) }
+        rule.waitForIdle()
+        assertTrue(rule.node(CloudProfileTags.PICTURE).bounds.top >= STATUS.dp + CloudSpec.barHeight)
+        insets(0)
+        field.performClick()
+        keyboardUp(SMALL_KEYBOARD)
+        assertEquals(up, field.bounds)
+    }
+
+    private fun nameMotion(tag: String, keyboard: Int, content: @Composable () -> Unit) {
+        rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
+        rule.setContent { HappyTheme(preference = ThemePreference.Light) { content() } }
+        insets(0)
+        val field = rule.node(tag)
+        val down = field.bounds
+        val picture = rule.node(CloudProfileTags.PICTURE)
+        val offset = down.top - picture.bounds.top
+        val primary = rule.node(CloudTags.PRIMARY)
+        // Hold the clock between insets so waiting for idle can't mask a delayed reveal.
+        rule.mainClock.autoAdvance = false
+        fun frame(height: Int) {
+            insets(height)
+            rule.mainClock.advanceTimeBy(32)
+        }
+        val heights = listOf(90, 160, 230, keyboard - 20, keyboard)
+        repeat(2) {
+            field.performClick()
+            var previous = down.top
+            val opening = heights.associateWith { height ->
+                frame(height)
+                val now = field.bounds
+                assertTrue("field rises at $height dp", now.top < previous)
+                assertDp("picture moves with the field", offset, now.top - picture.bounds.top)
+                assertTrue("field clears the bar", now.top >= STATUS.dp + CloudSpec.barHeight)
+                assertTrue("status clears the action", now.bottom + CloudSpec.gap + CloudSpec.statusRoom <= primary.bounds.top - StartGallerySpec.margin)
+                previous = now.top
+                now
+            }
+            rule.mainClock.advanceTimeBy(1_000)
+            assertEquals("no second slide after the IME stops", opening.getValue(keyboard), field.bounds)
+            for (height in heights.dropLast(1).asReversed()) {
+                frame(height)
+                assertEquals("same position closing at $height dp", opening.getValue(height), field.bounds)
+            }
+            frame(0)
+            assertEquals(down, field.bounds)
+        }
     }
 
     /** The step's one scroll's range: zero where it can't scroll. */
