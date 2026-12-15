@@ -415,12 +415,10 @@ internal fun CloudFrame(
     raised: Boolean = false,
     /**
      * With [raised], the scene, title and body scroll with [content] from the
-     * start, so the whole step scrolls, under the actions, which stay and
-     * float over it, with no fade there (Kirill, 2026-12-15). Under
-     * onboarding's header ([LocalHeaderOver]) it scrolls to the screen's top
-     * edge, under the header; under a clear bar it stops at the bar, fading
-     * there as it goes. At its end the content rests [StartGallerySpec.margin]
-     * over the actions.
+     * start, so the whole step scrolls, and to the screen's edges: under the
+     * bar, header or clear, and under the actions, which stay and float over
+     * it, with no fade at either (Kirill, 2026-12-15). At its end the content
+     * rests [StartGallerySpec.margin] over the actions.
      */
     scrollsHeader: Boolean = false,
     /** The most frames a second the gradient moves at ([GrainGradient]'s maxRate): a step whose list is composited over it on each one. */
@@ -586,26 +584,17 @@ internal fun CloudFrame(
         val ime = overlap > 0.dp
         val end = maxOf(CloudSpec.overKeyboard, StartSpec.bottomPadding - overlap)
         if (pinActions && raised && scrollsHeader) {
-            // The whole step scrolls (Kirill): under the actions, which float over it, and, under onboarding's header,
-            // under the header and the system's bar to the screen's edge. A clear bar is not a header: the step stops
-            // at it, fading there, and nothing shows through it. At rest the header is where every raised step's is;
-            // at its end the content stops the usual margin over the actions.
+            // The whole step scrolls, to the screen's edges (Kirill): under the bar, header or clear, and the system's
+            // own, and under the actions, which float over it. Nothing fades and nothing is cut short of an edge. At
+            // rest the header is where every raised step's is; at its end the content stops the usual margin over the actions.
             var actionsHeight by remember { mutableIntStateOf(0) }
-            val underHeader = LocalHeaderOver.current
             Column(
                 Modifier
                     .fillMaxSize()
-                    .then(
-                        if (underHeader) Modifier else Modifier
-                            .windowInsetsPadding(insets.only(WindowInsetsSides.Top))
-                            .padding(top = CloudSpec.barHeight)
-                            .clipToBounds()
-                            .fadedEdges(scroll, bottom = false),
-                    )
                     .verticalScroll(scroll)
                     .windowInsetsPadding(insets)
                     .padding(
-                        top = (if (underHeader) CloudSpec.barHeight else 0.dp) + CloudSpec.raisedLead,
+                        top = CloudSpec.barHeight + CloudSpec.raisedLead,
                         bottom = StartGallerySpec.margin + with(LocalDensity.current) { actionsHeight.toDp() } + end,
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -624,6 +613,9 @@ internal fun CloudFrame(
                 content = actions,
             )
         } else BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
+            // Under onboarding's header the scroll stops at it; under a clear bar it goes on under the bar (Kirill,
+            // 2026-12-15), the bar's room the scroll's own.
+            val pastBar = !LocalHeaderOver.current
             val viewport = maxHeight
             val window = maxWidth
             val viewportPx = constraints.maxHeight
@@ -647,13 +639,14 @@ internal fun CloudFrame(
                     ) { header(null) }
                 }
                 Column(
-                    Modifier.fillMaxSize().padding(top = CloudSpec.barHeight, bottom = end),
+                    Modifier.fillMaxSize().padding(top = if (pastBar) 0.dp else CloudSpec.barHeight, bottom = end),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (!headerScrolls) raisedHeader(Modifier.padding(top = CloudSpec.raisedLead))
+                    if (!headerScrolls) raisedHeader(Modifier.padding(top = CloudSpec.raisedLead + if (pastBar) CloudSpec.barHeight else 0.dp))
                     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
                         Column(
-                            Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = if (headerScrolls) CloudSpec.raisedLead else CloudSpec.gap),
+                            Modifier.fillMaxWidth().verticalScroll(scroll)
+                                .padding(top = if (headerScrolls) CloudSpec.raisedLead + if (pastBar) CloudSpec.barHeight else 0.dp else CloudSpec.gap),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             // Larger than its share (large text), the header goes with the list, fading before the bar.
@@ -668,9 +661,9 @@ internal fun CloudFrame(
                     Column(Modifier.onSizeChanged { actionsHeight = it.height }, horizontalAlignment = Alignment.CenterHorizontally, content = actions)
                 }
             } else if (pinActions) {
-                // The actions stay at the bottom; the words scroll between them and the bar, never under it.
+                // The actions stay at the bottom; the words scroll between them and onboarding's header, or on under a clear bar.
                 Column(
-                    Modifier.fillMaxSize().padding(top = barRoom, bottom = StartSpec.bottomPadding),
+                    Modifier.fillMaxSize().padding(top = if (pastBar) 0.dp else barRoom, bottom = StartSpec.bottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // A short screen can still have a scroll range with the IME down. Clear any
@@ -685,7 +678,10 @@ internal fun CloudFrame(
                         Column(
                             Modifier.fillMaxWidth().verticalScroll(scroll, reverseScrolling = true).heightIn(min = room),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                        ) { words(null) }
+                        ) {
+                            if (pastBar) Spacer(Modifier.height(barRoom))
+                            words(null)
+                        }
                     }
                     Spacer(Modifier.height(StartGallerySpec.margin))
                     actions()
@@ -773,12 +769,12 @@ private fun After(after: @Composable () -> Unit, modifier: Modifier) {
 internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: ToastTone = ToastTone.Warning)
 
 /** Where the words go on past an edge of their scroll, they fade out there rather than being cut. */
-private fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, bottom: Boolean = true): Modifier =
+private fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = CloudSpec.edgeFade.toPx().coerceAtMost(size.height / 3)
         val fadeTop = if (reverse) scroll.canScrollForward else scroll.canScrollBackward
-        val fadeBottom = bottom && if (reverse) scroll.canScrollBackward else scroll.canScrollForward
+        val fadeBottom = if (reverse) scroll.canScrollBackward else scroll.canScrollForward
         if (fadeTop) {
             drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade), size = Size(size.width, fade), blendMode = BlendMode.DstIn)
         }
@@ -1167,7 +1163,11 @@ private fun ServersBarEnd(ink: Color, opening: Boolean, email: String?, onCreate
  */
 val LocalOnboardingHeader = compositionLocalOf<(@Composable (end: (@Composable RowScope.(Color) -> Unit)?) -> Unit)?> { null }
 
-/** Onboarding's opaque header ([LocalOnboardingHeader]) is over the step: a step scrolling whole goes under it, not under a clear bar. */
+/**
+ * Onboarding's opaque header ([LocalOnboardingHeader]) is over the step: a
+ * pinned step's scroll stops at it. Under a clear bar (no header) it goes on
+ * under the bar to the system's (Kirill, 2026-12-15).
+ */
 val LocalHeaderOver = compositionLocalOf { false }
 
 /**

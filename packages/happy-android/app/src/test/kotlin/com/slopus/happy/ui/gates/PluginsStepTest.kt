@@ -116,7 +116,7 @@ class PluginsStepTest {
         kind = Kind.Plugins(required, catalog.filter { it.first == GITHUB || it.first in required }.map { (id, name) -> Kind.Plugins.Plugin(id, name, required = id in required, active = false) }),
     )
 
-    private fun step(gate: OnboardingGate, state: MutableStateFlow<PluginsState>): @Composable () -> Unit = {
+    private fun step(gate: OnboardingGate, state: MutableStateFlow<PluginsState>, kept: Boolean = false): @Composable () -> Unit = {
         val onboarding = CloudOnboarding(false, gates = listOf(OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile), gate))
         val plan = OnboardingPlan.of(onboarding, setOf("profile"), "plugins")
         val actions = OnboardingActions(
@@ -130,11 +130,21 @@ class PluginsStepTest {
             leave = { asked += "leave" },
             plugins = PluginsHost(state, open = { asked += "open $it" }, refresh = {}),
         )
-        CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions)
+        // [kept]: another account on the phone, so the header is over the step ([showsOnboardingHeader]).
+        val menu = com.slopus.happy.ui.home.AccountMenu(
+            listOfNotNull(
+                com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true),
+                com.slopus.happy.ui.home.AccountMenuEntry("orchard", "Orchard", agent = true).takeIf { kept },
+            ),
+        )
+        CloudOnboardingFlow(
+            onboarding, plan, "@acme", "acme", "Olga", actions,
+            switcher = if (showsOnboardingHeader(menu, "acme")) { { OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {}, barAction = it) } } else null,
+        )
     }
 
-    private fun show(gate: OnboardingGate = gate(), state: MutableStateFlow<PluginsState> = MutableStateFlow(loaded())) {
-        rule.setHappyContent { step(gate, state)() }
+    private fun show(gate: OnboardingGate = gate(), state: MutableStateFlow<PluginsState> = MutableStateFlow(loaded()), kept: Boolean = false) {
+        rule.setHappyContent { step(gate, state, kept)() }
         rule.waitForIdle()
     }
 
@@ -343,10 +353,10 @@ class PluginsStepTest {
 
     // ---- The step's scroll ------------------------------------------------------------------------
 
-    /** The whole step scrolls to the screen's edges, under the bar and under the action, cut short of neither (Kirill). */
+    /** Under the header the whole step scrolls to the screen's edges, under the header and under the action, cut short of neither (Kirill). */
     @Test
     fun theStepScrollsToBothEdgesOfTheScreenUnderTheBarAndTheAction() {
-        show()
+        show(kept = true)
         fun drawn(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val action = drawn(CloudTags.PRIMARY)
@@ -367,6 +377,25 @@ class PluginsStepTest {
         val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
         assertEquals("the passing card is drawn from the screen's top", 0f, drawn(passing).top, 1f)
         rule.onNodeWithText("Connect your tools").assertIsNotDisplayed()
+    }
+
+    /**
+     * The phone's only account has no header (Kirill, 2026-12-15): under its
+     * clear bar the whole step still scrolls to the screen's edge, as under
+     * the header.
+     */
+    @Test
+    fun withoutTheHeaderTheStepStillScrollsToTheEdge() {
+        show()
+        rule.onNodeWithTag(CloudOnboardingTags.ACCOUNT_BAR, useUnmergedTree = true).assertDoesNotExist()
+        fun drawn(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val bar = drawn(com.slopus.happy.ui.components.HeaderTags.BAR)
+        assertEquals("the scene a raised step's lead under the bar", bar.bottom + with(rule.density) { CloudSpec.raisedLead.toPx() }, drawn(CloudTags.ART).top, 1f)
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        rule.waitForIdle()
+        val cards = listOf(OnboardingStepTags.GITHUB_CARD, OnboardingStepTags.tools(ToolJob.Ship), OnboardingStepTags.tools(ToolJob.Apps))
+        val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
+        assertEquals("the passing card is drawn from the screen's top, under the bar", 0f, drawn(passing).top, 1f)
     }
 
     /** The action is opaque always (Kirill): whatever scrolls under it, a dark card or the gradient, its ground is the same. */

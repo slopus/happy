@@ -119,10 +119,10 @@ class OnboardingAccountBarTest {
     /**
      * The phone's only server: no header on any step, the steps' own clear
      * bar with Get help's ⋮ instead, and a step that scrolls whole (the AI
-     * step) stops under that bar, its title where a raised step's is.
+     * step) has its scene where a raised step's is under that bar.
      */
     @Test
-    fun aSingleAccountsWalkHasNoHeaderAndScrollsUnderNoBar() {
+    fun aSingleAccountsWalkHasNoHeader() {
         var passed by mutableStateOf(emptySet<String>())
         rule.setHappyContent { Flow(listOf(profile, inference, teammates), passed, kept = false, drawer = true) }
         rule.onNodeWithTag(CloudOnboardingTags.ACCOUNT_BAR, useUnmergedTree = true).assertDoesNotExist()
@@ -135,6 +135,23 @@ class OnboardingAccountBarTest {
         val bar = rule.node(com.slopus.happy.ui.components.HeaderTags.BAR).bounds
         val art = rule.node(com.slopus.happy.ui.connection.CloudTags.ART).bounds
         assertDp("the llama a raised step's lead under the bar", bar.bottom + com.slopus.happy.ui.connection.CloudSpec.raisedLead, art.top)
+    }
+
+    /**
+     * A pinned step (Create your profile) scrolls on under the clear bar,
+     * to the system's bar (Kirill, 2026-12-15); under the header it stops
+     * at the header.
+     */
+    @Test
+    fun aPinnedStepScrollsUnderTheClearBarButNotUnderTheHeader() {
+        var kept by mutableStateOf(false)
+        rule.setHappyContent { Flow(listOf(profile, inference), kept = kept) }
+        val scroll = { rule.onNode(androidx.compose.ui.test.hasScrollAction(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals("from the window's top, under the clear bar", 0f, scroll(), 1f)
+        kept = true
+        rule.waitForIdle()
+        val header = rule.node(CloudOnboardingTags.ACCOUNT_BAR_GROUND).bounds
+        assertDp("from the header's foot", header.bottom, with(rule.density) { scroll().toDp() })
     }
 
     @Test

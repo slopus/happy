@@ -155,14 +155,29 @@ class CloudOnboardingLaunchTest {
         assertTrue("the walk is still under way", graph.cloudOnboardingMarks.walking(key))
     }
 
-    /** The walk's ☰ opens the drawer with Logout alone; Logout, confirmed, signs this phone out of the server. */
+    /** The phone's only account (Kirill, 2026-12-15): no header over its walk, so no account button and no ☰, its own clear bar instead. */
     @Test
-    fun theWalksMenuHoldsLogoutWhichSignsOutOfTheServer() {
+    fun theOnlyAccountsWalkHasNoHeader() {
         signedIn(underWay = true)
         onboarding(walk)
         answers.complete(Unit)
         rule.setContent { HappyApp(graph) }
         rule.waitUntil(15_000) { exists(CloudOnboardingTags.screen("profile")) && !exists(CloudOnboardingTags.COVER) }
+        assertFalse(exists(CloudOnboardingTags.ACCOUNT_BAR))
+        assertFalse(rule.onAllNodes(hasTestTag(com.slopus.happy.ui.tablet.MainPanelTags.DRAWER) and com.slopus.happy.ui.isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(exists(com.slopus.happy.ui.components.HeaderTags.BAR))
+    }
+
+    /** Beside another account the walk's ☰ opens the drawer with Logout alone; Logout, confirmed, signs this phone out of the server. */
+    @Test
+    fun theWalksMenuHoldsLogoutWhichSignsOutOfTheServer() {
+        val other = runBlocking { graph.agentConnections.addServer(com.slopus.happy.connection.AgentOrigin.parse("https://orchard.happy-clusters.com"), OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "other-refresh", "https://orchard.happy-clusters.com/", "sam"), AccessToken("other", System.currentTimeMillis() + 3_600_000), "Orchard") }
+        signedIn(underWay = true)
+        onboarding(walk)
+        answers.complete(Unit)
+        rule.setContent { HappyApp(graph) }
+        rule.waitUntil(15_000) { exists(CloudOnboardingTags.screen("profile")) && !exists(CloudOnboardingTags.COVER) }
+        assertTrue(exists(CloudOnboardingTags.ACCOUNT_BAR))
         rule.onNode(hasTestTag(com.slopus.happy.ui.tablet.MainPanelTags.DRAWER) and com.slopus.happy.ui.isOnActivePage, useUnmergedTree = true).performClick()
         rule.waitUntil(5_000) { exists(com.slopus.happy.ui.connection.AgentDrawerTags.LOGOUT) }
         assertFalse(exists(com.slopus.happy.ui.connection.AgentDrawerTags.SETTINGS))
@@ -172,7 +187,7 @@ class CloudOnboardingLaunchTest {
         shot("drawer-open")
         rule.onNode(hasTestTag(com.slopus.happy.ui.connection.AgentDrawerTags.LOGOUT), useUnmergedTree = true).performClick()
         rule.onNodeWithText("Disconnect").performClick()
-        rule.waitUntil(15_000) { graph.agentConnections.accounts.value.isEmpty() }
+        rule.waitUntil(15_000) { graph.agentConnections.accounts.value.map { it.id } == listOf(other.id) }
     }
 
     @Test
