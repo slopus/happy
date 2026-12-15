@@ -45,7 +45,8 @@ final class HomeSearchRecentUITests: XCTestCase {
         capture("search-recent")
 
         field.typeText("release")
-        XCTAssertTrue(row("space", "Release Bot").waitForExistence(timeout: 5))
+        XCTAssertTrue(row("result", "Release Bot").waitForExistence(timeout: 5))
+        XCTAssertFalse(row("space", "Fix login crash").exists, "the empty-query recents are still up")
         capture("search-typed")
 
         app.buttons["close"].tap()

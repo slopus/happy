@@ -1,8 +1,8 @@
 import XCTest
 
 /// The legacy home's bar with its seeded sessions, driven by a finger: the
-/// account switcher's native menu opens and lists the account, Add and
-/// Manage Accounts. With `HAPPY_PREVIEW_DIR` set, it writes the screens.
+/// account switcher's native menu lists the account and opens Add Account.
+/// With `HAPPY_PREVIEW_DIR` set, it writes the screens.
 final class HeaderUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
@@ -33,13 +33,15 @@ final class HeaderUITests: XCTestCase {
         keep("legacy-home-scrolled-\(style)")
         switcher.tap()
         XCTAssertTrue(app.buttons["account-add"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Manage Accounts"].exists)
+        let account = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Happy CLI' OR label == 'Happy CLI'")).firstMatch
+        XCTAssertTrue(account.exists)
+        XCTAssertLessThanOrEqual(account.frame.height, 52, "the short account name stays on one line")
         sleep(1)
         keep("account-menu-\(style)")
-        app.buttons["Manage Accounts"].tap()
-        XCTAssertTrue(app.staticTexts["Accounts"].waitForExistence(timeout: 5))
+        app.buttons["account-add"].tap()
+        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 5))
         sleep(1)
-        keep("manage-accounts-\(style)")
+        keep("add-account-\(style)")
     }
 
     /// The same screen in the real tablet shell: `ShellViewController`
@@ -69,7 +71,7 @@ final class HeaderUITests: XCTestCase {
 
         switcher.tap()
         XCTAssertTrue(app.buttons["account-add"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Manage Accounts"].exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Happy CLI' OR label == 'Happy CLI'")).firstMatch.exists)
         sleep(1)
         keep("shell-root-menu-\(style)")
         // Away from the menu, which leaves the shell as it was.
