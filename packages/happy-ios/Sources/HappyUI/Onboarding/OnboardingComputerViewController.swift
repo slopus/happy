@@ -93,14 +93,13 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
         open(text)
     }
 
-    /// What the scanner read: only a computer's sign-in code goes on.
+    /// Only a computer sign-in can advance this onboarding session. Other
+    /// known codes can start their own flow with the person's consent.
     func open(_ text: String) {
-        let link: SignInRequestLink
-        switch HappyCode(text) {
-        case .signInRequest(let value): link = value
-        case .invalid(.signInRequest): return say(Strings.Scan.invalidSignInRequest)
-        default: return say(Strings.ComputerSignIn.notASignInCode)
-        }
+        Task { await HappyScan.open(text, intent: .addAccount, context: context, on: self, start: .scan) }
+    }
+
+    func approve(_ link: SignInRequestLink) {
         say(nil)
         let flow = ComputerSignInViewController.flow(link, connection: session.accountID, context: context, onboarding: session.onboarding)
         var presenter: UIViewController = self

@@ -295,20 +295,72 @@ public final class AppCoordinator {
         // stay in the app, Settings' Happy Cloud switch on or off; a newer
         // one takes the place of one still waiting or on screen.
         if let link = CloudLink(url: url) {
-            open(link)
+            routeExternal(link.invite == nil ? .cloud : .invite) { [weak self] in self?.open(link) }
             return true
         }
         let text = url.absoluteString
         guard HappyCode(text) != .notHappy else {
             // An entity or file link: opened only on the installation it names.
             guard InstanceLinkRoute.route(text, connections: [], active: nil) != .notALink else { return false }
-            pendingInstanceLink = text
-            openPendingInstanceLink()
+            routeExternal(.sharedLink) { [weak self] in
+                self?.pendingInstanceLink = text
+                self?.openPendingInstanceLink()
+            }
             return true
         }
-        pendingLink = text
-        openPendingLink()
+        let route = HappyScan.route(text, intent: .connect, context: context)
+        routeExternal(OnboardingScan.destination(route, start: .openedLink)) { [weak self] in
+            self?.pendingLink = text
+            self?.openPendingLink()
+        }
         return true
+    }
+
+    /// A cold launch has no chosen flow yet. On a warm launch, ask over
+    /// the actual step, including a walk presented over an existing home.
+    private func routeExternal(_ destination: OnboardingScan?, perform: @escaping @MainActor () -> Void) {
+        if let scanner = HappyScan.topmost(in: window) as? QRScannerViewController {
+            scanner.closeForLink { [weak self] in self?.routeExternal(destination, perform: perform) }
+            return
+        }
+        guard accountRestored, let destination, let screen = onboardingHost,
+              let source = OnboardingScan.source(screen, context: context), source.requiresSwitch(to: destination) else { return perform() }
+        // Clear a menu over this step without dismissing the step itself.
+        if let overlay = screen.presentedViewController, !overlay.isBeingDismissed {
+            screen.dismiss(animated: true) { [weak self] in self?.routeExternal(destination, perform: perform) }
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self, await OnboardingScan.allows(destination, from: screen, context: context), self.onboardingHost === screen else { return }
+            perform()
+        }
+    }
+
+    private var onboardingHost: UIViewController? {
+        var host = shell.topViewController
+        var presented = shell.presentedViewController
+        while let next = presented, !next.isBeingDismissed {
+            if let stack = next as? UINavigationController { host = stack.topViewController }
+            presented = next.presentedViewController
+        }
+        return host
+    }
+
+    /// Keep a presented walk or Add Account in place. In particular, a
+    /// computer request needs that walk's own driver. A new code replaces
+    /// a pending approval sheet just as it does outside onboarding.
+    private func hostForCode(then retry: @escaping @MainActor () -> Void) -> UIViewController? {
+        if let navigation = shell.presentedViewController as? UINavigationController,
+           !navigation.isBeingDismissed, let host = navigation.topViewController,
+           !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
+           OnboardingScan.source(host, context: context) != nil {
+            if navigation.presentedViewController != nil {
+                navigation.dismiss(animated: true, completion: retry)
+                return nil
+            }
+            return host
+        }
+        return clearedForLink(then: retry) ? linkHost : nil
     }
 
     /// A Happy Cloud link, from outside the app or (an invite) met inside
@@ -442,8 +494,7 @@ public final class AppCoordinator {
 
     private func openPendingLink() {
         guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
-        guard clearedForLink(then: { [weak self] in self?.openPendingLink() }),
-              let text = pendingLink, let top = linkHost else { return }
+        guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
         let route = HappyScan.route(text, intent: .connect, context: context)
         Task { @MainActor in

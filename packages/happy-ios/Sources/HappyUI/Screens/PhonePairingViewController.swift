@@ -94,7 +94,7 @@ final class PhonePairingViewController: CloudStageViewController {
                 guard !Task.isCancelled else { return }
                 // Opening the server kept is no failed sign-in.
                 if self?.keptServer == false { self?.report.failed(error) }
-                self?.stage = .failed(Strings.PhonePairing.openFailed)
+                self?.stage = .failed(self?.keptServer == true ? Strings.PhonePairing.openFailed : Strings.PhonePairing.saveFailed)
             }
         }
     }
@@ -153,7 +153,7 @@ final class PhonePairingViewController: CloudStageViewController {
             emoji.string = ""
         }
         if case .failed(let reason) = stage {
-            titleLabel.string = Text.failedTitle
+            titleLabel.string = keptServer ? Text.openFailedTitle : Text.failedTitle
             bodyLabel.string = reason
             secondary?.title = Text.close
         } else {

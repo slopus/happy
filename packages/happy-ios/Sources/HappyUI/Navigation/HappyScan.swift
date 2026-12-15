@@ -116,6 +116,7 @@ enum HappyScan {
         busy: (Bool) -> Void
     ) async -> Result {
         if let invite = CloudInviteLink(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            guard await OnboardingScan.allows(.invite, from: controller, context: context) else { return .ended }
             log.debug("code is a Happy Cloud invite")
             if let opensInvite {
                 opensInvite(invite)
@@ -127,11 +128,16 @@ enum HappyScan {
         // A link to something on a server opens there, or says why it can't (`AppCoordinator`).
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if HappyShareLink.parse(trimmed) != nil || CloudWebLink.parse(trimmed) != nil {
+            guard await OnboardingScan.allows(.sharedLink, from: controller, context: context) else { return .ended }
             log.debug("code is a Happy link")
             NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: controller.view.window, userInfo: ["link": trimmed])
             return .happyLink
         }
         let route = route(text, intent: intent, context: context)
+        // External links ask before the coordinator clears any presentations.
+        if start != .openedLink {
+            guard await OnboardingScan.allows(OnboardingScan.destination(route, start: start), from: controller, context: context) else { return .ended }
+        }
         // Neither the input (even a malformed fragment) nor the route is safe to log.
         switch route {
         case .phonePairing(let link):
@@ -142,6 +148,10 @@ enum HappyScan {
             presenter.present(PhonePairingViewController.flow(link, context: context), animated: true)
             return .signingIn
         case .approveSignIn(let link):
+            if let step = controller as? OnboardingComputerViewController {
+                step.approve(link)
+                return .signingComputerIn
+            }
             // The server on screen signs the computer in; with none, the step says so.
             let connection: String? = if case .agentConnection(let shown) = context.account.state { shown.id } else { nil }
             var presenter = controller
@@ -168,7 +178,11 @@ enum HappyScan {
             return await signIn(to: link, context: context, start: start, on: controller)
         case .problem(let problem):
             Analytics.shared.scanFailed(problem, start: start)
-            report(problem, on: controller)
+            if let step = controller as? OnboardingComputerViewController, problem == .notHappy || problem == .invalidSignInRequest {
+                step.say(problem == .notHappy ? Strings.ComputerSignIn.notASignInCode : Strings.Scan.invalidSignInRequest)
+            } else {
+                report(problem, on: controller)
+            }
             return .ended
         }
     }

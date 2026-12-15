@@ -221,6 +221,12 @@ public final class QRScannerViewController: UIViewController {
         finish(nil)
     }
 
+    /// An external link takes the scanner's place. End the outstanding
+    /// read too, so its continuation never waits on a dismissed scanner.
+    func closeForLink(then next: @escaping () -> Void) {
+        finish(nil, then: next)
+    }
+
     private func finish(_ value: String?, then next: (() -> Void)? = nil) {
         guard !finished else { return }
         finished = true
