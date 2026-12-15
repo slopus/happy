@@ -23,7 +23,8 @@ import UltraView
 /// desktop's do: held, the row lifts out of the list at once, instead of
 /// showing its preview (`holdCarries`), and is carried among its peers
 /// (`SidebarReorder`, `SidebarCarryLayout`); swiped toward its leading edge
-/// it uncovers Archive (`SidebarSwipeLayout`).
+/// it uncovers Archive, or Remove on a task's, which takes it off the
+/// person's list and archives nothing (`SidebarSwipeLayout`).
 ///
 /// UltraList is not a scroll view, so the screen's bar shades `edge`
 /// instead: a scroll view that never scrolls under a finger and follows the
@@ -63,8 +64,9 @@ final class SidebarList: UIView {
     var onOpenPreview: ((Row) -> Void)?
     /// A bot or task was carried somewhere new; nil: nothing is carried.
     var onReorder: ((SidebarReorder.Move) -> Void)?
-    /// A bot's or task's swipe let go on Archive; nil: nothing swipes.
-    var onArchive: ((Row) -> Void)?
+    /// A bot's or task's swipe let go on its action: a bot's archives it, a
+    /// task's takes it off the person's list; nil: nothing swipes.
+    var onSwipe: ((Row) -> Void)?
     /// A heading that folds was tapped (a pin group's); nil: home folds nothing.
     var onFold: ((Row) -> Void)?
     var images: Images?
@@ -728,8 +730,8 @@ final class SidebarList: UIView {
         overlay.present()
     }
 
-    /// What VoiceOver offers on `row`: its hold's menu, and Archive where
-    /// it swipes.
+    /// What VoiceOver offers on `row`: its hold's menu, and its swipe's
+    /// action where it swipes.
     func actions(for view: SidebarItemView) -> [UIAccessibilityCustomAction] {
         var actions = menuGroups(view.row).joined().map { item in
             UIAccessibilityCustomAction(name: item.title, image: Glyphs.image(item.icon)) { _ in
@@ -739,8 +741,8 @@ final class SidebarList: UIView {
         }
         let row = view.row
         if row.openSpace == nil, swipes(row) {
-            actions.append(UIAccessibilityCustomAction(name: Strings.archive) { [weak self] _ in
-                self?.onArchive?(row)
+            actions.append(UIAccessibilityCustomAction(name: SidebarSwipeActionView.title(row)) { [weak self] _ in
+                self?.onSwipe?(row)
                 return true
             })
         }
@@ -749,12 +751,13 @@ final class SidebarList: UIView {
 
     // MARK: Swipe
 
-    /// A Space only exposes local shortcut removal. Archive belongs to
-    /// tasks and bots on a list with permission to archive them.
+    /// A Space only exposes local shortcut removal. A task's swipe takes it
+    /// off the person's list, which anyone in it may do; a bot's archives
+    /// it, where the person may.
     func swipes(_ row: Row) -> Bool {
         guard hold == nil, carry == nil else { return false }
         if row.openSpace != nil { return !inactive(row) && spaceRemoval != nil }
-        return onArchive != nil && row.canArchive && SidebarReorder.archivable(row)
+        return onSwipe != nil && (row.targetKind == "task" || row.canArchive) && SidebarReorder.archivable(row)
     }
 
     /// A swipe began on `view`: any other row standing open closes.
@@ -779,7 +782,7 @@ final class SidebarList: UIView {
 
     /// Acts on `view`'s row: its action fills it, then it goes as the
     /// list loses it. One the list still has a moment later (the phone
-    /// could not keep the archive) closes again.
+    /// could not keep the archive or the leave) closes again.
     private func performSwipeAction(_ view: SidebarItemView) {
         let row = view.row
         let remove = row.openSpace == nil ? nil : spaceRemoval?(row)
@@ -801,7 +804,7 @@ final class SidebarList: UIView {
             return
         }
         view.setReveal(view.box.width, full: true, animated: true) { [weak self, weak view] in
-            self?.onArchive?(row)
+            self?.onSwipe?(row)
             Task { @MainActor [weak self, weak view] in
                 try? await Task.sleep(for: .seconds(1.5))
                 guard let self, let view, view.row.id == row.id, view.reveal > 0, rows.contains(where: { $0.id == row.id }) else { return }

@@ -15,9 +15,10 @@ import UltraView
 /// rounded where the row ends the card, iOS's grey highlight under a
 /// finger and while its screen comes in, a new row's tint and pulse.
 ///
-/// A shortcut or a row that can be archived swipes toward its leading edge
-/// (`SidebarSwipeLayout`): what it draws slides inside its card, over the
-/// red action the swipe uncovers, both clipped to the card while it moves.
+/// A shortcut, a task, or a row that can be archived swipes toward its
+/// leading edge (`SidebarSwipeLayout`): what it draws slides inside its
+/// card, over the red action the swipe uncovers, both clipped to the card
+/// while it moves.
 @MainActor
 final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     private(set) var item: SidebarItem
@@ -162,7 +163,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         applyTitleBand(next.entry, fresh: fresh)
         selected = next.entry.drawing.selected
         let row = next.entry.row
-        action.configure(removesShortcut: row.openSpace != nil)
+        action.configure(row)
         let tint = Self.tint(row)
         if shownMark.map({ $0.mark != row.mark || $0.tint != tint?.key }) ?? true {
             applyMark(row, tint: tint)

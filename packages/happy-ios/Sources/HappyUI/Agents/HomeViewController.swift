@@ -156,7 +156,7 @@ final class HomeViewController: UIViewController {
         sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
         sidebar.menu = { [weak self] row in self?.messagingMenu(row) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
-        sidebar.onArchive = { [weak self] row in self?.archive(row) }
+        sidebar.onSwipe = { [weak self] row in self?.swiped(row) }
         sidebar.menu = { [weak self] row in self?.pinMenu(for: row) }
         sidebar.spaceRemoval = { [weak self] row in self?.spaceRemoval(row) }
         sidebar.onFold = { [weak self] row in self?.fold(row) }
@@ -308,11 +308,17 @@ final class HomeViewController: UIViewController {
         Task { await engine.reorder(move) }
     }
 
-    /// A bot or task swiped to Archive, as desktop's row menu archives it:
-    /// at once, without asking; its row comes back if the computer refuses.
-    private func archive(_ row: Row) {
+    /// A bot or task swiped away, at once, without asking; its row comes
+    /// back if the computer refuses. A task is left, as desktop's "Leave
+    /// task": it goes from the person's list and stays for everyone else.
+    /// A bot is archived, as desktop's row menu archives it.
+    private func swiped(_ row: Row) {
         guard let engine = session?.engine, let kind = row.targetKind, let id = row.targetId else { return }
-        Task { await engine.archive(kind: kind, id: id) }
+        if kind == "task" {
+            Task { await engine.leave(kind: kind, id: id) }
+        } else {
+            Task { await engine.archive(kind: kind, id: id) }
+        }
     }
 
     // MARK: Search

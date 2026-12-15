@@ -126,7 +126,7 @@ private actor GroupedHomeTransport: AgentTransport {
             "cursor": "c1", "health": health(), "profile": ["userId": NSNull()],
             "userSettings": [],
             "bots": lengthened(bots), "tasks": lengthened(marked(tasks)),
-            "taskMemberships": tasks.map { task -> [String: Any] in
+            "taskMemberships": joined.map { task -> [String: Any] in
                 let id = task["id"] as! String
                 return ["taskId": id, "orderKey": "a", "returnedAt": returnedAt[id] ?? NSNull()]
             },
@@ -145,11 +145,15 @@ private actor GroupedHomeTransport: AgentTransport {
     private var tasks: [[String: Any]] { arranged(made + base, taskOrder) }
     private var bots: [[String: Any]] { arranged(madeBots + Self.bots, botOrder) }
 
-    /// The bots and tasks as moved and archived here (`POST …/reorder`,
-    /// `…/archive`), as the daemon keeps them; any the person may archive.
+    /// The bots and tasks as moved, archived and left here (`POST …/reorder`,
+    /// `…/archive`, `…/leave`), as the daemon keeps them; any the person may
+    /// archive.
     private var botOrder: [String]?
     private var taskOrder: [String]?
     private var archived: Set<String> = []
+    private var left: Set<String> = []
+    /// The tasks the person is in: all but those they left.
+    private var joined: [[String: Any]] { tasks.filter { !left.contains($0["id"] as? String ?? "") } }
 
     private func arranged(_ entries: [[String: Any]], _ order: [String]?) -> [[String: Any]] {
         let live = entries.map { entry -> [String: Any] in
@@ -431,10 +435,14 @@ private actor GroupedHomeTransport: AgentTransport {
             case ("POST", "archive"):
                 archived.insert(id)
                 tell(bot ? "bot.updated" : "task.updated", bot ? ["botId": id] : ["taskId": id])
+            case ("POST", "leave") where !bot:
+                left.insert(id)
+                tell("task.left", ["membership": ["taskId": id]])
             default:
                 return .init(status: 404, body: Data("{}".utf8))
             }
-            let answer: [String: Any] = bot ? ["bot": entry] : ["task": entry, "membership": ["taskId": id]]
+            let membership: Any = left.contains(id) ? NSNull() : ["taskId": id]
+            let answer: [String: Any] = bot ? ["bot": entry] : ["task": entry, "membership": membership]
             return .init(status: 200, body: try JSONSerialization.data(withJSONObject: answer))
         }
         if linkChips, route.hasPrefix("/v0/artifacts/brief") {
@@ -495,7 +503,7 @@ private actor GroupedHomeTransport: AgentTransport {
         ]]
         case "/v0/bootstrap/desktop": object = desktop()
         case "/v0/bots": object = ["bots": bots]
-        case "/v0/tasks": object = ["tasks": tasks, "memberships": tasks.map { ["taskId": $0["id"]!] }]
+        case "/v0/tasks": object = ["tasks": tasks, "memberships": joined.map { ["taskId": $0["id"]!] }]
         case "/v0/surfaces": object = ["surfaces": Self.surfaces.map { ["id": $0["id"]!, "name": $0["name"]!, "type": $0["type"]!] }]
         default: return .init(status: 404, body: Data("{}".utf8))
         }

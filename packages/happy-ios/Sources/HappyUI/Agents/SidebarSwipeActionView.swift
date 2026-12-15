@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 
@@ -29,12 +30,19 @@ final class SidebarSwipeActionView: UIView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func configure(removesShortcut: Bool) {
-        let label = removesShortcut ? Strings.Spaces.remove : Strings.archive
+    /// A shortcut's and a task's swipe remove the row from the person's
+    /// list; a bot's archives it.
+    func configure(_ row: Row) {
+        let label = Self.title(row)
         guard title.text != label else { return }
         title.text = label
-        icon.image = UIImage.icon(.ionicons(removesShortcut ? "remove-circle-outline" : "archive-outline"), size: 20).withRenderingMode(.alwaysTemplate)
+        icon.image = UIImage.icon(.ionicons(Self.removes(row) ? "remove-circle-outline" : "archive-outline"), size: 20).withRenderingMode(.alwaysTemplate)
     }
+
+    /// What `row`'s swipe action says.
+    static func title(_ row: Row) -> String { removes(row) ? Strings.remove : Strings.archive }
+
+    private static func removes(_ row: Row) -> Bool { row.openSpace != nil || row.targetKind == "task" }
 
     /// The title's size.
     var titleSize: CGSize {
