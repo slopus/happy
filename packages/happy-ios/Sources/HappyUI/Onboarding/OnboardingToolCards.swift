@@ -35,7 +35,8 @@ enum OnboardingToolsInk {
 /// #0D1117, and behind the words the code doodles, cropped to fill, white
 /// at 22%, turned −8° and scaled 1.1, whole in the top trailing corner and
 /// fading out toward the bottom leading one, so the words read
-/// (`artFade`). The plugin's picture with its name beside it, the three
+/// (`artFade`). The plugin's picture with "Connect GitHub" beside it over
+/// a line saying why (Kirill, 2026-12-15), the three
 /// points, each a glyph and a line, and Connect, the step's pill in white,
 /// as wide as the card's inside (`OnboardingGitHubCardLayout`). Connected,
 /// the pill stays as it is, disabled, a check and "Connected" in its
@@ -60,7 +61,10 @@ final class OnboardingGitHubCard: UIView {
     /// The size the doodles were last drawn for.
     private var drawn: CGSize = .zero
     let picture = UIImageView()
+    /// "Connect GitHub", the card's heading.
     let name = StyledLabel(style: TextStyle(.semiBold, size: 20, lineHeight: 24, maxScale: CloudStageLayout.Metrics.bodyMaxScale), color: OnboardingToolsInk.white, lines: 1)
+    /// Why, under it (Android's pitch: 14/19, the card's secondary ink, two lines at most).
+    let pitch = StyledLabel(style: TextStyle(.regular, size: 14, lineHeight: 19, maxScale: CloudStageLayout.Metrics.bodyMaxScale), color: OnboardingToolsInk.secondary, lines: 2)
     private let glyphs: [UIImageView]
     private let points: [StyledLabel]
     let connect = RoundButton(title: Strings.CloudOnboarding.connect)
@@ -99,9 +103,11 @@ final class OnboardingGitHubCard: UIView {
         picture.layer.cornerCurve = .continuous
         name.lineBreakMode = .byTruncatingTail
         name.accessibilityTraits = .header
+        pitch.lineBreakMode = .byTruncatingTail
+        pitch.string = Strings.CloudOnboarding.githubPitch
         connect.colors = .init(fill: OnboardingToolsInk.white, pressed: OnboardingToolsInk.buttonPressed, text: OnboardingToolsInk.githubBottom)
         connect.label.style.maxScale = CloudStageLayout.Metrics.pillTextMaxScale
-        for view in [art, picture, name] + glyphs + points + [connect] as [UIView] { addSubview(view) }
+        for view in [art, picture, name, pitch] + glyphs + points + [connect] as [UIView] { addSubview(view) }
         apply()
     }
 
@@ -112,15 +118,15 @@ final class OnboardingGitHubCard: UIView {
         connect.icon = connected ? .icon(.ionicons("checkmark-circle"), size: Self.check) : nil
         connect.isEnabled = !connected && !starting
         // The button names itself by its title whenever that changes.
-        connect.accessibilityLabel = connected ? "\(name.string), \(Strings.CloudOnboarding.connected)" : Strings.CloudOnboarding.connectPlugin(name.string)
+        connect.accessibilityLabel = connected ? "\(title), \(Strings.CloudOnboarding.connected)" : Strings.CloudOnboarding.connectPlugin(title)
     }
 
-    /// The plugin's name, beside its picture and in the button's spoken name.
-    var title: String {
-        get { name.string }
-        set {
-            guard newValue != name.string else { return }
-            name.string = newValue
+    /// The plugin's name: "Connect GitHub" beside its picture, and in the
+    /// button's spoken name.
+    var title = "" {
+        didSet {
+            guard title != oldValue else { return }
+            name.string = Strings.CloudOnboarding.connectPlugin(title)
             apply()
             setNeedsLayout()
         }
@@ -128,7 +134,8 @@ final class OnboardingGitHubCard: UIView {
 
     private func layout(width: CGFloat) -> OnboardingGitHubCardLayout {
         let pointWidth = OnboardingGitHubCardLayout.pointWidth(width)
-        return OnboardingGitHubCardLayout(width: width, name: name.lineHeight, points: points.map { $0.measurable.height(fitting: pointWidth) },
+        return OnboardingGitHubCardLayout(width: width, name: name.lineHeight, pitch: pitch.measurable.height(fitting: OnboardingGitHubCardLayout.nameWidth(width)),
+                                          points: points.map { $0.measurable.height(fitting: pointWidth) },
                                           button: connect.layout(width: width - 2 * OnboardingGitHubCardLayout.Metrics.padding).size.height)
     }
 
@@ -149,6 +156,7 @@ final class OnboardingGitHubCard: UIView {
         }
         picture.setLayoutFrame(layout.picture)
         name.setLayoutFrame(layout.name)
+        pitch.setLayoutFrame(layout.pitch)
         for (index, point) in layout.points.enumerated() {
             glyphs[index].setLayoutFrame(point.icon)
             points[index].setLayoutFrame(point.text)

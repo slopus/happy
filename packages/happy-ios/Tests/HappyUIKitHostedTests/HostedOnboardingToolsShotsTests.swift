@@ -112,7 +112,11 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         openWindow.layoutIfNeeded()
         XCTAssertEqual(open.bodyLabel.string, "", "the title alone")
         let card = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: open.view))
-        XCTAssertEqual(card.name.string, "GitHub")
+        XCTAssertEqual(card.name.string, "Connect GitHub")
+        XCTAssertEqual(card.pitch.string, "And let your agents ship")
+        XCTAssertEqual(card.pitch.frame.minX, card.name.frame.minX, "under the name, beside the picture")
+        XCTAssertEqual(card.pitch.frame.minY, card.name.frame.maxY, accuracy: 0.5)
+        XCTAssertEqual(card.name.frame.minY - card.picture.frame.minY, card.picture.frame.maxY - card.pitch.frame.maxY, accuracy: 0.5, "the two centred on the picture")
         XCTAssertEqual(card.connect.title, "Connect")
         XCTAssertEqual(card.connect.accessibilityLabel, "Connect GitHub")
         XCTAssertEqual(card.connect.accessibilityIdentifier, "onboarding-plugin-github")
@@ -140,7 +144,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         }
         XCTAssertEqual(cards[0].frame.minY - card.frame.maxY, 16)
         XCTAssertEqual(cards[1].frame.minY - cards[0].frame.maxY, 16)
-        let before = [card.frame, card.connect.frame, card.picture.frame, card.name.frame] + cards.map(\.frame)
+        let before = [card.frame, card.connect.frame, card.picture.frame, card.name.frame, card.pitch.frame] + cards.map(\.frame)
         openWindow.isHidden = true
 
         let (connected, window) = try await host(ToolsServer(githubActive: true))
@@ -155,7 +159,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         XCTAssertNil(connected.primary.colors, "the main action's colour")
         XCTAssertEqual(connected.secondary?.isHidden, false, "Skip stays in the bar, connected or not")
         XCTAssertEqual(connected.navigationItem.rightBarButtonItem?.title, "Skip", "never ⋯ in its place")
-        XCTAssertEqual([done.frame, done.connect.frame, done.picture.frame, done.name.frame] + Self.all(OnboardingToolCard.self, in: connected.view).map(\.frame), before,
+        XCTAssertEqual([done.frame, done.connect.frame, done.picture.frame, done.name.frame, done.pitch.frame] + Self.all(OnboardingToolCard.self, in: connected.view).map(\.frame), before,
                        "connected, nothing moves")
     }
 

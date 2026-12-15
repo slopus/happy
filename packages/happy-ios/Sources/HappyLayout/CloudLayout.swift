@@ -458,7 +458,8 @@ public enum CloudColumnLayout {
 /// the column, on a dark ground of its own:
 ///
 ///     padding 20
-///     picture 56 | 14 | name            the name centred on the picture
+///     picture 56 | 14 | name            the name over the pitch, the two
+///                       pitch           centred on the picture
 ///     16
 ///     glyph 18 | 10 | point             each point as tall as its words,
 ///     10 between points                 at least the glyph, which is
@@ -486,12 +487,13 @@ public struct OnboardingGitHubCardLayout: Equatable, Sendable {
 
     public var picture: CGRect
     public var name: CGRect
+    public var pitch: CGRect
     public var points: [Point]
     public var button: CGRect
     public var height: CGFloat
 
-    /// The name's width beside the picture, and a point's beside its
-    /// glyph, in a card `width` wide: what each is measured at.
+    /// The name's and the pitch's width beside the picture, and a point's
+    /// beside its glyph, in a card `width` wide: what each is measured at.
     public static func nameWidth(_ width: CGFloat) -> CGFloat {
         max(0, width - 2 * Metrics.padding - Metrics.picture - Metrics.pictureGap)
     }
@@ -500,13 +502,16 @@ public struct OnboardingGitHubCardLayout: Equatable, Sendable {
         max(0, width - 2 * Metrics.padding - Metrics.pointIcon - Metrics.pointIconGap)
     }
 
-    /// `name` is the name's height, `points` each point's at
-    /// `pointWidth(width)`, `button` the button's.
-    public init(width: CGFloat, name nameHeight: CGFloat, points heights: [CGFloat], button buttonHeight: CGFloat) {
+    /// `name` is the name's height and `pitch` the pitch's at
+    /// `nameWidth(width)`, `points` each point's at `pointWidth(width)`,
+    /// `button` the button's.
+    public init(width: CGFloat, name nameHeight: CGFloat, pitch pitchHeight: CGFloat, points heights: [CGFloat], button buttonHeight: CGFloat) {
         typealias M = Metrics
-        let head = max(M.picture, nameHeight)
+        let words = nameHeight + pitchHeight
+        let head = max(M.picture, words)
         picture = CGRect(x: M.padding, y: M.padding + (head - M.picture) / 2, width: M.picture, height: M.picture)
-        name = CGRect(x: picture.maxX + M.pictureGap, y: M.padding + (head - nameHeight) / 2, width: Self.nameWidth(width), height: nameHeight)
+        name = CGRect(x: picture.maxX + M.pictureGap, y: M.padding + (head - words) / 2, width: Self.nameWidth(width), height: nameHeight)
+        pitch = CGRect(x: name.minX, y: name.maxY, width: name.width, height: pitchHeight)
         var y = M.padding + head + M.pointsLead
         let textX = M.padding + M.pointIcon + M.pointIconGap
         var points: [Point] = []

@@ -569,11 +569,12 @@ final class CloudLayoutTests: XCTestCase {
     /// three points each with its glyph, and Connect across the card's
     /// inside, 20 in from every side.
     func testTheGitHubCardStacksItsPictureItsPointsAndConnect() {
-        let layout = OnboardingGitHubCardLayout(width: 345, name: 24, points: [20, 20, 20], button: 50)
+        let layout = OnboardingGitHubCardLayout(width: 345, name: 24, pitch: 19, points: [20, 20, 20], button: 50)
         XCTAssertEqual(OnboardingGitHubCardLayout.nameWidth(345), 235)
         XCTAssertEqual(OnboardingGitHubCardLayout.pointWidth(345), 277)
         XCTAssertEqual(layout.picture, CGRect(x: 20, y: 20, width: 56, height: 56))
-        XCTAssertEqual(layout.name, CGRect(x: 90, y: 36, width: 235, height: 24))
+        XCTAssertEqual(layout.name, CGRect(x: 90, y: 26.5, width: 235, height: 24), "the name over the pitch, the two centred on the picture")
+        XCTAssertEqual(layout.pitch, CGRect(x: 90, y: 50.5, width: 235, height: 19))
         XCTAssertEqual(layout.points.map(\.icon), [
             CGRect(x: 20, y: 93, width: 18, height: 18), CGRect(x: 20, y: 123, width: 18, height: 18), CGRect(x: 20, y: 153, width: 18, height: 18),
         ])
@@ -584,22 +585,23 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(layout.height, 262)
     }
 
-    /// Bigger text grows the card by what it grows: a name taller than
-    /// the picture centres the picture on it, a point of two lines keeps
+    /// Bigger text grows the card by what it grows: words taller than
+    /// the picture centre the picture on them, a point of two lines keeps
     /// its glyph in its middle, and one shorter than its glyph is centred
     /// on the glyph.
     func testTheGitHubCardGrowsWithItsWords() {
-        let layout = OnboardingGitHubCardLayout(width: 272, name: 70, points: [40, 20, 12], button: 62)
-        XCTAssertEqual(layout.picture, CGRect(x: 20, y: 27, width: 56, height: 56))
+        let layout = OnboardingGitHubCardLayout(width: 272, name: 70, pitch: 38, points: [40, 20, 12], button: 62)
+        XCTAssertEqual(layout.picture, CGRect(x: 20, y: 46, width: 56, height: 56))
         XCTAssertEqual(layout.name, CGRect(x: 90, y: 20, width: 162, height: 70))
-        XCTAssertEqual(layout.points.map(\.icon.minY), [117, 157, 186])
+        XCTAssertEqual(layout.pitch, CGRect(x: 90, y: 90, width: 162, height: 38))
+        XCTAssertEqual(layout.points.map(\.icon.minY), [155, 195, 224])
         XCTAssertEqual(layout.points.map(\.text), [
-            CGRect(x: 48, y: 106, width: 204, height: 40), CGRect(x: 48, y: 156, width: 204, height: 20), CGRect(x: 48, y: 189, width: 204, height: 12),
+            CGRect(x: 48, y: 144, width: 204, height: 40), CGRect(x: 48, y: 194, width: 204, height: 20), CGRect(x: 48, y: 227, width: 204, height: 12),
         ])
-        XCTAssertEqual(layout.button, CGRect(x: 20, y: 224, width: 232, height: 62))
-        XCTAssertEqual(layout.height, 306)
+        XCTAssertEqual(layout.button, CGRect(x: 20, y: 262, width: 232, height: 62))
+        XCTAssertEqual(layout.height, 344)
         // Connected or not, the card is the same: nothing in it depends on its state.
-        XCTAssertEqual(layout, OnboardingGitHubCardLayout(width: 272, name: 70, points: [40, 20, 12], button: 62))
+        XCTAssertEqual(layout, OnboardingGitHubCardLayout(width: 272, name: 70, pitch: 38, points: [40, 20, 12], button: 62))
     }
 
     /// A tools card: the backdrop across the top at its picture's shape,
