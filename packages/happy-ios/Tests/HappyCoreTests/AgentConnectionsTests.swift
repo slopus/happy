@@ -62,8 +62,45 @@ private actor CancelledIdentityTransport: AgentTransport {
     func close() { closed = true }
 }
 
+/// A computer gone silent: every request waits, cancelled or not.
+private actor SilentTransport: AgentTransport {
+    var asked = 0
+    /// Until then, the computer can't be reached at all.
+    var silent = false
+    func silence() { silent = true }
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        guard silent else { throw PairingError.unavailable }
+        asked += 1
+        await withCheckedContinuation { (_: CheckedContinuation<Void, Never>) in }
+        throw PairingError.unavailable
+    }
+    func close() {}
+}
+
 @MainActor
 final class AgentConnectionsTests: XCTestCase {
+    /// Switching back and forth between servers whose engines never wind
+    /// down (a request that ignores its cancellation) still switches, at
+    /// once, every time.
+    func testSwitchesNeverWaitOnAnEngineThatHangs() async throws {
+        let silent = SilentTransport()
+        let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in silent })
+        await manager.setForeground(false)
+        let first = try await manager.add(value("first"), name: "First")
+        let second = try await manager.add(value("second"), name: "Second")
+        await silent.silence()
+        var done = false
+        Task {
+            await manager.setForeground(true)
+            for _ in 0..<200 where await silent.asked < 2 { try await Task.sleep(for: .milliseconds(5)) }
+            for id in [first.id, second.id, first.id, second.id, first.id] { try await manager.select(id) }
+            done = true
+        }
+        for _ in 0..<500 where !done { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done, "a switch waited on an engine that never winds down")
+        XCTAssertEqual(manager.activeID, first.id)
+    }
+
     func testRepeatedPairingAndFailedPersistenceLeaveExistingClientUsable() async throws {
         let store = FailingAgentCredentialStore()
         let identity = IdentityTransport()

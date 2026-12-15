@@ -538,10 +538,21 @@ public final class AgentConnections {
         if let id, !usable.contains(where: { $0.id == id }) { throw AccountSwitchError.unknownAccount }
         try await storage.select(id, leaving: leaving)
         activeID = id; left = id == nil && (leaving || left); keepStartup(); onChange?()
+        settleEngines(for: id)
+    }
+
+    /// The open connection's engine starts and the others pause, behind
+    /// the switch: an engine slow to wind down or to come back, as one
+    /// waiting on a network that's gone, never holds a switch, nor the
+    /// next one.
+    private func settleEngines(for id: String?) {
+        // Each looks again when it runs: a later switch may have come first.
         for (accountID, engine) in engines {
-            if foreground && accountID == id { await resume(accountID, engine) }
-            // The others wind down on their own: a switch never waits on them.
-            else { await engine.pauseSoon() }
+            if foreground && accountID == id {
+                Task { guard self.foreground, self.activeID == accountID else { return }; await self.resume(accountID, engine) }
+            } else {
+                Task { guard !self.foreground || self.activeID != accountID else { return }; await engine.pauseSoon() }
+            }
         }
     }
 
@@ -673,10 +684,7 @@ public final class AgentConnections {
             await previous?.value
             try? await self.storage.select(id)
             guard self.activeID == id else { return }
-            for (accountID, engine) in self.engines {
-                if self.foreground && accountID == id { await self.resume(accountID, engine) }
-                else { await engine.pauseSoon() }
-            }
+            self.settleEngines(for: id)
         }
     }
 
@@ -707,6 +715,8 @@ public final class AgentConnections {
         for (id, engine) in engines where id != open?.0 {
             guard foreground == active else { return }
             if !active && id == activeID { await engine.background() }
+            // Back on screen, the others never hold it up winding down.
+            else if active { await engine.pauseSoon() }
             else { await engine.pause() }
         }
         guard foreground == active else { return }

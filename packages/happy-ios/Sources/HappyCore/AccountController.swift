@@ -1163,10 +1163,15 @@ public final class AccountController {
     private func activateAgentConnection(_ id: String) async throws {
         try await agentConnections.select(id)
         stopProfileObservation()
-        await session?.stop()
-        guard let account = agentConnections.active else { throw AccountSwitchError.unknownAccount }
+        let old = session
+        guard let account = agentConnections.active else {
+            await old?.stop()
+            throw AccountSwitchError.unknownAccount
+        }
         localSettings = settings(for: id)
         state = .agentConnection(account)
         notifyAccounts()
+        // The Happy account left stops behind the switch, never holding it.
+        if let old { Task { await old.stop() } }
     }
 }
