@@ -733,8 +733,12 @@ extension HostedStreamingRevealTests {
         sampler.start()
         await started("far", store: screen.store)
         let streaming = Task { try await self.streamAgent(Self.reply + "\n\n" + Self.reply, id: "far-m", run: "far", store: screen.store) }
+        let appeared = try await until { self.agentPresenter(screen, identity) != nil }
+        XCTAssertTrue(appeared, "the streaming row is on screen before scrolling away")
         try await Task.sleep(for: .milliseconds(800))
-        screen.transcript.list.scrollTo(.init(index: 24), transition: .none)
+        let list = screen.transcript.list
+        let oldest = try XCTUnwrap(list.items.firstIndex { $0.identity == "chat:row:u0" })
+        list.scrollTo(.init(index: oldest), transition: .none)
         let away = try await until { self.agentPresenter(screen, identity) == nil }
         XCTAssertTrue(away, "the reply's row stayed on the list")
         try await Task.sleep(for: .milliseconds(400))

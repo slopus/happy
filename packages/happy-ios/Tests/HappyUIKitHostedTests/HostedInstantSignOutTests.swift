@@ -85,7 +85,7 @@ private struct Agent: AgentTransport {
 /// per-account device settings and the account folders.
 @MainActor
 private final class Phone {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("instant-signout-\(UUID().uuidString)", isDirectory: true)
+    let directory = TestScratch.directory.appendingPathComponent("instant-signout-\(UUID().uuidString)", isDirectory: true)
     let shared = InMemoryCredentialStore()
     lazy var own = InMemoryAccountCredentialStore(sharedStore: shared)
     let agents = InMemoryAgentConnectionCredentialStore()
