@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { parse } from 'yaml';
-import { buildPlan, runCleanup } from './cleanup-web-assets.cjs';
+import { buildPlan, fetchTextWithRetry, runCleanup } from './cleanup-web-assets.cjs';
 
 const sha = n => n.toString(16).padStart(40, '0');
 function fixture() {
@@ -202,4 +202,85 @@ test('daily workflow uses 03:17 CST, an independent shared mutex, main-only appl
   const ci = parse(readFileSync(new URL('../.github/workflows/web-deployment-test.yml', import.meta.url), 'utf8'));
   for (const event of ['pull_request', 'push']) assert.ok(ci.on[event].paths.includes('scripts/cleanup-web-assets*'));
   assert.ok(ci.jobs.test.steps.some(s => s.run?.includes('scripts/cleanup-web-assets.test.mjs')));
+});
+
+test('fetchTextWithRetry retries transient network/5xx errors and fails fast on 404', async () => {
+  const delays = [];
+  let attempts = 0;
+  const recovered = await fetchTextWithRetry('https://oss.example/web/current/index.html', 'web/current/index.html', {
+    maxAttempts: 4,
+    baseDelayMs: 10,
+    sleep: async (ms) => { delays.push(ms); },
+    fetchImpl: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new TypeError('fetch failed');
+      if (attempts === 2) return { ok: false, status: 503, text: async () => 'unavailable' };
+      return { ok: true, status: 200, text: async () => 'ok-body' };
+    },
+  });
+  assert.equal(recovered, 'ok-body');
+  assert.equal(attempts, 3);
+  assert.deepEqual(delays, [10, 20]);
+
+  let notFoundAttempts = 0;
+  await assert.rejects(
+    fetchTextWithRetry('https://oss.example/missing', 'missing', {
+      maxAttempts: 4,
+      baseDelayMs: 0,
+      fetchImpl: async () => {
+        notFoundAttempts += 1;
+        return { ok: false, status: 404, text: async () => '' };
+      },
+    }),
+    /OSS read failed \(404\): missing/
+  );
+  assert.equal(notFoundAttempts, 1);
+
+  let exhaustedAttempts = 0;
+  await assert.rejects(
+    fetchTextWithRetry('https://oss.example/down', 'down', {
+      maxAttempts: 3,
+      baseDelayMs: 0,
+      fetchImpl: async () => {
+        exhaustedAttempts += 1;
+        throw new TypeError('fetch failed');
+      },
+    }),
+    /OSS read failed after 3 attempts \(down\): fetch failed/
+  );
+  assert.equal(exhaustedAttempts, 3);
+});
+
+test('runCleanup stops reading older rollback markers once KEEP distinct revisions are resolved', async () => {
+  const f = fixture();
+  try {
+    // Add 20 older rollback entries dated before run1..run5.
+    for (let i = 10; i < 30; i += 1) {
+      const day = String(i).padStart(2, '0');
+      const prefix = `web/rollback/old${i}/`;
+      const date = `2026-09-${day}T00:00:00Z`;
+      f.add(prefix + '.paws-release-revision', sha(1) + '\n', date);
+      f.add(prefix + 'index.html', `<meta name="paws-release-revision" content="${sha(1)}">`, date);
+    }
+    const readRollbackKeys = [];
+    const originalText = f.client.text;
+    f.client.text = async (key) => {
+      if (key.startsWith('web/rollback/') && key.endsWith('/.paws-release-revision')) {
+        readRollbackKeys.push(key);
+      }
+      return originalText(key);
+    };
+    const result = await runCleanup(f.client, { ...f, apply: true });
+    assert.deepEqual(result.keep, [6, 5, 4, 3, 2].map(sha));
+    assert.deepEqual(readRollbackKeys, [
+      'web/rollback/run5/.paws-release-revision',
+      'web/rollback/run4/.paws-release-revision',
+      'web/rollback/run3/.paws-release-revision',
+      'web/rollback/run2/.paws-release-revision',
+    ]);
+    assert.equal(f.objects.has('web/rollback/old29/.paws-release-revision'), false);
+    assert.equal(f.objects.has('web/rollback/run1/.paws-release-revision'), false);
+  } finally {
+    f.cleanup();
+  }
 });

@@ -72,6 +72,60 @@ if (!secondaryCanvasMode) {
     }
 }
 
+const MULTIPART_THRESHOLD = 8 * 1024 * 1024;
+const MULTIPART_PART_SIZE = 1024 * 1024;
+
+function normalizeEtag(etag) {
+    const raw = String(etag ?? '').trim();
+    if (!raw || /^W\//i.test(raw)) return null;
+    const stripped = raw.replace(/^"|"$/g, '').toLowerCase();
+    return stripped || null;
+}
+
+function computeExpectedChecksums(bytes) {
+    const md5 = createHash('md5').update(bytes).digest('hex');
+    if (bytes.length <= MULTIPART_THRESHOLD) return { size: bytes.length, md5, etags: [md5] };
+    const parts = [];
+    for (let offset = 0; offset < bytes.length; offset += MULTIPART_PART_SIZE) {
+        parts.push(createHash('md5').update(bytes.subarray(offset, offset + MULTIPART_PART_SIZE)).digest('hex').toUpperCase());
+    }
+    const multipartEtag = `${createHash('md5').update(parts.join('')).digest('hex')}-${parts.length}`;
+    return { size: bytes.length, md5, etags: [md5, multipartEtag] };
+}
+
+function assertUncompressedHeadMetadata(label, response, localBytes) {
+    if (response.headers.get('content-encoding')) return false;
+    const remoteEtag = normalizeEtag(response.headers.get('etag'));
+    if (!remoteEtag) return false;
+    const expected = computeExpectedChecksums(localBytes);
+    if (!expected.etags.includes(remoteEtag)) {
+        throw new Error(`${label} ETag mismatch: expected ${expected.etags.join(' or ')}, got ${remoteEtag}`);
+    }
+    const rawLength = response.headers.get('content-length');
+    if (rawLength === null) return false;
+    const contentLength = Number(rawLength);
+    if (!Number.isFinite(contentLength) || contentLength !== expected.size) {
+        throw new Error(`${label} Content-Length mismatch: expected ${expected.size}, got ${rawLength}`);
+    }
+    return true;
+}
+
+async function readLocalAssetIfPresent(pathname) {
+    let decoded;
+    try {
+        decoded = decodeURIComponent(pathname.replace(/^\/+/, ''));
+    } catch {
+        return null;
+    }
+    if (!decoded || decoded.includes('\0')) return null;
+    const fullPath = resolve(distDirectory, decoded);
+    if (!fullPath.startsWith(distDirectory + sep)) return null;
+    return readFile(fullPath).catch((error) => {
+        if (error?.code === 'ENOENT' || error?.code === 'EISDIR') return null;
+        throw error;
+    });
+}
+
 async function fetchRequired(label, url, init) {
     const response = await fetch(url, {
         redirect: 'follow',
@@ -81,6 +135,14 @@ async function fetchRequired(label, url, init) {
     if (!response.ok) throw new Error(`${label} failed with HTTP ${response.status}: ${url}`);
     console.log(`OK ${response.status} ${label}`);
     return response;
+}
+
+async function fetchHeadRequired(label, url, init) {
+    const headers = new Headers(init?.headers);
+    // Request raw object headers on HEAD (0 body bytes) so OSS returns exact
+    // Content-Length and strong ETag even for compressible types like CSS/JSON.
+    if (!headers.has('accept-encoding')) headers.set('accept-encoding', 'identity');
+    return fetchRequired(label, url, { ...init, method: 'HEAD', headers });
 }
 
 async function readRequiredBody(label, url, response, method) {
@@ -329,12 +391,13 @@ const assetFiles = await listFiles(join(distDirectory, 'assets'));
 for (const family of ['Ionicons', 'Octicons']) {
     const fontPath = assetFiles.find((filePath) => filePath.endsWith('.ttf') && filePath.includes(family));
     if (!fontPath) throw new Error(`required ${family} font not found in ${join(distDirectory, 'assets')}`);
-    const response = await fetchRequired(family, assetUrlForFile(fontPath), {
+    const response = await fetchHeadRequired(family, assetUrlForFile(fontPath), {
         headers: { Origin: browserOrigin },
     });
     assertMime(family, fontPath, response);
     assertCachePolicy(family, assetUrlForFile(fontPath).slice(normalizedOrigin.length), response);
     assertBrowserFontCors(family, response);
+    assertUncompressedHeadMetadata(family, response, await readFile(fontPath));
 }
 
 // The secondary canvas does not own unrelated app feature assets or routes.
@@ -342,9 +405,10 @@ if (!secondaryCanvasMode) {
     const representativeImagePath = assetFiles.find((filePath) => /\.(?:png|jpe?g|gif|webp|svg)$/i.test(filePath));
     if (!representativeImagePath) throw new Error(`representative image asset not found in ${join(distDirectory, 'assets')}`);
     const representativeImageUrl = assetUrlForFile(representativeImagePath);
-    const representativeImageResponse = await fetchRequired('representative image asset', representativeImageUrl);
+    const representativeImageResponse = await fetchHeadRequired('representative image asset', representativeImageUrl);
     assertMime('representative image asset', representativeImagePath, representativeImageResponse);
     assertCachePolicy('representative image asset', representativeImageUrl.slice(normalizedOrigin.length), representativeImageResponse);
+    assertUncompressedHeadMetadata('representative image asset', representativeImageResponse, await readFile(representativeImagePath));
 
     const skinDirectory = join(distDirectory, 'desktop-skins');
     const skinFiles = await listFiles(skinDirectory).catch((error) => {
@@ -359,7 +423,8 @@ if (!secondaryCanvasMode) {
     const foundSkinIds = new Set();
     for (const skinPath of skinFiles) {
         const relativePath = relative(skinDirectory, skinPath).split(sep).join('/');
-        const expectedHash = createHash('sha256').update(await readFile(skinPath)).digest('hex');
+        const localBytes = await readFile(skinPath);
+        const expectedHash = createHash('sha256').update(localBytes).digest('hex');
         const skinId = relativePath.split('/')[0];
         if (requiredSkins.get(skinId) !== `background.${expectedHash.slice(0, 16)}.webp`
             || relativePath !== `${skinId}/${requiredSkins.get(skinId)}`) {
@@ -367,11 +432,17 @@ if (!secondaryCanvasMode) {
         }
         foundSkinIds.add(skinId);
         const pathname = `/desktop-skins/${relativePath}`;
-        const response = await fetchRequired('desktop skin background', `${normalizedOrigin}${pathname}`);
-        assertMime('desktop skin background', pathname, response);
-        assertCachePolicy('desktop skin background', pathname, response);
-        const remoteHash = createHash('sha256').update(Buffer.from(await readRequiredBody('desktop skin background', `${normalizedOrigin}${pathname}`, response, 'arrayBuffer'))).digest('hex');
-        if (remoteHash !== expectedHash) throw new Error(`desktop skin background SHA-256 mismatch: ${pathname}`);
+        const url = `${normalizedOrigin}${pathname}`;
+        const headResponse = await fetchHeadRequired('desktop skin background', url);
+        assertMime('desktop skin background', pathname, headResponse);
+        assertCachePolicy('desktop skin background', pathname, headResponse);
+        if (!assertUncompressedHeadMetadata(`desktop skin background ${pathname}`, headResponse, localBytes)) {
+            const response = await fetchRequired('desktop skin background', url);
+            assertMime('desktop skin background', pathname, response);
+            assertCachePolicy('desktop skin background', pathname, response);
+            const remoteHash = createHash('sha256').update(Buffer.from(await readRequiredBody('desktop skin background', url, response, 'arrayBuffer'))).digest('hex');
+            if (remoteHash !== expectedHash) throw new Error(`desktop skin background SHA-256 mismatch: ${pathname}`);
+        }
     }
     if (foundSkinIds.size !== requiredSkins.size) throw new Error('desktop skin background missing for a required skin');
 
@@ -380,13 +451,19 @@ if (!secondaryCanvasMode) {
     for (const soundPath of requiredSoundPaths) {
         const filePath = join(distDirectory, ...soundPath.split('/'));
         if (!assetFiles.includes(filePath)) throw new Error(`required audio asset missing from Web export: ${soundPath}`);
+        const expectedBytes = await readFile(filePath);
         const url = `${normalizedOrigin}/${soundPath}`;
-        const response = await fetchRequired(`audio asset ${soundPath}`, url);
-        assertMime(`audio asset ${soundPath}`, soundPath, response);
-        assertCachePolicy(`audio asset ${soundPath}`, `/${soundPath}`, response);
-        const [expectedBytes, remoteBytes] = await Promise.all([readFile(filePath), readRequiredBody(`audio asset ${soundPath}`, url, response, 'arrayBuffer')]);
-        if (!expectedBytes.equals(Buffer.from(remoteBytes))) {
-            throw new Error(`audio asset ${soundPath} content mismatch`);
+        const headResponse = await fetchHeadRequired(`audio asset ${soundPath}`, url);
+        assertMime(`audio asset ${soundPath}`, soundPath, headResponse);
+        assertCachePolicy(`audio asset ${soundPath}`, `/${soundPath}`, headResponse);
+        if (!assertUncompressedHeadMetadata(`audio asset ${soundPath}`, headResponse, expectedBytes)) {
+            const response = await fetchRequired(`audio asset ${soundPath}`, url);
+            assertMime(`audio asset ${soundPath}`, soundPath, response);
+            assertCachePolicy(`audio asset ${soundPath}`, `/${soundPath}`, response);
+            const remoteBytes = await readRequiredBody(`audio asset ${soundPath}`, url, response, 'arrayBuffer');
+            if (!expectedBytes.equals(Buffer.from(remoteBytes))) {
+                throw new Error(`audio asset ${soundPath} content mismatch`);
+            }
         }
     }
 }
@@ -405,9 +482,12 @@ if (immutableMode) {
     await verifyProjectCanvas();
 
     for (const reference of references) {
-        const response = await fetchRequired(reference, `${normalizedOrigin}${reference}`);
-        assertMime(reference, reference, response);
-        assertCachePolicy(reference, reference, response);
+        const pathname = new URL(reference, normalizedOrigin).pathname;
+        const response = await fetchHeadRequired(reference, `${normalizedOrigin}${reference}`);
+        assertMime(reference, pathname, response);
+        assertCachePolicy(reference, pathname, response);
+        const localBytes = await readLocalAssetIfPresent(pathname);
+        if (localBytes) assertUncompressedHeadMetadata(reference, response, localBytes);
     }
     console.log(`OK immutable OSS release ${expectedRevision} is safe to activate`);
 } else {
@@ -426,11 +506,13 @@ if (immutableMode) {
     for (const reference of references) {
         const pathname = new URL(reference, normalizedOrigin).pathname;
         const browserFont = secondaryCanvasMode && /\.(?:ttf|woff2?|otf)$/i.test(pathname);
-        const response = await fetchRequired(reference, `${normalizedOrigin}${reference}`,
+        const response = await fetchHeadRequired(reference, `${normalizedOrigin}${reference}`,
             browserFont ? { headers: { Origin: browserOrigin } } : undefined);
         assertMime(reference, secondaryCanvasMode ? pathname : reference, response);
         assertCachePolicy(reference, reference, response);
         if (browserFont) assertBrowserFontCors(reference, response);
+        const localBytes = await readLocalAssetIfPresent(pathname);
+        if (localBytes) assertUncompressedHeadMetadata(reference, response, localBytes);
     }
 
     if (secondaryCanvasMode) {

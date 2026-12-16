@@ -84,7 +84,49 @@ function buildPlan(snapshot) {
     before: { objects: objects.length, bytes: bytes(objects), versions: releases.size } };
 }
 
-function createClient() {
+const DEFAULT_FETCH_ATTEMPTS = 4;
+const DEFAULT_FETCH_RETRY_DELAY_MS = 500;
+const DEFAULT_FETCH_TIMEOUT_MS = 30000;
+
+function isRetryableStatus(status) {
+  return status === 408 || status === 429 || (status >= 500 && status <= 599);
+}
+
+async function fetchTextWithRetry(url, key, {
+  fetchImpl = globalThis.fetch,
+  maxAttempts = DEFAULT_FETCH_ATTEMPTS,
+  baseDelayMs = DEFAULT_FETCH_RETRY_DELAY_MS,
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await fetchImpl(url, {
+        headers: { 'Cache-Control': 'no-cache' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (response.ok) return await response.text();
+      const error = new Error(`OSS read failed (${response.status}): ${key}`);
+      if (!isRetryableStatus(response.status) || attempt === maxAttempts) throw error;
+      lastError = error;
+    } catch (error) {
+      if (error?.message?.startsWith('OSS read failed (') && !isRetryableStatus(Number(error.message.match(/\((\d+)\)/)?.[1]))) {
+        throw error;
+      }
+      lastError = error;
+      if (attempt === maxAttempts) {
+        const reason = error?.cause?.message || error?.message || String(error);
+        throw new Error(`OSS read failed after ${maxAttempts} attempts (${key}): ${reason}`, { cause: error });
+      }
+    }
+    const delayMs = baseDelayMs * (2 ** (attempt - 1));
+    if (delayMs > 0) await sleep(delayMs);
+  }
+  throw lastError;
+}
+
+function createClient(options = {}) {
   const aliyun = (operation, args) => JSON.parse(execFileSync(process.env.ALIYUN_BIN || 'aliyun',
     ['ossutil', 'api', operation, '--bucket', BUCKET, ...args,
       '--endpoint', 'https://oss-cn-hangzhou.aliyuncs.com', '--addressing-style', 'virtual', '--output-format', 'json'],
@@ -92,9 +134,7 @@ function createClient() {
   return {
     list: prefix => [...listObjects(BUCKET, prefix).values()],
     async text(key) {
-      const response = await fetch(`${ORIGIN}/${key}`, { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(30000) });
-      if (!response.ok) throw new Error(`OSS read failed (${response.status}): ${key}`);
-      return response.text();
+      return fetchTextWithRetry(`${ORIGIN}/${key}`, key, options);
     },
     delete: requestFile => aliyun('delete-multiple-objects', ['--delete', `file://${requestFile}`]),
   };
@@ -113,14 +153,22 @@ async function runCleanup(client, { apply = false, reportDirectory, checkDeploym
   };
   await guard();
   const objects = PREFIXES.flatMap(prefix => client.list(prefix));
+  const rollbackMarkers = objects
+    .filter(row => row.Key.startsWith('web/rollback/') && row.Key.endsWith('/.paws-release-revision'))
+    .sort((a, b) => Date.parse(b.LastModified) - Date.parse(a.LastModified) || a.Key.localeCompare(b.Key));
+  // Only read rollback markers in newest-first order until KEEP distinct revisions are
+  // collected. Older markers are always retired and do not need cross-region HTTP fetches.
   const rollbacks = [];
-  for (const object of objects.filter(row => row.Key.startsWith('web/rollback/') && row.Key.endsWith('/.paws-release-revision'))) {
+  const seenRevisions = new Set([current]);
+  for (const object of rollbackMarkers) {
+    if (seenRevisions.size >= KEEP) break;
     const text = await client.text(object.Key);
     if (crypto.createHash('md5').update(text).digest('hex').toLowerCase() !== String(object.ETag).replaceAll('"', '').toLowerCase()) throw new Error('Rollback marker changed during listing');
-    rollbacks.push({ ...object, revision: revision(text) });
+    const rev = revision(text);
+    rollbacks.push({ ...object, revision: rev });
+    seenRevisions.add(rev);
   }
-  const candidates = [current, ...rollbacks.sort((a, b) => Date.parse(b.LastModified) - Date.parse(a.LastModified) || a.Key.localeCompare(b.Key)).map(row => row.revision)];
-  const keep = [...new Set(candidates)].slice(0, KEEP);
+  const keep = [...seenRevisions].slice(0, KEEP);
   const entries = {};
   for (const sha of keep) entries[sha] = {
     marker: revision(await client.text(`web/releases/${sha}/.paws-release-revision`)),
@@ -182,8 +230,19 @@ async function main() {
   const checkDeployment = apply ? async () => {
     // Shared concurrency is the mutex; do not treat queued future deployments
     // as active, as they must wait until cleanup releases the lock.
-    const runs = JSON.parse(execFileSync('gh', ['run', 'list', '--repo', 'wangjs-jacky/happy', '--workflow', 'web-production-deploy.yml',
-      '--limit', '100', '--json', 'status'], { encoding: 'utf8' }));
+    let runs;
+    let lastError;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        runs = JSON.parse(execFileSync('gh', ['run', 'list', '--repo', 'wangjs-jacky/happy', '--workflow', 'web-production-deploy.yml',
+          '--limit', '100', '--json', 'status'], { encoding: 'utf8' }));
+        break;
+      } catch (error) {
+        lastError = error;
+        if (attempt === 3) throw lastError;
+        await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** (attempt - 1))));
+      }
+    }
     if (runs.some(run => run.status === 'in_progress')) throw new Error('Web deployment is active; skipping cleanup');
   } : async () => {};
   const reportDirectory = path.resolve(process.env.PAWS_WEB_RETENTION_REPORT_DIR || 'web-retention-report');
@@ -193,4 +252,4 @@ async function main() {
     `## Web retention (${summary.mode})\n\nKept ${summary.keep.length} versions, including current \`${summary.current}\`.\n\nDeleted ${summary.deletedObjects} objects (${summary.deletedBytes} B). Full plan and receipts are in the run artifact.\n`);
 }
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { buildPlan, runCleanup };
+module.exports = { buildPlan, fetchTextWithRetry, runCleanup };

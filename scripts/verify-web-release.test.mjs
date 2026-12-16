@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -120,12 +121,33 @@ async function runVerifier({
     includeWebFont = false,
     webFontContentType = 'font/woff',
     webFontCors = true,
+    includeEtags = false,
+    corruptEtagPath = null,
+    corruptLengthPath = null,
+    redirectAssetsToOss = false,
+    appJsBytes = null,
 } = {}) {
     const directory = await createDist(includeSkin, includeWarmSkin);
+    if (appJsBytes) await writeFile(join(directory, '_expo', 'app.js'), appJsBytes);
     if (omitUnrelatedLocalAssets) await Promise.all(['desktop-skins', 'assets/sounds', '.well-known', 'metadata.json', 'canvaskit.wasm']
         .map(path => rm(join(directory, path), { recursive: true, force: true })));
     const botsJs = '/assets/bots/bots-' + 'b'.repeat(20) + '.js';
     const botsCss = '/assets/bots/bots-' + 'c'.repeat(20) + '.css';
+    if (includeEtags) {
+        await mkdir(join(directory, 'assets', 'bots'), { recursive: true });
+        await writeFile(join(directory, botsJs), 'bots source build');
+        await writeFile(join(directory, botsCss), 'bots source build');
+    }
+    const ossEtag = (bytes) => {
+        if (bytes.length <= 8 * 1024 * 1024) {
+            return `"${createHash('md5').update(bytes).digest('hex').toUpperCase()}"`;
+        }
+        const parts = [];
+        for (let offset = 0; offset < bytes.length; offset += 1024 * 1024) {
+            parts.push(createHash('md5').update(bytes.subarray(offset, offset + 1024 * 1024)).digest('hex').toUpperCase());
+        }
+        return `"${createHash('md5').update(parts.join('')).digest('hex').toUpperCase()}-${parts.length}"`;
+    };
     let html = await readFile(join(directory, 'index.html'), 'utf8');
     if (!includeEntryScript) html = html.replace('<script src="/_expo/app.js"></script>', '');
     if (includeAppCss) {
@@ -152,12 +174,137 @@ async function runVerifier({
     }
     let healthRequests = 0;
     const requests = [];
+    const requestLog = [];
+    const ossRequestLog = [];
+    const isOssRedirectableAsset = (url) => Boolean(url) && (
+        url.startsWith('/_expo/')
+        || url.startsWith('/assets/')
+        || url.startsWith('/desktop-skins/')
+        || url.startsWith('/.well-known/')
+        || url === '/canvaskit.wasm'
+        || url === '/metadata.json'
+    );
+    const applyEtagHeaders = (url, response, body) => {
+        if (!includeEtags) return;
+        const buffer = Buffer.isBuffer(body) ? body : Buffer.from(body);
+        const matchesCorruptEtag = corruptEtagPath && url === corruptEtagPath;
+        const matchesCorruptLength = corruptLengthPath && url === corruptLengthPath;
+        response.setHeader('ETag', matchesCorruptEtag ? '"00000000000000000000000000000000"' : ossEtag(buffer));
+        response.setHeader('Content-Length', String(matchesCorruptLength ? buffer.length + 7 : buffer.length));
+    };
+    const serveAsset = async (request, response, corsOrigin) => {
+        if (request.url?.endsWith('.ttf') || request.url?.endsWith('.woff')) {
+            if (assetNeverResponds) return true;
+            response.statusCode = 200;
+            const webFont = request.url.endsWith('.woff');
+            response.setHeader('Content-Type', webFont ? webFontContentType : 'font/ttf');
+            if (includeFontCors && (!webFont || webFontCors) && request.headers.origin === corsOrigin) response.setHeader('Access-Control-Allow-Origin', corsOrigin);
+            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
+            const body = includeEtags ? await readFile(join(directory, request.url)) : 'font';
+            applyEtagHeaders(request.url, response, body);
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return true;
+        }
+        if (request.url?.endsWith('.png') || request.url?.endsWith('.webp')) {
+            response.statusCode = 200;
+            response.setHeader('Content-Type', request.url?.endsWith('.webp') ? 'image/webp' : 'image/png');
+            response.setHeader('Cache-Control', request.url?.startsWith('/desktop-skins/') && !skinCacheImmutable ? 'no-cache' : 'public,max-age=31536000,immutable');
+            const body = request.url?.startsWith('/desktop-skins/')
+                ? (skinContentMatches ? await readFile(join(directory, request.url)) : 'changed')
+                : (includeEtags ? await readFile(join(directory, request.url)) : 'image');
+            applyEtagHeaders(request.url, response, body);
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return true;
+        }
+        if (request.url?.endsWith('.wav')) {
+            response.statusCode = 200;
+            response.setHeader('Content-Type', htmlAudioName && request.url.endsWith(`8bit_${htmlAudioName}.wav`)
+                ? 'text/html; charset=utf-8' : audioContentType);
+            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
+            const body = htmlAudioBodyName && request.url.endsWith(`8bit_${htmlAudioBodyName}.wav`)
+                ? '<html>fallback</html>' : 'RIFF';
+            applyEtagHeaders(request.url, response, body);
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return true;
+        }
+        if (request.url === botsJs || request.url === botsCss) {
+            response.statusCode = botsAssetFailure === 'missing' ? 404 : 200;
+            response.setHeader('Content-Type', botsAssetFailure === 'html' ? 'text/html' : request.url.endsWith('.css') ? 'text/css' : 'application/javascript');
+            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
+            const body = 'bots source build';
+            applyEtagHeaders(request.url, response, body);
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return true;
+        }
+        if (request.url === '/_expo/app.mjs') {
+            response.statusCode = 200;
+            response.setHeader('Content-Type', moduleContentType);
+            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
+            const body = 'export const app = true;';
+            applyEtagHeaders(request.url, response, body);
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return true;
+        }
+        if (request.url === '/_expo/app.css') {
+            response.statusCode = 200;
+            response.setHeader('Content-Type', styleContentType);
+            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
+            const body = '.app { display: block; }';
+            applyEtagHeaders(request.url, response, body);
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return true;
+        }
+        if (request.url === '/_expo/app.js') {
+            response.statusCode = 200;
+            response.setHeader('Content-Type', scriptContentType);
+            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
+            const body = appJsBytes ?? 'app';
+            applyEtagHeaders(request.url, response, body);
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return true;
+        }
+        if (request.url === '/canvaskit.wasm' || request.url === '/metadata.json' || request.url?.startsWith('/.well-known/')) {
+            response.statusCode = 200;
+            response.setHeader('Content-Type', request.url.endsWith('.wasm') ? 'application/wasm' : 'application/json');
+            response.setHeader('Cache-Control', 'no-cache');
+            const body = includeEtags ? await readFile(join(directory, request.url)) : '{}';
+            applyEtagHeaders(request.url, response, body);
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return true;
+        }
+        return false;
+    };
+    let ossOrigin = null;
+    const ossServer = http.createServer(async (request, response) => {
+        ossRequestLog.push({
+            method: request.method,
+            url: request.url,
+            acceptEncoding: request.headers['accept-encoding'] ?? null,
+        });
+        const corsOrigin = mode === 'secondary-canvas' ? secondaryOrigin : `http://127.0.0.1:${server.address().port}`;
+        if (await serveAsset(request, response, corsOrigin)) return;
+        response.writeHead(404);
+        response.end();
+    });
+    await new Promise((resolve) => ossServer.listen(0, '127.0.0.1', resolve));
+    ossOrigin = `http://127.0.0.1:${ossServer.address().port}`;
+
     const server = http.createServer(async (request, response) => {
         requests.push(request.url);
+        requestLog.push({
+            method: request.method,
+            url: request.url,
+            acceptEncoding: request.headers['accept-encoding'] ?? null,
+        });
         const origin = mode === 'secondary-canvas' ? secondaryOrigin : `http://127.0.0.1:${server.address().port}`;
         if (unownedSecondaryRoutes && request.url?.startsWith('/.well-known/')) {
             response.writeHead(200, { 'Content-Type': 'text/html' });
             response.end('<html>unrelated SPA fallback</html>');
+            return;
+        }
+        if (redirectAssetsToOss && isOssRedirectableAsset(request.url)) {
+            response.writeHead(302, { Location: `${ossOrigin}${request.url}` });
+            response.end();
             return;
         }
         const canvasPrefix = mode === 'immutable' ? `/web/releases/${revision}/dsh-image-canvas/` : `/dsh-image-canvas/${revision}/`;
@@ -181,34 +328,7 @@ async function runVerifier({
             response.end(file === 'canvas.css' && canvasFailure === 'bytes' ? 'different css' : `canvas fixture ${file}`);
             return;
         }
-        if (request.url?.endsWith('.ttf') || request.url?.endsWith('.woff')) {
-            if (assetNeverResponds) return;
-            response.statusCode = 200;
-            const webFont = request.url.endsWith('.woff');
-            response.setHeader('Content-Type', webFont ? webFontContentType : 'font/ttf');
-            if (includeFontCors && (!webFont || webFontCors) && request.headers.origin === origin) response.setHeader('Access-Control-Allow-Origin', origin);
-            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-            response.end('font');
-            return;
-        }
-        if (request.url?.endsWith('.png') || request.url?.endsWith('.webp')) {
-            response.statusCode = 200;
-            response.setHeader('Content-Type', request.url?.endsWith('.webp') ? 'image/webp' : 'image/png');
-            response.setHeader('Cache-Control', request.url?.startsWith('/desktop-skins/') && !skinCacheImmutable ? 'no-cache' : 'public,max-age=31536000,immutable');
-            response.end(request.url?.startsWith('/desktop-skins/')
-                ? skinContentMatches ? await readFile(join(directory, request.url)) : 'changed'
-                : 'image');
-            return;
-        }
-        if (request.url?.endsWith('.wav')) {
-            response.statusCode = 200;
-            response.setHeader('Content-Type', htmlAudioName && request.url.endsWith(`8bit_${htmlAudioName}.wav`)
-                ? 'text/html; charset=utf-8' : audioContentType);
-            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-            response.end(htmlAudioBodyName && request.url.endsWith(`8bit_${htmlAudioBodyName}.wav`)
-                ? '<html>fallback</html>' : 'RIFF');
-            return;
-        }
+        if (await serveAsset(request, response, origin)) return;
         if (request.url === `/web/releases/${revision}/index.html`) {
             response.statusCode = 200;
             response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -239,29 +359,6 @@ async function runVerifier({
                 response.setHeader('Content-Security-Policy', "default-src 'self'");
             }
             response.end(`<html><head><meta name="paws-release-revision" content="${liveRevision}">${canvasFailure === 'entry' ? '' : canvasMeta}</head></html>`);
-            return;
-        }
-        if (request.url === botsJs || request.url === botsCss) {
-            response.statusCode = botsAssetFailure === 'missing' ? 404 : 200;
-            response.setHeader('Content-Type', botsAssetFailure === 'html' ? 'text/html' : request.url.endsWith('.css') ? 'text/css' : 'application/javascript');
-            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-            response.end('bots source build'); return;
-        }
-        if (request.url === '/_expo/app.mjs') {
-            response.writeHead(200, { 'Content-Type': moduleContentType, 'Cache-Control': 'public,max-age=31536000,immutable' });
-            response.end('export const app = true;');
-            return;
-        }
-        if (request.url === '/_expo/app.css') {
-            response.writeHead(200, { 'Content-Type': styleContentType, 'Cache-Control': 'public,max-age=31536000,immutable' });
-            response.end('.app { display: block; }');
-            return;
-        }
-        if (request.url === '/_expo/app.js') {
-            response.statusCode = 200;
-            response.setHeader('Content-Type', scriptContentType);
-            response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-            response.end('app');
             return;
         }
         if (request.url === '/health') {
@@ -331,10 +428,11 @@ async function runVerifier({
                 resolve({ status, stdout, stderr });
             });
         });
-        return { ...result, requests };
+        return { ...result, requests, requestLog, ossRequestLog };
     } finally {
         await new Promise((resolve) => legacyServer.close(resolve));
         await new Promise((resolve) => server.close(resolve));
+        await new Promise((resolve) => ossServer.close(resolve));
         await rm(directory, { recursive: true, force: true });
     }
 }
@@ -643,3 +741,84 @@ for (const { name, expected, ...options } of [
         assert.match(result.stderr, expected);
     });
 }
+
+test('verifies static assets via HEAD with identity encoding and zero GET body downloads in immutable and live OSS-redirect modes', async () => {
+    const firstSkin = assetManifest.skins[0];
+    const staticAssetPaths = [
+        '/_expo/app.js',
+        `/assets/bots/bots-${'b'.repeat(20)}.js`,
+        `/assets/bots/bots-${'c'.repeat(20)}.css`,
+        '/canvaskit.wasm',
+        '/metadata.json',
+        '/.well-known/apple-app-site-association',
+        '/.well-known/assetlinks.json',
+        '/assets/Ionicons.abc123.ttf',
+        '/assets/Octicons.def456.ttf',
+        '/assets/fixture.abc123.png',
+        `/desktop-skins/${firstSkin.assetId}/${firstSkin.filename}`,
+        '/assets/sounds/codeisland/8bit_complete.wav',
+    ];
+    for (const { mode, redirectAssetsToOss } of [
+        { mode: 'immutable', redirectAssetsToOss: false },
+        { mode: 'live', redirectAssetsToOss: true },
+    ]) {
+        const result = await runVerifier({ mode, includeEtags: true, redirectAssetsToOss });
+        assert.equal(result.status, 0, `${mode}: ${result.stderr}`);
+        const assetLogs = redirectAssetsToOss ? result.ossRequestLog : result.requestLog;
+        for (const assetPath of staticAssetPaths) {
+            const matching = assetLogs.filter((entry) => entry.url === assetPath);
+            assert.ok(matching.length >= 1, `${mode} missing request for ${assetPath}`);
+            assert.ok(matching.every((entry) => entry.method === 'HEAD'), `${mode} expected HEAD-only for ${assetPath}, got ${JSON.stringify(matching)}`);
+            assert.ok(matching.every((entry) => entry.acceptEncoding === 'identity'), `${mode} expected identity encoding for ${assetPath}, got ${JSON.stringify(matching)}`);
+        }
+        const getUrls = [...result.requestLog, ...result.ossRequestLog]
+            .filter((entry) => entry.method === 'GET')
+            .map((entry) => entry.url);
+        for (const assetPath of staticAssetPaths) {
+            assert.ok(!getUrls.includes(assetPath), `${mode} unexpectedly issued GET for ${assetPath}`);
+        }
+    }
+});
+
+test('rejects tampered ETag or Content-Length on HEAD without falling back to GET', async () => {
+    const firstSkin = assetManifest.skins[0];
+    const skinPath = `/desktop-skins/${firstSkin.assetId}/${firstSkin.filename}`;
+    for (const [label, options, expectedPattern, checkedPath] of [
+        ['bundle ETag mismatch', { corruptEtagPath: '/_expo/app.js' }, /ETag mismatch/i, '/_expo/app.js'],
+        ['skin ETag mismatch', { corruptEtagPath: skinPath }, /ETag mismatch/i, skinPath],
+        ['audio ETag mismatch', { corruptEtagPath: '/assets/sounds/codeisland/8bit_complete.wav' }, /ETag mismatch/i, '/assets/sounds/codeisland/8bit_complete.wav'],
+        ['bundle Content-Length mismatch', { corruptLengthPath: '/_expo/app.js' }, /Content-Length mismatch/i, '/_expo/app.js'],
+        ['audio Content-Length mismatch', { corruptLengthPath: '/assets/sounds/codeisland/8bit_complete.wav' }, /Content-Length mismatch/i, '/assets/sounds/codeisland/8bit_complete.wav'],
+    ]) {
+        const result = await runVerifier({ mode: 'immutable', includeEtags: true, ...options });
+        assert.notEqual(result.status, 0, label);
+        assert.match(result.stderr, expectedPattern, label);
+        const getsForPath = result.requestLog.filter((entry) => entry.url === checkedPath && entry.method === 'GET');
+        assert.equal(getsForPath.length, 0, `${label} must not fall back to GET`);
+    }
+});
+
+test('verifies >8 MiB OSS multipart ETag on HEAD with zero GET requests', async () => {
+    const largeBundle = Buffer.alloc(9 * 1024 * 1024 + 17, 0x61);
+    const okResult = await runVerifier({
+        mode: 'live',
+        includeEtags: true,
+        redirectAssetsToOss: true,
+        appJsBytes: largeBundle,
+    });
+    assert.equal(okResult.status, 0, okResult.stderr);
+    const ossBundleLogs = okResult.ossRequestLog.filter((entry) => entry.url === '/_expo/app.js');
+    assert.equal(ossBundleLogs.length, 1);
+    assert.equal(ossBundleLogs[0].method, 'HEAD');
+
+    const badResult = await runVerifier({
+        mode: 'live',
+        includeEtags: true,
+        redirectAssetsToOss: true,
+        appJsBytes: largeBundle,
+        corruptEtagPath: '/_expo/app.js',
+    });
+    assert.notEqual(badResult.status, 0);
+    assert.match(badResult.stderr, /ETag mismatch/i);
+    assert.equal(badResult.ossRequestLog.filter((entry) => entry.url === '/_expo/app.js' && entry.method === 'GET').length, 0);
+});
