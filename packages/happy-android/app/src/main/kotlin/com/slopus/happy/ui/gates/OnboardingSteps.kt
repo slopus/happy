@@ -1115,56 +1115,76 @@ private object CardBonusSpec {
 
 /**
  * The Chief of Staff's intro, the walk's last page for everyone once
- * onboarding is finished ([com.slopus.happy.onboarding.Screen.Intro]):
- * [name] (null: the server names none), [mark] its avatar where home has
- * its row, and [owner] whether its last line says it can run the server.
+ * onboarding is finished ([com.slopus.happy.onboarding.Screen.Intro]).
  */
 class ChiefIntro(
-    val name: String?,
-    val owner: Boolean,
-    val mark: com.slopus.happy.agent.AgentFeedRow.Conversation?,
     /** Sends its first prompt, then the walk lands in its conversation. */
     val start: suspend () -> Unit,
 )
 
 /**
- * What the Chief of Staff is, in three short lines under its avatar (in the
- * scene's place, [CloudSpec.raisedArt]), and one action: Start, spinning
- * while the first prompt goes. A failure keeps the page and says so under
- * the words, for another press.
+ * Its own default avatar, animated once ([ChiefOfStaffAvatar]; never a server
+ * picture or a placeholder, Steve), in the scene's place ([CloudSpec.raisedArt]), "Meet your Chief of Staff",
+ * one subtitle line, then three short points, each a glyph and a line, in
+ * a compact block left-aligned under it (the same on every app), and one
+ * action: Start, spinning while the first prompt goes. A failure, or no
+ * answer within [ChiefIntroSpec.START_LIMIT_MILLIS], stops the spinner
+ * and says so under the points, for another press.
  */
 @Composable
 internal fun ChiefIntroStep(intro: ChiefIntro) {
     val runner = rememberRunner()
     val failed = stringResource(R.string.cloud_onboarding_chief_failed)
-    val lines = listOf(
-        intro.name?.let { stringResource(R.string.cloud_onboarding_chief_body_named, it) } ?: stringResource(R.string.cloud_onboarding_chief_body),
-        stringResource(R.string.cloud_onboarding_chief_does),
-        stringResource(if (intro.owner) R.string.cloud_onboarding_chief_owner else R.string.cloud_onboarding_chief_member),
-    )
+    val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
     CloudFrame(
         pinActions = true,
         raised = true,
+        // Always these words, never the bot's name (Steve).
         title = stringResource(R.string.cloud_onboarding_chief_title),
         onBack = null,
-        body = lines.joinToString("\n\n"),
-        top = {
-            val mark = intro.mark
-            if (mark != null) com.slopus.happy.ui.connection.ConversationMark(mark, CloudSpec.raisedArt, ChiefIntroSpec.radius)
-            else com.slopus.happy.ui.connection.ChiefOfStaffMark(CloudSpec.raisedArt, ChiefIntroSpec.radius)
-        },
+        body = stringResource(R.string.cloud_onboarding_chief_subtitle),
+        bodyMinLines = 1,
+        top = { ChiefOfStaffAvatar(CloudSpec.raisedArt, ChiefIntroSpec.radius) },
         primary = CloudAction(
             stringResource(R.string.cloud_onboarding_chief_start),
-            { runner.run(0, failed, intro.start) },
+            {
+                runner.run(0, failed) {
+                    // A start that never answers fails like one refused: the spinner stops and Start is offered again.
+                    kotlinx.coroutines.withTimeoutOrNull(ChiefIntroSpec.START_LIMIT_MILLIS) { intro.start() }
+                        ?: throw IllegalStateException("chief start timed out")
+                }
+            },
             enabled = runner.running == null,
             loading = runner.running == 0,
         ),
     ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(verticalArrangement = Arrangement.spacedBy(ChiefIntroSpec.pointGap)) {
+                CHIEF_POINTS.forEach { (glyph, words) ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ChiefIntroSpec.pointIconGap)) {
+                        Icon(glyph, ChiefIntroSpec.pointIcon, ink.copy(alpha = StartSpec.SECONDARY_ALPHA))
+                        Text(stringResource(words), style = happyTextStyle(fontSize = 16, lineHeight = 22), color = ink)
+                    }
+                }
+            }
+        }
         Problem(runner.problem)
     }
 }
 
+/** What the Chief of Staff does, in the order every app has them. */
+private val CHIEF_POINTS = listOf(
+    Ionicon.PersonCircleOutline to R.string.cloud_onboarding_chief_point_knows,
+    Ionicon.ConstructOutline to R.string.cloud_onboarding_chief_point_sets_up,
+    Ionicon.GitNetworkOutline to R.string.cloud_onboarding_chief_point_hands_off,
+)
+
 internal object ChiefIntroSpec {
     /** The avatar's corners, home's tile rounding at the scene's size. */
     val radius = 28.dp
+    val pointIcon = 22.dp
+    val pointIconGap = 12.dp
+    val pointGap = 14.dp
+    /** How long Start spins before it gives up and says so. */
+    const val START_LIMIT_MILLIS = 20_000L
 }

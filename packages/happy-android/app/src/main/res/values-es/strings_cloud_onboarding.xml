@@ -82,11 +82,10 @@
     <string name="cloud_onboarding_card_unavailable">Este servidor no puede aceptar tarjetas ahora. Puedes omitir este paso y añadir una más tarde.</string>
     <string name="cloud_onboarding_card_failed">No se pudo abrir la página de la tarjeta. Inténtalo de nuevo.</string>
     <string name="cloud_onboarding_chief_title">Conoce a tu Chief of Staff</string>
-    <string name="cloud_onboarding_chief_body_named">%1$s es el agente propio de tu equipo. Gestiona este servidor contigo.</string>
-    <string name="cloud_onboarding_chief_body">Tu Chief of Staff es el agente propio de tu equipo. Gestiona este servidor contigo.</string>
-    <string name="cloud_onboarding_chief_does">Aprende sobre ti y tu trabajo, lo configura todo (repositorios, computadoras, plugins, compañeros) e inicia otros agentes para trabajos más grandes.</string>
-    <string name="cloud_onboarding_chief_owner">Puede gestionar el servidor por ti. Pídele lo que quieras.</string>
-    <string name="cloud_onboarding_chief_member">Te ayuda a hacer tu trabajo aquí. Pídele lo que quieras.</string>
+    <string name="cloud_onboarding_chief_subtitle">Tu agente personal.</string>
+    <string name="cloud_onboarding_chief_point_knows">Te conoce a ti y tu forma de trabajar</string>
+    <string name="cloud_onboarding_chief_point_sets_up">Configura repos, computadoras y herramientas</string>
+    <string name="cloud_onboarding_chief_point_hands_off">Pasa los trabajos grandes a otros agentes</string>
     <string name="cloud_onboarding_chief_start">Empezar</string>
     <string name="cloud_onboarding_chief_failed">No se pudo iniciar tu Chief of Staff. Inténtalo de nuevo.</string>
 </resources>

@@ -52,7 +52,7 @@ data class CloudOnboarding(
      * Its conversation, and whether the reader may send to it: the server's creator lands in it once onboarding is done, where they may.
      * [started]: the person's first prompt has been sent to it; an older server doesn't say, which is true.
      */
-    data class ChiefOfStaff(val agentId: String?, val canTalk: Boolean, val name: String? = null, val started: Boolean = true)
+    data class ChiefOfStaff(val agentId: String?, val canTalk: Boolean, val started: Boolean = true)
 
     companion object {
         /**
@@ -89,7 +89,7 @@ data class CloudOnboarding(
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
                 chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let {
-                    ChiefOfStaff(it["agentId"].str, it["canTalk"].bool ?: false, it["name"].str?.trim()?.takeIf(String::isNotEmpty), it["started"].bool ?: true)
+                    ChiefOfStaff(it["agentId"].str, it["canTalk"].bool ?: false, it["started"].bool ?: true)
                 },
             )
         }

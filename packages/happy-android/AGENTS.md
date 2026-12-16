@@ -2251,10 +2251,16 @@ change its wire behaviour on Android alone.
   first turn (Steve, 2026-12-16: one started inside the completion went to
   a provider not yet usable); where it answers `chiefStarted: false` the
   walk's last page is the Chief of Staff's intro (`Screen.Intro`,
-  `ChiefIntroStep`): its name and avatar, what it is in three lines (the
-  last an owner's or a member's), and Start, which posts
+  `ChiefIntroStep`, the same on every app, Steve): its own default avatar
+  played once and muted from `raw/chief_of_staff.mp4` over the still
+  `chief_of_staff` (`ChiefOfStaffAvatar`, `MediaPlayer`; the still alone
+  with animations off), "Meet
+  your Chief of Staff" (never the bot's name, anywhere on the page),
+  "Your personal agent.", three glyph-and-line points in a
+  compact left-aligned block, no paragraphs, and Start, which posts
   `/v0/onboarding/chief/start` (`OnboardingDriver.startChief`) and lands in
-  the `agentId` it answers; a failure stays on the page with its error. It
+  the `agentId` it answers; a failure or 20 s without an answer stops the
+  spinner and stays on the page with its error. It
   comes back over home on any later open or read while onboarding is
   finished and `steps.chiefOfStaff.started` is false (absent: true);
   back closes it until the server is opened again. The choice, sign-in, servers, onboarding and scanner stay
