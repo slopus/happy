@@ -519,6 +519,11 @@ actor ClusterServer: AgentTransport {
     private var profileName: String?
     private var botName = "Chief of Staff"
     private var botVersion = 1
+    /// The Chief of Staff's first prompt has gone: with `-gates`, finishing
+    /// with `chiefIntro` holds it back until `chief/start`.
+    /// `-chiefstarted`: sent already; `-chieffail`: the first Start fails.
+    private var chiefStarted = true
+    private var chiefFails = ProcessInfo.processInfo.arguments.contains("-chieffail")
 
     /// One gate: `id[:required|optional][:open|done|unavailable|theirs]`,
     /// `theirs` being one the person's role can't complete.
@@ -566,6 +571,7 @@ actor ClusterServer: AgentTransport {
             ]
         }
         self.gates = gates?.split(separator: ",").map(Gate.init)
+        chiefStarted = gates == nil || ProcessInfo.processInfo.arguments.contains("-chiefstarted")
         if !nameless, self.gates?.contains(where: { $0.id == "profile" && $0.done == true }) != false { profileName = "Steve" }
     }
 
@@ -595,7 +601,8 @@ actor ClusterServer: AgentTransport {
             #"{"id":"\#(gate.id)","scope":"\#(gate.scope)","requirement":"\#(gate.required ? "required" : "optional")","status":"\#(gate.status)","blocking":\#(gate.blocking),"canComplete":\#(gate.canComplete),"data":\#(data(gate))}"#
         }
         let blocking = gates.filter(\.blocking).map { "\"\($0.id)\"" }
-        return #"{"finished":\#(!gates.contains(where: \.pending)),"completed":true,"owners":[{"userId":"olga","name":"Olga"}],"blocking":[\#(blocking.joined(separator: ","))],"gates":[\#(views.joined(separator: ","))]}"#
+        let chief = #"{"name":"\#(botName)","botId":"cos","agentId":"\#(ClusterChat.agentId)","canTalk":true,"started":\#(chiefStarted)}"#
+        return #"{"finished":\#(!gates.contains(where: \.pending)),"completed":true,"owners":[{"userId":"olga","name":"Olga"}],"blocking":[\#(blocking.joined(separator: ","))],"gates":[\#(views.joined(separator: ","))],"steps":{"chiefOfStaff":\#(chief)}}"#
     }
 
     private var profile: String {
@@ -651,7 +658,17 @@ actor ClusterServer: AgentTransport {
                 return ok(#"{"code":"onboarding_incomplete","error":"Finish onboarding first.","blocking":["\#(blocking.joined(separator: "\",\""))"]}"#, status: 409)
             }
             for index in gates?.indices ?? 0..<0 where gates?[index].pending == true { gates?[index].skipped = true }
-            return ok(#"{"completed":true}"#)
+            if sent?["chiefIntro"]?.boolValue != true { chiefStarted = true }
+            return ok(#"{"completed":true,"landOn":"chief","landingAgentId":"\#(ClusterChat.agentId)","chiefStarted":\#(chiefStarted)}"#)
+        case ("POST", "/v0/onboarding/chief/start"):
+            if let blocking = gates?.filter(\.blocking).map(\.id), !blocking.isEmpty {
+                return ok(#"{"code":"onboarding_incomplete","error":"Finish onboarding first.","blocking":["\#(blocking.joined(separator: "\",\""))"]}"#, status: 409)
+            }
+            try? await Task.sleep(for: .seconds(1))
+            if chiefFails { chiefFails = false; return refuse(503, "unavailable", "Try again.") }
+            let sends = !chiefStarted
+            chiefStarted = true
+            return ok(#"{"agentId":"\#(ClusterChat.agentId)","messageId":\#(sends ? "\"m-first\"" : "null"),"started":true}"#)
         case ("POST", let path) where path.hasPrefix("/v0/onboarding/gates/") && path.hasSuffix("/skip"):
             let id = path.dropFirst("/v0/onboarding/gates/".count).dropLast("/skip".count)
             guard let index = gates?.firstIndex(where: { $0.id == id }) else { return refuse(404, "not_found", "No such gate.") }
@@ -836,7 +853,9 @@ actor ClusterServer: AgentTransport {
 /// plugin (`-open plugin:github`), as a member who can't manage them
 /// (`-member`) or with nothing installed (`-fresh`), in dark (`-dark`);
 /// a member yet to give their name on a server without gates (`-nameless`);
-/// onboarding's gates as `-gates profile:required,avatar,…` (`ClusterServer.Gate`);
+/// onboarding's gates as `-gates profile:required,avatar,…` (`ClusterServer.Gate`),
+/// ending on Meet your Chief of Staff (`-chiefstarted`: its prompt sent
+/// already; `-chieffail`: its first Start fails);
 /// a server that doesn't serve plugins (`-noplugins`); its pipelines
 /// (`-open pipelines`, `ClusterPipelines`; `-bottom` scrolls to its last run, `-select <row>` taps a row), moving on over the events
 /// stream (`-livepipelines`), or a server without them (`-nopipelines`);

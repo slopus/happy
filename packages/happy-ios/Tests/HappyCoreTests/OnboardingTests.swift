@@ -184,10 +184,29 @@ final class OnboardingTests: XCTestCase {
         }
         await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true,"landOn":"home","landingAgentId":"ignored"}"#)
         let home = try await client.completeOnboarding()
-        XCTAssertNil(home, "only a chief landing opens a conversation")
+        XCTAssertNil(home.landingAgentId, "only a chief landing opens a conversation")
         await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true,"landOn":"chief","landingAgentId":"cos-mine"}"#)
         let chief = try await client.completeOnboarding()
-        XCTAssertEqual(chief, "cos-mine", "everyone lands in their own Chief of Staff")
+        XCTAssertEqual(chief, OnboardingCompletion(landingAgentId: "cos-mine", chiefStarted: true), "everyone lands in their own Chief of Staff")
+        await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true,"landOn":"chief","landingAgentId":"cos-mine","chiefStarted":false}"#)
+        let held = try await client.completeOnboarding(chiefIntro: true)
+        let asked = await server.rawBodies.last
+        XCTAssertEqual(asked, .object(["chiefIntro": .bool(true)]))
+        XCTAssertEqual(held, OnboardingCompletion(landingAgentId: "cos-mine", chiefStarted: false), "the first prompt waits for the intro's Start")
+        await server.answer("POST /v0/onboarding/chief/start", 200, #"{"agentId":"cos-mine","messageId":"m1","started":true}"#)
+        let started = try await client.startChiefOfStaff()
+        XCTAssertEqual(started, "cos-mine")
+    }
+
+    /// `steps.chiefOfStaff`: the intro is owed once onboarding is finished
+    /// and its first prompt not sent; a server that doesn't say sent it.
+    func testTheChiefOfStaffsIntroIsOwedUntilItsFirstPromptGoes() throws {
+        let owed = try Self.read(#"{"finished":true,"gates":[],"steps":{"chiefOfStaff":{"name":"Ada","botId":"cos","agentId":"a1","canTalk":true,"started":false}}}"#)
+        XCTAssertEqual(owed.chiefOfStaff, .init(name: "Ada", botId: "cos", agentId: "a1", canTalk: true, started: false))
+        XCTAssertTrue(owed.chiefIntroOwed)
+        XCTAssertFalse(try Self.read(#"{"finished":false,"gates":[],"steps":{"chiefOfStaff":{"started":false}}}"#).chiefIntroOwed, "the steps come first")
+        XCTAssertFalse(try Self.read(#"{"finished":true,"gates":[],"steps":{"chiefOfStaff":{"name":"Ada","canTalk":true}}}"#).chiefIntroOwed)
+        XCTAssertNil(try Self.read(#"{"finished":true,"gates":[]}"#).chiefOfStaff)
     }
 
     /// Legacy: a server from before gates (happy-cluster's route as deployed)

@@ -18,6 +18,40 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     public var desktopHandoff: DesktopHandoff?
     /// The team's owners, whom a person waiting on a server gate asks.
     public var owners: [Owner] = []
+    /// The person's own Chief of Staff (`steps.chiefOfStaff`); nil where
+    /// the server has none or doesn't say.
+    public var chiefOfStaff: ChiefOfStaff?
+
+    /// `started`: its first prompt has been sent. Finishing onboarding no
+    /// longer sends it (`completeOnboarding(chiefIntro:)`): the walk's last
+    /// page introduces it, and its Start sends it (`startChiefOfStaff`).
+    /// A server from before that says nothing, which means it was sent.
+    public struct ChiefOfStaff: Decodable, Equatable, Sendable {
+        public var name: String?
+        public var botId: String?
+        public var agentId: String?
+        public var canTalk: Bool
+        public var started: Bool
+
+        enum CodingKeys: String, CodingKey { case name, botId, agentId, canTalk, started }
+        public init(name: String? = nil, botId: String? = nil, agentId: String? = nil, canTalk: Bool = true, started: Bool = true) {
+            self.name = name; self.botId = botId; self.agentId = agentId; self.canTalk = canTalk; self.started = started
+        }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let name = (try? c.decodeIfPresent(String.self, forKey: .name))?.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.name = name?.isEmpty == false ? name : nil
+            botId = try? c.decodeIfPresent(String.self, forKey: .botId)
+            agentId = try? c.decodeIfPresent(String.self, forKey: .agentId)
+            canTalk = (try? c.decodeIfPresent(Bool.self, forKey: .canTalk)) ?? false
+            started = (try? c.decodeIfPresent(Bool.self, forKey: .started)) ?? true
+        }
+    }
+
+    /// The Chief of Staff's introduction is owed: onboarding is finished
+    /// and its first prompt not yet sent, so the walk's last page shows,
+    /// on this launch or a later one, until its Start is pressed.
+    public var chiefIntroOwed: Bool { finished && chiefOfStaff?.started == false }
 
     public struct Owner: Decodable, Equatable, Sendable {
         public var userId: String
@@ -32,7 +66,8 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// name, and never finishes onboarding (`completeOnboarding`).
     public var legacy = false
 
-    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff }
+    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps }
+    private struct Steps: Decodable { var chiefOfStaff: ChiefOfStaff? }
 
     /// A gate that can't be read is kept as `.unknown`, so a blocking one
     /// still holds the person (Update Happy) rather than vanishing.
@@ -55,6 +90,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
         finished = (try? c.decodeIfPresent(Bool.self, forKey: .finished)) ?? (try? c.decodeIfPresent(Bool.self, forKey: .completed)) ?? false
         gates.removeAll { OnboardingGate.retired.contains($0.id) }
         owners = ((try? c.decodeIfPresent([Lossy<Owner>].self, forKey: .owners)) ?? []).compactMap(\.value)
+        chiefOfStaff = (try? c.decodeIfPresent(Steps.self, forKey: .steps))?.chiefOfStaff
     }
 
     // MARK: Legacy: delete once happy-cluster serves gates everywhere
@@ -367,6 +403,19 @@ public struct OnboardingIncomplete: Error, Equatable, Sendable {
     public var blocking: [String]
 }
 
+/// `POST /v0/onboarding/complete`'s answer. `landingAgentId`: the person's
+/// own Chief of Staff, nil for home. `chiefStarted`: its first prompt was
+/// sent; false only when asked to wait (`chiefIntro`), true from a server
+/// that doesn't say.
+public struct OnboardingCompletion: Equatable, Sendable {
+    public var landingAgentId: String?
+    public var chiefStarted: Bool
+
+    public init(landingAgentId: String? = nil, chiefStarted: Bool = true) {
+        self.landingAgentId = landingAgentId; self.chiefStarted = chiefStarted
+    }
+}
+
 /// Display names and the computer mark for servers predating handoffs.
 /// A session's onboarding response is never cached by server address.
 public enum OnboardingCache {
@@ -425,18 +474,39 @@ extension AgentClient {
 
     /// Finishes onboarding, skipping every optional gate still open that the
     /// person can complete. Throws `OnboardingIncomplete` while a gate blocks.
-    /// Answers the conversation the person lands in (`landingAgentId`):
-    /// their own Chief of Staff; nil for home.
+    /// `chiefIntro`: the Chief of Staff's first prompt waits for the intro
+    /// page's Start (`startChiefOfStaff`) rather than going now, before a
+    /// provider just set up counts. Answers the conversation the person
+    /// lands in and whether that prompt went.
     @discardableResult
-    public func completeOnboarding(sessionBinding: String? = nil) async throws -> String? {
-        let body = try JSONEncoder().encode(Self.onboardingBody(sessionBinding))
+    public func completeOnboarding(sessionBinding: String? = nil, chiefIntro: Bool = false) async throws -> OnboardingCompletion {
+        var fields = sessionBinding.map { ["sessionBinding": JSONValue.string($0)] } ?? [:]
+        if chiefIntro { fields["chiefIntro"] = .bool(true) }
+        let body = try JSONEncoder().encode(JSONValue.object(fields))
         let response = try await transport.request(method: "POST", path: "/v0/onboarding/complete", credential: token, body: body, headers: [:], category: .query)
         if response.status == 401 { throw AgentClientError.revoked }
-        if response.status == 409, let body = try? JSONValue.decode(response.body), body["code"]?.stringValue == "onboarding_incomplete" {
-            throw OnboardingIncomplete(blocking: body["blocking"]?.arrayValue?.compactMap(\.stringValue) ?? [])
-        }
+        if let refusal = Self.incomplete(response) { throw refusal }
         let answer = try? JSONValue.decode(try Self.checked(response).body)
-        guard answer?["landOn"]?.stringValue == "chief" else { return nil }
-        return answer?["landingAgentId"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        let landing = answer?["landOn"]?.stringValue == "chief" ? answer?["landingAgentId"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } : nil
+        return OnboardingCompletion(landingAgentId: landing, chiefStarted: answer?["chiefStarted"]?.boolValue ?? true)
+    }
+
+    /// Sends the person's Chief of Staff its first prompt: the intro page's
+    /// Start. Once only; a repeat sends nothing and answers the same
+    /// conversation. Throws `OnboardingIncomplete` while onboarding isn't
+    /// finished. Answers the conversation to open.
+    public func startChiefOfStaff(sessionBinding: String? = nil) async throws -> String {
+        let body = try JSONEncoder().encode(Self.onboardingBody(sessionBinding))
+        let response = try await transport.request(method: "POST", path: "/v0/onboarding/chief/start", credential: token, body: body, headers: [:], category: .query)
+        if response.status == 401 { throw AgentClientError.revoked }
+        if let refusal = Self.incomplete(response) { throw refusal }
+        let answer = try JSONValue.decode(try Self.checked(response).body)
+        guard let agent = answer["agentId"]?.stringValue, !agent.isEmpty else { throw AgentClientError.invalidResponse }
+        return agent
+    }
+
+    private static func incomplete(_ response: HTTP1Response) -> OnboardingIncomplete? {
+        guard response.status == 409, let body = try? JSONValue.decode(response.body), body["code"]?.stringValue == "onboarding_incomplete" else { return nil }
+        return OnboardingIncomplete(blocking: body["blocking"]?.arrayValue?.compactMap(\.stringValue) ?? [])
     }
 }

@@ -43,7 +43,8 @@ private actor GrantServer: AgentTransport, HTTPTransport {
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         if method == "POST", path != "/v0/onboarding/desktop/cancel", let body {
-            attemptedBindings.append(try JSONDecoder().decode([String: String].self, from: body)["sessionBinding"] ?? "")
+            // Completion also says `chiefIntro: true`, a bool.
+            attemptedBindings.append((try JSONSerialization.jsonObject(with: body) as? [String: Any])?["sessionBinding"] as? String ?? "")
             if changesLogin {
                 changesLogin = false
                 redeemed = false
