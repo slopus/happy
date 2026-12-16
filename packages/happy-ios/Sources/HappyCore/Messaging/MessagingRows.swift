@@ -88,6 +88,7 @@ public enum MessagingRows {
         var row = Row(id: id, nodeId: id, kind: .space, label: label, mark: mark, unread: badge != .none, targetKind: channelKind)
         row.targetId = channel.id
         row.badge = badge
+        row.unreadAbove = UnreadAbove.Signal(joined)
         row.activityTime = channel.lastMessageAt
         return row
     }
