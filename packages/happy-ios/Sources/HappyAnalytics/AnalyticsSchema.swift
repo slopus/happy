@@ -56,6 +56,11 @@ public enum AnalyticsSchema {
         let product: [String: Property] = ["product": .words(E.Product.self)]
         let start = Property.words(E.PairingStart.self, optional: true)
         let created: [String: Property] = ["result": .words(E.CreateResult.self), "error_code": .words(E.CreateErrorCode.self, optional: true)]
+        let previous = Property.words(E.Place.self, optional: true)
+        let change: [String: Property] = [
+            "action": .words(E.ConfigAction.self), "surface": .words(E.ConfigSurface.self), "screen": .words(E.TrackedPlace.self),
+            "provider_kind": .words(E.ProviderKind.self, optional: true), "gate": .words(E.OnboardingGate.self, optional: true),
+        ]
         let signInBegun: [String: Property] = [
             "method": .words(E.SignInStartMethod.self), "surface": .words(E.OnboardingSurface.self),
             "sign_in_provider": .words(E.SignInProvider.self, optional: true),
@@ -123,7 +128,9 @@ public enum AnalyticsSchema {
                 "duration": .words(E.DurationBucket.self, optional: true),
             ],
             "onboarding_way_chosen": ["way": .words(E.OnboardingWay.self), "surface": .words(E.WaySurface.self)],
-            "onboarding_step_viewed": ["step": .words(E.OnboardingStep.self), "surface": .words(E.OnboardingSurface.self, optional: true)],
+            "onboarding_step_viewed": [
+                "step": .words(E.OnboardingStep.self), "surface": .words(E.OnboardingSurface.self, optional: true), "previous_screen": previous,
+            ],
             "sign_in_completed": [
                 "method": .words(E.SignInCompletedMethod.self), "is_new_account": Property(kind: .bool, nullable: false, optional: true),
                 "surface": .words(E.OnboardingSurface.self), "sign_in_provider": .words(E.SignInProvider.self, optional: true),
@@ -139,6 +146,7 @@ public enum AnalyticsSchema {
             "cloud_waitlist_notice_dismissed": [:],
             "onboarding_gate_viewed": [
                 "gate": .words(E.OnboardingGate.self), "part": .words(E.OnboardingPart.self), "requirement": .words(E.GateRequirement.self),
+                "previous_screen": previous,
             ],
             "onboarding_gate_completed": [
                 "gate": .words(E.OnboardingGate.self), "part": .words(E.OnboardingPart.self), "outcome": .words(E.GateOutcome.self),
@@ -151,9 +159,26 @@ public enum AnalyticsSchema {
             "rating_link_clicked": [:],
             "screen_viewed": [
                 "screen": .words(E.Screen.self), "conversation_kind": .words(E.ConversationKind.self, optional: true),
-                "artifact_type": .words(E.ArtifactType.self, optional: true),
+                "artifact_type": .words(E.ArtifactType.self, optional: true), "previous_screen": previous,
             ],
             "account_switched": ["from_kind": .words(E.AccountKind.self), "to_kind": .words(E.AccountKind.self)],
+            // Onboarding, accounts, Settings and configuration
+            "control_used": [
+                "screen": .words(E.TrackedPlace.self), "control": .words(E.Control.self), "target": previous,
+                "is_on": Property(kind: .bool, optional: true), "provider_kind": .words(E.ProviderKind.self, optional: true),
+                "gate": .words(E.OnboardingGate.self, optional: true), "surface": .words(E.OnboardingSurface.self, optional: true),
+            ],
+            "config_started": change,
+            "config_ended": change.merging([
+                "result": .words(E.ConfigResult.self), "error_code": .words(E.ConfigErrorCode.self, optional: true),
+                "duration": .words(E.DurationBucket.self),
+            ]) { $1 },
+            "onboarding_left": [
+                "step": Property(kind: .words(E.OnboardingStep.placed.map(\.rawValue)), optional: true),
+                "gate": .words(E.OnboardingGate.self, optional: true), "how": .words(E.LeftHow.self),
+                "duration": .words(E.DurationBucket.self), "is_walk_ended": Property(kind: .bool, optional: true),
+                "surface": .words(E.OnboardingSurface.self, optional: true), "part": .words(E.OnboardingPart.self, optional: true),
+            ],
         ]
     }()
 

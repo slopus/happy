@@ -235,7 +235,7 @@ final class OnboardingPresenter {
         let optional = gate.requirement == .optional
         let step: any OnboardingStepScreen
         switch plan.stance == .act ? gate.kind : .unknown {
-        case .profile: return profileScreen()
+        case .profile: return profileScreen(gate)
         case .inference:
             step = OnboardingInferenceViewController(context: context, session: session, handle: serverName, optional: plan.skippable)
         case .plugins(let plugins):
@@ -303,21 +303,28 @@ final class OnboardingPresenter {
 
     /// Create your profile: the name and any picture in one step, prefilled
     /// with what the server has (another device may have saved it).
-    private func profileScreen() -> UIViewController {
+    private func profileScreen(_ gate: OnboardingGate) -> UIViewController {
         let session = session
         let client = session.client
+        let id = id
         let screen = CloudProfileViewController(
             context: context, handle: serverName, prefill: CloudScreens.appleName,
             seed: context.account.agentConnections.placeholderSeed(for: id) ?? id
         ) { name, photo in
             let profile = try await client.profile()
-            if profile.name != name { _ = try await client.renameProfile(name, email: profile.email, version: profile.version) }
+            // Saved even when it is the name the server suggested: the
+            // save is what completes the gate, as Create your profile on
+            // the way in and Android's step save it.
+            _ = try await client.renameProfile(name, email: profile.email, version: profile.version)
             CloudScreens.appleName = nil
             guard let photo else { return true }
             return (try? await client.setProfilePhoto(photo, contentType: "image/jpeg")) != nil
         }
         screen.finished = { [weak self] photoSaved in
             guard let photoSaved else { return }
+            // The name is the server's now: the gate is done, though the
+            // walk passes it on its own record whatever a read says.
+            Analytics.shared.gateDone(gate, connection: id)
             if !photoSaved { CloudScreens.photoNotePending = true }
             try? await session.onboarding.read()
             self?.driver.send(.leave("profile"))

@@ -28,7 +28,7 @@ extension Analytics {
     /// The account switcher's menu opened: each time, as it is no screen
     /// one stays on.
     public func accountSwitcherOpened() {
-        log(.screenViewed(.accountSwitcher))
+        viewed(.screenViewed(.accountSwitcher))
     }
 
     /// A Happy CLI session came on top.
@@ -41,12 +41,17 @@ extension Analytics {
         viewed(.screenViewed(.artifact, artifactType: .init(type: type)))
     }
 
+    /// A core screen counts once in `screenRepeat`; every other place each
+    /// time it arrives. Either is the next arrival's `previous_screen`.
     private func viewed(_ event: AnalyticsEvent) {
-        guard isRecording, case .screenViewed(let screen, _, _) = event else { return }
-        let at = now()
-        if let last = screensShown[screen], at.timeIntervalSince(last) < Self.screenRepeat, at >= last { return }
-        screensShown[screen] = at
-        log(event)
+        guard isRecording, case .screenViewed(let screen, let conversationKind, let artifactType, _) = event else { return }
+        let previous = arrive(.screen(screen))
+        if screen.isCore {
+            let at = now()
+            if let last = screensShown[screen], at.timeIntervalSince(last) < Self.screenRepeat, at >= last { return }
+            screensShown[screen] = at
+        }
+        log(.screenViewed(screen, conversationKind: conversationKind, artifactType: artifactType, previous: previous))
     }
 
     /// The person chose an account to open: call the result once it is

@@ -38,7 +38,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case paywallCancelled(product: Product)
     case onboardingCompleted(part: OnboardingPart, landsOn: LandsOn, duration: DurationBucket?)
     case onboardingWayChosen(way: OnboardingWay, surface: WaySurface)
-    case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?)
+    case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?, previous: Place? = nil)
     case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case signInStarted(method: SignInStartMethod, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case permissionResult(permission: Permission, result: PermissionResult, surface: PermissionSurface)
@@ -46,12 +46,18 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case cloudServerJoined(via: JoinVia)
     /// Home's notice that a kept waitlisted Happy Cloud server was let in.
     case cloudWaitlistNoticeShown, cloudWaitlistNoticeOpened, cloudWaitlistNoticeDismissed
-    case onboardingGateViewed(gate: OnboardingGate, part: OnboardingPart, requirement: GateRequirement)
+    case onboardingGateViewed(gate: OnboardingGate, part: OnboardingPart, requirement: GateRequirement, previous: Place? = nil)
     case onboardingGateCompleted(gate: OnboardingGate, part: OnboardingPart, outcome: GateOutcome, duration: DurationBucket, providerKind: ProviderKind?)
     case inviteCreated(method: InviteMethod, role: InviteRole, surface: InviteSurface)
     case ratingLinkShown, ratingLinkClicked
-    case screenViewed(Screen, conversationKind: ConversationKind? = nil, artifactType: ArtifactType? = nil)
+    case screenViewed(Screen, conversationKind: ConversationKind? = nil, artifactType: ArtifactType? = nil, previous: Place? = nil)
     case accountSwitched(from: AccountKind, to: AccountKind)
+
+    // MARK: Onboarding, accounts, Settings and configuration
+    case controlUsed(ControlUse)
+    case configStarted(ConfigChange)
+    case configEnded(ConfigChange, result: ConfigResult, errorCode: ConfigErrorCode?, duration: DurationBucket)
+    case onboardingLeft(OnboardingLeft)
 
     public var name: String {
         switch self {
@@ -98,6 +104,10 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .ratingLinkClicked: "rating_link_clicked"
         case .screenViewed: "screen_viewed"
         case .accountSwitched: "account_switched"
+        case .controlUsed: "control_used"
+        case .configStarted: "config_started"
+        case .configEnded: "config_ended"
+        case .onboardingLeft: "onboarding_left"
         }
     }
 
@@ -153,8 +163,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
             ["part": .word(part), "lands_on": .word(landsOn)].merging(duration.map { ["duration": .word($0)] } ?? [:]) { $1 }
         case .onboardingWayChosen(let way, let surface):
             ["way": .word(way), "surface": .word(surface)]
-        case .onboardingStepViewed(let step, let surface):
-            ["step": .word(step)].merging(surface.map { ["surface": .word($0)] } ?? [:]) { $1 }
+        case .onboardingStepViewed(let step, let surface, let previous):
+            ["step": .word(step)].merging(surface.map { ["surface": .word($0)] } ?? [:]) { $1 }.merging(Self.previous(previous)) { $1 }
         case .signInCompleted(let method, let isNewAccount, let surface, let provider):
             ["method": .word(method), "surface": .word(surface)].merging(isNewAccount.map { ["is_new_account": .bool($0)] } ?? [:]) { $1 }
                 .merging(Self.provider(provider, happyCloud: method == .happyCloud)) { $1 }
@@ -162,8 +172,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
             Self.created(result, errorCode).merging(["duration": .word(duration)]) { $1 }
         case .cloudServerJoined(let via):
             ["via": .word(via)]
-        case .onboardingGateViewed(let gate, let part, let requirement):
-            ["gate": .word(gate), "part": .word(part), "requirement": .word(requirement)]
+        case .onboardingGateViewed(let gate, let part, let requirement, let previous):
+            ["gate": .word(gate), "part": .word(part), "requirement": .word(requirement)].merging(Self.previous(previous)) { $1 }
         case .onboardingGateCompleted(let gate, let part, let outcome, let duration, let providerKind):
             // The provider set up in the inference gate, and only when it was done there.
             ["gate": .word(gate), "part": .word(part), "outcome": .word(outcome), "duration": .word(duration)]
@@ -171,14 +181,30 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .inviteCreated(let method, let role, let surface):
             ["method": .word(method), "role": .word(role), "surface": .word(surface)]
         case .ratingLinkShown, .ratingLinkClicked: [:]
-        case .screenViewed(let screen, let conversationKind, let artifactType):
+        case .screenViewed(let screen, let conversationKind, let artifactType, let previous):
             // Each only on its own screen; an artifact of another type says none.
             ["screen": .word(screen)]
                 .merging(screen == .conversation ? conversationKind.map { ["conversation_kind": .word($0)] } ?? [:] : [:]) { $1 }
                 .merging(screen == .artifact ? artifactType.map { ["artifact_type": .word($0)] } ?? [:] : [:]) { $1 }
+                .merging(Self.previous(previous)) { $1 }
         case .accountSwitched(let from, let to):
             ["from_kind": .word(from), "to_kind": .word(to)]
+        case .controlUsed(let use):
+            use.properties
+        case .configStarted(let change):
+            change.properties
+        case .configEnded(let change, let result, let errorCode, let duration):
+            // `error_code` only for a failed one.
+            change.properties.merging(["result": .word(result), "duration": .word(duration)]) { $1 }
+                .merging(result == .failed ? ["error_code": .word(errorCode ?? .unknown)] : [:]) { $1 }
+        case .onboardingLeft(let left):
+            left.properties
         }
+    }
+
+    /// `previous_screen`, left out when not known.
+    private static func previous(_ place: Place?) -> [String: JSONValue] {
+        place.map { ["previous_screen": .word($0)] } ?? [:]
     }
 
     /// `start` is the phone's own and is left out when unknown.
@@ -511,6 +537,11 @@ extension AnalyticsEvent {
         case signIn = "sign_in", email, emailCode = "email_code", servers, createServer = "create_server", waitlist
         case setup, sandbox, subscriptions, getApp = "get_app", connectPhone = "connect_phone", notifications, done
         case qrSignIn = "qr_sign_in", invite, profile
+        case restoreAccount = "restore_account", customServer = "custom_server"
+
+        /// The steps a person can stand on and leave: every one but
+        /// desktop's connect_phone, notifications and done, which are never sent.
+        public static let placed: [OnboardingStep] = allCases.filter { ![.connectPhone, .notifications, .done].contains($0) }
     }
     /// The way a Happy Cloud sign-in went.
     public enum SignInProvider: String, AnalyticsWord {
@@ -570,12 +601,284 @@ extension AnalyticsEvent {
 
     // MARK: Screens
 
-    /// The screens `screen_viewed` names; any other sends nothing.
+    /// The screens, sheets and dialogs `screen_viewed` names; any other
+    /// sends nothing. The core ones (home, conversation, activity,
+    /// artifacts, artifact, handbook, vault) count once in 5 seconds and
+    /// have no tap tracking; every other counts each arrival.
     public enum Screen: String, AnalyticsWord {
-        case home, conversation, activity, artifacts, artifact, accountSwitcher = "account_switcher", accountAdd = "account_add"
-        case settings, teamMembers = "team_members", teamInvites = "team_invites", teams, computers
-        case modelProviders = "model_providers", plugins, handbook, vault
+        case home, conversation, activity, artifacts
+        case artifact, handbook, vault, accountSwitcher = "account_switcher"
+        case accountAdd = "account_add", accountRemoveConfirm = "account_remove_confirm", signOutConfirm = "sign_out_confirm", settings
+        case settingsSearch = "settings_search", settingsGeneral = "settings_general", settingsAccount = "settings_account", settingsProfile = "settings_profile"
+        case settingsAppearance = "settings_appearance", settingsLanguage = "settings_language", settingsAgents = "settings_agents", settingsVoice = "settings_voice"
+        case settingsDataStorage = "settings_data_storage", settingsConnection = "settings_connection", settingsPrivacy = "settings_privacy", settingsAbout = "settings_about"
+        case settingsChangelog = "settings_changelog", settingsBackup = "settings_backup", settingsNotifications = "settings_notifications", settingsUsage = "settings_usage"
+        case settingsSystemMonitor = "settings_system_monitor", settingsBilling = "settings_billing", settingsSecrets = "settings_secrets", settingsSecret = "settings_secret"
+        case settingsInstructions = "settings_instructions", settingsSecurityPolicy = "settings_security_policy", settingsPolicies = "settings_policies", settingsSharing = "settings_sharing"
+        case settingsTunnels = "settings_tunnels", settingsRepositories = "settings_repositories", settingsMobileAccess = "settings_mobile_access", settingsBrowser = "settings_browser"
+        case settingsTerminal = "settings_terminal", settingsTools = "settings_tools", settingsThisComputer = "settings_this_computer", settingsExperimental = "settings_experimental"
+        case settingsDeveloper = "settings_developer", settingsSupport = "settings_support", teamMembers = "team_members", teamInvites = "team_invites"
+        case memberProfile = "member_profile", teams, team, computers
+        case computer, machine, modelProviders = "model_providers", providerAccounts = "provider_accounts"
+        case providerAccount = "provider_account", plugins, plugin, pluginInstallation = "plugin_installation"
+        case botSettings = "bot_settings", channelSettings = "channel_settings", vaultSettings = "vault_settings", connectionDiagnostics = "connection_diagnostics"
+        case troubleshoot, providerAdd = "provider_add", providerApiKey = "provider_api_key", providerCustom = "provider_custom"
+        case providerSubscription = "provider_subscription", providerSignIn = "provider_sign_in", providerModels = "provider_models", providerRemoveConfirm = "provider_remove_confirm"
+        case computerAdd = "computer_add", computerRename = "computer_rename", computerRemoveConfirm = "computer_remove_confirm", pluginInstall = "plugin_install"
+        case pluginConfigure = "plugin_configure", pluginRemoveConfirm = "plugin_remove_confirm", inviteCreate = "invite_create", inviteQr = "invite_qr"
+        case inviteRevokeConfirm = "invite_revoke_confirm", memberRole = "member_role", memberRemoveConfirm = "member_remove_confirm", teamCreate = "team_create"
+        case teamRename = "team_rename", teamAddMember = "team_add_member", teamDeleteConfirm = "team_delete_confirm", serverRename = "server_rename"
+        case secretAdd = "secret_add", secretRemoveConfirm = "secret_remove_confirm", profilePhoto = "profile_photo", agentName = "agent_name"
+        case agentAvatar = "agent_avatar", paymentMethodAdd = "payment_method_add", creditPurchase = "credit_purchase", spendCap = "spend_cap"
+        case pairPhone = "pair_phone", phoneUnpairConfirm = "phone_unpair_confirm", backupKey = "backup_key", tunnelAdd = "tunnel_add"
+        case repositoryAdd = "repository_add", enterLink = "enter_link", pairingConfirm = "pairing_confirm", signInBrowser = "sign_in_browser"
+        case unlockAccount = "unlock_account", desktopMigration = "desktop_migration"
+
+        /// Core usage: no tap tracking, and the 5-second rule.
+        public var isCore: Bool {
+            switch self {
+            case .home, .conversation, .activity, .artifacts, .artifact, .handbook, .vault: true
+            default: false
+            }
+        }
     }
     public enum ConversationKind: String, AnalyticsWord { case chiefOfStaff = "chief_of_staff", bot, task, session }
     public enum ArtifactType: String, AnalyticsWord { case markdown, html, genUI = "gen_ui", image, video, document }
+}
+
+// MARK: Onboarding, accounts, Settings and configuration
+
+extension AnalyticsEvent {
+    /// Where a person can be (`place`): a screen, an onboarding step
+    /// (`step_<step>`), a server's gate (`gate_<gate>`), `other` for a
+    /// screen not listed, `none` before the first arrival this launch.
+    public enum Place: Hashable, Sendable, AnalyticsWord {
+        case screen(Screen)
+        case step(OnboardingStep)
+        case gate(OnboardingGate)
+        case other
+        case none
+
+        public static let allCases: [Place] = Screen.allCases.map(Place.screen) + OnboardingStep.placed.map(Place.step)
+            + OnboardingGate.allCases.map(Place.gate) + [.other, .none]
+
+        public init?(rawValue: String) {
+            guard let place = Self.allCases.first(where: { $0.rawValue == rawValue }) else { return nil }
+            self = place
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .screen(let screen): screen.rawValue
+            case .step(let step): "step_" + step.rawValue
+            case .gate(let gate): "gate_" + gate.rawValue
+            case .other: "other"
+            case .none: "none"
+            }
+        }
+
+        /// Where controls are recorded: everything but the core screens,
+        /// `other` and `none` (`tracked_place`).
+        public var isTracked: Bool {
+            switch self {
+            case .screen(let screen): !screen.isCore
+            case .step(let step): OnboardingStep.placed.contains(step)
+            case .gate: true
+            case .other, .none: false
+            }
+        }
+    }
+
+    /// A place controls are recorded on (`tracked_place`).
+    public struct TrackedPlace: Hashable, Sendable, AnalyticsWord {
+        public let place: Place
+
+        public init?(_ place: Place) {
+            guard place.isTracked else { return nil }
+            self.place = place
+        }
+
+        public init?(rawValue: String) {
+            guard let place = Place(rawValue: rawValue) else { return nil }
+            self.init(place)
+        }
+
+        public var rawValue: String { place.rawValue }
+        public static let allCases: [TrackedPlace] = Place.allCases.compactMap(TrackedPlace.init)
+    }
+
+    /// One vocabulary of controls shared by every client: a generic word
+    /// wherever it means the same, else `<area>.<what>`.
+    public enum Control: String, AnalyticsWord {
+        case back, close, swipeDismiss = "swipe_dismiss", cancel
+        case confirm, `continue`, done, skip
+        case retry, `open`, more, help
+        case learnMore = "learn_more", copy, share, search
+        case refresh, edit, save, remove
+        case terms, privacyPolicy = "privacy_policy", setupInstall = "setup.install", setupDetails = "setup.details"
+        case sandboxEnable = "sandbox.enable", subscriptionsSignIn = "subscriptions.sign_in", subscriptionsInstall = "subscriptions.install", subscriptionsCheckAgain = "subscriptions.check_again"
+        case getAppIos = "get_app.ios", getAppAndroid = "get_app.android", getAppPair = "get_app.pair", welcomeHappyCloud = "welcome.happy_cloud"
+        case welcomeMyComputer = "welcome.my_computer", welcomeTeamServer = "welcome.team_server", welcomeSelfHosted = "welcome.self_hosted", welcomeScanCode = "welcome.scan_code"
+        case welcomeEnterLink = "welcome.enter_link", welcomeRestoreAccount = "welcome.restore_account", welcomeCustomServer = "welcome.custom_server", welcomeToggle = "welcome.toggle"
+        case signInApple = "sign_in.apple", signInGoogle = "sign_in.google", signInGithub = "sign_in.github", signInEmail = "sign_in.email"
+        case signInTestAccount = "sign_in.test_account", signInOtherAccount = "sign_in.other_account", signInOpenBrowser = "sign_in.open_browser", emailSendCode = "email.send_code"
+        case emailCodeVerify = "email_code.verify", emailCodeResend = "email_code.resend", emailCodeChangeEmail = "email_code.change_email", serversOpen = "servers.open"
+        case serversCreate = "servers.create", serversJoinCode = "servers.join_code", serversScan = "servers.scan", serversPasteLink = "servers.paste_link"
+        case serversSignOut = "servers.sign_out", createServerCreate = "create_server.create", waitlistCheckAgain = "waitlist.check_again", waitlistSwitchAccount = "waitlist.switch_account"
+        case installDesktopCopyLink = "install_desktop.copy_link", installDesktopShareLink = "install_desktop.share_link", installDesktopScan = "install_desktop.scan", installDesktopEnterLink = "install_desktop.enter_link"
+        case installDesktopContinueOnPhone = "install_desktop.continue_on_phone", pairScan = "pair.scan", pairEnterLink = "pair.enter_link", pairTorch = "pair.torch"
+        case pairCameraSettings = "pair.camera_settings", pairEmojiMatch = "pair.emoji_match", pairEmojiMismatch = "pair.emoji_mismatch", serverSignInContinue = "server_sign_in.continue"
+        case serverSignInSignIn = "server_sign_in.sign_in", qrSignInApprove = "qr_sign_in.approve", inviteAccept = "invite.accept", inviteDecline = "invite.decline"
+        case inviteSwitchAccount = "invite.switch_account", profileSave = "profile.save", profilePhoto = "profile.photo", restoreAccountScan = "restore_account.scan"
+        case restoreAccountEnterKey = "restore_account.enter_key", customServerSave = "custom_server.save", customServerReset = "custom_server.reset", unlockRetry = "unlock.retry"
+        case unlockRemove = "unlock.remove", gateContinue = "gate.continue", gateProfileSave = "gate.profile.save", gateProfilePhoto = "gate.profile.photo"
+        case gateProfileSkip = "gate.profile.skip", gateComputerAdd = "gate.computer.add", gateComputerCopyCommand = "gate.computer.copy_command", gateComputerSkip = "gate.computer.skip"
+        case gateMobileAppDownload = "gate.mobile_app.download", gateMobileAppPair = "gate.mobile_app.pair", gateMobileAppNotifications = "gate.mobile_app.notifications", gateMobileAppSkip = "gate.mobile_app.skip"
+        case gateInferenceConnect = "gate.inference.connect", gateInferenceSkip = "gate.inference.skip", gatePluginsInstall = "gate.plugins.install", gatePluginsConfigure = "gate.plugins.configure"
+        case gatePluginsSkip = "gate.plugins.skip", gateTeammatesCopyLink = "gate.teammates.copy_link", gateTeammatesSendEmail = "gate.teammates.send_email", gateTeammatesSkip = "gate.teammates.skip"
+        case gatePaymentMethodAdd = "gate.payment_method.add", gatePaymentMethodSkip = "gate.payment_method.skip", gatePaymentBuy = "gate.payment.buy", gatePaymentSkip = "gate.payment.skip"
+        case gateSignOut = "gate.sign_out", accountSwitch = "account.switch", accountAdd = "account.add", accountRemove = "account.remove"
+        case accountSignOut = "account.sign_out", accountSignInAgain = "account.sign_in_again", profileEditName = "profile.edit_name", profileEditPhoto = "profile.edit_photo"
+        case agentEditName = "agent.edit_name", agentEditAvatar = "agent.edit_avatar", providerAdd = "provider.add", providerConnect = "provider.connect"
+        case providerDisconnect = "provider.disconnect", providerSignIn = "provider.sign_in", providerSignOut = "provider.sign_out", providerModels = "provider.models"
+        case providerSetDefault = "provider.set_default", computerAdd = "computer.add", computerCopyCommand = "computer.copy_command", computerRename = "computer.rename"
+        case computerRemove = "computer.remove", computerRestart = "computer.restart", computerMonitor = "computer.monitor", pluginInstall = "plugin.install"
+        case pluginUninstall = "plugin.uninstall", pluginEnable = "plugin.enable", pluginDisable = "plugin.disable", pluginConfigure = "plugin.configure"
+        case pluginAddInstallation = "plugin.add_installation", inviteCreateLink = "invite.create_link", inviteSendEmail = "invite.send_email", inviteCopyLink = "invite.copy_link"
+        case inviteShowQr = "invite.show_qr", inviteRevoke = "invite.revoke", memberOpen = "member.open", memberChangeRole = "member.change_role"
+        case memberRemove = "member.remove", teamCreate = "team.create", teamRename = "team.rename", teamDelete = "team.delete"
+        case teamAddMember = "team.add_member", teamRemoveMember = "team.remove_member", serverRename = "server.rename", secretAdd = "secret.add"
+        case secretRemove = "secret.remove", policyEdit = "policy.edit", policySave = "policy.save", phonePair = "phone.pair"
+        case phoneUnpair = "phone.unpair", notificationsSystemSettings = "notifications.system_settings", notificationsTest = "notifications.test", billingAddPaymentMethod = "billing.add_payment_method"
+        case billingBuyCredit = "billing.buy_credit", billingSpendCap = "billing.spend_cap", backupShowKey = "backup.show_key", backupCopyKey = "backup.copy_key"
+        case dataClearCache = "data.clear_cache", connectionDiagnose = "connection.diagnose", tunnelAdd = "tunnel.add", tunnelRemove = "tunnel.remove"
+        case repositoryAdd = "repository.add", repositoryRemove = "repository.remove", aboutWhatsNew = "about.whats_new", aboutGithub = "about.github"
+        case aboutReportIssue = "about.report_issue", aboutTerms = "about.terms", aboutPrivacy = "about.privacy", aboutEula = "about.eula"
+        case settingAnalytics = "setting.analytics", settingNotifications = "setting.notifications", settingNotificationKind = "setting.notification_kind", settingTheme = "setting.theme"
+        case settingLanguage = "setting.language", settingAnimatedAvatars = "setting.animated_avatars", settingShimmerLowPower = "setting.shimmer_low_power", settingGroupToolCalls = "setting.group_tool_calls"
+        case settingShowThinking = "setting.show_thinking", settingHighlightSubtasks = "setting.highlight_subtasks", settingHideProjects = "setting.hide_projects", settingDictationOpensTask = "setting.dictation_opens_task"
+        case settingMultilingualDictation = "setting.multilingual_dictation", settingChatPages = "setting.chat_pages", settingContextRing = "setting.context_ring", settingSubtleSend = "setting.subtle_send"
+        case settingVoice = "setting.voice", settingDefaultModel = "setting.default_model", settingDefaultEffort = "setting.default_effort", settingPermissionMode = "setting.permission_mode"
+        case settingDefaultComputer = "setting.default_computer", settingSandbox = "setting.sandbox", settingLaunchAtLogin = "setting.launch_at_login", settingAutoUpdate = "setting.auto_update"
+        case settingMobileAccess = "setting.mobile_access", settingDirectConnection = "setting.direct_connection", settingExperiment = "setting.experiment"
+    }
+
+    /// One change to configuration the person asked for.
+    public enum ConfigAction: String, AnalyticsWord {
+        case providerConnect = "provider_connect", providerDisconnect = "provider_disconnect", providerSignIn = "provider_sign_in", providerSignOut = "provider_sign_out"
+        case providerModelsChange = "provider_models_change", providerDefaultChange = "provider_default_change", computerAdd = "computer_add", computerRename = "computer_rename"
+        case computerRemove = "computer_remove", computerRestart = "computer_restart", pluginInstall = "plugin_install", pluginUninstall = "plugin_uninstall"
+        case pluginEnable = "plugin_enable", pluginDisable = "plugin_disable", pluginConfigure = "plugin_configure", inviteLinkCreate = "invite_link_create"
+        case inviteEmailSend = "invite_email_send", inviteRevoke = "invite_revoke", memberRoleChange = "member_role_change", memberRemove = "member_remove"
+        case teamCreate = "team_create", teamRename = "team_rename", teamDelete = "team_delete", teamMemberAdd = "team_member_add"
+        case teamMemberRemove = "team_member_remove", accountRemove = "account_remove", accountSignOut = "account_sign_out", phoneUnpair = "phone_unpair"
+        case notificationEnable = "notification_enable", notificationDisable = "notification_disable", analyticsEnable = "analytics_enable", profileSave = "profile_save"
+        case profilePhotoChange = "profile_photo_change", agentNameChange = "agent_name_change", agentAvatarChange = "agent_avatar_change", serverRename = "server_rename"
+        case secretAdd = "secret_add", secretRemove = "secret_remove", policySave = "policy_save", paymentMethodAdd = "payment_method_add"
+        case creditPurchase = "credit_purchase", spendCapChange = "spend_cap_change", settingSave = "setting_save", assistantSignIn = "assistant_sign_in"
+        case tunnelAdd = "tunnel_add", tunnelRemove = "tunnel_remove", repositoryAdd = "repository_add", repositoryRemove = "repository_remove"
+        case backupKeyShow = "backup_key_show", customServerSave = "custom_server_save"
+    }
+
+    /// Why a configuration change failed: the shared error codes, and
+    /// what only a change can say.
+    public enum ConfigErrorCode: String, AnalyticsWord {
+        case offline, timeout, unauthorized, forbidden
+        case notFound = "not_found", conflict, tooLarge = "too_large", rateLimited = "rate_limited"
+        case serverError = "server_error", refused, versionMismatch = "version_mismatch", invalidResponse = "invalid_response"
+        case unsupported, invalidInput = "invalid_input", invalidCredential = "invalid_credential", alreadyExists = "already_exists"
+        case limitReached = "limit_reached", paymentRequired = "payment_required", systemDenied = "system_denied", storageFailed = "storage_failed"
+        case browserFailed = "browser_failed", unknown
+    }
+
+    /// Where a change began: a step or gate (or a sheet one opened),
+    /// Settings or a configuration page, or anywhere else.
+    public enum ConfigSurface: String, AnalyticsWord { case onboarding, settings, other }
+    public enum ConfigResult: String, AnalyticsWord { case ok, failed, cancelled }
+
+    /// How a step or gate was left unfinished.
+    public enum LeftHow: String, AnalyticsWord {
+        case back, close, swipeDismiss = "swipe_dismiss", signedOut = "signed_out", accountSwitched = "account_switched"
+    }
+
+    /// `control_used`: `control` on `screen`. `target` only for `open`;
+    /// `isOn` only for a `setting.*` switch; `gate` for a gate's control
+    /// or a sheet's a gate opened; `surface` on getting-in steps.
+    public struct ControlUse: Equatable, Sendable {
+        public var screen: TrackedPlace
+        public var control: Control
+        public var target: Place?
+        public var isOn: Bool?
+        public var providerKind: ProviderKind?
+        public var gate: OnboardingGate?
+        public var surface: OnboardingSurface?
+
+        public init(screen: TrackedPlace, control: Control, target: Place? = nil, isOn: Bool? = nil, providerKind: ProviderKind? = nil,
+                    gate: OnboardingGate? = nil, surface: OnboardingSurface? = nil) {
+            self.screen = screen; self.control = control; self.target = target; self.isOn = isOn
+            self.providerKind = providerKind; self.gate = gate; self.surface = surface
+        }
+
+        var properties: [String: JSONValue] {
+            var out: [String: JSONValue] = ["screen": .word(screen), "control": .word(control)]
+            if control == .open, let target { out["target"] = .word(target) }
+            if control.rawValue.hasPrefix("setting."), let isOn { out["is_on"] = .bool(isOn) }
+            if let providerKind { out["provider_kind"] = .word(providerKind) }
+            if let gate { out["gate"] = .word(gate) }
+            if let surface { out["surface"] = .word(surface) }
+            return out
+        }
+    }
+
+    /// One configuration change, as `config_started` and `config_ended`
+    /// both say it. `gate` only from onboarding.
+    public struct ConfigChange: Equatable, Sendable {
+        public var action: ConfigAction
+        public var surface: ConfigSurface
+        public var screen: TrackedPlace
+        public var providerKind: ProviderKind?
+        public var gate: OnboardingGate?
+
+        public init(action: ConfigAction, surface: ConfigSurface, screen: TrackedPlace, providerKind: ProviderKind? = nil, gate: OnboardingGate? = nil) {
+            self.action = action; self.surface = surface; self.screen = screen; self.providerKind = providerKind; self.gate = gate
+        }
+
+        var properties: [String: JSONValue] {
+            var out: [String: JSONValue] = ["action": .word(action), "surface": .word(surface), "screen": .word(screen)]
+            if let providerKind { out["provider_kind"] = .word(providerKind) }
+            if surface == .onboarding, let gate { out["gate"] = .word(gate) }
+            return out
+        }
+    }
+
+    /// `onboarding_left`: exactly one of a step (with its `surface`) or a
+    /// gate (with its `part` and whether the walk ended).
+    public struct OnboardingLeft: Equatable, Sendable {
+        public enum From: Equatable, Sendable {
+            case step(OnboardingStep, surface: OnboardingSurface?)
+            case gate(OnboardingGate, part: OnboardingPart, isWalkEnded: Bool)
+        }
+
+        public var from: From
+        public var how: LeftHow
+        public var duration: DurationBucket
+
+        public init(_ from: From, how: LeftHow, duration: DurationBucket) {
+            self.from = from; self.how = how; self.duration = duration
+        }
+
+        var properties: [String: JSONValue] {
+            var out: [String: JSONValue] = ["how": .word(how), "duration": .word(duration)]
+            switch from {
+            case .step(let step, let surface):
+                out["step"] = .word(step)
+                if let surface { out["surface"] = .word(surface) }
+            case .gate(let gate, let part, let isWalkEnded):
+                out["gate"] = .word(gate)
+                out["part"] = .word(part)
+                out["is_walk_ended"] = .bool(isWalkEnded)
+            }
+            return out
+        }
+    }
 }
