@@ -22,6 +22,7 @@
     <string name="messaging_private_channel">私密频道</string>
     <string name="messaging_message_placeholder">发消息到 #%1$s</string>
     <string name="messaging_message_dm_placeholder">发消息给 %1$s</string>
+    <string name="messaging_messages_above">新消息</string>
     <string name="messaging_new_messages">未读消息</string>
     <string name="messaging_edited">(已编辑)</string>
     <string name="messaging_deleted">此消息已删除。</string>

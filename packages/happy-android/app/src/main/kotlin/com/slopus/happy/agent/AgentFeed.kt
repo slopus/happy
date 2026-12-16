@@ -89,6 +89,7 @@ sealed interface AgentFeedRow {
         val notify: com.slopus.happy.messaging.NotifyLevel = com.slopus.happy.messaging.NotifyLevel.Mentions,
         val defaultNotify: com.slopus.happy.messaging.NotifyLevel? = null,
         val notifyInherited: Boolean = false,
+        val lastSeq: Long = 0,
     ) : AgentFeedRow {
         override val key get() = "channel-$channelId"
     }
@@ -101,6 +102,7 @@ sealed interface AgentFeedRow {
         val mentions: Int = 0,
         val marked: Boolean = false,
         val notify: com.slopus.happy.messaging.NotifyLevel = com.slopus.happy.messaging.NotifyLevel.All,
+        val lastSeq: Long = 0,
     ) : AgentFeedRow {
         override val key get() = "dm-$channelId"
     }
@@ -396,14 +398,14 @@ data class AgentFeed(
                 rows += AgentFeedRow.Section(AgentFeedSection.Channels)
                 messaging.named.forEach { joined ->
                     val read = joined.read
-                    rows += AgentFeedRow.Channel(joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify, joined.channel.defaultNotify, joined.membership.notifyInherited)
+                    rows += AgentFeedRow.Channel(joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify, joined.channel.defaultNotify, joined.membership.notifyInherited, read.lastSeq)
                 }
                 rows += AgentFeedRow.MessagingAdd(AgentFeedSection.Channels)
                 rows += AgentFeedRow.Section(AgentFeedSection.DirectMessages)
                 messaging.dms.forEach { joined ->
                     val read = joined.read
                     val people = joined.channel.others(catalog.userId).map { id -> users[id] ?: TeamUser(id) }
-                    rows += AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
+                    rows += AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify, read.lastSeq)
                 }
                 rows += AgentFeedRow.MessagingAdd(AgentFeedSection.DirectMessages)
             }

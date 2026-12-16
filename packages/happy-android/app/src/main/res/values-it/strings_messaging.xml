@@ -22,6 +22,7 @@
     <string name="messaging_private_channel">Canale privato</string>
     <string name="messaging_message_placeholder">Messaggio in #%1$s</string>
     <string name="messaging_message_dm_placeholder">Messaggio per %1$s</string>
+    <string name="messaging_messages_above">Nuovi messaggi</string>
     <string name="messaging_new_messages">Nuovi messaggi</string>
     <string name="messaging_edited">(modificato)</string>
     <string name="messaging_deleted">Questo messaggio è stato eliminato.</string>

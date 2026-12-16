@@ -1364,6 +1364,9 @@ sealed interface OpenAccount {
 
     data class Agent(override val id: String) : OpenAccount {
         override val key: String get() = "agent:$id"
+
+        /** Home can leave composition for a chat or a tablet resize. Only switching accounts resets this. */
+        internal val seenMessages = com.slopus.happy.ui.connection.HomeMessagesSeen()
     }
 }
 

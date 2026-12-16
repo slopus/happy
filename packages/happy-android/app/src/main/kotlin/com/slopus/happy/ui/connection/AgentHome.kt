@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -272,6 +273,7 @@ fun AgentHomeScreen(
     preview: (@Composable (AgentFeedRow.Conversation) -> Unit)? = null,
     /** Home's list; [AgentHome] keeps its place across the tablet's breakpoint and the sidebar's hiding ([rememberAgentHomeListState]). */
     listState: LazyListState = rememberLazyListState(),
+    seenMessages: HomeMessagesSeen = remember(accounts.active?.id) { HomeMessagesSeen() },
     /** What search finds beyond home's rows, read while it is open ([AgentSearchSources.read]), with what [searchReads] read. */
     searchSources: suspend (read: Map<String, JsonObject>) -> AgentSearchSources = { AgentSearchSources.None },
     /** What search reads from the computer as it opens that the phone hasn't kept ([AgentSearchSources.reads]). */
@@ -499,6 +501,14 @@ fun AgentHomeScreen(
                             },
                         )
                     }
+                }
+                if (phase == HomePhase.List && !searching) {
+                    MessagesAbove(
+                        items, listState, seenMessages, reduceMotion,
+                        bottomInset = if (sidebar != null) SidebarSpec.footInset() + SidebarSpec.barHeight
+                            else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = top),
+                    )
                 }
                 if (sidebar == null && feed.loaded && !searching && actions.canCompose) {
                     ComposeFab(actions.onCompose, AgentHomeTags.COMPOSE, stringResource(R.string.agent_search_new_task), onVoice = actions.onVoice)
@@ -1051,6 +1061,9 @@ private fun SignedInAgentHome(
             notice = notice ?: messagingNotice,
             preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
             listState = rememberAgentHomeListState(graph, id),
+            seenMessages = remember(graph, id) {
+                (graph.openAccount.value as? com.slopus.happy.OpenAccount.Agent)?.takeIf { it.id == id }?.seenMessages ?: HomeMessagesSeen()
+            },
             searchSources = remember(session) {
                 { read -> withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value, { key -> session.cachedResource(key) ?: read[key] }) } }
             },
