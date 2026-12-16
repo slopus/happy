@@ -313,7 +313,9 @@ enum StartMenu {
         UIMenu(options: .displayInline, children: [
             UIAction(title: Strings.Onboarding.getHelp, image: UIImage(systemName: "questionmark.circle")) { [weak controller] _ in
                 guard let controller else { return }
-                if let step = step(controller) { Analytics.shared.controlUsed(.help, on: step) }
+                if let place = step(controller).map({ .step($0) }) ?? (controller as? CloudFullscreenViewController)?.analyticsPlace {
+                    Analytics.shared.controlUsed(.help, on: place)
+                }
                 Alerts.help(on: controller)
             },
         ])

@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import SafariServices
@@ -51,6 +52,8 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private var connected: Set<String>?
     /// The sign-in page open for an installation, until it is active.
     private var browser: (page: SFSafariViewController, installationId: String)?
+    /// The plugin being connected in the browser, until it is or isn't.
+    private var attempt: ConfigAttempt?
     /// A plugin whose sign-in is being started.
     private var starting: String?
 
@@ -76,7 +79,10 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     func showDone(_ leave: @escaping @MainActor () -> Void) {
         gateDone = true
         // Nothing is left to skip: Skip, still in the bar, moves on as Continue does.
-        secondary?.action = { [session] in session.onboarding.send(.leave("plugins")) }
+        secondary?.action = { [session] in
+            Analytics.shared.controlUsed(.gateContinue, on: .gate(.plugins))
+            session.onboarding.send(.leave("plugins"))
+        }
         update()
     }
 
@@ -91,13 +97,17 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         primary.action = { [weak self] in
             guard let self else { return }
             switch action(for: session.plugins.state) {
-            case .more: session.onboarding.send(.leave("plugins"))
+            case .more:
+                Analytics.shared.controlUsed(.gateContinue, on: .gate(.plugins))
+                session.onboarding.send(.leave("plugins"))
             case .skip:
                 // Set up later is Skip, here: one of them at a time.
                 secondary?.isEnabled = false
                 await secondary?.action?()
                 secondary?.isEnabled = true
-            case .retry, .none: session.plugins.load()
+            case .retry, .none:
+                Analytics.shared.controlUsed(.retry, on: .gate(.plugins))
+                session.plugins.load()
             }
         }
         watch = session.plugins.watch { [weak self] in self?.changed() }
@@ -115,6 +125,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         rebuild(state.catalog)
         if let browser, state.catalog?.installations?.first(where: { $0.id == browser.installationId })?.status == .active {
             self.browser = nil
+            attempt?.succeeded()
             browser.page.dismiss(animated: true)
         }
         // Connected here or anywhere (or before the gate was read): the
@@ -246,10 +257,14 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         let method = pluginId == Self.github ? OnboardingGate.Plugins.githubSignIn
             : catalog?.plugin(pluginId)?.authMethods.first(where: { if case .oauth = $0 { true } else { false } })?.id
         guard let methodId = method else {
+            Analytics.shared.controlUsed(.gatePluginsConfigure, on: .gate(.plugins), target: nil)
             PluginScreens.open(pluginId: pluginId, session: session, from: self)
             return
         }
         guard starting == nil, browser == nil else { return }
+        Analytics.shared.controlUsed(.gatePluginsInstall, on: .gate(.plugins))
+        let attempt = Analytics.shared.configStarted(.pluginInstall, on: .gate(.plugins))
+        self.attempt = attempt
         starting = pluginId
         setStarting(pluginId, true)
         let known = catalog != nil
@@ -273,6 +288,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
                 present(page, animated: true)
             } catch {
                 guard let self else { return }
+                attempt.ended(error)
                 starting = nil
                 setStarting(pluginId, false)
                 say(Strings.Plugins.words(error))
@@ -357,6 +373,8 @@ extension OnboardingPluginsViewController: @MainActor SFSafariViewControllerDele
     /// Closed by hand: the list is read again, and says what came of it.
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
         browser = nil
+        // Closed before the plugin said it was connected.
+        attempt?.cancelled()
         session.plugins.load()
     }
 }

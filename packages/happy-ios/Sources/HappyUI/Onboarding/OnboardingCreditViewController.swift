@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import SafariServices
@@ -105,10 +106,14 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
     /// read again. A top-up already paid has no page: it is only synced.
     func addCredit() async {
         warn(nil)
+        Analytics.shared.controlUsed(.gatePaymentBuy, on: .gate(.payment))
+        let attempt = Analytics.shared.configStarted(.creditPurchase, on: .gate(.payment))
+        // Ended with the team holding credit, or the step left; else when Stripe's page is closed.
+        defer { if leaving { attempt.succeeded() } else { attempt.cancelled() } }
         let url: URL?
         do { url = try await session.client.paymentsTopUp(Money(minor: chosen, currency: payment.currency), idempotencyKey: "\(visit)-\(chosen)") }
         catch {
-            if Payments.unavailable(error) { showUnavailable() } else { warn(Strings.CloudOnboarding.creditFailed) }
+            if Payments.unavailable(error) { attempt.failed(.unsupported); showUnavailable() } else { attempt.ended(error); warn(Strings.CloudOnboarding.creditFailed) }
             return
         }
         guard let url else { return await checkBack() }

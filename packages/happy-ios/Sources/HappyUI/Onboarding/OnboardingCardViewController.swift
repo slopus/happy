@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import SafariServices
@@ -156,10 +157,14 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     /// the button keeps its spinner until onboarding is read again.
     func addCard() async {
         warn(nil)
+        Analytics.shared.controlUsed(.gatePaymentMethodAdd, on: .gate(.paymentMethod))
+        let attempt = Analytics.shared.configStarted(.paymentMethodAdd, on: .gate(.paymentMethod))
+        // Ended with the card on file, or the step left; else when Stripe's page is closed.
+        defer { if leaving { attempt.succeeded() } else { attempt.cancelled() } }
         let url: URL
         do { url = try await session.client.paymentsSetup() }
         catch {
-            if Payments.unavailable(error) { showUnavailable() } else { warn(Strings.CloudOnboarding.cardFailed) }
+            if Payments.unavailable(error) { attempt.failed(.unsupported); showUnavailable() } else { attempt.ended(error); warn(Strings.CloudOnboarding.cardFailed) }
             return
         }
         guard !leaving, view.window != nil else { return }

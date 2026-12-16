@@ -127,6 +127,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
 
     private var connected: Bool { providerRows.contains { $0.accounts > 0 } }
     private func continueTapped() async {
+        Analytics.shared.controlUsed(.gateContinue, on: .gate(.inference))
         // Connected here before the server's word: read it, then go on.
         if !gateDone { try? await session.onboarding.read() }
         session.onboarding.send(.leave("inference"))
@@ -222,6 +223,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     /// asked of the server first, so the sheet opens as it stays.
     func open(_ provider: ProviderRow.Provider) {
         guard let listed = providerRows.first(where: { $0.provider == provider }), presentedViewController == nil, !opening else { return }
+        Analytics.shared.controlUsed(.gateInferenceConnect, on: .gate(.inference), provider: OnboardingProviderSheetViewController.kind(provider))
         opening = true
         let client = session.client
         Task { @MainActor [weak self] in
@@ -240,6 +242,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
             load()
             Task { @MainActor in try? await self.session.onboarding.read() }
         }
+        sheet.gate = .inference
         sheet.unavailable = { [weak self] cli in
             self?.unavailable.insert(cli)
             self?.load()

@@ -446,6 +446,11 @@ class CloudFullscreenViewController: UIViewController {
     var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
     /// The kept connection the step is about, if any.
     var onboardingConnection: String? { nil }
+    /// The server's onboarding gate this screen is, if any: its presenter
+    /// says (`OnboardingPresenter`).
+    var onboardingGate: AnalyticsEvent.OnboardingGate?
+    /// Where what is used on it is used: its step, else its gate.
+    var analyticsPlace: AnalyticsEvent.Place? { onboardingStep.map { .step($0) } ?? onboardingGate.map { .gate($0) } }
     /// The connect flow this screen is one of; nil for a step outside it.
     weak var driver: CloudFlowDriver?
 
