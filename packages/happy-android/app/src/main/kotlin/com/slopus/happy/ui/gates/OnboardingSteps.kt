@@ -1003,7 +1003,7 @@ class CardHost(
  * what the credit gives as the body (from its reward), and its perks as a
  * list ([PerkList]) between them and Add card. Without one it is the calm
  * step: Add a card and why. Either way Skip for now is the bar's, as iOS's.
- * A server that takes no card now says so and leaves Skip for now.
+ * If the server cannot take a required card, the person can retry, not skip.
  */
 @Composable
 internal fun CardStep(actions: OnboardingActions, runner: Runner) {
@@ -1063,7 +1063,7 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
         scrollsHeader = true,
     ) {
         when {
-            unavailable -> NotePill(stringResource(R.string.cloud_onboarding_card_unavailable), null)
+            unavailable -> NotePill(stringResource(if (actions.skippable) R.string.cloud_onboarding_card_unavailable else R.string.cloud_onboarding_card_failed), null)
             away && !actions.done -> Box(Modifier.testTag(OnboardingStepTags.CARD_WAITING)) { NotePill(stringResource(R.string.cloud_onboarding_card_waiting), null) }
         }
         Problem(runner.problem)

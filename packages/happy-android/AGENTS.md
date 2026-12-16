@@ -585,13 +585,14 @@ win:
   resume after the first.
 - **Cloud onboarding's card step** (`CardStep`, `agent/Promotion.kt`) is
   the one place the phone touches a card (Steve, 2026-12-15: every country,
-  Play's billing-policy risk accepted): the `paymentMethod` gate, optional,
-  for owners. Add card is `POST /v0/payments/setup` `{returnTo: "app"}` in
+  Play's billing-policy risk accepted): the owner's `paymentMethod` gate is
+  required after skipping Connect AI, optional after connecting AI. The
+  server supplies the requirement. Add card is `POST /v0/payments/setup` `{returnTo: "app"}` in
   a Custom Tab; a resume or `payments.updated` runs `POST /v0/payments/sync`
   and reads onboarding again, and the done gate moves on by itself. The
   bonus words come from `GET /v0/promotions/card-bonus` only while it is
   `available` (any error is no promotion); `503 payments_unavailable`
-  leaves Skip. With the bonus available the step sells it (Steve): the 🪩
+  offers retry, and Skip only on an optional card step. With the bonus available the step sells it (Steve): the 🪩
   (`StateArt.MirrorBall`, desktop's `mirror-ball.json` byte for byte), the
   promotion's `headline` as the title, the reward line, its `perks` (emoji,
   title, detail; up to 8) as a list, and a strong Add card; without one it
