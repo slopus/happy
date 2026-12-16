@@ -353,8 +353,8 @@ class CloudOnboardingFlowTest {
         showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Available)), owner)
         rule.assertNoOnboardingExit()
         // The selling page: the headline as the title, the reward line, the perks, Skip for now in the bar.
-        rule.onNodeWithText("$10 to try everything").assertIsDisplayed()
-        rule.onNodeWithText("Get $10 of credit, valid for 30 days. You won't be charged now.").assertIsDisplayed()
+        rule.onNodeWithText("Get $10 free credit").assertIsDisplayed()
+        rule.onNodeWithText("Add a card to claim, valid for 30 days. You won't be charged now.").assertIsDisplayed()
         rule.onNodeWithText("Image generation").assertIsDisplayed()
         rule.onNodeWithText("Nano Banana Pro, Seedream and more").assertIsDisplayed()
         rule.onNodeWithText("Sandboxes").assertExists()

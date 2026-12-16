@@ -72,8 +72,9 @@
     <string name="cloud_onboarding_card_title">添加银行卡</string>
     <string name="cloud_onboarding_add_card">添加银行卡</string>
     <string name="cloud_onboarding_card_body">保存一张银行卡，以后充值只需一步。现在不会扣款。</string>
+    <string name="cloud_onboarding_card_bonus_title">领取 %1$s 免费额度</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="other">获得 %1$s 额度，有效期 %2$d 天。现在不会扣款。</item>
+        <item quantity="other">添加银行卡即可领取，有效期 %1$d 天。现在不会扣款。</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">请在浏览器中完成添加银行卡。此页面会自动继续。</string>
     <string name="cloud_onboarding_card_unavailable">此服务器目前无法添加银行卡。你可以跳过这一步，稍后再添加。</string>

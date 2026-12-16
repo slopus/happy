@@ -1045,15 +1045,15 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
         else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0)
     }
     val offer = host?.promotion?.takeIf { it.status == Promotion.Status.Available }
-    val title = stringResource(R.string.cloud_onboarding_card_title)
     CloudFrame(
         pinActions = true,
         raised = true,
-        title = offer?.headline?.ifBlank { null } ?: title,
+        title = if (offer != null) stringResource(R.string.cloud_onboarding_card_bonus_title, offer.reward.credit.short())
+                else stringResource(R.string.cloud_onboarding_card_title),
         onBack = null,
         body = if (offer != null) {
             val reward = offer.reward
-            pluralResource(R.plurals.cloud_onboarding_card_body_bonus, reward.expiresInDays, reward.credit.short(), reward.expiresInDays)
+            pluralResource(R.plurals.cloud_onboarding_card_body_bonus, reward.expiresInDays, reward.expiresInDays)
         } else {
             stringResource(R.string.cloud_onboarding_card_body)
         },

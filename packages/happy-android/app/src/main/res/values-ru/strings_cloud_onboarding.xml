@@ -72,11 +72,12 @@
     <string name="cloud_onboarding_card_title">Добавьте карту</string>
     <string name="cloud_onboarding_add_card">Добавить карту</string>
     <string name="cloud_onboarding_card_body">Сохраните карту, чтобы потом пополнять баланс в один шаг. Сейчас деньги не спишутся.</string>
+    <string name="cloud_onboarding_card_bonus_title">Получите %1$s бесплатно на счёт</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="one">Получите %1$s на счёт, действует %2$d день. Сейчас деньги не спишутся.</item>
-        <item quantity="few">Получите %1$s на счёт, действует %2$d дня. Сейчас деньги не спишутся.</item>
-        <item quantity="many">Получите %1$s на счёт, действует %2$d дней. Сейчас деньги не спишутся.</item>
-        <item quantity="other">Получите %1$s на счёт, действует %2$d дня. Сейчас деньги не спишутся.</item>
+        <item quantity="one">Добавьте карту, чтобы получить бонус. Он действует %1$d день. Сейчас деньги не спишутся.</item>
+        <item quantity="few">Добавьте карту, чтобы получить бонус. Он действует %1$d дня. Сейчас деньги не спишутся.</item>
+        <item quantity="many">Добавьте карту, чтобы получить бонус. Он действует %1$d дней. Сейчас деньги не спишутся.</item>
+        <item quantity="other">Добавьте карту, чтобы получить бонус. Он действует %1$d дня. Сейчас деньги не спишутся.</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">Закончите добавление карты в браузере. Эта страница продолжит сама.</string>
     <string name="cloud_onboarding_card_unavailable">Сейчас этот сервер не принимает карты. Можно пропустить этот шаг и добавить карту позже.</string>

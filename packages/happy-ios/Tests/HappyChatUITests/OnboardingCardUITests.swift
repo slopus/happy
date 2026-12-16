@@ -22,8 +22,8 @@ final class OnboardingCardUITests: XCTestCase {
     func testTheOfferIsSaidAndComingBackFromStripeMovesOn() {
         let app = launch()
         // The selling page: the headline, the reward, and what the credit buys.
-        XCTAssertTrue(app.staticTexts["$10 to try everything"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Get $10 of credit, valid for 30 days. You won’t be charged now."].exists)
+        XCTAssertTrue(app.staticTexts["Get $10 free credit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."].exists)
         XCTAssertTrue(app.staticTexts["Image generation"].exists)
         XCTAssertTrue(app.staticTexts["Sandboxes"].exists)
         XCTAssertTrue(app.buttons["onboarding-primary"].isHittable, "Add card stays in reach over the list")
@@ -44,7 +44,7 @@ final class OnboardingCardUITests: XCTestCase {
     func testWithoutThePromotionTheStepSaysPlainWords() {
         let app = launch(["-claimedpromotion"])
         XCTAssertTrue(app.staticTexts["With a card on file, adding credit later takes one step. You won’t be charged now."].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Get $10 of credit, valid for 30 days. You won’t be charged now."].exists)
+        XCTAssertFalse(app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."].exists)
         XCTAssertTrue(app.staticTexts["Add a card"].exists)
         XCTAssertFalse(app.staticTexts["Image generation"].exists, "no perks without an offer")
         shoot("card-plain")

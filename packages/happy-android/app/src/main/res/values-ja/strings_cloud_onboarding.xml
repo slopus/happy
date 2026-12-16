@@ -72,8 +72,9 @@
     <string name="cloud_onboarding_card_title">カードを追加</string>
     <string name="cloud_onboarding_add_card">カードを追加</string>
     <string name="cloud_onboarding_card_body">カードを登録しておくと、あとでクレジットを1ステップで追加できます。今は請求されません。</string>
+    <string name="cloud_onboarding_card_bonus_title">%1$sの無料クレジットを獲得</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="other">%1$sのクレジット（%2$d日間有効）がもらえます。今は請求されません。</item>
+        <item quantity="other">カードを追加すると受け取れます（%1$d日間有効）。今は請求されません。</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">ブラウザでカードの追加を完了してください。このページは自動で次に進みます。</string>
     <string name="cloud_onboarding_card_unavailable">このサーバーは現在カードを受け付けられません。このステップをスキップして、あとで追加できます。</string>

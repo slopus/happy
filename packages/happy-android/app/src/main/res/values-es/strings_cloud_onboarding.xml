@@ -72,10 +72,11 @@
     <string name="cloud_onboarding_card_title">Añade una tarjeta</string>
     <string name="cloud_onboarding_add_card">Añadir tarjeta</string>
     <string name="cloud_onboarding_card_body">Guarda una tarjeta para que añadir crédito después sea un solo paso. No se te cobrará nada ahora.</string>
+    <string name="cloud_onboarding_card_bonus_title">Consigue %1$s de crédito gratis</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="one">Consigue %1$s de crédito, válido durante %2$d día. No se te cobrará nada ahora.</item>
-        <item quantity="many">Consigue %1$s de crédito, válido durante %2$d días. No se te cobrará nada ahora.</item>
-        <item quantity="other">Consigue %1$s de crédito, válido durante %2$d días. No se te cobrará nada ahora.</item>
+        <item quantity="one">Añade una tarjeta para reclamar el crédito, válido durante %1$d día. No se te cobrará nada ahora.</item>
+        <item quantity="many">Añade una tarjeta para reclamar el crédito, válido durante %1$d días. No se te cobrará nada ahora.</item>
+        <item quantity="other">Añade una tarjeta para reclamar el crédito, válido durante %1$d días. No se te cobrará nada ahora.</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">Termina de añadir la tarjeta en el navegador. Esta página avanzará sola.</string>
     <string name="cloud_onboarding_card_unavailable">Este servidor no puede aceptar tarjetas ahora. Puedes omitir este paso y añadir una más tarde.</string>

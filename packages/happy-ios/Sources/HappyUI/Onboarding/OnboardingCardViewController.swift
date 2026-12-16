@@ -102,9 +102,9 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         self.promotion = promotion
         typealias Text = Strings.CloudOnboarding
         let offer = promotion?.offer
-        let headline = offer == nil ? nil : promotion?.headline
-        titleLabel.string = headline.flatMap { $0.isEmpty ? nil : $0 } ?? Text.cardTitle
-        body = offer.map { Text.cardBonus($0) } ?? Text.cardBody
+        let copy = offer.map { Text.cardBonus($0) }
+        titleLabel.string = copy?.title ?? Text.cardTitle
+        body = copy?.body ?? Text.cardBody
         perks.show(offer == nil ? [] : promotion?.perks ?? [])
         if !waiting, !unavailable { say(body: body) }
         relayout()

@@ -72,11 +72,12 @@
     <string name="cloud_onboarding_card_title">Dodaj kartę</string>
     <string name="cloud_onboarding_add_card">Dodaj kartę</string>
     <string name="cloud_onboarding_card_body">Zapisz kartę, aby później doładować środki jednym krokiem. Teraz nic nie zostanie pobrane.</string>
+    <string name="cloud_onboarding_card_bonus_title">Odbierz %1$s darmowych środków</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="one">Otrzymaj %1$s środków, ważnych przez %2$d dzień. Teraz nic nie zostanie pobrane.</item>
-        <item quantity="few">Otrzymaj %1$s środków, ważnych przez %2$d dni. Teraz nic nie zostanie pobrane.</item>
-        <item quantity="many">Otrzymaj %1$s środków, ważnych przez %2$d dni. Teraz nic nie zostanie pobrane.</item>
-        <item quantity="other">Otrzymaj %1$s środków, ważnych przez %2$d dnia. Teraz nic nie zostanie pobrane.</item>
+        <item quantity="one">Dodaj kartę, aby odebrać środki ważne przez %1$d dzień. Teraz nic nie zostanie pobrane.</item>
+        <item quantity="few">Dodaj kartę, aby odebrać środki ważne przez %1$d dni. Teraz nic nie zostanie pobrane.</item>
+        <item quantity="many">Dodaj kartę, aby odebrać środki ważne przez %1$d dni. Teraz nic nie zostanie pobrane.</item>
+        <item quantity="other">Dodaj kartę, aby odebrać środki ważne przez %1$d dnia. Teraz nic nie zostanie pobrane.</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">Dokończ dodawanie karty w przeglądarce. Ta strona przejdzie dalej sama.</string>
     <string name="cloud_onboarding_card_unavailable">Ten serwer nie przyjmuje teraz kart. Możesz pominąć ten krok i dodać kartę później.</string>

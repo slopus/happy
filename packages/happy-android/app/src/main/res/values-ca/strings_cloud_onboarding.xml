@@ -72,10 +72,11 @@
     <string name="cloud_onboarding_card_title">Afegeix una targeta</string>
     <string name="cloud_onboarding_add_card">Afegeix la targeta</string>
     <string name="cloud_onboarding_card_body">Desa una targeta perquè afegir crèdit després sigui un sol pas. Ara no se\'t cobrarà res.</string>
+    <string name="cloud_onboarding_card_bonus_title">Aconsegueix %1$s de crèdit gratuït</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="one">Aconsegueix %1$s de crèdit, vàlid durant %2$d dia. Ara no se\'t cobrarà res.</item>
-        <item quantity="many">Aconsegueix %1$s de crèdit, vàlid durant %2$d dies. Ara no se\'t cobrarà res.</item>
-        <item quantity="other">Aconsegueix %1$s de crèdit, vàlid durant %2$d dies. Ara no se\'t cobrarà res.</item>
+        <item quantity="one">Afegeix una targeta per obtenir el crèdit, vàlid durant %1$d dia. Ara no se\'t cobrarà res.</item>
+        <item quantity="many">Afegeix una targeta per obtenir el crèdit, vàlid durant %1$d dies. Ara no se\'t cobrarà res.</item>
+        <item quantity="other">Afegeix una targeta per obtenir el crèdit, vàlid durant %1$d dies. Ara no se\'t cobrarà res.</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">Acaba d\'afegir la targeta al navegador. Aquesta pàgina avançarà sola.</string>
     <string name="cloud_onboarding_card_unavailable">Aquest servidor ara no pot acceptar targetes. Pots ometre aquest pas i afegir-ne una més tard.</string>

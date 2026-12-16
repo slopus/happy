@@ -72,8 +72,9 @@
     <string name="cloud_onboarding_card_title">新增信用卡</string>
     <string name="cloud_onboarding_add_card">新增信用卡</string>
     <string name="cloud_onboarding_card_body">儲存一張信用卡，之後加值只需一步。現在不會扣款。</string>
+    <string name="cloud_onboarding_card_bonus_title">領取 %1$s 免費額度</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="other">獲得 %1$s 額度，有效期 %2$d 天。現在不會扣款。</item>
+        <item quantity="other">新增信用卡即可領取，有效期 %1$d 天。現在不會扣款。</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">請在瀏覽器中完成新增信用卡。此頁面會自動繼續。</string>
     <string name="cloud_onboarding_card_unavailable">此伺服器目前無法新增信用卡。你可以略過這一步，稍後再新增。</string>

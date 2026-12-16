@@ -78,9 +78,10 @@
     <string name="cloud_onboarding_card_title">Add a card</string>
     <string name="cloud_onboarding_add_card">Add card</string>
     <string name="cloud_onboarding_card_body">Keep a card on file so adding credit later takes one step. You won\'t be charged now.</string>
+    <string name="cloud_onboarding_card_bonus_title">Get %1$s free credit</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="one">Get %1$s of credit, valid for %2$d day. You won\'t be charged now.</item>
-        <item quantity="other">Get %1$s of credit, valid for %2$d days. You won\'t be charged now.</item>
+        <item quantity="one">Add a card to claim, valid for %1$d day. You won\'t be charged now.</item>
+        <item quantity="other">Add a card to claim, valid for %1$d days. You won\'t be charged now.</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">Finish adding your card in the browser. This page moves on by itself.</string>
     <string name="cloud_onboarding_card_unavailable">This server can\'t take a card right now. You can skip this step and add one later.</string>
