@@ -11,6 +11,9 @@
     <string name="messaging_mark_unread">Segna come da leggere</string>
     <string name="messaging_mark_unread_here">Segna da leggere da qui</string>
     <string name="messaging_leave">Abbandona il canale</string>
+    <string name="messaging_channel_default">Notifiche predefinite del canale</string>
+    <string name="messaging_my_notifications">Le mie notifiche</string>
+    <string name="messaging_follow_default">Usa le impostazioni del canale</string>
     <string name="messaging_notifications">Notifiche</string>
     <string name="messaging_notify_all">Tutti i messaggi</string>
     <string name="messaging_notify_mentions">Solo menzioni</string>

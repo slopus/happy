@@ -11,6 +11,9 @@
     <string name="messaging_mark_unread">未読にする</string>
     <string name="messaging_mark_unread_here">ここから未読にする</string>
     <string name="messaging_leave">チャンネルから退出</string>
+    <string name="messaging_channel_default">チャンネルのデフォルト通知</string>
+    <string name="messaging_my_notifications">自分の通知</string>
+    <string name="messaging_follow_default">チャンネルのデフォルトを使用</string>
     <string name="messaging_notifications">通知</string>
     <string name="messaging_notify_all">すべてのメッセージ</string>
     <string name="messaging_notify_mentions">メンションのみ</string>

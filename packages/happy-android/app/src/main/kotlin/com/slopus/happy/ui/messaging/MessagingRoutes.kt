@@ -342,7 +342,8 @@ private fun ChannelSettingsPage(session: AgentSession, source: MessagingSource, 
             onNoticeClosed = { work.notice = null },
         )
     }
-    ChannelSettingsScreen(view, me(session), people(session), work.busy, work.notice, actions)
+    val permissions by session.permissions.collectAsStateWithLifecycle()
+    ChannelSettingsScreen(view, me(session), people(session), work.busy, work.notice, actions, serverOwner = permissions.owner)
 }
 
 @Composable

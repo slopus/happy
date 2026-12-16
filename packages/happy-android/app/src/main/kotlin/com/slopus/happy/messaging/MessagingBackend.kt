@@ -39,6 +39,7 @@ data class ChannelChange(
     val topic: String? = null,
     val visibility: ChannelVisibility? = null,
     val archived: Boolean? = null,
+    val defaultNotify: NotifyLevel? = null,
 )
 
 /**
@@ -59,7 +60,7 @@ interface MessagingBackend {
     suspend fun removeMember(channelId: String, userId: String)
     suspend fun join(channelId: String): JoinedChannel
     suspend fun leave(channelId: String)
-    suspend fun notify(channelId: String, level: NotifyLevel): Membership
+    suspend fun notify(channelId: String, level: NotifyLevel?): Membership
     /** The DM of the reader and [userIds], found or made. */
     suspend fun openDm(userIds: List<String>): JoinedChannel
     suspend fun messages(channelId: String, beforeSeq: Long? = null, afterSeq: Long? = null, limit: Int = PAGE): MessagePage
@@ -123,6 +124,7 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
             change.topic?.let { put("topic", it) }
             change.visibility?.let { put("visibility", it.wire) }
             change.archived?.let { put("archived", it) }
+            change.defaultNotify?.let { put("defaultNotify", it.wire) }
             put("mutationId", mutationId)
         }
         Channel.parse(client.decode<JsonObject>("PATCH", channelPath(channelId), body, ifMatch(version))["channel"]) ?: throw MessagingException(MessagingRefusal.Failed)
@@ -152,9 +154,12 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         refusals { client.send("POST", "${channelPath(channelId)}/leave", JsonObject(emptyMap())) }
     }
 
-    override suspend fun notify(channelId: String, level: NotifyLevel): Membership = refusals {
-        val answer = client.decode<JsonObject>("PATCH", "${channelPath(channelId)}/membership", buildJsonObject { put("notify", level.wire) })
-        Membership.parse(answer["membership"], ChannelKind.Channel)?.copy(notify = level) ?: Membership(notify = level)
+    override suspend fun notify(channelId: String, level: NotifyLevel?): Membership = refusals {
+        val answer = client.decode<JsonObject>("PATCH", "${channelPath(channelId)}/membership", buildJsonObject { put("notify", level?.wire ?: "default") })
+        val saved = Membership.parse(answer["membership"], ChannelKind.Channel)
+        // Older servers can omit the effective preference when acknowledging an override.
+        if (level != null) (saved ?: Membership()).copy(notify = level, notifyInherited = false)
+        else saved ?: throw MessagingException(MessagingRefusal.Failed)
     }
 
     override suspend fun openDm(userIds: List<String>): JoinedChannel = refusals {
