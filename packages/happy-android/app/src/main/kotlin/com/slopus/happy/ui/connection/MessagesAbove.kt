@@ -54,9 +54,8 @@ class HomeMessagesSeen {
             val count = count(level)
             if (count == 0) return false
             if (seen == null || count > seen.count(level)) return true
-            // The server caps counts. An ordinary message while mentions stay unchanged
-            // must not bring back a mentions-only prompt.
-            return count == seen.count(level) && seq > seen.seq && (level == NotifyLevel.All || count == ReadState.CAP)
+            // Joins and leaves advance the sequence too. Only use it once the count cannot grow.
+            return count == ReadState.CAP && seq > seen.seq
         }
     }
 

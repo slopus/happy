@@ -19,6 +19,7 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.messaging.NotifyLevel
+import com.slopus.happy.messaging.ReadState
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
@@ -31,6 +32,7 @@ import com.slopus.happy.ui.tablet.LocalSidebarHome
 import com.slopus.happy.ui.tablet.SidebarHome
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -114,6 +116,17 @@ class MessagesAboveTest {
         assertEquals(listOf(dm.key, channel.key), candidates.keys.toList())
         seen.shown(dm.key, candidates.getValue(dm.key).badge)
         assertEquals(listOf(channel.key), pending(channel, dm).keys.toList())
-        assertTrue(dm.key in pending(dm.copy(lastSeq = 2)))
+        assertFalse(dm.key in pending(dm.copy(lastSeq = 2)))
+        assertTrue(dm.key in pending(dm.copy(unread = 2, lastSeq = 3)))
+    }
+
+    @Test fun sequenceAloneOnlyPromptsAtTheCountCap() {
+        for (level in listOf(NotifyLevel.All, NotifyLevel.Mentions)) {
+            val seen = HomeMessagesSeen.Badge(1, 1, 10)
+            assertFalse(seen.copy(seq = 11).prompts(level, seen))
+            val capped = HomeMessagesSeen.Badge(ReadState.CAP, ReadState.CAP, 100)
+            assertFalse(capped.prompts(level, capped))
+            assertTrue(capped.copy(seq = 101).prompts(level, capped))
+        }
     }
 }
