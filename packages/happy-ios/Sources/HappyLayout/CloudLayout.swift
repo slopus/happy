@@ -344,7 +344,10 @@ public struct CloudStageLayout: Equatable, Sendable {
         let pinnedTitle = letter ? letterTitle : artShown ? heroTitle : nil
         let pinnedArt = letter ? letterArt : artShown ? heroArt : nil
         if let pinnedTitle { y = pinnedTitle - (artShown ? artSlot + artGap : 0) }
-        var artY = y
+        // A picture smaller than a scene, with nothing under it (Meet your
+        // Chief of Staff's), centred where a scene's middle is, as every
+        // other step's art looks: not at the slot's top over an empty gap.
+        var artY = y + (letter || captioned ? 0 : max(0, (M.scene - side) / 2))
         if let pinnedArt { artY = pinnedArt.midY - side / 2 }
         art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: artY, width: side, height: side) : .zero
         let captionWidth = min(column, captionSize.width)

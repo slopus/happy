@@ -31,6 +31,34 @@ final class OnboardingPointsLayoutTests: XCTestCase {
     }
 }
 
+/// Meet your Chief of Staff on an iPhone 17 Pro: its 96 picture sits where
+/// a 128 scene's middle is (Add a card's, the notifications ask's), not at
+/// the top of the art's slot over a 40 gap, and the picture, title and
+/// points block share the screen's centre line.
+final class ChiefStageLayoutTests: XCTestCase {
+    func testThePictureAndPointsAreCentredLikeTheOtherSteps() {
+        let size = CGSize(width: 402, height: 874)
+        let safeArea = LayoutInsets(top: 116, left: 0, bottom: 34, right: 0)
+        func stage(art: CGFloat) -> CloudStageLayout {
+            CloudStageLayout(size: size, safeArea: safeArea, art: art, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 24),
+                             content: .fixed(width: 354, height: 100), titleLine: 34, bodyLine: 24, pinsActions: true, header: .raised,
+                             scrollsHeader: true, actions: [.init(height: 50)])
+        }
+        let chief = stage(art: 96)
+        let card = stage(art: CloudStageLayout.Metrics.scene)
+        XCTAssertEqual(chief.art, CGRect(x: 153, y: 140, width: 96, height: 96))
+        XCTAssertEqual(chief.art.midY, card.art.midY)
+        XCTAssertEqual(chief.title, card.title)
+        XCTAssertEqual(chief.title.minY - chief.art.maxY, card.title.minY - card.art.maxY + 16)
+        XCTAssertEqual(chief.art.midX, size.width / 2)
+        XCTAssertEqual(chief.title.midX, size.width / 2)
+
+        let points = OnboardingPointsLayout(width: chief.content.width, words: [.fixed(width: 280, height: 24), .fixed(width: 250, height: 24)], firstLine: 24)
+        let placed = points.centred(in: chief.content.width).map { $0.icon.offsetBy(dx: chief.content.minX, dy: 0) }
+        XCTAssertEqual(placed[0].minX + points.size.width / 2, size.width / 2)
+    }
+}
+
 final class ChiefAvatarShapeTests: XCTestCase {
     func testTheIntrosPictureIsHomesRoundedSquareScaled() {
         XCTAssertEqual(ChiefAvatarShape.radius(side: Metrics.mark), Metrics.pictureRadius)

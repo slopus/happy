@@ -107,7 +107,7 @@ final class CloudLayoutTests: XCTestCase {
     func testAStepIsCentredOverItsActions() {
         let layout = CloudStageLayout(size: phone, safeArea: barred, art: 96, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48),
                                       content: .fixed(width: 0, height: 0), actions: [.init(height: 50), .init(height: 50, gap: 12)])
-        XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 266.5, width: 96, height: 96))
+        XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 282.5, width: 96, height: 96))
         XCTAssertEqual(layout.title, CGRect(x: 24, y: 426.5, width: 345, height: 34))
         XCTAssertEqual(layout.body, CGRect(x: 24, y: 472.5, width: 345, height: 48))
         XCTAssertEqual(layout.content.height, 0)
@@ -210,7 +210,7 @@ final class CloudLayoutTests: XCTestCase {
         let layout = CloudStageLayout(size: CGSize(width: 1024, height: 1366), safeArea: LayoutInsets(top: 74, left: 0, bottom: 20, right: 0), art: 96,
                                       title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 24), content: .fixed(width: 440, height: 164), actions: [])
         XCTAssertEqual(CloudStageLayout.column(size: CGSize(width: 1024, height: 1366), safeArea: .zero), 440)
-        XCTAssertEqual(layout.art, CGRect(x: 464, y: 553, width: 96, height: 96))
+        XCTAssertEqual(layout.art, CGRect(x: 464, y: 569, width: 96, height: 96))
         XCTAssertEqual(layout.title, CGRect(x: 292, y: 713, width: 440, height: 34))
         XCTAssertEqual(layout.content, CGRect(x: 292, y: 815, width: 440, height: 164))
         XCTAssertEqual(layout.actions, [])
