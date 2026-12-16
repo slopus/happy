@@ -125,8 +125,22 @@ class CloudPushNotificationsTest {
             assertTrue(CloudPushNotification.owns(invalid))
             assertNull(CloudPushNotification.parse(invalid))
         }
-        presentCloudPush(context, push.copy(body = envelope), connections())
-        val intent = shadowOf(shadowOf(manager).allNotifications.single().contentIntent).savedIntent
+        val delivered = envelope.dropLast(1) + ""","notificationId":"relay-id"}"""
+        for (bad in listOf("null", "7", "false", "\"\"", "\"a\\n\"", "\"${"a".repeat(257)}\"")) {
+            assertNull(CloudPushNotification.parse(delivered.replace("\"relay-id\"", bad)))
+        }
+        assertNull(CloudPushNotification.parse(delivered.replace("}", ",\"sessionId\":\"legacy\"}")))
+        val incoming = RemotePush.from(mapOf("body" to delivered, "title" to "Alice", "message" to "Hello", "channelId" to "humans"), "provider-id")
+        val accounts = connections()
+        presentCloudPush(context, incoming, accounts)
+        val shown = shadowOf(manager).allNotifications.single()
+        assertEquals(NotificationChannels.HUMANS, shown.channelId)
+        val intent = shadowOf(shown.contentIntent).savedIntent
+        assertEquals(message.copy(notificationId = "relay-id"), CloudPushNotification.parse(intent.getStringExtra(EXTRA_PUSH_CLOUD)))
+        manager.cancelAll()
+        presentCloudPush(context, incoming.copy(body = delivered.replace("relay-id", "another-id")), accounts)
+        presentCloudPush(context, incoming.copy(body = envelope), accounts)
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
         assertTrue(DeepLinks.offer(intent))
         assertEquals(DeepLink.Instance(notice.instanceId, HappyLink.Channel("channel-one"), notice.userId), DeepLinks.pending.value)
     }

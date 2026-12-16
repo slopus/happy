@@ -83,7 +83,7 @@ class ChannelFeed internal constructor(
     }
 
     private suspend fun open() {
-        val joined = try {
+        val snapshot = try {
             backend.channel(channelId)
         } catch (e: CancellationException) {
             throw e
@@ -91,11 +91,12 @@ class ChannelFeed internal constructor(
             state.update { it.copy(failed = !it.loaded) }
             return
         }
-        if (joined == null) {
+        if (snapshot == null) {
             state.update { it.copy(missing = true, loaded = true) }
             return
         }
-        source.put(joined)
+        source.put(snapshot)
+        val joined = source.list.value[channelId] ?: return
         val read = joined.read
         // The first unread message, where the divider goes and the page opens; none when only marked.
         val divider = if (read.unread > 0 && read.readSeq < joined.channel.lastSeq) read.readSeq + 1 else null
@@ -271,10 +272,7 @@ class ChannelFeed internal constructor(
                 try {
                     val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments)
                     state.update { it.copy(messages = merge(it.messages, listOf(sent)), pending = it.pending.filter { p -> p.id != outgoing.id }) }
-                    // Writing moves the author's own read on.
-                    source.list.value[channelId]?.let { joined ->
-                        source.putRead(channelId, joined.read.copy(readSeq = maxOf(joined.read.readSeq, sent.seq), unread = 0, mentions = 0, markedUnread = false))
-                    }
+                    source.sent(sent)
                     return@launch
                 } catch (e: CancellationException) {
                     throw e

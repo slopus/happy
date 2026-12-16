@@ -69,6 +69,8 @@ object ChannelPagesTags {
     const val ADD_PEOPLE = "channelPages.addPeople"
     const val LEAVE = "channelPages.leave"
     const val ARCHIVE = "channelPages.archive"
+    const val FOLLOW = "channelPages.follow"
+    fun defaultNotify(level: NotifyLevel) = "channelPages.default.${level.wire}"
     fun notify(level: NotifyLevel) = "channelPages.notify.${level.wire}"
 }
 
@@ -317,7 +319,7 @@ fun BrowseChannelsScreen(
 class ChannelSettingsActions(
     val onBack: () -> Unit = {},
     val onSave: (ChannelChange) -> Unit = {},
-    val onNotify: (NotifyLevel) -> Unit = {},
+    val onNotify: (NotifyLevel?) -> Unit = {},
     val onAddPeople: () -> Unit = {},
     val onRemove: (userId: String) -> Unit = {},
     val onLeave: () -> Unit = {},
@@ -339,10 +341,13 @@ fun ChannelSettingsScreen(
     busy: Boolean,
     notice: String?,
     actions: ChannelSettingsActions,
+    serverOwner: Boolean = false,
 ) {
     val channel = view.channel ?: return Screen(header = { StackHeader(stringResource(R.string.messaging_details), actions.onBack) }) {}
     val joined = view.joined
     val admin = joined?.membership?.isAdmin == true && !channel.isDm
+    val defaultNotify = channel.defaultNotify?.takeUnless { channel.isDm }
+    val inherited = defaultNotify != null && joined?.membership?.notifyInherited == true
     var name by rememberSaveable(channel.id) { mutableStateOf(channel.name.orEmpty()) }
     var topic by rememberSaveable(channel.id) { mutableStateOf(channel.topic) }
     LaunchedEffect(channel.name, channel.topic) {
@@ -400,13 +405,37 @@ fun ChannelSettingsScreen(
                     }
                 }
             }
-            ItemGroup(title = stringResource(R.string.messaging_notifications)) {
+            if (defaultNotify != null && (admin || serverOwner)) {
+                ItemGroup(title = stringResource(R.string.messaging_channel_default)) {
+                    NotifyLevel.entries.forEach { level ->
+                        val current = level == defaultNotify
+                        Item(
+                            title = notifyWords(level),
+                            rightElement = if (current) ({ Icon(Ionicon.Checkmark, 22.dp, HappyTheme.colors.textLink) }) else null,
+                            onClick = { if (!current && !busy) actions.onSave(ChannelChange(defaultNotify = level)) },
+                            showChevron = false,
+                            modifier = Modifier.testTag(ChannelPagesTags.defaultNotify(level)),
+                        )
+                    }
+                }
+            }
+            ItemGroup(title = stringResource(if (defaultNotify != null) R.string.messaging_my_notifications else R.string.messaging_notifications)) {
+                if (defaultNotify != null) {
+                    Item(
+                        title = stringResource(R.string.messaging_follow_default),
+                        subtitle = notifyWords(defaultNotify),
+                        rightElement = if (inherited) ({ Icon(Ionicon.Checkmark, 22.dp, HappyTheme.colors.textLink) }) else null,
+                        onClick = { if (!inherited && !busy) actions.onNotify(null) },
+                        showChevron = false,
+                        modifier = Modifier.testTag(ChannelPagesTags.FOLLOW),
+                    )
+                }
                 NotifyLevel.entries.forEach { level ->
-                    val current = joined?.membership?.notify == level
+                    val current = !inherited && joined?.membership?.notify == level
                     Item(
                         title = notifyWords(level),
                         rightElement = if (current) ({ Icon(Ionicon.Checkmark, 22.dp, HappyTheme.colors.textLink) }) else null,
-                        onClick = { if (!current) actions.onNotify(level) },
+                        onClick = { if (!current && !busy) actions.onNotify(level) },
                         showChevron = false,
                         modifier = Modifier.testTag(ChannelPagesTags.notify(level)),
                     )

@@ -64,6 +64,7 @@ object MessagingTags {
     const val MARK_READ = "messaging.menu.read"
     const val MARK_UNREAD = "messaging.menu.unread"
     const val LEAVE = "messaging.menu.leave"
+    const val FOLLOW = "messaging.menu.follow"
     const val NOTIFICATIONS = "messaging.menu.notifications"
     fun notify(level: NotifyLevel) = "messaging.menu.notify.${level.wire}"
 }
@@ -102,7 +103,7 @@ class MessagingRowActions(
     val onMarkRead: (channelId: String) -> Unit,
     val onMarkUnread: (channelId: String) -> Unit,
     val onLeave: (channelId: String) -> Unit,
-    val onNotify: (channelId: String, NotifyLevel) -> Unit,
+    val onNotify: (channelId: String, NotifyLevel?) -> Unit,
     /** `messaging.channels.create`: the person may make channels. */
     val canCreate: Boolean = true,
 )
@@ -146,6 +147,8 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
         mentions = row.mentions,
         marked = row.marked,
         notify = row.notify,
+        defaultNotify = row.defaultNotify,
+        inherited = row.notifyInherited,
         dm = false,
         actions = actions,
         mark = {
@@ -237,6 +240,8 @@ private fun MessagingRow(
     mentions: Int,
     marked: Boolean,
     notify: NotifyLevel,
+    defaultNotify: NotifyLevel? = null,
+    inherited: Boolean = false,
     dm: Boolean,
     actions: MessagingRowActions?,
     mark: @Composable () -> Unit,
@@ -289,7 +294,7 @@ private fun MessagingRow(
             }
         }
         if (actions != null) {
-            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, dm, actions)
+            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, defaultNotify, inherited, dm, actions)
         }
     }
 }
@@ -324,6 +329,8 @@ private fun ChannelMenu(
     channelId: String,
     unread: Boolean,
     notify: NotifyLevel,
+    defaultNotify: NotifyLevel? = null,
+    inherited: Boolean = false,
     dm: Boolean,
     actions: MessagingRowActions,
 ) {
@@ -351,13 +358,24 @@ private fun ChannelMenu(
                 HappyMenuItem(stringResource(R.string.messaging_leave), { close(); actions.onLeave(channelId) }, Modifier.testTag(MessagingTags.LEAVE), destructive = true, leading = { Icon(Ionicon.ExitOutline, 20.dp, colors.textDestructive) })
             }
         } else {
+            if (defaultNotify != null) {
+                HappyMenuItem(
+                    stringResource(R.string.messaging_follow_default),
+                    { close(); if (!inherited) actions.onNotify(channelId, null) },
+                    Modifier.testTag(MessagingTags.FOLLOW),
+                    supporting = notifyWords(defaultNotify),
+                    selected = inherited,
+                    trailing = if (inherited) ({ Icon(Ionicon.Checkmark, 20.dp, colors.text) }) else null,
+                )
+            }
             NotifyLevel.entries.forEach { level ->
+                val current = level == notify && !inherited
                 HappyMenuItem(
                     notifyWords(level),
-                    { close(); if (level != notify) actions.onNotify(channelId, level) },
+                    { close(); if (!current) actions.onNotify(channelId, level) },
                     Modifier.testTag(MessagingTags.notify(level)),
-                    selected = level == notify,
-                    trailing = if (level == notify) ({ Icon(Ionicon.Checkmark, 20.dp, colors.text) }) else null,
+                    selected = current,
+                    trailing = if (current) ({ Icon(Ionicon.Checkmark, 20.dp, colors.text) }) else null,
                 )
             }
         }
