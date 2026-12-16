@@ -178,25 +178,23 @@ internal fun Problem(text: String?) {
     text?.let { Box(Modifier.testTag(CloudOnboardingTags.PROBLEM)) { NotePill(it, HappyTheme.colors.textDestructive) } }
 }
 
-/** Skip for now, on an optional step still open; the step goes once skipped. */
+/** Skip, on an optional step still open, for the bar's end ([StepBarAction]); the step goes once skipped. */
 @Composable
 internal fun skipAction(actions: OnboardingActions, runner: Runner, gateId: String?): CloudAction? {
     if (!actions.skippable || actions.done || gateId == null) return null
     val failed = stringResource(R.string.cloud_onboarding_couldnt_skip)
-    return CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, failed) { actions.skip(gateId) } }, enabled = runner.running == null)
+    return CloudAction(stringResource(R.string.cloud_onboarding_skip_action), { runner.run(1, failed) { actions.skip(gateId) } }, enabled = runner.running == null)
 }
 
 /**
  * The inference gate, desktop's AI step: the providers the server offers on
  * the page under the llama ([AiProviderRows]), each with how many of its
  * accounts are connected; a row or its Add another opens that provider's
- * sheet ([AiProviderSheet]), never the chooser. Its one action is always in
- * the same place (iOS's, Steve 2026-12-14): Skip, a ghost pill, while the
- * gate is optional and nothing is connected; Continue once an account is
- * connected or the server says the gate is done. A required gate's
- * Continue waits, off, for a connection, since the server takes no skip
- * there. After a connection the step stays for more accounts until
- * Continue. No Set up AI on your computer under it (iOS's, Steve
+ * sheet ([AiProviderSheet]), never the chooser. Skip is the bar's, in the
+ * ⋮'s place, while the gate is optional and nothing is connected; Continue
+ * is always there, greyed out until an account is connected or the server
+ * says the gate is done (iOS's, Kirill 2026-12-16). After a connection the step stays for more
+ * accounts until Continue. No Set up AI on your computer under it (iOS's, Steve
  * 2026-12-14): the one action sits alone where every step's last one
  * does. The gradient moves at
  * [CloudSpec.LIST_SKY_RATE] under the rows. The scene, title and body
@@ -215,9 +213,8 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     val accounts = { provider: AiProvider -> aiAccounts(provider, connections, custom) }
     val connected = !gate.blocking && providers.any { accounts(it) > 0 }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    val skip = skipAction(actions, runner, gate.id)
-    // Nothing connected on a gate that can be skipped: the action is Skip.
-    val skips = skip?.takeUnless { connected }
+    // Skip only while nothing is connected.
+    StepBarAction(skipAction(actions, runner, gate.id)?.takeUnless { connected })
     CloudFrame(
         pinActions = true,
         raised = true,
@@ -225,11 +222,7 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
-        primary = if (skips != null) {
-            CloudAction(stringResource(R.string.cloud_onboarding_skip_action), skips.onClick, enabled = skips.enabled, loading = runner.running == 1, ghost = true)
-        } else {
-            CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null)
-        },
+        primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null),
         // The whole step scrolls, the llama, title and words with the rows (Kirill, 2026-12-15).
         scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
@@ -252,9 +245,8 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
  * so the phone's button matches the computer's (Kirill, 2026-12-15); once
  * the step is done it is the plain secondary. Scan QR code reads the computer's sign-in code and signs it in to this server
  * ([OnboardingActions.signInComputer]); other known codes go through Add after confirmation.
- * Skip for now, a ghost pill under Scan QR code as Invite your team's, only
- * while an AI provider is linked: without one, the computer is the way on,
- * and AI is set up there.
+ * Skip in the bar, only while an AI provider is linked: without one, the
+ * computer is the way on, and AI is set up there.
  */
 @Composable
 internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, actions: OnboardingActions) {
@@ -266,7 +258,7 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
     val notCode = stringResource(R.string.computer_step_not_code)
     val noCamera = stringResource(R.string.scan_no_camera)
     val unavailable = stringResource(R.string.scan_unavailable)
-    val skip = skipAction(actions, runner, gate.id)
+    StepBarAction(skipAction(actions, runner, gate.id)?.takeIf { linked })
     val scan = CloudAction(
         stringResource(R.string.onboarding_scan_button),
         {
@@ -300,7 +292,7 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
         body = stringResource(if (linked) R.string.computer_step_body else R.string.computer_step_body_ai, server),
         art = R.raw.state_tv,
         primary = if (done) continueAction(actions) else scan,
-        secondary = if (done) scan else skip?.takeIf { linked },
+        secondary = if (done) scan else null,
         ghostSecondary = true,
         // The whole step scrolls, the TV, title and words with the install steps (Kirill, 2026-12-15).
         scrollsHeader = true,
@@ -455,10 +447,10 @@ internal fun toolConnected(gate: OnboardingGate.Kind.Plugins, state: PluginsStat
  * job, a card each ([ToolCard]) with a few of them, each tapped into. Read
  * again on coming back.
  *
- * The one action at the bottom, while the gate is optional and nothing
- * needed is left: Set up later, a ghost pill, until a tool on the step
- * is connected; then Continue, the filled pill in the same place. Either
- * skips the gate while it is still open; done, Continue leaves it.
+ * Skip is the bar's while the gate is optional. Continue is always at the
+ * bottom, greyed out until a tool on the step is connected and nothing
+ * needed is left (iOS's, Kirill 2026-12-16): it skips the gate while it
+ * is still open; done, it leaves it.
  */
 @Composable
 internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: OnboardingActions, gateId: String = "plugins") {
@@ -470,6 +462,7 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
     val sections = toolSections(plugins, state)
     val connected = toolConnected(plugins, state)
     val skip = skipAction(actions, runner, gateId)
+    StepBarAction(skip)
     CloudFrame(
         pinActions = true,
         raised = true,
@@ -481,11 +474,10 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
         primary = when {
             state == PluginsState.Failed -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() })
             actions.done -> continueAction(actions)
-            // Past it while optional: Continue with a tool connected, else the ghost pill in the same place; the rest is for Plugins, later.
-            skip != null && rows.all { !it.required || it.active } ->
-                if (connected) CloudAction(stringResource(R.string.common_continue), skip.onClick, enabled = skip.enabled)
-                else CloudAction(stringResource(R.string.cloud_onboarding_set_up_later), skip.onClick, enabled = skip.enabled, ghost = true)
-            else -> null
+            // Past it while optional, once a tool is connected; the rest is for Plugins, later.
+            skip != null -> CloudAction(stringResource(R.string.common_continue), skip.onClick, enabled = skip.enabled && connected && rows.all { !it.required || it.active })
+            // Required and still open: greyed out until the server says it is done.
+            else -> CloudAction(stringResource(R.string.common_continue), {}, enabled = false)
         },
     ) {
         if (state == PluginsState.Loading && rows.isEmpty()) {
@@ -742,8 +734,8 @@ internal data class SentInvite(val email: String?, val invite: TeamInvite)
  * Share where its email didn't go out. A server that can't send email
  * makes a link instead, shared from the share sheet; one without the
  * route sends the person to the web. The first invite completes the
- * gate, but the step stays for more until Continue. Skip for now, a ghost
- * pill under Send invite, while optional and nothing is sent. Send invite is
+ * gate, but the step stays for more until Continue. Skip in the bar while
+ * optional and nothing is sent. Send invite is
  * always on: without an address that looks like one it shakes the field and
  * puts the cursor in it (iOS's). The field asks the keyboard for no
  * suggestions, and with the keyboard up the actions ride just over it.
@@ -811,6 +803,7 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
             loading = runner.running == 0,
         )
     }
+    StepBarAction(skipAction(actions, runner, gateId.takeIf { sent.isEmpty() }))
     CloudFrame(
         pinActions = true,
         raised = true,
@@ -819,8 +812,6 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
         body = stringResource(R.string.cloud_onboarding_teammates_body, server),
         art = R.raw.state_open_hands,
         primary = primary,
-        secondary = skipAction(actions, runner, gateId.takeIf { sent.isEmpty() }),
-        ghostSecondary = true,
     ) {
         if (!linksOnly && !unsupported) Box(Modifier.shake(shake)) {
             NoSuggestions {
@@ -932,7 +923,7 @@ class NotificationsHost(
  * notifications asks Android, then registers, and the server says the
  * gate is done. Turned off for Happy, it opens the settings, and coming
  * back registers quietly; a build without push offers Google Play's.
- * Once the server says the gate is done, Continue. Skip for now while
+ * Once the server says the gate is done, Continue. Skip in the bar while
  * optional. A phone whose permission is already decided never shows it
  * unless it holds the person ([com.slopus.happy.onboarding.withNotificationsDecided]).
  */
@@ -970,6 +961,7 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mob
         PushOutcome.Denied -> CloudAction(stringResource(R.string.cloud_onboarding_open_settings), { host?.openSettings?.invoke() })
         PushOutcome.Unsupported -> CloudAction(stringResource(R.string.cloud_onboarding_update_action), { host?.store?.invoke() })
     }
+    StepBarAction(skipAction(actions, runner, gateId))
     CloudFrame(
         pinActions = true,
         raised = true,
@@ -978,7 +970,6 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mob
         body = stringResource(R.string.cloud_onboarding_notifications_body),
         art = R.raw.state_owl,
         primary = primary,
-        secondary = skipAction(actions, runner, gateId),
     ) {
         note?.let { NotePill(it, null) }
         Problem(runner.problem)
@@ -1009,12 +1000,14 @@ class CardHost(
  * While it is available the promotion's headline is the title and what the
  * credit gives the body, from its reward (Steve, 2026-12-15); otherwise the
  * words are calm: Add a card and why. With no promotion (a 404, unreadable)
- * there are no perks. Either way Skip for now is the bar's, as iOS's.
+ * there are no perks. Either way Skip is the bar's, as iOS's.
  * If the server cannot take a required card, the person can retry, not skip.
  */
 @Composable
-internal fun CardStep(actions: OnboardingActions, runner: Runner) {
+internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMethod") {
     val host = actions.card
+    val runner = rememberRunner()
+    StepBarAction(skipAction(actions, runner, gateId))
     // Stripe's page is open in the browser.
     var away by rememberSaveable { mutableStateOf(false) }
     var unavailable by rememberSaveable { mutableStateOf(host == null) }
@@ -1146,7 +1139,7 @@ class CreditHost(
 
 /**
  * The payment gate, Add credit, for an owner (Steve, 2026-12-16): the card
- * step's look ([CardStep]: the 🪩 mirror ball, Skip for now in the bar
+ * step's look ([CardStep]: the 🪩 mirror ball, Skip in the bar
  * while optional), saying the credit pays for Happy Inference, with the
  * gate's amounts to choose from ($10 first, [AmountChoice]) and Add $10
  * opening Stripe's page that pays it in a Custom Tab. Coming back has the
@@ -1155,8 +1148,10 @@ class CreditHost(
  * top-up, the person can retry, not skip.
  */
 @Composable
-internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: OnboardingActions, runner: Runner) {
+internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: OnboardingActions, gateId: String) {
     val host = actions.credit
+    val runner = rememberRunner()
+    StepBarAction(skipAction(actions, runner, gateId))
     var chosen by rememberSaveable { mutableStateOf(payment.initial) }
     var away by rememberSaveable { mutableStateOf(false) }
     var unavailable by rememberSaveable { mutableStateOf(host == null) }

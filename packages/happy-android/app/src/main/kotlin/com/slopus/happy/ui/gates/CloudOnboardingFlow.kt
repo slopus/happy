@@ -612,11 +612,9 @@ internal fun CloudOnboardingFlow(
 ) {
     val gate = plan.current?.takeIf { intro == null }
     if (gate == null && intro == null) return
-    // The top bar intercepts touches across its width. Put Skip in its action slot so it
-    // stays tappable, sharing the card's runner with Add card and the return from Stripe.
-    val cardRunner = androidx.compose.runtime.key(gate?.id) { rememberRunner() }
-    val card = (gate?.kind == OnboardingGate.Kind.PaymentMethod || gate?.kind is OnboardingGate.Kind.Payment) && plan.stance == OnboardingPlan.Stance.Act
-    val barAction = if (card) skipAction(actions, cardRunner, gate?.id) else null
+    // The top bar intercepts touches across its width, so a step's Skip is put in its action slot ([StepBarAction]).
+    val bar = remember { OnboardingBarActions() }
+    val barAction = bar.action(gate?.id.takeIf { plan.stance == OnboardingPlan.Stance.Act })
     // Kept for the intro's way out, as a step's last frame is.
     var lastIntro by remember { mutableStateOf(intro) }
     if (intro != null) SideEffect { lastIntro = intro }
@@ -632,11 +630,12 @@ internal fun CloudOnboardingFlow(
             Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.screen(id))) { CompositionLocalProvider(
                 com.slopus.happy.ui.connection.LocalOnboardingHeader provides { _ -> },
                 com.slopus.happy.ui.connection.LocalHeaderOver provides (switcher != null),
+                LocalOnboardingBarSlot provides OnboardingBarSlot(bar, id),
             ) {
                 when {
                     id == INTRO_PAGE -> (intro ?: lastIntro)?.let { ChiefIntroStep(it) }
                     shown == null -> Unit
-                    stance == OnboardingPlan.Stance.Act -> GateScreen(shown, onboarding, server, seed, name, actions, cardRunner)
+                    stance == OnboardingPlan.Stance.Act -> GateScreen(shown, onboarding, server, seed, name, actions)
                     else -> HeldScreen(shown, stance, plan.owners, onboarding, actions)
                 }
             } }
@@ -654,6 +653,52 @@ internal fun CloudOnboardingFlow(
             }
         }
     }
+}
+
+/**
+ * What each step puts in the walk's one bar, at its end in the ⋮'s place:
+ * Skip, on every step that has it (iOS's, Kirill 2026-12-16). The bar is
+ * over every step and takes touches across its width, so a step publishes
+ * its action here ([StepBarAction]) rather than drawing it. Only what the
+ * bar shows is state, so a step's new click lambdas don't redraw the walk.
+ */
+@androidx.compose.runtime.Stable
+internal class OnboardingBarActions {
+    private data class Shown(val title: String, val enabled: Boolean)
+
+    private val shown = androidx.compose.runtime.mutableStateMapOf<String, Shown>()
+    private val clicks = HashMap<String, () -> Unit>()
+
+    fun publish(page: String, action: CloudAction?) {
+        if (action == null) return clear(page)
+        clicks[page] = action.onClick
+        val next = Shown(action.title, action.enabled)
+        if (shown[page] != next) shown[page] = next
+    }
+
+    fun clear(page: String) {
+        clicks.remove(page)
+        if (page in shown) shown.remove(page)
+    }
+
+    /** The bar's action for the step on [page]; null leaves the ⋮. */
+    fun action(page: String?): CloudAction? {
+        val it = page?.let { shown[it] } ?: return null
+        return CloudAction(it.title, { clicks[page]?.invoke() }, enabled = it.enabled)
+    }
+}
+
+/** A step's page in the walk, where [StepBarAction] puts its action. */
+internal data class OnboardingBarSlot(val bar: OnboardingBarActions, val page: String)
+
+internal val LocalOnboardingBarSlot = androidx.compose.runtime.compositionLocalOf<OnboardingBarSlot?> { null }
+
+/** [action] in the walk's bar while this step is on screen; null leaves the ⋮ there. */
+@Composable
+internal fun StepBarAction(action: CloudAction?) {
+    val slot = LocalOnboardingBarSlot.current ?: return
+    SideEffect { slot.bar.publish(slot.page, action) }
+    DisposableEffect(slot) { onDispose { slot.bar.clear(slot.page) } }
 }
 
 /**
@@ -767,15 +812,15 @@ internal fun Notice(
 }
 
 @Composable
-private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server: String, seed: String, name: String?, actions: OnboardingActions, cardRunner: Runner) {
+private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server: String, seed: String, name: String?, actions: OnboardingActions) {
     when (gate.kind) {
         OnboardingGate.Kind.Profile -> ProfileStep(server, seed, name, actions)
         is OnboardingGate.Kind.Inference -> InferenceStep(gate, actions, server)
         is OnboardingGate.Kind.Plugins -> PluginsStep(gate.kind, actions)
         is OnboardingGate.Kind.Teammates -> TeammatesStep(server, actions)
         is OnboardingGate.Kind.MobileApp -> NotificationsStep(actions)
-        OnboardingGate.Kind.PaymentMethod -> CardStep(actions, cardRunner)
-        is OnboardingGate.Kind.Payment -> CreditStep(gate.kind, actions, cardRunner)
+        OnboardingGate.Kind.PaymentMethod -> CardStep(actions)
+        is OnboardingGate.Kind.Payment -> CreditStep(gate.kind, actions, gate.id)
         is OnboardingGate.Kind.ContinueOnComputer -> ContinueOnComputerStep(gate, server, actions)
         // Passed over on a phone, or one this app can't show: never the gate on screen while the person can act on it.
         else -> HeldScreen(gate, OnboardingPlan.Stance.Update, emptyList(), onboarding, actions)
