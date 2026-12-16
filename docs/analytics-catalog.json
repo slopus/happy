@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -186,6 +186,9 @@
       "settings_experimental",
       "settings_developer",
       "settings_support",
+      "settings_administration",
+      "settings_danger_zone",
+      "settings_file_tiers",
       "team_members",
       "team_invites",
       "member_profile",
@@ -287,6 +290,9 @@
       "settings_experimental",
       "settings_developer",
       "settings_support",
+      "settings_administration",
+      "settings_danger_zone",
+      "settings_file_tiers",
       "team_members",
       "team_invites",
       "member_profile",
@@ -423,6 +429,9 @@
       "settings_experimental",
       "settings_developer",
       "settings_support",
+      "settings_administration",
+      "settings_danger_zone",
+      "settings_file_tiers",
       "team_members",
       "team_invites",
       "member_profile",
@@ -717,7 +726,19 @@
       "setting.auto_update",
       "setting.mobile_access",
       "setting.direct_connection",
-      "setting.experiment"
+      "setting.experiment",
+      "billing.open_portal",
+      "secret.move",
+      "notifications.delete_token",
+      "setting.usage_limit",
+      "setting.monochrome_avatars",
+      "setting.compact_tool_calls",
+      "setting.diffs_sidebar",
+      "setting.line_numbers",
+      "setting.harness_icon",
+      "setting.message_sound",
+      "setting.auto_download",
+      "setting.grouping"
     ],
     "config_action": [
       "provider_connect",
@@ -769,7 +790,18 @@
       "repository_add",
       "repository_remove",
       "backup_key_show",
-      "custom_server_save"
+      "custom_server_save",
+      "account_switch",
+      "secret_move",
+      "push_token_delete",
+      "tunnel_rename",
+      "tunnel_route_add",
+      "tunnel_route_remove",
+      "repository_edit",
+      "server_delete",
+      "server_leave",
+      "team_permission_change",
+      "billing_portal_open"
     ],
     "config_error_code": [
       "offline",
@@ -2300,7 +2332,7 @@
         "ios",
         "android"
       ],
-      "fires": "The person started a configuration change: the press that sends it, opens its browser or system sheet, or begins its request. Once per attempt; a retry after a result is a new attempt. Every config_started is followed by one config_ended for the same action, unless the app quits first. action is one change to configuration the person asked for (config_action). The ones other events already cover never send config_*: signing in or creating an account (sign_in_*), pairing a phone (mobile_pairing_*), creating or joining a Happy Cloud server (cloud_server_*), a gate's completion (onboarding_gate_*), a system permission prompt (permission_result), desktop's local setup (onboarding_setup_result) and switching accounts (account_switched). Turning analytics off sends nothing: it deletes everything at once. surface: onboarding when started from a step or gate or a sheet one opened, settings from Settings or a configuration page, other from anywhere else (a chat's failure card, a notice). screen is the place it was started from.",
+      "fires": "The person started a configuration change: the press that sends it, opens its browser or system sheet, or begins its request. Once per attempt; a retry after a result is a new attempt. Every config_started is followed by one config_ended for the same action, unless the app quits first. action is one change to configuration the person asked for (config_action). The ones other events already cover never send config_*: signing in or creating an account (sign_in_*), pairing a phone (mobile_pairing_*), creating or joining a Happy Cloud server (cloud_server_*), a gate's completion (onboarding_gate_*), a system permission prompt (permission_result) and desktop's local setup (onboarding_setup_result). An explicit account switch sends config events for the attempt and account_switched only on success. A timeout means that confirmation did not arrive in time, not that a purchase was refused. Turning analytics off sends nothing: it deletes everything at once. surface: onboarding when started from a step or gate or a sheet one opened, settings from Settings or a configuration page, other from anywhere else (a chat's failure card, a notice). screen is the place it was started from.",
       "properties": {
         "action": {
           "enum": "config_action"
@@ -2330,7 +2362,7 @@
         "ios",
         "android"
       ],
-      "fires": "A configuration change ended: ok when the server or system accepted it, failed with error_code when it was refused or could not be made, cancelled when the person left it unfinished (closed its sheet, dismissed the browser or system sheet, pressed cancel on its confirmation). Once per config_started. error_code: failed only, read from the status or error as error_shown reads it, plus invalid_input (the server refused what was entered), invalid_credential (a provider key or token refused), already_exists, limit_reached, payment_required, system_denied (the OS refused), storage_failed (couldn't be kept on the device), browser_failed (the browser sign-in couldn't open or return). duration: from its config_started. action is one change to configuration the person asked for (config_action). The ones other events already cover never send config_*: signing in or creating an account (sign_in_*), pairing a phone (mobile_pairing_*), creating or joining a Happy Cloud server (cloud_server_*), a gate's completion (onboarding_gate_*), a system permission prompt (permission_result), desktop's local setup (onboarding_setup_result) and switching accounts (account_switched). Turning analytics off sends nothing: it deletes everything at once. surface: onboarding when started from a step or gate or a sheet one opened, settings from Settings or a configuration page, other from anywhere else (a chat's failure card, a notice). screen is the place it was started from.",
+      "fires": "A configuration change ended: ok when the server or system accepted it, failed with error_code when it was refused or could not be made, cancelled when the person left it unfinished (closed its sheet, dismissed the browser or system sheet, pressed cancel on its confirmation). Once per config_started. error_code: failed only, read from the status or error as error_shown reads it, plus invalid_input (the server refused what was entered), invalid_credential (a provider key or token refused), already_exists, limit_reached, payment_required, system_denied (the OS refused), storage_failed (couldn't be kept on the device), browser_failed (the browser sign-in couldn't open or return). duration: from its config_started. action is one change to configuration the person asked for (config_action). The ones other events already cover never send config_*: signing in or creating an account (sign_in_*), pairing a phone (mobile_pairing_*), creating or joining a Happy Cloud server (cloud_server_*), a gate's completion (onboarding_gate_*), a system permission prompt (permission_result) and desktop's local setup (onboarding_setup_result). An explicit account switch sends config events for the attempt and account_switched only on success. A timeout means that confirmation did not arrive in time, not that a purchase was refused. Turning analytics off sends nothing: it deletes everything at once. surface: onboarding when started from a step or gate or a sheet one opened, settings from Settings or a configuration page, other from anywhere else (a chat's failure card, a notice). screen is the place it was started from.",
       "properties": {
         "action": {
           "enum": "config_action"
