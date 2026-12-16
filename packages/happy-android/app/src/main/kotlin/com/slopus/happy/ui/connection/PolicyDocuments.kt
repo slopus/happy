@@ -120,12 +120,26 @@ internal fun PolicyDocumentScreen(document: PolicyDocument, source: PolicyDocume
             StackHeader(title, leave) {
                 if (editable && saved != null) {
                     TextButton(
-                        onClick = { scope.launch { if (source.save(text)) draft = null } },
+                        onClick = {
+                            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PolicySave)
+                            scope.launch {
+                                val attempt = com.slopus.happy.analytics.Analytics.config(com.slopus.happy.analytics.ConfigAction.PolicySave)
+                                val saved = try { source.save(text) } catch (e: kotlinx.coroutines.CancellationException) { attempt.cancelled(); throw e }
+                                if (saved) {
+                                    attempt.ok()
+                                    draft = null
+                                } else attempt.failed(when (source.current.value.problem) {
+                                    PolicyDocumentSource.Problem.NotAllowed -> com.slopus.happy.analytics.ConfigError.Forbidden
+                                    PolicyDocumentSource.Problem.TooLong -> com.slopus.happy.analytics.ConfigError.TooLarge
+                                    else -> com.slopus.happy.analytics.ConfigError.Unknown
+                                })
+                            }
+                        },
                         enabled = dirty && !tooLong && !state.saving,
                         modifier = Modifier.testTag(PolicyDocumentTags.SAVE),
                     ) { Text(stringResource(R.string.common_save)) }
                 } else if (state.failed) {
-                    TextButton(onClick = source::load, modifier = Modifier.testTag(PolicyDocumentTags.RETRY)) { Text(stringResource(R.string.policy_try_again)) }
+                    TextButton(onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); source.load() }, modifier = Modifier.testTag(PolicyDocumentTags.RETRY)) { Text(stringResource(R.string.policy_try_again)) }
                 }
             }
         },
@@ -176,8 +190,8 @@ internal fun PolicyDocumentScreen(document: PolicyDocument, source: PolicyDocume
             Alert(
                 stringResource(R.string.policy_discard_title),
                 buttons = listOf(
-                    AlertButton(stringResource(R.string.policy_keep_editing)),
-                    AlertButton(stringResource(R.string.policy_discard), destructive = true) { onBack() },
+                    AlertButton(stringResource(R.string.policy_keep_editing)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
+                    AlertButton(stringResource(R.string.policy_discard), destructive = true) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm); onBack() },
                 ),
             ),
             onDismiss = { asking = false },

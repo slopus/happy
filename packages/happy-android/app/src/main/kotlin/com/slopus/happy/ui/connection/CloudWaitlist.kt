@@ -219,7 +219,7 @@ internal fun CloudWaitlistScreen(
         richBody = richBody,
         // One ✕ in the Back slot, as on iOS: it signs out on the way in, or closes.
         onBack = null,
-        leadingClose = CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE),
+        leadingClose = CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE, control = com.slopus.happy.analytics.Control.Close),
         // The ticket stub over the words, never hidden: with the keyboard up it scrolls up with the words.
         top = { Ticket() },
         // The ticket under the bar, the title under it, the room left between the rest.
@@ -227,9 +227,9 @@ internal fun CloudWaitlistScreen(
         // Joined, the same button in the same place: set up Happy on the computer.
         // Joined with a connection already on the phone: nothing to set up meanwhile, so no button.
         primary = if (joined) {
-            if (connected) null else CloudAction(stringResource(R.string.cloud_account_waitlist_pair), onPair)
+            if (connected) null else CloudAction(stringResource(R.string.cloud_account_waitlist_pair), onPair, control = com.slopus.happy.analytics.Control.WelcomeMyComputer)
         } else {
-            CloudAction(stringResource(R.string.cloud_account_waitlist_join), onJoin, enabled = ready, loading = joining)
+            CloudAction(stringResource(R.string.cloud_account_waitlist_join), onJoin, enabled = ready, loading = joining, control = com.slopus.happy.analytics.Control.Continue)
         },
         // Joined, the ways to reach him, in room kept empty while asking (with the keyboard down), so nothing moves.
         after = if (joined || !WindowInsets.isImeVisible) {

@@ -212,7 +212,7 @@ fun StartScreen(
             }
             Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
                 if (onClose != null) {
-                    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, onClose, Modifier.testTag(StartTags.CLOSE))
+                    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); onClose() }, Modifier.testTag(StartTags.CLOSE))
                 }
                 Spacer(Modifier.weight(1f))
                 StartMore(
@@ -254,7 +254,10 @@ internal fun StartActions(
             tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
             badges = listOf(null, stringResource(if (waitlist) R.string.start_toggle_beta_waitlist else R.string.start_toggle_beta)),
             selected = way.ordinal,
-            onSelect = { onWay(StartWay.entries[it]) },
+            onSelect = {
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeToggle)
+                onWay(StartWay.entries[it])
+            },
             modifier = Modifier.tag(StartTags.TOGGLE),
         )
         Spacer(Modifier.height(ConnectToggleSpec.gap))
@@ -341,7 +344,7 @@ internal fun StartMore(
 ) {
     Box {
         var open by remember { mutableStateOf(false) }
-        StartControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), tint, { open = true }, modifier)
+        StartControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), tint, { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.More); open = true }, modifier)
         StartMenu(
             open = open,
             enabled = enabled,
@@ -405,7 +408,7 @@ internal fun StartMenu(
             )
         }
         if (onRestore != null || onServer != null) HappyMenuDivider()
-        item(stringResource(R.string.onboarding_get_help), Ionicon.HelpCircleOutline, StartTags.GET_HELP, itemEnabled = true) { help = true }
+        item(stringResource(R.string.onboarding_get_help), Ionicon.HelpCircleOutline, StartTags.GET_HELP, itemEnabled = true) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Help); help = true }
     }
     if (help) GetHelpAlert(onDismiss = { help = false })
 }

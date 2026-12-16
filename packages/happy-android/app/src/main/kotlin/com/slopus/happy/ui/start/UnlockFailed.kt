@@ -72,8 +72,8 @@ fun UnlockFailed(graph: AppGraph, nav: NavHostController, add: ConnectFlow, lock
             locked = locked,
             busy = unlocking || add.isLoading,
             more = listOfNotNull(
-                stringResource(R.string.account_unlock_failed_add) to { nav.navigate(InstallDesktopRoute) },
-                cloud?.let { stringResource(R.string.start_cloud) to it },
+                stringResource(R.string.account_unlock_failed_add) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountAdd); nav.navigate(InstallDesktopRoute) },
+                cloud?.let { stringResource(R.string.start_cloud) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeHappyCloud); it() } },
             ),
         )
     }
@@ -112,22 +112,26 @@ private fun UnlockActions(graph: AppGraph, nav: NavHostController, locked: Locke
         body = stringResource(if (permanent) R.string.account_unlock_failed_body_permanent else R.string.account_unlock_failed_body),
         icon = Ionicon.LockClosedOutline,
         action = if (permanent) {
-            stringResource(R.string.account_unlock_failed_restore) to { nav.navigate(RestoreManualRoute) }
+            stringResource(R.string.account_unlock_failed_restore) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeRestoreAccount); nav.navigate(RestoreManualRoute) }
         } else {
-            stringResource(R.string.common_retry) to { graph.retryUnlock(locked.id) }
+            stringResource(R.string.common_retry) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.UnlockRetry); graph.retryUnlock(locked.id) }
         },
-        secondary = more + listOfNotNull(if (permanent) stringResource(R.string.account_unlock_failed_remove) to { removing = true } else null),
+        secondary = more + listOfNotNull(if (permanent) stringResource(R.string.account_unlock_failed_remove) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.UnlockRemove); removing = true } else null),
         busy = busy,
         tag = UnlockFailedTags.PAGE,
     )
     if (removing) {
+        com.slopus.happy.analytics.OverlayShown(com.slopus.happy.analytics.Screen.AccountRemoveConfirm)
         HappyAlert(
             Alert(
                 title = stringResource(R.string.account_unlock_failed_remove_title),
                 message = stringResource(R.string.account_unlock_failed_remove_message),
                 buttons = listOf(
-                    AlertButton(stringResource(R.string.common_cancel)),
-                    AlertButton(stringResource(R.string.account_unlock_failed_remove_confirm), destructive = true) { graph.removeUnreadable(locked.id) },
+                    AlertButton(stringResource(R.string.common_cancel)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
+                    AlertButton(stringResource(R.string.account_unlock_failed_remove_confirm), destructive = true) {
+                        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm)
+                        graph.removeUnreadable(locked.id)
+                    },
                 ),
             ),
             onDismiss = { removing = false },

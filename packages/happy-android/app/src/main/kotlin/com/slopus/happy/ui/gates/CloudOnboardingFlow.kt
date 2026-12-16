@@ -311,7 +311,11 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
         if (paying) value = true to Promotion.read(client, Promotion.CARD_BONUS)
     }
     // System back closes the walk onto home, never steps back to an earlier step. Held while the walk finishes.
-    BackHandler(flow.screen == Screen.Walking || finishing || flow.screen == Screen.Intro) { driver.send(Event.Exit) }
+    BackHandler(flow.screen == Screen.Walking || finishing || flow.screen == Screen.Intro) {
+        // Leaving the gate on screen: its onboarding_left, the walk ended.
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Back)
+        driver.send(Event.Exit)
+    }
     val context = LocalContext.current
     // Each gate once as it comes to the screen: not again on a re-render, a rotation or a return from the background.
     var viewedGate by rememberSaveable { mutableStateOf<String?>(null) }
@@ -375,8 +379,13 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     }
                 },
                 check = driver::check,
-                saveName = { name -> session.profile.rename(name); driver.check() },
-                savePhoto = { jpeg -> session.profile.setPhoto(jpeg); driver.check() },
+                saveName = { name ->
+                    com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.ProfileSave) { session.profile.rename(name) }
+                    // The server took the profile: its gate is done, whether or not a read says so before the step leaves.
+                    current?.takeIf { it.kind == OnboardingGate.Kind.Profile }?.let { graph.onboardingWalks.done(connectionId, it, System.currentTimeMillis()) }
+                    driver.check()
+                },
+                savePhoto = { jpeg -> com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.ProfilePhotoChange) { session.profile.setPhoto(jpeg) }; driver.check() },
                 web = HappyCloud.webApp(session.server),
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
@@ -395,7 +404,9 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                             customCount = providers.customCount,
                             allowed = allowed,
                             addCredential = { to, vendor, kind, secret ->
-                                CloudProviders.addCredential(client, CloudProviders.container(to, vendor), vendor, kind, secret)
+                                com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.ProviderConnect, com.slopus.happy.analytics.providerKind(vendor)) {
+                                    CloudProviders.addCredential(client, CloudProviders.container(to, vendor), vendor, kind, secret)
+                                }
                                 graph.onboardingWalks.connected(connectionId, vendor)
                             },
                             signIn = { to, runScope ->
@@ -406,7 +417,9 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                                 )
                             },
                             defineCustom = { draft ->
-                                CloudProviders.defineCustom(client, draft)
+                                com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.ProviderConnect, com.slopus.happy.analytics.ProviderKind.Other) {
+                                    CloudProviders.defineCustom(client, draft)
+                                }
                                 graph.onboardingWalks.connected(connectionId, "custom")
                             },
                             saveBedrockRegion = { region -> CloudProviders.saveBedrockRegion(client, region) },
@@ -584,7 +597,7 @@ class OnboardingActions(
 
 /** Continue on a step whose gate is done. */
 @Composable
-internal fun continueAction(actions: OnboardingActions): CloudAction = CloudAction(stringResource(R.string.common_continue), actions.leave)
+internal fun continueAction(actions: OnboardingActions): CloudAction = CloudAction(stringResource(R.string.common_continue), actions.leave, control = com.slopus.happy.analytics.Control.GateContinue)
 
 /** The intro's page key ([CloudOnboardingTags.screen]): no gate has it. */
 internal const val INTRO_PAGE = "chiefIntro"
@@ -802,6 +815,8 @@ internal fun Notice(
     secondary: Pair<String, suspend () -> Unit>? = null,
     failure: String = stringResource(R.string.cloud_onboarding_couldnt_check),
     secondaryFailure: String = stringResource(R.string.cloud_onboarding_couldnt_skip),
+    primaryControl: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.Refresh,
+    secondaryControl: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.Skip,
 ) {
     val runner = rememberRunner()
     CloudFrame(
@@ -811,8 +826,8 @@ internal fun Notice(
         onBack = null,
         body = body,
         art = art,
-        primary = primary?.let { (label, act) -> CloudAction(label, { runner.run(0, failure, act) }, enabled = runner.running == null, loading = runner.running == 0) },
-        secondary = secondary?.let { (label, act) -> CloudAction(label, { runner.run(1, secondaryFailure, act) }, enabled = runner.running == null) },
+        primary = primary?.let { (label, act) -> CloudAction(label, { runner.run(0, failure, act) }, enabled = runner.running == null, loading = runner.running == 0, control = primaryControl) },
+        secondary = secondary?.let { (label, act) -> CloudAction(label, { runner.run(1, secondaryFailure, act) }, enabled = runner.running == null, control = secondaryControl) },
     ) {
         Problem(runner.problem)
     }
@@ -841,7 +856,8 @@ private fun ProfileStep(server: String, seed: String, name: String?, actions: On
     var picked by remember { mutableStateOf<ByteArray?>(null) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val choose = rememberProfilePhotoPicker(onPicked = { picked = it }, onFailed = {})
+    val pick = rememberProfilePhotoPicker(onPicked = { picked = it }, onFailed = {})
+    val choose = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.GateProfilePhoto); pick() }
     CloudProfileScreen(
         server = server,
         seed = seed,
@@ -869,6 +885,7 @@ private fun ProfileStep(server: String, seed: String, name: String?, actions: On
             }
         },
         onBack = null,
+        saveControl = com.slopus.happy.analytics.Control.GateProfileSave,
     )
 }
 
@@ -895,6 +912,7 @@ private fun HeldScreen(gate: OnboardingGate, stance: OnboardingPlan.Stance?, own
                 stringResource(R.string.cloud_onboarding_update_title),
                 stringResource(R.string.cloud_onboarding_update_body),
                 primary = stringResource(R.string.cloud_onboarding_update_action) to suspend { openUrl(context, store) },
+                primaryControl = com.slopus.happy.analytics.Control.Open,
             )
         }
     }

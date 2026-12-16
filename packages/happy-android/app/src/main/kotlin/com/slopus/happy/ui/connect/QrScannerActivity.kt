@@ -197,15 +197,27 @@ internal fun QrScannerRoute(scan: ScanRequest = ScanRequest(), onResult: (ScanRe
         access = access,
         torchOn = camera?.takeIf { it.cameraInfo.hasFlashUnit() }?.let { torchOn },
         onTorch = {
+            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairTorch)
             torchOn = !torchOn
             camera?.cameraControl?.enableTorch(torchOn)
         },
-        onBack = { onResult(ScanResult.Cancelled) },
+        onBack = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); onResult(ScanResult.Cancelled) },
         ways = scan.ways,
         serverLabel = scan.serverLabel,
         explanation = if (scan.explains) androidx.compose.ui.res.stringResource(com.slopus.happy.R.string.scan_explanation) else null,
-        onWay = { onResult(ScanResult.Chose(it)) },
+        onWay = {
+            com.slopus.happy.analytics.Analytics.control(
+                when (it) {
+                    ScannerWay.EnterLink -> com.slopus.happy.analytics.Control.PairEnterLink
+                    ScannerWay.Restore -> com.slopus.happy.analytics.Control.WelcomeRestoreAccount
+                    ScannerWay.Server -> com.slopus.happy.analytics.Control.WelcomeCustomServer
+                    ScannerWay.Help -> com.slopus.happy.analytics.Control.Help
+                },
+            )
+            onResult(ScanResult.Chose(it))
+        },
         onOpenSettings = {
+            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairCameraSettings)
             context.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
             )

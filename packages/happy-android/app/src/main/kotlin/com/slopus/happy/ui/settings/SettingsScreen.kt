@@ -125,12 +125,14 @@ fun happySettingsSections(actions: HappySettingsActions, connectingTerminal: Boo
         listOf(
             SettingsEntry(
                 id = SettingsTags.ACCOUNT,
+                target = com.slopus.happy.analytics.Screen.SettingsAccount,
                 title = stringResource(R.string.settings_account),
                 icon = { SettingsTile(Ionicon.PersonCircleOutline, SettingsTiles.blue) },
                 onClick = actions.onAccount,
             ),
             SettingsEntry(
                 id = SettingsTags.BACKUP,
+                target = com.slopus.happy.analytics.Screen.SettingsBackup,
                 title = stringResource(R.string.settings_backup_restore),
                 icon = { SettingsTile(Ionicon.KeyOutline, SettingsTiles.green) },
                 onClick = actions.onBackup,
@@ -141,12 +143,14 @@ fun happySettingsSections(actions: HappySettingsActions, connectingTerminal: Boo
         listOf(
             SettingsEntry(
                 id = SettingsTags.APPEARANCE,
+                target = com.slopus.happy.analytics.Screen.SettingsAppearance,
                 title = stringResource(R.string.settings_appearance),
                 icon = { SettingsTile(Ionicon.ColorPaletteOutline, SettingsTiles.purple) },
                 onClick = actions.onAppearance,
             ),
             SettingsEntry(
                 id = SettingsTags.LANGUAGE,
+                target = com.slopus.happy.analytics.Screen.SettingsLanguage,
                 title = stringResource(R.string.settings_language_title),
                 icon = { SettingsTile(Ionicon.LanguageOutline, SettingsTiles.green) },
                 onClick = actions.onLanguage,
@@ -154,12 +158,14 @@ fun happySettingsSections(actions: HappySettingsActions, connectingTerminal: Boo
             agentVoiceEntry(voice, actions.onVoice),
             SettingsEntry(
                 id = SettingsTags.AGENTS,
+                target = com.slopus.happy.analytics.Screen.SettingsAgents,
                 title = stringResource(R.string.settings_agents),
                 icon = { SettingsTile(Ionicon.OptionsOutline, SettingsTiles.teal) },
                 onClick = actions.onAgents,
             ),
             SettingsEntry(
                 id = DataStorageTags.ROW,
+                target = com.slopus.happy.analytics.Screen.SettingsDataStorage,
                 title = stringResource(R.string.data_storage_title),
                 icon = { SettingsTile(Ionicon.ServerOutline, SettingsTiles.green) },
                 onClick = actions.onDataStorage,
@@ -170,6 +176,7 @@ fun happySettingsSections(actions: HappySettingsActions, connectingTerminal: Boo
         listOf(
             SettingsEntry(
                 id = SettingsTags.SCAN_TERMINAL,
+                control = com.slopus.happy.analytics.Control.ComputerAdd,
                 title = stringResource(R.string.settings_scan_qr_code_to_authenticate),
                 icon = { SettingsTile(Ionicon.QrCodeOutline, SettingsTiles.indigo) },
                 onClick = actions.onScanTerminal,
@@ -178,6 +185,7 @@ fun happySettingsSections(actions: HappySettingsActions, connectingTerminal: Boo
             ),
             SettingsEntry(
                 id = SettingsTags.ENTER_TERMINAL,
+                control = com.slopus.happy.analytics.Control.ComputerAdd,
                 title = stringResource(R.string.connect_enter_url_manually),
                 icon = { SettingsTile(Ionicon.LinkOutline, SettingsTiles.indigo) },
                 onClick = actions.onEnterTerminal,

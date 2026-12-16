@@ -128,7 +128,7 @@ internal fun AgentBillingPage(graph: AppGraph, nav: NavHostController, connectio
     AgentBillingScreen(
         state = state,
         names = users,
-        actions = BillingActions(onBack = { nav.popBackStack() }, onRetry = source::refresh, onMore = source::more),
+        actions = BillingActions(onBack = { nav.popBackStack() }, onRetry = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); source.refresh() }, onMore = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.More); source.more() }),
     )
 }
 

@@ -48,6 +48,7 @@ fun privacySection(onPrivacy: () -> Unit) = SettingsSection(
     listOf(
         SettingsEntry(
             id = PrivacyTags.ROW,
+            target = com.slopus.happy.analytics.Screen.SettingsPrivacy,
             title = stringResource(R.string.settings_account_privacy),
             icon = { SettingsTile(Ionicon.LockClosedOutline, SettingsTiles.blue) },
             onClick = onPrivacy,
@@ -67,7 +68,10 @@ private fun PrivacyPage(graph: AppGraph, nav: NavHostController) {
         // On is refused while the last install id can't be deleted, or when it can't be written down: it stays off, and Settings says so.
         onAnalytics = { on ->
             scope.launch {
-                if (!graph.analyticsSwitch.set(on)) analyticsNotSaved = if (on) R.string.settings_analytics_not_turned_on else R.string.settings_analytics_not_saved
+                val saved = graph.analyticsSwitch.set(on)
+                if (!saved) analyticsNotSaved = if (on) R.string.settings_analytics_not_turned_on else R.string.settings_analytics_not_saved
+                // Only once it is on can it say so; turning it off sends nothing.
+                else if (on) com.slopus.happy.analytics.Analytics.config(com.slopus.happy.analytics.ConfigAction.AnalyticsEnable).ok()
             }
         },
         onBack = { nav.popBackStack() },
@@ -97,6 +101,7 @@ fun PrivacyScreen(analytics: Boolean, onAnalytics: (Boolean) -> Unit, onBack: ()
         SettingsCard(SettingsSection(
             listOf(SettingsEntry(
                 id = PrivacyTags.ANALYTICS,
+                control = com.slopus.happy.analytics.Control.SettingAnalytics,
                 title = stringResource(R.string.settings_account_analytics),
                 icon = { SettingsTile(Ionicon.AnalyticsOutline, SettingsTiles.blue) },
                 toggle = analytics,
@@ -114,6 +119,7 @@ fun PrivacyScreen(analytics: Boolean, onAnalytics: (Boolean) -> Unit, onBack: ()
         SettingsCard(SettingsSection(
             listOf(SettingsEntry(
                 id = PrivacyTags.POLICY,
+                control = com.slopus.happy.analytics.Control.AboutPrivacy,
                 title = stringResource(R.string.settings_privacy_policy),
                 icon = { SettingsTile(Ionicon.ShieldCheckmarkOutline, SettingsTiles.blue) },
                 onClick = { uriHandler.openUri(SettingsSpec.PRIVACY_URL) },

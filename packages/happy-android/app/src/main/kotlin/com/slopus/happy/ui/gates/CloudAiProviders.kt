@@ -390,8 +390,9 @@ internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: 
     val close = {
         if (!busy) scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onDismiss() }
     }
+    com.slopus.happy.analytics.OverlayShown(if (provider == AiProvider.Custom) com.slopus.happy.analytics.Screen.ProviderCustom else com.slopus.happy.analytics.Screen.ProviderAdd)
     ModalBottomSheet(
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = { if (!busy) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SwipeDismiss); onDismiss() } },
         sheetState = sheet,
         sheetMaxWidth = ContentTokens.sheetMaxWidth,
         containerColor = HappyTheme.colors.surface,
@@ -432,7 +433,7 @@ internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: 
     var done by remember(attempt) { mutableStateOf(false) }
     var busy by remember(attempt) { mutableStateOf(false) }
     LaunchedEffect(busy) { onBusy(busy) }
-    BackHandler(enabled = !busy) { onClose() }
+    BackHandler(enabled = !busy) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Back); onClose() }
     val calls = SheetCalls(
         onWay = { way = it },
         onBusy = { busy = it },
@@ -493,7 +494,7 @@ private fun SheetContent(provider: AiProvider, host: InferenceHost, server: Stri
                     .size(AiProviderSpec.sheetClose)
                     .clip(CircleShape)
                     .background(colors.surfaceHigh)
-                    .clickable(enabled = !busy, role = Role.Button, onClick = calls.onClose)
+                    .clickable(enabled = !busy, role = Role.Button, onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); calls.onClose() })
                     .testTag(AiProviderTags.CLOSE),
                 contentAlignment = Alignment.Center,
             ) {
@@ -519,12 +520,12 @@ private fun SheetContent(provider: AiProvider, host: InferenceHost, server: Stri
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     RoundButton(
                         title = stringResource(R.string.cloud_ai_add_another),
-                        onClick = calls.onAnother,
+                        onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderAdd); calls.onAnother() },
                         display = RoundButtonDisplay.Inverted,
                         contentColor = colors.text,
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(colors.surfaceHigh).testTag(AiProviderTags.ANOTHER),
                     )
-                    RoundButton(title = stringResource(R.string.cloud_ai_done), onClick = calls.onClose, modifier = Modifier.weight(1f).testTag(AiProviderTags.DONE))
+                    RoundButton(title = stringResource(R.string.cloud_ai_done), onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Done); calls.onClose() }, modifier = Modifier.weight(1f).testTag(AiProviderTags.DONE))
                 }
             },
         ) { Success(provider, look.way, look.to, server) }
@@ -772,7 +773,7 @@ private fun ChatGptPlan(top: @Composable ColumnScope.() -> Unit, host: Inference
     val running = state is CloudSignInRun.State.Starting || state is CloudSignInRun.State.Waiting
     ChatGptFailureAlert(state, onDismiss = run::dismissFailure)
     // Spinning, it takes no tap.
-    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_providers_add_chatgpt), run::start, loading = running) }) {}
+    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_providers_add_chatgpt), com.slopus.happy.ui.connection.trackedSignIn(state, com.slopus.happy.analytics.Control.ProviderSignIn, run::start), loading = running) }) {}
 }
 
 /** A Claude setup token: `claude setup-token` run where Claude Code is signed in, then what it prints. */
@@ -787,6 +788,7 @@ private fun ClaudeToken(top: @Composable ColumnScope.() -> Unit, host: Inference
     val failed = stringResource(R.string.cloud_providers_key_failed)
     fun submit() {
         if (busy || token.isBlank()) return
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) {
                 host.addCredential(to, CloudProviders.CLAUDE_CODE, "oauth_token", token.trim())
@@ -844,6 +846,7 @@ private fun KeyForm(top: @Composable ColumnScope.() -> Unit, provider: AiProvide
     val failed = stringResource(R.string.cloud_providers_key_failed)
     fun submit() {
         if (busy || secret.isBlank()) return
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) { host.addCredential(to, key.vendor, "api_key", secret.trim()) }
             if (ok) onDone()
@@ -889,6 +892,7 @@ private fun BedrockKeys(top: @Composable ColumnScope.() -> Unit, host: Inference
     val ready = if (aws) accessKeyId.isNotBlank() && secret.isNotBlank() else secret.isNotBlank()
     fun submit() {
         if (busy || !ready) return
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) {
                 val to = CloudDestination.Team
@@ -969,6 +973,7 @@ private fun CustomForm(top: @Composable ColumnScope.() -> Unit, host: InferenceH
     fun submit() {
         shown = draft.problem()
         if (shown != null || busy) return
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) {
                 try {

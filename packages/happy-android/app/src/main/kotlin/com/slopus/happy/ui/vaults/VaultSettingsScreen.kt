@@ -102,7 +102,7 @@ internal class VaultSettingsModel(val session: AgentSession, val surfaceId: Stri
         saving += 1
         viewModelScope.launch {
             try {
-                val saved = session.vaults.routes.saveSettings(surfaceId, retention)
+                val saved = com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.SettingSave) { session.vaults.routes.saveSettings(surfaceId, retention) }
                 if (saving == 1) stateFlow.update { it.copy(retention = saved.retention) }
             } catch (e: CancellationException) {
                 throw e
@@ -136,7 +136,7 @@ fun VaultSettingsScreen(session: AgentSession, surfaceId: String, onBack: () -> 
         if (retention == null) {
             if (state.error != null) com.slopus.happy.ui.artifacts.PlaceMessage(problemText(state.error!!)) else LoadingIndicator()
         } else {
-            VaultSettingsPage(retention, model::save)
+            VaultSettingsPage(retention) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); model.save(it) }
         }
     }
     state.failed?.let { problem ->

@@ -68,6 +68,26 @@ object AnalyticsSchema {
     /** `onboarding_step_viewed`'s steps Android never shows: desktop's local setup, the walk's end, and iOS's profile. */
     internal val stepsNotSent = setOf("setup", "subscriptions", "get_app", "sandbox", "connect_phone", "notifications", "done", "profile")
 
+    /** The steps a place or `onboarding_left` names: every step but the walk's end, which is never left or stood on. */
+    private val placeSteps = OnboardingStep.entries.map { it.wire }.toSet() + setOf("setup", "subscriptions", "get_app", "sandbox", "profile")
+
+    /** `tracked_place`: where controls are recorded, every place but the core screens, `other` and `none`. */
+    internal val trackedPlaces: Set<String> = Screen.entries.filterNot { it.core }.map { it.wire }.toSet() +
+        placeSteps.map { "step_$it" } + OnboardingGateId.entries.map { "gate_${it.wire}" }
+
+    /** `place`: every screen, step and gate, `other` and `none`. */
+    internal val places: Set<String> = Screen.entries.map { it.wire }.toSet() + trackedPlaces + setOf("other", "none")
+
+    private val previous = Field(Rule.OneOf(places), optional = true)
+    private val tracked = Field(Rule.OneOf(trackedPlaces))
+    private val configCommon = mapOf(
+        "action" to oneOf<ConfigAction>(),
+        "surface" to oneOf<ConfigSurface>(),
+        "screen" to tracked,
+        "provider_kind" to oneOf<ProviderKind>(optional = true),
+        "gate" to oneOf<OnboardingGateId>(optional = true),
+    )
+
     val events: Map<String, Map<String, Field>> = mapOf(
         "chat_failure_shown" to mapOf(
             "kind" to oneOf<FailureKind>(),
@@ -162,6 +182,7 @@ object AnalyticsSchema {
         "onboarding_step_viewed" to mapOf(
             "step" to Field(Rule.OneOf(OnboardingStep.entries.map { it.wire }.toSet() + stepsNotSent)),
             "surface" to oneOf<OnboardingSurface>(optional = true),
+            "previous_screen" to previous,
         ),
         "cloud_server_created" to created + ("duration" to duration),
         "cloud_server_joined" to mapOf("via" to oneOf<CloudJoinVia>()),
@@ -170,7 +191,7 @@ object AnalyticsSchema {
         "cloud_waitlist_notice_shown" to emptyMap(),
         "cloud_waitlist_notice_opened" to emptyMap(),
         "cloud_waitlist_notice_dismissed" to emptyMap(),
-        "onboarding_gate_viewed" to mapOf("gate" to gate, "part" to part, "requirement" to values("required", "optional")),
+        "onboarding_gate_viewed" to mapOf("gate" to gate, "part" to part, "requirement" to values("required", "optional"), "previous_screen" to previous),
         "onboarding_gate_completed" to mapOf(
             "gate" to gate,
             "part" to part,
@@ -187,8 +208,33 @@ object AnalyticsSchema {
         "invite_created" to mapOf("method" to oneOf<InviteMethod>(), "role" to oneOf<InviteRole>(), "surface" to oneOf<InviteSurface>()),
         "screen_viewed" to mapOf(
             "screen" to oneOf<Screen>(),
+            "previous_screen" to previous,
             "conversation_kind" to oneOf<ConversationKind>(optional = true),
             "artifact_type" to oneOf<ArtifactType>(optional = true),
+        ),
+        "control_used" to mapOf(
+            "screen" to tracked,
+            "control" to oneOf<Control>(),
+            "target" to previous,
+            "is_on" to Field(Rule.Bool, optional = true),
+            "provider_kind" to oneOf<ProviderKind>(optional = true),
+            "gate" to oneOf<OnboardingGateId>(optional = true),
+            "surface" to oneOf<OnboardingSurface>(optional = true),
+        ),
+        "config_started" to configCommon,
+        "config_ended" to configCommon + mapOf(
+            "result" to oneOf<AnalyticsEvent.ConfigEnded.Result>(),
+            "error_code" to oneOf<ConfigError>(optional = true),
+            "duration" to duration,
+        ),
+        "onboarding_left" to mapOf(
+            "step" to Field(Rule.OneOf(placeSteps), optional = true),
+            "gate" to oneOf<OnboardingGateId>(optional = true),
+            "how" to oneOf<LeftHow>(),
+            "duration" to duration,
+            "is_walk_ended" to Field(Rule.Bool, optional = true),
+            "surface" to oneOf<OnboardingSurface>(optional = true),
+            "part" to oneOf<OnboardingPart>(optional = true),
         ),
         "account_switched" to mapOf("from_kind" to oneOf<AccountKind>(), "to_kind" to oneOf<AccountKind>()),
         "voice_session_stopped" to mapOf("duration" to oneOf<DurationBucket>()),

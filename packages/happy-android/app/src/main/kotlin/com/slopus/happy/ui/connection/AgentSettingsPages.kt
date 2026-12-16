@@ -323,6 +323,7 @@ fun agentAppearanceSections(
         ).map { (option, name) ->
             SettingsEntry(
                 id = AgentPagesTags.theme(option),
+                control = com.slopus.happy.analytics.Control.SettingTheme,
                 title = stringResource(name),
                 checked = option == theme,
                 chevron = false,
@@ -334,6 +335,7 @@ fun agentAppearanceSections(
         listOf(
             SettingsEntry(
                 id = AgentPagesTags.HIDE_PROJECTS_ROW,
+                control = com.slopus.happy.analytics.Control.SettingHideProjects,
                 title = stringResource(R.string.settings_hide_projects),
                 icon = { SettingsTile(Ionicon.FolderOutline, SettingsTiles.orange) },
                 toggle = projectsHidden,
@@ -348,6 +350,7 @@ fun agentAppearanceSections(
         listOf(
             SettingsEntry(
                 id = AgentPagesTags.GROUP_TOOL_CALLS_ROW,
+                control = com.slopus.happy.analytics.Control.SettingGroupToolCalls,
                 title = stringResource(R.string.agent_settings_group_tool_calls),
                 icon = { SettingsTile(Ionicon.LayersOutline, SettingsTiles.purple) },
                 toggle = toolCallsGrouped,
@@ -362,6 +365,7 @@ fun agentAppearanceSections(
         listOf(
             SettingsEntry(
                 id = AgentPagesTags.SHOW_THINKING_ROW,
+                control = com.slopus.happy.analytics.Control.SettingShowThinking,
                 title = stringResource(R.string.agent_settings_show_thinking),
                 icon = { SettingsTile(Ionicon.BulbOutline, SettingsTiles.orange) },
                 toggle = thinkingShown,
@@ -376,6 +380,7 @@ fun agentAppearanceSections(
         listOf(
             SettingsEntry(
                 id = AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW,
+                control = com.slopus.happy.analytics.Control.SettingHighlightSubtasks,
                 title = stringResource(R.string.agent_settings_highlight_subtasks),
                 icon = { SettingsTile(Ionicon.GitBranchOutline, SettingsTiles.blue) },
                 toggle = subtasksHighlighted,
@@ -536,10 +541,10 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
     val couldNotSave = stringResource(R.string.settings_could_not_save_profile)
     val couldNotChange = stringResource(R.string.settings_could_not_change_photo)
     val couldNotRemove = stringResource(R.string.settings_could_not_remove_photo)
-    fun attempt(title: String, block: suspend () -> Unit) {
+    fun attempt(title: String, action: com.slopus.happy.analytics.ConfigAction, block: suspend () -> Unit) {
         scope.launch {
             try {
-                block()
+                com.slopus.happy.analytics.configuring(action, block = block)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -548,16 +553,16 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
         }
     }
     val choosePhoto = rememberProfilePhotoPicker(
-        onPicked = { jpeg -> attempt(couldNotChange) { source.setPhoto(jpeg) } },
+        onPicked = { jpeg -> attempt(couldNotChange, com.slopus.happy.analytics.ConfigAction.ProfilePhotoChange) { source.setPhoto(jpeg) } },
         onFailed = { e -> alert = Alert(couldNotChange, e.message ?: "", listOf(AlertButton(ok))) },
     )
     AgentProfileScreen(
         seed = seed,
         state = state,
         photo = photo,
-        onRename = { name -> attempt(couldNotSave) { source.rename(name) } },
-        onChangePhoto = choosePhoto,
-        onRemovePhoto = { attempt(couldNotRemove) { source.removePhoto() } },
+        onRename = { name -> com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); attempt(couldNotSave, com.slopus.happy.analytics.ConfigAction.ProfileSave) { source.rename(name) } },
+        onChangePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProfileEditPhoto); choosePhoto() },
+        onRemovePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove); attempt(couldNotRemove, com.slopus.happy.analytics.ConfigAction.ProfilePhotoChange) { source.removePhoto() } },
         onBack = onBack,
     )
     alert?.let { HappyAlert(it, onDismiss = { alert = null }) }

@@ -22,11 +22,12 @@ class CloudPushPreferences(private val api: CloudPushApi) {
         catch (_: Exception) { mutable.value = State.Failed }
     }
 
-    suspend fun set(enabled: Boolean) = lock.withLock {
-        val before = mutable.value as? State.Loaded ?: return@withLock
+    /** Saves [enabled]; what it failed with, or null when saved (or when nothing was read to change). */
+    suspend fun set(enabled: Boolean): Exception? = lock.withLock {
+        val before = mutable.value as? State.Loaded ?: return@withLock null
         mutable.value = before.copy(saving = true)
-        try { mutable.value = State.Loaded(api.settings(CloudPushSettings(enabled))) }
+        try { mutable.value = State.Loaded(api.settings(CloudPushSettings(enabled))); null }
         catch (e: CancellationException) { mutable.value = before; throw e }
-        catch (_: Exception) { mutable.value = State.Failed }
+        catch (e: Exception) { mutable.value = State.Failed; e }
     }
 }

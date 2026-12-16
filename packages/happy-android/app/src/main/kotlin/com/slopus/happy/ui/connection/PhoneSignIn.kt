@@ -276,10 +276,10 @@ internal fun PhoneSignInScreen(step: PhoneStep, onCancel: () -> Unit, onRetry: (
         art = R.raw.state_tv,
         primary = when {
             failed == null -> null
-            retry -> CloudAction(stringResource(R.string.team_server_try_again), onRetry)
-            else -> CloudAction(stringResource(R.string.common_ok), onCancel)
+            retry -> CloudAction(stringResource(R.string.team_server_try_again), onRetry, control = com.slopus.happy.analytics.Control.Retry)
+            else -> CloudAction(stringResource(R.string.common_ok), onCancel, control = com.slopus.happy.analytics.Control.Close)
         },
-        secondary = CloudAction(stringResource(R.string.common_cancel), onCancel, enabled = step !is PhoneStep.Opening)
+        secondary = CloudAction(stringResource(R.string.common_cancel), onCancel, enabled = step !is PhoneStep.Opening, control = com.slopus.happy.analytics.Control.Cancel)
             .takeUnless { failed != null && !retry },
         pinActions = true,
         raised = true,

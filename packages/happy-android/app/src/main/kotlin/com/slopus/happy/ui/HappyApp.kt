@@ -415,6 +415,7 @@ private fun rememberLinks(graph: AppGraph, nav: NavHostController, agent: String
 @Composable
 private fun Server(graph: AppGraph, nav: NavHostController) {
     val serverUrl by graph.serverConfig.url.collectAsStateWithLifecycle()
+    com.slopus.happy.analytics.OnboardingStepShown(com.slopus.happy.analytics.OnboardingStep.CustomServer, surface = { graph.signInSurface() })
     ServerScreen(
         customUrl = serverUrl.takeIf { graph.serverConfig.isCustom },
         probe = graph.authApi::probeServer,
@@ -450,12 +451,14 @@ private fun RestoreManual(graph: AppGraph, nav: NavHostController) {
     val ok = stringResource(R.string.common_ok)
     val enterKey = stringResource(R.string.connect_enter_secret_key)
     val messages = SignInError.entries.associateWith { stringResource(restoreFailureMessage(it)) }
+    com.slopus.happy.analytics.OnboardingStepShown(com.slopus.happy.analytics.OnboardingStep.RestoreAccount, surface = { graph.signInSurface() })
 
     RestoreManualScreen(
         secretKey = secretKey,
         onSecretKeyChange = { secretKey = it },
         restoring = restoring,
         onRestore = {
+            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Continue)
             if (secretKey.isBlank()) {
                 alert = Alert(error, enterKey, listOf(AlertButton(ok)))
             } else {

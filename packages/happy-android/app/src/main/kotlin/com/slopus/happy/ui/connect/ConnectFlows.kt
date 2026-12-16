@@ -445,7 +445,10 @@ fun rememberAddConnect(
                 placeholder = "https://link.happy.page/…",
                 inputType = PromptInputType.SecretLink,
                 confirmText = stringResource(R.string.start_connect),
-                onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) ?: OnboardingSteps.pairClosed() },
+                onResult = { url ->
+                    com.slopus.happy.analytics.Analytics.control(if (url == null) com.slopus.happy.analytics.Control.Cancel else com.slopus.happy.analytics.Control.Continue)
+                    url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) ?: OnboardingSteps.pairClosed()
+                },
             ),
             onDismiss = { flow.enteringLink = false },
         )

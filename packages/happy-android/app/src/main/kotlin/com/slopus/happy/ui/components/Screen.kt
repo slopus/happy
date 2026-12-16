@@ -101,7 +101,13 @@ fun StackHeader(
             navigationIcon = {
                 // The tablet main panel's root has the sidebar's toggle here instead.
                 BackOrSidebarToggle {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag(HeaderTags.LEFT)) {
+                    IconButton(
+                        onClick = {
+                            com.slopus.happy.analytics.Analytics.control(if (closes) com.slopus.happy.analytics.Control.Close else com.slopus.happy.analytics.Control.Back)
+                            onBack()
+                        },
+                        modifier = Modifier.testTag(HeaderTags.LEFT),
+                    ) {
                         Icon(
                             if (closes) Ionicon.Close else Ionicon.ArrowBack,
                             24.dp,

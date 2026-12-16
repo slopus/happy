@@ -183,7 +183,23 @@ internal fun Problem(text: String?) {
 internal fun skipAction(actions: OnboardingActions, runner: Runner, gateId: String?): CloudAction? {
     if (!actions.skippable || actions.done || gateId == null) return null
     val failed = stringResource(R.string.cloud_onboarding_couldnt_skip)
-    return CloudAction(stringResource(R.string.cloud_onboarding_skip_action), { runner.run(1, failed) { actions.skip(gateId) } }, enabled = runner.running == null)
+    return CloudAction(stringResource(R.string.cloud_onboarding_skip_action), { runner.run(1, failed) { actions.skip(gateId) } }, enabled = runner.running == null, control = skipControl(gateId))
+}
+
+/** A gate's own Skip, as `control_used` names it. */
+private fun skipControl(gateId: String): com.slopus.happy.analytics.Control = when (gateId) {
+    OnboardingGate.CONTINUE_ON_COMPUTER -> com.slopus.happy.analytics.Control.GateComputerSkip
+    else -> when (com.slopus.happy.analytics.OnboardingGateId.of(gateId)) {
+        com.slopus.happy.analytics.OnboardingGateId.Profile -> com.slopus.happy.analytics.Control.GateProfileSkip
+        com.slopus.happy.analytics.OnboardingGateId.Computer -> com.slopus.happy.analytics.Control.GateComputerSkip
+        com.slopus.happy.analytics.OnboardingGateId.MobileApp -> com.slopus.happy.analytics.Control.GateMobileAppSkip
+        com.slopus.happy.analytics.OnboardingGateId.Inference -> com.slopus.happy.analytics.Control.GateInferenceSkip
+        com.slopus.happy.analytics.OnboardingGateId.Plugins -> com.slopus.happy.analytics.Control.GatePluginsSkip
+        com.slopus.happy.analytics.OnboardingGateId.Teammates -> com.slopus.happy.analytics.Control.GateTeammatesSkip
+        com.slopus.happy.analytics.OnboardingGateId.PaymentMethod -> com.slopus.happy.analytics.Control.GatePaymentMethodSkip
+        com.slopus.happy.analytics.OnboardingGateId.Payment -> com.slopus.happy.analytics.Control.GatePaymentSkip
+        com.slopus.happy.analytics.OnboardingGateId.Unknown -> com.slopus.happy.analytics.Control.Skip
+    }
 }
 
 /**
@@ -222,12 +238,12 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
-        primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null),
+        primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null, control = com.slopus.happy.analytics.Control.GateContinue),
         // The whole step scrolls, the llama, title and words with the rows (Kirill, 2026-12-15).
         scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
     ) {
-        AiProviderRows(providers, accounts, onOpen = { open = it.name })
+        AiProviderRows(providers, accounts, onOpen = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.GateInferenceConnect, providerKind = inferenceKind(it)); open = it.name })
         Problem(runner.problem)
     }
     val shown = open?.let { name -> AiProvider.entries.firstOrNull { it.name == name } }
@@ -281,6 +297,7 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
         enabled = runner.running == null && actions.signInComputer != null,
         loading = runner.running == 0,
         rainbow = !actions.done,
+        control = com.slopus.happy.analytics.Control.GateComputerAdd,
     )
     // Signed in from here already (a return after the computer was left to finish): Continue, and the code again if need be.
     val done = actions.done
@@ -472,7 +489,7 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
         scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
         primary = when {
-            state == PluginsState.Failed -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() })
+            state == PluginsState.Failed -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() }, control = com.slopus.happy.analytics.Control.Retry)
             actions.done -> continueAction(actions)
             // Past it while optional, once a tool is connected; the rest is for Plugins, later.
             skip != null -> CloudAction(stringResource(R.string.common_continue), skip.onClick, enabled = skip.enabled && connected && rows.all { !it.required || it.active })
@@ -486,11 +503,12 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
         }
         Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap)) {
             for (row in rows) {
-                if (row.id == GITHUB) GitHubCard(row, onConnect = { host?.open?.invoke(row.key) })
-                else PluginGateRow(row, onOpen = { host?.open?.invoke(row.key) })
+                val control = if (row.active) com.slopus.happy.analytics.Control.GatePluginsConfigure else com.slopus.happy.analytics.Control.GatePluginsInstall
+                if (row.id == GITHUB) GitHubCard(row, onConnect = { com.slopus.happy.analytics.Analytics.control(control); host?.open?.invoke(row.key) })
+                else PluginGateRow(row, onOpen = { com.slopus.happy.analytics.Analytics.control(control); host?.open?.invoke(row.key) })
             }
         }
-        if (sections.isNotEmpty()) MoreTools(sections, libraryCount(state), onOpen = { host?.open?.invoke(it.key) })
+        if (sections.isNotEmpty()) MoreTools(sections, libraryCount(state), onOpen = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.GatePluginsInstall); host?.open?.invoke(it.key) })
         if (state == PluginsState.Failed) Problem(stringResource(R.string.cloud_onboarding_plugins_failed))
         Problem(runner.problem)
     }
@@ -793,14 +811,15 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
     }
 
     val primary = when {
-        unsupported -> actions.web?.let { url -> CloudAction(stringResource(R.string.cloud_onboarding_open_web), { openUrl(context, url) }) }
-        linksOnly && sent.isEmpty() && !actions.done -> CloudAction(stringResource(R.string.cloud_onboarding_share_invite_link), { send(null) }, enabled = runner.running == null, loading = runner.running == 0)
-        linksOnly || (address.isEmpty() && (sent.isNotEmpty() || actions.done)) -> CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = runner.running == null)
+        unsupported -> actions.web?.let { url -> CloudAction(stringResource(R.string.cloud_onboarding_open_web), { openUrl(context, url) }, control = com.slopus.happy.analytics.Control.Open) }
+        linksOnly && sent.isEmpty() && !actions.done -> CloudAction(stringResource(R.string.cloud_onboarding_share_invite_link), { send(null) }, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.GateTeammatesCopyLink)
+        linksOnly || (address.isEmpty() && (sent.isNotEmpty() || actions.done)) -> CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = runner.running == null, control = com.slopus.happy.analytics.Control.GateContinue)
         else -> CloudAction(
             stringResource(R.string.cloud_onboarding_send_invite),
             ::invite,
             enabled = runner.running == null,
             loading = runner.running == 0,
+            control = com.slopus.happy.analytics.Control.GateTeammatesSendEmail,
         )
     }
     StepBarAction(skipAction(actions, runner, gateId.takeIf { sent.isEmpty() }))
@@ -957,9 +976,10 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mob
             },
             enabled = runner.running == null,
             loading = runner.running == 0,
+            control = com.slopus.happy.analytics.Control.GateMobileAppNotifications,
         )
-        PushOutcome.Denied -> CloudAction(stringResource(R.string.cloud_onboarding_open_settings), { host?.openSettings?.invoke() })
-        PushOutcome.Unsupported -> CloudAction(stringResource(R.string.cloud_onboarding_update_action), { host?.store?.invoke() })
+        PushOutcome.Denied -> CloudAction(stringResource(R.string.cloud_onboarding_open_settings), { host?.openSettings?.invoke() }, control = com.slopus.happy.analytics.Control.GateMobileAppNotifications)
+        PushOutcome.Unsupported -> CloudAction(stringResource(R.string.cloud_onboarding_update_action), { host?.store?.invoke() }, control = com.slopus.happy.analytics.Control.GateMobileAppDownload)
     }
     StepBarAction(skipAction(actions, runner, gateId))
     CloudFrame(
@@ -1053,8 +1073,8 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
     }
     val primary = when {
         actions.done -> continueAction(actions)
-        unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0)
-        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0)
+        unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.Retry)
+        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.GatePaymentMethodAdd)
     }
     val offer = host?.promotion?.takeIf { it.status == Promotion.Status.Available }
     val closeNotice = { runner.problem = null; status = null }
@@ -1225,8 +1245,8 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
     val amount = Money(chosen, payment.currency).short()
     val primary = when {
         actions.done -> continueAction(actions)
-        unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0)
-        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_credit, amount), add, enabled = runner.running == null, loading = runner.running == 0)
+        unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.Retry)
+        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_credit, amount), add, enabled = runner.running == null, loading = runner.running == 0, control = com.slopus.happy.analytics.Control.GatePaymentBuy)
     }
     val closeNotice = { runner.problem = null; status = null }
     CloudFrame(
@@ -1342,6 +1362,7 @@ internal fun ChiefIntroStep(intro: ChiefIntro) {
             },
             enabled = runner.running == null,
             loading = runner.running == 0,
+            control = com.slopus.happy.analytics.Control.Continue,
         ),
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -1373,4 +1394,13 @@ internal object ChiefIntroSpec {
     val pointGap = 14.dp
     /** How long Start spins before it gives up and says so. */
     const val START_LIMIT_MILLIS = 20_000L
+}
+
+/** A provider on the inference gate as `provider_kind`. */
+private fun inferenceKind(provider: AiProvider): com.slopus.happy.analytics.ProviderKind = when (provider) {
+    AiProvider.ChatGpt -> com.slopus.happy.analytics.ProviderKind.OpenAi
+    AiProvider.Claude -> com.slopus.happy.analytics.ProviderKind.Claude
+    AiProvider.Xai -> com.slopus.happy.analytics.ProviderKind.Grok
+    AiProvider.Bedrock -> com.slopus.happy.analytics.ProviderKind.Bedrock
+    AiProvider.Custom -> com.slopus.happy.analytics.ProviderKind.Other
 }
