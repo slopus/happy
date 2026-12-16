@@ -61,6 +61,17 @@ internal fun SemanticsNodeInteractionsProvider.assertNoOnboardingExit() {
     onNode(forbidden, useUnmergedTree = true).assertDoesNotExist()
 }
 
+/** A step's Skip: the walk's bar's words, in the ⋮'s place ([StepBarAction]), never a pill on the step. */
+internal val skipInTheBar = hasTestTag(CloudTags.BAR_ACTION) and hasText("Skip")
+
+/** The walk's Skip in its bar ([skipInTheBar]). */
+internal fun SemanticsNodeInteractionsProvider.barSkip() = onNode(skipInTheBar)
+
+/** No way past the step: no Skip in the bar, and no Skip or Skip for now anywhere else. */
+internal fun SemanticsNodeInteractionsProvider.assertNoSkip() {
+    onAllNodes(hasTestTag(CloudTags.BAR_ACTION) or hasText("Skip") or hasText("Skip for now"), useUnmergedTree = true).assertCountEquals(0)
+}
+
 /** The onboarding flow's screens, each from the plan's gate on screen, doing what the server is asked, in desktop's words. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -129,8 +140,7 @@ class CloudOnboardingFlowTest {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, blocking = true, kind = Kind.Inference(emptyList(), freeModel = true))
         show(CloudOnboarding(false, gates = listOf(profileDone, inference)), passed = setOf("profile")) { actions(it, inference = aiHost()) }
         rule.onNodeWithText("Continue").assertIsNotEnabled()
-        rule.onNodeWithText("Skip").assertDoesNotExist()
-        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.assertNoSkip()
     }
 
     @Test
@@ -143,8 +153,9 @@ class CloudOnboardingFlowTest {
 
     /**
      * Before an account is linked: no Set up AI on your computer (iOS's, Steve
-     * 2026-12-14). The one action, Skip, sits alone where every step's last
-     * action does, with nothing under it.
+     * 2026-12-14). The one action, Continue greyed out until something is
+     * linked, sits alone where every step's last action does, with nothing
+     * under it; Skip is the bar's (Kirill, 2026-12-16).
      */
     @Test
     fun theAiStepHasNoWayToTheComputer() {
@@ -152,12 +163,10 @@ class CloudOnboardingFlowTest {
         show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost()) }
         rule.onAllNodesWithText("Set up AI on your computer").assertCountEquals(0)
         rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
-        // The one action is Skip while nothing is linked; no Skip for now beside it.
-        rule.onNodeWithText("Skip").assertIsDisplayed()
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
-        rule.onAllNodesWithText("Continue").assertCountEquals(0)
-        assertDp("Skip's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
-        rule.onNodeWithText("Skip").performClick()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsNotEnabled()
+        assertDp("Continue's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        rule.barSkip().assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip inference"), asked)
     }
@@ -203,7 +212,7 @@ class CloudOnboardingFlowTest {
         // As desktop's row: the address, then Invited once.
         assertEquals(1, rule.onAllNodesWithText("Invited").fetchSemanticsNodes().size)
         // Sent: no skipping now, and the step waits for Continue.
-        assertEquals(0, rule.onAllNodesWithText("Skip for now").fetchSemanticsNodes().size)
+        rule.assertNoSkip()
         assertEquals(listOf("check"), asked)
         rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput("bo@acme.com")
         rule.onNodeWithText("Invite").performClick()
@@ -239,14 +248,17 @@ class CloudOnboardingFlowTest {
         assertEquals(emptyList<String?>(), invited)
     }
 
-    /** Skip for now is a ghost pill under Send invite (iOS's), as tall and wide as it, a pill's gap under it. */
+    /** Skip is the bar's while nothing is sent (Kirill, 2026-12-16): Send invite is the step's one action, where every step's last one is. */
     @Test
-    fun skipForNowIsAPillUnderSendInvite() {
+    fun skipIsInTheBarAndSendInviteIsTheOneAction() {
         show(teammatesGate, build = teammates({ error("not sent") }, mutableListOf()))
-        val send = rule.node(CloudTags.PRIMARY).bounds
-        val skip = rule.node(CloudTags.SECONDARY).bounds
-        rule.onNodeWithText("Skip for now").assertIsDisplayed()
-        assertBox("skip", skip, send.left, send.bottom + CloudSpec.pillGap, send.right - send.left, RoundButtonSize.Large.height)
+        rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
+        rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Invite")
+        assertDp("Send invite's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        rule.barSkip().assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("skip teammates"), asked)
     }
 
     private fun computer(linked: Boolean) = CloudOnboarding(false, gates = listOf(OnboardingGate(
@@ -254,16 +266,16 @@ class CloudOnboardingFlowTest {
         blocking = false, canComplete = true, kind = Kind.ContinueOnComputer(linked),
     )))
 
-    /** With AI linked the step is optional: Set up your desktop, Scan QR code, and Skip for now a pill as Invite your team's. */
+    /** With AI linked the step is optional: Set up your desktop, Scan QR code its one action, and Skip in the bar as Invite your team's. */
     @Test
-    fun theOptionalComputerStepIsSetUpYourDesktopWithSkipAPill() {
+    fun theOptionalComputerStepIsSetUpYourDesktopWithSkipInTheBar() {
         show(computer(linked = true))
         rule.onNodeWithText("Set up your desktop").assertIsDisplayed()
         rule.onNodeWithText("Continue on your computer").assertDoesNotExist()
-        rule.onNodeWithText("Scan QR code").assertIsDisplayed()
-        val scan = rule.node(CloudTags.PRIMARY).bounds
-        assertBox("skip", rule.node(CloudTags.SECONDARY).bounds, scan.left, scan.bottom + CloudSpec.pillGap, scan.right - scan.left, RoundButtonSize.Large.height)
-        rule.onNodeWithText("Skip for now").performClick()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Scan QR code")
+        rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
+        assertDp("Scan QR code's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        rule.barSkip().assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip ${OnboardingGate.CONTINUE_ON_COMPUTER}"), asked)
     }
@@ -274,7 +286,7 @@ class CloudOnboardingFlowTest {
         show(computer(linked = false))
         rule.onNodeWithText("Continue on your computer").assertIsDisplayed()
         rule.onNodeWithText("Set up your desktop").assertDoesNotExist()
-        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.assertNoSkip()
     }
 
     @Test
@@ -338,12 +350,12 @@ class CloudOnboardingFlowTest {
         val skipped = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Skipped, kind = Kind.Inference(emptyList(), freeModel = false))
         val required = cardGate.copy(requirement = Requirement.Required, blocking = true)
         showCard(CloudOnboarding(false, gates = listOf(skipped, required)), cardHost(null, start = { throw com.slopus.happy.agent.PaymentsUnavailable() }))
-        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.assertNoSkip()
         rule.onNodeWithText("Add card").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Couldn't open the card page. Try again.").assertIsDisplayed()
         rule.onNodeWithText("Try again").assertIsDisplayed()
-        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.assertNoSkip()
         assertEquals(emptyList<String>(), asked)
     }
 
@@ -351,7 +363,7 @@ class CloudOnboardingFlowTest {
     fun afterConnectingAiTheCardCanBeSkipped() {
         val connected = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Done, kind = Kind.Inference(listOf("openai"), freeModel = false))
         showCard(CloudOnboarding(false, gates = listOf(connected, cardGate)), cardHost(null))
-        rule.onNodeWithText("Skip for now").performClick()
+        rule.barSkip().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip paymentMethod"), asked)
     }
@@ -390,27 +402,41 @@ class CloudOnboardingFlowTest {
         val owner = Owner()
         showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Available)), owner)
         rule.assertNoOnboardingExit()
-        // The selling page: the headline as the title, the reward line, the perks, Skip for now in the bar.
+        // The selling page: the headline as the title, the reward line, the bonus's own perks, Skip in the bar.
         rule.onNodeWithText("Get $10 free credit").assertIsDisplayed()
         rule.onNodeWithText("Add a card to claim, valid for 30 days. You won't be charged now.").assertIsDisplayed()
         rule.onNodeWithText("AI for your agents").assertIsDisplayed()
         rule.onNodeWithText("Image generation").assertExists()
         rule.onNodeWithText("Nano Banana Pro, Seedream and more").assertExists()
         rule.onNodeWithText("Sandboxes").assertExists()
-        rule.onNodeWithTag(com.slopus.happy.ui.connection.CloudTags.BAR_ACTION, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        // The server's words, not the app's own list.
+        rule.onNodeWithText("Run code safely in the cloud").assertExists()
+        rule.onNodeWithText("Video models").assertDoesNotExist()
+        rule.barSkip().assertIsDisplayed()
         val perks = rule.node(OnboardingStepTags.PERKS).bounds
+        // Not opened before Add card.
+        assertEquals(emptyList<String>(), asked)
         rule.onNodeWithText("Add card").performClick()
         rule.waitForIdle()
         assertEquals(listOf("setup", "open https://checkout.stripe.com/x"), asked)
         rule.node(ToastTags.TEXT).assertTextEquals("Finish adding your card in the browser. This page moves on by itself.")
         assertEquals(perks, rule.node(OnboardingStepTags.PERKS).bounds)
+        // Still on Stripe's page: nothing is synced until the person is back.
         rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        rule.waitForIdle()
+        assertEquals(listOf("setup", "open https://checkout.stripe.com/x"), asked)
         rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
         rule.waitForIdle()
         assertEquals(listOf("setup", "open https://checkout.stripe.com/x", "sync"), asked)
         rule.node(ToastTags.TOAST).assertDoesNotExist()
         assertEquals(perks, rule.node(OnboardingStepTags.PERKS).bounds)
+        // Synced once: coming back again without a new visit to Stripe asks nothing more.
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertEquals(listOf("setup", "open https://checkout.stripe.com/x", "sync"), asked)
+        rule.onNodeWithText("Add card").assertIsEnabled()
+        rule.barSkip().assertIsDisplayed()
     }
 
     /** Claimed or not eligible: plain words, no credit promised, and still what credit buys (Steve, 2026-12-16). */
@@ -429,13 +455,26 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("AI for your agents").assertExists()
     }
 
-    /** No promotion at all (a 404, unreadable): plain words and no perks. */
+    /** No promotion at all (a 404, unreadable): plain words, and what credit buys in the app's own list (Kirill, 2026-12-16). */
     @Test
-    fun withoutAPromotionTheCardStepHasNoPerks() {
+    fun withoutAPromotionTheCardStepSellsTheAppsOwnPerks() {
         showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(null))
         rule.onNodeWithText("Add a card").assertIsDisplayed()
-        rule.onNodeWithText("AI for your agents").assertDoesNotExist()
+        rule.onAllNodesWithText("Get $10", substring = true).assertCountEquals(0)
+        rule.onNodeWithTag(OnboardingStepTags.PERKS).assertExists()
+        for (title in listOf("AI for your agents", "Image generation", "Video models", "External browsers", "Sandboxes", "Voice and audio")) {
+            rule.onNodeWithText(title).assertExists()
+        }
+        rule.onNodeWithText("Run code safely in a computer of its own").assertExists()
+    }
+
+    /** While the card bonus is still being read there is no list yet, so one never swaps for the other under the person. */
+    @Test
+    fun theCardStepsPerksWaitForTheBonusToBeRead() {
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), CardHost(null, promotionRead = false, start = { "https://checkout.stripe.com/x" }, open = {}, sync = {}))
+        rule.onNodeWithText("Add a card").assertIsDisplayed()
         rule.onNodeWithTag(OnboardingStepTags.PERKS).assertDoesNotExist()
+        rule.onNodeWithText("AI for your agents").assertDoesNotExist()
     }
 
     /** `503 payments_unavailable`: the server takes no card now, so it says so and Skip for now stays. */
@@ -453,7 +492,7 @@ class CloudOnboardingFlowTest {
         rule.node(ToastTags.TOAST).assertDoesNotExist()
         rule.onNodeWithText("Try again").performClick()
         rule.node(ToastTags.TEXT).assertTextEquals(message)
-        rule.onNodeWithText("Skip for now").performClick()
+        rule.barSkip().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip paymentMethod"), asked)
     }
@@ -512,7 +551,10 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithTag(OnboardingStepTags.amount(1000)).assertIsSelected()
         rule.onNodeWithTag(OnboardingStepTags.amount(2000)).assertIsNotSelected()
         rule.onNodeWithText("Add $10").assertIsDisplayed()
-        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        rule.barSkip().assertIsDisplayed()
+        // What credit buys, under the amounts.
+        rule.onNodeWithTag(OnboardingStepTags.PERKS).assertExists()
+        rule.onNodeWithText("AI for your agents").assertExists()
         // The three share the column evenly.
         val five = rule.node(OnboardingStepTags.amount(500)).bounds
         val twenty = rule.node(OnboardingStepTags.amount(2000)).bounds
@@ -527,12 +569,22 @@ class CloudOnboardingFlowTest {
         rule.node(ToastTags.TEXT).assertTextEquals("Finish paying in your browser. This page moves on by itself.")
         // While Stripe's page is open, the amount stays as asked.
         rule.onNodeWithTag(OnboardingStepTags.amount(500)).assertIsNotEnabled()
+        // Still on Stripe's page: nothing is synced until the person is back.
         rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        rule.waitForIdle()
+        assertEquals(listOf("top-up 2000 usd", "open https://checkout.stripe.com/t"), asked)
         rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
         rule.waitForIdle()
         assertEquals(listOf("top-up 2000 usd", "open https://checkout.stripe.com/t", "sync"), asked)
         rule.node(ToastTags.TOAST).assertDoesNotExist()
         rule.onNodeWithTag(OnboardingStepTags.amount(500)).assertIsEnabled()
+        // Synced once: coming back again without a new visit to Stripe asks nothing more.
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertEquals(listOf("top-up 2000 usd", "open https://checkout.stripe.com/t", "sync"), asked)
+        rule.onNodeWithText("Add $20").assertIsEnabled()
+        rule.barSkip().assertIsDisplayed()
     }
 
     /** A top-up paid already has no page: Add only asks the server again. */
@@ -550,12 +602,12 @@ class CloudOnboardingFlowTest {
         val required = creditGate.copy(requirement = Requirement.Required, blocking = true, kind = Kind.Payment(requiredForInference = true))
         showCredit(CloudOnboarding(false, gates = listOf(required)), creditHost { throw com.slopus.happy.agent.PaymentsUnavailable() })
         rule.onNodeWithText("Your agents run on Happy Inference, which needs credit to start. Pay once through Stripe. Nothing renews.").assertIsDisplayed()
-        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.assertNoSkip()
         rule.onNodeWithText("Add $10").performClick()
         rule.waitForIdle()
         rule.node(ToastTags.TEXT).assertTextEquals("This server can't take payments right now. Try again later.")
         rule.onNodeWithText("Try again").assertIsDisplayed()
-        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.assertNoSkip()
     }
 
     /** `503 payments_unavailable` on an optional top-up: it says so and Skip for now stays. */
@@ -565,7 +617,7 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("Add $10").performClick()
         rule.waitForIdle()
         rule.node(ToastTags.TEXT).assertTextEquals("This server can't take payments right now. Skip for now and add credit later.")
-        rule.onNodeWithText("Skip for now").performClick()
+        rule.barSkip().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip payment"), asked)
     }

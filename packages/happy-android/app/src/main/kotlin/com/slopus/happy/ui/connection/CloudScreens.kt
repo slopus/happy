@@ -196,7 +196,7 @@ object CloudTags {
     const val PRIMARY = "cloud.primary"
     const val SECONDARY = "cloud.secondary"
     const val TERTIARY = "cloud.tertiary"
-    /** [CloudFrame]'s words in the bar: Skip for now where a step has it there. */
+    /** [CloudFrame]'s words in the bar: Skip where a step has it there ([com.slopus.happy.ui.gates.StepBarAction]). */
     const val BAR_ACTION = "cloud.barAction"
     const val NAME = "cloud.name"
     const val MENU = "cloud.menu"

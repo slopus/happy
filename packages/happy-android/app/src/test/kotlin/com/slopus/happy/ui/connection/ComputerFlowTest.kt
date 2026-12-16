@@ -42,6 +42,9 @@ import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.gates.CloudOnboardingTags
 import com.slopus.happy.ui.gates.assertNoOnboardingExit
+import com.slopus.happy.ui.gates.assertNoSkip
+import com.slopus.happy.ui.gates.barSkip
+import com.slopus.happy.ui.gates.skipInTheBar
 import com.slopus.happy.ui.start.StartTags
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -250,7 +253,7 @@ class ComputerFlowTest {
         await("Continue on your computer")
         await("happy.engineering")
         await("Tap the rainbow Scan QR code button below")
-        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.assertNoSkip()
         // Another code says what to scan.
         camera.codes += "https://example.com"
         scan()
@@ -304,7 +307,7 @@ class ComputerFlowTest {
         await("sign in on this phone")
         rule.onNodeWithText("Cancel").performClick()
         await("Continue on your computer")
-        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.assertNoSkip()
         assertTrue(servers.paths().isEmpty())
         offer()
         assertCompare()
@@ -320,7 +323,7 @@ class ComputerFlowTest {
         val id = signedIn()
         show()
         ready(step, id)
-        await("Skip for now")
+        rule.waitUntilAtLeastOneExists(skipInTheBar, 15_000)
         camera.codes += computer.link
         scan()
         assertCompare()
@@ -334,12 +337,13 @@ class ComputerFlowTest {
         assertEquals(ComputerStepMark.SignedIn, graph.cloudOnboardingMarks.computerStep(connections.accounts.value.single().onboardingKey))
     }
 
-    @Test fun skipForNowIsKeptOnThisPhone() {
+    @Test fun skipIsKeptOnThisPhone() {
         ai(status = "done", connected = "\"openai\"")
         val id = signedIn()
         show()
         ready(step, id)
-        rule.onNodeWithText("Skip for now").performClick()
+        rule.waitUntilAtLeastOneExists(skipInTheBar, 15_000)
+        rule.barSkip().performClick()
         settle { graph.cloudOnboardingMarks.computerStep(connections.accounts.value.single().onboardingKey) == ComputerStepMark.Skipped }
         settle { tenant.calls.contains("POST /v0/onboarding/complete") }
         assertTrue(servers.asked.isEmpty())

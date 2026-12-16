@@ -12,7 +12,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -239,12 +241,12 @@ class OnboardingKeyboardTest {
     @Config(qualifiers = SMALL)
     fun inviteFollowsInsetsThroughDismissal() {
         show(teammates, 0)
-        checkDismissal(OnboardingStepTags.INVITE_EMAIL, CloudTags.SECONDARY, SMALL_HEIGHT, SMALL_KEYBOARD)
+        checkDismissal(OnboardingStepTags.INVITE_EMAIL, CloudTags.PRIMARY, SMALL_HEIGHT, SMALL_KEYBOARD)
     }
 
     /** Android can report the IME hidden before its last inset or visible after it reaches zero. */
     private fun checkDismissal(field: String, last: String, screen: Int, keyboard: Int) {
-        fun positions() = listOf(field, CloudTags.TITLE, CloudTags.PRIMARY, last).map { rule.node(it).bounds }
+        fun positions() = listOf(field, CloudTags.TITLE, CloudTags.PRIMARY, last).distinct().map { rule.node(it).bounds }
         val down = positions()
         rule.mainClock.autoAdvance = false
         for (visible in listOf(true, false)) {
@@ -274,11 +276,10 @@ class OnboardingKeyboardTest {
         show(teammates, 0)
         val title = rule.node(CloudTags.TITLE).bounds
         keyboardUp(PHONE_KEYBOARD)
-        // Skip for now, the last action, 16 over the keyboard's top; Send invite a pill's gap over it.
-        val skip = rule.node(CloudTags.SECONDARY).bounds
+        // Send invite, the one action (Skip is the bar's), 16 over the keyboard's top.
+        rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         val send = rule.node(CloudTags.PRIMARY).bounds
-        assertDp("skip's foot over the keyboard", (PHONE_HEIGHT - PHONE_KEYBOARD - 16).dp, skip.bottom)
-        assertDp("pill gap", CloudSpec.pillGap, skip.top - send.bottom)
+        assertDp("Send invite's foot over the keyboard", (PHONE_HEIGHT - PHONE_KEYBOARD - 16).dp, send.bottom)
         // It fits: no scroll range, the header where it was, the field whole over the actions.
         assertEquals(0f, scrollRange())
         assertEquals(title, rule.node(CloudTags.TITLE).bounds)
@@ -290,7 +291,7 @@ class OnboardingKeyboardTest {
     @Config(qualifiers = PHONE)
     fun withTheKeyboardDownTheActionsKeepTheirResting48() {
         show(teammates, 0)
-        assertDp("skip's foot over the gesture bar", (PHONE_HEIGHT - NAVIGATION).dp - StartSpec.bottomPadding, rule.node(CloudTags.SECONDARY).bounds.bottom)
+        assertDp("Send invite's foot over the gesture bar", (PHONE_HEIGHT - NAVIGATION).dp - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
     }
 
     @Test
@@ -299,7 +300,7 @@ class OnboardingKeyboardTest {
         show(teammates, SMALL_KEYBOARD)
         val field = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
         val send = rule.node(CloudTags.PRIMARY).bounds
-        assertDp("skip's foot over the keyboard", (SMALL_HEIGHT - SMALL_KEYBOARD - 16).dp, rule.node(CloudTags.SECONDARY).bounds.bottom)
+        assertDp("Send invite's foot over the keyboard", (SMALL_HEIGHT - SMALL_KEYBOARD - 16).dp, send.bottom)
         // The header scrolls with the list; the field is whole between the bar and the actions.
         assertTrue("field top ${field.top} under the bar", field.top >= (STATUS.dp + CloudSpec.barHeight))
         assertTrue("field ${field.bottom} over Send invite ${send.top}", field.bottom <= send.top - StartGallerySpec.margin)

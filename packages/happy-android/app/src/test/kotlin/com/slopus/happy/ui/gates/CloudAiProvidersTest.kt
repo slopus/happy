@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -164,9 +165,9 @@ class CloudAiProvidersTest {
             "AWS keys, billed to your AWS account",
             "Any server that speaks OpenAI’s API",
         )) rule.onNodeWithText(offer).assertIsDisplayed()
-        // The one action is Skip while the step is optional and nothing is connected: no Continue, no Skip for now.
-        rule.onNodeWithText("Skip").assertIsDisplayed()
-        assertEquals(0, rule.onAllNodesWithText("Continue").fetchSemanticsNodes().size)
+        // While the step is optional and nothing is connected: Skip in the bar, Continue greyed out as the one action, no Skip for now.
+        rule.barSkip().assertIsDisplayed()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsNotEnabled()
         assertEquals(0, rule.onAllNodesWithText("Skip for now").fetchSemanticsNodes().size)
     }
 
@@ -179,24 +180,28 @@ class CloudAiProvidersTest {
     }
 
     /**
-     * Optional, nothing connected: one ghost Skip that skips the gate; once an
-     * account is connected, Continue in its very place, filled (iOS's, Steve 2026-12-14).
+     * Optional, nothing connected: Skip in the bar skips the gate, and
+     * Continue is greyed out; once an account is connected, Skip goes and
+     * Continue is on in its very place, filled (iOS's, Kirill 2026-12-16).
      */
     @Test
-    fun anOptionalStepsActionIsAGhostSkipThenContinueInItsPlace() {
+    fun anOptionalStepsSkipIsTheBarsAndContinueTurnsOnInPlace() {
         val shown = androidx.compose.runtime.mutableStateOf(host())
         rule.setHappyContent { step(inference, shown.value)() }
-        val skip = rule.node(CloudTags.PRIMARY).bounds
-        assertTrue("a ghost: the surface shows through", pillGround() > 3 * 200)
-        rule.onNodeWithText("Skip").assertIsEnabled().performClick()
+        val action = rule.node(CloudTags.PRIMARY).bounds
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsNotEnabled()
+        rule.barSkip().assertIsEnabled().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip inference"), asked)
         rule.runOnIdle { shown.value = host(accounts) }
         rule.waitForIdle()
-        rule.onNodeWithText("Continue").assertIsEnabled()
-        assertEquals(0, rule.onAllNodesWithText("Skip").fetchSemanticsNodes().size)
-        assertEquals(skip, rule.node(CloudTags.PRIMARY).bounds)
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsEnabled()
+        rule.assertNoSkip()
+        assertEquals(action, rule.node(CloudTags.PRIMARY).bounds)
         assertTrue("filled", pillGround() < 3 * 80)
+        rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("skip inference", "leave"), asked)
     }
 
     /** A required gate takes no skip on the server: Continue, off, until something is connected. */
@@ -205,8 +210,7 @@ class CloudAiProvidersTest {
         val required = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
         rule.setHappyContent { step(required)() }
         rule.onNodeWithText("Continue").assertIsNotEnabled()
-        assertEquals(0, rule.onAllNodesWithText("Skip").fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodesWithText("Skip for now").fetchSemanticsNodes().size)
+        rule.assertNoSkip()
     }
 
     @Test

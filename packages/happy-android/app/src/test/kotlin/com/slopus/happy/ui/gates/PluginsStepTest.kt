@@ -13,7 +13,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -75,8 +77,8 @@ import kotlin.math.abs
 /**
  * Onboarding's tools step: the title alone over GitHub's card, any other
  * needed plugin's row, the tool groups one gap under, and the one action at
- * the bottom, Set up later until a tool is connected and Continue in its
- * place after.
+ * the bottom, Continue, greyed out until a tool is connected; Skip is the
+ * bar's while the gate is optional.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -347,8 +349,9 @@ class PluginsStepTest {
         assertBox("Linear's row", row, CloudSpec.sidePadding, card.bottom + CloudSpec.rowGap, column, 80.dp)
         rule.onNodeWithText("Required").assertIsDisplayed()
         rule.onNodeWithText("Set up").assertIsDisplayed()
-        // Something needed is missing: nothing to put off, nothing to go on with.
-        rule.onAllNodesWithTag(CloudTags.PRIMARY).assertCountEquals(0)
+        // Something needed is missing: Continue stays greyed out; the optional gate can still be skipped from the bar.
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsNotEnabled()
+        rule.barSkip().assertExists()
     }
 
     // ---- The step's scroll ------------------------------------------------------------------------
@@ -408,7 +411,7 @@ class PluginsStepTest {
             // Inside the pill, clear of its words and its round ends.
             return frame.getPixel((pill.left + pill.height).toInt(), ((pill.top + pill.bottom) / 2).toInt())
         }
-        rule.onNodeWithText("Set up later").assertIsDisplayed()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsDisplayed()
         // At rest a dark card runs under it; at the end, the gradient.
         assertTrue(box(OnboardingStepTags.tools(ToolJob.Ship)).bottom > box(CloudTags.PRIMARY).top)
         val overCard = ground()
@@ -434,7 +437,7 @@ class PluginsStepTest {
                 0 -> PluginsStep(gate.kind as Kind.Plugins, open)
                 1 -> InferenceStep(OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), false)), open, "@acme")
                 2 -> NotificationsStep(done)
-                else -> NotificationsStep(open)
+                else -> ContinueOnComputerStep(OnboardingGate(OnboardingGate.CONTINUE_ON_COMPUTER, Scope.Member, Requirement.Optional, Status.Done, kind = Kind.ContinueOnComputer(true)), "@acme", done)
             }
         }
         rule.waitForIdle()
@@ -446,35 +449,39 @@ class PluginsStepTest {
             rule.waitForIdle()
             assertEquals("step $other", here, box(CloudTags.PRIMARY))
         }
-        // A step with two actions has its second one there, the first a pill's gap over it.
+        // A step with two actions has its second one there, the first a pill's gap over it: a done Set up your desktop's Scan QR code under Continue.
         rule.runOnIdle { which.value = 3 }
         rule.waitForIdle()
         assertEquals(here, box(CloudTags.SECONDARY))
+        assertDp("pill gap", CloudSpec.pillGap, here.top - box(CloudTags.PRIMARY).bottom)
     }
 
     // ---- The action at the bottom -----------------------------------------------------------------
 
+    /** Optional: Skip in the bar skips the gate; Continue greyed out until GitHub is connected, then on in its very place, and it skips too while the gate is open. */
     @Test
-    fun setUpLaterGivesItsPlaceToContinueOnceGitHubIsConnected() {
+    fun continueTurnsOnInPlaceOnceGitHubIsConnectedAndSkipIsTheBars() {
         val state = MutableStateFlow<PluginsState>(loaded())
         show(state = state)
-        rule.onNodeWithText("Set up later").assertIsDisplayed()
-        rule.onAllNodesWithText("Continue").assertCountEquals(0)
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsNotEnabled()
+        rule.onAllNodesWithText("Set up later").assertCountEquals(0)
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
-        // A ghost pill, as Skip for now is under Send invite: the filled one's box.
-        val later = box(CloudTags.PRIMARY)
-        assertDp("later height", RoundButtonSize.Large.height, later.height)
+        rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
+        val action = box(CloudTags.PRIMARY)
+        assertDp("action height", RoundButtonSize.Large.height, action.height)
         rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), asked)
+        rule.barSkip().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip plugins"), asked)
 
         asked.clear()
         rule.runOnIdle { state.value = loaded("github") }
         rule.waitForIdle()
-        rule.onNodeWithText("Continue").assertIsDisplayed()
-        rule.onAllNodesWithText("Set up later").assertCountEquals(0)
-        // The filled pill is where the ghost one was: nothing jumps.
-        assertEquals(later, box(CloudTags.PRIMARY))
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsEnabled()
+        // Nothing jumps.
+        assertEquals(action, box(CloudTags.PRIMARY))
         rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip plugins"), asked)
@@ -489,8 +496,13 @@ class PluginsStepTest {
 
     @Test
     fun aRequiredGateOffersNothingUntilItIsDoneThenContinueLeaves() {
-        show(gate(requirement = Requirement.Required))
-        rule.onAllNodesWithTag(CloudTags.PRIMARY).assertCountEquals(0)
+        show(gate(requirement = Requirement.Required), MutableStateFlow(loaded("github")))
+        // Greyed out until the server says it is done, even with a tool connected, and no Skip.
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsNotEnabled()
+        rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), asked)
+        rule.assertNoSkip()
         rule.onAllNodesWithText("Set up later").assertCountEquals(0)
     }
 
