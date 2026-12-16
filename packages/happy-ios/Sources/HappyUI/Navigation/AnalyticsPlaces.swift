@@ -121,24 +121,29 @@ extension UIViewController {
     }
 }
 
-/// A sheet's own swipe down, for a sheet whose controller doesn't track its
-/// place itself (an alert's or a system picker's host): told by the sheet's
-/// presentation controller.
-@MainActor
-final class SheetSwipeWatch: NSObject, UIAdaptivePresentationControllerDelegate {
-    private let screen: AnalyticsEvent.Screen
-    private let gate: AnalyticsEvent.OnboardingGate?
-    private let dismissed: () -> Void
-
-    init(screen: AnalyticsEvent.Screen, gate: AnalyticsEvent.OnboardingGate? = nil, dismissed: @escaping () -> Void = {}) {
-        self.screen = screen
-        self.gate = gate
-        self.dismissed = dismissed
+extension Alerts {
+    /// `confirm` as the catalog's dialog `dialog`: it arrives, its confirm
+    /// or cancel is used, and the place under it arrives again.
+    static func confirm(_ title: String, _ message: String? = nil, confirmTitle: String, destructive: Bool = false,
+                        on controller: UIViewController, dialog: AnalyticsEvent.Screen) async -> Bool {
+        Analytics.shared.screenViewed(dialog)
+        let confirmed = await confirm(title, message, confirmTitle: confirmTitle, destructive: destructive, on: controller)
+        Analytics.shared.controlUsed(confirmed ? .confirm : .cancel, on: dialog)
+        UIViewController.placeReturned(controller)
+        return confirmed
     }
 
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        Analytics.shared.controlUsed(.swipeDismiss, on: screen, gate: gate)
-        dismissed()
+    /// `prompt` as the catalog's dialog `dialog`: it arrives, its `save`
+    /// or cancel is used, and the place under it arrives again.
+    static func prompt(_ title: String, _ message: String? = nil, placeholder: String? = nil, text: String? = nil,
+                       keyboard: UIKeyboardType = .URL, capitalization: UITextAutocapitalizationType = .none, confirmTitle: String,
+                       on controller: UIViewController, dialog: AnalyticsEvent.Screen) async -> String? {
+        Analytics.shared.screenViewed(dialog)
+        let typed = await prompt(title, message, placeholder: placeholder, text: text, keyboard: keyboard, capitalization: capitalization,
+                                 confirmTitle: confirmTitle, on: controller)
+        Analytics.shared.controlUsed(typed == nil ? .cancel : .save, on: dialog)
+        UIViewController.placeReturned(controller)
+        return typed
     }
 }
 #endif

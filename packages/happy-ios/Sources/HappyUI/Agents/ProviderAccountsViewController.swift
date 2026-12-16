@@ -461,10 +461,13 @@ final class ProviderAccountViewController: SettingsPageViewController {
             field.textContentType = .password
             field.accessibilityIdentifier = "provider-token-field"
         }
-        alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel) { _ in
+            Analytics.shared.controlUsed(.cancel, on: .providerAccount)
+        })
         alert.addAction(UIAlertAction(title: Text.save, style: .default) { [weak self, weak alert] _ in
             let token = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !token.isEmpty else { return }
+            Analytics.shared.controlUsed(.save, on: .providerAccount)
             self?.save(token)
         })
         present(alert, animated: true)
@@ -473,14 +476,18 @@ final class ProviderAccountViewController: SettingsPageViewController {
     private func save(_ token: String) {
         typealias Text = Strings.ProviderAccounts
         let model = model, id = accountId
+        let attempt = Analytics.shared.configStarted(.providerConnect, on: .providerAccount,
+                                                     provider: model.account(id).map { .init(type: $0.type) })
         Task { @MainActor [weak self] in
             do {
                 let signIn = try await model.client.saveProviderToken(id, token: token)
+                attempt.succeeded()
                 model.keep(signIn)
                 model.load()
                 guard let self else { return }
                 Alerts.show(Text.tokenSaved, nil, on: self)
             } catch {
+                attempt.ended(error)
                 let refusal = ProviderSignInRefusal(error)
                 model.refused(refusal)
                 guard let self else { return }
