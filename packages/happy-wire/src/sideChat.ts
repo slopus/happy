@@ -31,7 +31,9 @@ function extractSideChatCandidate(value: unknown): unknown {
 }
 
 export function getSideChatMetadata(value: unknown): SideChatMetadata | null {
-    const parsed = SideChatMetadataSchema.safeParse(extractSideChatCandidate(value));
+    const candidate = extractSideChatCandidate(value);
+    if (candidate == null) return null;
+    const parsed = SideChatMetadataSchema.safeParse(candidate);
     return parsed.success ? parsed.data : null;
 }
 

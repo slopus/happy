@@ -1,3 +1,4 @@
+import { useSidebarReadingOrder } from './sidebarReadingOrder';
 import React from 'react';
 import { ActivityIndicator, View, Pressable, FlatList, useWindowDimensions } from 'react-native';
 import { useSidebarScrollState } from './SidebarScrollState';
@@ -13,7 +14,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { requestReview } from '@/utils/requestReview';
 import { UpdateBanner } from './UpdateBanner';
 import { layout } from './layout';
-import { storage, useSettingMutable } from '@/sync/storage';
+import { storage, useSetting, useSettingMutable } from '@/sync/storage';
 import { t } from '@/text';
 import { Modal } from '@/modal';
 import { bulkArchiveSessions, bulkDeleteSessions } from '@/hooks/bulkSessionActions';
@@ -139,7 +140,6 @@ const stylesheet = StyleSheet.create((theme) => ({
 type SidebarListItem = Exclude<SessionListViewItem, { type: 'active-sessions' }> | CompactSessionListItem;
 
 export function SessionsList({ layoutMode = 'projects', transparentSidebar = false, desktopSections = false }: { layoutMode?: 'projects' | 'time'; transparentSidebar?: boolean; desktopSections?: boolean }) {
-    const scrollState = useSidebarScrollState<SidebarListItem>(layoutMode);
     const compactToolbar = useWindowDimensions().width < 600;
     const styles = stylesheet;
     const { theme } = useUnistyles();
@@ -164,7 +164,10 @@ export function SessionsList({ layoutMode = 'projects', transparentSidebar = fal
     }, [pathname]);
 
     const activeSessions = React.useMemo(() => data?.flatMap(item => item.type === 'active-sessions' ? item.sessions : []) ?? [], [data]);
-    const activeItems = useActiveSessionListItems({ sessions: activeSessions, layoutMode, selectedSessionId, desktopSections, selectionMode });
+    const liveItems = useActiveSessionListItems({ sessions: activeSessions, layoutMode, selectedSessionId, desktopSections, selectionMode });
+    const pinnedOrder = useSetting('sessionPinnedOrder');
+    const { ordered: activeItems, onReadingChange } = useSidebarReadingOrder(liveItems, layoutMode, pinnedOrder);
+    const scrollState = useSidebarScrollState<SidebarListItem>(layoutMode, onReadingChange);
     const listData = React.useMemo(() => desktopSections && data ? activeItems : data?.flatMap<SidebarListItem>(item => (
         item.type === 'active-sessions' ? activeItems : [item]
     )), [data, activeItems, desktopSections]);

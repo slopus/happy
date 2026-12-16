@@ -8,7 +8,7 @@ import { Typography } from '@/constants/Typography';
 import { useSessionQuickActions, type SessionActionItem } from '@/hooks/useSessionQuickActions';
 import { SessionDeleteConfirmation } from './SessionDeleteConfirmation';
 import { SessionActionsAnchor, SessionActionsPopover } from '@/components/SessionActionsPopover';
-import { SessionRowData, useMachine, useSession } from '@/sync/storage';
+import { SessionRowData, useMachineLabel, useSession, useSessionExists } from '@/sync/storage';
 import { t } from '@/text';
 import { formatLastSeen } from '@/utils/sessionUtils';
 import {
@@ -142,8 +142,7 @@ export function useSessionRowDisclosure(title: string) {
 }
 
 export function useSessionRowPresentation(session: SessionRowData): SessionRowPresentation {
-    const machine = useMachine(session.machineId ?? '');
-    const machineName = machine?.metadata?.displayName || machine?.metadata?.host || null;
+    const machineName = useMachineLabel(session.machineId);
 
     return React.useMemo(() => buildSessionRowPresentation(session, machineName, {
         disconnected: t('status.disconnected'),
@@ -277,7 +276,7 @@ export const SessionRowActions = React.memo(function SessionRowActions({
     const styles = stylesheet;
     const { width: viewportWidth } = useWindowDimensions();
     const canHover = useWebHoverCapability();
-    const session = useSession(sessionId);
+    const exists = useSessionExists(sessionId);
     const useMoreAction = shouldUseSessionRowMoreAction(Platform.OS, viewportWidth, canHover);
     const showInline = !useMoreAction && visible;
     const actionClusterRef = React.useRef<any>(null);
@@ -312,7 +311,7 @@ export const SessionRowActions = React.memo(function SessionRowActions({
         };
     }, [contextAnchor, onContextAnchorChange, useMoreAction]);
 
-    if (!session) return null;
+    if (!exists) return null;
 
     const openMenu = (event: any) => {
         stopSessionRowActionPropagation(event);
@@ -323,7 +322,7 @@ export const SessionRowActions = React.memo(function SessionRowActions({
         <View ref={actionClusterRef} style={styles.actionCluster}>
             <View style={styles.actions} testID={`session-row-actions-${sessionId}`}>
                 {!useMoreAction ? (
-                    <InlineSessionRowActions onDeleteConfirmationChange={onDeleteConfirmationChange} session={session} statusLabel={statusLabel} visible={showInline} />
+                    <InlineSessionActionsForId onDeleteConfirmationChange={onDeleteConfirmationChange} sessionId={sessionId} statusLabel={statusLabel} visible={showInline} />
                 ) : null}
                 {useMoreAction ? (
                     <SessionRowActionButton
@@ -348,8 +347,18 @@ export const SessionRowActions = React.memo(function SessionRowActions({
     );
 });
 
-// Phone rows only need the menu trigger. Keep the full action state machine
-// out of their render path; the popover initializes it when opened.
+// A closed phone menu only needs to know whether the row still exists.
+// Desktop inline actions and open popovers read the full current session.
+function InlineSessionActionsForId({ sessionId, ...props }: {
+    sessionId: string;
+    onDeleteConfirmationChange?: (visible: boolean) => void;
+    statusLabel: string;
+    visible: boolean;
+}) {
+    const session = useSession(sessionId);
+    return session ? <InlineSessionRowActions session={session} {...props} /> : null;
+}
+
 function InlineSessionRowActions({ session, statusLabel, visible, onDeleteConfirmationChange }: {
     onDeleteConfirmationChange?: (visible: boolean) => void;
     session: NonNullable<ReturnType<typeof useSession>>;

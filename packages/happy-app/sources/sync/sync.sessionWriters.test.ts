@@ -1827,8 +1827,8 @@ describe('confirmed user-send navigation clock', () => {
         await subject.userActivityWrites.get('writer-session')?.promise;
         expect(storage.getState().sessions['writer-session']).toMatchObject({ lastUserMessageAt: 100, metadata: { lastUserMessageAt: 100 } });
         expect(subject.pendingOutbox.has('writer-session')).toBe(false);
-        subject.observeSessionMessageTime('writer-session', [{ createdAt: 2000 }]);
-        subject.observeSessionUserTime('writer-session', 90);
+        subject.observeSessionActivity('writer-session', 2000, null);
+        subject.observeSessionActivity('writer-session', null, 90);
         expect(storage.getState().sessions['writer-session'].lastUserMessageAt).toBe(100);
         expect(mocks.updateMetadata).toHaveBeenCalledTimes(1);
     });
@@ -1856,7 +1856,7 @@ describe('confirmed user-send navigation clock', () => {
         await sync.ensureSessionHydrated('writer-session');
         const pending = deferred<any>();
         mocks.updateMetadata.mockReturnValueOnce(pending.promise);
-        subject.observeSessionUserTime('writer-session', 100);
+        subject.observeSessionActivity('writer-session', null, 100);
         const write = subject.userActivityWrites.get('writer-session')?.promise;
         subject.encryption = encryption();
         pending.resolve({ version: 9, metadata: { path: 'former-owner', host: 'former', lastUserMessageAt: 100 } });
@@ -1867,7 +1867,7 @@ describe('confirmed user-send navigation clock', () => {
     it('keeps a newer metadata version and user clock when an older ACK completes', async () => {
         await sync.ensureSessionHydrated('writer-session');
         const pending = deferred<any>(); mocks.updateMetadata.mockReturnValueOnce(pending.promise);
-        subject.observeSessionUserTime('writer-session', 100);
+        subject.observeSessionActivity('writer-session', null, 100);
         const write = subject.userActivityWrites.get('writer-session')?.promise;
         const current = storage.getState().sessions['writer-session'];
         subject.applySessions([{ ...current, metadataVersion: 10, metadata: { ...current.metadata, path: 'new title', lastUserMessageAt: 200 } }]);
@@ -1885,10 +1885,10 @@ it('drains a fourth confirmed user send arriving during the third metadata write
         await gate.promise;
         return { metadata: update(metadata), version: version + 1 };
     });
-    subject.observeSessionUserTime('writer-session', 100);
+    subject.observeSessionActivity('writer-session', null, 100);
     const write = subject.userActivityWrites.get('writer-session')!.promise;
     for (let index = 0; index < 3; index++) {
-        subject.observeSessionUserTime('writer-session', 200 + index * 100);
+        subject.observeSessionActivity('writer-session', null, 200 + index * 100);
         gates[index].resolve(undefined);
         await vi.waitFor(() => expect(mocks.updateMetadata).toHaveBeenCalledTimes(index + 2));
     }
@@ -2660,4 +2660,34 @@ describe('conversation snooze writes', () => {
         await expect(sync.setSessionSnooze(id, old, undefined)).rejects.toThrow();
         expect(saved()).toMatchObject({ until: later });
     });
+});
+
+it('commits realtime conversation time, verified user time and sequence in one list update', async () => {
+    await sync.ensureSessionHydrated('writer-session');
+    subject.sessionWarmCacheAccountKey = 'realtime-clocks';
+    saveSessionWarmSnapshots('realtime-clocks', [snapshot()]);
+    const crypto = subject.encryption.getSessionEncryption('writer-session');
+    crypto.encryptor.decrypt = async () => [{
+        role: 'user', content: { type: 'text', text: 'synthetic-message' }, meta: { userSentAt: 35 },
+    }];
+    subject.historyWindows.set('writer-session', { isAtLatest: false });
+    const persist = vi.spyOn(subject, 'persistSessionUserTime').mockImplementation(() => undefined);
+    const apply = vi.spyOn(subject, 'applySessions');
+    try {
+        await subject.handleUpdate(envelope({ t: 'new-message', sid: 'writer-session', message: {
+            id: 'realtime-clock-wire', seq: 3, localId: null, createdAt: 40, updatedAt: 40,
+            content: { t: 'encrypted', c: 'AA==' },
+        } }, 9001, 41));
+        expect(storage.getState().sessions['writer-session']).toMatchObject({
+            seq: 3, lastMessageAt: 40, lastUserMessageAt: 35, updatedAt: 41,
+        });
+        expect(loadSessionWarmCache('realtime-clocks').snapshots[0]).toMatchObject({
+            lastMessageAt: 40, lastUserMessageAt: 35,
+        });
+        expect(persist).toHaveBeenCalledOnce();
+        expect(apply).toHaveBeenCalledOnce();
+    } finally {
+        apply.mockRestore();
+        persist.mockRestore();
+    }
 });

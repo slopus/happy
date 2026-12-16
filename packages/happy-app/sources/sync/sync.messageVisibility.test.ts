@@ -1394,6 +1394,81 @@ describe('message visibility synchronization', () => {
         expect(storage.getState().sessionMessages['spawned-session'].latestAppliedSeq).toBe(100);
     });
 
+    it('keeps a native warm preview across a hidden live gap and validates on selection', async () => {
+        Platform.OS = 'android';
+        const storage = await seedLocalProjectionSession();
+        storage.setState({ currentViewingSessionId: null });
+        const id = 'spawned-session';
+        syncForTest.retainSessionMessageCache(id);
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        await syncForTest.applyLatestMessagePage(id, { messages: [apiMessage(100)], hasMore: true },
+            syncForTest.sessionMessageLoadGate.begin(lease), 'warm-cache');
+        const preview = storage.getState().sessionMessages[id].messages;
+        expect(preview).toHaveLength(1);
+        await syncForTest.handleUpdate(newMessageUpdate(id, 103));
+        expect(mocks.apiRequest).not.toHaveBeenCalled();
+        expect(storage.getState().sessionMessages[id]?.messages).toBe(preview);
+        expect(storage.getState().sessionMessages[id].latestAppliedSeq).toBeUndefined();
+        const http = deferred<Response>();
+        mocks.apiRequest.mockReturnValueOnce(http.promise);
+        const opening = syncForTest.openSession(id);
+        try {
+            await vi.waitFor(() => expect(mocks.apiRequest).toHaveBeenLastCalledWith('/v3/sessions/spawned-session/messages?before_seq=2147483647&limit=25', expect.anything()));
+            expect(storage.getState().sessionMessages[id].messages).toBe(preview);
+        } finally {
+            http.resolve(response({ messages: [apiMessage(100), apiMessage(101), apiMessage(102), apiMessage(103)], hasMore: true }));
+            await opening;
+        }
+        expect(storage.getState().sessionMessages[id].latestAppliedSeq).toBe(103);
+        expect(storage.getState().sessionMessages[id].messages).toHaveLength(4);
+        syncForTest.releaseSessionMessageCache(id);
+        expect(storage.getState().sessionMessages[id]).toBeUndefined();
+    });
+
+    it.each(['older-first', 'latest-first'] as const)(
+        'keeps a native warm route and concurrent older page valid without fetching latest twice (%s)', async order => {
+            Platform.OS = 'android';
+            const storage = await seedLocalProjectionSession();
+            const id = 'spawned-session';
+            const lease = syncForTest.sessionMessageLoadGate.enter(id);
+            await syncForTest.applyLatestMessagePage(id, { messages: [apiMessage(100)], hasMore: true },
+                syncForTest.sessionMessageLoadGate.begin(lease), 'warm-cache');
+            const latest = deferred<Response>();
+            const older = deferred<Response>();
+            let latestRequests = 0;
+            mocks.apiRequest.mockImplementation((url: string) => {
+                if (url.includes('before_seq=100&')) return older.promise;
+                if (++latestRequests === 1) return latest.promise;
+                return Promise.resolve(response({ messages: [apiMessage(100), apiMessage(101)], hasMore: true }));
+            });
+            const owner = sync.beginSessionRoute(id);
+            const opening = sync.openSession(id, owner, { retry: true });
+            sync.promoteSessionRoute(owner);
+            const page = sync.loadOlderMessages(id);
+            try {
+                await vi.waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledTimes(2));
+                const settleLatest = async () => {
+                    latest.resolve(response({ messages: [apiMessage(100), apiMessage(101)], hasMore: true }));
+                    await expect(opening).resolves.toBe('ready');
+                };
+                const settleOlder = async () => {
+                    older.resolve(response({ messages: [apiMessage(99)], hasMore: true }));
+                    await page;
+                };
+                if (order === 'older-first') { await settleOlder(); await settleLatest(); }
+                else { await settleLatest(); await settleOlder(); }
+                expect(latestRequests).toBe(1);
+                const state = storage.getState().sessionMessages[id];
+                expect(state.latestVerifiedOwnerEpoch).toBe(owner.ownerEpoch);
+                expect(state.latestAppliedSeq).toBe(101);
+                expect(state.olderBeforeSeq).toBe(99);
+                expect(state.olderError).toBeFalsy();
+                expect(state.messages).toHaveLength(3);
+            } finally {
+                sync.leaveSessionRoute(owner);
+            }
+        });
+
     it('revalidates disconnected warm rows before admitting a newer live sequence', async () => {
         Platform.OS = 'android';
         const storage = await seedLocalProjectionSession();
@@ -3018,6 +3093,28 @@ describe('message visibility synchronization', () => {
         expect(stages).toEqual(['web.messages.latest_started', 'web.session.snapshot_started']);
     });
 
+    it('normalizes each native page row just once for rendering and both activity clocks', async () => {
+        Platform.OS = 'android';
+        const id = 'native-page-clocks';
+        const encryption = installSession(id);
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        const normalize = vi.spyOn(rawMessageNormalization, 'normalizeRawMessage');
+        try {
+            const page = Array.from({ length: 100 }, (_, i) => apiMessage(i + 1));
+            await syncForTest.applyLatestMessagePage(id, { messages: page, hasMore: false },
+                syncForTest.sessionMessageLoadGate.begin(lease));
+            expect(normalize).toHaveBeenCalledTimes(100);
+            expect(mocks.state.sessions[id].lastMessageAt).toBe(1000);
+            normalize.mockClear();
+            await syncForTest.applyFetchedMessages(id, encryption, [apiMessage(101), apiMessage(102)],
+                syncForTest.sessionMessageLoadGate.begin(lease), true);
+            expect(normalize).toHaveBeenCalledTimes(2);
+            expect(mocks.state.sessions[id].lastMessageAt).toBe(1020);
+        } finally {
+            normalize.mockRestore();
+        }
+    });
+
     it('reuses downloaded older pages after all session memory is released', async () => {
         Platform.OS = 'android';
         const { storage, page } = await seedDisconnectedMessageRanges();
@@ -4295,6 +4392,65 @@ describe('message visibility synchronization', () => {
             expect(chat.renderer.root.findAllByProps({ testID: 'history-older-retry' })).toHaveLength(0);
         } finally { chat.unmount(); (Platform as any).OS = previousPlatform; }
     });
+
+    it.each(['offline', 'late', 'interrupted', 'forbidden', 'away', 'moved', 'new account', 'failed again'] as const)(
+        'recovers only a current native older page on a connection edge (%s)', async mode => {
+            Object.assign(Platform, { OS: 'android' });
+            const id = 'cached-reading';
+            installSession(id);
+            seedProjectedFrontier(id, { latestSeq: 109, olderBeforeSeq: 103, hasMoreOlder: true });
+            const owner = sync.beginSessionRoute(id);
+            sync.promoteSessionRoute(owner);
+            Object.assign(mocks.state, { currentViewingSessionId: id, socketStatus: 'disconnected' });
+            syncForTest.subscribeToUpdates();
+            const status = vi.mocked(apiSocket.onStatusChange).mock.calls.at(-1)![0];
+            const first = deferred<Response>();
+            mocks.apiRequest.mockReturnValueOnce(first.promise)
+                .mockResolvedValueOnce(mode === 'failed again' ? response({}, 503)
+                    : response({ messages: [apiMessage(90)], hasMore: false }));
+            const connected = () => {
+                Object.assign(mocks.state, { socketStatus: 'connected' });
+                status('connected');
+            };
+            try {
+                const read = sync.loadOlderMessages(id);
+                await vi.waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledTimes(1));
+                if (mode === 'late') connected();
+                if (mode === 'interrupted') {
+                    syncForTest.sessionMessageLoadGate.enter(id);
+                    first.resolve(response({ messages: [], hasMore: true }));
+                    await read;
+                } else {
+                    if (mode === 'forbidden') first.resolve(response({}, 403));
+                    else first.reject(new TypeError('Network request failed'));
+                    await expect(read).rejects.toThrow();
+                }
+                if (mode === 'away') sync.leaveSessionRoute(owner);
+                if (mode === 'moved') syncForTest.sessionMessageFrontiers.get(id).olderBeforeSeq = 90;
+                if (mode === 'new account') syncForTest.encryption = {};
+                connected();
+                connected();
+                if (mode === 'offline' || mode === 'late' || mode === 'failed again' || mode === 'interrupted') {
+                    await vi.waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledTimes(2));
+                    expect(mocks.apiRequest.mock.calls[1][0]).toBe(mocks.apiRequest.mock.calls[0][0]);
+                    await vi.waitFor(() => expect(mocks.state.sessionMessages[id].isLoadingOlder).toBe(false));
+                    if (mode === 'failed again') {
+                        expect(mocks.state.sessionMessages[id].olderError).toBeTruthy();
+                    } else {
+                        expect(mocks.state.sessionMessages[id].messagesMap['message-90']).toBeDefined();
+                        expect(mocks.state.sessionMessages[id].olderError).toBeNull();
+                    }
+                    expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
+                } else {
+                    await new Promise<void>(resolve => setImmediate(resolve));
+                    expect(mocks.apiRequest).toHaveBeenCalledTimes(1);
+                    expect(mocks.state.sessionMessages[id].olderError).toBeTruthy();
+                }
+            } finally {
+                sync.leaveSessionRoute(owner);
+                Object.assign(mocks.state, { socketStatus: 'disconnected' });
+            }
+        });
 
     it('releases an older-page loading lock when a forward load supersedes it in the same cache', async () => {
         installSession('visible-session');

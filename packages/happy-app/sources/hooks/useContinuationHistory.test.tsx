@@ -46,7 +46,7 @@ function deferred() {
 let latest: ReturnType<typeof useContinuationHistory>;
 let renders: string[][];
 function Probe({ id }: { id: string }) {
-    latest = useContinuationHistory(id);
+    latest = useContinuationHistory(id, true);
     renders.push(latest.sections.map(section => section.id));
     return null;
 }
@@ -57,7 +57,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     resetPortableForkRuntime();
     runtime.machineEncryption = {};
-    store.setState({ machines: { machine: { id: 'machine' } }, machinesStatus: 'ready', socketStatus: 'connected' });
+    store.setState({ currentViewingSessionId: 'new', machines: { machine: { id: 'machine' } }, machinesStatus: 'ready', socketStatus: 'connected' });
     vi.mocked(sync.checkSessionExists).mockResolvedValue(true);
     vi.mocked(ensureSessionHydratedWithRetry).mockResolvedValue(true);
     vi.mocked(sync.ensureMessagesLoaded).mockResolvedValue(undefined);
@@ -207,6 +207,51 @@ it('keeps transient hydration failures retryable and recovers after retry', asyn
     await act(async () => latest.loadOlder());
     expect(latest.olderError).toBeNull();
     expect(latest.sections.map(s => s.id)).toEqual(['new', 'old']);
+});
+
+it('recovers only the failed live parent on a new native connection', async () => {
+    seed({ new: 'old', old: undefined });
+    store.setState({ socketStatus: 'disconnected' });
+    vi.mocked(ensureSessionHydratedWithRetry).mockRejectedValueOnce(new Error('offline'));
+    await mount();
+    expect(latest.olderError).toBe('session.continueHistoryError');
+    await act(async () => store.setState({ socketStatus: 'connected' }));
+    await act(async () => store.setState({ socketStatus: 'connected' }));
+    expect(latest.olderError).toBeNull();
+    expect(latest.sections.map(section => section.id)).toEqual(['new', 'old']);
+    expect(ensureSessionHydratedWithRetry).toHaveBeenCalledTimes(2);
+});
+
+it('recovers a pending read that rejects just after the connection returns', async () => {
+    seed({ new: 'old', old: undefined });
+    store.setState({ socketStatus: 'disconnected' });
+    const gate = deferred();
+    vi.mocked(ensureSessionHydratedWithRetry).mockImplementationOnce(async () => {
+        await gate.promise;
+        throw new Error('offline');
+    });
+    await mount();
+    await act(async () => store.setState({ socketStatus: 'connected' }));
+    await act(async () => gate.resolve());
+    expect(latest.olderError).toBeNull();
+    expect(latest.sections.map(section => section.id)).toEqual(['new', 'old']);
+    expect(ensureSessionHydratedWithRetry).toHaveBeenCalledTimes(2);
+});
+
+it.each(['left', 'unavailable', 'owner'])('skips a stale or permanent parent failure after reconnect (%s)', async reason => {
+    seed({ new: 'old', old: undefined });
+    store.setState({ socketStatus: 'disconnected' });
+    vi.mocked(ensureSessionHydratedWithRetry).mockResolvedValueOnce(false);
+    vi.mocked(sync.checkSessionExists).mockResolvedValueOnce(reason !== 'unavailable');
+    await mount();
+    const original = sync.encryption;
+    try {
+        if (reason === 'left') store.setState({ currentViewingSessionId: 'other' });
+        if (reason === 'owner') Object.assign(sync, { encryption: { ...original } });
+        await act(async () => store.setState({ socketStatus: 'connected' }));
+        expect(ensureSessionHydratedWithRetry).toHaveBeenCalledTimes(1);
+        expect(latest.olderError).not.toBeNull();
+    } finally { Object.assign(sync, { encryption: original }); }
 });
 
 it('confirms server absence when message sync finishes without a readable parent', async () => {

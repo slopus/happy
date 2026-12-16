@@ -8,7 +8,7 @@ import { SessionActionsPopover } from './SessionActionsPopover';
 
 const mocks = vi.hoisted(() => ({
     os: 'android', width: 400,
-    actions: vi.fn(), snooze: vi.fn(), pin: vi.fn(), archive: vi.fn(), remove: vi.fn(), confirmRemove: vi.fn(),
+    fullSession: vi.fn(), actions: vi.fn(), snooze: vi.fn(), pin: vi.fn(), archive: vi.fn(), remove: vi.fn(), confirmRemove: vi.fn(),
     session: { id: 'session-1', metadata: {} } as any,
 }));
 vi.mock('react-native', () => ({
@@ -24,7 +24,11 @@ vi.mock('react-native-unistyles', () => {
 vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
 vi.mock('@/components/StyledText', () => ({ Text: 'Text' }));
 vi.mock('@/components/DesktopShortcutTooltip', () => ({ DesktopShortcutTooltip: () => null }));
-vi.mock('@/sync/storage', () => ({ useSession: () => mocks.session, useMachine: () => null }));
+vi.mock('@/sync/storage', () => ({
+    useSessionExists: () => !!mocks.session,
+    useSession: () => { mocks.fullSession(); return mocks.session; },
+    useMachineLabel: () => null,
+}));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/utils/sessionUtils', () => ({ formatLastSeen: () => '' }));
 vi.mock('@/hooks/useSessionQuickActions', () => ({ useSessionQuickActions: () => {
@@ -59,6 +63,7 @@ describe('session row action initialization', () => {
         expect(mocks.actions).not.toHaveBeenCalled();
         act(() => host('session-row-more-action').props.onPress({ stopPropagation() {}, nativeEvent: { pageX: 300, pageY: 200 } }));
         expect(mocks.actions).toHaveBeenCalledTimes(1);
+        expect(mocks.fullSession).toHaveBeenCalled();
         const menuAction = renderer.root.findAll((node: any) => node.type === 'Pressable' && node.findAllByType('Ionicons').length > 0)[0];
         act(() => menuAction.props.onPress());
         expect(mocks.pin).toHaveBeenCalledOnce();
@@ -71,6 +76,7 @@ describe('session row action initialization', () => {
             contextAnchor={null} onContextAnchorChange={() => {}} statusLabel="Completed"
             sessionId={`session-${index}`} visible={false} />)}</>);
         expect(mocks.actions).not.toHaveBeenCalled();
+        expect(mocks.fullSession).not.toHaveBeenCalled();
     });
 
     it('does not initialize action hooks for a batch of closed row and project menus', () => {

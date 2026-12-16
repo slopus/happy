@@ -77,6 +77,9 @@ interface SessionMessages {
     // the chat list. Defaults to false until the initial fetch resolves —
     // the UI must not show a stale paginate-up spinner before that.
     hasMoreOlder: boolean;
+    // A native page containing only grouped/hidden tools can advance without
+    // changing the visible messages or firing another content-size event.
+    olderBeforeSeq?: number | null;
     // True while a backward (older-history) page is in flight. Used by the
     // chat list to render a loading footer at the top of the inverted list
     // and to suppress duplicate triggers from FlatList onEndReached.
@@ -231,7 +234,7 @@ interface StorageState {
     applyReady: () => void;
     applyMessages: (sessionId: string, messages: NormalizedMessage[], latestAppliedSeq?: number) => { changed: string[], hasReadyEvent: boolean };
     applyMessagesLoaded: (sessionId: string) => void;
-    applyOlderMessagesPagination: (sessionId: string, info: { hasMore: boolean }) => void;
+    applyOlderMessagesPagination: (sessionId: string, info: { hasMore: boolean; beforeSeq?: number | null }) => void;
     applyOlderMessagesLoading: (sessionId: string, isLoading: boolean) => void;
     applySettings: (settings: Settings, version: number) => void;
     applySettingsLocal: (settings: Partial<Settings>) => void;
@@ -292,6 +295,7 @@ interface StorageState {
 function buildSessionListViewData(
     sessions: Record<string, Session>,
     unreadSessionIds?: Set<string>,
+    previous?: Pick<StorageState, 'sessionListViewData' | 'sessions'>,
 ): SessionListViewItem[] {
     // Explicit lifecycle archives and completed application turns share archive
     // membership. Transport presence alone never implies an archive.
@@ -316,12 +320,24 @@ function buildSessionListViewData(
 
     // Add active sessions as a single item at the top (if any)
     if (regularSessions.length > 0) {
-        listData.push({ type: 'active-sessions', sessions: regularSessions.map(session => {
+        // Keep unchanged props stable even when an online worker changes
+        // position. A logical conversation may depend on multiple workers,
+        // so always recompute it before comparing its display data.
+        const prior = previous?.sessionListViewData?.[0];
+        const rows = prior?.type === 'active-sessions' ? prior.sessions : [];
+        const byId = new Map(rows.map(row => [row.id, row]));
+        const next = regularSessions.map(session => {
+            const old = byId.get(session.id);
+            if (old && !old.conversationSessionIds && previous?.sessions[session.id] === session
+                && old.hasUnread === !!unreadSessionIds?.has(session.id)) return old;
             const row = buildSessionRowData(session, unreadSessionIds);
             const snooze = readSessionSnooze(sessions[session.id].metadata);
             if (snooze) row.snoozeUntil = sessionWakeTime(snooze, session);
-            return row;
-        }) });
+            return old && equal(old, row) ? old : row;
+        });
+        listData.push(prior?.type === 'active-sessions' && rows.length === next.length
+            && rows.every((row, index) => row === next[index])
+            ? prior : { type: 'active-sessions', sessions: next });
     }
 
     // Group inactive sessions by date
@@ -468,11 +484,12 @@ export const storage = create<StorageState>()((set, get) => {
         applySessions: (sessions: (Omit<Session, 'presence'> & { presence?: "online" | number })[], options?: SessionApplyOptions) => set((state) => {
             // Each page can introduce sessions for the first time. Persistence
             // also contains sessions that have not arrived in this process yet.
-            const savedDrafts = loadSessionDrafts();
-            const savedPermissionModes = loadSessionPermissionModes();
-            const savedModelModes = loadSessionModelModes();
-            const savedEffortLevels = loadSessionEffortLevels();
-            const savedFastModes = loadSessionFastModes();
+            const needsRestore = sessions.some(session => !state.sessions[session.id]);
+            const savedDrafts = needsRestore ? loadSessionDrafts() : null;
+            const savedPermissionModes = needsRestore ? loadSessionPermissionModes() : null;
+            const savedModelModes = needsRestore ? loadSessionModelModes() : null;
+            const savedEffortLevels = needsRestore ? loadSessionEffortLevels() : null;
+            const savedFastModes = needsRestore ? loadSessionFastModes() : null;
 
             const incomingSessionIds = new Set(sessions.map((session) => session.id));
             const { sessions: mergedSessions, removedIds } = createSessionApplyBase(
@@ -502,24 +519,24 @@ export const storage = create<StorageState>()((set, get) => {
                 // CLI resolve code defaults later.
                 const existingSession = state.sessions[session.id];
                 const existingDraft = existingSession?.draft;
-                const savedDraft = savedDrafts[session.id];
+                const savedDraft = savedDrafts?.[session.id];
                 const resolvedPermissionMode = resolveRestoredSessionPermissionMode({
                     existingPermissionMode: state.sessions[session.id]?.permissionMode ?? null,
-                    savedPermissionMode: savedPermissionModes[session.id] ?? null,
+                    savedPermissionMode: savedPermissionModes?.[session.id] ?? null,
                     incomingPermissionMode: session.permissionMode ?? null,
                 });
 
                 // Restore model mode / effort level from MMKV on first load — server
                 // does not sync these, and they used to reset on every app restart (#1028).
-                const savedModelMode = savedModelModes[session.id] ?? null;
+                const savedModelMode = savedModelModes?.[session.id] ?? null;
                 const existingModelModeRaw = state.sessions[session.id]?.modelMode ?? null;
                 const existingModelMode = existingModelModeRaw === 'default' && savedModelMode !== 'default'
                     ? null
                     : existingModelModeRaw;
                 const resolvedModelMode = existingModelMode ?? savedModelMode ?? session.modelMode ?? null;
                 const existingEffortLevel = state.sessions[session.id]?.effortLevel ?? null;
-                const resolvedEffortLevel = existingEffortLevel ?? savedEffortLevels[session.id] ?? session.effortLevel ?? null;
-                const resolvedFastMode = existingSession ? existingSession.fastMode ?? null : savedFastModes[session.id] ?? null;
+                const resolvedEffortLevel = existingEffortLevel ?? savedEffortLevels?.[session.id] ?? session.effortLevel ?? null;
+                const resolvedFastMode = existingSession ? existingSession.fastMode ?? null : savedFastModes?.[session.id] ?? null;
 
                 mergedSessions[session.id] = {
                     ...session,
@@ -535,14 +552,6 @@ export const storage = create<StorageState>()((set, get) => {
                 };
             });
 
-            // Build active set from all sessions (including existing ones)
-            const activeSet = new Set<string>();
-            Object.values(mergedSessions).forEach(session => {
-                if (isSessionActive(session)) {
-                    activeSet.add(session.id);
-                }
-            });
-
             // Separate active and inactive sessions
             const activeSessions: Session[] = [];
             const inactiveSessions: Session[] = [];
@@ -550,7 +559,7 @@ export const storage = create<StorageState>()((set, get) => {
             // Process all sessions from merged set
             Object.values(mergedSessions).forEach(session => {
                 if (isRetiredSession(session)) return;
-                if (activeSet.has(session.id)) {
+                if (isSessionActive(session)) {
                     activeSessions.push(session);
                 } else {
                     inactiveSessions.push(session);
@@ -697,6 +706,7 @@ export const storage = create<StorageState>()((set, get) => {
             const sessionListViewData = buildSessionListViewData(
                 mergedSessions,
                 unreadSessionIds,
+                state,
             );
 
             return {
@@ -920,7 +930,7 @@ export const storage = create<StorageState>()((set, get) => {
 
             return result;
         }),
-        applyOlderMessagesPagination: (sessionId: string, info: { hasMore: boolean }) => set((state) => {
+        applyOlderMessagesPagination: (sessionId: string, info: { hasMore: boolean; beforeSeq?: number | null }) => set((state) => {
             const existing = state.sessionMessages[sessionId];
             if (!existing) {
                 // Pagination metadata is only meaningful once the session has
@@ -936,7 +946,8 @@ export const storage = create<StorageState>()((set, get) => {
                     ...state.sessionMessages,
                     [sessionId]: {
                         ...existing,
-                        hasMoreOlder: info.hasMore
+                        hasMoreOlder: info.hasMore,
+                        olderBeforeSeq: info.beforeSeq ?? null,
                     } satisfies SessionMessages
                 }
             };
@@ -1344,16 +1355,13 @@ export const storage = create<StorageState>()((set, get) => {
                 });
             }
 
-            // Rebuild sessionListViewData to reflect machine changes
-            const sessionListViewData = buildSessionListViewData(
-                state.sessions
-            );
-
+            // Rows contain machine IDs only. Their labels and grouping use
+            // machine subscriptions, independent of the session projection.
             return {
                 ...state,
                 machines: mergedMachines,
                 machinesStatus: replace ? 'ready' : state.machinesStatus,
-                sessionListViewData
+                sessionListViewData: state.sessionListViewData ?? buildSessionListViewData(state.sessions, state.unreadSessionIds),
             };
         }),
         deleteMachine: (machineId: string) => set((state) => {
@@ -1364,7 +1372,6 @@ export const storage = create<StorageState>()((set, get) => {
             return {
                 ...state,
                 machines: remaining,
-                sessionListViewData: buildSessionListViewData(state.sessions)
             };
         }),
         // Artifact methods
@@ -1627,6 +1634,10 @@ export function useSessions() {
     return storage(useShallow((state) => state.isDataReady ? state.sessionsData : null));
 }
 
+export function useSessionExists(id: string): boolean {
+    return storage(state => !!state.sessions[id]);
+}
+
 export function useSession(id: string): Session | null {
     return storage(useShallow((state) => state.sessions[id] ?? null));
 }
@@ -1637,6 +1648,7 @@ export function useSessionMessages(sessionId: string): {
     messages: Message[],
     isLoaded: boolean,
     hasMoreOlder: boolean,
+    olderBeforeSeq?: number | null,
     isLoadingOlder: boolean,
     hasMoreNewer: boolean,
     isLoadingNewer: boolean,
@@ -1651,6 +1663,7 @@ export function useSessionMessages(sessionId: string): {
             messages: session?.messages ?? emptyArray,
             isLoaded: session?.isLoaded ?? false,
             hasMoreOlder: session?.hasMoreOlder ?? false,
+            olderBeforeSeq: session?.olderBeforeSeq ?? null,
             isLoadingOlder: session?.isLoadingOlder ?? false,
             hasMoreNewer: session?.hasMoreNewer ?? false,
             isLoadingNewer: session?.isLoadingNewer ?? false,
@@ -1703,17 +1716,34 @@ export function useLocalSettings(): LocalSettings {
     return storage(useShallow((state) => state.localSettings));
 }
 
+// Machine snapshots are immutable. Do not sort for each session/message
+// notification, or once per subscriber to the very same snapshot.
+const machineLists = new WeakMap<StorageState['machines'], { all: Machine[]; active: Machine[] }>();
+
 export function useAllMachines(options?: { includeOffline?: boolean }): Machine[] {
     const includeOffline = options?.includeOffline ?? false;
     return storage(useShallow((state) => {
         if (!state.isDataReady) return [];
-        const machines = Object.values(state.machines).sort((a, b) => b.createdAt - a.createdAt);
-        return includeOffline ? machines : machines.filter((v) => v.active);
+        let lists = machineLists.get(state.machines);
+        if (!lists) {
+            const all = Object.values(state.machines).sort((a, b) => b.createdAt - a.createdAt);
+            lists = { all, active: all.filter(machine => machine.active) };
+            machineLists.set(state.machines, lists);
+        }
+        return includeOffline ? lists.all : lists.active;
     }));
 }
 
 export function useMachine(machineId: string): Machine | null {
     return storage(useShallow((state) => state.machines[machineId] ?? null));
+}
+
+// Sidebar rows only render the label, not a machine's last heartbeat.
+export function useMachineLabel(machineId: string | null): string | null {
+    return storage(state => {
+        const metadata = machineId ? state.machines[machineId]?.metadata : null;
+        return metadata?.displayName || metadata?.host || null;
+    });
 }
 
 export function useSessionListViewData(): SessionListViewItem[] | null {

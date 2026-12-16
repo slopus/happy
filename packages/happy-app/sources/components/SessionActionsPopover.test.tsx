@@ -21,7 +21,7 @@ vi.mock('react-native-unistyles', () => {
     return { StyleSheet: { create: (factory: any) => factory(theme) }, useUnistyles: () => ({ theme }) };
 });
 vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
-vi.mock('@/sync/storage', () => ({ useSession: () => mocks.session, useMachine: () => null }));
+vi.mock('@/sync/storage', () => ({ useSession: () => mocks.session, useSessionExists: () => !!mocks.session, useMachineLabel: () => null }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/hooks/useSessionQuickActions', () => ({ useSessionQuickActions: () => {
     const [, perform] = useHappyAction(async () => { mocks.executions(); await mocks.pending; });

@@ -10,7 +10,6 @@ import { isTaskPermissionModeSelectable } from '@/utils/taskPermissionModes';
 import { createScheduledTasksController } from './scheduledTasks';
 import { resolveComposerReferences, resolveExplicitComposerReferences, parseComposerDraft, composerReferenceDisplay, buildComposerReferenceExcerpt, type ComposerReference } from './composerReferences';
 import { getUserMessageDisplayText } from '@/components/messageDisplayText';
-import { saveSessionWarmMessageTime } from './sessionWarmCache';
 import { getConversationMessageTime } from './sessionConversationTime';
 import { getUserMessageTime } from './sessionUserActivity';
 import { updateEncryptedSessionMetadata } from './sessionMetadata';
@@ -180,6 +179,8 @@ import {
     removeSessionFromWarmCache,
     removeSessionsFromWarmCache,
     saveSessionWarmLatestPage,
+    saveSessionWarmMessageTimes,
+    type SessionMessageTimes,
     saveSessionWarmSnapshots,
     touchSessionWarmLatestPage,
     clearSessionWarmCache,
@@ -295,6 +296,7 @@ type SessionRouteOperation = {
     sessionId: string;
     owner: SessionRouteOwner;
     cancelled: boolean;
+    ready?: boolean;
     messageLease: SessionMessageLease;
     messageLoad: SessionMessageLoadOperation;
     latestPage: Promise<V3GetSessionMessagesResponse>;
@@ -442,6 +444,7 @@ export type LocalMessageQueueReceipt = {
 };
 
 type SessionMessageCacheGeneration = {
+    failedOlderPage?: { connection: number; beforeSeq: number; owner: () => boolean };
     localMessageIds?: Map<string, string>;
     // Receipt provenance outlives the optimistic display overlay so a
     // same-generation projection retry can recover exactly what was accepted.
@@ -626,6 +629,9 @@ class Sync {
     // range has been fetched. Normalized messages do not retain API sequences.
     private sessionCachedMessageSeqs = new Map<string, Set<number>>();
     private sessionMessageLoadGate = new SessionMessageLoadGate();
+    // Only leases restored from encrypted startup pages can paint before
+    // verification. Reopening, eviction and account changes invalidate them.
+    private readonly warmPreviewLeases = new WeakSet<SessionMessageLease>();
     private sessionMessageCacheGenerations = new Map<string, SessionMessageCacheGeneration>();
     // The caller owns receipt lifetime. Keep recovery provenance weakly, outside
     // evictable display caches; deleting a session revokes all its receipts.
@@ -3406,7 +3412,44 @@ class Sync {
         await this.writeSessionSnapshots(() => fetchActiveSessionSnapshots(this.credentials!, INITIAL_ACTIVE_SESSION_LIMIT));
     }
 
+    // A cold offline launch has no previous socket to reconnect. Reconcile
+    // just the failed lanes on its first connection (also covers recovered
+    // sockets). Recheck credentials and state after any foreground route work.
+    private recoverFailedSessionLists = async () => {
+        const owner = this.captureHistoryOwner('');
+        const generation = this.nativeConnectionGeneration;
+        const stillConnected = () => owner.isCurrent() && this.nativeConnectionGeneration === generation
+            && storage.getState().socketStatus === 'connected';
+        // A request started offline can reject *after* the connection event.
+        // Wait only for requests owned by that edge, never a subsequent page.
+        const bootstrap = this.sessionBootstrapInFlight;
+        const history = this.sessionHistoryInFlight;
+        await bootstrap;
+        await userInteractionPriority.wait();
+        if (!stillConnected()) return;
+        if (useSessionListSyncState.getState().bootstrap === 'error' && this.retryBootstrapOnConnect) {
+            this.requestBoundedSessionBootstrap();
+        }
+        await history;
+        await userInteractionPriority.wait();
+        if (stillConnected()) this.resumeFailedSessionHistory();
+    };
+
+    private resumeFailedSessionHistory = () => {
+        if (!this.retryHistoryOnConnect || useSessionListSyncState.getState().history !== 'error'
+            || this.sessionHistoryInFlight || this.shouldPrioritizeInitialSessionRoute()) return;
+        // Reuse the initial idle scheduler and the failed cursor. A simultaneous
+        // route promotion or manual retry takes precedence through its task guard.
+        void this.scheduleInitialSessionHistory();
+    };
+
+    private nativeConnectionGeneration = 0;
+    private retryBootstrapOnConnect = false;
+    private retryHistoryOnConnect = false;
+
     private resetSessionListOwner = () => {
+        this.retryBootstrapOnConnect = false;
+        this.retryHistoryOnConnect = false;
         this.cancelScheduledSessionHistory?.();
         this.sessionHistoryTask = null;
         this.sessionHistoryReconciliationPending = false;
@@ -3428,6 +3471,7 @@ class Sync {
         this.boundedSessionBootstrapDeferred = false;
         if (this.sessionBootstrapInFlight) return this.sessionBootstrapInFlight;
         const owner = this.captureHistoryOwner('');
+        this.retryBootstrapOnConnect = false;
         useSessionListSyncState.setState({ bootstrap: 'loading' });
         const request = (async () => {
             // Keep callers bounded: InvalidateSync cannot retry a swallowed error,
@@ -3440,6 +3484,11 @@ class Sync {
                     if (!owner.isCurrent()) return;
                     storage.getState().applyReady();
                     useSessionListSyncState.setState({ bootstrap: 'ready' });
+                    // A successful foreground refresh is also evidence of a
+                    // restored transport, even if the socket never disconnected.
+                    if (Platform.OS !== 'web' && storage.getState().socketStatus === 'connected') {
+                        this.resumeFailedSessionHistory();
+                    }
                     return;
                 } catch (error) {
                     if (!owner.isCurrent()) return;
@@ -3447,6 +3496,7 @@ class Sync {
                     const retry = failure?.retryable === true && attempt < 2;
                     log.log(`session-list-refresh-failed kind=${failure?.kind ?? 'sync'} status=${failure?.status ?? 'none'} attempt=${attempt + 1} elapsedMs=${Date.now() - startedAt} retry=${retry}`);
                     if (!retry) {
+                        this.retryBootstrapOnConnect = failure?.retryable === true;
                         useSessionListSyncState.setState({ bootstrap: 'error' });
                         return;
                     }
@@ -3479,6 +3529,11 @@ class Sync {
     public sessionRouteBecameInteractive = async (): Promise<void> => {
         if (this.sessionListOwner !== this.encryption) this.resetSessionListOwner();
         this.releaseDeferredSessionWork(this.sessionRouteOwnership.current() ?? undefined);
+        this.resumeOlderPage();
+        return this.scheduleInitialSessionHistory();
+    };
+
+    private scheduleInitialSessionHistory = async (): Promise<void> => {
         if (this.initialSessionHistoryScheduled) {
             if (!this.sessionHistoryTask && !this.sessionHistoryInFlight
                 && this.historyReconciliationDeferred) this.requestHistoryReconciliation();
@@ -3564,6 +3619,7 @@ class Sync {
 
         const cursor = this.nextSessionHistoryCursor;
         const owner = this.captureHistoryOwner('');
+        this.retryHistoryOnConnect = false;
         useSessionListSyncState.setState({ history: 'loading' });
         const request = (async () => {
             for (let attempt = 0; attempt < 3; attempt++) {
@@ -3582,6 +3638,7 @@ class Sync {
                     log.log(`session-history-load-failed kind=${failure?.kind ?? 'sync'} status=${failure?.status ?? 'none'} attempt=${attempt + 1} elapsedMs=${Date.now() - startedAt} retry=${retry}`);
                     if (!retry) {
                         this.initialSessionHistoryScheduled = false;
+                        this.retryHistoryOnConnect = failure?.retryable === true;
                         useSessionListSyncState.setState({ history: 'error' });
                         return false;
                     }
@@ -3963,10 +4020,16 @@ class Sync {
             return Promise.reject(new SessionRouteAbandonedError());
         }
         this.retainSessionMessageCache(sessionId);
-        storage.setState(state => state.sessionMessages[sessionId] ? ({ sessionMessages: {
-            ...state.sessionMessages,
-            [sessionId]: { ...state.sessionMessages[sessionId], latestVerifiedOwnerEpoch: null },
-        } }) : state);
+        // A restored native page often has no verification yet. Rewriting
+        // it here would invalidate the conversation just mounted from cache.
+        storage.setState(state => {
+            const cached = state.sessionMessages[sessionId];
+            if (!cached || (Platform.OS !== 'web' && cached.latestVerifiedOwnerEpoch == null)) return state;
+            return { sessionMessages: {
+                ...state.sessionMessages,
+                [sessionId]: { ...cached, latestVerifiedOwnerEpoch: null },
+            } };
+        });
         const messageLease = this.sessionMessageLoadGate.enter(sessionId);
         const hasLoadedMessageCache = storage.getState().sessionMessages[sessionId]?.isLoaded === true
             && this.getSessionProjectedMessageSeq(sessionId) !== null;
@@ -4104,7 +4167,9 @@ class Sync {
         // already await their message work as part of `opening`.
         void opening.then(async result => {
             if (result === 'ready') {
+                operation.ready = true;
                 this.sessionRouteOwnership.opened(owner);
+                this.resumeOlderPage();
                 void this.startHistoryPrefetch();
             }
             if (result === 'not-found') {
@@ -4974,24 +5039,36 @@ class Sync {
         }
     }
 
-    /** Only durable wire rows/ACKs advance recency; local projections and heartbeats do not. */
-    private observeSessionMessageTime = (sessionId: string, messages: readonly { createdAt: number }[]) => {
+    /** Commit sequence, turn state and both ordering clocks together. The
+     * caller persists the returned clocks with the page when it has one. */
+    private observeSessionActivity = (
+        sessionId: string,
+        conversationAt: number | null,
+        userAt: number | null,
+        event?: Pick<Session, 'updatedAt' | 'seq'> & Partial<Pick<Session, 'thinking' | 'thinkingAt'>>,
+    ): SessionMessageTimes => {
         const session = storage.getState().sessions[sessionId];
-        if (!session) return;
-        const lastMessageAt = messages.reduce((latest, message) => mergeLastMessageAt(latest, message.createdAt), session.lastMessageAt);
-        if (lastMessageAt !== session.lastMessageAt) this.applySessions([{ ...session, lastMessageAt }]);
-        if (typeof lastMessageAt === 'number' && this.sessionWarmCacheAccountKey) {
-            saveSessionWarmMessageTime(this.sessionWarmCacheAccountKey, sessionId, lastMessageAt);
+        if (!session) return {};
+        const times: SessionMessageTimes = {};
+        if (conversationAt !== null) {
+            times.lastMessageAt = Math.max(session.lastMessageAt ?? 0, conversationAt);
+        } else if (!event && typeof session.lastMessageAt === 'number') {
+            // A page of only service messages may follow a newer live row.
+            times.lastMessageAt = session.lastMessageAt;
         }
-    };
-
-    private observeSessionUserTime = (sessionId: string, at: number) => {
-        const session = storage.getState().sessions[sessionId];
-        if (!session || !Number.isFinite(at) || at <= 0) return;
-        const latest = Math.max(session.lastUserMessageAt ?? 0, session.metadata?.lastUserMessageAt ?? 0, at);
-        if (latest !== session.lastUserMessageAt) this.applySessions([{ ...session, lastUserMessageAt: latest }]);
-        if (this.sessionWarmCacheAccountKey) saveSessionWarmMessageTime(this.sessionWarmCacheAccountKey, sessionId, latest, 'lastUserMessageAt');
-        this.persistSessionUserTime(sessionId);
+        if (userAt !== null && Number.isFinite(userAt) && userAt > 0) {
+            times.lastUserMessageAt = Math.max(session.lastUserMessageAt ?? 0, session.metadata?.lastUserMessageAt ?? 0, userAt);
+        }
+        if (event || (times.lastMessageAt !== undefined && times.lastMessageAt !== session.lastMessageAt)
+            || (times.lastUserMessageAt !== undefined && times.lastUserMessageAt !== session.lastUserMessageAt)) {
+            this.applySessions([{ ...session, ...event, ...times }]);
+        }
+        // applySessions persists changed sessions. A duplicate marker can
+        // still retry a previously failed metadata write without a list commit.
+        if (times.lastUserMessageAt !== undefined && storage.getState().sessions[sessionId] === session) {
+            this.persistSessionUserTime(sessionId);
+        }
+        return times;
     };
 
     private persistSessionUserTime = (sessionId: string): void => {
@@ -5273,18 +5350,20 @@ class Sync {
                 if (!owner.isCurrent() || this.pendingOutbox.get(sessionId) !== pending) return;
             }
             if (Array.isArray(data.messages)) {
-                this.observeSessionMessageTime(sessionId, data.messages);
                 const submitted = new Map(batch.map(message => [message.localId, message.userSentAt]));
+                let conversationAt = 0;
+                let userAt = 0;
                 for (const message of data.messages) {
-                    const at = message.localId ? submitted.get(message.localId) : undefined;
-                    if (at) this.observeSessionUserTime(sessionId, at);
+                    conversationAt = Math.max(conversationAt, message.createdAt);
+                    if (message.localId) userAt = Math.max(userAt, submitted.get(message.localId) ?? 0);
                 }
+                const times = this.observeSessionActivity(sessionId, conversationAt || null, userAt || null);
                 if (this.sessionWarmCacheAccountKey) {
                     const contents = new Map(batch.map(message => [message.localId, message.content]));
                     appendSessionWarmMessages(this.sessionWarmCacheAccountKey, sessionId, data.messages.flatMap(message => {
                         const content = message.localId ? contents.get(message.localId) : undefined;
                         return content ? [{ ...message, content: { t: 'encrypted' as const, c: content } }] : [];
-                    }));
+                    }), times);
                 }
             }
             const delivery = this.continuationDeliveries.get(sessionId);
@@ -5318,7 +5397,10 @@ class Sync {
                     frontier = applyLatestRange(frontier, { minSeq: message.seq, maxSeq: message.seq }, true);
                 }
                 this.sessionMessageFrontiers.set(sessionId, frontier!);
-                storage.getState().applyOlderMessagesPagination(sessionId, { hasMore: frontier!.hasMoreOlder });
+                storage.getState().applyOlderMessagesPagination(sessionId, {
+                    hasMore: frontier!.hasMoreOlder,
+                    beforeSeq: Platform.OS === 'web' ? undefined : frontier!.olderBeforeSeq,
+                });
             }
         } catch (error) {
             this.maybeStartBackgroundSendWatchdog();
@@ -5441,7 +5523,7 @@ class Sync {
         if (!owner.isCurrent()) throw new SessionWriteCancelled();
         if (response.status === 404) throw new SessionNotFoundError();
         if (!response.ok) {
-            throw new Error(`Failed to fetch initial page for ${sessionId}: ${response.status}`);
+            throw new SessionRequestError('http', response.status);
         }
         const data = response.data!;
         if (!owner.isCurrent()) throw new SessionWriteCancelled();
@@ -5490,6 +5572,8 @@ class Sync {
             throw new Error(`Failed to decrypt complete latest message page for ${sessionId}`);
         }
 
+        let conversationAt = 0;
+        let userAt = 0;
         const normalizedMessages: NormalizedMessage[] = [];
         const normalizedWireIds = new Map<NormalizedMessage, string>();
         for (const decrypted of decryptedMessages) {
@@ -5500,14 +5584,14 @@ class Sync {
                 decrypted.createdAt,
                 decrypted.content,
             );
+            conversationAt = Math.max(conversationAt, getConversationMessageTime(decrypted, normalized) ?? 0);
+            userAt = Math.max(userAt, getUserMessageTime(decrypted, normalized) ?? 0);
             if (normalized) {
                 normalizedMessages.push(normalized);
                 normalizedWireIds.set(normalized, decrypted.id);
             }
         }
-        this.observeSessionMessageTime(sessionId, decryptedMessages.map(message => ({ createdAt: getConversationMessageTime(message) ?? 0 })).filter(message => message.createdAt > 0));
-        const latestUserTime = decryptedMessages.reduce((latest, message) => Math.max(latest, getUserMessageTime(message) ?? 0), 0);
-        if (latestUserTime) this.observeSessionUserTime(sessionId, latestUserTime);
+        const times = this.observeSessionActivity(sessionId, conversationAt || null, userAt || null);
         this.retireObservedLocalMessages(sessionId, normalizedMessages);
         if (source === 'network') {
             this.observeDeliveredContinuationMessages(sessionId, decryptedMessages);
@@ -5532,13 +5616,23 @@ class Sync {
         storage.getState().applyMessagesLoaded(sessionId);
         storage.getState().applyOlderMessagesPagination(sessionId, {
             hasMore: frontier.hasMoreOlder,
+            beforeSeq: Platform.OS === 'web' ? undefined : frontier.olderBeforeSeq,
         });
         if (source === 'network') this.recordRoutePageCommit(operation, maxSeq);
-        if (warmAccount) {
-            saveSessionWarmLatestPage(warmAccount, sessionId, data);
+        if (Platform.OS !== 'web' && source === 'warm-cache') {
+            const lease = this.sessionMessageLoadGate.currentLease(sessionId);
+            if (lease && lease.leaseEpoch === operation.leaseEpoch) this.warmPreviewLeases.add(lease);
+        }
+        // Reading a startup page must not rewrite the entire encrypted cache
+        // or reorder its three most recently viewed conversations.
+        if (warmAccount && source === 'warm-cache') {
+            saveSessionWarmMessageTimes(warmAccount, sessionId, times);
+        }
+        if (warmAccount && source === 'network') {
+            saveSessionWarmLatestPage(warmAccount, sessionId, data, times);
             // Startup warm pages can combine non-adjacent realtime records;
             // only a server page certifies the interval between its messages.
-            if (Platform.OS !== 'web' && source === 'network') {
+            if (Platform.OS !== 'web') {
                 sessionHistoryPageCache.save(warmAccount, sessionId, SEQ_BACKWARD_INITIAL_SENTINEL, data, pageCacheGeneration);
             }
         }
@@ -5681,18 +5775,20 @@ class Sync {
         if (!fullyDecrypted) {
             throw new Error(`Failed to decrypt complete message page for ${sessionId}`);
         }
+        let conversationAt = 0;
+        let userAt = 0;
         const normalizedMessages: NormalizedMessage[] = [];
         for (let i = 0; i < decryptedMessages.length; i++) {
             const decrypted = decryptedMessages[i];
             if (!decrypted) continue;
             const normalized = normalizeRawMessage(decrypted.id, decrypted.localId, decrypted.createdAt, decrypted.content);
+            conversationAt = Math.max(conversationAt, getConversationMessageTime(decrypted, normalized) ?? 0);
+            userAt = Math.max(userAt, getUserMessageTime(decrypted, normalized) ?? 0);
             if (normalized) {
                 normalizedMessages.push(normalized);
             }
         }
-        this.observeSessionMessageTime(sessionId, decryptedMessages.map(message => ({ createdAt: getConversationMessageTime(message) ?? 0 })).filter(message => message.createdAt > 0));
-        const latestUserTime = decryptedMessages.reduce((latest, message) => Math.max(latest, getUserMessageTime(message) ?? 0), 0);
-        if (latestUserTime) this.observeSessionUserTime(sessionId, latestUserTime);
+        const times = this.observeSessionActivity(sessionId, conversationAt || null, userAt || null);
         this.retireObservedLocalMessages(sessionId, normalizedMessages);
         this.observeDeliveredContinuationMessages(sessionId, decryptedMessages);
         // Older pages may belong to a disconnected island below an ACK. Only
@@ -5701,13 +5797,36 @@ class Sync {
             advancesLatestProjection ? Math.max(...messages.map(message => message.seq)) : undefined);
         this.recordFetchedMessageRange(sessionId, messages);
         if (warmAccount) {
-            appendSessionWarmMessages(warmAccount, sessionId, messages);
+            appendSessionWarmMessages(warmAccount, sessionId, messages, times);
         }
         return {
             current: true,
             hasMutableToolResult: this.containsMutableToolResult(sessionId, normalizedMessages),
         };
     }
+
+    // Ordinary native chats have no continuation hook. Their older page can
+    // fail while the cached route has no interactive owner, or reject after
+    // reconnect. Keep the failed cursor with the cache, never a mounted view.
+    private resumeOlderPage = () => {
+        const route = this.sessionRouteOwnership.current();
+        if (Platform.OS === 'web' || !route || route.phase !== 'interactive') return;
+        const id = route.sessionId;
+        const cache = this.sessionMessageCacheGenerations.get(id);
+        const read = cache?.failedOlderPage;
+        if (!read || !cache || read.connection === this.nativeConnectionGeneration) return;
+        const state = storage.getState();
+        if (state.socketStatus !== 'connected' || state.currentViewingSessionId !== id
+            || (this.activeOpenSession && !this.activeOpenSession.ready)) return;
+        delete cache.failedOlderPage;
+        const page = state.sessionMessages[id];
+        if (!read.owner() || !page?.olderError || !page.hasMoreOlder || page.isLoadingOlder
+            || state.sessions[id]?.metadata?.continuationOfSessionId
+            || this.sessionMessageFrontiers.get(id)?.olderBeforeSeq !== read.beforeSeq) return;
+        // loadOlderMessages owns the error state. A second failure stays
+        // actionable until a manual retry or another real connection edge.
+        void this.loadOlderMessages(id).catch(() => undefined);
+    };
 
     /**
      * Fetch one page of older messages for a session and prepend them to the
@@ -5729,6 +5848,9 @@ class Sync {
 
         const cacheGeneration = this.sessionMessageCacheGenerations.get(sessionId) ?? {};
         this.sessionMessageCacheGenerations.set(sessionId, cacheGeneration);
+        const connection = this.nativeConnectionGeneration;
+        delete cacheGeneration.failedOlderPage;
+        let retryableNetworkFailure: boolean | undefined;
         const loadingToken = {};
         this.sessionOlderLoadingTokens.set(sessionId, loadingToken);
         const encryptionOwner = this.encryption;
@@ -5743,7 +5865,16 @@ class Sync {
         }) : state);
         const lease = this.sessionMessageLoadGate.currentLease(sessionId)
             ?? this.sessionMessageLoadGate.enter(sessionId);
-        const operation = this.sessionMessageLoadGate.begin(lease);
+        // A warm native transcript can request older rows while its latest
+        // page is being verified. The two reads merge disjoint ranges. Giving
+        // each prepend a new epoch cancels both opening and its recovery.
+        // Share only the current opening epoch. The older token, lock and
+        // cursor guards still own pagination; navigating away cancels both.
+        const route = this.activeOpenSession;
+        const operation = Platform.OS !== 'web' && route?.messageLease === lease
+            && !route.cancelled && !route.ready && this.sessionRouteOwnership.owns(route.owner)
+            && this.sessionMessageLoadGate.isCurrent(route.messageLoad)
+            ? route.messageLoad : this.sessionMessageLoadGate.begin(lease);
         setOlderError(null);
         if (!cachedPage) storage.getState().applyOlderMessagesLoading(sessionId, true);
         const lock = this.getSessionMessageLock(sessionId);
@@ -5766,8 +5897,13 @@ class Sync {
                     storage.getState().applyOlderMessagesLoading(sessionId, true);
                     const response = await apiSocket.request(
                         `/v3/sessions/${sessionId}/messages?before_seq=${beforeSeq}&limit=100`
-                    );
+                    ).catch((error: unknown) => {
+                        retryableNetworkFailure = error instanceof TypeError
+                            || (error instanceof SessionRequestError && error.retryable);
+                        throw error;
+                    });
                     if (!response.ok) {
+                        retryableNetworkFailure = new SessionRequestError('http', response.status).retryable;
                         throw new Error(`Failed to load older messages for ${sessionId}: ${response.status}`);
                     }
                     return await response.json() as V3GetSessionMessagesResponse;
@@ -5817,6 +5953,7 @@ class Sync {
                 this.sessionMessageFrontiers.set(sessionId, nextFrontier);
                 storage.getState().applyOlderMessagesPagination(sessionId, {
                     hasMore: nextFrontier.hasMoreOlder,
+                    beforeSeq: Platform.OS === 'web' ? undefined : nextFrontier.olderBeforeSeq,
                 });
             });
         } catch (error) {
@@ -5824,9 +5961,19 @@ class Sync {
             throw error;
         } finally {
             if (ownsLoading()) {
-                if (!this.sessionMessageLoadGate.isCurrent(operation)) setOlderError('History load interrupted. Retry.');
+                const interrupted = !this.sessionMessageLoadGate.isCurrent(operation);
+                if (interrupted) setOlderError('History load interrupted. Retry.');
                 this.sessionOlderLoadingTokens.delete(sessionId);
                 storage.getState().applyOlderMessagesLoading(sessionId, false);
+                // A reconnect can also supersede the request before fetch starts.
+                // An explicit permanent transport failure still takes precedence.
+                if (Platform.OS !== 'web' && (retryableNetworkFailure ?? interrupted)) {
+                    cacheGeneration.failedOlderPage = {
+                        connection, beforeSeq: frontier.olderBeforeSeq,
+                        owner: this.captureHistoryOwner(sessionId).isCurrent,
+                    };
+                    this.resumeOlderPage();
+                }
             }
         }
     }
@@ -5879,7 +6026,19 @@ class Sync {
         apiSocket.onMessage('ephemeral', this.handleEphemeralUpdate.bind(this));
         apiSocket.onMessage('session-stream', this.handleSessionTextStream);
         this.stopTextStreamStatus?.();
+        let connected = false;
         this.stopTextStreamStatus = apiSocket.onStatusChange(status => {
+            const rejoined = !connected && status === 'connected';
+            connected = status === 'connected';
+            if (rejoined && Platform.OS !== 'web') {
+                this.nativeConnectionGeneration++;
+                // Let socket listeners publish connectivity and open the route first.
+                void Promise.resolve().then(this.resumeOlderPage);
+                if (this.retryBootstrapOnConnect || this.retryHistoryOnConnect
+                    || this.sessionBootstrapInFlight || this.sessionHistoryInFlight) {
+                    void this.recoverFailedSessionLists();
+                }
+            }
             if (status !== 'connected') {
                 this.resetPresence();
                 interruptAllSessionTextStreams();
@@ -6015,22 +6174,18 @@ class Sync {
                     if (isTaskComplete || isTaskStarted) {
                         console.log(`🔄 [Sync] Updating thinking state: isTaskComplete=${isTaskComplete}, isTaskStarted=${isTaskStarted}`);
                     }
-                    // Update session
-                    const conversationAt = getConversationMessageTime(decrypted);
-                    if (conversationAt !== null) this.observeSessionMessageTime(updateData.body.sid, [{ createdAt: conversationAt }]);
-                    const userAt = getUserMessageTime(decrypted);
-                    if (userAt) this.observeSessionUserTime(updateData.body.sid, userAt);
                     const session = storage.getState().sessions[updateData.body.sid];
                     if (session) {
-                        this.applySessions([{
-                            ...session,
-                            updatedAt: updateData.createdAt,
-                            lastMessageAt: mergeLastMessageAt(session.lastMessageAt, getConversationMessageTime(decrypted) ?? undefined),
-                            seq: Math.max(session.seq, updateData.body.message.seq),
-                            // Update thinking state based on task lifecycle events
-                            ...(!isSubagentEvent && lifecycleAt >= session.thinkingAt && (isTaskComplete || isTaskStarted)
-                                ? { thinking: isTaskStarted, thinkingAt: lifecycleAt } : {})
-                        }])
+                        const times = this.observeSessionActivity(session.id,
+                            getConversationMessageTime(decrypted, lastMessage),
+                            getUserMessageTime(decrypted, lastMessage), {
+                                updatedAt: updateData.createdAt,
+                                seq: Math.max(session.seq, updateData.body.message.seq),
+                                ...(!isSubagentEvent && lifecycleAt >= session.thinkingAt && (isTaskComplete || isTaskStarted)
+                                    ? { thinking: isTaskStarted, thinkingAt: lifecycleAt } : {}),
+                            });
+                        // A gap or a history reader may not accept the ciphertext below.
+                        if (this.sessionWarmCacheAccountKey) saveSessionWarmMessageTimes(this.sessionWarmCacheAccountKey, session.id, times);
                     }
 
                     // A saved-role ACK belongs to the bound configuration
@@ -6140,7 +6295,14 @@ class Sync {
                         }
                         this.getMessagesSync(updateData.body.sid).invalidate(incomingSeq);
                     } else {
-                        this.releaseSessionMessageCache(updateData.body.sid);
+                        // A pre-open live event cannot certify a disconnected
+                        // preview. Keep it readable, without projecting this event
+                        // or fetching in the background. openSession still has a
+                        // null applied sequence and must request a fresh page.
+                        const lease = this.sessionMessageLoadGate.currentLease(updateData.body.sid);
+                        if (currentLastSeq !== null || !lease || !this.warmPreviewLeases.has(lease)) {
+                            this.releaseSessionMessageCache(updateData.body.sid);
+                        }
                     }
                 }
             }
@@ -6640,8 +6802,13 @@ class Sync {
 
         // Process activity updates through smart debounce accumulator
         if (updateData.type === 'activity') {
-            // console.log('adding activity update ' + updateData.id);
-            this.activityAccumulator.addUpdate(updateData);
+            const { currentViewingSessionId, sessions } = storage.getState();
+            const viewedWorker = currentViewingSessionId
+                ? sessions[currentViewingSessionId]?.metadata?.conversationActiveSessionId
+                : undefined;
+            const background = Platform.OS !== 'web' && updateData.id !== currentViewingSessionId
+                && updateData.id !== viewedWorker;
+            this.activityAccumulator.addUpdate(updateData, background);
         }
 
         // Handle machine activity updates
@@ -6748,8 +6915,8 @@ class Sync {
                 && merged.createdAt === existing.createdAt
                 && merged.metadataVersion === existing.metadataVersion
                 && merged.agentStateVersion === existing.agentStateVersion
-                && JSON.stringify(merged.metadata) === JSON.stringify(existing.metadata)
-                && JSON.stringify(merged.agentState) === JSON.stringify(existing.agentState)
+                && (merged.metadata === existing.metadata || JSON.stringify(merged.metadata) === JSON.stringify(existing.metadata))
+                && (merged.agentState === existing.agentState || JSON.stringify(merged.agentState) === JSON.stringify(existing.agentState))
             ))) return [];
             return [merged];
         });

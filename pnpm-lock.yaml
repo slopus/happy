@@ -16,6 +16,9 @@ patchedDependencies:
   fflate@0.8.3:
     hash: 714376135bb621edb5604ee53e6831513d435a7f1e01bc481fac77a61ac4e14d
     path: packages/paws-bots/patches/fflate@0.8.3.patch
+  react-native-drawer-layout@4.2.2:
+    hash: cdee9f8d94730761b7f299cafa5e3ecd24a503f6ac3125800f2279efbfc9f227
+    path: packages/happy-app/patches/react-native-drawer-layout@4.2.2.patch
 
 importers:
 
@@ -754,6 +757,9 @@ importers:
       react-native-diff-view:
         specifier: ^1.1.2
         version: 1.1.2(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
+      react-native-drawer-layout:
+        specifier: 4.2.2
+        version: 4.2.2(patch_hash=cdee9f8d94730761b7f299cafa5e3ecd24a503f6ac3125800f2279efbfc9f227)(react-native-gesture-handler@2.30.0(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
       react-native-enriched:
         specifier: ^0.1.2
         version: 0.1.6(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
@@ -27342,7 +27348,7 @@ snapshots:
       color: 4.2.3
       react: 19.2.0
       react-native: 0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0)
-      react-native-drawer-layout: 4.2.2(react-native-gesture-handler@2.30.0(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
+      react-native-drawer-layout: 4.2.2(patch_hash=cdee9f8d94730761b7f299cafa5e3ecd24a503f6ac3125800f2279efbfc9f227)(react-native-gesture-handler@2.30.0(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
       react-native-gesture-handler: 2.30.0(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
       react-native-reanimated: 4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
       react-native-safe-area-context: 5.7.0(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
@@ -27358,7 +27364,7 @@ snapshots:
       color: 4.2.3
       react: 19.3.1
       react-native: 0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1)
-      react-native-drawer-layout: 4.2.2(react-native-gesture-handler@2.30.0(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
+      react-native-drawer-layout: 4.2.2(patch_hash=cdee9f8d94730761b7f299cafa5e3ecd24a503f6ac3125800f2279efbfc9f227)(react-native-gesture-handler@2.30.0(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
       react-native-gesture-handler: 2.30.0(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
       react-native-reanimated: 4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
       react-native-safe-area-context: 5.7.0(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
@@ -37389,7 +37395,7 @@ snapshots:
       react-native: 0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0)
       refractor: 2.10.1
 
-  react-native-drawer-layout@4.2.2(react-native-gesture-handler@2.30.0(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0):
+  react-native-drawer-layout@4.2.2(patch_hash=cdee9f8d94730761b7f299cafa5e3ecd24a503f6ac3125800f2279efbfc9f227)(react-native-gesture-handler@2.30.0(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0):
     dependencies:
       color: 4.2.3
       react: 19.2.0
@@ -37398,7 +37404,7 @@ snapshots:
       react-native-reanimated: 4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0))(react-native@0.83.1(@babel/core@7.29.13)(@types/react@19.1.17)(react@19.2.0))(react@19.2.0)
       use-latest-callback: 0.2.6(react@19.2.0)
 
-  react-native-drawer-layout@4.2.2(react-native-gesture-handler@2.30.0(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1):
+  react-native-drawer-layout@4.2.2(patch_hash=cdee9f8d94730761b7f299cafa5e3ecd24a503f6ac3125800f2279efbfc9f227)(react-native-gesture-handler@2.30.0(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native-reanimated@4.2.3(react-native-worklets@0.7.2(@babel/core@7.29.13)(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@types/react@19.3.0)(react@19.3.1))(react@19.3.1):
     dependencies:
       color: 4.2.3
       react: 19.3.1

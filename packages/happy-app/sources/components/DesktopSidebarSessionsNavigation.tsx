@@ -1,3 +1,4 @@
+import { useSidebarReadingOrder } from './sidebarReadingOrder';
 import { supportedCodingAgentIds } from '@slopus/happy-wire';
 import { useWebPopoverDismiss } from '@/hooks/useWebPopoverDismiss';
 import * as React from 'react';
@@ -546,7 +547,6 @@ function WebDropTarget({ active, children, draggableEntity, draggableId, dropPos
 }
 
 function SidebarListsView() {
-    const scrollState = useSidebarScrollState<SidebarVirtualRow>('lists');
     const styles = stylesheet;
     const { theme } = useUnistyles();
     const router = useRouter();
@@ -772,6 +772,8 @@ function SidebarListsView() {
         return next;
     }, [due, later, expanded, organization.lists, sessionIndex, sidebarGroupExpansion]);
 
+    const { ordered: readingRows, onReadingChange } = useSidebarReadingOrder(rows, 'lists', organization);
+    const scrollState = useSidebarScrollState<SidebarVirtualRow>('lists', onReadingChange);
     const renderRow = React.useCallback(({ item }: { item: SidebarVirtualRow }) => {
         if (item.type === 'due') return <SessionSnoozeReminder session={item.session} selected={item.session.id === selectedSessionId} />;
         if (item.type === 'later') return <SessionSnoozeSection count={item.count} expanded={expanded} toggle={toggle} />;
@@ -918,7 +920,7 @@ function SidebarListsView() {
             <FlatList
                 {...scrollState}
                 contentContainerStyle={styles.listsContent}
-                data={rows}
+                data={readingRows}
                 initialNumToRender={18}
                 keyExtractor={(item) => item.key}
                 keyboardShouldPersistTaps="handled"

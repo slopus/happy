@@ -1,0 +1,143 @@
+diff --git a/src/utils/DrawerGestureContext.tsx b/src/utils/DrawerGestureContext.tsx
+--- a/src/utils/DrawerGestureContext.tsx
++++ b/src/utils/DrawerGestureContext.tsx
+@@ -5,2 +5,7 @@
+   undefined
+ );
++
++// Share the same worklet that finishes a swipe with native drawer buttons.
++export const DrawerMotionContext = React.createContext<
++  ((open: boolean) => void) | undefined
++>(undefined);
+diff --git a/lib/module/utils/DrawerGestureContext.js b/lib/module/utils/DrawerGestureContext.js
+--- a/lib/module/utils/DrawerGestureContext.js
++++ b/lib/module/utils/DrawerGestureContext.js
+@@ -3,3 +3,4 @@
+ import * as React from 'react';
+ export const DrawerGestureContext = /*#__PURE__*/React.createContext(undefined);
++export const DrawerMotionContext = React.createContext(undefined);
+ //# sourceMappingURL=DrawerGestureContext.js.map
+\ No newline at end of file
+diff --git a/lib/typescript/src/utils/DrawerGestureContext.d.ts b/lib/typescript/src/utils/DrawerGestureContext.d.ts
+--- a/lib/typescript/src/utils/DrawerGestureContext.d.ts
++++ b/lib/typescript/src/utils/DrawerGestureContext.d.ts
+@@ -1,3 +1,4 @@
+ import * as React from 'react';
+ export declare const DrawerGestureContext: React.Context<import("react-native-gesture-handler/lib/typescript/handlers/gestures/panGesture").PanGesture | undefined>;
++export declare const DrawerMotionContext: React.Context<((open: boolean) => void) | undefined>;
+ //# sourceMappingURL=DrawerGestureContext.d.ts.map
+\ No newline at end of file
+diff --git a/src/index.tsx b/src/index.tsx
+--- a/src/index.tsx
++++ b/src/index.tsx
+@@ -1,3 +1,3 @@
+-export { DrawerGestureContext } from './utils/DrawerGestureContext';
++export { DrawerGestureContext, DrawerMotionContext } from './utils/DrawerGestureContext';
+ export { DrawerProgressContext } from './utils/DrawerProgressContext';
+ export { useDrawerProgress } from './utils/useDrawerProgress';
+diff --git a/lib/module/index.js b/lib/module/index.js
+--- a/lib/module/index.js
++++ b/lib/module/index.js
+@@ -3,3 +3,3 @@
+-export { DrawerGestureContext } from "./utils/DrawerGestureContext.js";
++export { DrawerGestureContext, DrawerMotionContext } from "./utils/DrawerGestureContext.js";
+ export { DrawerProgressContext } from "./utils/DrawerProgressContext.js";
+ export { useDrawerProgress } from "./utils/useDrawerProgress.js";
+diff --git a/lib/typescript/src/index.d.ts b/lib/typescript/src/index.d.ts
+--- a/lib/typescript/src/index.d.ts
++++ b/lib/typescript/src/index.d.ts
+@@ -1,3 +1,3 @@
+-export { DrawerGestureContext } from './utils/DrawerGestureContext';
++export { DrawerGestureContext, DrawerMotionContext } from './utils/DrawerGestureContext';
+ export { DrawerProgressContext } from './utils/DrawerProgressContext';
+ export { useDrawerProgress } from './utils/useDrawerProgress';
+diff --git a/src/views/Drawer.native.tsx b/src/views/Drawer.native.tsx
+--- a/src/views/Drawer.native.tsx
++++ b/src/views/Drawer.native.tsx
+@@ -23,4 +23,4 @@
+ import type { DrawerProps } from '../types';
+-import { DrawerGestureContext } from '../utils/DrawerGestureContext';
++import { DrawerGestureContext, DrawerMotionContext } from '../utils/DrawerGestureContext';
+ import { DrawerProgressContext } from '../utils/DrawerProgressContext';
+ import { getDrawerWidthNative } from '../utils/getDrawerWidth';
+@@ -177,2 +177,6 @@
++  // Keep drag velocity and the original spring for gestures. For a route
++  // change, allow time for the next screen to paint before uncovering it.
++  // Clamp the first crossing instead of sliding text the last pixel slowly.
++  const androidSlide = Platform.OS === 'android' && drawerType === 'slide';
+   const toggleDrawer = React.useCallback(
+     (open: boolean, velocity?: number) => {
+@@ -191,5 +195,5 @@
+         {
+           velocity,
+-          stiffness: 1000,
+-          damping: 500,
++          stiffness: androidSlide && velocity === undefined ? (open ? 7500 : 420) : 1000,
++          damping: androidSlide && velocity === undefined && !open ? 43 : 500,
+           mass: 3,
+@@ -210,4 +214,5 @@
+     [
+       getDrawerTranslationX,
++      androidSlide,
+       onAnimationEnd,
+       onAnimationStart,
+@@ -425,3 +430,4 @@
+   return (
++    <DrawerMotionContext.Provider value={drawerType === 'permanent' ? undefined : toggleDrawer}>
+     <GestureHandlerRootView style={[styles.container, style]}>
+       <DrawerProgressContext.Provider value={progress}>
+@@ -480,4 +486,5 @@
+       </DrawerProgressContext.Provider>
+     </GestureHandlerRootView>
++    </DrawerMotionContext.Provider>
+   );
+ }
+diff --git a/lib/module/views/Drawer.native.js b/lib/module/views/Drawer.native.js
+--- a/lib/module/views/Drawer.native.js
++++ b/lib/module/views/Drawer.native.js
+@@ -5,5 +5,5 @@
+ import Animated, { interpolate, ReduceMotion, runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
+ import useLatestCallback from 'use-latest-callback';
+-import { DrawerGestureContext } from "../utils/DrawerGestureContext.js";
++import { DrawerGestureContext, DrawerMotionContext } from "../utils/DrawerGestureContext.js";
+ import { DrawerProgressContext } from "../utils/DrawerProgressContext.js";
+ import { getDrawerWidthNative } from "../utils/getDrawerWidth.js";
+@@ -125,4 +125,8 @@
+     onTransitionEnd?.(!open);
+   });
++  // Keep drag velocity and the original spring for gestures. For a route
++  // change, allow time for the next screen to paint before uncovering it.
++  // Clamp the first crossing instead of sliding text the last pixel slowly.
++  const androidSlide = Platform.OS === 'android' && drawerType === 'slide';
+   const toggleDrawer = React.useCallback((open, velocity) => {
+     'worklet';
+@@ -136,5 +140,5 @@
+     translationX.value = withSpring(translateX, {
+       velocity,
+-      stiffness: 1000,
+-      damping: 500,
++      stiffness: androidSlide && velocity === undefined ? (open ? 7500 : 420) : 1000,
++      damping: androidSlide && velocity === undefined && !open ? 43 : 500,
+       mass: 3,
+@@ -149,5 +153,5 @@
+       runOnJS(onClose)();
+     }
+-  }, [getDrawerTranslationX, onAnimationEnd, onAnimationStart, onClose, onOpen, touchStartX, touchX, translationX]);
++  }, [getDrawerTranslationX, androidSlide, onAnimationEnd, onAnimationStart, onClose, onOpen, touchStartX, touchX, translationX]);
+   React.useEffect(() => toggleDrawer(open), [open, toggleDrawer]);
+   const startX = useSharedValue(0);
+@@ -255,5 +259,7 @@
+     return drawerType === 'permanent' ? 1 : interpolate(translateX.value, [getDrawerTranslationX(false), getDrawerTranslationX(true)], [0, 1]);
+   });
+-  return /*#__PURE__*/_jsx(GestureHandlerRootView, {
++  return _jsx(DrawerMotionContext.Provider, {
++    value: drawerType === 'permanent' ? undefined : toggleDrawer,
++    children: /*#__PURE__*/_jsx(GestureHandlerRootView, {
+     style: [styles.container, style],
+     children: /*#__PURE__*/_jsx(DrawerProgressContext.Provider, {
+@@ -292,4 +298,5 @@
+       })
+     })
++    })
+   });
+ }

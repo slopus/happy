@@ -145,6 +145,9 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
     const [viewportHeight, setViewportHeight] = React.useState<number | null>(null);
     const [contentMeasurement, setContentMeasurement] = React.useState<{
         boundary: string;
+        cursor?: number | null;
+        session?: string;
+        unmeasuredPages: number;
         generation: object;
         height: number;
     } | null>(null);
@@ -807,7 +810,18 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
     const onContentSizeChange = React.useCallback((_width: number, height: number) => {
         const boundary = boundaryAttemptKey('older');
         const previous = contentMeasurementRef.current;
-        const measurement = { boundary, generation: contentGeneration, height };
+        // Reattaching an inverted list after reconnect can deliver the same
+        // native measurement repeatedly. Preserve pending jumps without
+        // scheduling another layout/React update for an unchanged viewport.
+        if (Platform.OS !== 'web' && previous?.generation === contentGeneration
+            && previous.boundary === boundary && previous.height === height) {
+            if (jumpPending.current && isAtLatest) { jumpPending.current = false; scrollLatest(); }
+            return;
+        }
+        const measurement = {
+            boundary, generation: contentGeneration, height,
+            cursor: props.olderCursor, session: props.sessionId, unmeasuredPages: 0,
+        };
         contentMeasurementRef.current = measurement;
         if (Platform.OS !== 'web' && viewportHeight !== null && height < viewportHeight
             && previous?.boundary === boundary && height < previous.height) {
@@ -816,27 +830,44 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         setContentMeasurement(measurement);
         if (jumpPending.current && isAtLatest) { jumpPending.current = false; scrollLatest(); }
         else if (!coordinator || !reading.layoutLatestNow()) void reading.layout();
-    }, [boundaryAttemptKey, contentGeneration, isAtLatest, scrollLatest, reading, viewportHeight, coordinator]);
+    }, [boundaryAttemptKey, contentGeneration, isAtLatest, scrollLatest, reading, viewportHeight, coordinator, props.olderCursor, props.sessionId]);
     React.useEffect(() => {
-        if (Platform.OS === 'web' || contentMeasurement === null || contentMeasurement.generation === contentGeneration
-            || contentMeasurement.boundary !== boundaryAttemptKey('older')) return;
+        if (Platform.OS === 'web' || !contentMeasurement) return;
         const measured = contentMeasurement;
+        const boundary = boundaryAttemptKey('older');
+        const cursor = props.olderCursor;
+        if (measured.boundary === boundary) {
+            if (measured.generation === contentGeneration) return;
+        } else {
+            // More encrypted records may fold into the same tool row. Only
+            // carry height across an older page we requested in this session.
+            // Bound the extra reads if an entire history consists of hidden tools.
+            if (measured.unmeasuredPages >= 2 || measured.session !== props.sessionId || measured.cursor == null || cursor == null
+                || cursor >= measured.cursor || !attempted.current.has(measured.boundary)
+                || viewportHeight === null || measured.height >= viewportHeight
+                || props.olderError || props.isLoadingOlder || !props.hasMoreOlder) return;
+        }
         // Native reports a changed content height during layout. If two actual
         // render frames pass without a new report, the previous height is still
         // current and can safely follow the newly committed generation.
         let secondFrame: number | null = null;
         const firstFrame = requestAnimationFrame(() => {
             secondFrame = requestAnimationFrame(() => {
-                setContentMeasurement(current => current === measured
-                    ? { ...measured, generation: contentGeneration }
-                    : current);
+                if (contentMeasurementRef.current !== measured) return;
+                const settled = {
+                    ...measured, boundary, cursor, generation: contentGeneration,
+                    unmeasuredPages: measured.unmeasuredPages + Number(boundary !== measured.boundary),
+                };
+                contentMeasurementRef.current = settled;
+                setContentMeasurement(settled);
             });
         });
         return () => {
             cancelAnimationFrame(firstFrame);
             if (secondFrame !== null) cancelAnimationFrame(secondFrame);
         };
-    }, [boundaryAttemptKey, contentGeneration, contentMeasurement]);
+    }, [boundaryAttemptKey, contentGeneration, contentMeasurement, props.hasMoreOlder, props.isLoadingOlder,
+        props.olderCursor, props.olderError, props.sessionId, viewportHeight]);
     React.useEffect(() => {
         if (Platform.OS === 'web' || viewportHeight === null || contentMeasurement === null
             || contentMeasurement.boundary !== boundaryAttemptKey('older')

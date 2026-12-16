@@ -897,6 +897,27 @@ describe('ConversationTranscript older history pagination', () => {
         act(() => renderer.unmount());
     });
 
+    it('does not recommit the native list for repeated measurements of the same page', async () => {
+        (Platform as any).OS = 'android';
+        const commits = vi.fn();
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <React.Profiler id="transcript" onRender={commits}>
+                    <ConversationTranscript metadata={null} sessionId="session" messages={[userMessage('latest')]} />
+                </React.Profiler>,
+            );
+        });
+        const resize = (height: number) => byId(renderer, 'conversation-transcript-list').props.onContentSizeChange(400, height);
+        act(() => resize(800));
+        commits.mockClear();
+        for (let i = 0; i < 60; i++) act(() => resize(800));
+        expect(commits).not.toHaveBeenCalled();
+        act(() => resize(820));
+        expect(commits).toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
     it('loads older history after native initial loading leaves the transcript shorter than its viewport', async () => {
         (Platform as any).OS = 'android';
         const onLoadOlder = vi.fn();
@@ -1120,6 +1141,61 @@ describe('ConversationTranscript older history pagination', () => {
             list.props.onContentSizeChange(400, 240);
         });
         expect(onLoadOlder).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it('fills an underfull native page when older wire messages collapse into the same row', async () => {
+        (Platform as any).OS = 'android';
+        const older = vi.fn();
+        const messages = [userMessage('same-visible-row')];
+        const render = (cursor: number, error?: string) => (
+            <ConversationTranscript metadata={null} sessionId="session" messages={messages}
+                olderCursor={cursor} hasMoreOlder olderError={error} onLoadOlder={older} />
+        );
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(render(303)); });
+        const list = () => byId(renderer, 'conversation-transcript-list');
+        act(() => {
+            list().props.onLayout({ nativeEvent: { layout: { height: 800 } } });
+            list().props.onContentSizeChange(400, 220);
+        });
+        expect(older).toHaveBeenCalledOnce();
+        await act(async () => { renderer.update(render(203)); });
+        await flushFrame();
+        expect(older).toHaveBeenCalledOnce();
+        await flushFrame();
+        expect(older).toHaveBeenCalledTimes(2);
+        await act(async () => { renderer.update(render(203)); });
+        await flushFrame(); await flushFrame();
+        expect(older).toHaveBeenCalledTimes(2);
+        await act(async () => { renderer.update(render(103, 'offline')); });
+        await flushFrame(); await flushFrame();
+        expect(older).toHaveBeenCalledTimes(2);
+        await act(async () => { renderer.update(render(103)); });
+        act(() => list().props.onContentSizeChange(400, 900));
+        await flushFrame(); await flushFrame();
+        expect(older).toHaveBeenCalledTimes(2);
+        act(() => renderer.unmount());
+    });
+
+    it('bounds automatic reads when consecutive native pages add no visible height', async () => {
+        (Platform as any).OS = 'android';
+        const older = vi.fn();
+        const messages = [userMessage('same-visible-row')];
+        const render = (cursor: number) => <ConversationTranscript metadata={null} sessionId="limited"
+            messages={messages} olderCursor={cursor} hasMoreOlder onLoadOlder={older} />;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(render(501)); });
+        act(() => {
+            const list = byId(renderer, 'conversation-transcript-list');
+            list.props.onLayout({ nativeEvent: { layout: { height: 800 } } });
+            list.props.onContentSizeChange(400, 220);
+        });
+        for (const cursor of [401, 301, 201, 101]) {
+            await act(async () => { renderer.update(render(cursor)); });
+            await flushFrame(); await flushFrame();
+        }
+        expect(older).toHaveBeenCalledTimes(3);
         act(() => renderer.unmount());
     });
 

@@ -12,6 +12,47 @@ describe('ActivityUpdateAccumulator Smart Debounce', () => {
         accumulator = new ActivityUpdateAccumulator(mockFlushHandler, 500);
     });
 
+    it('batches initial online reports within one fixed frame and keeps the newest pending time', () => {
+        const first = { type: 'activity' as const, id: '0', active: true, activeAt: 20, thinking: false };
+        for (let i = 0; i < 256; i++) accumulator.addUpdate({ ...first, id: String(i) }, true);
+        vi.advanceTimersByTime(15);
+        accumulator.addUpdate({ ...first, activeAt: 30 }, true);
+        accumulator.addUpdate({ ...first, activeAt: 25, active: false }, true);
+        expect(mockFlushHandler).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(mockFlushHandler).toHaveBeenCalledTimes(1);
+        const updates = mockFlushHandler.mock.calls[0][0];
+        expect(updates.size).toBe(256);
+        expect(updates.get('0')).toEqual({ ...first, activeAt: 30 });
+    });
+
+    it('never defers a disconnect, thinking transition or foreground report behind the burst', () => {
+        const first = { type: 'activity' as const, id: 'idle', active: true, activeAt: 20, thinking: false };
+        accumulator.addUpdate(first, true);
+        accumulator.addUpdate({ ...first, thinking: true, activeAt: 21 }, true);
+        expect(mockFlushHandler).toHaveBeenCalledTimes(1);
+        accumulator.addUpdate({ ...first, id: 'other' }, true);
+        accumulator.addUpdate({ ...first, id: 'other', active: false, activeAt: 22 }, true);
+        expect(mockFlushHandler.mock.calls[1][0].get('other').active).toBe(false);
+        accumulator.addUpdate({ ...first, id: 'new' }, true);
+        accumulator.addUpdate({ ...first, id: 'viewed' });
+        expect(mockFlushHandler.mock.calls[2][0].size).toBe(2);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('discards both pending timers and data when a connection resets', () => {
+        const sample = { type: 'activity' as const, id: 'worker', active: true, activeAt: 20, thinking: false };
+        accumulator.addUpdate(sample);
+        accumulator.addUpdate({ ...sample, activeAt: 30 });
+        accumulator.addUpdate({ ...sample, id: 'other' }, true);
+        accumulator.reset();
+        expect(vi.getTimerCount()).toBe(0);
+        accumulator.addUpdate({ ...sample, activeAt: 40 }, true);
+        vi.advanceTimersByTime(500);
+        expect(mockFlushHandler).toHaveBeenCalledTimes(2);
+        expect(mockFlushHandler.mock.calls[1][0]).toEqual(new Map([['worker', { ...sample, activeAt: 40 }]]));
+    });
+
     it('keeps a pending heartbeat newer than a delayed disconnect', () => {
         const beat = { type: 'activity' as const, id: 'worker', active: true, activeAt: 10, thinking: true };
         accumulator.addUpdate(beat);

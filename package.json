@@ -80,6 +80,7 @@
             "sharp"
         ],
         "patchedDependencies": {
+            "react-native-drawer-layout@4.2.2": "packages/happy-app/patches/react-native-drawer-layout@4.2.2.patch",
             "dockerode@5.0.1": "packages/paws-bots/patches/dockerode@5.0.1.patch",
             "fflate@0.8.3": "packages/paws-bots/patches/fflate@0.8.3.patch"
         }

@@ -9,8 +9,9 @@ describe('sidebar scroll memory', () => {
     let current: ReturnType<typeof useSidebarScrollState<string>>;
     let renderer: any;
     const scrollToOffset = vi.fn();
+    const reading = vi.fn();
     function List({ view }: { view: string }) {
-        current = useSidebarScrollState<string>(view);
+        current = useSidebarScrollState<string>(view, reading);
         return React.createElement('FlatList', { ...current });
     }
     const tree = (view: string, workspace = 'first') => <SidebarScrollProvider key={workspace}><List key={view} view={view} /></SidebarScrollProvider>;
@@ -22,9 +23,24 @@ describe('sidebar scroll memory', () => {
     beforeEach(() => {
         (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
         scrollToOffset.mockClear();
+        reading.mockClear();
         act(() => { renderer = TestRenderer.create(tree('projects'), { createNodeMock: () => ({ scrollToOffset }) }); });
     });
     afterEach(() => { act(() => renderer.unmount()); });
+
+    it('updates reading mode on threshold crossings, including a restored tab', () => {
+        current.onScroll(event(1));
+        current.onScroll(event(220));
+        current.onScroll(event(338));
+        expect(reading.mock.calls).toEqual([[true]]);
+        act(() => renderer.update(tree('lists')));
+        act(() => renderer.update(tree('projects')));
+        current.onScroll(event(0));
+        size();
+        current.onScroll(event(338));
+        current.onScroll(event(0));
+        expect(reading.mock.calls).toEqual([[true], [true], [false]]);
+    });
 
     it('restores each tab independently and ignores mount-time zero scroll events', () => {
         size();

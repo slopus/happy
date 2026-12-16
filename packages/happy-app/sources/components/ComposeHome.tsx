@@ -1,3 +1,4 @@
+import { DrawerTap } from './DrawerTap';
 import { useRoleConfigurationReturn } from '@/hooks/useRoleConfigurationReturn';
 import { RoleConfigurationReturnButton } from '@/components/delegation/RoleConfigurationReturnButton';
 import { enabledCodingAgents } from '@/utils/codingAgentSelection';
@@ -831,14 +832,16 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                             <Ionicons name="chevron-back" size={28} color={theme.colors.header.tint} />
                         </Pressable>
                     ) : !isScreen && !isTablet ? (
-                        <Pressable
-                            onPress={openDrawer}
-                            hitSlop={12}
-                            style={styles.headerButton}
-                            testID="compose-home-drawer-button"
-                        >
-                            <Ionicons name="menu-outline" size={26} color={theme.colors.header.tint} />
-                        </Pressable>
+                        <DrawerTap hitSlop={12}>
+                            <Pressable
+                                onPress={openDrawer}
+                                hitSlop={12}
+                                style={styles.headerButton}
+                                testID="compose-home-drawer-button"
+                            >
+                                <Ionicons name="menu-outline" size={26} color={theme.colors.header.tint} />
+                            </Pressable>
+                        </DrawerTap>
                     ) : null
                 )}
                 headerRight={isScreen && !rightPanelToggleButton && !roleConfigurationReturn ? undefined : () => (

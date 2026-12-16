@@ -128,8 +128,8 @@ export function useActiveSessionListItems({
         [desktopSections, layoutMode, sessions, partitionedSessions.regular],
     );
     const timeGroups = React.useMemo(
-        () => buildSessionNavigationTimeGroups(timelineSessions),
-        [localDayIndex, timelineSessions],
+        () => layoutMode === 'time' ? buildSessionNavigationTimeGroups(timelineSessions) : [],
+        [layoutMode, localDayIndex, timelineSessions],
     );
     const [sidebarGroupExpansion] = useLocalSettingMutable('sidebarGroupExpansion');
     const updateSidebarGroupExpansion = useLocalSettingUpdater('sidebarGroupExpansion');

@@ -1,3 +1,4 @@
+import { DrawerTap } from './DrawerTap';
 import * as React from 'react';
 import { View, Text, Platform, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -86,13 +87,15 @@ export const ChatHeaderView: React.FC<ChatHeaderViewProps> = ({
                     {leftSlot ? leftSlot : (
                         <>
                             {showListButton && (
-                                <Pressable onPress={onListPress} hitSlop={15} style={styles.listButton}>
-                                    <Ionicons
-                                        name="menu-outline"
-                                        size={26}
-                                        color={headerTint}
-                                    />
-                                </Pressable>
+                                <DrawerTap hitSlop={15}>
+                                    <Pressable onPress={onListPress} hitSlop={15} style={styles.listButton}>
+                                        <Ionicons
+                                            name="menu-outline"
+                                            size={26}
+                                            color={headerTint}
+                                        />
+                                    </Pressable>
+                                </DrawerTap>
                             )}
                             {showBackButton && (
                                 <Pressable onPress={onBackPress} hitSlop={15} style={styles.backButton}>

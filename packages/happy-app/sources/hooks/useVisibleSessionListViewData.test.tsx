@@ -32,6 +32,25 @@ function renderVisibleRows() {
 }
 
 describe('useVisibleSessionListViewData', () => {
+    it('shares one projection per snapshot and invalidates it when a side chat appears', () => {
+        const parent = { id: 'parent', active: true };
+        const group = { type: 'active-sessions', sessions: [parent] };
+        fixtures.data = [group, { type: 'session', session: { id: 'archived' } }];
+        const first = renderVisibleRows();
+        const other = renderVisibleRows();
+        const rows = first.root.findByType(View).props.value;
+        expect(rows).toEqual([group]);
+        expect(rows[0]).toBe(group);
+        expect(other.root.findByType(View).props.value).toBe(rows);
+        fixtures.data = [{ ...group, sessions: [parent, {
+            id: 'child', sideChat: { version: 1, parentSessionId: 'parent' },
+        }] }];
+        const next = renderVisibleRows();
+        expect(next.root.findByType(View).props.value[0].sessions[0].sideChatCount).toBe(1);
+        expect(rows[0].sessions[0]).toBe(parent);
+        act(() => { first.unmount(); other.unmount(); next.unmount(); });
+    });
+
     it('keeps lifecycle-archived sessions out of the shared Projects, Lists, and Timeline source', () => {
         fixtures.data = [
             { type: 'active-sessions', sessions: [

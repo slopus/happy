@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => {
             latestAppliedSeq?: number;
         }>,
         readyCount: 0,
+        socketStatus: 'disconnected',
         settings: { expImageUpload: false },
         getActiveSessions: () => Object.values(state.sessions).filter((session) => session.active),
         applyReady: () => { state.readyCount += 1; },
@@ -577,6 +578,21 @@ describe('active-first session bootstrap', () => {
         expect(mocks.fetchActive).not.toHaveBeenCalled();
     });
 
+    it('does not rewrite or reorder the warm cache while restoring pages at startup', async () => {
+        const ids = ['a', 'b', 'c'];
+        saveSessionWarmSnapshots('warm-account', ids.map(id => snapshot(id)));
+        for (const id of [...ids, 'a']) {
+            saveSessionWarmLatestPage('warm-account', id, { messages: [], hasMore: false });
+        }
+        const stringify = vi.spyOn(JSON, 'stringify');
+        try {
+            await syncForTest.restoreSessionWarmCache();
+            expect(stringify.mock.calls.filter(([value]) => (value as any)?.accountId === 'warm-account')).toHaveLength(0);
+        } finally { stringify.mockRestore(); }
+        saveSessionWarmLatestPage('warm-account', 'd', { messages: [], hasMore: false });
+        expect(Object.keys(loadSessionWarmCache('warm-account').latestPages)).toEqual(['a', 'c', 'd']);
+    });
+
     it('touches a restored latest page when forward revalidation returns no messages', async () => {
         for (const id of ['a', 'b', 'c']) {
             saveSessionWarmSnapshots('warm-account', [snapshot(id)]);
@@ -640,6 +656,26 @@ describe('active-first session bootstrap', () => {
         expect(mocks.state.sessions['corrupt-session']).toBeUndefined();
         expect(mocks.state.readyCount).toBe(0);
         expect(loadSessionWarmCache('warm-account')).toEqual({ snapshots: [], latestPages: {} });
+    });
+
+    it('keeps the native warm page reference at route start but resets a prior verification', async () => {
+        Object.assign(Platform, { OS: 'android' });
+        try {
+            for (const epoch of [undefined, null, 18]) {
+                const id = 'warm-open-' + epoch;
+                const page = { isLoaded: true, hasMoreOlder: false, isLoadingOlder: false, latestVerifiedOwnerEpoch: epoch };
+                mocks.state.sessionMessages[id] = page;
+                const target = deferred<ApiSessionSnapshot | null>();
+                mocks.fetchSnapshot.mockReturnValueOnce(target.promise);
+                const owner = syncForTest.beginSessionRoute(id);
+                const request = syncForTest.openSession(id, owner);
+                if (epoch == null) expect(mocks.state.sessionMessages[id]).toBe(page);
+                else expect(mocks.state.sessionMessages[id]).toMatchObject({ latestVerifiedOwnerEpoch: null });
+                target.resolve(snapshot(id));
+                await expect(request).resolves.toBe('ready');
+                syncForTest.leaveSessionRoute(owner);
+            }
+        } finally { Object.assign(Platform, { OS: 'web' }); }
     });
 
     it('evicts a warm message page whose decrypt result has null content and cold-fetches it later', async () => {
@@ -1113,6 +1149,69 @@ describe('active-first session bootstrap', () => {
             expect(mocks.state.sessions['recovered-history']).toBeDefined();
             expect(syncForTest.nextSessionHistoryCursor).toBe('cursor-next');
         } finally { vi.useRealTimers(); }
+    });
+
+    it.each([true, false])('reopens only transient list failures on the first native connection (transient=%s)', async transient => {
+        vi.useFakeTimers();
+        Object.assign(Platform, { OS: 'android' });
+        const failure = transient ? new SessionRequestError('network') : new SessionRequestError('http', 403);
+        mocks.fetchActive.mockRejectedValue(failure);
+        mocks.fetchPage.mockRejectedValue(failure);
+        try {
+            const startup = syncForTest.bootstrapSessions();
+            await vi.advanceTimersByTimeAsync(5_000);
+            await startup;
+            const page = syncForTest.loadNextSessionHistoryPage();
+            await vi.advanceTimersByTimeAsync(5_000);
+            await expect(page).resolves.toBe(false);
+            expect(useSessionListSyncState.getState()).toMatchObject({ bootstrap: 'error', history: 'error' });
+            mocks.fetchActive.mockResolvedValue([]);
+            mocks.fetchPage.mockResolvedValue({ sessions: [], nextCursor: null, hasNext: false });
+            syncForTest.subscribeToUpdates();
+            const { apiSocket } = await import('./apiSocket');
+            const status = vi.mocked(apiSocket.onStatusChange).mock.calls.at(-1)![0];
+            mocks.state.socketStatus = 'connected';
+            status('connected');
+            status('connected');
+            await vi.advanceTimersByTimeAsync(5_000);
+            const expected = transient ? 'ready' : 'error';
+            expect(useSessionListSyncState.getState()).toMatchObject({ bootstrap: expected, history: expected });
+            expect(mocks.fetchActive).toHaveBeenCalledTimes(transient ? 4 : 1);
+            expect(mocks.fetchPage).toHaveBeenCalledTimes(transient ? 4 : 1);
+        } finally {
+            mocks.state.socketStatus = 'disconnected';
+            Object.assign(Platform, { OS: 'web' });
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not lose the last offline page rejection if connection returns before it settles', async () => {
+        vi.useFakeTimers();
+        Object.assign(Platform, { OS: 'android' });
+        const failure = new SessionRequestError('network');
+        const late = deferred<{ sessions: ApiSessionSnapshot[]; nextCursor: string | null; hasNext: boolean }>();
+        mocks.fetchPage.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure).mockReturnValueOnce(late.promise);
+        try {
+            await syncForTest.bootstrapSessions();
+            const request = syncForTest.loadNextSessionHistoryPage();
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(mocks.fetchPage).toHaveBeenCalledTimes(3);
+            syncForTest.subscribeToUpdates();
+            const { apiSocket } = await import('./apiSocket');
+            const status = vi.mocked(apiSocket.onStatusChange).mock.calls.at(-1)![0];
+            mocks.state.socketStatus = 'connected';
+            status('connected');
+            late.reject(failure);
+            await expect(request).resolves.toBe(false);
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(useSessionListSyncState.getState().history).toBe('ready');
+            expect(mocks.fetchPage).toHaveBeenCalledTimes(4);
+            expect(mocks.fetchPage.mock.calls[3]).toEqual(mocks.fetchPage.mock.calls[0]);
+        } finally {
+            mocks.state.socketStatus = 'disconnected';
+            Object.assign(Platform, { OS: 'web' });
+            vi.useRealTimers();
+        }
     });
 
     it('settles persistent transient history failure after 3 bounded attempts and retries the same cursor manually', async () => {

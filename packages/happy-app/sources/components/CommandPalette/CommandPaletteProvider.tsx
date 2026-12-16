@@ -56,7 +56,20 @@ export function firstUserMessageSummary(messages: Message[] | undefined): string
     return text.length <= 180 ? text : `${text.slice(0, 177).trimEnd()}...`;
 }
 
+const unavailableLauncher: CommandPaletteLauncher = { isAvailable: false, open: () => {} };
+
 export function CommandPaletteProvider({ children }: { children: React.ReactNode }) {
+    // Only web registers the shortcut. Native search has its own route and
+    // should not keep a second index of every session and message alive.
+    if (Platform.OS !== 'web') {
+        return <CommandPaletteLauncherContext.Provider value={unavailableLauncher}>
+            {children}
+        </CommandPaletteLauncherContext.Provider>;
+    }
+    return <WebCommandPaletteProvider>{children}</WebCommandPaletteProvider>;
+}
+
+function WebCommandPaletteProvider({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const { isDesktop, openRoute, openSettings } = useDesktopSettingsModal();
     const { logout } = useAuth();

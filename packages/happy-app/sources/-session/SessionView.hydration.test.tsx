@@ -47,6 +47,7 @@ vi.mock('@/hooks/useSessionSteward', () => ({
         notifyOptionAnswered: vi.fn(),
     }),
 }));
+import { SessionRequestError } from '@/sync/sessionRequestError';
 import { SessionRouteAbandonedError, SessionRouteCoordinationError, SessionRouteOwnership } from '@/sync/sessionRouteOwnership';
 
 const mocks = vi.hoisted(() => ({
@@ -67,6 +68,8 @@ const mocks = vi.hoisted(() => ({
     session: null as any,
     conversationSessions: null as Record<string, any> | null,
     sessionListeners: new Set<() => void>(),
+    socketStatus: 'disconnected',
+    os: 'web',
     messages: [] as any[],
     messagesLoaded: false,
     messagesAtLatest: true,
@@ -88,7 +91,7 @@ vi.mock('@/hooks/useNavigateToSession', () => ({ useNavigateToSession: () => vi.
 
 vi.mock('react-native', () => ({
     ActivityIndicator: 'ActivityIndicator',
-    Platform: { OS: 'web', select: (values: Record<string, unknown>) => values.web ?? values.default },
+    Platform: { get OS() { return mocks.os; }, select: (values: Record<string, unknown>) => values.web ?? values.default },
     Pressable: 'Pressable',
     ScrollView: 'ScrollView',
     Text: 'Text',
@@ -152,7 +155,7 @@ vi.mock('@react-navigation/native', async () => {
 });
 
 vi.mock('@/sync/storage', () => ({
-    storage: { subscribe: (listener: () => void) => { mocks.sessionListeners.add(listener); return () => { mocks.sessionListeners.delete(listener); }; }, getState: () => ({ applyPendingMessageSessions: vi.fn(), sessions: mocks.conversationSessions ?? (mocks.session ? { [mocks.session.id]: mocks.session } : {}), currentViewingSessionId: mocks.currentViewingSessionId, setCurrentViewingSession: mocks.setCurrentViewingSession }) },
+    storage: { subscribe: (listener: () => void) => { mocks.sessionListeners.add(listener); return () => { mocks.sessionListeners.delete(listener); }; }, getState: () => ({ socketStatus: mocks.socketStatus, applyPendingMessageSessions: vi.fn(), sessions: mocks.conversationSessions ?? (mocks.session ? { [mocks.session.id]: mocks.session } : {}), currentViewingSessionId: mocks.currentViewingSessionId, setCurrentViewingSession: mocks.setCurrentViewingSession }) },
     useIsDataReady: () => true,
     useSocketStatus: () => ({ status: 'connected' }),
     useLocalSetting: (key: string) => key === 'sidebarOrganization' ? { lists: [], tags: [], sessions: {} } : false,
@@ -344,6 +347,8 @@ describe('SessionView deep-link hydration', () => {
     let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
+        mocks.os = 'web';
+        mocks.socketStatus = 'disconnected';
         vi.clearAllMocks();
         vi.useFakeTimers();
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -688,6 +693,80 @@ describe('SessionView deep-link hydration', () => {
         await act(async () => { opening.resolve('ready'); await opening.promise; });
         expect(renderer.root.findAllByType('AgentContentView')).toHaveLength(1);
         act(() => renderer.unmount());
+    });
+
+    it('recovers the focused cached native route once, and only clears the error after open succeeds', async () => {
+        mocks.os = 'android';
+        mocks.messagesLoaded = true;
+        mocks.messages = [{ id: 'cached-message' }];
+        mocks.session = {
+            id: 'offline', seq: 3, active: false, activeAt: 10, createdAt: 1, updatedAt: 10,
+            metadata: { path: '/test', host: 'test' }, metadataVersion: 1,
+            agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0,
+        };
+        const recovery = deferred<'ready'>();
+        mocks.openSession.mockRejectedValue(new TypeError('offline'));
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<SessionView id="offline" />); });
+        // The first Android commit includes the cached transcript, even
+        // before timers run and before the network can verify the page.
+        const transcript = renderer.root.findByType('ChatList');
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        const content = renderer.root.findByType('AgentContentView');
+        expect(renderer.root.findByProps({ testID: 'session-retry-cached' })).toBeTruthy();
+        expect(mocks.openSession).toHaveBeenCalledTimes(4);
+        mocks.openSession.mockReturnValueOnce(recovery.promise);
+        const notify = () => mocks.sessionListeners.forEach(listener => listener());
+        await act(async () => { mocks.socketStatus = 'connected'; notify(); notify(); });
+        expect(mocks.openSession).toHaveBeenCalledTimes(5);
+        expect(mocks.openSession.mock.calls.at(-1)?.[2]).toEqual({ retry: true });
+        expect(renderer.root.findByProps({ testID: 'session-retrying-cached' })).toBeTruthy();
+        await act(async () => { recovery.resolve('ready'); await recovery.promise; });
+        expect(renderer.root.findAllByProps({ testID: 'session-retrying-cached' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'session-retry-cached' })).toHaveLength(0);
+        expect(renderer.root.findByType('AgentContentView')).toBe(content);
+        expect(renderer.root.findByType('ChatList')).toBe(transcript);
+        await act(async () => { mocks.socketStatus = 'disconnected'; notify(); mocks.socketStatus = 'connected'; notify(); });
+        expect(mocks.openSession).toHaveBeenCalledTimes(5);
+        act(() => renderer.unmount());
+    });
+
+    it.each(['transient', 'exhausted', 'forbidden', 'unmounted'] as const)(
+        'keeps the native recovery retry budget bounded when HTTP lags the socket (%s)', async mode => {
+            mocks.os = 'android';
+            mocks.openSession.mockReset().mockRejectedValue(new TypeError('offline'));
+            let renderer: any;
+            await act(async () => { renderer = TestRenderer.create(<SessionView id="recover" />); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+            expect(mocks.openSession).toHaveBeenCalledTimes(4);
+            if (mode === 'transient') mocks.openSession.mockRejectedValueOnce(new SessionRequestError('http', 503))
+                .mockResolvedValueOnce('ready');
+            if (mode === 'forbidden') mocks.openSession.mockRejectedValueOnce(new SessionRequestError('http', 403));
+            await act(async () => {
+                mocks.socketStatus = 'connected';
+                mocks.sessionListeners.forEach(listener => listener());
+            });
+            if (mode === 'unmounted') act(() => renderer.unmount());
+            await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+            expect(mocks.openSession).toHaveBeenCalledTimes(mode === 'transient' ? 6 : mode === 'exhausted' ? 8 : 5);
+            if (mode === 'unmounted') return;
+            if (mode === 'transient') expect(renderer.root.findAllByProps({ testID: 'session-retry' })).toHaveLength(0);
+            else expect(renderer.root.findByProps({ testID: 'session-retry' })).toBeTruthy();
+            act(() => renderer.unmount());
+        });
+
+    it('never revives an obsolete native route after reconnect', async () => {
+        mocks.os = 'android';
+        mocks.openSession.mockRejectedValue(new TypeError('offline'));
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<SessionView id="old" />); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        act(() => renderer.unmount());
+        await act(async () => {
+            mocks.socketStatus = 'connected';
+            mocks.sessionListeners.forEach(listener => listener());
+        });
+        expect(mocks.openSession).toHaveBeenCalledTimes(4);
     });
 
     it('paints newborn local content once while validation stays pending and preserves it through retry and failure', async () => {

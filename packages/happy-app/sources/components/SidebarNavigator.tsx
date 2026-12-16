@@ -207,7 +207,7 @@ const SidebarNavigatorContent = React.memo(() => {
                 testID={isDesktopLayout ? 'desktop-left-sidebar' : undefined}
             >
                 <SidebarView
-                    onCloseDrawer={() => navigation.closeDrawer()}
+                    onCloseDrawer={navigation.closeDrawer}
                     closeDrawerOnNavigate={!isDesktopLayout}
                     desktopDensity={isDesktopLayout}
                     desktopPrimaryNavigation={fixedRail}

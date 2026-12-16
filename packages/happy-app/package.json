@@ -188,6 +188,7 @@
     "react-native-device-info": "^14.1.1",
     "react-native-diff-view": "^1.1.2",
     "react-native-enriched": "^0.1.2",
+    "react-native-drawer-layout": "4.2.2",
     "react-native-gesture-handler": "~2.30.0",
     "react-native-keyboard-controller": "~1.21.1",
     "react-native-localize": "^3.5.1",

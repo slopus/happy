@@ -76,7 +76,7 @@ export const ReadOnlyChatList = React.memo((props: {
 });
 
 const ContinuationChatList = React.memo((props: ChatListProps) => {
-    const history = useContinuationHistory(props.session.id);
+    const history = useContinuationHistory(props.session.id, Platform.OS !== 'web');
     const session = useSession(props.session.id) ?? props.session;
     const groupToolCalls = useSetting('groupToolCalls');
     const previews = useSessionTextPreviews(props.session.id);
@@ -125,7 +125,7 @@ const ContinuationChatList = React.memo((props: ChatListProps) => {
 });
 
 const SingleSessionChatList = React.memo((props: ChatListProps) => {
-    const { messages, isLoaded, hasMoreOlder, isLoadingOlder, hasMoreNewer, isLoadingNewer, isAtLatest,
+    const { messages, isLoaded, hasMoreOlder, olderBeforeSeq, isLoadingOlder, hasMoreNewer, isLoadingNewer, isAtLatest,
         olderError, newerError } = useSessionMessages(props.session.id);
     const session = useSession(props.session.id);
     const textPreviews = useSessionTextPreviews(props.session.id);
@@ -204,7 +204,7 @@ const SingleSessionChatList = React.memo((props: ChatListProps) => {
             followLatestRequest={props.followLatestRequest}
             hasPendingPermission={isAtLatest && hasPendingPermission}
             onLoadOlder={handleLoadOlder}
-            olderCursor={sync.getHistoryBoundarySeq(props.session.id, 'older')}
+            olderCursor={sync.getHistoryBoundarySeq(props.session.id, 'older') ?? olderBeforeSeq}
             newerCursor={sync.getHistoryBoundarySeq(props.session.id, 'newer')}
             hasMoreOlder={hasMoreOlder || !isLoaded}
             isLoadingOlder={isLoadingOlder || !isLoaded}

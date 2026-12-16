@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
+    readStore: vi.fn(),
     modalShow: vi.fn(),
     modalConfirm: vi.fn(),
     modalState: { modals: [] as any[] },
@@ -105,7 +107,7 @@ vi.mock('@/auth/AuthContext', () => ({
 }));
 
 vi.mock('@/sync/storage', () => ({
-    storage: (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
+    storage: (selector: (state: typeof mocks.state) => unknown) => { mocks.readStore(); return selector(mocks.state); },
 }));
 
 vi.mock('zustand/react/shallow', () => ({
@@ -214,6 +216,20 @@ describe('CommandPaletteProvider', () => {
             if (values[0] === 'react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer') return;
             originalConsoleError(...values);
         });
+    });
+
+    it('skips all palette subscriptions on native and keeps the mobile search fallback', () => {
+        const original = Platform.OS;
+        try {
+            Object.assign(Platform, { OS: 'android' });
+            mocks.readStore.mockClear();
+            act(() => { renderer = TestRenderer.create(<CommandPaletteProvider><LauncherProbe /></CommandPaletteProvider>); });
+            expect(latestLauncher?.isAvailable).toBe(false);
+            expect(mocks.readStore).not.toHaveBeenCalled();
+            expect(mocks.keyboardHandler).toBeUndefined();
+        } finally {
+            Object.assign(Platform, { OS: original });
+        }
     });
 
     it('shows a switched chat once and routes its project files to the active execution', () => {

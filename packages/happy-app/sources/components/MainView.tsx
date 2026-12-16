@@ -84,43 +84,48 @@ const styles = StyleSheet.create((theme) => ({
     },
 }));
 
-export const MainView = React.memo(({ sessionListLayout = 'projects', transparentSidebar = false, desktopSections = false, variant }: MainViewProps) => {
+function SidebarContent({ sessionListLayout = 'projects', transparentSidebar = false, desktopSections = false }: Omit<MainViewProps, 'variant'>) {
     const { theme } = useUnistyles();
     const sessionListViewData = useVisibleSessionListViewData();
-    const realtimeStatus = useRealtimeStatus();
     const bootstrap = useSessionListSyncState(state => state.bootstrap);
 
-    // Sidebar variant
-    if (variant === 'sidebar') {
-        // Loading state
-        if (sessionListViewData === null) {
-            return (
-                <View style={styles.sidebarContentContainer}>
-                    <View style={styles.tabletLoadingContainer}>
-                        {bootstrap !== 'error' && <ActivityIndicator size="small" color={theme.colors.textSecondary} />}
-                    </View>
-                </View>
-            );
-        }
-
-        // Empty state
-        if (sessionListViewData.length === 0 && !desktopSections) {
-            return (
-                <View style={styles.sidebarContentContainer}>
-                    <View style={[styles.emptyStateContainer, !transparentSidebar && styles.emptyStateOpaque]}>
-                        <EmptySessionsTablet />
-                    </View>
-                </View>
-            );
-        }
-
-        // Sessions list
+    // Loading state
+    if (sessionListViewData === null) {
         return (
             <View style={styles.sidebarContentContainer}>
-                <SessionsList desktopSections={desktopSections} layoutMode={sessionListLayout} transparentSidebar={transparentSidebar} />
+                <View style={styles.tabletLoadingContainer}>
+                    {bootstrap !== 'error' && <ActivityIndicator size="small" color={theme.colors.textSecondary} />}
+                </View>
             </View>
         );
     }
+
+    // Empty state
+    if (sessionListViewData.length === 0 && !desktopSections) {
+        return (
+            <View style={styles.sidebarContentContainer}>
+                <View style={[styles.emptyStateContainer, !transparentSidebar && styles.emptyStateOpaque]}>
+                    <EmptySessionsTablet />
+                </View>
+            </View>
+        );
+    }
+
+    // Sessions list
+    return (
+        <View style={styles.sidebarContentContainer}>
+            <SessionsList desktopSections={desktopSections} layoutMode={sessionListLayout} transparentSidebar={transparentSidebar} />
+        </View>
+    );
+}
+
+export const MainView = React.memo(({ variant, ...props }: MainViewProps) => (
+    variant === 'sidebar' ? <SidebarContent {...props} /> : <PhoneContent />
+));
+
+function PhoneContent() {
+    const { theme } = useUnistyles();
+    const realtimeStatus = useRealtimeStatus();
 
     // 首页主区域在所有宽度下都保持 compose-first；宽屏差异只由外层侧栏承担。
     // The session list now lives in the swipe drawer (SidebarView); settings sits in
@@ -135,4 +140,4 @@ export const MainView = React.memo(({ sessionListLayout = 'projects', transparen
             <ComposeHome />
         </View>
     );
-});
+}

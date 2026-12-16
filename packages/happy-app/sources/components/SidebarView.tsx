@@ -429,6 +429,13 @@ function DesktopPluginRailItems({ onNavigate, showLabels = false, selectedPath }
     ) : null);
 }
 
+// Drawer status changes at the start of the animation. Only the haptic
+// feedback needs that subscription, not the whole navigation tree.
+function DrawerHaptics() {
+    useDrawerHaptics();
+    return null;
+}
+
 export const SidebarView = React.memo(({
     onCloseDrawer,
     closeDrawerOnNavigate = true,
@@ -437,7 +444,6 @@ export const SidebarView = React.memo(({
     desktopSecondaryVisible = true,
     desktopSecondaryWidth,
 }: SidebarViewProps) => {
-    useDrawerHaptics();
     const styles = stylesheet;
     const { theme } = useUnistyles();
     const safeArea = useSafeAreaInsets();
@@ -907,6 +913,7 @@ export const SidebarView = React.memo(({
             ]}
             testID={desktopDensity ? 'sidebar-desktop-density' : 'sidebar-mobile-rail-layout'}
         >
+            <DrawerHaptics />
             {footerMenu !== null && !(Platform.OS === 'web' && footerMenu === 'usage') ? (
                 <Pressable
                     accessibilityElementsHidden

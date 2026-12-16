@@ -52,6 +52,7 @@ vi.mock('@/components/tools/knownTools', () => ({
 }));
 
 import { storage } from './storage';
+import { ActivityUpdateAccumulator } from './reducer/activityUpdateAccumulator';
 import { AgentStateSchema, MetadataSchema } from './storageTypes';
 import { markSessionRestored } from '@/utils/sessionLifecycle';
 import { normalizeRawMessage } from './typesRaw';
@@ -97,6 +98,68 @@ describe('storage session lifecycle', () => {
             sessionListViewData: null,
             sessionMessages: {},
         });
+    });
+
+    it('commits a background reconnect once with the same data and order as sequential delivery', () => {
+        const sessions = Array.from({ length: 128 }, (_, i) => ({
+            id: 'worker-' + i, seq: 1, createdAt: i + 1, updatedAt: i + 1,
+            active: false, activeAt: 10, metadata: { host: 'dev', path: '/repo/' + (i % 5) }, metadataVersion: 1,
+            agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0,
+        }));
+        const replay = (batch: boolean) => {
+            storage.setState({ sessions: {}, sessionListViewData: null, sessionsData: null, unreadSessionIds: new Set() });
+            storage.getState().applySessions(sessions);
+            storage.getState().markSessionUnread('worker-1');
+            let commits = 0;
+            const unsubscribe = storage.subscribe(() => { commits++; });
+            const activity = new ActivityUpdateAccumulator(updates => {
+                const state = storage.getState();
+                state.applySessions([...updates].map(([id, update]) => ({
+                    ...state.sessions[id], active: update.active, activeAt: update.activeAt,
+                    thinking: !!update.thinking, thinkingAt: update.activeAt,
+                })));
+            });
+            try {
+                sessions.forEach(({ id }, i) => activity.addUpdate({
+                    type: 'activity', id, active: true, activeAt: 1000 + i, thinking: i % 7 === 2,
+                }, batch));
+                activity.flush();
+                const { sessions: raw, sessionsData, sessionListViewData, unreadSessionIds } = storage.getState();
+                expect(commits).toBe(batch ? 1 : sessions.length);
+                return { raw, sessionsData, sessionListViewData, unreadSessionIds };
+            } finally {
+                activity.reset();
+                unsubscribe();
+            }
+        };
+        expect(replay(true)).toStrictEqual(replay(false));
+    });
+
+    it('reuses unaffected rows across reordering and preserves unread state through machine updates', () => {
+        const row = (id: string) => ({ id, seq: 1, createdAt: 1, updatedAt: 1,
+            active: true, activeAt: 10, metadata: null, metadataVersion: 0,
+            agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0 });
+        const list = () => {
+            const group = storage.getState().sessionListViewData?.[0];
+            if (group?.type !== 'active-sessions') throw new Error('missing group');
+            return group;
+        };
+        storage.getState().applySessions([row('worker-a'), row('worker-b')]);
+        storage.getState().markSessionUnread('worker-a');
+        const first = list();
+        const a = first.sessions.find(session => session.id === 'worker-a');
+        expect(a?.hasUnread).toBe(true);
+        storage.getState().applySessions([{ ...row('worker-b'), activeAt: 11 }]);
+        expect(list()).toBe(first);
+        storage.getState().applySessions([{ ...row('worker-b'), activeAt: 12, thinking: true, thinkingAt: 12 }]);
+        expect(list().sessions[0]).toMatchObject({ id: 'worker-b', state: 'running' });
+        expect(list().sessions[1]).toBe(a);
+        const updated = list();
+        storage.getState().applyMachines([], true);
+        expect(list()).toBe(updated);
+        expect(list().sessions[1].hasUnread).toBe(true);
+        storage.getState().markSessionRead('worker-a');
+        expect(list().sessions[1].hasUnread).toBe(false);
     });
 
     it('patches only the draft row on boolean changes and keeps unread flags and other row identities', () => {

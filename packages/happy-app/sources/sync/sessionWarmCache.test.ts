@@ -10,7 +10,7 @@ import {
     removeSessionsFromWarmCache,
     saveSessionWarmLatestPage,
     saveSessionWarmSnapshots,
-    saveSessionWarmMessageTime,
+    saveSessionWarmMessageTimes,
     touchSessionWarmLatestPage,
 } from './sessionWarmCache';
 
@@ -95,7 +95,7 @@ describe('session warm cache', () => {
     it('retains verified message time and latest ciphertext across delayed snapshots and reloads', () => {
         saveSessionWarmSnapshots('a', [snapshot('one', 1)]);
         appendSessionWarmMessages('a', 'one', [message(10)]);
-        saveSessionWarmMessageTime('a', 'one', 50);
+        saveSessionWarmMessageTimes('a', 'one', { lastMessageAt: 50 });
         saveSessionWarmSnapshots('a', [{ ...snapshot('one', 20), lastMessageAt: 20, lastMessage: message(2) }]);
         const restored = loadSessionWarmCache('a').snapshots[0];
         expect(restored.lastMessageAt).toBe(50);
@@ -104,8 +104,8 @@ describe('session warm cache', () => {
 
     it('retains independent user ordering through stale snapshots and assistant tails', () => {
         saveSessionWarmSnapshots('a', [snapshot('one', 1)]);
-        saveSessionWarmMessageTime('a', 'one', 50, 'lastUserMessageAt');
-        saveSessionWarmMessageTime('a', 'one', 900);
+        saveSessionWarmMessageTimes('a', 'one', { lastUserMessageAt: 50 });
+        saveSessionWarmMessageTimes('a', 'one', { lastMessageAt: 900 });
         appendSessionWarmMessages('a', 'one', [message(1000)]);
         saveSessionWarmSnapshots('a', [{ ...snapshot('one', 20), lastUserMessageAt: 20 }]);
         expect(loadSessionWarmCache('a').snapshots[0]).toMatchObject({ lastUserMessageAt: 50, lastMessageAt: 900 });
@@ -201,11 +201,31 @@ it('keeps an already loaded snapshot stable across later cache commits', () => {
     saveSessionWarmSnapshots('stable-reader', [snapshot('one', 1)]);
     saveSessionWarmLatestPage('stable-reader', 'one', { messages: [message(1)], hasMore: false });
     const previous = loadSessionWarmCache('stable-reader');
-    saveSessionWarmMessageTime('stable-reader', 'one', 50);
+    saveSessionWarmMessageTimes('stable-reader', 'one', { lastMessageAt: 50 });
     appendSessionWarmMessages('stable-reader', 'one', [message(2)]);
     removeSessionFromWarmCache('stable-reader', 'one');
     expect(previous.snapshots[0]).toMatchObject({ seq: 1, lastMessage: { seq: 1 } });
     expect(previous.snapshots[0].lastMessageAt).toBeUndefined();
     expect(previous.latestPages.one.messages.map(row => row.seq)).toEqual([1]);
     expect(loadSessionWarmCache('stable-reader')).toEqual({ snapshots: [], latestPages: {} });
+});
+
+it('persists both verified clocks with their encrypted page in one write, including older pages', () => {
+    clearSessionWarmCache();
+    saveSessionWarmSnapshots('times', [snapshot('one', 1)]);
+    const writes = vi.spyOn(MMKV.prototype, 'set');
+    try {
+        saveSessionWarmLatestPage('times', 'one', { messages: [message(5)], hasMore: true },
+            { lastMessageAt: 50, lastUserMessageAt: 20 });
+        expect(loadSessionWarmCache('times').snapshots[0]).toMatchObject({
+            lastMessageAt: 50, lastUserMessageAt: 20, lastMessage: { seq: 5 },
+        });
+        appendSessionWarmMessages('times', 'one', [message(3)], { lastMessageAt: 30, lastUserMessageAt: 25 });
+        expect(loadSessionWarmCache('times').snapshots[0]).toMatchObject({
+            lastMessageAt: 50, lastUserMessageAt: 25, lastMessage: { seq: 5 },
+        });
+        expect(writes.mock.calls.filter(([key]) => key === 'encrypted-wire-v1')).toHaveLength(2);
+    } finally {
+        writes.mockRestore();
+    }
 });

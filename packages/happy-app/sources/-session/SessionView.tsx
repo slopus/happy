@@ -144,7 +144,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { ReadingWidthHandles } from '@/components/ReadingWidthHandles';
 import { Redirect, useRouter, useNavigation } from 'expo-router';
 import { isHiddenRetiredSession as isRetiredSession, isRetiredAgentFlavor } from '@/sync/retiredSessions';
-import { SessionRouteCoordinationError, type SessionRouteOwner } from '@/sync/sessionRouteOwnership';
+import { SessionRequestError } from '@/sync/sessionRequestError';
+import { SessionRouteAbandonedError, SessionRouteCoordinationError, type SessionRouteOwner } from '@/sync/sessionRouteOwnership';
 import { DrawerActions, useIsFocused } from '@react-navigation/native';
 import * as React from 'react';
 import { useMemo } from 'react';
@@ -818,16 +819,40 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             };
         }
 
+        // The very first successful connection after an offline launch does
+        // not fire onReconnected. Listen to the transport edge for this focused
+        // route only. A connection is a reason to retry, never proof of success.
+        let connected = storage.getState().socketStatus === 'connected';
+        let connectionChanged = false;
+        let waitingForConnection = false;
+        const recover = () => {
+            waitingForConnection = false;
+            setSessionResolution('retrying');
+            attempt(0, true);
+        };
+        const unsubscribe = Platform.OS === 'web' ? undefined : storage.subscribe(() => {
+            const next = storage.getState().socketStatus === 'connected';
+            if (cancelled || connected === next) return;
+            connected = next;
+            if (!connected) return;
+            connectionChanged = true;
+            // Finish notifying the store before a new owner writes to it.
+            if (waitingForConnection) void Promise.resolve().then(() => {
+                if (!cancelled && waitingForConnection && connected) recover();
+            });
+        });
+
         let opening: ReturnType<typeof sync.openSession> | undefined;
         let owner: SessionRouteOwner | undefined;
         setSessionResolution('loading');
-        const attempt = (index: number) => {
+        const attempt = (index: number, recovering = false): void => {
+            connectionChanged = false;
             owner = sync.beginSessionRoute(sessionId);
             setRouteOwner(owner);
             const initialPosition = Platform.OS === 'web' && !hasOpenedSession.current
                 && owner.initialPosition === 'latest' ? 'latest' as const : undefined;
             opening = sync.openSession(sessionId, owner, {
-                ...(index > 0 || retryGeneration > 0 ? { retry: true } : {}),
+                ...(recovering || index > 0 || retryGeneration > 0 ? { retry: true } : {}),
                 ...(initialPosition ? { initialPosition } : {}),
             });
             void opening.then((resolution) => {
@@ -836,8 +861,20 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 setSessionResolution(resolution);
             }).catch((error: unknown) => {
                 if (cancelled) return;
-                if (error instanceof SessionRouteCoordinationError || index === delays.length) {
+                // The socket can be usable before HTTP is. Give a transient
+                // recovery failure the same finite budget as the initial open.
+                const retryable = !(error instanceof SessionRouteCoordinationError)
+                    && !(error instanceof SessionRouteAbandonedError)
+                    && (!(error instanceof SessionRequestError) || error.retryable);
+                if ((recovering && (!connected || !retryable))
+                    || error instanceof SessionRouteCoordinationError || index === delays.length) {
                     if (owner) sync.leaveSessionRoute(owner);
+                    waitingForConnection = retryable;
+                    // The last offline request can reject just after connect.
+                    if (waitingForConnection && connectionChanged && connected) {
+                        recover();
+                        return;
+                    }
                     setSessionResolution('error');
                     return;
                 }
@@ -846,12 +883,22 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 // attempt, preventing background account sync from taking the
                 // cold-route network lane in the owner-less gap.
                 setSessionResolution('retrying');
-                retryTimer = setTimeout(() => attempt(index + 1), delays[index]);
+                retryTimer = setTimeout(() => {
+                    if (cancelled) return;
+                    if (recovering && !connected) {
+                        if (owner) sync.leaveSessionRoute(owner);
+                        waitingForConnection = true;
+                        setSessionResolution('error');
+                        return;
+                    }
+                    attempt(index + 1, recovering);
+                }, delays[index]);
             });
         };
         attempt(0);
         return () => {
             cancelled = true;
+            unsubscribe?.();
             if (retryTimer) clearTimeout(retryTimer);
             if (owner) sync.leaveSessionRoute(owner);
         };
@@ -886,7 +933,10 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const compactRightDrawerAvailable = !desktopRightPanelAvailable && isDataReady && !!session;
     const canRenderCachedSession = session?.id === sessionId
         && (hasLoadedMessageCache || cachedMessages.length > 0)
-        && (props.secondaryPane || routeOwner?.sessionId === sessionId)
+        // Native can paint the matching cache on the first render. Route
+        // promotion, reading state and synchronization still require an owner.
+        && (props.secondaryPane || routeOwner?.sessionId === sessionId
+            || (Platform.OS !== 'web' && isFocused && !routeOwner && isDataReady))
         && sessionResolution !== 'not-found';
     const verifiedRouteOwnerEpoch = sessionResolution === 'ready'
         && routeOwner?.sessionId === sessionId
@@ -3970,7 +4020,10 @@ function SessionViewLoaded({
         || (agentComposer?.sending && agentComposer.sendingAction === 'in-chat');
     let content = (
         <>
-            <Deferred>
+            {/* On Android an extra timer can expose the empty screen between
+                drawer dismissal and the next transcript commit. Only mount
+                eagerly when this route already has decrypted rows. */}
+            <Deferred enabled={Platform.OS === 'android' && isLoaded && messages.length > 0}>
                 <VerifiedSessionMessageContent
                     routeOwner={routeOwner}
                     verifiedRouteOwnerEpoch={verifiedRouteOwnerEpoch}

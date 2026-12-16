@@ -4,11 +4,12 @@ export const Deferred = React.memo((props: { children: React.ReactNode, enabled?
     const [enabled, setEnabled] = React.useState(props.enabled ?? false);
 
     React.useEffect(() => {
-        let timeout = setTimeout(() => {
+        if (enabled) return;
+        const timeout = setTimeout(() => {
             setEnabled(true);
         }, 10);
         return () => clearTimeout(timeout);
-    }, []);
+    }, [enabled]);
 
     return (
         <React.Fragment>

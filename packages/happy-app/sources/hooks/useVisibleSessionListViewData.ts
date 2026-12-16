@@ -2,6 +2,10 @@ import * as React from 'react';
 import { getSideChatMetadata, isApplicationSession, isUnpromotedSideChat } from '@slopus/happy-wire';
 import { SessionListViewItem, type SessionSideChatSummary, useSessionListViewData } from '@/sync/storage';
 
+// The drawer, empty state and list tabs can observe the same immutable
+// snapshot. Share the projection, without retaining old accounts or pages.
+const visibleLists = new WeakMap<SessionListViewItem[], SessionListViewItem[]>();
+
 export function useVisibleSessionListViewData(): SessionListViewItem[] | null {
     const data = useSessionListViewData();
 
@@ -10,6 +14,17 @@ export function useVisibleSessionListViewData(): SessionListViewItem[] | null {
         // Lifecycle archives belong exclusively to SessionHistoryList, so do not
         // expose archive rows, their date headers, or their visibility toggle here.
         if (!data) return data;
+        const cached = visibleLists.get(data);
+        if (cached) return cached;
+
+        // No child or application metadata means no member lookup tables,
+        // child sorting or per-row copying. Archive items are always omitted.
+        if (data.every(item => item.type !== 'active-sessions'
+            || item.sessions.every(row => !row.sideChat && !row.application))) {
+            const result = data.filter(item => item.type === 'active-sessions' && item.sessions.length);
+            visibleLists.set(data, result);
+            return result;
+        }
 
         const sideChatsByParent = new Map<string, SessionSideChatSummary[]>();
         const parentInfoByMemberId = new Map<string, { id: string; name: string }>();
@@ -45,7 +60,7 @@ export function useVisibleSessionListViewData(): SessionListViewItem[] | null {
             }
         }
 
-        return data.flatMap((item) => {
+        const result = data.flatMap((item) => {
             if (item.type !== 'active-sessions') return [];
             const sessions = item.sessions
                 .filter(row => !isApplicationSession(row) && !isUnpromotedSideChat(row))
@@ -87,5 +102,7 @@ export function useVisibleSessionListViewData(): SessionListViewItem[] | null {
                 });
             return sessions.length ? [{ ...item, sessions }] : [];
         });
+        visibleLists.set(data, result);
+        return result;
     }, [data]);
 }

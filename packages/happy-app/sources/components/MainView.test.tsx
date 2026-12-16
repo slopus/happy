@@ -10,6 +10,7 @@ import TestRenderer from 'react-test-renderer';
 const mocks = vi.hoisted(() => ({
     isTablet: false,
     sessionListData: [] as any[],
+    readList: vi.fn(),
 }));
 
 vi.mock('react-native', () => ({
@@ -41,7 +42,7 @@ vi.mock('@/sync/storage', () => ({
     useRealtimeStatus: () => 'disconnected',
 }));
 vi.mock('@/hooks/useVisibleSessionListViewData', () => ({
-    useVisibleSessionListViewData: () => mocks.sessionListData,
+    useVisibleSessionListViewData: () => { mocks.readList(); return mocks.sessionListData; },
 }));
 vi.mock('@/utils/responsive', () => ({
     useIsTablet: () => mocks.isTablet,
@@ -62,6 +63,7 @@ describe('MainView 首页内容', () => {
     beforeEach(() => {
         mocks.isTablet = false;
         mocks.sessionListData = [];
+        mocks.readList.mockClear();
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => {
             if (values[0] === 'react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer') return;
@@ -82,6 +84,7 @@ describe('MainView 首页内容', () => {
             renderer = TestRenderer.create(<MainView variant="phone" />);
         });
 
+        expect(mocks.readList).not.toHaveBeenCalled();
         expect(renderer.root.findAllByType('ComposeHome')).toHaveLength(1);
         expect(renderer.root.findAllByType('EmptyMainScreen')).toHaveLength(0);
         act(() => renderer.unmount());

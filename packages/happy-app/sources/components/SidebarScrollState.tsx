@@ -10,7 +10,7 @@ export function SidebarScrollProvider({ children }: React.PropsWithChildren) {
     return <SidebarScrollContext.Provider value={positions}>{children}</SidebarScrollContext.Provider>;
 }
 
-export function useSidebarScrollState<T>(key: string) {
+export function useSidebarScrollState<T>(key: string, onReadingChange?: (reading: boolean) => void) {
     const positions = React.useContext(SidebarScrollContext);
     const ref = React.useRef<FlatList<T>>(null);
     const state = React.useMemo(() => ({
@@ -19,6 +19,15 @@ export function useSidebarScrollState<T>(key: string) {
         height: 0,
         contentHeight: 0,
     }), [key, positions]);
+
+    const reading = React.useRef(false);
+    const observeOffset = React.useCallback((offset: number) => {
+        const next = offset > 1;
+        if (reading.current === next) return;
+        reading.current = next;
+        onReadingChange?.(next);
+    }, [onReadingChange]);
+    React.useLayoutEffect(() => { observeOffset(state.offset); }, [observeOffset, state]);
 
     const restore = React.useCallback(() => {
         if (!state.restoring || !state.height || !state.contentHeight) return;
@@ -43,14 +52,16 @@ export function useSidebarScrollState<T>(key: string) {
                 const target = Math.min(state.offset, Math.max(0, state.contentHeight - state.height));
                 if (Math.abs(offset - target) > 1) return false;
                 state.restoring = false;
+                observeOffset(offset);
                 state.offset = offset;
                 positions?.set(key, offset);
                 return false;
             }
+            observeOffset(offset);
             state.offset = offset;
             positions?.set(key, offset);
             return true;
-        }, [key, positions, state]),
+        }, [key, positions, state, observeOffset]),
         scrollEventThrottle: 32,
     };
 }

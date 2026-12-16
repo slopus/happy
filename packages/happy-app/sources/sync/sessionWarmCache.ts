@@ -101,10 +101,23 @@ export function saveSessionWarmSnapshots(accountId: string, snapshots: ApiSessio
     write({ ...cache, snapshots: nextSnapshots });
 }
 
-function advanceSnapshotMessageTime(cache: WarmCache, sessionId: string, messages: readonly ApiMessage[]): WarmCache {
+export type SessionMessageTimes = { lastMessageAt?: number; lastUserMessageAt?: number };
+
+// Merge verified clocks and ciphertext together so a page never serializes
+// the entire warm cache separately for each clock and again for the page.
+function advanceSnapshotMessageTime(
+    cache: WarmCache,
+    sessionId: string,
+    messages: readonly ApiMessage[],
+    times?: SessionMessageTimes,
+): WarmCache {
     const snapshot = cache.snapshots.find(item => item.id === sessionId);
     if (!snapshot) return cache;
     let next = snapshot;
+    for (const field of ['lastMessageAt', 'lastUserMessageAt'] as const) {
+        const at = times?.[field];
+        if (at !== undefined && at > (snapshot[field] ?? -1)) next = { ...next, [field]: at };
+    }
     for (const message of messages) {
         if (message.seq > (next.lastMessage?.seq ?? -1)) {
             next = { ...next, lastMessage: message, seq: Math.max(next.seq, message.seq) };
@@ -113,21 +126,20 @@ function advanceSnapshotMessageTime(cache: WarmCache, sessionId: string, message
     return next === snapshot ? cache : { ...cache, snapshots: cache.snapshots.map(item => item === snapshot ? next : item) };
 }
 
-export function saveSessionWarmMessageTime(accountId: string, sessionId: string, timestamp: number, field: 'lastMessageAt' | 'lastUserMessageAt' = 'lastMessageAt'): void {
+export function saveSessionWarmMessageTimes(accountId: string, sessionId: string, times: SessionMessageTimes): void {
+    if (times.lastMessageAt === undefined && times.lastUserMessageAt === undefined) return;
     const cache = read(accountId);
-    const snapshot = cache.snapshots.find(item => item.id === sessionId);
-    if (!snapshot) return;
-    const latest = mergeLastMessageAt(snapshot[field], timestamp);
-    if (latest === snapshot[field]) return;
-    write({ ...cache, snapshots: cache.snapshots.map(item => item === snapshot ? { ...snapshot, [field]: latest } : item) });
+    const next = advanceSnapshotMessageTime(cache, sessionId, [], times);
+    if (next !== cache) write(next);
 }
 
 export function saveSessionWarmLatestPage(
     accountId: string,
     sessionId: string,
     page: LatestPage,
+    times?: SessionMessageTimes,
 ): void {
-    const cache = advanceSnapshotMessageTime(read(accountId), sessionId, page.messages);
+    const cache = advanceSnapshotMessageTime(read(accountId), sessionId, page.messages, times);
     const latestPages = { ...cache.latestPages, [sessionId]: {
         messages: [...page.messages].sort((a, b) => a.seq - b.seq).slice(-100),
         hasMore: page.hasMore || page.messages.length > 100,
@@ -140,9 +152,9 @@ export function saveSessionWarmLatestPage(
     write({ ...cache, latestPages, latestOrder });
 }
 
-export function appendSessionWarmMessages(accountId: string, sessionId: string, messages: ApiMessage[]): void {
+export function appendSessionWarmMessages(accountId: string, sessionId: string, messages: ApiMessage[], times?: SessionMessageTimes): void {
     const previous = read(accountId);
-    const cache = advanceSnapshotMessageTime(previous, sessionId, messages);
+    const cache = advanceSnapshotMessageTime(previous, sessionId, messages, times);
     const existing = cache.latestPages[sessionId];
     if (!existing) { if (cache !== previous) write(cache); return; }
     const bySeq = new Map(existing.messages.map((message) => [message.seq, message]));

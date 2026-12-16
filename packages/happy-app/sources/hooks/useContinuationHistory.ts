@@ -3,6 +3,7 @@ import type { HistoryViewportReader } from '@/sync/historyWindowPolicy';
 import { useShallow } from 'zustand/react/shallow';
 import { storage } from '@/sync/storage';
 import { sync } from '@/sync/sync';
+import { SessionRequestError } from '@/sync/sessionRequestError';
 import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
 import { resolveConversationRootSessionId } from '@/sync/conversationSession';
 import { accountRuntimeCurrent } from '@/auth/accountRuntime';
@@ -35,7 +36,7 @@ function frozenMessages(prefix: FrozenPrefix, createdAt: number): Message[] {
 }
 
 /** Live segments retain their stores; independent conversations read their saved inherited prefix. */
-export function useContinuationHistory(currentId: string) {
+export function useContinuationHistory(currentId: string, recoverOnConnect = false) {
     const [ids, setIds] = React.useState([currentId]);
     const [frozen, setFrozen] = React.useState<FrozenPrefix | null>(null);
     const [loading, setLoading] = React.useState(false);
@@ -43,10 +44,20 @@ export function useContinuationHistory(currentId: string) {
     const [olderRetryable, setOlderRetryable] = React.useState(true);
     const busy = React.useRef<object | null>(null);
     const owner = React.useRef({ currentId, live: true });
+    const failedRead = React.useRef<{
+        connection: number;
+        owner: typeof owner.current;
+        encryption: typeof sync.encryption;
+        id: string;
+        identity: string;
+        cursor: number | undefined | null;
+        viewport?: HistoryViewportReader;
+    } | null>(null);
     const pendingInitLoadedRef = React.useRef<string | null>(null);
     React.useEffect(() => {
         const token = { currentId, live: true }; owner.current = token;
         pendingInitLoadedRef.current = null;
+        failedRead.current = null;
         setIds([currentId]); setFrozen(null); setError(null); setLoading(false); setOlderRetryable(true);
         return () => { token.live = false; };
     }, [currentId]);
@@ -102,6 +113,12 @@ export function useContinuationHistory(currentId: string) {
         sourceSessionId: parentId!,
         owner: sync.encryption,
     }));
+    const connection = React.useRef({ connected: socketStatus === 'connected', generation: 0 });
+    React.useEffect(() => {
+        const connected = socketStatus === 'connected';
+        if (connected && !connection.current.connected) connection.current.generation++;
+        connection.current.connected = connected;
+    }, [socketStatus]);
     const wasFrozenRpcReady = React.useRef(frozenRpcReady);
     const prevSnapshotId = React.useRef<string | undefined>(snapshotId);
     React.useEffect(() => {
@@ -135,17 +152,28 @@ export function useContinuationHistory(currentId: string) {
     }
     const newestId = visibleIds[0];
     const newest = windows[newestId];
-    const run = async (action: (isCurrent: () => boolean) => Promise<void>) => {
+    const run = async (
+        action: (isCurrent: () => boolean) => Promise<void>,
+        older?: { viewport?: HistoryViewportReader },
+    ) => {
         const token = owner.current;
         if (busy.current === token || ids[0] !== currentId) return;
         const isCurrent = () => token.live && owner.current === token && accountRuntimeCurrent();
         if (!isCurrent()) return;
+        failedRead.current = null;
+        const attempt = recoverOnConnect && older && (!frozenPrefix || oldest?.hasMoreOlder) ? {
+            connection: connection.current.generation, owner: token, encryption: sync.encryption,
+            id: oldestId, identity, cursor: sync.getHistoryBoundarySeq(oldestId, 'older'), viewport: older.viewport,
+        } : null;
         busy.current = token; setLoading(true); setError(null); setOlderRetryable(true);
         try { await action(isCurrent); }
         catch (e) {
             if (isCurrent()) {
                 const reason = e instanceof Error ? e.message : '';
-                setOlderRetryable(reason !== 'unavailable' && reason !== 'cycle');
+                const retryable = reason !== 'unavailable' && reason !== 'cycle'
+                    && (!(e instanceof SessionRequestError) || e.retryable);
+                if (retryable) failedRead.current = attempt;
+                setOlderRetryable(retryable);
                 setError(reason === 'unavailable' ? t('session.continueHistoryUnavailable')
                     : reason === 'cycle' ? t('session.continueCycle') : t('session.continueHistoryError'));
             }
@@ -215,7 +243,22 @@ export function useContinuationHistory(currentId: string) {
         }
         if (storage.getState().sessionMessages[parentId]?.hasMoreNewer) await sync.jumpToLatestMessages(parentId);
         if (isCurrent()) setIds(previous => previous.includes(parentId) ? previous : [...previous, parentId]);
-    });
+    }, { viewport });
+
+    // A live parent can fail independently of the current session. Replay
+    // only that read on a new connection, including a late offline rejection.
+    // Frozen archives already have their own encryption/readiness transition.
+    React.useEffect(() => {
+        const read = failedRead.current;
+        if (!recoverOnConnect || !error || loading || !read || socketStatus !== 'connected'
+            || read.connection === connection.current.generation) return;
+        failedRead.current = null;
+        if (read.owner !== owner.current || !read.owner.live || read.encryption !== sync.encryption
+            || read.id !== oldestId || read.identity !== identity || prefixCleared
+            || read.cursor !== sync.getHistoryBoundarySeq(oldestId, 'older')
+            || storage.getState().currentViewingSessionId !== currentId) return;
+        void loadOlder(read.viewport);
+    }, [currentId, error, loading, socketStatus, recoverOnConnect, oldestId, identity, prefixCleared]);
     // An empty fresh session still immediately shows the saved conversation.
     React.useEffect(() => {
         if (!loading && ids.length === 1 && !oldest?.isLoaded && pendingFork && !error && pendingInitLoadedRef.current !== currentId) {
