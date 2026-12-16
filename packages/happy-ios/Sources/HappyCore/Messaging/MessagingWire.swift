@@ -29,10 +29,12 @@ public enum MessagingWire {
         /// The server's own public channel (`#humans`), which everyone
         /// joins; it leads the Channels section.
         public var isDefault: Bool
+        /// Absent on servers without channel notification defaults.
+        public var defaultNotify: Notify?
 
         public init(id: String, kind: Kind, name: String?, topic: String = "", visibility: Visibility, dmUserIds: [String]? = nil, createdBy: String,
                     createdAt: Double = 0, updatedAt: Double = 0, archivedAt: Double? = nil, lastSeq: Int = 0, lastMessageAt: Double? = nil,
-                    memberCount: Int = 0, version: String = "", isDefault: Bool = false) {
+                    memberCount: Int = 0, version: String = "", isDefault: Bool = false, defaultNotify: Notify? = nil) {
             self.id = id
             self.kind = kind
             self.name = name
@@ -48,10 +50,11 @@ public enum MessagingWire {
             self.memberCount = memberCount
             self.version = version
             self.isDefault = isDefault
+            self.defaultNotify = defaultNotify
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version, isDefault
+            case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version, isDefault, defaultNotify
         }
 
         public init(from decoder: Decoder) throws {
@@ -71,6 +74,7 @@ public enum MessagingWire {
             memberCount = (try? c.decodeIfPresent(Int.self, forKey: .memberCount)) ?? 0
             version = MessagingWire.version(c, .version)
             isDefault = (try? c.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
+            defaultNotify = try? c.decodeIfPresent(Notify.self, forKey: .defaultNotify)
         }
     }
 
@@ -91,25 +95,42 @@ public enum MessagingWire {
     /// Which new messages notify: all, those mentioning the person, none.
     public enum Notify: String, Codable, CaseIterable, Sendable { case all, mentions, none }
 
+    /// The personal PATCH accepts a fourth value. Effective levels and
+    /// channel defaults always stay one of the three concrete levels.
+    public enum NotifyChoice: Equatable, Sendable {
+        case inherited
+        case level(Notify)
+
+        var wireValue: String {
+            switch self {
+            case .inherited: "default"
+            case .level(let notify): notify.rawValue
+            }
+        }
+    }
+
     /// The caller's own membership.
     public struct Membership: Codable, Equatable, Sendable {
         public var role: Role
         public var joinedAt: Double
         public var notify: Notify
+        public var notifyInherited: Bool
 
-        public init(role: Role = .member, joinedAt: Double = 0, notify: Notify) {
+        public init(role: Role = .member, joinedAt: Double = 0, notify: Notify, notifyInherited: Bool = false) {
             self.role = role
             self.joinedAt = joinedAt
             self.notify = notify
+            self.notifyInherited = notifyInherited
         }
 
-        enum CodingKeys: String, CodingKey { case role, joinedAt, notify }
+        enum CodingKeys: String, CodingKey { case role, joinedAt, notify, notifyInherited }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             role = (try? c.decodeIfPresent(Role.self, forKey: .role)) ?? .member
             joinedAt = (try? c.decodeIfPresent(Double.self, forKey: .joinedAt)) ?? 0
             notify = (try? c.decodeIfPresent(Notify.self, forKey: .notify)) ?? .mentions
+            notifyInherited = (try? c.decodeIfPresent(Bool.self, forKey: .notifyInherited)) ?? false
         }
     }
 
@@ -154,6 +175,20 @@ public enum MessagingWire {
         public var membership: Membership
         public var read: ReadState
         public var id: String { channel.id }
+
+        public var supportsDefault: Bool { channel.kind == .channel && channel.defaultNotify != nil }
+
+        public var notifyChoices: [NotifyChoice] {
+            (supportsDefault ? [.inherited] : []) + Notify.allCases.map(NotifyChoice.level)
+        }
+
+        public var notifyChoice: NotifyChoice {
+            supportsDefault && membership.notifyInherited ? .inherited : .level(membership.notify)
+        }
+
+        mutating func followDefault() {
+            if notifyChoice == .inherited, let level = channel.defaultNotify { membership.notify = level }
+        }
 
         public init(channel: Channel, membership: Membership, read: ReadState) {
             self.channel = channel

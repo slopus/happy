@@ -56,12 +56,14 @@ extension AgentClient {
         public var topic: String?
         public var visibility: MessagingWire.Channel.Visibility?
         public var archived: Bool?
+        public var defaultNotify: MessagingWire.Notify?
 
-        public init(name: String? = nil, topic: String? = nil, visibility: MessagingWire.Channel.Visibility? = nil, archived: Bool? = nil) {
+        public init(name: String? = nil, topic: String? = nil, visibility: MessagingWire.Channel.Visibility? = nil, archived: Bool? = nil, defaultNotify: MessagingWire.Notify? = nil) {
             self.name = name
             self.topic = topic
             self.visibility = visibility
             self.archived = archived
+            self.defaultNotify = defaultNotify
         }
     }
 
@@ -70,6 +72,7 @@ extension AgentClient {
         if let name = change.name { body["name"] = .string(name) }
         if let topic = change.topic { body["topic"] = .string(topic) }
         if let visibility = change.visibility { body["visibility"] = .string(visibility.rawValue) }
+        if let level = change.defaultNotify { body["defaultNotify"] = .string(level.rawValue) }
         if let archived = change.archived { body["archived"] = .bool(archived) }
         return try await messagingValue(MessagingWire.Channel.self, "PATCH", "/channels/\(Self.escape(id))", json: .object(body), ifMatch: version, key: "channel")
     }
@@ -97,9 +100,9 @@ extension AgentClient {
         _ = try await send("POST", Self.messaging("/channels/\(Self.escape(id))/leave"), json: .object([:]))
     }
 
-    public func setChannelNotify(_ id: String, _ notify: MessagingWire.Notify) async throws -> MessagingWire.Membership {
+    public func setChannelNotify(_ id: String, _ notify: MessagingWire.NotifyChoice) async throws -> MessagingWire.Membership {
         try await messagingValue(MessagingWire.Membership.self, "PATCH", "/channels/\(Self.escape(id))/membership",
-                                 json: .object(["notify": .string(notify.rawValue)]), key: "membership")
+                                 json: .object(["notify": .string(notify.wireValue)]), key: "membership")
     }
 
     /// The DM with exactly the person and `userIds`, found or made.

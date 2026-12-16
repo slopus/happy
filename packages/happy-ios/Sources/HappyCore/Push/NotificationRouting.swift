@@ -1,4 +1,5 @@
 import Foundation
+import HappyWire
 
 /// Which session a tapped notification opens, ported from happy-app's
 /// `utils/notificationRouting.ts` and the response handler in
@@ -9,15 +10,38 @@ public enum NotificationRouting {
         public let instanceId: String
         public let userId: String
         public let channelId: String
+
+        /// Only a signed-in Happy Cloud account can own a channel. Never
+        /// substitute another login on the server or a pairing.
+        public func connection(in accounts: [AgentConnection], userId: (String) -> String?, open: String?) -> String? {
+            let matches = accounts.filter {
+                !$0.revoked && $0.waitlisted != true && HappyCloud.isCloud($0.server) && $0.instanceId == instanceId && userId($0.id) == self.userId
+            }
+            return (matches.first { $0.id == open } ?? matches.first)?.id
+        }
     }
 
-    /// Native Cloud push data sits beside `aps`, not in Expo's `body`.
+    private static func ownsMessaging(_ data: [AnyHashable: Any]) -> Bool {
+        (data["kind"] as? String)?.hasPrefix("happy.cloud.messaging.") == true
+            || ["instanceId", "userId", "channelId"].allSatisfy { data[$0] != nil }
+    }
+
+    /// APNs relay data is under `body`. Native data may instead sit beside
+    /// `aps`. Read one complete envelope, never mix fields between the two.
     public static func messagingTarget(userInfo: [AnyHashable: Any]) -> MessagingTarget? {
-        guard userInfo["kind"] as? String == "happy.cloud.messaging.v1",
-              let instanceId = userInfo["instanceId"] as? String, !instanceId.isEmpty,
-              let userId = userInfo["userId"] as? String, !userId.isEmpty,
-              let channelId = userInfo["channelId"] as? String, !channelId.isEmpty else { return nil }
+        let data = ownsMessaging(userInfo) ? userInfo : normalized(userInfo["body"])
+        guard let data, data["kind"] as? String == "happy.cloud.messaging.v1",
+              let instanceId = data["instanceId"] as? String, HappyLink.isInstanceID(instanceId),
+              let userId = data["userId"] as? String, CloudPushNotification.isOpaque(userId), userId != CloudPushNotification.standalone,
+              let channelId = data["channelId"] as? String, CloudPushNotification.isPathID(channelId) else { return nil }
         return MessagingTarget(instanceId: instanceId, userId: userId, channelId: channelId)
+    }
+
+    public static func tap(userInfo: [AnyHashable: Any], isRemote: Bool) -> NotificationTap {
+        if ownsMessaging(userInfo) {
+            return messagingTarget(userInfo: userInfo).map(NotificationTap.channel) ?? .nothing
+        }
+        return link(userInfo: userInfo) ?? tap(fromData: data(userInfo: userInfo, isRemote: isRemote))
     }
 
     /// A link push (`happy.cloud.link.v1`) whose `data` sits beside `aps`,
@@ -63,6 +87,9 @@ public enum NotificationRouting {
     /// opens its agent, or nothing when this app can't read it; anything
     /// else is read for a session.
     public static func tap(fromData data: Any?) -> NotificationTap {
+        if let object = normalized(data), ownsMessaging(object) {
+            return messagingTarget(userInfo: object).map(NotificationTap.channel) ?? .nothing
+        }
         if let object = normalized(data), CloudLinkNotification.owns(object) {
             return CloudLinkNotification(object).map { .link($0.url) } ?? .nothing
         }

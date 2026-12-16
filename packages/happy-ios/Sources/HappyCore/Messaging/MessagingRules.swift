@@ -85,6 +85,38 @@ public enum MessagingRules {
         return read.markedUnread ? .dot : .none
     }
 
+    /// Counts cover exactly (readSeq, lastSeq]. A late acknowledgement can
+    /// advance the read position but knows nothing about messages after its
+    /// own lastSeq. Keep the live counts until the detail refresh arrives.
+    static func mergeRead(_ incoming: MessagingWire.ReadState, into held: MessagingWire.ReadState,
+                          allowRewind: Bool = false) -> MessagingWire.ReadState {
+        guard incoming.updatedAt >= held.updatedAt else { return held }
+        if incoming.readSeq < held.readSeq, !allowRewind,
+           incoming.updatedAt == held.updatedAt || incoming.lastSeq < held.lastSeq { return held }
+        guard incoming.lastSeq < held.lastSeq else { return incoming }
+        var result = held
+        result.readSeq = incoming.readSeq
+        result.markedUnread = incoming.markedUnread
+        result.updatedAt = incoming.updatedAt
+        return result
+    }
+
+    static func snapshot(_ incoming: MessagingWire.JoinedChannel, over held: MessagingWire.JoinedChannel?) -> MessagingWire.JoinedChannel {
+        guard let held else { return incoming }
+        var result = incoming
+        result.read = mergeRead(incoming.read, into: held.read)
+        result.channel = mergeChannel(incoming.channel, into: held.channel)
+        result.followDefault()
+        return result
+    }
+
+    static func mergeChannel(_ incoming: MessagingWire.Channel, into held: MessagingWire.Channel) -> MessagingWire.Channel {
+        var result = incoming.updatedAt < held.updatedAt ? held : incoming
+        result.lastSeq = max(incoming.lastSeq, held.lastSeq)
+        result.lastMessageAt = incoming.lastSeq < held.lastSeq ? held.lastMessageAt : incoming.lastMessageAt
+        return result
+    }
+
     /// A count as a badge says it: "99+" past 99.
     public static func countText(_ count: Int) -> String { count > 99 ? "99+" : String(max(0, count)) }
 
@@ -138,25 +170,28 @@ public enum MessagingRules {
                 next.remove(at: index)
                 return .changed(next)
             }
-            guard next[index].channel != channel else { return .none }
-            // A later message moved it meanwhile: its own sequence stays.
-            var kept = channel
-            kept.lastSeq = max(channel.lastSeq, next[index].channel.lastSeq)
-            next[index].channel = kept
+            next[index].channel = mergeChannel(channel, into: next[index].channel)
+            next[index].followDefault()
+            guard next[index] != list[index] else { return .none }
             return .changed(sorted(next))
         case "messaging.member.updated":
             guard let channelId = payload["channelId"]?.stringValue, let userId = payload["userId"]?.stringValue else { return .reread }
             let index = next.firstIndex { $0.id == channelId }
             guard userId == me else { return .none }
-            let member = decode(payload["member"], MessagingWire.Member.self)
-            if member == nil {
+            if payload["member"] == .null {
                 guard let index else { return .none }
                 next.remove(at: index)
                 return .changed(next)
             }
-            guard let index, let member else { return .readChannel(channelId) }
-            guard next[index].membership.role != member.role else { return .none }
-            next[index].membership.role = member.role
+            guard let index else { return .readChannel(channelId) }
+            if let membership = decode(payload["membership"], MessagingWire.Membership.self) {
+                next[index].membership = membership
+            } else if let member = decode(payload["member"], MessagingWire.Member.self) {
+                // Older servers omit the personal settings from the event.
+                guard next[index].membership.role != member.role else { return .readChannel(channelId) }
+                next[index].membership.role = member.role
+            } else { return .readChannel(channelId) }
+            guard next[index] != list[index] else { return .none }
             return .changed(next)
         case "messaging.message.created":
             guard let message = decode(payload["message"], MessagingWire.Message.self) else { return .reread }
@@ -165,8 +200,12 @@ public enum MessagingRules {
             guard message.seq > joined.read.lastSeq || message.seq > joined.channel.lastSeq else { return .none }
             joined.channel.lastSeq = max(joined.channel.lastSeq, message.seq)
             joined.channel.lastMessageAt = max(joined.channel.lastMessageAt ?? 0, message.createdAt)
-            joined.read.lastSeq = max(joined.read.lastSeq, message.seq)
-            if message.authorUserId == me {
+            guard message.seq > joined.read.lastSeq else {
+                next[index] = joined
+                return .changed(sorted(next))
+            }
+            joined.read.lastSeq = message.seq
+            if !message.isService, message.authorUserId == me {
                 // Posting reads the channel up to the message and clears a mark.
                 joined.read.readSeq = max(joined.read.readSeq, message.seq)
                 joined.read.unread = 0
@@ -188,8 +227,12 @@ public enum MessagingRules {
         case "messaging.read.updated":
             guard let channelId = payload["channelId"]?.stringValue, let read = decode(payload["read"], MessagingWire.ReadState.self) else { return .reread }
             guard let index = next.firstIndex(where: { $0.id == channelId }) else { return .readChannel(channelId) }
-            guard read.updatedAt >= next[index].read.updatedAt, next[index].read != read else { return .none }
-            next[index].read = read
+            let held = next[index].read
+            if read.lastSeq < held.lastSeq, read.readSeq > held.readSeq, read.updatedAt >= held.updatedAt {
+                return .readChannel(channelId)
+            }
+            next[index].read = mergeRead(read, into: held)
+            guard next[index].read != held else { return .none }
             return .changed(next)
         default:
             return .none

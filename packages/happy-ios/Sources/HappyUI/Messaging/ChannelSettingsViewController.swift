@@ -89,12 +89,26 @@ final class ChannelSettingsViewController: SettingsPageViewController {
                 }
             }
             about.append(visibility)
+            if admin, let level = channel.defaultNotify {
+                var defaults = SettingsRow(id: "default-notify", title: Strings.Messaging.defaultNotifications,
+                                           icon: ("notifications-outline", .orange), value: Strings.Messaging.notify(level))
+                defaults.pullDown = { [weak self] in
+                    UIMenu(children: MessagingWire.Notify.allCases.map { option in
+                        UIAction(title: Strings.Messaging.notify(option), state: option == level ? .on : .off) { _ in
+                            self?.change(.init(defaultNotify: option))
+                        }
+                    })
+                }
+                about.append(defaults)
+            }
             cards.append(about)
         }
-        var notify = SettingsRow(id: "notify", title: Strings.Messaging.notifications, icon: ("notifications-outline", .red), value: Strings.Messaging.notify(joined.membership.notify))
+        let title = joined.supportsDefault ? Strings.Messaging.personalNotifications : Strings.Messaging.notifications
+        let value = joined.notifyChoice == .inherited ? Strings.Messaging.channelDefault : Strings.Messaging.notify(joined.membership.notify)
+        var notify = SettingsRow(id: "notify", title: title, icon: ("notifications-outline", .red), value: value)
         notify.pullDown = { [weak self] in
-            UIMenu(children: MessagingWire.Notify.allCases.map { option in
-                UIAction(title: Strings.Messaging.notify(option), state: option == joined.membership.notify ? .on : .off) { _ in self?.setNotify(option) }
+            UIMenu(children: joined.notifyChoices.map { option in
+                UIAction(title: Strings.Messaging.notify(option, in: joined), state: option == joined.notifyChoice ? .on : .off) { _ in self?.setNotify(option) }
             })
         }
         cards.append([notify])
@@ -152,7 +166,7 @@ final class ChannelSettingsViewController: SettingsPageViewController {
         }
     }
 
-    private func setNotify(_ notify: MessagingWire.Notify) {
+    private func setNotify(_ notify: MessagingWire.NotifyChoice) {
         let (library, channelId) = (library, channelId)
         Task { @MainActor [weak self] in
             do { try await library.setNotify(channelId, notify) }

@@ -86,6 +86,17 @@ extension Strings {
             channel.kind == .channel ? "Message #\(channel.name ?? "")" : "Message \(title)"
         }
 
+        static let channelDefault = "Channel default"
+        static let defaultNotifications = "Default notifications"
+        static let personalNotifications = "My notifications"
+
+        static func notify(_ choice: MessagingWire.NotifyChoice, in joined: MessagingWire.JoinedChannel) -> String {
+            switch choice {
+            case .level(let level): notify(level)
+            case .inherited: "\(channelDefault) (\(notify(joined.channel.defaultNotify ?? joined.membership.notify)))"
+            }
+        }
+
         static func notify(_ notify: MessagingWire.Notify) -> String {
             switch notify {
             case .all: notifyAll
