@@ -1058,6 +1058,8 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
             stringResource(R.string.cloud_onboarding_card_body)
         },
         art = StateArt.MirrorBall.raw,
+        // The gradient under the globe and translucent perks uses the same budget as the other lists.
+        skyRate = CloudSpec.LIST_SKY_RATE,
         primary = primary,
         // The whole step scrolls, the mirror ball, title and words with the perks (Kirill, 2026-12-15).
         scrollsHeader = true,
