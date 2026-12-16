@@ -64,3 +64,11 @@ public struct OnboardingPointsLayout: Equatable, Sendable {
         return points.map { Point(icon: $0.icon.offsetBy(dx: x, dy: y), text: $0.text.offsetBy(dx: x, dy: y)) }
     }
 }
+
+/// Meet your Chief of Staff's picture: the rounded square home's rows draw
+/// it in (`Metrics.pictureRadius` on `Metrics.mark`), at the page's size.
+public enum ChiefAvatarShape {
+    public static func radius(side: CGFloat) -> CGFloat {
+        side * Metrics.pictureRadius / Metrics.mark
+    }
+}
