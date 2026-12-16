@@ -411,7 +411,7 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf("from_kind" to from.wire, "to_kind" to to.wire)
     }
 
-    // Onboarding, accounts, Settings and configuration (catalog v10)
+    // Onboarding, accounts, Settings and configuration (catalog v11)
 
     /**
      * A control used on [screen], a tracked place ([Place.tracked]; the
@@ -753,7 +753,7 @@ enum class TaskSource(override val wire: String) : Wire {
 }
 
 /**
- * The places `screen_viewed` names (catalog v10's `screen`); any other
+ * The places `screen_viewed` names (catalog v11's `screen`); any other
  * sends nothing. [core] ones are the app's own use (home, a conversation,
  * …): the 5-second rule applies to them, and no control is recorded on
  * them. Every other is an accounts, Settings or configuration place.
@@ -794,7 +794,10 @@ enum class Screen(override val wire: String) : Wire {
     PairPhone("pair_phone"), PhoneUnpairConfirm("phone_unpair_confirm"), BackupKey("backup_key"),
     TunnelAdd("tunnel_add"), RepositoryAdd("repository_add"), EnterLink("enter_link"),
     PairingConfirm("pairing_confirm"), SignInBrowser("sign_in_browser"), UnlockAccount("unlock_account"),
-    DesktopMigration("desktop_migration");
+    DesktopMigration("desktop_migration"),
+    SettingsAdministration("settings_administration"),
+    SettingsDangerZone("settings_danger_zone"),
+    SettingsFileTiers("settings_file_tiers");
 
     val core: Boolean get() = this in CORE
 
@@ -967,7 +970,19 @@ enum class Control(override val wire: String) : Wire {
     SettingVoice("setting.voice"), SettingDefaultModel("setting.default_model"), SettingDefaultEffort("setting.default_effort"),
     SettingPermissionMode("setting.permission_mode"), SettingDefaultComputer("setting.default_computer"), SettingSandbox("setting.sandbox"),
     SettingLaunchAtLogin("setting.launch_at_login"), SettingAutoUpdate("setting.auto_update"), SettingMobileAccess("setting.mobile_access"),
-    SettingDirectConnection("setting.direct_connection"), SettingExperiment("setting.experiment");
+    SettingDirectConnection("setting.direct_connection"), SettingExperiment("setting.experiment"),
+    BillingOpenPortal("billing.open_portal"),
+    SecretMove("secret.move"),
+    NotificationsDeleteToken("notifications.delete_token"),
+    SettingUsageLimit("setting.usage_limit"),
+    SettingMonochromeAvatars("setting.monochrome_avatars"),
+    SettingCompactToolCalls("setting.compact_tool_calls"),
+    SettingDiffsSidebar("setting.diffs_sidebar"),
+    SettingLineNumbers("setting.line_numbers"),
+    SettingHarnessIcon("setting.harness_icon"),
+    SettingMessageSound("setting.message_sound"),
+    SettingAutoDownload("setting.auto_download"),
+    SettingGrouping("setting.grouping");
 }
 
 /** `config_started`'s and `config_ended`'s `action`: one change to configuration. */
@@ -988,7 +1003,18 @@ enum class ConfigAction(override val wire: String) : Wire {
     PaymentMethodAdd("payment_method_add"), CreditPurchase("credit_purchase"), SpendCapChange("spend_cap_change"),
     SettingSave("setting_save"), AssistantSignIn("assistant_sign_in"), TunnelAdd("tunnel_add"),
     TunnelRemove("tunnel_remove"), RepositoryAdd("repository_add"), RepositoryRemove("repository_remove"),
-    BackupKeyShow("backup_key_show"), CustomServerSave("custom_server_save");
+    BackupKeyShow("backup_key_show"), CustomServerSave("custom_server_save"),
+    AccountSwitch("account_switch"),
+    SecretMove("secret_move"),
+    PushTokenDelete("push_token_delete"),
+    TunnelRename("tunnel_rename"),
+    TunnelRouteAdd("tunnel_route_add"),
+    TunnelRouteRemove("tunnel_route_remove"),
+    RepositoryEdit("repository_edit"),
+    ServerDelete("server_delete"),
+    ServerLeave("server_leave"),
+    TeamPermissionChange("team_permission_change"),
+    BillingPortalOpen("billing_portal_open");
 }
 
 /** Why a configuration change failed (`config_ended`'s `error_code`). */

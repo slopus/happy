@@ -66,6 +66,7 @@ class AnalyticsCatalogTest {
 
     @Test
     fun everyAndroidEventAndOnlyThoseHaveTheCatalogsProperties() {
+        assertEquals(11, catalog.getValue("version").jsonPrimitive.content.toInt())
         val events = catalog.getValue("events").jsonObject.filterValues { it.jsonObject.forAndroid() }
         assertEquals(events.keys, AnalyticsSchema.events.keys)
         for ((name, event) in events) {
@@ -266,7 +267,7 @@ class AnalyticsCatalogTest {
             ConversationKind.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Conversation, conversationKind = it)) }
             ArtifactType.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Artifact, artifactType = it)) }
             AccountKind.entries.forEach { from -> AccountKind.entries.forEach { add(AnalyticsEvent.AccountSwitched(from, it)) } }
-            // v10: every place as where a person was, every tracked one as where a control, a change or a leaving was.
+            // v11: every place as where a person was, every tracked one as where a control, a change or a leaving was.
             val places = Screen.entries.map { Place.of(it) } + OnboardingStep.entries.map { Place.step(it) } +
                 OnboardingGateId.entries.map { Place.gate(it) } + listOf(Place.Other, Place.None)
             places.forEach { previous ->

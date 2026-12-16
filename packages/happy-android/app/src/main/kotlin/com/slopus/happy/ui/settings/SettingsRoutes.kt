@@ -506,7 +506,7 @@ private fun Account(graph: AppGraph, nav: NavHostController) {
             scope.launch {
                 push = push.copy(deletingToken = token.token)
                 try {
-                    pushRegistration.removeToken(token.token)
+                    com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.PushTokenDelete) { pushRegistration.removeToken(token.token) }
                     loadPush()
                 } catch (e: CancellationException) {
                     throw e

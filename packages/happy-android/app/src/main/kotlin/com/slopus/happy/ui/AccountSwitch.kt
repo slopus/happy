@@ -147,8 +147,7 @@ class AccountSwitcher internal constructor(
 
     /** Home's account menu: [id] opens, its home dissolving in over the old one's; one that can't be unlocked opens its page instead. */
     fun fromHome(id: String) {
-        if (graph.requestUnlock(id)) return
-        start(keep = false) { dissolve.around { open(id) } }
+        switch(id, keep = false)
     }
 
     /**
@@ -166,14 +165,24 @@ class AccountSwitcher internal constructor(
 
     /** Settings' accounts card or search: [id] opens under Settings, which stays and changes in place; one that can't be unlocked opens its page instead. */
     fun fromSettings(id: String) {
-        if (graph.requestUnlock(id)) return
-        fromSettingsOpening(id)
+        switch(id, keep = true)
     }
 
-    private fun fromSettingsOpening(id: String) = start(keep = true) {
-        val agent = graph.agentConnections.accounts.value.any { it.id == id }
-        val otherKind = agent != (graph.openAccount.value is OpenAccount.Agent)
-        if (otherKind) (settings ?: dissolve).around { open(id) } else open(id)
+    private fun switch(id: String, keep: Boolean) {
+        val attempt = graph.beginSwitch(id)
+        if (graph.requestUnlock(id)) {
+            attempt?.failed(com.slopus.happy.analytics.ConfigError.Unauthorized)
+            return
+        }
+        start(keep) {
+            val agent = graph.agentConnections.accounts.value.any { it.id == id }
+            val otherKind = agent != (graph.openAccount.value is OpenAccount.Agent)
+            when {
+                !keep -> dissolve.around { open(id, attempt) }
+                otherKind -> (settings ?: dissolve).around { open(id, attempt) }
+                else -> open(id, attempt)
+            }
+        }.invokeOnCompletion { if (it != null) attempt?.cancelled() }
     }
 
     /** Settings: [remove] signs out of or disconnects the open account; Settings stays over the next one's. */
@@ -185,13 +194,13 @@ class AccountSwitcher internal constructor(
         }
     }
 
-    private suspend fun open(id: String) {
-        graph.switchTo(id).join()
+    private suspend fun open(id: String, attempt: com.slopus.happy.analytics.ConfigAttempt?) {
+        graph.switchTo(id, attempt).join()
         // The screens follow once the switch has settled; a switch that fails moves on after a moment.
         withTimeoutOrNull(SETTLE_MILLIS) { graph.openAccount.first { it.id == id } }
     }
 
-    private fun start(keep: Boolean, block: suspend () -> Unit) {
+    private fun start(keep: Boolean, block: suspend () -> Unit): Job {
         // One switch at a time: only the last choice is still wanted.
         job?.cancel()
         keepsSettings = keep
@@ -206,6 +215,7 @@ class AccountSwitcher internal constructor(
         }
         job = mine
         mine.start()
+        return mine
     }
 
     private companion object {

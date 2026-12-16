@@ -26,6 +26,9 @@ import com.slopus.happy.sync.SpawnSessionResult
 import com.slopus.happy.agent.AgentSessions
 import com.slopus.happy.agent.StartupLink
 import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.ConfigAttempt
+import com.slopus.happy.analytics.ConfigError
 import com.slopus.happy.analytics.AnalyticsAgent
 import com.slopus.happy.analytics.AnalyticsBuild
 import com.slopus.happy.analytics.AnalyticsEvent
@@ -660,15 +663,31 @@ class AppGraph(
      * `account_switched` once it shows, as that account's. Never for an
      * account opening at launch or as it is added.
      */
-    fun switchTo(id: String): Job = scope.launch {
+    fun switchTo(id: String, attempt: ConfigAttempt? = beginSwitch(id)): Job = scope.launch {
         val from = openAccount.value
-        // A step or gate on screen is left for the other account.
+        val span = Analytics.span()
+        val fromKind = analyticsAccount(from.id).kind
         if (from.id != id) Analytics.left(com.slopus.happy.analytics.LeftHow.AccountSwitched)
-        open(id).join()
-        if (from.id == id) return@launch
-        withTimeoutOrNull(SWITCH_SETTLE_MILLIS) { openAccount.first { it.id == id } } ?: return@launch
-        Analytics.record(AnalyticsEvent.AccountSwitched(analyticsAccount(from.id).kind, analyticsAccount(id).kind))
-    }
+        val opening = open(id)
+        opening.invokeOnCompletion { error ->
+            if (error != null) attempt?.failed(com.slopus.happy.analytics.configError(error))
+        }
+        opening.join()
+        if (opening.isCancelled) return@launch
+        if (withTimeoutOrNull(SWITCH_SETTLE_MILLIS) { openAccount.first { it.id == id } } == null) {
+            attempt?.failed(ConfigError.Timeout)
+            return@launch
+        }
+        attempt?.ok()
+        if (from.id != id) {
+            val target = analyticsAccount(id)
+            span.record(AnalyticsEvent.AccountSwitched(fromKind, target.kind), target)
+        }
+    }.also { job -> job.invokeOnCompletion { if (it != null) attempt?.cancelled() } }
+
+    /** Capture the menu or Settings before the dissolve returns to home. */
+    internal fun beginSwitch(id: String): ConfigAttempt? =
+        if (openAccount.value.id == id) null else Analytics.config(ConfigAction.AccountSwitch)
 
     private val agentPairingState = MutableStateFlow<PairingFlow?>(null)
 

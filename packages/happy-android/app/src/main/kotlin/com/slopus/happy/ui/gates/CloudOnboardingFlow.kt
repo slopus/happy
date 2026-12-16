@@ -59,6 +59,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.analytics.InviteSurface
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.ConfigAttempt
+import com.slopus.happy.analytics.ConfigError
+import com.slopus.happy.analytics.configError
+import com.slopus.happy.agent.PaymentsUnavailable
+import com.slopus.happy.onboarding.OnboardingDriver
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.Permission
@@ -109,6 +116,7 @@ import com.slopus.happy.ui.NavMotion
 import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.browser.openCustomTab
+import com.slopus.happy.ui.browser.tryOpenCustomTab
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.onboarding.TeamInvites
 import com.slopus.happy.push.PushServices
@@ -306,6 +314,14 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     val finishing = flow.screen is Screen.Finishing
     val client = session.client
     // The card bonus, read as soon as the walk has a payment step, so Add a card and Add credit open with their perks.
+    if (current?.payment == true) {
+        LaunchedEffect(session, current.id) {
+            session.events.filter { it.type == PaymentsSource.EVENT }.collect {
+                runCatching { CardSetup.sync(client) }
+                runCatching { driver.check() }
+            }
+        }
+    }
     val paying = shown.gates.any { it.payment }
     val bonus by produceState<Pair<Boolean, Promotion?>>(false to null, connectionId, paying) {
         if (paying) value = true to Promotion.read(client, Promotion.CARD_BONUS)
@@ -464,57 +480,35 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     TeammatesHost(
                         invite = { email ->
                             val account = graph.analyticsAccount(connectionId)
-                            TeamInvites.invite(client, email).also { AnalyticsReasons.inviteCreated(link = email == null, InviteSurface.Onboarding, account) }
+                            val action = if (email == null) ConfigAction.InviteLinkCreate else ConfigAction.InviteEmailSend
+                            com.slopus.happy.analytics.configuring(action) { TeamInvites.invite(client, email) }.also { AnalyticsReasons.inviteCreated(link = email == null, InviteSurface.Onboarding, account) }
                         },
                         share = { link -> shareLink(context, link) },
                     )
                 },
-                card = current?.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let {
+                card = current?.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let { gate ->
                     val dark = HappyTheme.colors.dark
-                    // Stripe tells the server, which tells the phone: the server reads the card, and the gate says it is done.
-                    LaunchedEffect(connectionId) {
-                        session.events.filter { it.type == PaymentsSource.EVENT }.collect {
-                            runCatching { CardSetup.sync(client) }
-                            runCatching { driver.check() }
-                        }
-                    }
-                    remember(bonus, dark) {
-                        CardHost(
-                            promotion = bonus.second,
-                            promotionRead = bonus.first,
-                            start = { CardSetup.start(client) },
-                            open = { url -> openCustomTab(context, url, dark) },
-                            sync = {
-                                // A sync refused still leaves onboarding to say where the gate stands.
-                                runCatching { CardSetup.sync(client) }
-                                driver.check()
-                            },
-                        )
-                    }
+                    val checkout = rememberCheckout(driver, gate.id, ConfigAction.PaymentMethodAdd)
+                    CardHost(
+                        promotion = bonus.second,
+                        promotionRead = bonus.first,
+                        start = { checkout.start { CardSetup.start(client) } },
+                        open = { url -> checkout.open { tryOpenCustomTab(context, url, dark) } },
+                        sync = { checkout.refresh { CardSetup.sync(client) } },
+                    )
                 },
-                credit = current?.takeIf { it.kind is OnboardingGate.Kind.Payment }?.let {
+                credit = current?.takeIf { it.kind is OnboardingGate.Kind.Payment }?.let { gate ->
                     val dark = HappyTheme.colors.dark
-                    // Stripe tells the server, which tells the phone: the server reads the top-up, and the gate says it is done.
-                    LaunchedEffect(connectionId) {
-                        session.events.filter { it.type == PaymentsSource.EVENT }.collect {
-                            runCatching { CardSetup.sync(client) }
-                            runCatching { driver.check() }
-                        }
-                    }
+                    val checkout = rememberCheckout(driver, gate.id, ConfigAction.CreditPurchase)
                     // One per visit, so a repeated Add for the same amount answers the same top-up and page.
                     val visit = rememberSaveable { java.util.UUID.randomUUID().toString() }
-                    remember(bonus, dark, visit) {
-                        CreditHost(
-                            promotion = bonus.second,
-                            promotionRead = bonus.first,
-                            start = { amount -> TopUp.start(client, amount, "$visit-${amount.minor}") },
-                            open = { url -> openCustomTab(context, url, dark) },
-                            sync = {
-                                runCatching { CardSetup.sync(client) }
-                                driver.check()
-                            },
-                        )
-                    }
+                    CreditHost(
+                        promotion = bonus.second,
+                        promotionRead = bonus.first,
+                        start = { amount -> checkout.start { TopUp.start(client, amount, "$visit-${amount.minor}") } },
+                        open = { url -> checkout.open { tryOpenCustomTab(context, url, dark) } },
+                        sync = { checkout.refresh { CardSetup.sync(client) } },
+                    )
                 },
                 notifications = (current?.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
                     val permission = rememberNotificationPermission(com.slopus.happy.analytics.PermissionSurface.Onboarding)
@@ -961,5 +955,62 @@ private fun shareLink(context: android.content.Context, link: String) {
     try {
         context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: android.content.ActivityNotFoundException) {
+    }
+}
+
+
+/** A payment event can finish the gate while the browser is still on top. */
+@Composable
+private fun rememberCheckout(driver: OnboardingDriver, id: String, action: ConfigAction): GateCheckout {
+    val checkout = remember(driver, id) { GateCheckout(driver, id, action) }
+    DisposableEffect(checkout) { onDispose { checkout.leave() } }
+    return checkout
+}
+
+private class GateCheckout(private val driver: OnboardingDriver, private val id: String, private val action: ConfigAction) {
+    private var attempt: ConfigAttempt? = null
+    private var opened = false
+    private val status get() = driver.flow.value.onboarding?.gate(id)?.status
+
+    suspend fun <T> start(request: suspend () -> T): T {
+        opened = false
+        attempt = Analytics.config(action)
+        return try {
+            request()
+        } catch (error: Exception) {
+            attempt?.failed(if (error is PaymentsUnavailable) ConfigError.Unsupported else configError(error))
+            throw error
+        }
+    }
+
+    fun open(launch: () -> Boolean) {
+        try {
+            check(launch())
+            opened = true
+        } catch (error: Exception) {
+            attempt?.failed(ConfigError.BrowserFailed)
+            throw error
+        }
+    }
+
+    suspend fun refresh(sync: suspend () -> Unit) {
+        // A failed sync still allows the gate to confirm a webhook. It cannot confirm dismissal.
+        val failure = runCatching { sync() }.exceptionOrNull()
+        try {
+            driver.check()
+        } catch (error: Exception) {
+            attempt?.failed(configError(error))
+            throw error
+        }
+        when {
+            status == OnboardingGate.Status.Done -> attempt?.ok()
+            failure != null -> attempt?.failed(configError(failure))
+            opened && status == OnboardingGate.Status.Open -> attempt?.cancelled()
+            else -> attempt?.failed(ConfigError.InvalidResponse)
+        }
+    }
+
+    fun leave() {
+        if (status == OnboardingGate.Status.Done) attempt?.ok() else attempt?.cancelled()
     }
 }
