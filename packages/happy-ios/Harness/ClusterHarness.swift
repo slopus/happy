@@ -521,7 +521,8 @@ actor ClusterServer: AgentTransport {
     private var botVersion = 1
     /// The Chief of Staff's first prompt has gone: with `-gates`, finishing
     /// with `chiefIntro` holds it back until `chief/start`.
-    /// `-chiefstarted`: sent already; `-chieffail`: the first Start fails.
+    /// `-chiefstarted`: sent already; `-chieffail`: the first Start fails;
+    /// `-chiefhang`: Start never answers.
     private var chiefStarted = true
     private var chiefFails = ProcessInfo.processInfo.arguments.contains("-chieffail")
 
@@ -666,6 +667,7 @@ actor ClusterServer: AgentTransport {
             }
             try? await Task.sleep(for: .seconds(1))
             if chiefFails { chiefFails = false; return refuse(503, "unavailable", "Try again.") }
+            if ProcessInfo.processInfo.arguments.contains("-chiefhang") { try? await Task.sleep(for: .seconds(600)) }
             let sends = !chiefStarted
             chiefStarted = true
             return ok(#"{"agentId":"\#(ClusterChat.agentId)","messageId":\#(sends ? "\"m-first\"" : "null"),"started":true}"#)
@@ -851,7 +853,7 @@ actor ClusterServer: AgentTransport {
 /// a member yet to give their name on a server without gates (`-nameless`);
 /// onboarding's gates as `-gates profile:required,avatar,…` (`ClusterServer.Gate`),
 /// ending on Meet your Chief of Staff (`-chiefstarted`: its prompt sent
-/// already; `-chieffail`: its first Start fails);
+/// already; `-chieffail`: its first Start fails; `-chiefhang`: it never answers);
 /// a server that doesn't serve plugins (`-noplugins`); its pipelines
 /// (`-open pipelines`, `ClusterPipelines`; `-bottom` scrolls to its last run, `-select <row>` taps a row), moving on over the events
 /// stream (`-livepipelines`), or a server without them (`-nopipelines`);

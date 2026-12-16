@@ -49,6 +49,7 @@ final class OnboardingDriver {
     /// How often a waiting pairing's computer is asked while it is on screen.
     static var setupInterval: Duration = .seconds(3)
     static var completionTimeout: Duration = .seconds(10)
+    static var chiefStartTimeout: Duration = .seconds(15)
     private var following: Task<Void, Never>?
     /// The Chief of Staff's introduction while it is owed: onboarding is
     /// finished and its first prompt not sent (`Onboarding.chiefIntroOwed`,
@@ -323,7 +324,18 @@ final class OnboardingDriver {
     func startChiefOfStaff() async throws -> String {
         guard !stopped else { throw CancellationError() }
         do {
-            let agent = try await client.startChiefOfStaff(sessionBinding: binding)
+            // A server that never answers can't keep Start spinning: past
+            // the deadline it fails like any error, and Start can be pressed
+            // again (a repeat sends nothing twice).
+            let agent = try await withThrowingTaskGroup(of: String.self) { [client, binding] group in
+                group.addTask { try await client.startChiefOfStaff(sessionBinding: binding) }
+                group.addTask {
+                    try await Task.sleep(for: Self.chiefStartTimeout)
+                    throw URLError(.timedOut)
+                }
+                defer { group.cancelAll() }
+                return try await group.next()!
+            }
             guard !stopped else { throw CancellationError() }
             chiefIntro = nil
             renderedIntro = nil

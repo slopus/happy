@@ -206,17 +206,11 @@ extension Strings {
 
         /// The walk's last page, for everyone: who the Chief of Staff is.
         /// Its Start sends it its first prompt, then opens its conversation.
-        /// `name`: its name where it has one of its own.
-        static func chiefTitle(_ name: String?) -> String {
-            guard let name, name != chiefOfStaff else { return "Meet your Chief of Staff" }
-            return "Meet \(name), your Chief of Staff"
-        }
-        /// `owner`: nil while the person's role isn't read yet.
-        static func chiefBody(owner: Bool?) -> String {
-            let role = owner.map { $0 ? " It can look after the server for you." : " It helps you get your work done here." } ?? ""
-            return "Your team’s own agent, running this server with you.\(role)\n\n"
-                + "It learns about you and your work, sets up repositories, computers, tools and teammates, and starts other agents for bigger work. Ask it for anything."
-        }
+        /// Never the bot's own name (Steve, 2026-12-16).
+        static let chiefTitle = "Meet your Chief of Staff"
+        static let chiefBody = "Your personal agent."
+        /// What it does, a line each, beside its icon (`chiefPointIcons`).
+        static let chiefPoints = ["Gets to know you and how you work", "Sets up repos, computers and tools", "Hands bigger jobs to other agents"]
         static let chiefStart = "Start"
         static let chiefStartFailed = "Couldn’t start your Chief of Staff. Try again."
 
