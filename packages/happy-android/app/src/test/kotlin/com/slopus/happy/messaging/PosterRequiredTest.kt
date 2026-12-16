@@ -51,7 +51,7 @@ class PosterRequiredTest {
         override suspend fun removeMember(channelId: String, userId: String) = Unit
         override suspend fun join(channelId: String): JoinedChannel = error("unused")
         override suspend fun leave(channelId: String) = Unit
-        override suspend fun notify(channelId: String, level: NotifyLevel): Membership = error("unused")
+        override suspend fun notify(channelId: String, level: NotifyLevel?): Membership = error("unused")
         override suspend fun openDm(userIds: List<String>): JoinedChannel = error("unused")
         override suspend fun messages(channelId: String, beforeSeq: Long?, afterSeq: Long?, limit: Int): MessagePage = throw MessagingException(MessagingRefusal.Failed)
         override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage = error("unused")

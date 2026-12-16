@@ -11,6 +11,9 @@
     <string name="messaging_mark_unread">Oznacz jako nieprzeczytane</string>
     <string name="messaging_mark_unread_here">Oznacz jako nieprzeczytane od tego miejsca</string>
     <string name="messaging_leave">Opuść kanał</string>
+    <string name="messaging_channel_default">Domyślne powiadomienia kanału</string>
+    <string name="messaging_my_notifications">Moje powiadomienia</string>
+    <string name="messaging_follow_default">Użyj ustawień domyślnych kanału</string>
     <string name="messaging_notifications">Powiadomienia</string>
     <string name="messaging_notify_all">Wszystkie wiadomości</string>
     <string name="messaging_notify_mentions">Tylko wzmianki</string>

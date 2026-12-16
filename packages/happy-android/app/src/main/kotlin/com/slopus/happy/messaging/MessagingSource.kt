@@ -110,6 +110,7 @@ class MessagingSource(
     val list: StateFlow<MessagingList> = state.asStateFlow()
 
     private val asks = Asks<Unit>(Asks.CONFLATED)
+    private val saves = Asks<MessagingList>(Asks.CONFLATED)
     @Volatile private var generation = 0L
     @Volatile private var heard = false
     @Volatile private var watermark: String? = null
@@ -123,6 +124,8 @@ class MessagingSource(
             if (!heard && last != null) state.update { if (it.loaded) it else last }
         }
         scope.launch { for (ask in asks) read() }
+        // A slow disk write of an older read must never replace a newer badge on restart.
+        scope.launch { for (next in saves) runCatching { keep(toJson(next)) } }
     }
 
     fun refresh() {
@@ -139,47 +142,83 @@ class MessagingSource(
             // Offline or refused: what showed stays.
             return
         }
+        accept(started, answer)
+    }
+
+    @Synchronized
+    private fun accept(started: Long, answer: JoinedChannelsSnapshot?) {
         heard = true
         // A change that came while this was read is newer than it: read again rather than undo it.
         if (started != generation) return refresh()
         watermark = answer?.cursor
-        val next = if (answer == null) MessagingList(available = false, loaded = true) else MessagingList(available = true, channels = answer.channels, loaded = true)
+        val current = state.value.channels.associateBy { it.id }
+        val next = if (answer == null) MessagingList(available = false, loaded = true) else MessagingList(
+            available = true, loaded = true,
+            channels = answer.channels.map { incoming -> current[incoming.id]?.merge(incoming, reconcile = false) ?: incoming },
+        )
         state.value = next
         persist(next)
     }
 
     private fun persist(next: MessagingList) {
         if (next.available != true) return
-        scope.launch { runCatching { keep(toJson(next)) } }
+        saves.trySend(next)
     }
 
+    @Synchronized
     private fun change(transform: (List<JoinedChannel>) -> List<JoinedChannel>) {
         generation++
         state.update { current -> current.copy(channels = transform(current.channels)) }
         persist(state.value)
     }
 
-    /** [joined] replacing the reader's entry for its channel, or added. */
+    // Channel edits, new messages and read cursors have independent clocks. In particular,
+    // a read can have a newer timestamp yet say nothing about a message already counted here.
+    private fun Channel.merging(incoming: Channel): Channel {
+        val newer = if (incoming.updatedAt >= updatedAt) incoming else this
+        return newer.copy(
+            lastSeq = maxOf(lastSeq, incoming.lastSeq),
+            lastMessageAt = listOfNotNull(lastMessageAt, incoming.lastMessageAt).maxOrNull(),
+        )
+    }
+
+    private fun JoinedChannel.merge(incoming: JoinedChannel, reconcile: Boolean): JoinedChannel {
+        val latest = channel.merging(incoming.channel)
+        val covers = incoming.read.lastSeq >= maxOf(latest.lastSeq, read.lastSeq)
+        val fresh = incoming.read.updatedAt >= read.updatedAt
+        // Never poll repeatedly if the joined-list snapshot itself is behind.
+        if (reconcile && (!covers || !fresh)) refresh()
+        return JoinedChannel(
+            latest, incoming.membership.following(latest),
+            if (covers && fresh) incoming.read else read,
+        )
+    }
+
     internal fun put(joined: JoinedChannel) = change { list ->
         if (joined.channel.archivedAt != null) list.filter { it.id != joined.id }
-        else if (list.any { it.id == joined.id }) list.map { if (it.id == joined.id) joined else it } else list + joined
+        else if (list.any { it.id == joined.id }) list.map { if (it.id == joined.id) it.merge(joined, reconcile = true) else it } else list + joined
     }
 
     internal fun putChannel(channel: Channel) = change { list ->
-        if (channel.archivedAt != null) list.filter { it.id != channel.id }
-        else list.map { if (it.id == channel.id && channel.updatedAt >= it.channel.updatedAt) it.copy(channel = channel) else it }
+        list.mapNotNull { joined ->
+            if (joined.id != channel.id || channel.updatedAt < joined.channel.updatedAt) return@mapNotNull joined
+            if (channel.archivedAt != null) return@mapNotNull null
+            if (channel.lastSeq > joined.read.lastSeq) refresh()
+            joined.copy(channel = joined.channel.merging(channel), membership = joined.membership.following(channel))
+        }
     }
 
     internal fun putRead(channelId: String, read: ReadState) = change { list ->
-        list.map { if (it.id == channelId && read.updatedAt >= it.read.updatedAt) it.copy(read = read) else it }
+        list.map { if (it.id == channelId) it.merge(it.copy(read = read), reconcile = true) else it }
     }
 
     internal fun putMembership(channelId: String, membership: Membership) = change { list ->
-        list.map { if (it.id == channelId) it.copy(membership = membership) else it }
+        list.map { if (it.id == channelId) it.copy(membership = membership.following(it.channel)) else it }
     }
 
     internal fun drop(channelId: String) = change { list -> list.filter { it.id != channelId } }
 
+    @Synchronized
     private fun receive(event: AgentEvent) {
         if (event.type == AgentEvent.HELLO) {
             // AgentSession already follows this journal, before the snapshot is asked for.
@@ -199,7 +238,11 @@ class MessagingSource(
                 val channelId = data["channelId"].str ?: return
                 if (data["userId"].str != me()) return
                 if (data["member"] == null || data["member"] is kotlinx.serialization.json.JsonNull) drop(channelId)
-                else refresh()
+                else {
+                    val joined = state.value[channelId]
+                    if (joined != null) Membership.parse(data["membership"], joined.channel.kind)?.let { putMembership(channelId, it) }
+                    refresh()
+                }
             }
             MESSAGE_CREATED -> ChannelMessage.parse(data["message"])?.let(::arrived)
             MESSAGE_UPDATED -> {
@@ -228,20 +271,30 @@ class MessagingSource(
             }
             return
         }
-        if (message.seq <= joined.channel.lastSeq && message.seq <= joined.read.readSeq) return
+        if (message.seq <= joined.read.lastSeq) {
+            // A send echo can arrive after another person's message. Only the server
+            // knows how much of the unread count lies after the send.
+            if (message.authorUserId == me() && !message.isService && message.seq > joined.read.readSeq) refresh()
+            return
+        }
         if (message.seq > joined.channel.lastSeq) hear(message)
+        if (message.seq > joined.read.lastSeq + 1) refresh()
         val channel = joined.channel.copy(lastSeq = maxOf(joined.channel.lastSeq, message.seq), lastMessageAt = maxOf(joined.channel.lastMessageAt ?: 0, message.createdAt))
+        val advanced = joined.read.copy(lastSeq = message.seq)
         val read = when {
-            message.isService -> joined.read
-            message.authorUserId == me() -> joined.read.copy(readSeq = maxOf(joined.read.readSeq, message.seq), lastSeq = channel.lastSeq, unread = 0, mentions = 0, markedUnread = false)
-            message.seq > joined.read.readSeq && message.seq > joined.read.lastSeq -> joined.read.copy(
-                lastSeq = channel.lastSeq,
-                unread = (joined.read.unread + 1).coerceAtMost(ReadState.CAP),
-                mentions = (joined.read.mentions + if (me() in message.mentions) 1 else 0).coerceAtMost(ReadState.CAP),
+            message.isService || message.deleted || message.seq <= advanced.readSeq -> advanced
+            message.authorUserId == me() -> advanced.copy(readSeq = message.seq, unread = 0, mentions = 0, markedUnread = false)
+            else -> advanced.copy(
+                unread = (advanced.unread + 1).coerceAtMost(ReadState.CAP),
+                mentions = (advanced.mentions + if (me() in message.mentions) 1 else 0).coerceAtMost(ReadState.CAP),
             )
-            else -> joined.read
         }
         change { list -> list.map { if (it.id == joined.id) JoinedChannel(channel, joined.membership, read) else it } }
+    }
+
+    @Synchronized
+    internal fun sent(message: ChannelMessage) {
+        if (state.value[message.channelId] != null) arrived(message)
     }
 
     private suspend fun fetch(channelId: String) {
@@ -256,13 +309,18 @@ class MessagingSource(
     /** Marks [channelId] unread from [seq] on, or the whole channel without one. */
     suspend fun markUnread(channelId: String, seq: Long? = null): ReadState = backend.unread(channelId, seq).also { putRead(channelId, it) }
 
-    suspend fun setNotify(channelId: String, level: NotifyLevel) {
-        val joined = state.value[channelId]
-        joined?.let { putMembership(channelId, it.membership.copy(notify = level)) }
+    /** A null level restores the channel default, even when the effective level stays the same. */
+    suspend fun setNotify(channelId: String, level: NotifyLevel?) {
+        val joined = state.value[channelId] ?: return
+        if (level == null && (joined.channel.isDm || joined.channel.defaultNotify == null)) return
+        val previous = joined.membership
+        putMembership(channelId, previous.copy(notify = level ?: previous.notify, notifyInherited = level == null))
         try {
-            putMembership(channelId, backend.notify(channelId, level).let { (joined?.membership ?: it).copy(notify = it.notify) })
+            val saved = backend.notify(channelId, level)
+            val current = state.value[channelId]?.membership ?: return
+            putMembership(channelId, current.copy(notify = saved.notify, notifyInherited = saved.notifyInherited))
         } catch (e: MessagingException) {
-            joined?.let { putMembership(channelId, it.membership) }
+            putMembership(channelId, previous)
             throw e
         }
     }
@@ -338,12 +396,14 @@ class MessagingSource(
                 c.lastMessageAt?.let { put("lastMessageAt", it) }
                 put("memberCount", c.memberCount)
                 put("isDefault", c.isDefault)
+                c.defaultNotify?.let { put("defaultNotify", it.wire) }
                 c.version?.let { put("version", it) }
             })
             put("membership", buildJsonObject {
                 put("role", joined.membership.role.wire)
                 put("joinedAt", joined.membership.joinedAt)
                 put("notify", joined.membership.notify.wire)
+                put("notifyInherited", joined.membership.notifyInherited)
             })
             put("read", buildJsonObject {
                 put("readSeq", joined.read.readSeq)

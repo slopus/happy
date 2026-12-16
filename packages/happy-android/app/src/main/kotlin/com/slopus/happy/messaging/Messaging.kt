@@ -66,6 +66,8 @@ data class Channel(
     val memberCount: Int = 0,
     val version: String? = null,
     val isDefault: Boolean = false,
+    /** Absent on servers without channel notification defaults. */
+    val defaultNotify: NotifyLevel? = null,
 ) {
     val isDm: Boolean get() = kind == ChannelKind.Dm
     val isPrivate: Boolean get() = visibility == ChannelVisibility.Private
@@ -96,6 +98,7 @@ data class Channel(
                 memberCount = (o["memberCount"].long ?: 0).toInt(),
                 version = versionOf(o["version"]),
                 isDefault = o["isDefault"].bool ?: false,
+                defaultNotify = NotifyLevel.of(o["defaultNotify"].str),
             )
         }
     }
@@ -115,7 +118,15 @@ data class ChannelMember(val userId: String, val role: ChannelRole = ChannelRole
 
 /** The reader's own place in a channel; a DM defaults to every message, a channel to mentions. */
 @Immutable
-data class Membership(val role: ChannelRole = ChannelRole.Member, val joinedAt: Long = 0, val notify: NotifyLevel = NotifyLevel.Mentions) {
+data class Membership(
+    val role: ChannelRole = ChannelRole.Member,
+    val joinedAt: Long = 0,
+    val notify: NotifyLevel = NotifyLevel.Mentions,
+    val notifyInherited: Boolean = false,
+) {
+    internal fun following(channel: Channel): Membership =
+        if (!channel.isDm && notifyInherited && channel.defaultNotify != null) copy(notify = channel.defaultNotify) else this
+
     val isAdmin: Boolean get() = role == ChannelRole.Admin
 
     companion object {
@@ -123,7 +134,11 @@ data class Membership(val role: ChannelRole = ChannelRole.Member, val joinedAt: 
 
         fun parse(value: JsonElement?, kind: ChannelKind): Membership? {
             val o = value.obj ?: return null
-            return Membership(ChannelRole.of(o["role"].str), o["joinedAt"].long ?: 0, NotifyLevel.of(o["notify"].str) ?: default(kind).notify)
+            return Membership(
+                ChannelRole.of(o["role"].str), o["joinedAt"].long ?: 0,
+                NotifyLevel.of(o["notify"].str) ?: default(kind).notify,
+                kind != ChannelKind.Dm && o["notifyInherited"].bool == true,
+            )
         }
     }
 }

@@ -11,6 +11,9 @@
     <string name="messaging_mark_unread">Marca com a no llegit</string>
     <string name="messaging_mark_unread_here">Marca com a no llegit des d’aquí</string>
     <string name="messaging_leave">Surt del canal</string>
+    <string name="messaging_channel_default">Notificacions predeterminades del canal</string>
+    <string name="messaging_my_notifications">Les meves notificacions</string>
+    <string name="messaging_follow_default">Fes servir el valor predeterminat del canal</string>
     <string name="messaging_notifications">Notificacions</string>
     <string name="messaging_notify_all">Tots els missatges</string>
     <string name="messaging_notify_mentions">Només mencions</string>

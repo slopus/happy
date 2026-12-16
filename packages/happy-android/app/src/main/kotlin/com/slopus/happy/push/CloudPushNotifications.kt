@@ -81,13 +81,15 @@ data class CloudPushNotification(
 
         /** A new message's push identifies its channel or DM. The message and seq are navigation hints, not account identifiers. */
         private fun parseChannel(value: JsonObject): CloudPushNotification? {
-            if (value.keys != channelFields) return null
+            // The push relay adds its own identifier. Older taps carry just the message fields.
+            if (value.keys != channelFields && value.keys != channelFields + "notificationId") return null
+            val notificationId = if ("notificationId" in value) value.text("notificationId")?.takeIf(::opaque) ?: return null else null
             val instanceId = value.text("instanceId")?.takeIf(HappyUrls::isInstanceId) ?: return null
             val userId = value.text("userId")?.takeIf(::opaque) ?: return null
             val channelId = value.text("channelId")?.takeIf(agent::matches) ?: return null
             val messageId = value.text("messageId")?.takeIf(::opaque) ?: return null
             val seq = value.text("seq")?.takeIf { (it.toLongOrNull() ?: 0) > 0 } ?: return null
-            return CloudPushNotification(instanceId, userId, null, null, channelId, messageId, seq)
+            return CloudPushNotification(instanceId, userId, null, notificationId, channelId, messageId, seq)
         }
 
         /** A clear names the chat whose alerts go; its `notificationId` is its own, never one shown. */

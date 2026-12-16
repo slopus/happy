@@ -16,6 +16,9 @@
     <string name="messaging_mark_unread">Mark as unread</string>
     <string name="messaging_mark_unread_here">Mark unread from here</string>
     <string name="messaging_leave">Leave channel</string>
+    <string name="messaging_channel_default">Default notifications for this channel</string>
+    <string name="messaging_my_notifications">My notifications</string>
+    <string name="messaging_follow_default">Use channel default</string>
     <string name="messaging_notifications">Notifications</string>
     <string name="messaging_notify_all">All messages</string>
     <string name="messaging_notify_mentions">Mentions only</string>
