@@ -149,6 +149,9 @@ class CloudOnboardingFlowTest {
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
         rule.onAllNodesWithText("Continue").assertCountEquals(0)
         assertDp("Skip's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        rule.onNodeWithText("Skip").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("skip inference"), asked)
     }
 
     @Test
@@ -321,6 +324,29 @@ class CloudOnboardingFlowTest {
     }
 
     private val cardGate = OnboardingGate("paymentMethod", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.PaymentMethod)
+
+    @Test
+    fun afterSkippingAiTheRequiredCardOffersRetryButNeverSkip() {
+        val skipped = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Skipped, kind = Kind.Inference(emptyList(), freeModel = false))
+        val required = cardGate.copy(requirement = Requirement.Required, blocking = true)
+        showCard(CloudOnboarding(false, gates = listOf(skipped, required)), cardHost(null, start = { throw com.slopus.happy.agent.PaymentsUnavailable() }))
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.onNodeWithText("Add card").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Couldn't open the card page. Try again.").assertIsDisplayed()
+        rule.onNodeWithText("Try again").assertIsDisplayed()
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test
+    fun afterConnectingAiTheCardCanBeSkipped() {
+        val connected = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Done, kind = Kind.Inference(listOf("openai"), freeModel = false))
+        showCard(CloudOnboarding(false, gates = listOf(connected, cardGate)), cardHost(null))
+        rule.onNodeWithText("Skip for now").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("skip paymentMethod"), asked)
+    }
 
     private fun bonus(status: Promotion.Status) = Promotion(
         Promotion.CARD_BONUS, "Card bonus", "", "", Promotion.Reward(Money(1000, "usd"), 30), status,

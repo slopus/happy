@@ -209,8 +209,23 @@ class OnboardingDriver(
             val flow = state.value
             if (current != currentGrant() || flow.pinned != gate || flow.screen != Screen.Walking) return@withLock
             if (flow.plan?.currentDone == false) {
+                if (flow.plan?.skippable != true) return@withLock
                 try {
-                    answer(current.generation, skip(current))
+                    val result = try {
+                        skip(current)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (failed: Exception) {
+                        // A lost reply isn't a refusal. Leave only if this grant's fresh read
+                        // confirms the exact gate was skipped; never replay the mutation.
+                        if (current != currentGrant()) throw failed
+                        val fresh = read(current.generation)
+                        answer(current.generation, fresh)
+                        if (current != currentGrant() || fresh.gates.none { it.id == gate && it.status == OnboardingGate.Status.Skipped }) throw failed
+                        send(Event.Leave(gate))
+                        return@withLock
+                    }
+                    answer(current.generation, result)
                 } finally {
                     asks.trySend(Unit)
                 }
