@@ -83,11 +83,10 @@
     <string name="cloud_onboarding_card_unavailable">Сейчас этот сервер не принимает карты. Можно пропустить этот шаг и добавить карту позже.</string>
     <string name="cloud_onboarding_card_failed">Не удалось открыть страницу карты. Попробуйте ещё раз.</string>
     <string name="cloud_onboarding_chief_title">Познакомьтесь с Chief of Staff</string>
-    <string name="cloud_onboarding_chief_body_named">%1$s — собственный агент вашей команды. Он управляет этим сервером вместе с вами.</string>
-    <string name="cloud_onboarding_chief_body">Chief of Staff — собственный агент вашей команды. Он управляет этим сервером вместе с вами.</string>
-    <string name="cloud_onboarding_chief_does">Он узнаёт о вас и вашей работе, всё настраивает (репозитории, компьютеры, плагины, участников команды) и запускает других агентов для больших задач.</string>
-    <string name="cloud_onboarding_chief_owner">Он может управлять сервером за вас. Просите его о чём угодно.</string>
-    <string name="cloud_onboarding_chief_member">Он помогает вам делать здесь свою работу. Просите его о чём угодно.</string>
+    <string name="cloud_onboarding_chief_subtitle">Ваш личный агент.</string>
+    <string name="cloud_onboarding_chief_point_knows">Узнаёт вас и то, как вы работаете</string>
+    <string name="cloud_onboarding_chief_point_sets_up">Настраивает репозитории, компьютеры и инструменты</string>
+    <string name="cloud_onboarding_chief_point_hands_off">Передаёт большие задачи другим агентам</string>
     <string name="cloud_onboarding_chief_start">Начать</string>
     <string name="cloud_onboarding_chief_failed">Не удалось запустить Chief of Staff. Попробуйте ещё раз.</string>
 </resources>

@@ -68,8 +68,6 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.agent.AgentSession
-import com.slopus.happy.agent.AgentFeedRow
-import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.OnboardingFlow
 import com.slopus.happy.onboarding.Screen
@@ -504,13 +502,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             ),
             switcher = if (header) { { WalkAccountBar(graph, session, accounts, barAction = it) } } else null,
             intro = if (!introducing) null else {
-                val feed by session.feed.collectAsStateWithLifecycle()
-                val permissions by session.permissions.collectAsStateWithLifecycle()
                 ChiefIntro(
-                    name = onboarding.chiefOfStaff?.name ?: feed.chiefOfStaffName(),
-                    // Owners alone may change the server's policy.
-                    owner = permissions.allows(Permission.POLICY_EDIT),
-                    mark = feed.rows.firstNotNullOfOrNull { row -> (row as? AgentFeedRow.Conversation)?.takeIf { it.happy } },
                     start = { driver.startChief { grant -> OnboardingApi.startChief(session.onboardingClient(grant.generation), grant.binding) } },
                 )
             },

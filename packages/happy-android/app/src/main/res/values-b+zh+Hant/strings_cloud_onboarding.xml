@@ -80,11 +80,10 @@
     <string name="cloud_onboarding_card_unavailable">此伺服器目前無法新增信用卡。你可以略過這一步，稍後再新增。</string>
     <string name="cloud_onboarding_card_failed">無法開啟信用卡頁面。請再試一次。</string>
     <string name="cloud_onboarding_chief_title">認識你的 Chief of Staff</string>
-    <string name="cloud_onboarding_chief_body_named">%1$s 是你團隊專屬的代理，與你一起營運這台伺服器。</string>
-    <string name="cloud_onboarding_chief_body">Chief of Staff 是你團隊專屬的代理，與你一起營運這台伺服器。</string>
-    <string name="cloud_onboarding_chief_does">它會了解你和你的工作，完成各項設定（程式庫、電腦、外掛、團隊成員），並為更大的工作啟動其他代理。</string>
-    <string name="cloud_onboarding_chief_owner">它可以替你營運伺服器。有任何需要都可以問它。</string>
-    <string name="cloud_onboarding_chief_member">它幫助你在這裡完成工作。有任何需要都可以問它。</string>
+    <string name="cloud_onboarding_chief_subtitle">你的個人代理。</string>
+    <string name="cloud_onboarding_chief_point_knows">了解你和你的工作方式</string>
+    <string name="cloud_onboarding_chief_point_sets_up">設定程式庫、電腦和工具</string>
+    <string name="cloud_onboarding_chief_point_hands_off">把更大的工作交給其他代理</string>
     <string name="cloud_onboarding_chief_start">開始</string>
     <string name="cloud_onboarding_chief_failed">無法啟動你的 Chief of Staff。請再試一次。</string>
 </resources>
