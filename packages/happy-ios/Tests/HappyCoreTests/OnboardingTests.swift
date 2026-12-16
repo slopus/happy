@@ -202,7 +202,7 @@ final class OnboardingTests: XCTestCase {
     /// and its first prompt not sent; a server that doesn't say sent it.
     func testTheChiefOfStaffsIntroIsOwedUntilItsFirstPromptGoes() throws {
         let owed = try Self.read(#"{"finished":true,"gates":[],"steps":{"chiefOfStaff":{"name":"Ada","botId":"cos","agentId":"a1","canTalk":true,"started":false}}}"#)
-        XCTAssertEqual(owed.chiefOfStaff, .init(name: "Ada", botId: "cos", agentId: "a1", canTalk: true, started: false))
+        XCTAssertEqual(owed.chiefOfStaff, .init(botId: "cos", agentId: "a1", canTalk: true, started: false))
         XCTAssertTrue(owed.chiefIntroOwed)
         XCTAssertFalse(try Self.read(#"{"finished":false,"gates":[],"steps":{"chiefOfStaff":{"started":false}}}"#).chiefIntroOwed, "the steps come first")
         XCTAssertFalse(try Self.read(#"{"finished":true,"gates":[],"steps":{"chiefOfStaff":{"name":"Ada","canTalk":true}}}"#).chiefIntroOwed)

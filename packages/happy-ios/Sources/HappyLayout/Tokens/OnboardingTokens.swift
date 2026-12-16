@@ -9,3 +9,8 @@ extension Palette {
     /// A field and the command's box in the sheet.
     public static let onboardingField = ColorToken("#FFFFFF", "#2A2740")
 }
+
+// Meet your Chief of Staff: its points, a step's line in its title's weight.
+extension TextStyles {
+    public static let onboardingPoint = TextStyle(.semiBold, size: 17, lineHeight: 24, maxScale: CloudStageLayout.Metrics.bodyMaxScale)
+}

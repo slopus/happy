@@ -181,16 +181,24 @@ final class OnboardingPresenter {
     /// or over home on a later launch. Its Start sends the prompt, then
     /// its conversation opens and the page goes.
     private func introduce(_ chief: Onboarding.ChiefOfStaff, home: UIViewController) {
-        let owner = session.permissions?.owner
         navigation?.view.isUserInteractionEnabled = true
-        if let screen = navigation?.viewControllers.first as? OnboardingChiefViewController { return screen.show(chief, owner: owner) }
-        let screen = OnboardingChiefViewController(context: context, chief: chief, owner: owner)
+        let mark = chiefMark(chief)
+        if let screen = navigation?.viewControllers.first as? OnboardingChiefViewController { return screen.show(mark) }
+        let screen = OnboardingChiefViewController(context: context, mark: mark, images: session.images)
         screen.start = { [weak self, weak screen] in
             guard let self, let screen else { return }
             await start(from: screen)
         }
         shown = nil
         put(dressed(screen), over: home)
+    }
+
+    /// The bot's own photo where its row is read and has one; else Happy
+    /// Cloud's default picture.
+    private func chiefMark(_ chief: Onboarding.ChiefOfStaff) -> Row.Mark {
+        let row = chief.agentId.flatMap { agent in session.snapshot.allRows.first { $0.agentId == agent } }
+        if let mark = row?.mark, case .image = mark { return mark }
+        return .happy
     }
 
     private func start(from screen: OnboardingChiefViewController) async {

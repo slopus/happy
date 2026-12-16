@@ -27,20 +27,17 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// page introduces it, and its Start sends it (`startChiefOfStaff`).
     /// A server from before that says nothing, which means it was sent.
     public struct ChiefOfStaff: Decodable, Equatable, Sendable {
-        public var name: String?
         public var botId: String?
         public var agentId: String?
         public var canTalk: Bool
         public var started: Bool
 
-        enum CodingKeys: String, CodingKey { case name, botId, agentId, canTalk, started }
-        public init(name: String? = nil, botId: String? = nil, agentId: String? = nil, canTalk: Bool = true, started: Bool = true) {
-            self.name = name; self.botId = botId; self.agentId = agentId; self.canTalk = canTalk; self.started = started
+        enum CodingKeys: String, CodingKey { case botId, agentId, canTalk, started }
+        public init(botId: String? = nil, agentId: String? = nil, canTalk: Bool = true, started: Bool = true) {
+            self.botId = botId; self.agentId = agentId; self.canTalk = canTalk; self.started = started
         }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            let name = (try? c.decodeIfPresent(String.self, forKey: .name))?.trimmingCharacters(in: .whitespacesAndNewlines)
-            self.name = name?.isEmpty == false ? name : nil
             botId = try? c.decodeIfPresent(String.self, forKey: .botId)
             agentId = try? c.decodeIfPresent(String.self, forKey: .agentId)
             canTalk = (try? c.decodeIfPresent(Bool.self, forKey: .canTalk)) ?? false
