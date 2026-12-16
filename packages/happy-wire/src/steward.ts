@@ -240,6 +240,8 @@ export type StewardDigestMessage = z.infer<typeof StewardDigestMessageSchema>;
 
 export const StewardAdviseRequestSchema = z.object({
     modelRouting: z.literal(true).optional(),
+    // Opt in only on clients that observe encrypted daemon state.
+    allowDeferred: z.literal(true).optional(),
     action: z.literal('advise'),
     requestId: z.string().min(1).max(128),
     sessionId: z.string().min(1).max(128),
@@ -342,6 +344,7 @@ export type StewardStateSnapshot = z.infer<typeof StewardStateSnapshotSchema>;
 export const StewardRpcResponseSchema = z.discriminatedUnion('success', [
     z.object({
         success: z.literal(true),
+        deferredTicket: z.string().uuid().optional(),
         revision: z.number().int().nonnegative().optional(),
         codexModels: z.array(z.object({
             code: z.string().min(1).max(128),

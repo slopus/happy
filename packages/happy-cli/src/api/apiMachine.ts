@@ -48,6 +48,7 @@ import { join } from 'node:path';
 import { access, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { logger } from '@/ui/logger';
+import { appendStewardTicket, deliverStewardReply } from '@/daemon/steward/delivery';
 import { withCodexAccountThread } from '@/codex/codexAccountThread';
 import { configuration } from '@/configuration';
 import { MachineMetadata, DaemonState, Machine, Update, UpdateMachineBody, type Metadata, type ClientToServerEvents } from './types';
@@ -363,7 +364,11 @@ export class ApiMachineClient {
         if (steward) this.rpcHandlerManager.registerHandler('steward', (input: unknown) => {
             const parsed = StewardRpcRequestSchema.safeParse(input);
             return parsed.success
-                ? steward(parsed.data)
+                ? deliverStewardReply(parsed.data, steward, ticket => this.updateDaemonState(state => ({
+                    ...state,
+                    status: state?.status ?? 'running',
+                    stewardCompletions: appendStewardTicket(state?.stewardCompletions, ticket),
+                }), { timeoutMs: 8_000 }))
                 : Promise.resolve({ success: false as const, error: 'Invalid steward request', errorCode: 'invalid-request' });
         });
         if (this.socket?.connected) {

@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StewardJudgeError, createStewardJudgeRunner, linkAgyLoginKeychain } from './judgeRunner';
 
 const dirs: string[] = [];
@@ -413,6 +413,17 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             signal: new AbortController().signal, timeoutMs,
         });
     }
+
+    it('allows AGY startup and inference to outlast the inline relay deadline', async () => {
+        const run = await fixture();
+        const timeout = vi.spyOn(AbortSignal, 'timeout');
+        try {
+            await run('private');
+            expect(timeout).toHaveBeenCalledWith(90_000);
+        } finally {
+            timeout.mockRestore();
+        }
+    });
 
     it('keeps prompts off argv, isolates native state, removes transient history and reports usage', async () => {
         const run = await fixture();

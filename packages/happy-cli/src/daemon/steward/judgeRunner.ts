@@ -2,6 +2,7 @@ import { copyFile, lstat, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs
 import { homedir, tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { logger } from '@/ui/logger';
 import { resolveExecutable } from '@/environment/processRunner';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -685,6 +686,9 @@ async function runClaudeJudge(
     }
 }
 
+// AGY runs two local checks and boots an isolated profile before inference.
+// Slow calls leave the inline RPC path while the model continues to run.
+const AGY_TIMEOUT_MS = 90_000;
 const AGY_JUDGE = 'paws-steward-judge';
 const AGY_SETTINGS = JSON.stringify({
     toolPermission: 'strict',
@@ -724,7 +728,10 @@ async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeB
         'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']) {
         if (source[key]) env[key] = source[key];
     }
-    const deadline = AbortSignal.timeout(input.timeoutMs ?? 35_000);
+    const started = performance.now();
+    const elapsed = () => Math.round(performance.now() - started);
+    const timings: Record<string, number> = {};
+    const deadline = AbortSignal.timeout(input.timeoutMs ?? AGY_TIMEOUT_MS);
     const signal = AbortSignal.any([deadline, input.signal]);
     try {
         await mkdir(cwd, { mode: 0o700 });
@@ -743,12 +750,14 @@ async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeB
         const execute = promisify(execFile);
         const options = { env, cwd, signal, killSignal: 'SIGKILL' as const, maxBuffer: MAX_OUTPUT_BYTES };
         const version = (await execute(binary, ['--version'], options)).stdout.trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
+        timings.versionMs = elapsed();
         const [major, minor, patch] = version?.slice(1).map(Number) ?? [];
         if (!version || major < 1 || (major === 1 && (minor < 2 || (minor === 2 && patch < 1)))) {
             throw new StewardJudgeError('permission-denied');
         }
         // An unknown --agent can silently fall back to the built-in agent.
         const check = await execute(binary, ['agents'], options);
+        timings.discoveryMs = elapsed();
         if (!check.stdout.split(/\r?\n/).some(line => line.trim() === AGY_JUDGE)) {
             throw new StewardJudgeError('permission-denied');
         }
@@ -768,6 +777,7 @@ async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeB
             }
         }
         if (signal.aborted) throw new StewardJudgeError('cancelled');
+        timings.spawnMs = elapsed();
         const child = crossSpawn(binary, [
             '--agent', AGY_JUDGE, '--settings', AGY_SETTINGS, '--disable-slash-commands',
             '--input-format', 'stream-json', '--output-format', 'stream-json',
@@ -810,12 +820,16 @@ async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeB
                             || event.init?.permission_mode !== 'strict'
                             || (input.model !== 'default' && event.init.model !== input.model)) return fail('permission-denied');
                         initialized = true;
+                        timings.initMs = elapsed();
                         initializedModel = typeof event.init.model === 'string' ? event.init.model : undefined;
                     } else if (event.event === 'step_update') {
+                        if (event.step_update?.step_type === 'user_input') timings.inputMs ??= elapsed();
+                        if (event.step_update?.step_type === 'agent_response') timings.responseMs ??= elapsed();
                         if (!['user_input', 'agent_response', 'checkpoint'].includes(event.step_update?.step_type)) {
                             return fail('tool-request-denied');
                         }
                     } else if (event.event === 'result') {
+                        timings.resultMs = elapsed();
                         const output = event.result;
                         if (output?.status !== 'SUCCESS' || output.num_turns !== 1 || typeof output.response !== 'string'
                             || !output.response.trim()) return fail('agy-failed');
@@ -848,6 +862,9 @@ async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeB
         if (error instanceof StewardJudgeError) throw error;
         throw new StewardJudgeError('agy-unavailable');
     } finally {
+        logger.debug('[Steward] AGY elapsed milestones', {
+            ...timings, totalMs: elapsed(), timedOut: deadline.aborted, cancelled: input.signal.aborted,
+        });
         await rm(root, { recursive: true, force: true });
     }
 }

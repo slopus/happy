@@ -39,6 +39,11 @@ describe('steward wire schemas', () => {
             options: ['先做预览', '派 Codex 审查只修 P0-P2'],
         });
         expect(advise.action).toBe('advise');
+        expect(advise).not.toHaveProperty('allowDeferred');
+        expect(StewardRpcRequestSchema.parse({ ...advise, allowDeferred: true })).toMatchObject({ allowDeferred: true });
+        const ticket = '24eeaf6d-37a5-42d6-8022-a1a07a888011';
+        expect(StewardRpcResponseSchema.parse({ success: true, deferredTicket: ticket })).toEqual({ success: true, deferredTicket: ticket });
+        expect(StewardRpcResponseSchema.safeParse({ success: true, deferredTicket: 'bad' }).success).toBe(false);
 
         const feedback = StewardRpcRequestSchema.parse({
             action: 'record_feedback',

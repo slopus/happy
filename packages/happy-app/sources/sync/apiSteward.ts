@@ -207,11 +207,54 @@ export async function setStewardSessionMute(machineId: string, sessionId: string
     return res.state;
 }
 
+// A completion can arrive before the inline ACK or while a chat is unmounted.
+// Check the current encrypted machine state as well as later changes. A lost
+// notification gets one final snapshot read, never a second inference.
+function waitForStewardCompletion(machineId: string, ticket: string, account: string, epoch: string, signal?: AbortSignal) {
+    return new Promise<void>((resolve, reject) => {
+        const finish = (error?: Error) => {
+            clearTimeout(deadline);
+            unsubscribe();
+            signal?.removeEventListener('abort', cancel);
+            if (error) reject(error);
+            else resolve();
+        };
+        const cancel = () => finish(new Error('Steward request cancelled'));
+        const check = (expired: boolean) => {
+            const machine = storage.getState().machines[machineId];
+            if (signal?.aborted || safeOwnerKey() !== account || !machine || machineDaemonEpoch(machine) !== epoch) {
+                cancel();
+                return;
+            }
+            const tickets = machine.daemonState?.stewardCompletions;
+            if (expired || (Array.isArray(tickets) && tickets.includes(ticket))) finish();
+        };
+        const deadline = setTimeout(() => check(true), 100_000);
+        const unsubscribe = storage.subscribe((next, prev) => {
+            if (next.machines[machineId] !== prev.machines[machineId]) check(false);
+        });
+        signal?.addEventListener('abort', cancel, { once: true });
+        check(false);
+    });
+}
+
 export async function adviseSteward(
     machineId: string,
-    payload: Omit<StewardAdviseRequest, 'action'>,
-): Promise<{ record: StewardJudgmentRecord | null; stats?: StewardUsageStats; cancelled?: boolean; revision?: number }> {
-    const res = await stewardRpc(machineId, { action: 'advise', ...payload });
+    payload: Omit<StewardAdviseRequest, 'action' | 'allowDeferred'> & { signal?: AbortSignal },
+): Promise<{ record: StewardJudgmentRecord | null; stats?: StewardUsageStats; cancelled?: boolean; revision?: number; state?: StewardStateSnapshot }> {
+    const account = owner();
+    const machine = storage.getState().machines[machineId];
+    if (!machine) throw new Error('Machine is offline');
+    const epoch = machineDaemonEpoch(machine);
+    const { signal, ...request } = payload;
+    const res = await stewardRpc(machineId, { action: 'advise', ...request, allowDeferred: true });
+    if (res.deferredTicket) {
+        await waitForStewardCompletion(machineId, res.deferredTicket, account, epoch, signal);
+        if (signal?.aborted || owner() !== account) throw new Error('Steward request cancelled');
+        const state = await fetchStewardState(machineId, request.sessionId);
+        const record = state.recentLogs.find(log => log.sessionId === request.sessionId && log.turnId === request.turnId);
+        return { record: record ?? null, stats: state.stats, revision: state.revision, state };
+    }
     return { record: res.record ?? null, stats: res.stats, cancelled: res.cancelled, revision: res.revision };
 }
 

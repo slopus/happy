@@ -253,6 +253,7 @@ export const DaemonStateSchema = z.object({
       z.enum(['mobile-app', 'cli', 'os-signal', 'unknown']),
       z.string() // Forward compatibility
     ]).optional(),
+  stewardCompletions: z.array(z.string().uuid()).max(32).optional(),
   artifactChanges: z.array(ArtifactChangedSchema).max(64).optional(),
   motionWorkbenchChanges: z.array(MotionMachineSessionChangeSchema).max(32).optional(),
   conversationInputDispatches: z.array(ConversationSubmissionStateSchema).max(200).optional(),

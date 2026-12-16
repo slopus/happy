@@ -23,7 +23,7 @@ const watchLifetime = 24 * 60 * 60 * 1000;
 type Watch = {
     pending?: Pending;
     recover?: boolean;
-    request?: { id: string; tail: string };
+    request?: { id: string; tail: string; controller: AbortController };
     stop?: () => void;
 };
 
@@ -84,6 +84,7 @@ export function stewardExecution(machineId: string, sessionId: string) {
         watches.delete(key);
         watch.stop?.();
         if (watch.request) {
+            watch.request.controller.abort();
             if (current()) void cancelStewardAdvise(machineId, { requestId: watch.request.id }).catch(() => undefined);
             emit();
         }
@@ -128,11 +129,12 @@ export function stewardExecution(machineId: string, sessionId: string) {
         const watch = ensure();
         const requestId = 'stw-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
         watch.recover = false;
-        watch.request = { id: requestId, tail: turnId };
+        const controller = new AbortController();
+        watch.request = { id: requestId, tail: turnId, controller };
         emit();
         void adviseSteward(machineId, {
             ...input, ...(cache?.snapshot.modelRouting ? { modelRouting: true as const } : {}),
-            requestId, sessionId, turnId, language: getCurrentLanguage().slice(0, 32),
+            signal: controller.signal, requestId, sessionId, turnId, language: getCurrentLanguage().slice(0, 32),
             turnCount: Math.min(10000, summary.turnCount),
             lastAssistantChars: Math.min(500000, summary.latestAssistantText.length),
             recentMessages: summary.recentMessages,
@@ -141,7 +143,9 @@ export function stewardExecution(machineId: string, sessionId: string) {
         }).then(result => {
             if (watches.get(key) !== watch || !current()) return;
             watch.pending = undefined;
-            if (result.record?.sessionId === sessionId) {
+            if (result.state) {
+                applyStewardSnapshot(machineId, result.state, sessionId);
+            } else if (result.record?.sessionId === sessionId) {
                 const applied = applyStewardRecordUpdate(machineId, result.record, result.stats, undefined, result.revision);
                 // Another execution may have advanced the machine revision while
                 // this was in flight. Reconcile without accepting the stale result.
