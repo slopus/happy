@@ -1180,8 +1180,8 @@ private val CHIEF_POINTS = listOf(
 )
 
 internal object ChiefIntroSpec {
-    /** The avatar's corners, home's tile rounding at the scene's size. */
-    val radius = 28.dp
+    /** The avatar's corners: home's rounded square (its row's ratio, 8 on 30) at the scene's size, still and video alike. */
+    val radius = CloudSpec.raisedArt * (com.slopus.happy.ui.connection.AgentHomeSpec.tileRadius / com.slopus.happy.ui.connection.AgentHomeSpec.mark)
     val pointIcon = 22.dp
     val pointIconGap = 12.dp
     val pointGap = 14.dp
