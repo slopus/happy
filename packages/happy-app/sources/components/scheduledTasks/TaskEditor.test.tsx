@@ -134,6 +134,10 @@ it('retains custom execution settings when the current machine, agent or model i
     expect(field(renderer, 'scheduled-task-directory').props.value).toBe('/work/custom');
     expect(choice(renderer, 'scheduled-task-model').props.value).toBe('pinned-model');
     expect(choice(renderer, 'scheduled-task-effort').props.value).toBe('high');
+    // Advanced no longer duplicates the 3-way session mode selector with the legacy newChat switch.
+    const itemTitles = renderer.root.findAllByType('Item').map((node: { props: { title?: string } }) => node.props.title);
+    expect(itemTitles).not.toContain('scheduledTasks.newChat');
+    expect(itemTitles).toContain('scheduledTasks.resetBinding');
 });
 
 it('does not offer a native model effort that the scheduled execution runtime rejects', async () => {

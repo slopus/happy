@@ -196,4 +196,31 @@ describe('t3code card metadata, bound session link, and webhook panel', () => {
         await act(async () => copyBtn.props.onPress());
         expect(mocks.copy).toHaveBeenCalledWith(`/v1/hooks/${taskId}`);
     });
+
+    it('clears copied feedback when switching to a different scheduled task', async () => {
+        const secondId = '00000000-0000-4000-8000-000000000098';
+        mocks.snapshot = {
+            tasks: [
+                { ...task },
+                { ...task, id: secondId, config: { ...task.config!, title: 'Second task', directory: '/work/second' } },
+            ],
+            loading: false,
+            error: null,
+            revision: 1,
+            accountGeneration: 1,
+            histories: { [taskId]: [], [secondId]: [] },
+        };
+        await render();
+        const copyDir = () => renderer!.root.findAllByType('Pressable').find(
+            (node: { props: { testID?: string } }) => node.props.testID === 'scheduled-task-copy-directory',
+        )!;
+        await act(async () => copyDir().props.onPress());
+        expect(copyDir().props.accessibilityLabel).toBe('common.copied');
+
+        const secondRow = renderer!.root.findAllByType('Pressable').find(
+            (node: { props: { testID?: string } }) => node.props.testID === `scheduled-task-row-${secondId}`,
+        )!;
+        await act(async () => secondRow.props.onPress());
+        expect(copyDir().props.accessibilityLabel).toBe('common.copy');
+    });
 });

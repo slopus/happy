@@ -5,6 +5,7 @@ import type {
     ScheduledRunStatus,
     ScheduledTask,
     ScheduledTaskAgent,
+    ScheduledTaskConfig,
     ScheduledTaskWebhookDelivery,
     ScheduledTaskWebhookSignature,
 } from '@slopus/happy-wire';
@@ -177,6 +178,67 @@ export function getPermissionDisplayKey(mode?: string | null):
         default:
             return 'scheduledTasks.readOnly';
     }
+}
+
+export function getNotificationPolicyDisplayKey(policy?: ScheduledTask['notificationPolicy'] | null):
+    | 'scheduledTasks.notifyAll'
+    | 'scheduledTasks.notifyImportant'
+    | 'scheduledTasks.notifyNone' {
+    switch (policy) {
+        case 'all':
+            return 'scheduledTasks.notifyAll';
+        case 'important':
+            return 'scheduledTasks.notifyImportant';
+        case 'none':
+        default:
+            return 'scheduledTasks.notifyNone';
+    }
+}
+
+export function getSessionBindingSummary(
+    task: Pick<ScheduledTask, 'newChatEachRun' | 'conversationSessionId' | 'lastRunSessionId'>,
+): {
+    mode: 'new-each-run' | 'existing' | 'dedicated';
+    labelKey:
+        | 'scheduledTasks.sessionBindingNewEachRun'
+        | 'scheduledTasks.sessionBindingExisting'
+        | 'scheduledTasks.sessionBindingDedicated';
+    sessionId: string | null;
+} {
+    if (task.newChatEachRun) {
+        return {
+            mode: 'new-each-run',
+            labelKey: 'scheduledTasks.sessionBindingNewEachRun',
+            sessionId: null,
+        };
+    }
+    if (task.conversationSessionId) {
+        return {
+            mode: 'existing',
+            labelKey: 'scheduledTasks.sessionBindingExisting',
+            sessionId: task.conversationSessionId,
+        };
+    }
+    return {
+        mode: 'dedicated',
+        labelKey: 'scheduledTasks.sessionBindingDedicated',
+        sessionId: task.lastRunSessionId ?? null,
+    };
+}
+
+export function shouldShowModelSetting(config?: Pick<ScheduledTaskConfig, 'agent' | 'model'> | null): boolean {
+    return Boolean(config && (config.agent === 'codex' || config.model));
+}
+
+export function shouldShowEffortSetting(config?: Pick<ScheduledTaskConfig, 'agent' | 'effort'> | null): boolean {
+    return Boolean(config && (config.agent === 'codex' || config.effort));
+}
+
+export function formatEffortLabel(
+    effort?: string | null,
+    translate: typeof defaultT = defaultT,
+): string {
+    return effort ? effort : translate('scheduledTasks.defaultModel');
 }
 
 export function getWebhookDeliveryStatusInfo(outcome: ScheduledTaskWebhookDelivery['outcome']): {

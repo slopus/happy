@@ -4,13 +4,18 @@ vi.mock('@/text', () => ({ t: (key: string) => key }));
 
 import {
     buildScheduledWebhookCurl,
+    formatEffortLabel,
     formatRelativeNextRun,
     formatScheduleRule,
     formatScheduledWebhookUrl,
     formatTaskScheduleLine,
     getAgentDisplayName,
+    getNotificationPolicyDisplayKey,
+    getSessionBindingSummary,
     getTaskStatusBadge,
     getWebhookDeliveryStatusInfo,
+    shouldShowEffortSetting,
+    shouldShowModelSetting,
 } from './scheduleFormat';
 
 const zhMessages: Record<string, string | ((p: Record<string, unknown>) => string)> = {
@@ -94,5 +99,50 @@ describe('scheduleFormat', () => {
         const curl = buildScheduledWebhookCurl(url, 'acc.tok', { header: 'x-paws-sig', encoding: 'hex', prefix: 'sha256=' });
         expect(curl).toContain('Authorization: Bearer acc.tok');
         expect(curl).toContain('x-paws-sig: sha256=<hmac-sha256-hex>');
+    });
+
+    it('maps notification policy, 3-state session binding summary, and agent-aware model/effort visibility', () => {
+        expect(getNotificationPolicyDisplayKey('all')).toBe('scheduledTasks.notifyAll');
+        expect(getNotificationPolicyDisplayKey('important')).toBe('scheduledTasks.notifyImportant');
+        expect(getNotificationPolicyDisplayKey('none')).toBe('scheduledTasks.notifyNone');
+
+        expect(getSessionBindingSummary({
+            newChatEachRun: true,
+            conversationSessionId: 'ignored',
+            lastRunSessionId: 'ignored-last',
+        })).toEqual({
+            mode: 'new-each-run',
+            labelKey: 'scheduledTasks.sessionBindingNewEachRun',
+            sessionId: null,
+        });
+        expect(getSessionBindingSummary({
+            newChatEachRun: false,
+            conversationSessionId: 'existing-1',
+            lastRunSessionId: 'last-1',
+        })).toEqual({
+            mode: 'existing',
+            labelKey: 'scheduledTasks.sessionBindingExisting',
+            sessionId: 'existing-1',
+        });
+        expect(getSessionBindingSummary({
+            newChatEachRun: false,
+            conversationSessionId: null,
+            lastRunSessionId: 'dedicated-1',
+        })).toEqual({
+            mode: 'dedicated',
+            labelKey: 'scheduledTasks.sessionBindingDedicated',
+            sessionId: 'dedicated-1',
+        });
+
+        expect(shouldShowModelSetting({ agent: 'codex' })).toBe(true);
+        expect(shouldShowModelSetting({ agent: 'claude' })).toBe(false);
+        expect(shouldShowModelSetting({ agent: 'claude', model: 'claude-sonnet' })).toBe(true);
+        expect(shouldShowEffortSetting({ agent: 'codex' })).toBe(true);
+        expect(shouldShowEffortSetting({ agent: 'claude' })).toBe(false);
+        expect(shouldShowEffortSetting({ agent: 'claude', effort: 'high' })).toBe(true);
+
+        const t = translate as unknown as typeof import('@/text').t;
+        expect(formatEffortLabel('high', t)).toBe('high');
+        expect(formatEffortLabel(undefined, t)).toBe('scheduledTasks.defaultModel');
     });
 });

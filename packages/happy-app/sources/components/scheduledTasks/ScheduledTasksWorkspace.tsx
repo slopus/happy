@@ -20,8 +20,6 @@ import { useWebPopoverDismiss } from '@/hooks/useWebPopoverDismiss';
 import {
     isScheduledRunTerminal,
     type ScheduleRule,
-    type ScheduledRun,
-    type ScheduledRunStatus,
     type ScheduledTaskWebhookStatus,
 } from '@slopus/happy-wire';
 import type {
@@ -32,96 +30,20 @@ import {
     buildScheduledWebhookCurl,
     formatScheduledWebhookUrl,
     formatTaskScheduleLine,
-    getAgentDisplayName,
-    getPermissionDisplayKey,
     getTaskStatusBadge,
     useNowMinute,
-    type ScheduledTaskStatusTone,
 } from './scheduleFormat';
 import { ScheduleChoice } from './ScheduleChoice';
+import {
+    ScheduledTaskDetail,
+    WorkspaceButton as Button,
+    formatRunReason,
+    resolveToneColor,
+} from './ScheduledTaskDetail';
 import { TaskEditor } from './TaskEditor';
 import { WebhookDeliveriesDialog } from './WebhookDeliveriesDialog';
 
-function resolveToneColor(theme: ReturnType<typeof useUnistyles>['theme'], tone: ScheduledTaskStatusTone): string {
-    if (tone === 'success') return theme.colors.success ?? theme.colors.textLink;
-    if (tone === 'running') return theme.colors.textLink;
-    if (tone === 'error') return theme.colors.textDestructive;
-    if (tone === 'warning') return theme.colors.warning ?? theme.colors.textSecondary;
-    return theme.colors.textSecondary;
-}
-
-function runStatus(status: ScheduledRunStatus): string {
-    const keys = { pending: 'pending', claimed: 'claimed', running: 'running', 'waiting-for-input': 'waitingForInput', uncertain: 'uncertain', completed: 'completed', failed: 'failed', cancelled: 'cancelled', skipped: 'skipped' } as const;
-    return t(`scheduledTasks.${keys[status]}`);
-}
-function instant(at: number | null, timezone?: string): string {
-    return at === null ? '—' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', ...(timezone ? { timeZone: timezone } : {}) }).format(at);
-}
-function reason(run: Pick<ScheduledRun, 'reason' | 'status' | 'executionKind'>): string | undefined {
-    if (!run.reason) return undefined;
-    if (run.reason === 'configuration-invalid') return t('scheduledTasks.invalid');
-    if (run.reason === 'binding-unavailable') return t('scheduledTasks.bindingUnavailable');
-    if (run.reason === 'task-paused') return t('scheduledTasks.paused');
-    if (run.reason === 'previous-run-active') return t('scheduledTasks.skipped') + ' · ' + t('scheduledTasks.running');
-    if (run.reason === 'tracking-ended') return t('scheduledTasks.abandon');
-    if (run.reason === 'processor-startup-failed') return t('scheduledTasks.startupFailed');
-    if (run.reason === 'startup-deadline-exceeded') return t('scheduledTasks.startupTimeout');
-    if (run.status === 'failed') return t(run.executionKind === 'local-handler' ? 'scheduledTasks.audit.localFailed' : 'scheduledTasks.runFailed');
-    return t('scheduledTasks.uncertain');
-}
-const auditTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
-function triggerLabel(run: ScheduledRun): string {
-    const source = run.trigger ?? (run.webhookRequestId ? 'webhook' : 'unknownSource');
-    return t(`scheduledTasks.audit.${source}`);
-}
-function auditStatus(status: ScheduledRunStatus): string {
-    if (status === 'pending') return t('scheduledTasks.audit.received');
-    if (status === 'claimed') return t('scheduledTasks.audit.machineClaimed');
-    return runStatus(status);
-}
-function RunAudit({ run, machineName }: { run: ScheduledRun; machineName: string }) {
-    // For older runs, only use timestamps that were actually recorded.
-    const audit = run.audit ?? [];
-    const legacy = !audit.length || audit[0].status !== 'pending';
-    const recorded = audit.length ? audit : [
-        { at: run.createdAt, status: 'pending' as const, reason: null },
-        ...(run.startedAt === null ? [] : [{ at: run.startedAt, status: 'running' as const, reason: null }]),
-        ...(run.finishedAt === null ? [] : [{ at: run.finishedAt, status: run.status, reason: null }]),
-    ];
-    return <View style={styles.audit} testID={`scheduled-run-audit-${run.id}`}>
-        <Text style={styles.runTitle}>{t('scheduledTasks.audit.timeline')}</Text>
-        {legacy && <Text style={styles.meta}>{t('scheduledTasks.audit.legacy')}</Text>}
-        <View style={styles.auditTimeline}>
-            {recorded.map((event, index) => <View key={index} style={styles.auditEvent}>
-                <View style={styles.auditDot} />
-                <View style={styles.auditEventText}>
-                    <Text style={styles.text}>{auditStatus(event.status)}</Text>
-                    <Text style={styles.meta}>{auditTime.format(event.at)}</Text>
-                    {event.reason && <Text selectable style={styles.meta}>{event.reason}</Text>}
-                </View>
-            </View>)}
-        </View>
-        <Text style={styles.meta}>{t('scheduledTasks.audit.source')} · {triggerLabel(run)}{run.executionKind === 'local-handler' ? ` · ${t('scheduledTasks.audit.fixedProgram')}` : ''}</Text>
-        <Text selectable style={styles.meta}>{t('scheduledTasks.machine')} · {machineName}</Text>
-        <Text selectable style={styles.meta}>{t('scheduledTasks.audit.runId')} · {run.id}</Text>
-        {run.webhookRequestId && <Text selectable style={styles.meta}>{t('scheduledTasks.audit.requestId')} · {run.webhookRequestId}</Text>}
-    </View>;
-}
-function Button({ label, onPress, disabled, testID, icon, primary = false, expanded, selected }: {
-    label: string; onPress: () => void; disabled?: boolean; testID?: string;
-    icon?: React.ComponentProps<typeof Ionicons>['name']; primary?: boolean; expanded?: boolean; selected?: boolean;
-}) {
-    const { theme } = useUnistyles();
-    const [hovered, setHovered] = React.useState(false);
-    const [focused, setFocused] = React.useState(false);
-    return <Pressable accessibilityLabel={label} accessibilityRole="button" accessibilityState={{ disabled, expanded, selected }} disabled={disabled} onPress={onPress} testID={testID}
-        {...(Platform.OS === 'web' && selected !== undefined ? { 'aria-pressed': selected } : {})}
-        onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        style={({ pressed }) => [styles.button, primary && styles.selected, !disabled && (hovered || pressed) && styles.pressed,
-            selected && styles.selected, (focused || selected) && styles.focused, disabled && styles.disabled]}>
-        {icon && <Ionicons name={icon} size={17} color={theme.colors.text} />}<Text style={styles.text}>{label}</Text>
-    </Pressable>;
-}
+const INITIAL_HISTORY_LIMIT = 8;
 
 function TaskRowMenu({
     task,
@@ -350,7 +272,7 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
     const [selectedId, setSelectedId] = React.useState<string | null>(params.taskId ?? null);
     const [auditRunId, setAuditRunId] = React.useState<string | null>(params.runId ?? null);
     const [linkedRunId, setLinkedRunId] = React.useState<string | null>(params.runId ?? null);
-    const [historyLimit, setHistoryLimit] = React.useState(20);
+    const [historyLimit, setHistoryLimit] = React.useState(INITIAL_HISTORY_LIMIT);
     const [filter, setFilter] = React.useState<'all' | 'enabled' | 'paused'>('all');
     const [machineFilter, setMachineFilter] = React.useState<string>('');
     const [projectFilter, setProjectFilter] = React.useState<string>('');
@@ -361,7 +283,8 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
     const [issuedWebhookTokens, setIssuedWebhookTokens] = React.useState<Record<string, { token: string; hookPath?: string }>>({});
     const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
     const [busy, setBusy] = React.useState(false);
-    const [detailsOpen, setDetailsOpen] = React.useState(false);
+    const [measuredDetailWidth, setMeasuredDetailWidth] = React.useState<number | null>(null);
+    const copiedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const busyRef = React.useRef(false);
     const focused = React.useRef(false);
     const attempt = React.useRef(0);
@@ -387,7 +310,7 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
     }, [snapshot.tasks]);
 
     const selectTask = (id: string | null) => {
-        attempt.current++; setLaunch(null); setNotice(null); setError(null); setSelectedId(id); setAuditRunId(null); setLinkedRunId(null); setHistoryLimit(20);
+        attempt.current++; setLaunch(null); setNotice(null); setError(null); setSelectedId(id); setAuditRunId(null); setLinkedRunId(null); setHistoryLimit(INITIAL_HISTORY_LIMIT);
         router.setParams({ taskId: id ?? undefined, runId: undefined });
     };
     const selectAudit = (id: string | null) => { setAuditRunId(id); router.setParams({ runId: id ?? undefined }); };
@@ -408,7 +331,7 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
         if (generation.current === snapshot.accountGeneration) return;
         generation.current = snapshot.accountGeneration;
         attempt.current++; requestIds.current.clear(); setLaunch(null); setEditor(null); setDeliveriesTaskId(null);
-        setSelectedId(null); setAuditRunId(null); setLinkedRunId(null); setHistoryLimit(20); setError(null); setNotice(null);
+        setSelectedId(null); setAuditRunId(null); setLinkedRunId(null); setHistoryLimit(INITIAL_HISTORY_LIMIT); setError(null); setNotice(null);
         setWebhookStatus(null); setIssuedWebhookTokens({});
         router.setParams({ taskId: undefined, runId: undefined });
     }, [snapshot.accountGeneration, router]);
@@ -425,7 +348,19 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
         const subscription = BackHandler.addEventListener('hardwareBackPress', () => { selectTask(null); return true; });
         return () => subscription.remove();
     }, [wide, selectedId]);
-    React.useEffect(() => { setDetailsOpen(false); }, [selectedId]);
+    React.useEffect(() => {
+        if (copiedTimerRef.current) {
+            clearTimeout(copiedTimerRef.current);
+            copiedTimerRef.current = null;
+        }
+        setCopiedKey(null);
+    }, [selectedId, snapshot.accountGeneration]);
+    React.useEffect(() => {
+        if (!wide && !selectedId) setMeasuredDetailWidth(null);
+    }, [wide, selectedId]);
+    React.useEffect(() => () => {
+        if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    }, []);
 
     const selected = snapshot.tasks.find(task => task.id === selectedId);
     const selectedIdRef = React.useRef<string | null>(selectedId);
@@ -461,7 +396,7 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
     const visibleRuns = linkedRun ? [linkedRun, ...orderedRuns.filter(run => run.id !== linkedRun.id).slice(0, historyLimit - 1)] : orderedRuns.slice(0, historyLimit);
     const inspectedRun = auditRunId ? orderedRuns.find(run => run.id === auditRunId) : undefined;
     if (inspectedRun && !visibleRuns.includes(inspectedRun)) visibleRuns.push(inspectedRun);
-    const canResume = selected?.rule.type !== 'once' || selected.rule.at > Date.now();
+    const canResume = selected?.rule.type !== 'once' || selected.rule.at > nowMs;
     const machine = machines.find(m => m.id === selected?.machineId);
     const normalizedQuery = query.trim().toLocaleLowerCase();
     const filtered = snapshot.tasks.filter(task => {
@@ -479,7 +414,7 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
             setLaunch(null);
             router.push(`/session/${launchedRun.sessionId}`);
         } else if (launchedRun && isScheduledRunTerminal(launchedRun.status)) {
-            setLaunch(null); setError(reason(launchedRun) ?? t('scheduledTasks.runFailed'));
+            setLaunch(null); setError(formatRunReason(launchedRun) ?? t('scheduledTasks.runFailed'));
         } else if (launchedRun?.status === 'pending' && machine && !isMachineOnline(machine)) {
             setLaunch(null); setNotice(t('scheduledTasks.offlineHint'));
         }
@@ -531,7 +466,11 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
         try {
             await Clipboard.setStringAsync(value);
             setCopiedKey(key);
-            setTimeout(() => setCopiedKey(current => (current === key ? null : current)), 1800);
+            if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+            copiedTimerRef.current = setTimeout(() => {
+                setCopiedKey(current => (current === key ? null : current));
+                copiedTimerRef.current = null;
+            }, 1800);
         } catch {
             setError(t('scheduledTasks.operationError'));
         }
@@ -575,20 +514,6 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
         { title: t('scheduledTasks.weeklyReview'), prompt: t('scheduledTasks.weeklyReviewPrompt'), icon: 'folder-open-outline' },
     ];
 
-    const renderRun = (run: ScheduledRun) => <View key={run.id} style={styles.run} testID={`scheduled-run-${run.id}`}>
-        <View style={styles.titleRow}><Ionicons name={run.status === 'completed' ? 'checkmark-circle-outline' : run.status === 'failed' || run.status === 'uncertain' ? 'alert-circle-outline' : 'time-outline'} size={20} color={run.status === 'failed' ? theme.colors.textDestructive : theme.colors.textSecondary} /><Text style={styles.runTitle}>{runStatus(run.status)}</Text><Text style={styles.meta}>{triggerLabel(run)} · {instant(run.createdAt)}</Text></View>
-        {run.startedAt !== null && <Text style={styles.meta}>{t('scheduledTasks.startedAt')} · {instant(run.startedAt)}</Text>}
-        {run.finishedAt !== null && <Text style={styles.meta}>{t('scheduledTasks.finishedAt')} · {instant(run.finishedAt)}</Text>}
-        {run.status === 'pending' && machine && !isMachineOnline(machine) && <Text style={styles.meta}>{t('scheduledTasks.offlineHint')}</Text>}
-        {run.missedUntil && <Text style={styles.meta}>{t('scheduledTasks.missed')}</Text>}
-        {reason(run) && <Text style={run.status === 'failed' ? styles.failureText : styles.meta}>{reason(run)}</Text>}
-        <View style={styles.actions}><Button label={t('scheduledTasks.audit.details')} icon={auditRunId === run.id ? 'chevron-up' : 'chevron-down'} expanded={auditRunId === run.id}
-            onPress={() => selectAudit(auditRunId === run.id ? null : run.id)} testID={`scheduled-run-inspect-${run.id}`} />
-            {run.sessionId && <Button label={t('scheduledTasks.openResult')} icon="chatbubble-outline" primary onPress={() => router.push(`/session/${run.sessionId}`)} testID="scheduled-run-open-result" />}
-            {(run.status === 'uncertain' || run.status === 'waiting-for-input') && <Button label={t('scheduledTasks.abandon')} disabled={busy} onPress={() => void (async () => { if (await Modal.confirm(t('scheduledTasks.abandon'), t('scheduledTasks.abandonConfirm'), { destructive: true })) await perform(() => sync.scheduledTasks.abandon(run.taskId, run.id)); })()} />}</View>
-        {auditRunId === run.id && <RunAudit run={run} machineName={machines.find(item => item.id === run.machineId)?.metadata?.displayName ?? run.machineId} />}
-    </View>;
-
     const selectedIssuedWebhook = selected ? issuedWebhookTokens[selected.id] : undefined;
     const selectedWebhookEnabled = Boolean(selected && !fixed && (webhookStatus?.enabled ?? selected.webhookEnabled));
     const selectedWebhookUrl = selected && !fixed
@@ -607,6 +532,11 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
             ? `${t('scheduledTasks.boundSession')} (${selectedBoundSessionId.slice(0, 8)})`
             : null;
     const deliveriesTask = deliveriesTaskId ? snapshot.tasks.find(item => item.id === deliveriesTaskId) : undefined;
+    const fallbackDetailWidth = wide ? Math.max(0, width - 380) : width;
+    const effectiveDetailWidth = measuredDetailWidth !== null
+        ? Math.min(measuredDetailWidth, fallbackDetailWidth)
+        : fallbackDetailWidth;
+    const canConfigureWebhook = typeof sync.scheduledTasks.configureWebhook === 'function';
 
     return <View style={styles.root} testID="scheduled-tasks-workspace">
         {(wide || !selected) && <View style={[styles.list, wide && styles.wideList]}>
@@ -691,151 +621,84 @@ export const ScheduledTasksWorkspace = React.memo(function ScheduledTasksWorkspa
             </ItemList>
             <View style={styles.listFooter}><Button label={t('scheduledTasks.refresh')} icon="refresh-outline" onPress={() => void sync.scheduledTasks.refresh(true)} disabled={busy || snapshot.loading} /></View>
         </View>}
-        {(wide || selected) && <ItemList style={styles.detail} containerStyle={styles.detailContent}>
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-            {notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
-            {snapshot.error && <ItemGroup><Item title={snapshot.error === 'server-unavailable' ? t('scheduledTasks.serverUnavailable') : t('scheduledTasks.operationError')} onPress={() => void sync.scheduledTasks.refresh(true)} /></ItemGroup>}
-            {selected ? <>
-                {!wide && <Button label={t('common.back')} icon="arrow-back" onPress={() => selectTask(null)} />}
-                <View style={styles.detailHeader}>
-                    <Text style={styles.heading}>{selected.config?.title ?? t('scheduledTasks.title')}</Text>
-                    <Text style={styles.meta}>
-                        {fixed && !selected.enabled
-                            ? t('scheduledTasks.audit.timePlanOff')
-                            : `${formatTaskScheduleLine(selected, nowMs, t, false)}${selected.nextAt ? ` · ${instant(selected.nextAt, selected.rule.timezone)}` : ''}`}
-                    </Text>
-                    {selectedBoundSessionId && selectedBoundSessionName && (
-                        <Pressable
-                            accessibilityRole="link"
-                            onPress={() => router.push(`/session/${selectedBoundSessionId}`)}
-                            testID="scheduled-task-detail-bound-session"
-                            style={({ pressed }) => [styles.boundSessionChip, pressed && styles.pressed]}
-                        >
-                            <Ionicons name="chatbubble-outline" size={14} color={theme.colors.textLink} />
-                            <Text style={styles.sessionLinkText} numberOfLines={1}>{selectedBoundSessionName}</Text>
-                        </Pressable>
-                    )}
-                    <View style={styles.actions}>
-                        {selected.rule.type !== 'webhook' && (
-                            <Button label={t(launch ? 'scheduledTasks.openingSession' : 'scheduledTasks.runNow')} icon="play-outline" primary onPress={launchNow} disabled={busy || !!launch || !!activeRun || !!selected.activeRunId || !selected.config} testID="scheduled-task-run-now" />
-                        )}
-                        {(selected.enabled || pendingRun || canResume) && <Button label={fixed ? t(selected.enabled || pendingRun ? 'scheduledTasks.audit.pausePlan' : 'scheduledTasks.audit.resumePlan') : t(selected.enabled || pendingRun ? 'scheduledTasks.pause' : 'scheduledTasks.resume')} icon={selected.enabled || pendingRun ? 'pause-outline' : 'play-circle-outline'} onPress={() => void perform(() => sync.scheduledTasks.toggle(selected, pendingRun ? false : !selected.enabled))} disabled={busy} testID="scheduled-task-toggle" />}
-                        {!fixed && <Button label={t('scheduledTasks.edit')} icon="create-outline" onPress={() => { setLaunch(null); attempt.current++; setEditor({ taskId: selected.id }); }} disabled={busy || !selected.config} />}
-                        <Button label={t('scheduledTasks.remove')} icon="trash-outline" disabled={busy} onPress={() => void (async () => { if (await Modal.confirm(t('scheduledTasks.remove'), t('scheduledTasks.removeConfirm'), { destructive: true })) await perform(async () => { await sync.scheduledTasks.remove(selected); selectTask(null); }); })()} testID="scheduled-task-delete" />
-                    </View>
-                    {launch && <View style={styles.titleRow} accessibilityLiveRegion="polite"><ActivityIndicator size="small" color={theme.colors.textSecondary} /><Text style={styles.meta}>{t('scheduledTasks.openingSession')}</Text></View>}
-                </View>
-
-                {!fixed && (selected.rule.type === 'webhook' || selectedWebhookEnabled) && (
-                    machine?.metadata?.scheduledTasksGenericWebhook === 1 ? (
-                    <ItemGroup title={t('scheduledTasks.webhookTitle')}>
-                        <View style={styles.webhookPanel} testID="scheduled-task-webhook-panel">
-                            <Item
-                                title={t('scheduledTasks.webhookEnable')}
-                                subtitle={t('scheduledTasks.webhookEnableHint')}
-                                showChevron={false}
-                                rightElement={
-                                    <Switch
-                                        disabled={busy}
-                                        value={selectedWebhookEnabled}
-                                        onValueChange={next => handleConfigureWebhook(selected, next, next)}
-                                    />
+        {(wide || selected) && (
+            <View
+                style={styles.detailPane}
+                onLayout={event => {
+                    const nextWidth = Math.round(event.nativeEvent.layout.width);
+                    if (nextWidth > 0) setMeasuredDetailWidth(current => (current === nextWidth ? current : nextWidth));
+                }}
+            >
+                <ItemList style={styles.detail} containerStyle={styles.detailContent}>
+                    {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+                    {notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
+                    {snapshot.error && <ItemGroup><Item title={snapshot.error === 'server-unavailable' ? t('scheduledTasks.serverUnavailable') : t('scheduledTasks.operationError')} onPress={() => void sync.scheduledTasks.refresh(true)} /></ItemGroup>}
+                    {selected ? (
+                        <ScheduledTaskDetail
+                            task={selected}
+                            wide={wide}
+                            detailWidth={effectiveDetailWidth}
+                            nowMs={nowMs}
+                            busy={busy}
+                            machine={machine}
+                            machines={machines}
+                            runs={runs}
+                            runsLoaded={Boolean(selectedId && snapshot.histories[selectedId])}
+                            orderedRuns={orderedRuns}
+                            visibleRuns={visibleRuns}
+                            activeRun={activeRun}
+                            pendingRun={pendingRun}
+                            auditRunId={auditRunId}
+                            canResume={canResume}
+                            launchActive={Boolean(launch)}
+                            error={error}
+                            selectedBoundSessionId={selectedBoundSessionId}
+                            selectedBoundSessionName={selectedBoundSessionName}
+                            selectedWebhookEnabled={selectedWebhookEnabled}
+                            selectedWebhookUrl={selectedWebhookUrl}
+                            selectedIssuedWebhook={selectedIssuedWebhook}
+                            selectedCurl={selectedCurl}
+                            canConfigureWebhook={canConfigureWebhook}
+                            copiedKey={copiedKey}
+                            onBack={() => selectTask(null)}
+                            onRunNow={launchNow}
+                            onToggleEnabled={() => void perform(() => sync.scheduledTasks.toggle(selected, pendingRun ? false : !selected.enabled))}
+                            onEdit={() => { setLaunch(null); attempt.current++; setEditor({ taskId: selected.id }); }}
+                            onDelete={() => void (async () => {
+                                if (await Modal.confirm(t('scheduledTasks.remove'), t('scheduledTasks.removeConfirm'), { destructive: true })) {
+                                    await perform(async () => {
+                                        await sync.scheduledTasks.remove(selected);
+                                        selectTask(null);
+                                    });
                                 }
-                            />
-                            {selectedWebhookEnabled && (
-                                <View style={styles.webhookUrlBlock}>
-                                    <Text style={styles.meta}>{t('scheduledTasks.webhookUrl')}</Text>
-                                    <Text selectable style={styles.webhookCode} testID="scheduled-task-webhook-url">
-                                        {selectedWebhookUrl}
-                                    </Text>
-                                    {selectedIssuedWebhook?.token ? (
-                                        <Text selectable style={styles.webhookCode} testID="scheduled-task-webhook-bearer">
-                                            {`Authorization: Bearer ${selectedIssuedWebhook.token}`}
-                                        </Text>
-                                    ) : (
-                                        <Text style={styles.meta}>{t('scheduledTasks.webhookUrlTokenHidden')}</Text>
-                                    )}
-                                    <View style={styles.actions}>
-                                        <Button
-                                            label={t(copiedKey === 'url' ? 'scheduledTasks.webhookCopied' : 'scheduledTasks.webhookCopyUrl')}
-                                            icon="copy-outline"
-                                            disabled={busy}
-                                            onPress={() => void copyText('url', selectedWebhookUrl)}
-                                            testID="scheduled-task-webhook-copy-url"
-                                        />
-                                        <Button
-                                            label={t(copiedKey === 'curl' ? 'scheduledTasks.webhookCopied' : 'scheduledTasks.webhookCopyCurl')}
-                                            icon="terminal-outline"
-                                            disabled={busy || !selectedIssuedWebhook?.token}
-                                            onPress={() => { if (selectedCurl) void copyText('curl', selectedCurl); }}
-                                            testID="scheduled-task-webhook-copy-curl"
-                                        />
-                                        <Button
-                                            label={t('scheduledTasks.webhookRotate')}
-                                            icon="key-outline"
-                                            disabled={busy}
-                                            onPress={() => void (async () => {
-                                                if (await Modal.confirm(t('scheduledTasks.webhookRotate'), t('scheduledTasks.webhookRotateConfirm'), { destructive: true })) {
-                                                    handleConfigureWebhook(selected, true, true);
-                                                }
-                                            })()}
-                                            testID="scheduled-task-webhook-rotate"
-                                        />
-                                        <Button
-                                            label={t('scheduledTasks.webhookDeliveries')}
-                                            icon="list-outline"
-                                            disabled={busy}
-                                            onPress={() => setDeliveriesTaskId(selected.id)}
-                                            testID="scheduled-task-webhook-deliveries"
-                                        />
-                                    </View>
-                                </View>
-                            )}
-                        </View>
-                    </ItemGroup>
-                    ) : (
-                        <ItemGroup title={t('scheduledTasks.webhookTitle')}>
-                            <Item title={t('scheduledTasks.upgradeRequired')} showChevron={false} />
-                        </ItemGroup>
-                    )
-                )}
-
-                <ItemGroup title={t('scheduledTasks.history')}>
-                    {selectedId && !snapshot.histories[selectedId] && !error ? <ActivityIndicator color={theme.colors.textSecondary} style={styles.loading} />
-                        : !runs.length && !error && <Item title={t('scheduledTasks.noRuns')} showChevron={false} />}
-                    {visibleRuns.map(renderRun)}
-                    {orderedRuns.length > historyLimit && <Item title={t('scheduledTasks.audit.showMore')} onPress={() => setHistoryLimit(limit => limit + 20)} />}
-                </ItemGroup>
-                <ItemGroup title={fixed ? t('scheduledTasks.audit.fixedProgram') : t('scheduledTasks.instruction')}>
-                    <Text selectable style={styles.prompt}>{fixed ? t('scheduledTasks.audit.fixedProgramHint') : selected.config?.prompt ?? t('scheduledTasks.operationError')}</Text>
-                </ItemGroup>
-                <View style={styles.settings}>
-                    <View style={styles.titleRow}>
-                        <Ionicons name="desktop-outline" size={17} color={theme.colors.textSecondary} />
-                        <Text style={styles.meta}>
-                            {machine?.metadata?.displayName ?? machine?.metadata?.host ?? selected.machineId} · {fixed ? t('scheduledTasks.audit.fixedProgram') : `${getAgentDisplayName(selected.config?.agent)} · ${selected.config?.model ?? t('scheduledTasks.defaultModel')}`}
-                        </Text>
-                    </View>
-                    <Button label={t('scheduledTasks.executionSettings')} icon={detailsOpen ? 'chevron-up' : 'chevron-down'} expanded={detailsOpen} onPress={() => setDetailsOpen(value => !value)} />
-                </View>
-                {detailsOpen && <ItemGroup>
-                    <Item title={t('scheduledTasks.directory')} detail={selected.config?.directory} showChevron={false} />
-                    <Item title={t('scheduledTasks.timezone')} detail={selected.rule.timezone} showChevron={false} />
-                    {!fixed && <Item title={t('scheduledTasks.permissions')} detail={t(getPermissionDisplayKey(selected.config?.permissionMode))} showChevron={false} />}
-                    {!fixed && <Item title={t('scheduledTasks.newChat')} detail={t(selected.newChatEachRun ? 'common.yes' : 'common.no')} showChevron={false} />}
-                    {!fixed && selected.rule.type !== 'webhook' && !selectedWebhookEnabled && machine?.metadata?.scheduledTasksGenericWebhook === 1 && typeof sync.scheduledTasks.configureWebhook === 'function' && (
-                        <Item
-                            title={t('scheduledTasks.webhookEnable')}
-                            subtitle={t('scheduledTasks.webhookEnableHint')}
-                            showChevron={false}
-                            rightElement={<Switch disabled={busy} value={false} onValueChange={next => { if (next) handleConfigureWebhook(selected, true, true); }} />}
+                            })()}
+                            onOpenSession={sessionId => router.push(`/session/${sessionId}`)}
+                            onSelectAudit={selectAudit}
+                            onShowMoreRuns={() => setHistoryLimit(limit => limit + 20)}
+                            onAbandonRun={run => void (async () => {
+                                if (await Modal.confirm(t('scheduledTasks.abandon'), t('scheduledTasks.abandonConfirm'), { destructive: true })) {
+                                    await perform(() => sync.scheduledTasks.abandon(run.taskId, run.id));
+                                }
+                            })()}
+                            onCopyText={(key, value) => void copyText(key, value)}
+                            onConfigureWebhook={(enabled, rotate = false) => handleConfigureWebhook(selected, enabled, rotate)}
+                            onOpenDeliveries={() => setDeliveriesTaskId(selected.id)}
                         />
+                    ) : (
+                        <View style={styles.empty}>
+                            <Ionicons name="time-outline" color={theme.colors.textSecondary} size={48} />
+                            <Text style={styles.heading}>{t('scheduledTasks.emptyTitle')}</Text>
+                            <Text style={styles.emptyHint}>{t('scheduledTasks.emptyHint')}</Text>
+                            <View style={styles.templates}>
+                                {templates.map(template => (
+                                    <Button key={template.title} label={template.title} icon={template.icon} onPress={() => setEditor({ template })} />
+                                ))}
+                            </View>
+                        </View>
                     )}
-                </ItemGroup>}
-            </> : <View style={styles.empty}><Ionicons name="time-outline" color={theme.colors.textSecondary} size={48} /><Text style={styles.heading}>{t('scheduledTasks.emptyTitle')}</Text><Text style={styles.emptyHint}>{t('scheduledTasks.emptyHint')}</Text>
-                <View style={styles.templates}>{templates.map(template => <Button key={template.title} label={template.title} icon={template.icon} onPress={() => setEditor({ template })} />)}</View>
-            </View>}
-        </ItemList>}
+                </ItemList>
+            </View>
+        )}
         {!wide && !selected && !snapshot.tasks.length && !snapshot.loading && <View style={styles.mobileEmpty}><Text style={styles.emptyHint}>{snapshot.error === 'server-unavailable' ? t('scheduledTasks.serverUnavailable') : t('scheduledTasks.emptyHint')}</Text></View>}
         {editor && (
             <TaskEditor
@@ -882,7 +745,6 @@ const styles = StyleSheet.create(theme => ({
     scopeRow: { gap: 8 },
     scopeField: { minWidth: 0 },
     filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    selected: { backgroundColor: theme.colors.surfaceSelected },
     pressed: { backgroundColor: theme.colors.surfacePressed },
     focused: { borderColor: theme.colors.textLink },
     taskRows: { paddingHorizontal: 10, gap: 8, paddingBottom: 16 },
@@ -899,7 +761,6 @@ const styles = StyleSheet.create(theme => ({
     statusPillText: { fontSize: 11.5, ...Typography.default('semiBold') },
     sessionLinkWrap: { borderRadius: 4, paddingVertical: 1, paddingHorizontal: 2, maxWidth: 180 },
     sessionLinkText: { color: theme.colors.textLink, fontSize: 12.5, textDecorationLine: 'underline' },
-    boundSessionChip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.divider, backgroundColor: theme.colors.surfaceHigh ?? theme.colors.surface },
     menuRoot: { position: 'relative' },
     iconMenuButton: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
     menuPopover: { position: 'absolute', top: 34, right: 0, minWidth: 160, zIndex: 30, padding: 4, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.divider, backgroundColor: theme.colors.surface, gap: 2 },
@@ -910,33 +771,18 @@ const styles = StyleSheet.create(theme => ({
     badgeText: { color: theme.colors.textSecondary, fontSize: 12 },
     listScroll: { backgroundColor: theme.colors.surface },
     listFooter: { padding: 12 },
+    detailPane: { flex: 1, minWidth: 0, backgroundColor: theme.colors.surface },
     detail: { flex: 1, minWidth: 0, backgroundColor: theme.colors.surface },
-    detailContent: { width: '100%', maxWidth: 840, alignSelf: 'center', padding: 20, paddingBottom: 48 },
-    detailHeader: { gap: 12, paddingHorizontal: 28, paddingTop: 10, paddingBottom: 18 },
+    detailContent: { width: '100%', maxWidth: 1120, alignSelf: 'center', padding: 20, paddingBottom: 48 },
     heading: { color: theme.colors.text, fontSize: 24, ...Typography.default('semiBold') },
-    text: { color: theme.colors.text, fontSize: 14 },
     meta: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 20 },
-    actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-    button: { minHeight: 40, paddingHorizontal: 11, paddingVertical: 9, borderWidth: 1, borderColor: theme.colors.divider, borderRadius: 9, backgroundColor: theme.colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
     disabled: { opacity: 0.45 },
-    webhookPanel: { gap: 8 },
-    webhookUrlBlock: { paddingHorizontal: 16, paddingBottom: 16, gap: 10 },
-    webhookCode: { color: theme.colors.text, backgroundColor: theme.colors.input.background, borderWidth: 1, borderColor: theme.colors.divider, borderRadius: 8, padding: 10, fontSize: 12.5, lineHeight: 18, ...Typography.mono() },
-    prompt: { padding: 18, color: theme.colors.text, fontSize: 15, lineHeight: 23 },
-    run: { padding: 16, gap: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.divider },
     runTitle: { color: theme.colors.text, fontSize: 15, ...Typography.default('semiBold') },
-    settings: { padding: 28, gap: 12, alignItems: 'flex-start' },
-    failureText: { color: theme.colors.textDestructive, fontSize: 13, lineHeight: 20 },
-    audit: { marginTop: 4, padding: 12, gap: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.colors.divider, borderRadius: 10, backgroundColor: theme.colors.surface },
-    auditTimeline: { paddingVertical: 4, gap: 10 },
-    auditEvent: { flexDirection: 'row', gap: 10 },
-    auditDot: { marginTop: 6, height: 8, width: 8, borderRadius: 4, backgroundColor: theme.colors.textSecondary },
-    auditEventText: { flex: 1, minWidth: 0 },
     empty: { paddingVertical: 80, alignItems: 'center', gap: 18 },
     emptyHint: { color: theme.colors.textSecondary, fontSize: 14, lineHeight: 23, textAlign: 'center', maxWidth: 500 },
     templates: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, width: '100%', marginTop: 16 },
     loading: { padding: 20 },
     mobileEmpty: { position: 'absolute', top: '42%', left: 24, right: 24 },
-    error: { color: theme.colors.textDestructive, padding: 16, fontSize: 14, lineHeight: 22 },
-    notice: { color: theme.colors.textSecondary, padding: 16, fontSize: 14, lineHeight: 22 },
+    error: { color: theme.colors.textDestructive, paddingHorizontal: 4, paddingBottom: 12, fontSize: 14, lineHeight: 22 },
+    notice: { color: theme.colors.textSecondary, paddingHorizontal: 4, paddingBottom: 12, fontSize: 14, lineHeight: 22 },
 }));

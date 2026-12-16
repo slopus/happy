@@ -798,10 +798,11 @@ export const TaskEditor = React.memo(function TaskEditor({
                 {draft.agent === 'codex' && <Choice title={t('scheduledTasks.effort')} value={draft.effort} options={efforts} disabled={busy} onChange={key => update('effort', key)} testID="scheduled-task-effort" />}
                 <Choice title={t('scheduledTasks.notification')} value={draft.notificationPolicy} options={[{ key: 'all', name: t('scheduledTasks.notifyAll') }, { key: 'important', name: t('scheduledTasks.notifyImportant') }, { key: 'none', name: t('scheduledTasks.notifyNone') }]}
                     disabled={busy} onChange={key => update('notificationPolicy', key as ScheduleDraft['notificationPolicy'])} testID="scheduled-task-notifications" />
-                <ItemGroup>
-                    <Item title={t('scheduledTasks.newChat')} subtitle={t('scheduledTasks.newChatHint')} showChevron={false} rightElement={<Switch disabled={busy} value={draft.newChatEachRun} onValueChange={value => setDraft(current => ({ ...current, newChatEachRun: value, ...(value ? { conversationSessionId: null } : {}) }))} />} />
-                    {task && !bindingChanged && <Item title={t('scheduledTasks.resetBinding')} subtitle={t('scheduledTasks.resetBindingHint')} showChevron={false} rightElement={<Switch disabled={busy} value={draft.resetBinding} onValueChange={value => update('resetBinding', value)} />} />}
-                </ItemGroup><Text style={styles.hint}>{t('scheduledTasks.importantHint')}</Text>
+                {task && !bindingChanged && (
+                    <ItemGroup>
+                        <Item title={t('scheduledTasks.resetBinding')} subtitle={t('scheduledTasks.resetBindingHint')} showChevron={false} rightElement={<Switch disabled={busy} value={draft.resetBinding} onValueChange={value => update('resetBinding', value)} />} />
+                    </ItemGroup>
+                )}<Text style={styles.hint}>{t('scheduledTasks.importantHint')}</Text>
             </View>}
             {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         </ScrollView>
