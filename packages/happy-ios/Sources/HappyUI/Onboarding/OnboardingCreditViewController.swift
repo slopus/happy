@@ -43,9 +43,9 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         typealias Text = Strings.CloudOnboarding
         amounts = OnboardingAmountsView(amounts: payment.amounts.map { Money(minor: $0, currency: payment.currency) })
         super.init(context: context, scene: .mirrorBall, title: Text.creditTitle, body: Text.creditBody(required: payment.requiredForInference),
-                   primary: Text.addCredit(Money(minor: payment.initial, currency: payment.currency)), secondary: optional ? Text.skip : nil)
+                   primary: Text.addCredit(Money(minor: payment.initial, currency: payment.currency)), secondary: optional ? Text.skipAction : nil)
         raisesHeader = true
-        // Skip for now in the bar, as the card step has it.
+        // Skip in the bar, as the card step has it.
         secondaryInBar = true
         pinsActions = true
         scrollsHeader = true
