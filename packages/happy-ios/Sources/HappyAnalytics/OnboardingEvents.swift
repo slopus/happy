@@ -37,6 +37,9 @@ extension Analytics {
         case .signIn, .email, .emailCode, .servers, .createServer, .waitlist, .invite, .profile:
             let account = connection.map(EventAccount.connection) ?? .cloudAccount
             stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen)
+        // A Happy CLI account restored, or its server's address: no account yet.
+        case .restoreAccount, .customServer:
+            stepViewed(step, surface: { $0.surface(.none) }, in: .flow(.happyRelay), on: screen)
         // A server's sign-in names its server; the rest aren't a phone's.
         case .serverSignIn, .setup, .sandbox, .subscriptions, .getApp, .connectPhone, .notifications, .done:
             break
@@ -67,7 +70,11 @@ extension Analytics {
                 }))
             }
         }
-        log(.onboardingStepViewed(step: step, surface: surface(self)), in: account)
+        let surface = surface(self)
+        stepArrivedAt[step] = now()
+        stepSurfaces[step] = surface
+        stepAccounts[step] = account
+        log(.onboardingStepViewed(step: step, surface: surface, previous: arrive(.step(step))), in: account)
     }
 
     /// `screen`'s arrival on its step now, for `onboardingStepResumed`;
@@ -212,6 +219,7 @@ extension Analytics {
         let word = AnalyticsEvent.OnboardingGate(gate)
         let part = AnalyticsEvent.OnboardingPart(gate.scope)
         var walk = walks[connection] ?? OnboardingWalk()
+        walk.words[gate.id] = .init(gate: word, part: part)
         let open = gate.status != .done && gate.status != .skipped
         let arrived = walk.shown(gate.id, organization: part == .organization, open: open, at: now())
         let reason: AnalyticsEvent.GateBlockReason? = switch stance {
@@ -224,7 +232,8 @@ extension Analytics {
         walk.blocked = reason != nil
         walks[connection] = walk
         if arrived {
-            log(.onboardingGateViewed(gate: word, part: part, requirement: gate.requirement == .required ? .required : .optional), in: .connection(connection))
+            log(.onboardingGateViewed(gate: word, part: part, requirement: gate.requirement == .required ? .required : .optional,
+                                      previous: arrive(.gate(word))), in: .connection(connection))
         }
         if blocked, let reason { log(.onboardingGateBlocked(gate: word, reason: reason), in: .connection(connection)) }
     }
@@ -233,6 +242,15 @@ extension Analytics {
     /// on this walk that is done now is completed, once.
     public func onboardingRead(_ onboarding: Onboarding, connection: String) {
         for gate in onboarding.gates where gate.status == .done { gateEnded(gate, outcome: .done, connection: connection) }
+    }
+
+    /// The server took what the person entered on `gate` (Create your
+    /// profile's name): it is done, whatever a read after says. A walk
+    /// passes the profile on its own record once it is saved, so a read
+    /// that lags, or never shows it done, would otherwise leave it
+    /// uncompleted.
+    public func gateDone(_ gate: HappyCore.OnboardingGate, connection: String) {
+        gateEnded(gate, outcome: .done, connection: connection)
     }
 
     /// The person skipped `gate`, and the server took it.
@@ -359,6 +377,14 @@ struct OnboardingWalk: Equatable, Sendable {
     /// A gate of the server's own (an owner's) was shown.
     var organization = false
     var provider: AnalyticsEvent.ProviderKind?
+    /// When the gate on screen last arrived, open or not.
+    var arrivedAt: Date?
+    /// Each gate shown, as the catalog names it.
+    var words: [String: Word] = [:]
+    struct Word: Equatable, Sendable {
+        var gate: AnalyticsEvent.OnboardingGate
+        var part: AnalyticsEvent.OnboardingPart
+    }
 
     /// `gate` is on screen, still to do (`open`) or not; true when it has
     /// just arrived there. A gate done before it was shown never completes.
@@ -367,9 +393,22 @@ struct OnboardingWalk: Equatable, Sendable {
         guard current != gate else { return false }
         if started == nil { started = now }
         current = gate
+        arrivedAt = now
         blocked = false
         if open { shownAt[gate] = now }
         return true
+    }
+
+    /// The gate on screen was left unfinished: which, and when it arrived;
+    /// nil with none on screen, or one already done. Its next showing is a
+    /// new arrival.
+    mutating func left() -> (gate: AnalyticsEvent.OnboardingGate, part: AnalyticsEvent.OnboardingPart, at: Date)? {
+        guard let gate = current, let at = arrivedAt else { return nil }
+        current = nil
+        arrivedAt = nil
+        blocked = false
+        guard !ended.contains(gate), let word = words[gate] else { return nil }
+        return (word.gate, word.part, at)
     }
 
     /// When `gate` was last shown, the first time it ends; else nil.

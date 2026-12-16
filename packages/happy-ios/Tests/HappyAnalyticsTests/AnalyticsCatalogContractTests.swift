@@ -158,7 +158,7 @@ final class AnalyticsCatalogContractTests: XCTestCase {
             .onboardingGateBlocked(gate: .teammates, reason: .waitingOnOwner),
             .onboardingCompleted(part: .organization, landsOn: .chiefOfStaff, duration: .from5mTo15m),
             .onboardingWayChosen(way: .scanCode, surface: .firstLaunch),
-            .onboardingStepViewed(step: .emailCode, surface: .signInAgain),
+            .onboardingStepViewed(step: .emailCode, surface: .signInAgain, previous: .step(.email)),
             .signInCompleted(method: .happyCloud, isNewAccount: false, surface: .addAccount, provider: .apple),
             .signInStarted(method: .happyCloud, surface: .firstLaunch, provider: .email),
             .signInCancelled(method: .teamServer, surface: .signInAgain),
@@ -169,12 +169,17 @@ final class AnalyticsCatalogContractTests: XCTestCase {
             .cloudWaitlistNoticeShown,
             .cloudWaitlistNoticeOpened,
             .cloudWaitlistNoticeDismissed,
-            .onboardingGateViewed(gate: .mobileApp, part: .person, requirement: .optional),
+            .onboardingGateViewed(gate: .mobileApp, part: .person, requirement: .optional, previous: .gate(.inference)),
             .onboardingGateCompleted(gate: .inference, part: .organization, outcome: .done, duration: .from30sTo2m, providerKind: .anthropic),
             .inviteCreated(method: .email, role: .owner, surface: .settings),
             .ratingLinkShown, .ratingLinkClicked,
-            .screenViewed(.conversation, conversationKind: .chiefOfStaff),
+            .screenViewed(.conversation, conversationKind: .chiefOfStaff, previous: .none),
             .accountSwitched(from: .happyRelay, to: .happyCloud),
+            .controlUsed(.init(screen: try XCTUnwrap(.init(.screen(.providerAdd))), control: .providerConnect, providerKind: .claude, gate: .inference)),
+            .configStarted(.init(action: .secretAdd, surface: .settings, screen: try XCTUnwrap(.init(.screen(.secretAdd))))),
+            .configEnded(.init(action: .providerConnect, surface: .onboarding, screen: try XCTUnwrap(.init(.gate(.inference))), providerKind: .codex,
+                               gate: .inference), result: .failed, errorCode: .invalidCredential, duration: .from10sTo30s),
+            .onboardingLeft(.init(.gate(.teammates, part: .organization, isWalkEnded: true), how: .close, duration: .from2mTo5m)),
         ]
         XCTAssertEqual(Set(samples.map(\.name)), Set(AnalyticsSchema.events.keys), "one sample per event")
         let common: [String: JSONValue] = [

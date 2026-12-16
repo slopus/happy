@@ -107,6 +107,13 @@ public final class Analytics {
     var stepArrivals = 0
     /// When each screen last sent `screen_viewed`.
     var screensShown: [AnalyticsEvent.Screen: Date] = [:]
+    /// The place that last arrived on top: the next one's `previous_screen`.
+    var shownPlace: AnalyticsEvent.Place?
+    /// Each getting-in step's latest arrival, the surface it said and the
+    /// account it was for: what leaving it and its controls say.
+    var stepArrivedAt: [AnalyticsEvent.OnboardingStep: Date] = [:]
+    var stepSurfaces: [AnalyticsEvent.OnboardingStep: AnalyticsEvent.OnboardingSurface] = [:]
+    var stepAccounts: [AnalyticsEvent.OnboardingStep: EventAccount] = [:]
 
     public init() {}
 
@@ -290,6 +297,10 @@ public final class Analytics {
         cloudFlowSurface = nil
         stepsShown = []
         screensShown = [:]
+        shownPlace = nil
+        stepArrivedAt = [:]
+        stepSurfaces = [:]
+        stepAccounts = [:]
         flagAsking?.cancel()
         flagAsking = nil
         for flag in flags { flag.store(nil) }

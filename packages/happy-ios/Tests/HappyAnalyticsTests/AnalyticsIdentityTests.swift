@@ -411,4 +411,158 @@ final class AnalyticsIdentityTests: XCTestCase {
         XCTAssertEqual(completed["properties"]?["part"], .string("person"))
         XCTAssertNil(completed["properties"]?["duration"])
     }
+
+    /// Create your profile in the walk: once the server has taken the name
+    /// the gate is done, even when the walk passes it on its own record and
+    /// no read after says so; a read that does later sends nothing more.
+    func testAProfileGateSavedIsCompletedOnceWhateverTheReadsSay() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        let profile = HappyCore.OnboardingGate(id: "profile", scope: .member, requirement: .optional, status: .open, kind: .profile)
+        analytics.gateShown(profile, stance: .act, connection: "cloud")
+        clock += 12
+        // The read right after the save still says open.
+        analytics.onboardingRead(Onboarding(finished: false, gates: [profile]), connection: "cloud")
+        analytics.gateDone(profile, connection: "cloud")
+        var done = profile
+        done.status = .done
+        analytics.onboardingRead(Onboarding(finished: false, gates: [done]), connection: "cloud")
+        analytics.gateDone(profile, connection: "cloud")
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["event"]?.stringValue }, ["onboarding_gate_viewed", "onboarding_gate_completed"])
+        XCTAssertEqual(events[1]["properties"]?["gate"], .string("profile"))
+        XCTAssertEqual(events[1]["properties"]?["outcome"], .string("done"))
+        XCTAssertEqual(events[1]["properties"]?["duration"], .string("10s_to_30s"))
+    }
+
+    // MARK: Paths, controls and configuration
+
+    /// Each arrival names the place before it, across screens, steps and
+    /// gates; a core screen within its 5 seconds sends nothing but is still
+    /// where the person was.
+    func testEveryArrivalSaysThePlaceBeforeIt() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        analytics.screenViewed(.home)
+        analytics.screenViewed(.settings)
+        analytics.screenViewed(.settingsAppearance)
+        analytics.screenViewed(.settings)
+        analytics.screenViewed(.home)
+        analytics.otherShown()
+        analytics.onboardingStepViewed(.welcome)
+        let gate = HappyCore.OnboardingGate(id: "inference", scope: .server, requirement: .optional, status: .open, kind: .inference(.init()))
+        analytics.gateShown(gate, stance: .act, connection: "cloud")
+        analytics.screenViewed(.providerAdd)
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["properties"]?["screen"]?.stringValue ?? $0["properties"]?["step"]?.stringValue ?? $0["properties"]?["gate"]?.stringValue },
+                       ["home", "settings", "settings_appearance", "settings", "welcome", "inference", "provider_add"],
+                       "home again within 5 seconds sends nothing; Settings and its pages count each arrival")
+        XCTAssertEqual(events.map { $0["properties"]?["previous_screen"]?.stringValue },
+                       ["none", "home", "settings", "settings_appearance", "other", "step_welcome", "gate_inference"])
+    }
+
+    func testAControlSaysItsPlaceAndOnlyWhatItsKindCarries() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        analytics.controlUsed(.open, on: .home, target: .screen(.settings))
+        analytics.controlUsed(.open, on: .settings, target: .screen(.settingsAppearance))
+        analytics.controlUsed(.settingAnalytics, on: .settingsPrivacy, isOn: false)
+        analytics.controlUsed(.back, on: .settingsPrivacy, target: .screen(.settings), isOn: true)
+        analytics.controlUsed(.providerConnect, on: .providerAdd, provider: .claude, gate: .inference)
+        analytics.controlUsed(.gateInferenceSkip, on: .gate(.inference))
+        analytics.onboardingStepViewed(.welcome)
+        analytics.controlUsed(.welcomeHappyCloud, on: .welcome)
+        let events = try await sent(analytics, http)
+        let own = events.filter { $0["event"] == .string("control_used") }.map { event in
+            (event["properties"]?.objectValue ?? [:]).filter { ["screen", "control", "target", "is_on", "provider_kind", "gate", "surface"].contains($0.key) }
+        }
+        XCTAssertEqual(own, [
+            ["screen": .string("settings"), "control": .string("open"), "target": .string("settings_appearance")],
+            ["screen": .string("settings_privacy"), "control": .string("setting.analytics"), "is_on": .bool(false)],
+            ["screen": .string("settings_privacy"), "control": .string("back")],
+            ["screen": .string("provider_add"), "control": .string("provider.connect"), "provider_kind": .string("claude"), "gate": .string("inference")],
+            ["screen": .string("gate_inference"), "control": .string("gate.inference.skip"), "gate": .string("inference")],
+            ["screen": .string("step_welcome"), "control": .string("welcome.happy_cloud"), "surface": .string("first_launch")],
+        ], "nothing on a core screen")
+    }
+
+    func testAChangeEndsOnceWithItsOutcomeAndHowLongItTook() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        let invite = analytics.configStarted(.inviteLinkCreate, on: .teamInvites, in: .connection("cloud"))
+        clock += 3
+        invite.ended(AgentClientError.status(409, code: nil, message: nil))
+        invite.succeeded()
+        let gated = analytics.configStarted(.providerConnect, on: .gate(.inference), provider: .openai)
+        clock += 45
+        gated.ended(CancellationError())
+        let saved = analytics.configStarted(.notificationEnable, on: .settingsNotifications)
+        saved.ended(nil)
+        let offline = analytics.configStarted(.secretAdd, on: .secretAdd)
+        offline.ended(URLError(.notConnectedToInternet))
+        // Nothing on a core screen.
+        analytics.configStarted(.settingSave, on: .home).succeeded()
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["event"]?.stringValue }, [
+            "config_started", "config_ended", "config_started", "config_ended", "config_started", "config_ended", "config_started", "config_ended",
+        ])
+        func own(_ index: Int) -> [String: JSONValue] {
+            let keys: Set = ["action", "surface", "screen", "provider_kind", "gate", "result", "error_code", "duration"]
+            return (events[index]["properties"]?.objectValue ?? [:]).filter { keys.contains($0.key) }
+        }
+        XCTAssertEqual(own(0), ["action": .string("invite_link_create"), "surface": .string("settings"), "screen": .string("team_invites")])
+        XCTAssertEqual(own(1), ["action": .string("invite_link_create"), "surface": .string("settings"), "screen": .string("team_invites"),
+                                "result": .string("failed"), "error_code": .string("conflict"), "duration": .string("under_10s")])
+        XCTAssertEqual(events[1]["properties"]?["account_kind"], .string("happy_cloud"), "the account it began in")
+        XCTAssertEqual(own(3), ["action": .string("provider_connect"), "surface": .string("onboarding"), "screen": .string("gate_inference"),
+                                "provider_kind": .string("openai"), "gate": .string("inference"), "result": .string("cancelled"),
+                                "duration": .string("30s_to_2m")])
+        XCTAssertEqual(own(5)["result"], .string("ok"))
+        XCTAssertNil(own(5)["error_code"])
+        XCTAssertEqual(own(7)["error_code"], .string("offline"))
+    }
+
+    func testAChangeEndedAfterAnOptOutSendsNothing() async throws {
+        let http = http()
+        let analytics = started(http)
+        let attempt = analytics.configStarted(.profileSave, on: .settingsProfile)
+        consent.setDeviceOptOut(true)
+        consent.setDeviceOptOut(false)
+        attempt.succeeded()
+        let events = try await sent(analytics, http)
+        XCTAssertFalse(events.contains { $0["event"] == .string("config_ended") })
+    }
+
+    func testLeavingAStepOrAGateSaysHowAndHowLongItWasShown() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        analytics.onboardingStepViewed(.installDesktop)
+        clock += 15
+        analytics.onboardingLeft(.installDesktop, how: .back)
+        analytics.onboardingLeft(.installDesktop, how: .back)
+        let gate = HappyCore.OnboardingGate(id: "teammates", scope: .server, requirement: .optional, status: .open, kind: .teammates(.init()))
+        analytics.gateShown(gate, stance: .act, connection: "cloud")
+        clock += 200
+        analytics.gateLeft(connection: "cloud", how: .accountSwitched)
+        analytics.gateLeft(connection: "cloud", how: .close)
+        analytics.gateShown(gate, stance: .act, connection: "cloud")
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["event"]?.stringValue }, [
+            "onboarding_step_viewed", "onboarding_left", "onboarding_gate_viewed", "onboarding_left", "onboarding_gate_viewed",
+        ], "once per leaving; coming back is a new arrival")
+        func own(_ index: Int) -> [String: JSONValue] {
+            let keys: Set = ["step", "gate", "how", "duration", "is_walk_ended", "surface", "part"]
+            return (events[index]["properties"]?.objectValue ?? [:]).filter { keys.contains($0.key) }
+        }
+        XCTAssertEqual(own(1), ["step": .string("install_desktop"), "how": .string("back"), "duration": .string("10s_to_30s"),
+                                "surface": .string("first_launch")])
+        XCTAssertEqual(own(3), ["gate": .string("teammates"), "how": .string("account_switched"), "duration": .string("2m_to_5m"),
+                                "is_walk_ended": .bool(true), "part": .string("organization")])
+        XCTAssertEqual(events[3]["properties"]?["account_kind"], .string("happy_cloud"))
+    }
 }
