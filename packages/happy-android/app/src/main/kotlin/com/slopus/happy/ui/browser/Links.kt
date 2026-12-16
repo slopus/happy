@@ -220,14 +220,20 @@ internal fun cloudInviteNavigation(url: String, followed: () -> Boolean): Boolea
 
 /** A Custom Tab for [url] in the app's theme, not the system's, else whatever opens it. A Happy Cloud invite opens its invite screen instead. */
 internal fun openCustomTab(context: Context, url: String, dark: Boolean) {
-    if (DeepLinks.offerCloudInvite(url)) return
-    try {
+    tryOpenCustomTab(context, url, dark)
+}
+
+internal fun tryOpenCustomTab(context: Context, url: String, dark: Boolean): Boolean {
+    if (DeepLinks.offerCloudInvite(url)) return true
+    return try {
         CustomTabsIntent.Builder().setShowTitle(true)
             .setColorScheme(if (dark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)
             .build().apply { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }.launchUrl(context, Uri.parse(url))
+        true
     } catch (_: ActivityNotFoundException) {
         openOutside(context, url)
     } catch (_: SecurityException) {
+        false
     }
 }
 

@@ -163,6 +163,7 @@ fun DataStorageScreen(
                     title = stringResource(title),
                     icon = { SettingsTile(icon, tile) },
                     toggle = rule.enabled,
+                    control = com.slopus.happy.analytics.Control.SettingAutoDownload,
                     onToggle = { on -> onRules(rules.with(kind, rule.copy(enabled = on))) },
                     toggleTag = DataStorageTags.switch(kind),
                     chevron = false,
@@ -216,6 +217,7 @@ fun MediaLimitScreen(limit: Long, onSelect: (Long) -> Unit, onBack: () -> Unit) 
                 title = MediaSizeText.size(bytes),
                 checked = bytes == limit,
                 chevron = false,
+                control = com.slopus.happy.analytics.Control.SettingAutoDownload,
                 onClick = { onSelect(bytes) },
             )
         }))

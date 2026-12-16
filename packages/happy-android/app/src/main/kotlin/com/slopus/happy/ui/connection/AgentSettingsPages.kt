@@ -416,6 +416,7 @@ fun agentAppearanceSections(
                     title = stringResource(R.string.agent_settings_message_sound),
                     icon = { SettingsTile(Ionicon.ChatbubbleEllipsesOutline, SettingsTiles.blue) },
                     toggle = on,
+                    control = com.slopus.happy.analytics.Control.SettingMessageSound,
                     onToggle = onMessageSound,
                     toggleTag = AgentPagesTags.MESSAGE_SOUND,
                     chevron = false,

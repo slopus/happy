@@ -254,7 +254,7 @@ fun AccountScreen(
                             { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Copy); copied(fingerprint, token.token) }
                         } else {
                             {
-                                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove)
+                                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.NotificationsDeleteToken)
                                 alert = Alert(
                                     deleteTitle,
                                     resources.getString(R.string.push_delete_message, fingerprint),

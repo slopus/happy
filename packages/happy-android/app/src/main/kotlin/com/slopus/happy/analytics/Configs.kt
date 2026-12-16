@@ -10,7 +10,7 @@ import com.slopus.happy.agent.ProviderSignInRefusal
  * returns, failed with [configError]'s reading of what it throws (which is
  * thrown on), cancelled when it is cancelled. What other events already
  * cover (sign-ins, pairing, a server made or joined, a gate's completion,
- * permission prompts, account switches) never comes here.
+ * permission prompts) never comes here.
  */
 suspend fun <T> configuring(action: ConfigAction, providerKind: ProviderKind? = null, block: suspend () -> T): T =
     Analytics.config(action, providerKind).run(::configError, block)
