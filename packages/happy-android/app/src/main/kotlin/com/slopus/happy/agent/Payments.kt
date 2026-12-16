@@ -206,8 +206,8 @@ data class LedgerPage(val entries: List<LedgerEntry>, val nextCursor: String?)
 
 /**
  * The payments routes of a Happy Cluster server (happy-cluster API.md,
- * "Payments"), every one behind `payments.manage`. The phone only reads:
- * buying credit and managing the card are not offered on mobile.
+ * "Payments"), every one behind `payments.manage`. Billing only reads;
+ * onboarding's Add a card and Add credit are [CardSetup] and [TopUp].
  */
 interface PaymentsBackend {
     suspend fun account(): PaymentsAccount

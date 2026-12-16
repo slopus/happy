@@ -29,9 +29,11 @@ import kotlinx.coroutines.launch
  * in-memory server, walked by the real plan. `--es gates <set>`:
  * `walk` (desktop's steps: profile, AI, tools, team, phone, a card, with
  * a computer a phone passes over; the default), `card` (Add a card alone;
- * `--es card offer|plain|off`: the card bonus with its perks, no
- * promotion, or a server that takes no card now; Add card waits a moment,
- * then the card is on file),
+ * `--es card offer|claimed|plain|off`: the card bonus with its perks,
+ * claimed already (calm words over the perks), no promotion, or a server that takes no card now; Add card waits a moment,
+ * then the card is on file), `credit` (Add credit alone, its amounts
+ * $5, $10, $20; `--es card off`: a server that takes no payments now; Add
+ * waits a moment, then the team holds credit),
  * `waiting` (tools only an owner connects; `--es owners Olga,Sam`),
  * `unavailable`, `update` (a gate this app doesn't know), `team`
  * (teammates, notifications; with `--es invites ok|nomail|none` and
@@ -126,7 +128,11 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                                 store = {},
                             ),
                             card = CardHost(
-                                promotion = CARD_BONUS.takeIf { card == "offer" },
+                                promotion = when (card) {
+                                    "offer" -> CARD_BONUS
+                                    "claimed" -> CARD_BONUS.copy(status = com.slopus.happy.agent.Promotion.Status.Claimed)
+                                    else -> null
+                                },
                                 start = {
                                     delay(600)
                                     if (card == "off") throw com.slopus.happy.agent.PaymentsUnavailable()
@@ -134,6 +140,16 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                                 },
                                 // No Stripe here: the card is on file a moment after the tap.
                                 open = { lifecycleScope.launch { delay(2_000); change("paymentMethod", Status.Done) } },
+                                sync = { delay(400) },
+                            ),
+                            credit = CreditHost(
+                                start = {
+                                    delay(600)
+                                    if (card == "off") throw com.slopus.happy.agent.PaymentsUnavailable()
+                                    "https://checkout.stripe.com/c/pay/fixture"
+                                },
+                                // No Stripe here: the top-up is paid a moment after the tap.
+                                open = { lifecycleScope.launch { delay(2_000); change("payment", Status.Done) } },
                                 sync = { delay(400) },
                             ),
                         ),
@@ -273,6 +289,10 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("paymentMethod", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.PaymentMethod),
             ))
+            "credit" -> CloudOnboarding(false, gates = listOf(
+                OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
+                OnboardingGate("payment", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Payment()),
+            ))
             "team" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)),
@@ -298,6 +318,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
             com.slopus.happy.agent.Promotion.Status.Available,
             headline = "$10 to try everything",
             perks = listOf(
+                com.slopus.happy.agent.Promotion.Perk("🤖", "AI for your agents", "Happy Inference: GPT, Gemini, Grok, DeepSeek and Kimi, no API key needed"),
                 com.slopus.happy.agent.Promotion.Perk("🎨", "Image generation", "Nano Banana Pro, Seedream and more"),
                 com.slopus.happy.agent.Promotion.Perk("🎬", "Video models", "Veo, Kling, Seedance and Hailuo"),
                 com.slopus.happy.agent.Promotion.Perk("🌐", "External browsers", "Agents that browse and click for you"),

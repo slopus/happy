@@ -2,6 +2,7 @@ package com.slopus.happy.onboarding
 
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.bool
+import com.slopus.happy.chat.long
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
@@ -135,8 +136,29 @@ data class OnboardingGate(
          * server's promotion ([com.slopus.happy.agent.Promotion.CARD_BONUS]), read as the step shows.
          */
         data object PaymentMethod : Kind
-        /** Credit bought on a computer; a phone passes it over ([OnboardingPlan.passesOver]). */
-        data object Payment : Kind
+        /**
+         * Credit bought for the server (`hasCredit`): Add credit, a top-up on
+         * Stripe's page that pays for Happy Inference; only an owner
+         * (`payments.manage`) can. [amounts] in [currency]'s minor units, in
+         * the server's order; [requiredForInference]: the team runs on Happy
+         * Inference with no credit, so the gate is required.
+         */
+        data class Payment(
+            val amounts: List<Long> = STANDARD,
+            val currency: String = "usd",
+            val requiredForInference: Boolean = false,
+            val hasCredit: Boolean = false,
+            val hasPaymentMethod: Boolean = false,
+        ) : Kind {
+            /** The amount chosen when the step opens: $10 where offered, else the middle one. */
+            val initial: Long get() = if (PREFERRED in amounts) PREFERRED else amounts[amounts.size / 2]
+
+            companion object {
+                /** What a server that names no amounts offers. */
+                val STANDARD = listOf(500L, 1000L, 2000L)
+                const val PREFERRED = 1000L
+            }
+        }
         /**
          * The phone's own step, never the server's ([CloudOnboarding.withComputerStep]):
          * sign Happy on a computer in from this phone. [aiLinked] means
@@ -145,6 +167,9 @@ data class OnboardingGate(
         data class ContinueOnComputer(val aiLinked: Boolean) : Kind
         data object Unknown : Kind
     }
+
+    /** Add a card ([Kind.PaymentMethod]) or Add credit ([Kind.Payment]). */
+    val payment: Boolean get() = kind == Kind.PaymentMethod || kind is Kind.Payment
 
     /** Still the person's to see to: it blocks them, or it is optional, open, and theirs to take. */
     val pending: Boolean get() = blocking || (requirement == Requirement.Optional && status == Status.Open && canComplete)
@@ -201,7 +226,14 @@ data class OnboardingGate(
             "teammates" -> Kind.Teammates(data["invited"].bool ?: false, data["members"].num?.toInt() ?: 1)
             "mobileApp" -> Kind.MobileApp(data["registered"].bool ?: false, data["appStoreUrl"].str, data["playStoreUrl"].str)
             "paymentMethod" -> Kind.PaymentMethod
-            "payment" -> Kind.Payment
+            "payment" -> Kind.Payment(
+                amounts = data["amounts"].arr.orEmpty().mapNotNull { it.long }
+                    .filter { it > 0 }.ifEmpty { Kind.Payment.STANDARD },
+                currency = data["currency"].str?.lowercase()?.takeIf(String::isNotEmpty) ?: "usd",
+                requiredForInference = data["requiredForInference"].bool ?: false,
+                hasCredit = data["hasCredit"].bool ?: false,
+                hasPaymentMethod = data["hasPaymentMethod"].bool ?: false,
+            )
             else -> Kind.Unknown
         }
     }
@@ -214,6 +246,16 @@ data class OnboardingGate(
  */
 fun CloudOnboarding.withNotificationsDecided(decided: Boolean): CloudOnboarding =
     if (!decided) this else copy(gates = gates.filterNot { it.kind is OnboardingGate.Kind.MobileApp && !it.blocking })
+
+/**
+ * The server takes no payments now (`GET /v0/payments` says `enabled: false`), yet still reports both payment
+ * gates as ones the person can complete: Add a card and Add credit are passed over unless one holds the person back.
+ */
+fun CloudOnboarding.withPaymentsOff(off: Boolean): CloudOnboarding =
+    if (!off) this else copy(gates = gates.filterNot { it.payment && !it.blocking })
+
+/** An open payment gate the person could stand on: whether to ask `GET /v0/payments` if payments are on. */
+val CloudOnboarding.asksPayments: Boolean get() = gates.any { it.payment && it.pending }
 
 /** How far this phone has taken Continue on your computer for a server ([CloudOnboardingMarks.computerStep]). */
 enum class ComputerStepMark { SignedIn, Skipped }
@@ -254,8 +296,8 @@ fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
  * OnboardingPlan: desktop's flow (happy-desktop
  * `happyAgentOnboardingFlowDerive`) over the gates a phone shows, so the
  * steps and their order are desktop's. A phone passes over what is
- * only done on a computer ([passesOver]: adding a computer, buying credit):
- * never a step, never waited on.
+ * only done on a computer ([passesOver]: adding a computer): never a
+ * step, never waited on.
  *
  * The gate on screen stays there after it turns done until the person
  * continues ([pinned]), so a step finished in the background still says so
@@ -328,15 +370,14 @@ data class OnboardingPlan(
 
         /**
          * Done on a computer, so a phone never shows or waits on it: adding a
-         * computer, and buying credit. Adding a card is a step here: Steve
-         * decided on 2026-12-15 that Cloud onboarding asks owners
-         * to add a card (for the server's credit promotion), on Android in
-         * every country, accepting Google Play's billing-policy risk.
+         * computer. Both payment gates are steps here: Steve decided on
+         * 2026-12-15 that Cloud onboarding asks owners to add a card (for the
+         * server's credit promotion), and on 2026-12-16 that it shows the
+         * top-up too (Add credit, paid on Stripe's page, required while the
+         * team runs on Happy Inference with no credit), on Android in every
+         * country, accepting Google Play's billing-policy risk for both.
          */
-        fun passesOver(gate: OnboardingGate): Boolean = when (gate.kind) {
-            is OnboardingGate.Kind.Computer, OnboardingGate.Kind.Payment -> true
-            else -> false
-        }
+        fun passesOver(gate: OnboardingGate): Boolean = gate.kind is OnboardingGate.Kind.Computer
 
         /**
          * Whether the person can stand on this gate: one that holds them

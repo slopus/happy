@@ -82,6 +82,14 @@
     <string name="cloud_onboarding_card_waiting">Закончите добавление карты в браузере. Эта страница продолжит сама.</string>
     <string name="cloud_onboarding_card_unavailable">Сейчас этот сервер не принимает карты. Можно пропустить этот шаг и добавить карту позже.</string>
     <string name="cloud_onboarding_card_failed">Не удалось открыть страницу карты. Попробуйте ещё раз.</string>
+    <string name="cloud_onboarding_credit_title">Пополните баланс</string>
+    <string name="cloud_onboarding_credit_body">Баланс оплачивает Happy Inference — ИИ, которым пользуются ваши агенты. Разовая оплата через Stripe, без продления.</string>
+    <string name="cloud_onboarding_credit_body_required">Ваши агенты работают на Happy Inference, и для начала нужен баланс. Разовая оплата через Stripe, без продления.</string>
+    <string name="cloud_onboarding_add_credit">Добавить %1$s</string>
+    <string name="cloud_onboarding_credit_waiting">Завершите оплату в браузере. Эта страница продолжит сама.</string>
+    <string name="cloud_onboarding_credit_unavailable">Сервер сейчас не принимает платежи. Пропустите шаг и пополните баланс позже.</string>
+    <string name="cloud_onboarding_credit_unavailable_later">Сервер сейчас не принимает платежи. Попробуйте позже.</string>
+    <string name="cloud_onboarding_credit_failed">Не удалось открыть страницу оплаты. Попробуйте ещё раз.</string>
     <string name="cloud_onboarding_chief_title">Познакомьтесь с Chief of Staff</string>
     <string name="cloud_onboarding_chief_subtitle">Ваш личный агент.</string>
     <string name="cloud_onboarding_chief_point_knows">Узнаёт вас и то, как вы работаете</string>

@@ -5,6 +5,7 @@ import com.slopus.happy.agent.CardSetup
 import com.slopus.happy.agent.Money
 import com.slopus.happy.agent.PaymentsUnavailable
 import com.slopus.happy.agent.Promotion
+import com.slopus.happy.agent.TopUp
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
@@ -125,28 +126,82 @@ class CloudOnboardingTest {
         assertEquals(listOf("POST /v0/onboarding/gates/teammates/skip", "POST /v0/onboarding/complete"), server.asked)
     }
 
-    /** Adding a card is a phone step (Steve, 2026-12-15), for an owner; buying credit is still a computer's. */
+    /** Adding a card and buying credit are phone steps (Steve, 2026-12-15 and 2026-12-16), for an owner; only a computer is passed over. */
     @Test
-    fun theCardIsAStepAndCreditIsPassedOver() {
+    fun theCardAndTheCreditAreSteps() {
         val owner = parse("""{"finished":false,"gates":[
-            {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}},
-            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{"hasPaymentMethod":false}}
+            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{"hasPaymentMethod":false}},
+            {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,
+             "data":{"amounts":[500,1000,2000],"currency":"usd","requiredForInference":false,"hasCredit":false,"hasPaymentMethod":false}},
+            {"id":"computer","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{"own":false}}
         ]}""")
         val plan = OnboardingPlan.of(owner)
         assertEquals("paymentMethod", plan.current?.id)
-        assertEquals(listOf("paymentMethod"), plan.sequence)
+        assertEquals(listOf("paymentMethod", "payment"), plan.sequence)
         assertEquals(Stance.Act, plan.stance)
         assertTrue(plan.skippable)
-        // A member without payments.manage can't add one: an optional card is never their step.
+        assertTrue(OnboardingPlan.passesOver(owner.gate("computer")!!))
+        assertFalse(OnboardingPlan.passesOver(owner.gate("payment")!!))
+        assertEquals(Kind.Payment(listOf(500L, 1000L, 2000L), "usd"), owner.gate("payment")!!.kind)
+        // Past the card, the top-up is next.
+        val next = OnboardingPlan.of(owner, passed = setOf("paymentMethod"))
+        assertEquals("payment", next.current?.id)
+        assertTrue(next.skippable)
+        // A member without payments.manage can't add one: an optional card or top-up is never their step.
         val member = parse("""{"finished":false,"gates":[
-            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":false,"data":{}}
+            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":false,"data":{}},
+            {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":false,"data":{}}
         ]}""")
         assertNull(OnboardingPlan.of(member).current)
         // Once the server has a card, the step on screen is done and Continue (or the step itself) leaves it.
         val done = parse("""{"finished":true,"gates":[
-            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"done","blocking":false,"canComplete":true,"data":{"hasPaymentMethod":true}}
+            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"done","blocking":false,"canComplete":true,"data":{"hasPaymentMethod":true}},
+            {"id":"payment","scope":"server","requirement":"optional","status":"done","blocking":false,"canComplete":true,"data":{"hasCredit":true}}
         ]}""")
         assertTrue(OnboardingPlan.of(done, pinned = "paymentMethod").currentDone)
+        assertTrue(OnboardingPlan.of(done, pinned = "payment").currentDone)
+    }
+
+    /** Payments off on the server: both payment steps are passed over though the server says they can be completed; one that holds the person stays. */
+    @Test
+    fun paymentsOffPassesOverBothPaymentSteps() {
+        val onboarding = parse("""{"finished":false,"gates":[
+            {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}},
+            {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}},
+            {"id":"teammates","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}}
+        ]}""")
+        assertTrue(onboarding.asksPayments)
+        assertEquals(onboarding, onboarding.withPaymentsOff(false))
+        assertEquals(listOf("teammates"), OnboardingPlan.of(onboarding.withPaymentsOff(true)).gates.map { it.id })
+        val required = onboarding.copy(gates = onboarding.gates.map { if (it.id == "payment") it.copy(requirement = Requirement.Required, blocking = true) else it })
+        assertEquals(listOf("payment", "teammates"), required.withPaymentsOff(true).gates.map { it.id })
+        val done = onboarding.copy(gates = onboarding.gates.map { if (it.payment) it.copy(status = Status.Done) else it })
+        assertFalse(done.asksPayments)
+    }
+
+    /** Required on Happy Inference with no credit: it holds the person, no Skip; the amounts are the server's, read leniently. */
+    @Test
+    fun aRequiredTopUpHoldsThePersonWithTheServersAmounts() {
+        val required = parse("""{"finished":false,"blocking":["payment"],"gates":[
+            {"id":"payment","scope":"server","requirement":"required","status":"open","blocking":true,"canComplete":true,
+             "data":{"amounts":[500,1000,2000],"currency":"usd","requiredForInference":true,"hasCredit":false,"hasPaymentMethod":true}}
+        ]}""")
+        val plan = OnboardingPlan.of(required)
+        assertEquals("payment", plan.current?.id)
+        assertTrue(plan.blocked)
+        assertFalse(plan.skippable)
+        val payment = plan.current!!.kind as Kind.Payment
+        assertEquals(Kind.Payment(listOf(500L, 1000L, 2000L), "usd", requiredForInference = true, hasCredit = false, hasPaymentMethod = true), payment)
+        assertEquals(1000L, payment.initial)
+        fun read(data: String) = parse("""{"finished":false,"gates":[{"id":"payment","scope":"server","requirement":"optional","status":"open","canComplete":true,"data":$data}]}""")
+            .gate("payment")!!.kind as Kind.Payment
+        // No amounts, or none readable: the standard three, in dollars.
+        assertEquals(Kind.Payment(), read("{}"))
+        assertEquals(listOf(500L, 1000L, 2000L), read("""{"amounts":["five",-1,0],"currency":""}""").amounts)
+        // Other amounts: the middle one first where $10 isn't offered.
+        val euros = read("""{"amounts":[2500,5000,10000],"currency":"EUR"}""")
+        assertEquals("eur", euros.currency)
+        assertEquals(5000L, euros.initial)
     }
 
     @Test
@@ -193,6 +248,25 @@ class CloudOnboardingTest {
         val off = Server(mapOf(setup to (503 to """{"error":"Payments are unavailable","code":"payments_unavailable"}""")))
         try {
             CardSetup.start(AgentClient(off, "t"))
+            fail()
+        } catch (_: PaymentsUnavailable) {
+        }
+    }
+
+    @Test
+    fun addingCreditAsksStripesPageForTheAmount() = runBlocking {
+        val path = "POST /v0/payments/top-ups"
+        val server = Server(mapOf(path to (201 to """{"topUp":{"id":"t1","amount":{"minor":1000,"currency":"usd"},"state":"open"},"url":"https://checkout.stripe.com/c/pay/t"}""")))
+        assertEquals("https://checkout.stripe.com/c/pay/t", TopUp.start(AgentClient(server, "t"), Money(1000, "usd"), "visit-1000"))
+        assertEquals(listOf(path), server.asked)
+        assertEquals("""{"amount":{"minor":1000,"currency":"usd"},"idempotencyKey":"visit-1000","returnTo":"app"}""", server.lastBody)
+        // Paid or ended already: no page.
+        val paid = Server(mapOf(path to (201 to """{"topUp":{"id":"t1","amount":{"minor":1000,"currency":"usd"},"state":"paid"},"url":null}""")))
+        assertNull(TopUp.start(AgentClient(paid, "t"), Money(1000, "usd"), "k"))
+        // A server that takes no payments now, as for a card.
+        val off = Server(mapOf(path to (503 to """{"error":"Payments are unavailable","code":"payments_unavailable"}""")))
+        try {
+            TopUp.start(AgentClient(off, "t"), Money(1000, "usd"), "k")
             fail()
         } catch (_: PaymentsUnavailable) {
         }

@@ -9,12 +9,13 @@ import UIKit
 /// (`hasPaymentMethod`). Desktop's step (AppCloudOnboarding.tsx), on the
 /// phone; why iOS shows it at all is in `OnboardingPlan.passesOver`.
 ///
-/// While the `card-bonus` promotion is available to this account
-/// (`GET /v0/promotions/card-bonus`), the step sells it (Steve,
-/// 2026-12-15): its headline as the title, the reward under it, and what
-/// the credit buys (`perks`) as a list that scrolls alone over a pinned Add
-/// card. Without it (a 404, any failure, claimed or not eligible) the step
-/// is calm: Add a card and a plain line. Its words wait for that answer, a
+/// The step always sells what credit buys (Steve, 2026-12-16): whenever
+/// `GET /v0/promotions/card-bonus` answers (available, claimed or not
+/// eligible), its perks are a list that scrolls alone over a pinned Add
+/// card. While the promotion is available to this account its headline is
+/// the title and the reward is under it (Steve, 2026-12-15); claimed or not
+/// eligible, the words are calm: Add a card and a plain line, the perks
+/// under them. Only a 404 or any failure shows no perks. Its words wait for that answer, a
 /// moment at most, so the calm words never flash before the offer. Add card opens Stripe's page in the app's own
 /// browser and waits; the browser closing, the app coming back or
 /// `payments.updated` syncs payments and reads onboarding again, and the
@@ -102,7 +103,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         let copy = offer.map { Text.cardBonus($0) }
         titleLabel.string = copy?.title ?? Text.cardTitle
         bodyLabel.string = copy?.body ?? Text.cardBody
-        perks.show(offer == nil ? [] : promotion?.perks ?? [])
+        perks.show(promotion?.shownPerks ?? [])
         relayout()
         reveal()
     }

@@ -30,6 +30,8 @@ class OnboardingDriver(
     private val mark: () -> ComputerStepMark? = { null },
     /** Whether the phone's notification permission is decided ([CloudOnboarding.withNotificationsDecided]). */
     private val notificationsDecided: () -> Boolean = { false },
+    /** Whether the server takes payments now (`GET /v0/payments`'s `enabled`), asked once an open payment gate comes. */
+    private val paymentsEnabled: suspend () -> Boolean = { true },
     private val generation: () -> Long = { 0L },
     private val received: suspend (CloudOnboarding, Long) -> Unit = { _, _ -> },
     private val waiting: () -> Boolean = { false },
@@ -47,6 +49,8 @@ class OnboardingDriver(
     val answered = live.asStateFlow()
     private val asks = Channel<Unit>(Channel.CONFLATED)
     private val reads = Mutex()
+    /** `GET /v0/payments` said payments are off; null until asked. */
+    @Volatile private var paymentsOff: Boolean? = null
 
     private fun currentGrant() = OnboardingGrant(generation(), live.value?.desktopHandoff?.sessionBinding)
 
@@ -159,7 +163,11 @@ class OnboardingDriver(
     }
 
     private suspend fun answer(current: Long, onboarding: CloudOnboarding) {
-        val answer = onboarding.withNotificationsDecided(notificationsDecided()).withComputerStep(mark())
+        // Asked once; refused or unreachable counts as on, so the step says what went wrong itself.
+        if (paymentsOff == null && onboarding.asksPayments) {
+            paymentsOff = try { !paymentsEnabled() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+        }
+        val answer = onboarding.withNotificationsDecided(notificationsDecided()).withPaymentsOff(paymentsOff == true).withComputerStep(mark())
         synchronized(this) {
             grantChanged()
             if (current != grant) return

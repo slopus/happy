@@ -80,6 +80,11 @@ public struct Promotion: Equatable, Sendable {
     /// The reward, while this account can still have it.
     public var offer: Reward? { status == .available ? reward : nil }
 
+    /// What credit buys, shown on Add a card whatever this account's status
+    /// (available, claimed or not eligible; Steve, 2026-12-16): the step
+    /// always sells it. Only a status this app doesn't know shows none.
+    public var shownPerks: [Perk] { status == .unknown ? [] : perks }
+
     /// Read leniently: a missing ID is no promotion; a reward without a
     /// positive amount is none.
     public static func read(_ value: JSONValue) -> Promotion? {

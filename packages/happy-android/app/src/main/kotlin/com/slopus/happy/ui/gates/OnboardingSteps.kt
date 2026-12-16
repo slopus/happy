@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
 import com.slopus.happy.agent.CloudCapabilities
 import com.slopus.happy.agent.CloudProvidersSource
+import com.slopus.happy.agent.Money
 import com.slopus.happy.agent.PaymentsUnavailable
 import com.slopus.happy.agent.Promotion
 import com.slopus.happy.onboarding.EmailAddress
@@ -121,6 +123,9 @@ object OnboardingStepTags {
     const val GITHUB_CONNECTED = "cloudOnboarding.github.connected"
     /** The card bonus's perk list, and each of its rows. */
     const val PERKS = "cloudOnboarding.perks"
+    /** The top-up's amounts, and each one's pill by its minor units. */
+    const val AMOUNTS = "cloudOnboarding.amounts"
+    fun amount(minor: Long) = "cloudOnboarding.amount.$minor"
     fun perk(index: Int) = "cloudOnboarding.perk.$index"
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
     /** One group of the other tools: its card. */
@@ -998,11 +1003,13 @@ class CardHost(
  * back has the server read Stripe ([CardHost.sync]), as `payments.updated`
  * does, and once the server has the card the walk moves on by itself.
  *
- * With the card bonus available it is a page that sells it (Steve,
- * 2026-12-15): the 🪩 mirror ball, the promotion's headline as the title,
- * what the credit gives as the body (from its reward), and its perks as a
- * list ([PerkList]) between them and Add card. Without one it is the calm
- * step: Add a card and why. Either way Skip for now is the bar's, as iOS's.
+ * It always sells what credit buys (Steve, 2026-12-16): whenever the card
+ * bonus answers (available, claimed or not eligible) its perks are a list
+ * ([PerkList]) between the words and Add card, under the 🪩 mirror ball.
+ * While it is available the promotion's headline is the title and what the
+ * credit gives the body, from its reward (Steve, 2026-12-15); otherwise the
+ * words are calm: Add a card and why. With no promotion (a 404, unreadable)
+ * there are no perks. Either way Skip for now is the bar's, as iOS's.
  * If the server cannot take a required card, the person can retry, not skip.
  */
 @Composable
@@ -1077,7 +1084,8 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
         // The whole step scrolls, the mirror ball, title and words with the perks (Kirill, 2026-12-15).
         scrollsHeader = true,
     ) {
-        if (offer != null && offer.perks.isNotEmpty()) PerkList(offer.perks)
+        val perks = host?.promotion?.perks.orEmpty()
+        if (perks.isNotEmpty()) PerkList(perks)
     }
 }
 
@@ -1121,6 +1129,151 @@ private object CardBonusSpec {
     val listPadding = 6.dp
     val rowPadding = 10.dp
     val emoji = 40.dp
+}
+
+/** The payment gate's top-up: Stripe's page paying an amount, and the sync on the way back. */
+class CreditHost(
+    /**
+     * Stripe's page paying [amount]; null once that top-up was paid or ended, when only the sync is left.
+     * [com.slopus.happy.agent.PaymentsUnavailable] where the server takes no payments now.
+     */
+    val start: suspend (amount: Money) -> String?,
+    /** Opens Stripe's page outside the app, in a Custom Tab. */
+    val open: (url: String) -> Unit,
+    /** Has the server read the top-up from Stripe, then reads onboarding again. */
+    val sync: suspend () -> Unit,
+)
+
+/**
+ * The payment gate, Add credit, for an owner (Steve, 2026-12-16): the card
+ * step's look ([CardStep]: the 🪩 mirror ball, Skip for now in the bar
+ * while optional), saying the credit pays for Happy Inference, with the
+ * gate's amounts to choose from ($10 first, [AmountChoice]) and Add $10
+ * opening Stripe's page that pays it in a Custom Tab. Coming back has the
+ * server read Stripe ([CreditHost.sync]), and once the team holds credit
+ * the walk moves on by itself. If the server cannot take a required
+ * top-up, the person can retry, not skip.
+ */
+@Composable
+internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: OnboardingActions, runner: Runner) {
+    val host = actions.credit
+    var chosen by rememberSaveable { mutableStateOf(payment.initial) }
+    var away by rememberSaveable { mutableStateOf(false) }
+    var unavailable by rememberSaveable { mutableStateOf(host == null) }
+    var status by rememberSaveable { mutableStateOf(if (host == null) R.string.cloud_onboarding_credit_unavailable else null) }
+    val failed = stringResource(R.string.cloud_onboarding_credit_failed)
+    val checkFailed = stringResource(R.string.cloud_onboarding_couldnt_check)
+    LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!away || host == null) return@LifecycleEventEffect
+        runner.run(0, checkFailed) {
+            try {
+                host.sync()
+            } finally {
+                away = false
+                status = null
+            }
+        }
+    }
+    val add = {
+        if (host == null) {
+            unavailable = true
+            runner.problem = null
+            status = R.string.cloud_onboarding_credit_unavailable
+        } else {
+            runner.run(0, failed) {
+                status = null
+                try {
+                    val url = host.start(Money(chosen, payment.currency))
+                    unavailable = false
+                    if (url == null) {
+                        // Paid already: nothing to open, only the server to ask.
+                        host.sync()
+                    } else {
+                        host.open(url)
+                        away = true
+                        status = R.string.cloud_onboarding_credit_waiting
+                    }
+                } catch (_: PaymentsUnavailable) {
+                    unavailable = true
+                    status = R.string.cloud_onboarding_credit_unavailable
+                }
+            }
+        }
+    }
+    val amount = Money(chosen, payment.currency).short()
+    val primary = when {
+        actions.done -> continueAction(actions)
+        unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0)
+        else -> CloudAction(stringResource(R.string.cloud_onboarding_add_credit, amount), add, enabled = runner.running == null, loading = runner.running == 0)
+    }
+    val closeNotice = { runner.problem = null; status = null }
+    CloudFrame(
+        pinActions = true,
+        raised = true,
+        title = stringResource(R.string.cloud_onboarding_credit_title),
+        onBack = null,
+        body = stringResource(if (payment.requiredForInference) R.string.cloud_onboarding_credit_body_required else R.string.cloud_onboarding_credit_body),
+        art = StateArt.MirrorBall.raw,
+        skyRate = CloudSpec.LIST_SKY_RATE,
+        primary = primary,
+        notice = if (actions.done) null else runner.problem?.let { CloudNotice(it, closeNotice) } ?: status?.let {
+            val message = if (it == R.string.cloud_onboarding_credit_unavailable && !actions.skippable) R.string.cloud_onboarding_credit_unavailable_later else it
+            CloudNotice(stringResource(message), closeNotice, if (it == R.string.cloud_onboarding_credit_waiting) ToastTone.Notice else ToastTone.Warning)
+        },
+        scrollsHeader = true,
+    ) {
+        AmountChoice(
+            amounts = payment.amounts.map { Money(it, payment.currency) },
+            chosen = chosen,
+            enabled = runner.running == null && !away && !actions.done,
+            onChoose = { chosen = it },
+        )
+    }
+}
+
+/**
+ * The top-up's amounts, one pill each in a row across the column, 12
+ * apart: the theme's surface on the gradient, the chosen one filled as the
+ * primary button is ([RoundButtonFill]). iOS's OnboardingAmountsLayout.
+ */
+@Composable
+private fun AmountChoice(amounts: List<Money>, chosen: Long, enabled: Boolean, onChoose: (Long) -> Unit) {
+    val colors = HappyTheme.colors
+    val fill = com.slopus.happy.ui.components.RoundButtonFill.of(colors)
+    val ink = if (colors.dark) StartSpec.darkText else StartSpec.lightText
+    Row(
+        Modifier.fillMaxWidth().testTag(OnboardingStepTags.AMOUNTS),
+        horizontalArrangement = Arrangement.spacedBy(AmountSpec.gap),
+    ) {
+        amounts.forEach { money ->
+            val selected = money.minor == chosen
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(AmountSpec.height)
+                    .clip(RoundedCornerShape(AmountSpec.radius))
+                    .background(if (selected) fill.background else colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
+                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { onChoose(money.minor) }
+                    .testTag(OnboardingStepTags.amount(money.minor)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    money.short(),
+                    style = happyTextStyle(fontSize = 20, lineHeight = 24, weight = FontWeight.SemiBold),
+                    color = if (selected) fill.text else ink,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** The top-up's amount pills: iOS's OnboardingAmountsLayout.Metrics. */
+internal object AmountSpec {
+    val height = 56.dp
+    val gap = 12.dp
+    val radius = 18.dp
 }
 
 /**

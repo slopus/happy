@@ -9,6 +9,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -18,6 +20,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.Money
@@ -72,6 +76,7 @@ class CloudOnboardingFlowTest {
         teammates: TeammatesHost? = null,
         notifications: NotificationsHost? = null,
         card: CardHost? = null,
+        credit: CreditHost? = null,
     ) = OnboardingActions(
         skip = { asked += "skip $it" },
         check = { asked += "check"; if (checkFails) error("offline") },
@@ -85,6 +90,7 @@ class CloudOnboardingFlowTest {
         teammates = teammates,
         notifications = notifications,
         card = card,
+        credit = credit,
     )
 
     private fun show(onboarding: CloudOnboarding, passed: Set<String> = emptySet(), pinned: String? = null, build: (OnboardingPlan) -> OnboardingActions = { actions(it) }) {
@@ -353,7 +359,11 @@ class CloudOnboardingFlowTest {
     private fun bonus(status: Promotion.Status) = Promotion(
         Promotion.CARD_BONUS, "Card bonus", "", "", Promotion.Reward(Money(1000, "usd"), 30), status,
         headline = "$10 to try everything",
-        perks = listOf(Promotion.Perk("🎨", "Image generation", "Nano Banana Pro, Seedream and more"), Promotion.Perk("📦", "Sandboxes", "Run code safely in the cloud")),
+        perks = listOf(
+            Promotion.Perk("🤖", "AI for your agents", "Happy Inference: GPT, Gemini, Grok, DeepSeek and Kimi, no API key needed"),
+            Promotion.Perk("🎨", "Image generation", "Nano Banana Pro, Seedream and more"),
+            Promotion.Perk("📦", "Sandboxes", "Run code safely in the cloud"),
+        ),
     )
 
     private fun cardHost(promotion: Promotion?, start: suspend () -> String = { asked += "setup"; "https://checkout.stripe.com/x" }) =
@@ -383,8 +393,9 @@ class CloudOnboardingFlowTest {
         // The selling page: the headline as the title, the reward line, the perks, Skip for now in the bar.
         rule.onNodeWithText("Get $10 free credit").assertIsDisplayed()
         rule.onNodeWithText("Add a card to claim, valid for 30 days. You won't be charged now.").assertIsDisplayed()
-        rule.onNodeWithText("Image generation").assertIsDisplayed()
-        rule.onNodeWithText("Nano Banana Pro, Seedream and more").assertIsDisplayed()
+        rule.onNodeWithText("AI for your agents").assertIsDisplayed()
+        rule.onNodeWithText("Image generation").assertExists()
+        rule.onNodeWithText("Nano Banana Pro, Seedream and more").assertExists()
         rule.onNodeWithText("Sandboxes").assertExists()
         rule.onNodeWithTag(com.slopus.happy.ui.connection.CloudTags.BAR_ACTION, useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Skip for now").assertIsDisplayed()
@@ -402,14 +413,28 @@ class CloudOnboardingFlowTest {
         assertEquals(perks, rule.node(OnboardingStepTags.PERKS).bounds)
     }
 
-    /** Claimed, not eligible, or no promotion at all: plain words, no credit promised. */
+    /** Claimed or not eligible: plain words, no credit promised, and still what credit buys (Steve, 2026-12-16). */
     @Test
-    fun withoutAnAvailableBonusTheCardStepPromisesNothing() {
-        showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Claimed)))
+    fun aClaimedBonusPromisesNothingButSellsTheCredit() = calmButSelling(Promotion.Status.Claimed)
+
+    @Test
+    fun anIneligibleAccountIsPromisedNothingButSoldTheCredit() = calmButSelling(Promotion.Status.NotEligible)
+
+    private fun calmButSelling(status: Promotion.Status) {
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(status)))
         rule.onNodeWithText("Add a card").assertIsDisplayed()
         rule.onNodeWithText("Keep a card on file so adding credit later takes one step. You won't be charged now.").assertIsDisplayed()
         rule.onAllNodesWithText("Get $10", substring = true).assertCountEquals(0)
-        rule.onNodeWithText("Image generation").assertDoesNotExist()
+        rule.onNodeWithTag(OnboardingStepTags.PERKS).assertExists()
+        rule.onNodeWithText("AI for your agents").assertExists()
+    }
+
+    /** No promotion at all (a 404, unreadable): plain words and no perks. */
+    @Test
+    fun withoutAPromotionTheCardStepHasNoPerks() {
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(null))
+        rule.onNodeWithText("Add a card").assertIsDisplayed()
+        rule.onNodeWithText("AI for your agents").assertDoesNotExist()
         rule.onNodeWithTag(OnboardingStepTags.PERKS).assertDoesNotExist()
     }
 
@@ -455,6 +480,100 @@ class CloudOnboardingFlowTest {
     fun aCardOnFileMovesTheStepOn() {
         val done = cardGate.copy(status = Status.Done)
         showCard(CloudOnboarding(true, gates = listOf(done)), cardHost(null), pinned = "paymentMethod")
+        rule.waitForIdle()
+        assertEquals(listOf("leave"), asked)
+    }
+
+    private val creditGate = OnboardingGate("payment", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Payment())
+
+    private fun creditHost(start: suspend (Money) -> String? = { asked += "top-up ${it.minor} ${it.currency}"; "https://checkout.stripe.com/t" }) =
+        CreditHost(start = start, open = { asked += "open $it" }, sync = { asked += "sync" })
+
+    private fun showCredit(onboarding: CloudOnboarding, host: CreditHost?, owner: Owner = Owner(), pinned: String? = null) {
+        val plan = OnboardingPlan.of(onboarding, pinned = pinned)
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.compose.LocalLifecycleOwner provides owner) {
+                CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan, credit = host))
+            }
+        }
+    }
+
+    /** Add credit: what it pays for, $5, $10 and $20 with $10 chosen, Add saying the amount picked, Stripe's page, and a sync on the way back. */
+    @Test
+    fun theCreditStepChoosesAnAmountOpensStripeAndSyncsOnReturn() {
+        val owner = Owner()
+        showCredit(CloudOnboarding(false, gates = listOf(creditGate)), creditHost(), owner)
+        rule.assertNoOnboardingExit()
+        rule.onNodeWithText("Add credit").assertIsDisplayed()
+        rule.onNodeWithText("Credit pays for Happy Inference, the AI your agents use. Pay once through Stripe. Nothing renews.").assertIsDisplayed()
+        listOf(500L, 1000L, 2000L).forEach { rule.onNodeWithTag(OnboardingStepTags.amount(it)).assertIsDisplayed() }
+        rule.onNodeWithText("$5").assertIsDisplayed()
+        rule.onNodeWithText("$20").assertIsDisplayed()
+        rule.onNodeWithTag(OnboardingStepTags.amount(1000)).assertIsSelected()
+        rule.onNodeWithTag(OnboardingStepTags.amount(2000)).assertIsNotSelected()
+        rule.onNodeWithText("Add $10").assertIsDisplayed()
+        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        // The three share the column evenly.
+        val five = rule.node(OnboardingStepTags.amount(500)).bounds
+        val twenty = rule.node(OnboardingStepTags.amount(2000)).bounds
+        assertEquals(five.width.value, twenty.width.value, 0.5f)
+        assertDp("amount height", AmountSpec.height, five.height)
+        rule.onNodeWithTag(OnboardingStepTags.amount(2000)).performClick()
+        rule.onNodeWithTag(OnboardingStepTags.amount(2000)).assertIsSelected()
+        rule.onNodeWithTag(OnboardingStepTags.amount(1000)).assertIsNotSelected()
+        rule.onNodeWithText("Add $20").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("top-up 2000 usd", "open https://checkout.stripe.com/t"), asked)
+        rule.node(ToastTags.TEXT).assertTextEquals("Finish paying in your browser. This page moves on by itself.")
+        // While Stripe's page is open, the amount stays as asked.
+        rule.onNodeWithTag(OnboardingStepTags.amount(500)).assertIsNotEnabled()
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertEquals(listOf("top-up 2000 usd", "open https://checkout.stripe.com/t", "sync"), asked)
+        rule.node(ToastTags.TOAST).assertDoesNotExist()
+        rule.onNodeWithTag(OnboardingStepTags.amount(500)).assertIsEnabled()
+    }
+
+    /** A top-up paid already has no page: Add only asks the server again. */
+    @Test
+    fun aTopUpPaidAlreadyIsOnlySynced() {
+        showCredit(CloudOnboarding(false, gates = listOf(creditGate)), creditHost { asked += "top-up ${it.minor}"; null })
+        rule.onNodeWithText("Add $10").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("top-up 1000", "sync"), asked)
+    }
+
+    /** Required on Happy Inference with no credit: its own words, no Skip, and a server without payments is retried. */
+    @Test
+    fun aRequiredTopUpOffersRetryButNeverSkip() {
+        val required = creditGate.copy(requirement = Requirement.Required, blocking = true, kind = Kind.Payment(requiredForInference = true))
+        showCredit(CloudOnboarding(false, gates = listOf(required)), creditHost { throw com.slopus.happy.agent.PaymentsUnavailable() })
+        rule.onNodeWithText("Your agents run on Happy Inference, which needs credit to start. Pay once through Stripe. Nothing renews.").assertIsDisplayed()
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.onNodeWithText("Add $10").performClick()
+        rule.waitForIdle()
+        rule.node(ToastTags.TEXT).assertTextEquals("This server can't take payments right now. Try again later.")
+        rule.onNodeWithText("Try again").assertIsDisplayed()
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+    }
+
+    /** `503 payments_unavailable` on an optional top-up: it says so and Skip for now stays. */
+    @Test
+    fun aServerWithoutPaymentsLeavesTheCreditStepToSkip() {
+        showCredit(CloudOnboarding(false, gates = listOf(creditGate)), creditHost { throw com.slopus.happy.agent.PaymentsUnavailable() })
+        rule.onNodeWithText("Add $10").performClick()
+        rule.waitForIdle()
+        rule.node(ToastTags.TEXT).assertTextEquals("This server can't take payments right now. Skip for now and add credit later.")
+        rule.onNodeWithText("Skip for now").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("skip payment"), asked)
+    }
+
+    /** Once the team holds credit, the step moves on by itself. */
+    @Test
+    fun creditHeldMovesTheStepOn() {
+        showCredit(CloudOnboarding(true, gates = listOf(creditGate.copy(status = Status.Done))), creditHost(), pinned = "payment")
         rule.waitForIdle()
         assertEquals(listOf("leave"), asked)
     }

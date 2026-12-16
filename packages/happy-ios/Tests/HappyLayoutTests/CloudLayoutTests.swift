@@ -726,5 +726,19 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(layout.height, 204, "the last row is the emoji's 32 tall; 16 under it")
         XCTAssertEqual(OnboardingPerksLayout(width: 345, rows: []).height, 0)
     }
-}
 
+    /// Add credit's amounts: one row of equal pills, 12 apart, across the column.
+    func testTheAmountsShareOneRow() {
+        let layout = OnboardingAmountsLayout(width: 345, count: 3)
+        XCTAssertEqual(layout.pills, [
+            CGRect(x: 0, y: 0, width: 107, height: 56),
+            CGRect(x: 119, y: 0, width: 107, height: 56),
+            CGRect(x: 238, y: 0, width: 107, height: 56),
+        ])
+        XCTAssertEqual(layout.height, 56)
+        XCTAssertEqual(OnboardingAmountsLayout(width: 345, count: 1).pills, [CGRect(x: 0, y: 0, width: 345, height: 56)])
+        XCTAssertEqual(OnboardingAmountsLayout(width: 345, count: 0).pills, [])
+        XCTAssertEqual(OnboardingAmountsLayout(width: 345, count: 0).height, 0)
+        XCTAssertEqual(OnboardingAmountsLayout.label(in: CGSize(width: 107, height: 56), height: 24), CGRect(x: 0, y: 16, width: 107, height: 24))
+    }
+}

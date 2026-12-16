@@ -46,6 +46,10 @@ final class OnboardingDriver {
     private var deadline: Task<Void, Never>?
     private var retry: (ticket: Int, after: ContinuousClock.Instant, attempts: Int)?
     private var rechecking = false
+    /// `GET /v0/payments` said payments are off (`Onboarding.paymentsOff`);
+    /// nil until asked, which is only once a payment gate is open.
+    private var paymentsOff: Bool?
+    private var askingPayments: Task<Void, Never>?
     /// How often a waiting pairing's computer is asked while it is on screen.
     static var setupInterval: Duration = .seconds(3)
     static var completionTimeout: Duration = .seconds(10)
@@ -96,7 +100,24 @@ final class OnboardingDriver {
         lostApproval = nil
         cancelCompletion()
         following?.cancel()
+        askingPayments?.cancel()
         presenter = nil
+    }
+
+    /// Whether the server takes payments now, asked once; then the last
+    /// answer is shaped again. Refused or unreachable: as if on, so the
+    /// step says what went wrong itself.
+    private func askPayments() {
+        guard askingPayments == nil else { return }
+        let client = client
+        askingPayments = Task { [weak self] in
+            let enabled = (try? await client.payments())?.enabled ?? true
+            guard let self, !Task.isCancelled else { return }
+            paymentsOff = !enabled
+            askingPayments = nil
+            guard !enabled, !stopped, let shown = flow.onboarding else { return }
+            send(.read(shown.paymentsOff(true)))
+        }
     }
 
     /// The initial read from this join can only precede a live response.
@@ -122,7 +143,9 @@ final class OnboardingDriver {
         checkingGrant = nil
         let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
         let decided = notifications.map { $0 == .granted || $0 == .denied } ?? false
-        send(.read(onboarding.notificationsDecided(decided).computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
+        send(.read(onboarding.notificationsDecided(decided).paymentsOff(paymentsOff ?? false)
+            .computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
+        if paymentsOff == nil, onboarding.asksPayments { askPayments() }
         if let lostApproval, redeemed(lostApproval.handoff) {
             self.lostApproval = nil
             lostApproval.recovered()

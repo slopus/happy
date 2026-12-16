@@ -1,0 +1,270 @@
+#if canImport(UIKit)
+import HappyCore
+import HappyLayout
+import SafariServices
+import UIKit
+
+/// Add credit (the `payment` gate), for owners: a top-up on Stripe's page,
+/// and the server says the gate is done once the team holds credit
+/// (`hasCredit`). Add a card's look and its way back from Stripe
+/// (`OnboardingCardViewController`), with the gate's amounts to choose
+/// from ($10 at first) and Add $10 opening the page that pays it. Why iOS
+/// shows it at all is in `OnboardingPlan.passesOver`.
+///
+/// The browser closing, the app coming back or `payments.updated` syncs
+/// payments and reads onboarding again, and the step moves on by itself
+/// once its gate is done. A server that can't take payments now
+/// (`503 payments_unavailable`) leaves Skip for now where the gate is
+/// optional; a required one is retried, never skipped.
+final class OnboardingCreditViewController: CloudStageViewController, OnboardingStepScreen {
+    private let session: Session
+    private let skippable: Bool
+    let payment: OnboardingGate.Payment
+    /// The amount Add opens Stripe's page for, in minor units.
+    private(set) var chosen: Int64
+    private let amounts: OnboardingAmountsView
+    /// One per visit, so a repeated tap for the same amount answers the
+    /// same top-up and page (`paymentsTopUp`).
+    private let visit = UUID().uuidString.lowercased()
+    private var browser: SFSafariViewController?
+    private var closed: CheckedContinuation<Void, Never>?
+    /// Stripe's page was opened from this step and the gate isn't done yet.
+    private(set) var waiting = false
+    private var checking = false
+    private var leaving = false
+    private var events: Task<Void, Never>?
+    nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
+
+    init(context: AppContext, session: Session, payment: OnboardingGate.Payment, optional: Bool, skippable: Bool) {
+        self.session = session
+        self.skippable = skippable
+        self.payment = payment
+        chosen = payment.initial
+        typealias Text = Strings.CloudOnboarding
+        amounts = OnboardingAmountsView(amounts: payment.amounts.map { Money(minor: $0, currency: payment.currency) })
+        super.init(context: context, scene: .mirrorBall, title: Text.creditTitle, body: Text.creditBody(required: payment.requiredForInference),
+                   primary: Text.addCredit(Money(minor: payment.initial, currency: payment.currency)), secondary: optional ? Text.skip : nil)
+        raisesHeader = true
+        // Skip for now in the bar, as the card step has it.
+        secondaryInBar = true
+        pinsActions = true
+        scrollsHeader = true
+    }
+
+    isolated deinit {
+        activeObserver.map(NotificationCenter.default.removeObserver)
+        events?.cancel()
+        closed?.resume()
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.accessibilityIdentifier = "onboarding-credit"
+        gradient.maximumRate = 30
+        primary.accessibilityIdentifier = "onboarding-primary"
+        secondary?.accessibilityIdentifier = "onboarding-secondary"
+        primary.action = { [weak self] in await self?.addCredit() }
+        amounts.accessibilityIdentifier = "onboarding-credit-amounts"
+        amounts.select(chosen)
+        amounts.picked = { [weak self] amount in self?.choose(amount) }
+        content.addSubview(amounts)
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.waiting else { return }
+                Task { await self.checkBack() }
+            }
+        }
+        let store = session.store
+        events = Task { [weak self] in
+            for await _ in await store.events(matching: Payments.refreshEvents) {
+                guard !Task.isCancelled, let self else { return }
+                await checkBack()
+            }
+        }
+    }
+
+    /// Another amount: Add says it.
+    func choose(_ amount: Int64) {
+        guard payment.amounts.contains(amount), !primary.isLoading, !leaving else { return }
+        chosen = amount
+        amounts.select(amount)
+        primary.title = Strings.CloudOnboarding.addCredit(Money(minor: amount, currency: payment.currency))
+        relayout()
+    }
+
+    // MARK: Adding credit
+
+    /// Stripe's page for the chosen amount, then the wait for the person to
+    /// come back from it; the button keeps its spinner until onboarding is
+    /// read again. A top-up already paid has no page: it is only synced.
+    func addCredit() async {
+        warn(nil)
+        let url: URL?
+        do { url = try await session.client.paymentsTopUp(Money(minor: chosen, currency: payment.currency), idempotencyKey: "\(visit)-\(chosen)") }
+        catch {
+            if Payments.unavailable(error) { showUnavailable() } else { warn(Strings.CloudOnboarding.creditFailed) }
+            return
+        }
+        guard let url else { return await checkBack() }
+        guard !leaving, view.window != nil else { return }
+        waiting = true
+        amounts.isUserInteractionEnabled = false
+        warn(Strings.CloudOnboarding.creditWaiting)
+        await withCheckedContinuation { continuation in
+            closed = continuation
+            open(url)
+        }
+        await checkBack()
+        guard !leaving else { return }
+        waiting = false
+        amounts.isUserInteractionEnabled = true
+        if toast.message == Strings.CloudOnboarding.creditWaiting { warn(nil) }
+    }
+
+    private func open(_ url: URL) {
+        let page = SFSafariViewController(url: url)
+        page.dismissButtonStyle = .close
+        page.delegate = self
+        browser = page
+        present(page, animated: true)
+    }
+
+    private func browserClosed() {
+        browser = nil
+        closed?.resume()
+        closed = nil
+    }
+
+    /// The server asks Stripe what changed, then onboarding is read again:
+    /// a gate done now moves the step on (`showDone`). One at a time.
+    func checkBack() async {
+        guard !checking, !leaving else { return }
+        checking = true
+        defer { checking = false }
+        try? await session.client.paymentsSync()
+        try? await session.onboarding.read()
+    }
+
+    /// Payments are off on the server for now: Skip for now is the way on.
+    private func showUnavailable() {
+        warn(Strings.CloudOnboarding.creditUnavailable(skippable: skippable))
+        if skippable { primary.isHidden = true }
+        relayout()
+    }
+
+    /// The team holds credit: on by itself once the browser is put away.
+    func showDone(_ leave: @escaping @MainActor () -> Void) {
+        guard !leaving else { return }
+        leaving = true
+        waiting = false
+        secondary?.isHidden = true
+        primary.isEnabled = false
+        amounts.isUserInteractionEnabled = false
+        let go = { [weak self] in
+            self?.browserClosed()
+            leave()
+        }
+        if let browser, browser.presentingViewController != nil {
+            browser.dismiss(animated: true) { MainActor.assumeIsolated { go() } }
+        } else {
+            Task { @MainActor in go() }
+        }
+    }
+
+    func say(_ problem: String?) { warn(problem) }
+
+    // MARK: Layout
+
+    override func contentHeight(width: CGFloat) -> CGFloat { amounts.height(width: width) }
+
+    override func layoutContent() {
+        amounts.setLayoutFrame(CGRect(x: 0, y: 0, width: content.bounds.width, height: amounts.height(width: content.bounds.width)))
+    }
+}
+
+/// The amounts a top-up offers, one pill each in a row
+/// (`OnboardingAmountsLayout`): glass over the gradient, the chosen one
+/// filled as a primary button is.
+final class OnboardingAmountsView: UIView {
+    private final class Pill: UIControl {
+        let amount: Int64
+        let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        let fill = UIView()
+        let label: StyledLabel
+
+        init(_ money: Money) {
+            amount = money.minor
+            label = StyledLabel(style: TextStyle(.semiBold, size: 20, lineHeight: 24, maxScale: CloudStageLayout.Metrics.pillTextMaxScale),
+                                color: Palette.startText, lines: 1, alignment: .center)
+            super.init(frame: .zero)
+            label.string = Strings.CloudOnboarding.amountText(money)
+            for part in [glass, fill] {
+                part.isUserInteractionEnabled = false
+                part.clipsToBounds = true
+                part.layer.cornerRadius = OnboardingAmountsLayout.Metrics.radius
+                part.layer.cornerCurve = .continuous
+            }
+            label.isUserInteractionEnabled = false
+            fill.backgroundColor = UIColor(Palette.roundButtonFill)
+            for part in [glass, fill, label] as [UIView] { addSubview(part) }
+            isAccessibilityElement = true
+            accessibilityLabel = label.string
+            update()
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        override var isSelected: Bool { didSet { update() } }
+        override var isHighlighted: Bool { didSet { alpha = isHighlighted && !isSelected ? 0.7 : 1 } }
+
+        private func update() {
+            fill.isHidden = !isSelected
+            label.color = isSelected ? Palette.roundButtonText : Palette.startText
+            accessibilityTraits = isSelected ? [.button, .selected] : .button
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            glass.setLayoutFrame(bounds)
+            fill.setLayoutFrame(bounds)
+            label.setLayoutFrame(OnboardingAmountsLayout.label(in: bounds.size, height: label.measurable.height(fitting: bounds.width)))
+        }
+    }
+
+    private let pills: [Pill]
+    /// A pill tapped: its amount, in minor units.
+    var picked: ((Int64) -> Void)?
+
+    init(amounts: [Money]) {
+        pills = amounts.map(Pill.init)
+        super.init(frame: .zero)
+        for pill in pills {
+            pill.addAction(UIAction { [weak self, weak pill] _ in
+                guard let self, let pill else { return }
+                picked?(pill.amount)
+            }, for: .touchUpInside)
+            addSubview(pill)
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func select(_ amount: Int64) {
+        for pill in pills { pill.isSelected = pill.amount == amount }
+    }
+
+    func height(width: CGFloat) -> CGFloat { OnboardingAmountsLayout(width: width, count: pills.count).height }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for (pill, frame) in zip(pills, OnboardingAmountsLayout(width: bounds.width, count: pills.count).pills) { pill.setLayoutFrame(frame) }
+    }
+}
+
+extension OnboardingCreditViewController: @MainActor SFSafariViewControllerDelegate {
+    func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+        guard controller === browser else { return }
+        browserClosed()
+    }
+}
+#endif

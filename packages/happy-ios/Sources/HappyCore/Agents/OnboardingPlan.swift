@@ -4,8 +4,8 @@ import Foundation
 /// (happy-desktop `happyAgentOnboardingFlowDerive`,
 /// happyAgentOnboardingGates.ts) over the gates a phone shows, so the steps
 /// and their order are desktop's. A phone passes over what is only
-/// done on a computer (`passesOver`: adding a computer, buying credit):
-/// never a step, never waited on.
+/// done on a computer (`passesOver`: adding a computer): never a step,
+/// never waited on.
 ///
 /// The gate on screen stays there after it turns done until the person
 /// continues (`pinned`), so a step finished in the background still says so
@@ -58,20 +58,20 @@ public struct OnboardingPlan: Equatable, Sendable {
     }
 
     /// Done on a computer, so a phone never shows or waits on it: adding a
-    /// computer, and buying credit (`payment`, a top-up).
+    /// computer.
     ///
-    /// Adding a card (`paymentMethod`) is a step here, in every storefront.
-    /// Phones used to pass over both payment gates under App Store
-    /// guideline 3.1.1. Steve decided on 2026-12-15 that Cloud onboarding
-    /// asks owners, optionally, to put a card on file through Stripe, with
-    /// credit for doing so (the `card-bonus` promotion), and that iOS shows
-    /// the step too, accepting the review risk under 3.1.1. Billing stays
+    /// Both payment gates are steps here, in every storefront. Phones used
+    /// to pass over them under App Store guideline 3.1.1. Steve decided on
+    /// 2026-12-15 that Cloud onboarding asks owners, optionally, to put a
+    /// card on file through Stripe (`paymentMethod`), with credit for doing
+    /// so (the `card-bonus` promotion), and on 2026-12-16 that it shows
+    /// the top-up too (`payment`: Add credit, paid through Stripe's page,
+    /// required while the team runs on Happy Inference with no credit),
+    /// accepting the review risk under 3.1.1 for both. Billing stays
     /// read-only (`BillingViewController`).
     public static func passesOver(_ gate: OnboardingGate) -> Bool {
-        switch gate.kind {
-        case .computer, .payment: true
-        default: false
-        }
+        if case .computer = gate.kind { return true }
+        return false
     }
 
     /// Whether the person can stand on this gate: one that holds them back

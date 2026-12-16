@@ -79,6 +79,14 @@
     <string name="cloud_onboarding_card_waiting">请在浏览器中完成添加银行卡。此页面会自动继续。</string>
     <string name="cloud_onboarding_card_unavailable">此服务器目前无法添加银行卡。你可以跳过这一步，稍后再添加。</string>
     <string name="cloud_onboarding_card_failed">无法打开银行卡页面。请重试。</string>
+    <string name="cloud_onboarding_credit_title">充值额度</string>
+    <string name="cloud_onboarding_credit_body">额度用于支付 Happy Inference，即你的智能体所用的 AI。通过 Stripe 一次性付款，不会自动续费。</string>
+    <string name="cloud_onboarding_credit_body_required">你的智能体运行在 Happy Inference 上，开始前需要额度。通过 Stripe 一次性付款，不会自动续费。</string>
+    <string name="cloud_onboarding_add_credit">充值 %1$s</string>
+    <string name="cloud_onboarding_credit_waiting">请在浏览器中完成付款。此页面会自动继续。</string>
+    <string name="cloud_onboarding_credit_unavailable">此服务器现在无法收款。先跳过，稍后再充值。</string>
+    <string name="cloud_onboarding_credit_unavailable_later">此服务器现在无法收款。请稍后再试。</string>
+    <string name="cloud_onboarding_credit_failed">无法打开付款页面。请重试。</string>
     <string name="cloud_onboarding_chief_title">认识你的 Chief of Staff</string>
     <string name="cloud_onboarding_chief_subtitle">你的个人智能体。</string>
     <string name="cloud_onboarding_chief_point_knows">了解你和你的工作方式</string>

@@ -81,6 +81,14 @@
     <string name="cloud_onboarding_card_waiting">Acaba d\'afegir la targeta al navegador. Aquesta pàgina avançarà sola.</string>
     <string name="cloud_onboarding_card_unavailable">Aquest servidor ara no pot acceptar targetes. Pots ometre aquest pas i afegir-ne una més tard.</string>
     <string name="cloud_onboarding_card_failed">No s\'ha pogut obrir la pàgina de la targeta. Torna-ho a provar.</string>
+    <string name="cloud_onboarding_credit_title">Afegeix crèdit</string>
+    <string name="cloud_onboarding_credit_body">El crèdit paga Happy Inference, la IA que fan servir els teus agents. Pagues una vegada amb Stripe. No es renova.</string>
+    <string name="cloud_onboarding_credit_body_required">Els teus agents funcionen amb Happy Inference, que necessita crèdit per començar. Pagues una vegada amb Stripe. No es renova.</string>
+    <string name="cloud_onboarding_add_credit">Afegeix %1$s</string>
+    <string name="cloud_onboarding_credit_waiting">Acaba el pagament al navegador. Aquesta pàgina avançarà sola.</string>
+    <string name="cloud_onboarding_credit_unavailable">Aquest servidor no pot acceptar pagaments ara. Omet aquest pas i afegeix crèdit més tard.</string>
+    <string name="cloud_onboarding_credit_unavailable_later">Aquest servidor no pot acceptar pagaments ara. Torna-ho a provar més tard.</string>
+    <string name="cloud_onboarding_credit_failed">No s\'ha pogut obrir la pàgina de pagament. Torna-ho a provar.</string>
     <string name="cloud_onboarding_chief_title">Coneix el teu Chief of Staff</string>
     <string name="cloud_onboarding_chief_subtitle">El teu agent personal.</string>
     <string name="cloud_onboarding_chief_point_knows">Et coneix a tu i la teva manera de treballar</string>

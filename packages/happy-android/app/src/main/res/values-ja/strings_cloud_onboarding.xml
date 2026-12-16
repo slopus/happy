@@ -79,6 +79,14 @@
     <string name="cloud_onboarding_card_waiting">ブラウザでカードの追加を完了してください。このページは自動で次に進みます。</string>
     <string name="cloud_onboarding_card_unavailable">このサーバーは現在カードを受け付けられません。このステップをスキップして、あとで追加できます。</string>
     <string name="cloud_onboarding_card_failed">カードのページを開けませんでした。もう一度お試しください。</string>
+    <string name="cloud_onboarding_credit_title">クレジットを追加</string>
+    <string name="cloud_onboarding_credit_body">クレジットは、エージェントが使う AI「Happy Inference」の支払いに使われます。Stripe で一度だけ支払い、自動更新はありません。</string>
+    <string name="cloud_onboarding_credit_body_required">エージェントは Happy Inference で動作し、開始するにはクレジットが必要です。Stripe で一度だけ支払い、自動更新はありません。</string>
+    <string name="cloud_onboarding_add_credit">%1$s を追加</string>
+    <string name="cloud_onboarding_credit_waiting">ブラウザで支払いを完了してください。このページは自動的に進みます。</string>
+    <string name="cloud_onboarding_credit_unavailable">このサーバーは現在支払いを受け付けられません。いったんスキップして、後でクレジットを追加してください。</string>
+    <string name="cloud_onboarding_credit_unavailable_later">このサーバーは現在支払いを受け付けられません。後でもう一度お試しください。</string>
+    <string name="cloud_onboarding_credit_failed">支払いページを開けませんでした。もう一度お試しください。</string>
     <string name="cloud_onboarding_chief_title">Chief of Staff のご紹介</string>
     <string name="cloud_onboarding_chief_subtitle">あなた専用のエージェント。</string>
     <string name="cloud_onboarding_chief_point_knows">あなたと仕事の進め方を知る</string>

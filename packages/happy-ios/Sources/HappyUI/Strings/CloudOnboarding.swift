@@ -233,6 +233,30 @@ extension Strings {
             "This server can’t take a card right now." + (skippable ? " Skip for now and add one later." : " Try again later.")
         }
 
+        /// Add credit (`payment`): a top-up on Stripe's page in the browser.
+        /// `required`: the team runs on Happy Inference and has no credit.
+        static let creditTitle = "Add credit"
+        static func creditBody(required: Bool) -> String {
+            required
+                ? "Your agents run on Happy Inference, which needs credit to start. Pay once through Stripe. Nothing renews."
+                : "Credit pays for Happy Inference, the AI your agents use. Pay once through Stripe. Nothing renews."
+        }
+        /// "Add $10": the amount chosen, whole where it is.
+        static func addCredit(_ amount: Money, locale: Locale = .current) -> String {
+            "Add " + amountText(amount, locale: locale)
+        }
+        /// "$10", or "$12.50" where it isn't whole.
+        static func amountText(_ amount: Money, locale: Locale = .current) -> String {
+            var unit: Int64 = 1
+            for _ in 0..<Payments.exponent(amount.currency) { unit *= 10 }
+            return Payments.text(amount, whole: amount.minor % unit == 0, locale: locale)
+        }
+        static let creditWaiting = "Finish paying in your browser. This page moves on by itself."
+        static let creditFailed = "Couldn’t open the payment page. Try again."
+        static func creditUnavailable(skippable: Bool) -> String {
+            "This server can’t take payments right now." + (skippable ? " Skip for now and add credit later." : " Try again later.")
+        }
+
         static let updateTitle = "Update Happy to continue"
         static let updateBody = "This server asks for a step this version of Happy can’t show. Install the latest Happy, then sign in again. You’ll pick up right here."
         static let updateAction = "Open the App Store"

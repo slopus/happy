@@ -100,6 +100,7 @@ import com.slopus.happy.ui.connection.rememberDestinations
 import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.agent.CardSetup
+import com.slopus.happy.agent.TopUp
 import com.slopus.happy.agent.PaymentsSource
 import com.slopus.happy.agent.Promotion
 import com.slopus.happy.ui.plugins.PluginRoute
@@ -473,6 +474,28 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         )
                     }
                 },
+                credit = current?.takeIf { it.kind is OnboardingGate.Kind.Payment }?.let {
+                    val dark = HappyTheme.colors.dark
+                    // Stripe tells the server, which tells the phone: the server reads the top-up, and the gate says it is done.
+                    LaunchedEffect(connectionId) {
+                        session.events.filter { it.type == PaymentsSource.EVENT }.collect {
+                            runCatching { CardSetup.sync(client) }
+                            runCatching { driver.check() }
+                        }
+                    }
+                    // One per visit, so a repeated Add for the same amount answers the same top-up and page.
+                    val visit = rememberSaveable { java.util.UUID.randomUUID().toString() }
+                    remember(dark, visit) {
+                        CreditHost(
+                            start = { amount -> TopUp.start(client, amount, "$visit-${amount.minor}") },
+                            open = { url -> openCustomTab(context, url, dark) },
+                            sync = {
+                                runCatching { CardSetup.sync(client) }
+                                driver.check()
+                            },
+                        )
+                    }
+                },
                 notifications = (current?.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
                     val permission = rememberNotificationPermission(com.slopus.happy.analytics.PermissionSurface.Onboarding)
                     val services = remember(context) { PushServices.get(context) }
@@ -542,6 +565,8 @@ class OnboardingActions(
     val notifications: NotificationsHost? = null,
     /** The paymentMethod gate's card; null while it isn't shown. */
     val card: CardHost? = null,
+    /** The payment gate's top-up; null while it isn't shown. */
+    val credit: CreditHost? = null,
     /**
      * Continue on your computer's scanned code: signs that computer in to
      * this server ([com.slopus.happy.ui.connection.ComputerSignInRoute]);
@@ -590,7 +615,7 @@ internal fun CloudOnboardingFlow(
     // The top bar intercepts touches across its width. Put Skip in its action slot so it
     // stays tappable, sharing the card's runner with Add card and the return from Stripe.
     val cardRunner = androidx.compose.runtime.key(gate?.id) { rememberRunner() }
-    val card = gate?.kind == OnboardingGate.Kind.PaymentMethod && plan.stance == OnboardingPlan.Stance.Act
+    val card = (gate?.kind == OnboardingGate.Kind.PaymentMethod || gate?.kind is OnboardingGate.Kind.Payment) && plan.stance == OnboardingPlan.Stance.Act
     val barAction = if (card) skipAction(actions, cardRunner, gate?.id) else null
     // Kept for the intro's way out, as a step's last frame is.
     var lastIntro by remember { mutableStateOf(intro) }
@@ -750,6 +775,7 @@ private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server
         is OnboardingGate.Kind.Teammates -> TeammatesStep(server, actions)
         is OnboardingGate.Kind.MobileApp -> NotificationsStep(actions)
         OnboardingGate.Kind.PaymentMethod -> CardStep(actions, cardRunner)
+        is OnboardingGate.Kind.Payment -> CreditStep(gate.kind, actions, cardRunner)
         is OnboardingGate.Kind.ContinueOnComputer -> ContinueOnComputerStep(gate, server, actions)
         // Passed over on a phone, or one this app can't show: never the gate on screen while the person can act on it.
         else -> HeldScreen(gate, OnboardingPlan.Stance.Update, emptyList(), onboarding, actions)
@@ -845,7 +871,7 @@ internal fun stepName(gate: OnboardingGate): String = stringResource(
         is OnboardingGate.Kind.Teammates -> R.string.cloud_onboarding_step_teammates
         is OnboardingGate.Kind.MobileApp -> R.string.cloud_onboarding_step_mobile_app
         OnboardingGate.Kind.PaymentMethod -> R.string.cloud_onboarding_step_payment_method
-        OnboardingGate.Kind.Payment -> R.string.cloud_onboarding_step_payment
+        is OnboardingGate.Kind.Payment -> R.string.cloud_onboarding_step_payment
         OnboardingGate.Kind.Unknown -> R.string.cloud_onboarding_step_unknown
     },
 )

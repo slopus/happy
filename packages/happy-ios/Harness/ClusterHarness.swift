@@ -505,9 +505,9 @@ actor ClusterServer: AgentTransport {
 
     /// What the `card-bonus` promotion says the credit buys.
     static let perks = [
+        ("🤖", "AI for your agents", "Happy Inference: GPT, Gemini, Grok, DeepSeek and Kimi, no API key needed"),
         ("🎨", "Image generation", "Nano Banana Pro, Seedream and more"),
         ("🎬", "Video models", "Veo, Kling and Seedance, from a prompt or a picture"),
-        ("🧠", "Frontier models", "Claude, GPT and Gemini, without your own keys"),
         ("🌐", "External browsers", "Agents browse, sign in and fill in forms for you"),
         ("📦", "Sandboxes", "Run code safely in a computer of its own"),
         ("🎙️", "Voice and audio", "Speech, music and transcripts with speakers"),
@@ -525,6 +525,8 @@ actor ClusterServer: AgentTransport {
     /// `-chiefhang`: Start never answers.
     private var chiefStarted = true
     private var chiefFails = ProcessInfo.processInfo.arguments.contains("-chieffail")
+    /// A top-up was opened (`/v0/payments/top-ups`): the sync on return finds it paid.
+    private var toppedUp = false
 
     /// One gate: `id[:required|optional][:open|done|unavailable|theirs]`,
     /// `theirs` being one the person's role can't complete.
@@ -594,6 +596,8 @@ actor ClusterServer: AgentTransport {
             case "inference": return #"{"connected":[],"freeModel":true}"#
             case "plugins": return #"{"required":["github"],"plugins":[{"id":"github","name":"GitHub","required":true,"active":\#(githubActive)}]}"#
             case "teammates": return #"{"invited":false,"members":1}"#
+            case "payment":
+                return #"{"amounts":[500,1000,2000],"currency":"usd","requiredForInference":\#(gate.required),"hasCredit":\#(gate.done == true),"hasPaymentMethod":\#(self.gates?.first { $0.id == "paymentMethod" }?.done == true)}"#
             case "mobileApp": return #"{"registered":false,"appStoreUrl":"https://apps.apple.com/us/app/happy-claude-code-client/id6748571505","playStoreUrl":"https://play.google.com/store/apps/details?id=com.ex3ndr.happy"}"#
             default: return "{}"
             }
@@ -692,8 +696,17 @@ actor ClusterServer: AgentTransport {
         case ("POST", "/v0/payments/setup"):
             if ProcessInfo.processInfo.arguments.contains("-paymentsdown") { return refuse(503, "payments_unavailable", "Payments are unavailable.") }
             return ok(#"{"url":"https://checkout.stripe.com/c/pay/cs_test_harness"}"#)
+        // Add credit: Stripe's page paying the amount asked for
+        // (`-paymentsdown`: 503); the sync on return finds it paid, and the
+        // card it was paid with on file.
+        case ("POST", "/v0/payments/top-ups"):
+            if ProcessInfo.processInfo.arguments.contains("-paymentsdown") { return refuse(503, "payments_unavailable", "Payments are unavailable.") }
+            toppedUp = true
+            let minor = sent?["amount"]?["minor"]?.numberValue.map { Int($0) } ?? 0
+            return ok(#"{"topUp":{"id":"t1","amount":{"minor":\#(minor),"currency":"usd"},"state":"open","mode":"test","createdAt":0},"url":"https://checkout.stripe.com/c/pay/cs_test_topup"}"#, status: 201)
         case ("POST", "/v0/payments/sync"):
             mark("paymentMethod")
+            if toppedUp { mark("payment") }
             return ok(#"{"synced":true}"#)
         case ("GET", "/v0/bots/cos"):
             return ok(#"{"bot":{"id":"cos","name":"\#(botName)","version":"v\#(botVersion)","systemKey":"chief_of_staff"}}"#)

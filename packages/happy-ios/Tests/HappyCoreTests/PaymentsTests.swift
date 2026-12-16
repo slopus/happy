@@ -9,6 +9,9 @@ final class PaymentsTests: XCTestCase {
         var status = 200
         var code: String?
         var setupURL = "https://checkout.stripe.com/c/pay/cs_1"
+        var topUpURL: String? = "https://checkout.stripe.com/c/pay/cs_2"
+
+        func answerTopUp(_ url: String?) { topUpURL = url }
 
         func answerSetup(_ url: String) { setupURL = url }
 
@@ -24,6 +27,9 @@ final class PaymentsTests: XCTestCase {
                 return HTTP1Response(status: 200, body: Data(PaymentsTests.account.utf8))
             case ("POST", "/v0/payments/setup"):
                 return HTTP1Response(status: 200, body: Data(#"{"url":"\#(setupURL)"}"#.utf8))
+            case ("POST", "/v0/payments/top-ups"):
+                let url = topUpURL.map { "\"\($0)\"" } ?? "null"
+                return HTTP1Response(status: 201, body: Data(#"{"topUp":{"id":"t1","amount":{"minor":1000,"currency":"usd"},"state":"open"},"url":\#(url)}"#.utf8))
             case ("POST", "/v0/payments/sync"):
                 return HTTP1Response(status: 200, body: Data("{}".utf8))
             case ("GET", "/v0/promotions/card-bonus"):
@@ -128,6 +134,35 @@ final class PaymentsTests: XCTestCase {
         // Only Stripe's page over https is opened.
         await server.answerSetup("http://checkout.stripe.com/c/pay/cs_1")
         do { _ = try await client.paymentsSetup(); XCTFail("not https") } catch { XCTAssertEqual(error as? AgentClientError, .invalidResponse) }
+    }
+
+    // MARK: Add credit
+
+    func testAddingCreditAsksStripesPageForTheAmountToComeBackToTheApp() async throws {
+        let server = PaymentsServer()
+        let client = AgentClient(transport: server, token: "test")
+        let url = try await client.paymentsTopUp(Money(minor: 1000, currency: "usd"), idempotencyKey: "visit-1000")
+        XCTAssertEqual(url?.absoluteString, "https://checkout.stripe.com/c/pay/cs_2")
+        let requests = await server.requests
+        XCTAssertEqual(requests.map { "\($0.method) \($0.path)" }, ["POST /v0/payments/top-ups"])
+        XCTAssertEqual(requests[0].body, .object([
+            "amount": .object(["minor": .number(1000), "currency": .string("usd")]),
+            "idempotencyKey": .string("visit-1000"),
+            "returnTo": .string("app"),
+        ]))
+
+        // Paid or ended already: no page, nothing to open.
+        await server.answerTopUp(nil)
+        let paid = try await client.paymentsTopUp(Money(minor: 1000, currency: "usd"), idempotencyKey: "visit-1000")
+        XCTAssertNil(paid)
+        // Only Stripe's page over https is opened.
+        await server.answerTopUp("http://checkout.stripe.com/c/pay/cs_2")
+        do { _ = try await client.paymentsTopUp(Money(minor: 1000, currency: "usd"), idempotencyKey: "k"); XCTFail("not https") }
+        catch { XCTAssertEqual(error as? AgentClientError, .invalidResponse) }
+        // A server that can't take payments now says so, as for a card.
+        await server.refuse(503, code: "payments_unavailable")
+        do { _ = try await client.paymentsTopUp(Money(minor: 1000, currency: "usd"), idempotencyKey: "k"); XCTFail() }
+        catch { XCTAssertTrue(Payments.unavailable(error)) }
     }
 
     func testPaymentsUnavailableIsOnlyThe503ThatSaysSo() async throws {

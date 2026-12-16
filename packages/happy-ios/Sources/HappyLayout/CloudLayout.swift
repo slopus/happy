@@ -828,3 +828,35 @@ public struct OnboardingPerksLayout: Equatable, Sendable {
         max(0, width - 2 * Metrics.padding - Metrics.emoji - Metrics.emojiGap)
     }
 }
+
+/// Onboarding's Add credit: the amounts a top-up offers, side by side as
+/// one row of equal pills across the column, the chosen one filled:
+///
+///     pill | 12 | pill | 12 | pill
+///
+/// Each pill is 56 tall; any number of amounts share the row evenly.
+public struct OnboardingAmountsLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let height: CGFloat = 56
+        public static let gap: CGFloat = 12
+        public static let radius: CGFloat = 18
+    }
+
+    public var pills: [CGRect]
+    /// The row's height; zero without amounts.
+    public var height: CGFloat
+
+    public init(width: CGFloat, count: Int) {
+        typealias M = Metrics
+        guard count > 0 else { pills = []; height = 0; return }
+        let pill = max(0, (width - M.gap * CGFloat(count - 1)) / CGFloat(count))
+        pills = (0..<count).map { CGRect(x: CGFloat($0) * (pill + M.gap), y: 0, width: pill, height: M.height) }
+        height = M.height
+    }
+
+    /// The amount's words in a pill `size` big: as wide as it, centred
+    /// on its height.
+    public static func label(in size: CGSize, height: CGFloat) -> CGRect {
+        CGRect(x: 0, y: (size.height - height) / 2, width: size.width, height: height)
+    }
+}

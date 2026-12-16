@@ -90,28 +90,40 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(onboarding.owners.map(\.name), ["QA ios"])
     }
 
-    /// Adding a card is a step on the phone, for whoever may complete it
-    /// (owners, `payments.manage`); buying credit is still passed over.
-    func testAddingACardIsAStepAndBuyingCreditIsPassedOver() throws {
+    /// Adding a card and buying credit are steps on the phone (Steve,
+    /// 2026-12-15 and 2026-12-16), for whoever may complete them (owners,
+    /// `payments.manage`); only adding a computer is passed over.
+    func testAddingACardAndBuyingCreditAreSteps() throws {
         let onboarding = try Self.read(#"""
         {"finished":false,"blocking":[],"gates":[
           {"id":"profile","scope":"member","requirement":"required","status":"done","blocking":false,"canComplete":true,"data":{}},
           {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}},
-          {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}}
+          {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,
+           "data":{"amounts":[500,1000,2000],"currency":"usd","requiredForInference":false,"hasCredit":false,"hasPaymentMethod":false}},
+          {"id":"computer","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{"own":false}}
         ]}
         """#)
         let plan = OnboardingPlan(onboarding)
-        XCTAssertEqual(plan.gates.map(\.id), ["profile", "paymentMethod"])
+        XCTAssertEqual(plan.gates.map(\.id), ["profile", "paymentMethod", "payment"])
+        XCTAssertEqual(plan.sequence, ["profile", "paymentMethod", "payment"])
         XCTAssertEqual(plan.current?.id, "paymentMethod")
         XCTAssertEqual(plan.stance, .act)
         XCTAssertTrue(plan.skippable)
         XCTAssertFalse(plan.blocked)
         XCTAssertFalse(OnboardingPlan.passesOver(try XCTUnwrap(onboarding.gate("paymentMethod"))))
-        XCTAssertTrue(OnboardingPlan.passesOver(try XCTUnwrap(onboarding.gate("payment"))))
+        XCTAssertFalse(OnboardingPlan.passesOver(try XCTUnwrap(onboarding.gate("payment"))))
+        XCTAssertTrue(OnboardingPlan.passesOver(try XCTUnwrap(onboarding.gate("computer"))))
+        XCTAssertEqual(onboarding.gate("payment")?.kind, .payment(.init(amounts: [500, 1000, 2000], currency: "usd")))
 
-        // A member who can't add one is never stopped on it.
+        // Past the card, the top-up is next.
+        let next = OnboardingPlan(onboarding, passed: ["paymentMethod"])
+        XCTAssertEqual(next.current?.id, "payment")
+        XCTAssertTrue(next.skippable)
+
+        // A member who can't add one is never stopped on either.
         var member = onboarding
         member.gates[1].canComplete = false
+        member.gates[2].canComplete = false
         XCTAssertNil(OnboardingPlan(member).current)
         XCTAssertEqual(OnboardingPlan(member).sequence, ["profile"])
 
@@ -121,7 +133,67 @@ final class OnboardingTests: XCTestCase {
         let pinned = OnboardingPlan(added, pinned: "paymentMethod")
         XCTAssertEqual(pinned.current?.id, "paymentMethod")
         XCTAssertTrue(pinned.currentDone)
+        XCTAssertEqual(OnboardingPlan(added).current?.id, "payment")
+
+        // Once the team holds credit, the top-up on screen says so and goes.
+        added.gates[2].status = .done
+        XCTAssertTrue(OnboardingPlan(added, pinned: "payment").currentDone)
         XCTAssertNil(OnboardingPlan(added).current)
+    }
+
+    /// Payments off on the server (`GET /v0/payments`, `enabled: false`):
+    /// both payment steps are passed over, though the server still says
+    /// they can be completed; one that holds the person stays.
+    func testPaymentsOffPassesOverBothPaymentSteps() throws {
+        let onboarding = try Self.read(#"""
+        {"finished":false,"gates":[
+          {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}},
+          {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}},
+          {"id":"teammates","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}}
+        ]}
+        """#)
+        XCTAssertTrue(onboarding.asksPayments)
+        XCTAssertEqual(onboarding.paymentsOff(false), onboarding)
+        XCTAssertEqual(OnboardingPlan(onboarding.paymentsOff(true)).gates.map(\.id), ["teammates"])
+        var required = onboarding
+        required.gates[1] = OnboardingGate(id: "payment", scope: .server, requirement: .required, kind: .payment(.init(requiredForInference: true)))
+        XCTAssertEqual(required.paymentsOff(true).gates.map(\.id), ["payment", "teammates"])
+        var done = onboarding
+        done.gates[0].status = .done
+        done.gates[1].status = .skipped
+        XCTAssertFalse(done.asksPayments)
+    }
+
+    /// The top-up required while the team runs on Happy Inference with no
+    /// credit: it holds the person, with no Skip; its amounts are the
+    /// server's, read leniently, and $10 is chosen first where offered.
+    func testARequiredTopUpHoldsThePersonWithTheServersAmounts() throws {
+        let onboarding = try Self.read(#"""
+        {"finished":false,"blocking":["payment"],"gates":[
+          {"id":"payment","scope":"server","requirement":"required","status":"open","blocking":true,"canComplete":true,
+           "data":{"amounts":[500,1000,2000],"currency":"usd","requiredForInference":true,"hasCredit":false,"hasPaymentMethod":true}}
+        ]}
+        """#)
+        let plan = OnboardingPlan(onboarding)
+        XCTAssertEqual(plan.current?.id, "payment")
+        XCTAssertTrue(plan.blocked)
+        XCTAssertFalse(plan.skippable)
+        guard case .payment(let payment) = plan.current?.kind else { return XCTFail("payment") }
+        XCTAssertEqual(payment, .init(amounts: [500, 1000, 2000], currency: "usd", requiredForInference: true, hasCredit: false, hasPaymentMethod: true))
+        XCTAssertEqual(payment.initial, 1000)
+
+        func read(_ data: String) throws -> OnboardingGate.Payment {
+            let gate = try Self.read(#"{"finished":false,"gates":[{"id":"payment","scope":"server","requirement":"optional","status":"open","canComplete":true,"data":\#(data)}]}"#).gate("payment")
+            guard case .payment(let payment)? = gate?.kind else { throw CocoaError(.coderReadCorrupt) }
+            return payment
+        }
+        // No amounts, or none readable: the standard three, in dollars.
+        XCTAssertEqual(try read("{}"), .init())
+        XCTAssertEqual(try read(#"{"amounts":["five",-1,0],"currency":""}"#).amounts, [500, 1000, 2000])
+        // Other amounts: the middle one first where $10 isn't offered.
+        let euros = try read(#"{"amounts":[2500,5000,10000],"currency":"EUR"}"#)
+        XCTAssertEqual(euros.currency, "eur")
+        XCTAssertEqual(euros.initial, 5000)
     }
 
     /// A gate this app can't read is kept, as one it can't show, so a

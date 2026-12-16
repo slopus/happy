@@ -655,6 +655,7 @@ class AgentSession internal constructor(
                 events = events, active = active, scope = scope,
                 mark = { onboardingCache?.computerStep(onboardingKey) },
                 notificationsDecided = notificationsDecided,
+                paymentsEnabled = { ClusterPayments(onboardingClient(connections.grant(connectionId))).account().enabled },
                 generation = { connections.grant(connectionId) },
                 received = ::cloudSetupSaid,
                 waiting = ::awaitsSetup,

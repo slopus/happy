@@ -117,6 +117,29 @@ object CardSetup {
     }
 }
 
+/**
+ * Onboarding's Add credit (the `payment` gate): `POST /v0/payments/top-ups` opens Stripe's page paying an
+ * amount, which sends the person back to a page that says so (`returnTo: app`); then [CardSetup.sync] once
+ * they are back. The same [key] answers the same top-up and page.
+ */
+object TopUp {
+    /** Stripe's page for [amount]; null once that top-up was paid or ended. [PaymentsUnavailable] where the server takes no payments now. */
+    suspend fun start(client: AgentClient, amount: Money, key: String): String? {
+        val answer = try {
+            client.decode<JsonObject>("POST", "/v0/payments/top-ups", buildJsonObject {
+                put("amount", buildJsonObject { put("minor", amount.minor); put("currency", amount.currency) })
+                put("idempotencyKey", key)
+                put("returnTo", "app")
+            })
+        } catch (e: AgentApiException) {
+            if (e.status == 503 && e.code == "payments_unavailable") throw PaymentsUnavailable()
+            throw e
+        }
+        val url = answer.text("url") ?: return null
+        return url.takeIf { it.startsWith("https://") } ?: throw IllegalStateException("no Stripe address")
+    }
+}
+
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotEmpty)
 
 private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.let { it.longOrNull ?: it.content.toDoubleOrNull()?.toLong() }

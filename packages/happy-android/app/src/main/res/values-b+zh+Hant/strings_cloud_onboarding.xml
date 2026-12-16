@@ -79,6 +79,14 @@
     <string name="cloud_onboarding_card_waiting">請在瀏覽器中完成新增信用卡。此頁面會自動繼續。</string>
     <string name="cloud_onboarding_card_unavailable">此伺服器目前無法新增信用卡。你可以略過這一步，稍後再新增。</string>
     <string name="cloud_onboarding_card_failed">無法開啟信用卡頁面。請再試一次。</string>
+    <string name="cloud_onboarding_credit_title">儲值額度</string>
+    <string name="cloud_onboarding_credit_body">額度用於支付 Happy Inference，也就是你的代理所用的 AI。透過 Stripe 一次付款，不會自動續費。</string>
+    <string name="cloud_onboarding_credit_body_required">你的代理在 Happy Inference 上執行，開始前需要額度。透過 Stripe 一次付款，不會自動續費。</string>
+    <string name="cloud_onboarding_add_credit">儲值 %1$s</string>
+    <string name="cloud_onboarding_credit_waiting">請在瀏覽器中完成付款。此頁面會自動繼續。</string>
+    <string name="cloud_onboarding_credit_unavailable">此伺服器目前無法收款。先略過，稍後再儲值。</string>
+    <string name="cloud_onboarding_credit_unavailable_later">此伺服器目前無法收款。請稍後再試。</string>
+    <string name="cloud_onboarding_credit_failed">無法開啟付款頁面。請再試一次。</string>
     <string name="cloud_onboarding_chief_title">認識你的 Chief of Staff</string>
     <string name="cloud_onboarding_chief_subtitle">你的個人代理。</string>
     <string name="cloud_onboarding_chief_point_knows">了解你和你的工作方式</string>

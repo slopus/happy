@@ -81,6 +81,14 @@
     <string name="cloud_onboarding_card_waiting">Termina de añadir la tarjeta en el navegador. Esta página avanzará sola.</string>
     <string name="cloud_onboarding_card_unavailable">Este servidor no puede aceptar tarjetas ahora. Puedes omitir este paso y añadir una más tarde.</string>
     <string name="cloud_onboarding_card_failed">No se pudo abrir la página de la tarjeta. Inténtalo de nuevo.</string>
+    <string name="cloud_onboarding_credit_title">Añade crédito</string>
+    <string name="cloud_onboarding_credit_body">El crédito paga Happy Inference, la IA que usan tus agentes. Pagas una vez con Stripe. No se renueva.</string>
+    <string name="cloud_onboarding_credit_body_required">Tus agentes funcionan con Happy Inference, que necesita crédito para empezar. Pagas una vez con Stripe. No se renueva.</string>
+    <string name="cloud_onboarding_add_credit">Añadir %1$s</string>
+    <string name="cloud_onboarding_credit_waiting">Termina el pago en el navegador. Esta página avanzará sola.</string>
+    <string name="cloud_onboarding_credit_unavailable">Este servidor no puede aceptar pagos ahora. Omite este paso y añade crédito más tarde.</string>
+    <string name="cloud_onboarding_credit_unavailable_later">Este servidor no puede aceptar pagos ahora. Inténtalo más tarde.</string>
+    <string name="cloud_onboarding_credit_failed">No se pudo abrir la página de pago. Inténtalo de nuevo.</string>
     <string name="cloud_onboarding_chief_title">Conoce a tu Chief of Staff</string>
     <string name="cloud_onboarding_chief_subtitle">Tu agente personal.</string>
     <string name="cloud_onboarding_chief_point_knows">Te conoce a ti y tu forma de trabajar</string>

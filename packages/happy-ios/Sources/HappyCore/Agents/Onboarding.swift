@@ -134,6 +134,21 @@ public struct Onboarding: Decodable, Equatable, Sendable {
         return shaped
     }
 
+    /// The server takes no payments now (`GET /v0/payments` says
+    /// `enabled: false`), yet still reports both payment gates as ones the
+    /// person can complete: Add a card and Add credit are passed over
+    /// unless one holds the person back.
+    public func paymentsOff(_ off: Bool) -> Onboarding {
+        guard off else { return self }
+        var shaped = self
+        shaped.gates.removeAll { $0.isPayment && !$0.blocking }
+        return shaped
+    }
+
+    /// An open payment gate the person could stand on: whether to ask
+    /// `GET /v0/payments` if payments are on.
+    public var asksPayments: Bool { gates.contains { $0.isPayment && $0.isPending } }
+
     /// The events after which it is read again; the app coming back to the
     /// foreground reads it too (a sign-in on another phone sends nothing).
     public static let refreshEvents = [
@@ -162,8 +177,10 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         /// A card on file (`hasPaymentMethod`), through Stripe's page: Add
         /// a card. Only owners (`payments.manage`) can complete it.
         case paymentMethod
-        /// Credit bought: done on a computer, so a phone passes it over.
-        case payment
+        /// Credit bought (`hasCredit`), through Stripe's page: Add credit, a
+        /// top-up that pays for Happy Inference. Only owners
+        /// (`payments.manage`) can complete it.
+        case payment(Payment)
         /// Wait for desktop setup, on a pairing or a Cloud handoff.
         case setup
         /// Continue on your computer (`Onboarding.computerStep`): made on
@@ -323,6 +340,45 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         }
     }
 
+    /// The amounts a top-up offers, in `currency`'s minor units, in the
+    /// server's order; `requiredForInference`: the team runs on Happy
+    /// Inference with no credit, so the gate is required.
+    public struct Payment: Decodable, Equatable, Sendable {
+        /// What a server that names no amounts offers.
+        public static let standard: [Int64] = [500, 1000, 2000]
+        /// The amount chosen when the step opens, where the server offers it.
+        public static let preferred: Int64 = 1000
+
+        public var amounts: [Int64]
+        public var currency: String
+        public var requiredForInference: Bool
+        public var hasCredit: Bool
+        public var hasPaymentMethod: Bool
+
+        enum CodingKeys: String, CodingKey { case amounts, currency, requiredForInference, hasCredit, hasPaymentMethod }
+        public init(amounts: [Int64] = Payment.standard, currency: String = "usd", requiredForInference: Bool = false,
+                    hasCredit: Bool = false, hasPaymentMethod: Bool = false) {
+            self.amounts = amounts; self.currency = currency; self.requiredForInference = requiredForInference
+            self.hasCredit = hasCredit; self.hasPaymentMethod = hasPaymentMethod
+        }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let amounts = ((try? c.decodeIfPresent([Lossy<Int64>].self, forKey: .amounts)) ?? []).compactMap(\.value).filter { $0 > 0 }
+            self.amounts = amounts.isEmpty ? Self.standard : amounts
+            let currency = (try? c.decodeIfPresent(String.self, forKey: .currency))?.lowercased() ?? ""
+            self.currency = currency.isEmpty ? "usd" : currency
+            requiredForInference = (try? c.decodeIfPresent(Bool.self, forKey: .requiredForInference)) ?? false
+            hasCredit = (try? c.decodeIfPresent(Bool.self, forKey: .hasCredit)) ?? false
+            hasPaymentMethod = (try? c.decodeIfPresent(Bool.self, forKey: .hasPaymentMethod)) ?? false
+        }
+
+        /// The amount chosen when the step opens: $10 where offered, else
+        /// the middle one.
+        public var initial: Int64 {
+            amounts.contains(Self.preferred) ? Self.preferred : amounts[amounts.count / 2]
+        }
+    }
+
     /// `own`: one of the person's own computers runs work now.
     public struct Computer: Decodable, Equatable, Sendable {
         public var own: Bool
@@ -383,8 +439,16 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case "teammates": .teammates(data(Teammates.self) ?? Teammates())
         case "mobileApp": data(MobileApp.self).map(Kind.mobileApp) ?? .unknown
         case "paymentMethod": .paymentMethod
-        case "payment": .payment
+        case "payment": .payment(data(Payment.self) ?? Payment())
         default: .unknown
+        }
+    }
+
+    /// Add a card (`paymentMethod`) or Add credit (`payment`).
+    public var isPayment: Bool {
+        switch kind {
+        case .paymentMethod, .payment: true
+        default: false
         }
     }
 
