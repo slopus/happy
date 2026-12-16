@@ -21,6 +21,8 @@ final class HomeViewController: UIViewController {
     /// The computer this screen always shows; nil to follow the choice.
     private let fixedAgentConnection: String?
     let sidebar = SidebarList()
+    private let unreadAbove = UnreadAboveButton()
+    private var homeVisible = false
     private let empty = EmptyView()
     private var session: Session?
     private var accountsObservation: AccountsObservation?
@@ -136,6 +138,16 @@ final class HomeViewController: UIViewController {
         registerForTraitChanges([SidebarColumnTrait.self]) { (self: Self, _) in self.applyGround() }
         view.addSubview(sidebar)
         view.addSubview(empty)
+        view.addSubview(unreadAbove)
+        unreadAbove.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            unreadAbove.jump(in: sidebar)
+        }, for: .touchUpInside)
+        sidebar.onFirstWindow = { [weak self] in self?.updateUnreadAbove() }
+        sidebar.onUnreadRows = { [weak self] rows in
+            self?.unreadAbove.replace(rows)
+            self?.updateUnreadAbove()
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keepPlace), name: UIApplication.didEnterBackgroundNotification, object: nil)
         resultsView.isHidden = true
@@ -162,7 +174,10 @@ final class HomeViewController: UIViewController {
         sidebar.onFold = { [weak self] row in self?.fold(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
         sidebar.onScroll = { [weak self] in self?.listDidScroll() }
-        sidebar.onMove = { [weak self] in self?.onListScroll?() }
+        sidebar.onMove = { [weak self] in
+            self?.onListScroll?()
+            self?.updateUnreadAbove()
+        }
         sidebar.onDidEndDragging = { [weak self] decelerate in self?.listDidEndDragging(decelerate: decelerate) }
         sidebar.onDidEndDecelerating = { [weak self] in self?.listDidEndDecelerating() }
         empty.onPair = { [weak self] in
@@ -181,7 +196,14 @@ final class HomeViewController: UIViewController {
         if let store = session?.store { Task { await store.attentionVisibleUpdate(true) } }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        homeVisible = true
+        updateUnreadAbove()
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
+        homeVisible = false
         super.viewDidDisappear(animated)
         // On a phone the row opened stays lit while its screen comes in,
         // then lets go, as Telegram's chat list does: coming back, by the
@@ -229,6 +251,7 @@ final class HomeViewController: UIViewController {
         session = id.flatMap { Session.session(for: $0, context: context) }
         sidebar.images = session?.images
         resultsView.list.images = session?.images
+        unreadAbove.reset()
         sidebar.apply([])
         sidebar.opensAt = keptPlace()
         snapshot = Snapshot()
@@ -407,6 +430,7 @@ final class HomeViewController: UIViewController {
         guard session != nil, search == nil, !sidebar.isHidden else { return }
         if servesSearch == false { servesSearch = nil }
         search = Search()
+        updateUnreadAbove()
         resultsView.clear()
         watchCatalogs()
         showResults()
@@ -424,6 +448,7 @@ final class HomeViewController: UIViewController {
         guard search != nil else { return }
         search?.asking?.cancel()
         search = nil
+        updateUnreadAbove()
         stopCatalogs()
         let gone = { [weak self] in
             // Search opened again while it faded: it stays.
@@ -712,6 +737,14 @@ final class HomeViewController: UIViewController {
         }
     }
 
+    private func updateUnreadAbove() {
+        guard homeVisible, search == nil, !sidebar.isHidden, sidebar.opensAt == nil, let offset = sidebar.mountedOffset else {
+            unreadAbove.isHidden = true
+            return
+        }
+        unreadAbove.update(top: offset + contentInsets.chromeTop, bottom: offset + sidebar.bounds.height - contentInsets.listBottom)
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let bounds = view.bounds
@@ -736,6 +769,8 @@ final class HomeViewController: UIViewController {
         } else {
             sidebar.setInsets(insets, indicator: indicator, keepsTop: false)
         }
+        unreadAbove.place(column: layout.column, header: contentInsets.chromeTop)
+        updateUnreadAbove()
         empty.frame = layout.empty
     }
 

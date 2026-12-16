@@ -163,6 +163,7 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A channel's or DM's unread messages (`MessagingRules.badge`): a count
     /// at the row's end, or a dot in its trailing square.
     public var badge: MessagingRules.Badge = .none
+    public var unreadAbove: UnreadAbove.Signal?
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id

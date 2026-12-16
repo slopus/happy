@@ -81,6 +81,9 @@ final class SidebarList: UIView {
     /// The list's place changed, however it moved: a finger, a glide, a
     /// jump, rows changing above it or its insets.
     var onMove: (() -> Void)?
+    var onFirstWindow: (() -> Void)?
+    private var awaitingWindow = false
+    var onUnreadRows: (([UnreadAbove.Candidate]) -> Void)?
 
     /// Where the list opens once its first rows come (`place`), if that row
     /// is among them, rather than at the top.
@@ -178,6 +181,7 @@ final class SidebarList: UIView {
         var input: Input
         /// The rows, their tops under the notice.
         var entries: [Entry]
+        var unread: [UnreadAbove.Candidate] = []
         var notice: Notice?
         var contentHeight: CGFloat
         var sequence: UInt64
@@ -224,8 +228,13 @@ final class SidebarList: UIView {
         list.accessibilityIdentifier = "home-list"
         list.onScroll = { [weak self] _ in self?.scrolled() }
         list.onVisibleWindowChanged = { [weak self] in
-            self?.mirror()
-            self?.hideCarried()
+            guard let self else { return }
+            mirror()
+            if awaitingWindow, mountedOffset != nil {
+                awaitingWindow = false
+                onFirstWindow?()
+            }
+            hideCarried()
         }
         list.willBeginDragging = { [weak self] in
             self?.closeSwipe()
@@ -365,7 +374,10 @@ final class SidebarList: UIView {
             }
             return entry
         }
-        return Prepared(input: input, entries: entries, notice: notice, contentHeight: below + result.contentHeight, sequence: sequence)
+        let unread = entries.compactMap { entry in
+            UnreadAbove.Candidate(row: entry.row, top: entry.top + entry.box.minY, bottom: entry.top + entry.box.maxY)
+        }
+        return Prepared(input: input, entries: entries, unread: unread, notice: notice, contentHeight: below + result.contentHeight, sequence: sequence)
     }
 
     private func show(_ next: Prepared) {
@@ -418,6 +430,8 @@ final class SidebarList: UIView {
         }
         edge.contentSize = CGSize(width: band.width, height: next.contentHeight)
         mirror()
+        awaitingWindow = !next.unread.isEmpty && mountedOffset == nil
+        onUnreadRows?(next.unread)
         hideCarried()
         if carry != nil { follow() }
         let waiting = waiters
@@ -506,13 +520,17 @@ final class SidebarList: UIView {
 
     /// The list's place as a scroll view's `contentOffset.y`: `-top` at rest
     /// at its top, less past it under a pull, more as it is read down.
-    var contentOffsetY: CGFloat {
-        guard let prepared else { return -contentInsets.top }
+    var contentOffsetY: CGFloat { mountedOffset ?? -contentInsets.top }
+
+    /// The top fallback is only for layout. Wait for mounted frames before
+    /// acknowledging rows, especially when restoring a saved scroll position.
+    var mountedOffset: CGFloat? {
+        guard let prepared else { return nil }
         for index in list.loadedIndexRange {
             guard let top = prepared.top(at: index), let frame = list.settledFrame(at: index) else { continue }
             return top - frame.minY
         }
-        return -contentInsets.top
+        return nil
     }
 
     var isAtTop: Bool { contentOffsetY <= -contentInsets.top + 1 }
