@@ -389,8 +389,7 @@ data class AgentFeed(
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
             }
-            section(AgentFeedSection.Bots) { bots.forEach(::botRows) }
-            // Channels and DMs under the bots, above pins, Recent and projects, as iOS lists them.
+            // Channels and DMs after the places, above the bots, as iOS lists them (SidebarRows).
             if (messaging?.available == true) {
                 rows += AgentFeedRow.Section(AgentFeedSection.Channels)
                 messaging.named.forEach { joined ->
@@ -406,6 +405,7 @@ data class AgentFeed(
                 }
                 rows += AgentFeedRow.MessagingAdd(AgentFeedSection.DirectMessages)
             }
+            section(AgentFeedSection.Bots) { bots.forEach(::botRows) }
             /** A task's row and its subtasks', in Recent or its pin group. */
             fun taskRows(task: JsonObject, pinGroupId: String?) {
                 val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return

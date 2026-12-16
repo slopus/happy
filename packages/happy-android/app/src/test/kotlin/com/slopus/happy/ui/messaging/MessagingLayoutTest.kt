@@ -123,7 +123,7 @@ class MessagingLayoutTest {
     }
 
     @Test
-    fun channelsAndDirectMessagesComeRightUnderTheBotsAsOnIos() {
+    fun channelsAndDirectMessagesComeAboveTheBotsAsOnIos() {
         val bootstrap = JsonObject(
             Wire.bootstrap(
                 bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))),
@@ -139,7 +139,7 @@ class MessagingLayoutTest {
         val dms = at { it is AgentFeedRow.Section && it.section == AgentFeedSection.DirectMessages }
         val task = at { it is AgentFeedRow.Conversation && it.agentId == "at1" }
         val project = at { it is AgentFeedRow.Folder && it.id == "p1" }
-        assertTrue("the bots, then Channels, then Direct messages, then Recent and projects: $rows", bot < channels && channels < dms && dms < task && task < project)
+        assertTrue("Channels, then Direct messages, then the bots, Recent and projects: $rows", channels < dms && dms < bot && bot < task && task < project)
     }
 
     @Test
