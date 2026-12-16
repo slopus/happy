@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import AVKit
+import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
@@ -12,6 +13,8 @@ import UIKit
 /// a row away), then what agents may do (a switch per tool group). Done
 /// closes it; every change is sent as it is made.
 final class PluginConfigureViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .pluginConfigure }
+
     let session: Session
     let pluginId: String
     let installationId: String

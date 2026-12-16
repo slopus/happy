@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import UIKit
 
@@ -23,13 +24,21 @@ enum ServerRename {
         let connections = context.account.agentConnections
         guard let current = connections.accounts.first(where: { $0.id == id })?.name else { return }
         Task { @MainActor [weak controller] in
-            guard let controller, let typed = await DetailAlerts.prompt(S.title, S.message, defaultValue: current, placeholder: current, confirmTitle: S.save, on: controller) else { return }
+            guard let controller else { return }
+            Analytics.shared.screenViewed(.serverRename)
+            let typed = await DetailAlerts.prompt(S.title, S.message, defaultValue: current, placeholder: current, confirmTitle: S.save, on: controller)
+            Analytics.shared.controlUsed(typed == nil ? .cancel : .save, on: .serverRename)
+            UIViewController.placeReturned(controller)
+            guard let typed else { return }
             let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, name != current else { return }
+            let attempt = Analytics.shared.configStarted(.serverRename, on: .serverRename, in: .connection(id))
             do {
                 try await connections.rename(id, to: name)
+                attempt.succeeded()
                 Haptics.play(.renamed)
             } catch {
+                attempt.ended(error)
                 let message = Store.describe(error)
                 Alerts.show(S.couldNotSave, message.isEmpty ? error.localizedDescription : message, on: controller)
             }

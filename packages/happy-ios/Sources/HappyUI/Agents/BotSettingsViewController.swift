@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -11,7 +12,19 @@ import UIKit
 /// bot, or one the person may not change, has no such page. Back with
 /// unsaved changes asks first, as Instructions does. Frames are
 /// `BotSettingsLayout`'s.
-final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UITextViewDelegate {
+final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UITextViewDelegate, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .botSettings }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     private let session: Session
     let botId: String
     /// The face its home row wears, until a picture is picked here.
@@ -124,6 +137,7 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        placeWillDisappear()
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
     }
 

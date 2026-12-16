@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -57,7 +58,19 @@ final class PluginHeaderView: UIView {
 /// can do with it; about; information. Setting it up is a sheet
 /// (`PluginConfigureViewController`). Removing an installation, signing it
 /// out, installing again or uninstalling a feature sit under "…".
-final class PluginViewController: UIViewController {
+final class PluginViewController: UIViewController, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .plugin }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     let pluginId: String
     let session: Session
     private var watch: Watch?
@@ -132,6 +145,7 @@ final class PluginViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
         guard configuresOnAppear, let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId) else { return }
         configuresOnAppear = false
         if catalog.action(plugin) == .configure || catalog.action(plugin) == .open { presentConfigure() }

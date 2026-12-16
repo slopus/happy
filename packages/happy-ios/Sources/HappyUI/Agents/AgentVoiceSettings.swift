@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -84,6 +85,8 @@ final class SupportBobaArt: UIView {
 /// restores (`Offers`), with nothing in between; where nothing is on sale,
 /// subscribing is listed and says so.
 final class AgentVoiceViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsVoice }
+
     private let status: () -> AgentVoiceStatus
     private var observation: SubscriptionObservation?
 

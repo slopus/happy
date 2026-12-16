@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -15,7 +16,19 @@ import UltraView
 /// title says what the link is doing. The bar's search filters the
 /// processes and its sort menu orders them: kept out of the rows, so no
 /// live view joins the window as the list scrolls.
-final class MonitorViewController: UIViewController, UISearchResultsUpdating, UISearchControllerDelegate {
+final class MonitorViewController: UIViewController, UISearchResultsUpdating, UISearchControllerDelegate, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .settingsSystemMonitor }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
     private let session: Session
     let source: SystemMonitorFeed.Source
     private let name: String
@@ -139,6 +152,7 @@ final class MonitorViewController: UIViewController, UISearchResultsUpdating, UI
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
         visible = false
         Task { [feed] in await feed.pause() }
     }

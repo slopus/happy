@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import UIKit
 
@@ -10,6 +11,8 @@ import UIKit
 /// every time the page shows, and the permission again whenever the app
 /// comes back, as from the Settings app.
 final class CloudPushSettingsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsNotifications }
+
     private enum Load: Equatable {
         case loading
         case failed

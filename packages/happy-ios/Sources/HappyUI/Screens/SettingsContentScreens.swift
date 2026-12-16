@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -12,7 +13,24 @@ import UIKit
 /// the screen slides in, then all of them; a new width or text size plans
 /// them all again, and the old plan stays drawn until the new one is in.
 /// Only releases near the screen draw their text (`DrawnSections`).
-public final class ChangelogViewController: UIViewController, UIScrollViewDelegate {
+public final class ChangelogViewController: UIViewController, UIScrollViewDelegate, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .settingsChangelog }
+
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
+    public override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     private let readMarker: ChangelogReadMarker
     private let changelog: Changelog
     private var list: GroupedListView?

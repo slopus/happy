@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import HappyWire
@@ -11,6 +12,8 @@ import UIKit
 /// an admin removes someone with a hold), then Leave, and Archive for
 /// admins. A DM has its people and notifications only.
 final class ChannelSettingsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .channelSettings }
+
     private let session: Session
     private let channelId: String
     private let library: MessagingLibrary

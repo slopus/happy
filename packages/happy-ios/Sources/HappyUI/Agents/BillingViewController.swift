@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -11,6 +12,8 @@ import UIKit
 /// guideline 3.1.1). Read whenever the page shows, again on
 /// `payments.updated`, and when the app comes back while it is open.
 final class BillingViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsBilling }
+
     private let session: Session
     private(set) var account: PaymentsAccount?
     private var readFailed = false

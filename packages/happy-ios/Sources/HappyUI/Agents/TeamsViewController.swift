@@ -9,6 +9,8 @@ import UIKit
 /// what it gives and which teams it holds or sits inside; New Team for
 /// those who may manage teams. A team opens its page.
 final class TeamsViewController: DirectoryPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .teams }
+
     static func offered(_ session: Session) -> Bool { session.isCloud }
 
     private var creating = false
@@ -20,11 +22,6 @@ final class TeamsViewController: DirectoryPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "teams"
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        Analytics.shared.screenViewed(.teams)
     }
 
     override func makeRows() -> [[SettingsRow]] {
@@ -109,6 +106,8 @@ final class TeamsViewController: DirectoryPageViewController {
 /// inside it; and Delete Team. Owners and Members change with the
 /// server's people, so their page only reads.
 final class TeamViewController: DirectoryPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .team }
+
     let teamId: String
     /// What the list knew of it, drawn until its page is read.
     private let known: Team
@@ -351,6 +350,8 @@ final class TeamViewController: DirectoryPageViewController {
 /// Add People: the server's people not in the team yet, a tap checking
 /// each; Add, in the bar, puts them in and goes back.
 final class TeamAddPeopleViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .teamAddMember }
+
     private weak var teamPage: TeamViewController?
     private let candidates: [MemberRow]
     private let users: [String: TeamUser]

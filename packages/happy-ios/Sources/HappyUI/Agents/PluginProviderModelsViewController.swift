@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -10,6 +11,8 @@ import UIKit
 /// saved, or the provider removed from the pickers, the plugin staying
 /// installed (`PUT /v0/cloud/providers/plugins/{id}`).
 final class PluginProviderModelsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .providerModels }
+
     private let session: Session
     private var provider: PluginProvider
     private var picked: Set<String>

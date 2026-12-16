@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import HappyWire
@@ -231,6 +232,8 @@ final class ProviderStatusDot: UIView {
 /// its login is doing; a tap opens the account's own page. Only accounts
 /// switched on are listed: nothing runs on one that's off.
 final class ProviderAccountsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .providerAccounts }
+
     let model: ProviderAccountsModel
     private var watch: Watch?
     private var dots: [String: ProviderStatusDot] = [:]
@@ -311,6 +314,8 @@ final class ProviderAccountsViewController: SettingsPageViewController {
 /// expiry, the last renewal error); then Sign in again, and Update token
 /// for Claude, with what signing in here means said under them.
 final class ProviderAccountViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .providerAccount }
+
     let model: ProviderAccountsModel
     let accountId: String
     private var watch: Watch?
