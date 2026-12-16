@@ -755,8 +755,9 @@ internal fun CloudFrame(
                 { ink -> CloudBarMenu(menu, ink) }
             },
         )
-        // Over everything, the bar too, and in nobody's way: it takes no room.
-        Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
+        // The walk draws its own bar over this frame. Keep its controls and the toast's close reachable.
+        val toastInset = if (LocalOnboardingHeader.current != null) barRoom else 0.dp
+        Toast(notice?.text, notice?.onClose ?: {}, Modifier.padding(top = toastInset), tone = notice?.tone ?: ToastTone.Warning)
     }
 }
 

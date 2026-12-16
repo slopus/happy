@@ -23,8 +23,6 @@ import UIKit
 final class OnboardingCardViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let skippable: Bool
-    /// What the step says when it isn't waiting: the promotion's offer once read.
-    private var body: String
     private(set) var promotion: Promotion?
     private var browser: SFSafariViewController?
     private var closed: CheckedContinuation<Void, Never>?
@@ -32,8 +30,6 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     private(set) var waiting = false
     private var checking = false
     private var leaving = false
-    /// `503 payments_unavailable` answered Add card.
-    private var unavailable = false
     private var events: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private let perks = OnboardingPerksView()
@@ -44,8 +40,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     init(context: AppContext, session: Session, optional: Bool, skippable: Bool) {
         self.session = session
         self.skippable = skippable
-        body = Strings.CloudOnboarding.cardBody
-        super.init(context: context, scene: .mirrorBall, title: Strings.CloudOnboarding.cardTitle, body: body,
+        super.init(context: context, scene: .mirrorBall, title: Strings.CloudOnboarding.cardTitle, body: Strings.CloudOnboarding.cardBody,
                    primary: Strings.CloudOnboarding.addCard, secondary: optional ? Strings.CloudOnboarding.skip : nil)
         raisesHeader = true
         // Skip for now in the bar, as the other steps have it (Steve, 2026-12-15).
@@ -104,9 +99,8 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         let offer = promotion?.offer
         let copy = offer.map { Text.cardBonus($0) }
         titleLabel.string = copy?.title ?? Text.cardTitle
-        body = copy?.body ?? Text.cardBody
+        bodyLabel.string = copy?.body ?? Text.cardBody
         perks.show(offer == nil ? [] : promotion?.perks ?? [])
-        if !waiting, !unavailable { say(body: body) }
         relayout()
         reveal()
     }
@@ -117,12 +111,6 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         let words: [UIView] = [titleLabel, bodyLabel]
         guard view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return words.forEach { $0.alpha = 1 } }
         UIView.animate(withDuration: 0.2) { words.forEach { $0.alpha = 1 } }
-    }
-
-    private func say(body: String) {
-        guard bodyLabel.string != body else { return }
-        bodyLabel.string = body
-        relayout()
     }
 
     // MARK: Adding a card
@@ -139,7 +127,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         }
         guard !leaving, view.window != nil else { return }
         waiting = true
-        say(body: Strings.CloudOnboarding.cardWaiting)
+        warn(Strings.CloudOnboarding.cardWaiting)
         await withCheckedContinuation { continuation in
             closed = continuation
             open(url)
@@ -147,7 +135,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         await checkBack()
         guard !leaving else { return }
         waiting = false
-        say(body: body)
+        if toast.message == Strings.CloudOnboarding.cardWaiting { warn(nil) }
     }
 
     private func open(_ url: URL) {
@@ -177,8 +165,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
 
     /// Payments are off on the server for now: Skip for now is the way on.
     private func showUnavailable() {
-        unavailable = true
-        say(body: Strings.CloudOnboarding.cardUnavailable(skippable: skippable))
+        warn(Strings.CloudOnboarding.cardUnavailable(skippable: skippable))
         if skippable { primary.isHidden = true }
         relayout()
     }
