@@ -657,6 +657,10 @@ actor ClusterServer: AgentTransport {
             guard let index = gates?.firstIndex(where: { $0.id == id }) else { return refuse(404, "not_found", "No such gate.") }
             guard gates?[index].required == false else { return refuse(409, "gate_required", "This step is required.") }
             gates?[index].skipped = true
+            if id == "inference", let card = gates?.firstIndex(where: { $0.id == "paymentMethod" }) {
+                gates?[card].required = true
+                if ProcessInfo.processInfo.arguments.contains("-lostInferenceSkipReply") { throw URLError(.networkConnectionLost) }
+            }
             return ok(onboarding)
         // Add a card: the `card-bonus` promotion (`-nopromotion`: none;
         // `-claimedpromotion`: had already), Stripe's page, and the sync on

@@ -5,12 +5,36 @@ import XCTest
 /// from it moves the walk on once the card is on file; a server without
 /// payments leaves Skip for now.
 final class OnboardingCardUITests: XCTestCase {
-    private func launch(_ extra: [String] = []) -> XCUIApplication {
+    private func launch(_ extra: [String] = [], gates: String = "profile:done,paymentMethod,teammates", step: String = "card") -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "cluster", "-gates", "profile:done,paymentMethod,teammates"] + extra
+        app.launchArguments = ["-screen", "cluster", "-gates", gates] + extra
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["onboarding-card"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-\(step)"].waitForExistence(timeout: 20))
         return app
+    }
+
+    func testTappingSkipOnConnectAIOpensRequiredCard() {
+        let app = launch(["-paymentsdown"], gates: "inference,paymentMethod,teammates,plugins:done", step: "inference")
+        app.navigationBars.buttons["onboarding-secondary"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-card"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["onboarding-secondary"].exists)
+        app.buttons["onboarding-primary"].tap()
+        XCTAssertTrue(app.staticTexts["This server can’t take a card right now. Try again later."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["onboarding-primary"].isHittable, "retry stays available")
+        XCTAssertFalse(app.buttons["onboarding-secondary"].exists, "payment failure must not offer Skip")
+    }
+
+    func testConnectedAILeavesCardSkippable() {
+        let app = launch(gates: "inference:done,paymentMethod,teammates,plugins:done")
+        app.navigationBars.buttons["onboarding-secondary"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-teammates"].waitForExistence(timeout: 10))
+    }
+
+    func testLostSkipReplyStillOpensCardOnFirstTap() {
+        let app = launch(["-lostInferenceSkipReply"], gates: "inference,paymentMethod,plugins:done", step: "inference")
+        app.navigationBars.buttons["onboarding-secondary"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-card"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["onboarding-secondary"].exists)
     }
 
     /// For review, only where `HAPPY_SHOTS_DIR` is set (`TEST_RUNNER_HAPPY_SHOTS_DIR`).
