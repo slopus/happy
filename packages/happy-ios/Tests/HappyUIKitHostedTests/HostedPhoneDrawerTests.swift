@@ -190,6 +190,9 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
             "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", "drawer:surfaces", "surface:pluggable",
         ])
         XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
+        if #available(iOS 26.0, *) {
+            XCTAssertTrue(drawer.list.edge.topEdgeEffect.isHidden, "The navigation bar must not shade the drawer's Home row")
+        }
         XCTAssertEqual(drawn(drawer.foot), [Drawer.settingsId])
         XCTAssertEqual(drawer.progress, 1)
         try await Task.sleep(for: .milliseconds(450))

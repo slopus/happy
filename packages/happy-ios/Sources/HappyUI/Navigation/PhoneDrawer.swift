@@ -132,6 +132,9 @@ final class PhoneDrawer: NSObject {
         let images = Session.session(for: id, context: context)?.images
         list.images = images
         list.accessibilityIdentifier = "drawer-list"
+        // The drawer starts its list below the switcher. On Duo, UIKit's
+        // top scroll effect would shade Home under the vertical bar.
+        if #available(iOS 26.0, *) { list.edge.topEdgeEffect.isHidden = true }
         list.onSelect = { [weak self] row in self?.select(row) }
         list.spaceRemoval = { [weak self] row in self?.agentHome?.spaceRemoval(row) }
         foot.images = images
