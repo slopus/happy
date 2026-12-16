@@ -177,9 +177,9 @@ fun NavGraphBuilder.homeRoutes(
             path = path,
             scanning = scan.isLoading,
             onBack = { nav.popBackStack() },
-            onScan = scan::scan,
-            onOpenSite = { uriHandler.openUri(DESKTOP_URL) },
-            onLearnMore = { uriHandler.openUri(DesktopMigrationSpec.LEARN_MORE_URL) },
+            onScan = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairScan); scan.scan() },
+            onOpenSite = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Open); uriHandler.openUri(DESKTOP_URL) },
+            onLearnMore = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.LearnMore); uriHandler.openUri(DesktopMigrationSpec.LEARN_MORE_URL) },
         )
     }
     page<NewSessionRoute> {

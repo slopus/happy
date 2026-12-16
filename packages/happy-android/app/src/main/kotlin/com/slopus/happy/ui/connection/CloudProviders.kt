@@ -46,6 +46,13 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.Control
+import com.slopus.happy.analytics.ProviderKind
+import com.slopus.happy.analytics.Screen
+import com.slopus.happy.analytics.configuring
+import com.slopus.happy.analytics.providerKind
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.CloudAccountUsage
@@ -216,7 +223,8 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
     var choosing by rememberSaveable { mutableStateOf(choose) }
     var managing by rememberSaveable { mutableStateOf<String?>(null) }
     suspend fun offer(id: String, modelIds: List<String>) {
-        CloudProviders.setPluginModels(session.client, id, modelIds)
+        Analytics.control(Control.Save)
+        configuring(ConfigAction.ProviderModelsChange, ProviderKind.Other) { CloudProviders.setPluginModels(session.client, id, modelIds) }
         source.retry()
     }
     // What each connection's accounts have left: read as the list is, then every minute while it shows (desktop's usage store).
@@ -232,13 +240,18 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
         }
     }
     CloudProvidersScreen(
-        state, canAdd = canAdd, onAdd = { choosing = true }, onRetry = source::retry, onBack = { nav.popBackStack() }, usage = usage, allowed = allowed, now = now,
-        onPluginProvider = { managing = it.id },
+        state, canAdd = canAdd,
+        onAdd = { Analytics.control(Control.ProviderAdd); choosing = true },
+        onRetry = { Analytics.control(Control.Retry); source.retry() },
+        onBack = { nav.popBackStack() }, usage = usage, allowed = allowed, now = now,
+        onPluginProvider = { Analytics.control(Control.ProviderModels, providerKind = ProviderKind.Other); managing = it.id },
     )
     plugins.firstOrNull { it.id == managing && it.added }?.let { provider ->
         PluginModelsSheet(provider, onSave = { offer(provider.id, it) }, onDismiss = { managing = null })
     }
     if (choosing) {
+        // A page opened to choose arrived as the chooser already.
+        if (!choose) com.slopus.happy.analytics.OverlayShown(Screen.ProviderAdd)
         val context = LocalContext.current
         CloudAddChooser(
             // One who may add only a plugin's provider is offered nothing else.
@@ -254,6 +267,12 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
             },
             onPick = { flow ->
                 choosing = false
+                when (flow) {
+                    CloudProviderFlow.Claude -> Analytics.control(Control.ProviderConnect, providerKind = providerKind(CloudProviders.CLAUDE_CODE))
+                    is CloudProviderFlow.ApiKey -> Analytics.control(Control.ProviderConnect, providerKind = providerKind(flow.vendor))
+                    CloudProviderFlow.Custom -> Analytics.control(Control.ProviderConnect, providerKind = ProviderKind.Other)
+                    CloudProviderFlow.ChatGpt, CloudProviderFlow.Choose -> Unit
+                }
                 when (flow) {
                     CloudProviderFlow.ChatGpt -> Unit
                     CloudProviderFlow.Claude -> nav.navigate(CloudClaudeRoute(connectionId, to))
@@ -600,7 +619,7 @@ internal fun CloudAddChooser(
     val family = families.firstOrNull { it.kind == open }
     var openPlugin by rememberSaveable { mutableStateOf<String?>(null) }
     val plugin = plugins.firstOrNull { it.id == openPlugin }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = colors.surface) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { Analytics.control(Control.SwipeDismiss); onDismiss() }, sheetState = sheet, containerColor = colors.surface) {
         if (plugin != null) {
             PluginModelsPage(
                 plugin,
@@ -609,7 +628,7 @@ internal fun CloudAddChooser(
                 onBack = { openPlugin = null },
             )
         } else {
-            CloudAddChooserPage(families, family, onOpen = { open = it }, onPick = ::pick, chatGpt = chatGpt, plugins = plugins, onPlugin = { openPlugin = it.id })
+            CloudAddChooserPage(families, family, onOpen = { open = it }, onPick = ::pick, chatGpt = chatGpt, plugins = plugins, onPlugin = { Analytics.control(Control.ProviderModels, providerKind = ProviderKind.Other); openPlugin = it.id })
         }
     }
 }
@@ -797,8 +816,42 @@ internal fun ChatGptSignIn(
         delay(1_200)
         onDone()
     }
-    ChatGptSignInSection(state, allowed, destination, onDestination = { destination = it }, onSignIn = run::start)
+    ChatGptSignInSection(state, allowed, destination, onDestination = { destination = it }, onSignIn = trackedSignIn(state, Control.ProviderSignIn, run::start))
     ChatGptFailureAlert(state, onDismiss = run::dismissFailure)
+}
+
+/**
+ * ChatGPT's sign-in as analytics follows it: [control] and `config_started`
+ * as [start] is tapped, then `config_ended` as [state] says how it went, or
+ * cancelled when it is left unfinished.
+ */
+@Composable
+internal fun trackedSignIn(state: CloudSignInRun.State, control: Control, start: () -> Unit): () -> Unit {
+    var attempt by remember { mutableStateOf<com.slopus.happy.analytics.ConfigAttempt?>(null) }
+    DisposableEffect(Unit) { onDispose { attempt?.cancelled() } }
+    LaunchedEffect(state) {
+        when (val now = state) {
+            CloudSignInRun.State.Done -> attempt?.ok()
+            is CloudSignInRun.State.Failed -> attempt?.failed(chatGptError(now.code))
+            CloudSignInRun.State.Idle -> attempt?.cancelled()
+            else -> return@LaunchedEffect
+        }
+        attempt = null
+    }
+    return {
+        Analytics.control(control, providerKind = ProviderKind.OpenAi)
+        attempt?.cancelled()
+        attempt = Analytics.config(ConfigAction.ProviderSignIn, ProviderKind.OpenAi)
+        start()
+    }
+}
+
+/** A failed ChatGPT sign-in's server code as `config_ended` names it. */
+private fun chatGptError(code: String?): com.slopus.happy.analytics.ConfigError = when (code) {
+    "expired" -> com.slopus.happy.analytics.ConfigError.Timeout
+    "conflict" -> com.slopus.happy.analytics.ConfigError.Conflict
+    "unavailable_on_phone" -> com.slopus.happy.analytics.ConfigError.Unsupported
+    else -> com.slopus.happy.analytics.ConfigError.Refused
 }
 
 /**
@@ -935,7 +988,11 @@ private fun CloudClaudePage(graph: AppGraph, nav: NavHostController, connectionI
         destination = destination,
         onDestination = { destination = it },
         vendors = emptyList(),
-        add = { _, secret, to -> CloudProviders.addCredential(session.client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret) },
+        add = { _, secret, to ->
+            configuring(ConfigAction.ProviderConnect, providerKind(CloudProviders.CLAUDE_CODE)) {
+                CloudProviders.addCredential(session.client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret)
+            }
+        },
         nav = nav,
     )
 }
@@ -975,7 +1032,11 @@ private fun CloudApiKeyPage(graph: AppGraph, nav: NavHostController, connectionI
         onDestination = { destination = it },
         vendors = listOf(CloudProviders.OPENAI, CloudProviders.ANTHROPIC, CloudProviders.GROK),
         initialVendor = vendor,
-        add = { picked, secret, to -> CloudProviders.addCredential(session.client, CloudProviders.container(to, picked), picked, "api_key", secret) },
+        add = { picked, secret, to ->
+            configuring(ConfigAction.ProviderConnect, providerKind(picked)) {
+                CloudProviders.addCredential(session.client, CloudProviders.container(to, picked), picked, "api_key", secret)
+            }
+        },
         nav = nav,
     )
 }
@@ -1012,6 +1073,7 @@ private fun CloudSecretFlow(
         onVendor = { vendor = it },
         phase = phase,
         onSubmit = { secret ->
+            Analytics.control(Control.Save)
             phase = SecretPhase.Checking
             scope.launch {
                 phase = try {
@@ -1026,7 +1088,7 @@ private fun CloudSecretFlow(
                 }
             }
         },
-        onRetry = { phase = SecretPhase.Editing },
+        onRetry = { Analytics.control(Control.Retry); phase = SecretPhase.Editing },
         onBack = { nav.popBackStack() },
     )
 }
@@ -1101,10 +1163,11 @@ private fun CloudCustomPage(graph: AppGraph, nav: NavHostController, connectionI
     CloudCustomScreen(
         phase = phase,
         onSubmit = { draft ->
+            Analytics.control(Control.Save)
             phase = SecretPhase.Checking
             scope.launch {
                 phase = try {
-                    CloudProviders.defineCustom(session.client, draft)
+                    configuring(ConfigAction.ProviderConnect, ProviderKind.Other) { CloudProviders.defineCustom(session.client, draft) }
                     SecretPhase.Done
                 } catch (e: CancellationException) {
                     throw e
@@ -1115,7 +1178,7 @@ private fun CloudCustomPage(graph: AppGraph, nav: NavHostController, connectionI
                 }
             }
         },
-        onRetry = { phase = SecretPhase.Editing },
+        onRetry = { Analytics.control(Control.Retry); phase = SecretPhase.Editing },
         onBack = { nav.popBackStack() },
         readModels = { baseUrl, apiKey -> CloudProviders.endpointModels(session.client, baseUrl, apiKey) },
     )

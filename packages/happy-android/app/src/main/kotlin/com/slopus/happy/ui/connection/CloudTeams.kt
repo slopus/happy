@@ -127,11 +127,12 @@ internal fun CloudTeams(graph: AppGraph, nav: NavHostController, connectionId: S
             creating = creating,
             onRetry = source::retry,
             onBack = { nav.popBackStack() },
-            onOpen = { nav.navigate(CloudTeamRoute(connectionId, it)) },
-            onNew = { naming = true },
+            onOpen = { com.slopus.happy.analytics.Analytics.open(com.slopus.happy.analytics.Screen.Team); nav.navigate(CloudTeamRoute(connectionId, it)) },
+            onNew = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamCreate); naming = true },
         )
     }
     if (naming) {
+        com.slopus.happy.analytics.OverlayShown(com.slopus.happy.analytics.Screen.TeamCreate)
         PromptModal(
             Prompt(
                 title = stringResource(R.string.cloud_teams_new),
@@ -144,7 +145,7 @@ internal fun CloudTeams(graph: AppGraph, nav: NavHostController, connectionId: S
                 creating = true
                 scope.launch {
                     try {
-                        val made = ServerTeams.create(session.client, trimmed.take(TEAM_NAME_MAX))
+                        val made = com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.TeamCreate) { ServerTeams.create(session.client, trimmed.take(TEAM_NAME_MAX)) }
                         source.retry()
                         // Only from where it was asked: a page opened meanwhile stays.
                         if (nav.currentBackStackEntry?.id == entry.id) nav.navigate(CloudTeamRoute(connectionId, made.id))
@@ -339,13 +340,14 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
             onRetry = source::retry,
             onBack = { nav.popBackStack() },
             onOpenMember = { nav.navigate(MemberProfileRoute(connectionId, it)) },
-            onRename = { renaming = loaded?.team },
-            onDelete = { deleting = loaded?.team },
-            onAdd = { adding = true },
-            onRemove = { removing = it },
+            onRename = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamRename); renaming = loaded?.team },
+            onDelete = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamDelete); deleting = loaded?.team },
+            onAdd = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Open, com.slopus.happy.analytics.Place.of(com.slopus.happy.analytics.Screen.TeamAddMember)); adding = true },
+            onRemove = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamRemoveMember); removing = it },
         )
     }
     renaming?.let { asked ->
+        com.slopus.happy.analytics.OverlayShown(com.slopus.happy.analytics.Screen.TeamRename)
         PromptModal(
             Prompt(
                 title = stringResource(R.string.cloud_team_rename_title),
@@ -357,7 +359,7 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
                 val trimmed = name?.trim().orEmpty()
                 if (trimmed.isEmpty() || trimmed == asked.name) return@Prompt
                 change(RENAME) {
-                    ServerTeams.rename(session.client, asked, trimmed.take(TEAM_NAME_MAX))
+                    com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.TeamRename) { ServerTeams.rename(session.client, asked, trimmed.take(TEAM_NAME_MAX)) }
                     source.retry()
                 }
             },
@@ -365,15 +367,17 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
         )
     }
     deleting?.let { asked ->
+        com.slopus.happy.analytics.OverlayShown(com.slopus.happy.analytics.Screen.TeamDeleteConfirm)
         HappyAlert(
             Alert(
                 title = stringResource(R.string.cloud_team_delete_title, asked.name),
                 message = stringResource(R.string.cloud_team_delete_message),
                 buttons = listOf(
-                    AlertButton(stringResource(R.string.common_cancel)),
+                    AlertButton(stringResource(R.string.common_cancel)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
                     AlertButton(stringResource(R.string.cloud_team_delete), destructive = true) {
+                        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm)
                         change(DELETE) {
-                            ServerTeams.delete(session.client, asked)
+                            com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.TeamDelete) { ServerTeams.delete(session.client, asked) }
                             // Back only from the team's own page: anything opened over it meanwhile stays.
                             if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
                         }
@@ -390,9 +394,10 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
                 title = stringResource(R.string.cloud_team_remove_title, personName(person.name, person.accountId), teamName),
                 message = stringResource(R.string.cloud_team_remove_message),
                 buttons = listOf(
-                    AlertButton(stringResource(R.string.common_cancel)),
+                    AlertButton(stringResource(R.string.common_cancel)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
                     AlertButton(stringResource(R.string.cloud_team_remove_confirm), destructive = true) {
-                        change(person.accountId) { source.show(ServerTeams.remove(session.client, teamId, person.accountId)) }
+                        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm)
+                        change(person.accountId) { source.show(com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.TeamMemberRemove) { ServerTeams.remove(session.client, teamId, person.accountId) }) }
                     },
                 ),
             ),
@@ -400,6 +405,7 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
         )
     }
     if (adding && loaded != null && server != null) {
+        com.slopus.happy.analytics.OverlayShown(com.slopus.happy.analytics.Screen.TeamAddMember)
         AddPeopleSheet(
             candidates = membersInOrder(server.members.filter { !loaded.direct(it.accountId) }),
             photos = server.photos,
@@ -407,7 +413,8 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
             onAdd = { accounts ->
                 adding = false
                 change(ADD) {
-                    for (account in accounts) source.show(ServerTeams.add(session.client, teamId, account))
+                    com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.TeamAddMember)
+                    com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.TeamMemberAdd) { for (account in accounts) source.show(ServerTeams.add(session.client, teamId, account)) }
                 }
             },
         )

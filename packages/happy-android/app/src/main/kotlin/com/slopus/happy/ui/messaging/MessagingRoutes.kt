@@ -302,8 +302,14 @@ private fun ChannelSettingsPage(session: AgentSession, source: MessagingSource, 
     val actions = remember(work, resources, view.channel) {
         ChannelSettingsActions(
             onBack = { nav.popBackStack() },
-            onSave = { change -> view.channel?.let { channel -> work.run(resources) { source.update(channel, change) } } },
-            onNotify = { level -> work.run(resources) { source.setNotify(route.channelId, level) } },
+            onSave = { change ->
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save)
+                view.channel?.let { channel -> work.run(resources) { com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.SettingSave) { source.update(channel, change) } } }
+            },
+            onNotify = { level ->
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SettingNotificationKind)
+                work.run(resources) { com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.SettingSave) { source.setNotify(route.channelId, level) } }
+            },
             onAddPeople = { nav.navigate(ChannelAddPeopleRoute(route.connectionId, route.channelId)) },
             onRemove = { userId -> work.run(resources) { source.removeMember(route.channelId, userId) } },
             onLeave = { work.run(resources) { source.leave(route.channelId); leaveToHome() } },

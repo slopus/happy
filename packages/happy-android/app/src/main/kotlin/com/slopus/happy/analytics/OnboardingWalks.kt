@@ -102,12 +102,26 @@ class OnboardingWalks(
      */
     @Synchronized
     fun changed(connectionId: String, gate: OnboardingGate, now: Long) {
-        val walk = walk(connectionId, null) ?: return
         val skipped = when (gate.status) {
             OnboardingGate.Status.Done -> false
             OnboardingGate.Status.Skipped -> true
             else -> return
         }
+        ended(connectionId, gate, skipped, now)
+    }
+
+    /**
+     * The server took what [gate] asks for from this phone: the profile's
+     * name, saved (`PATCH /v0/profile` answered). Done as [changed] would
+     * have it, once per walk: the step leaves on that answer ([OnboardingFlow]'s
+     * `passed`), so a read saying the gate is done may come only after the
+     * walk has moved on, or never be read while the walk is on screen.
+     */
+    @Synchronized
+    fun done(connectionId: String, gate: OnboardingGate, now: Long) = ended(connectionId, gate, skipped = false, now)
+
+    private fun ended(connectionId: String, gate: OnboardingGate, skipped: Boolean, now: Long) {
+        val walk = walk(connectionId, null) ?: return
         val viewedAt = walk.open.remove(gate.id) ?: return
         if (!walk.completed.add(gate.id)) return
         val id = gateId(gate)

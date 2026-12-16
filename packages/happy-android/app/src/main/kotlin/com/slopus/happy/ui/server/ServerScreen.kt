@@ -1,5 +1,9 @@
 package com.slopus.happy.ui.server
 
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.ConfigError
+import com.slopus.happy.analytics.Control
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -117,14 +121,17 @@ fun ServerScreen(
 
     fun save() {
         val url = input
+        Analytics.control(Control.CustomServerSave)
+        val attempt = Analytics.config(ConfigAction.CustomServerSave)
         if (url.isBlank()) {
+            attempt.failed(ConfigError.InvalidInput)
             alert = Alert(strings.error, strings.enterUrl, listOf(AlertButton(strings.ok)))
             return
         }
         when (ServerConfig.validate(url)) {
-            ServerConfig.Validation.Empty -> error = strings.urlEmpty
-            ServerConfig.Validation.NotHttp -> error = strings.urlProtocol
-            ServerConfig.Validation.Malformed -> error = strings.urlInvalid
+            ServerConfig.Validation.Empty -> error = strings.urlEmpty.also { attempt.failed(ConfigError.InvalidInput) }
+            ServerConfig.Validation.NotHttp -> error = strings.urlProtocol.also { attempt.failed(ConfigError.InvalidInput) }
+            ServerConfig.Validation.Malformed -> error = strings.urlInvalid.also { attempt.failed(ConfigError.InvalidInput) }
             ServerConfig.Validation.Valid -> scope.launch {
                 validating = true
                 error = null
@@ -136,11 +143,24 @@ fun ServerScreen(
                     ServerProbe.ServerError -> strings.serverError
                     ServerProbe.Unreachable -> strings.unreachable
                 }
+                when (result) {
+                    ServerProbe.HappyServer -> Unit
+                    ServerProbe.NotHappyServer -> attempt.failed(ConfigError.InvalidInput)
+                    ServerProbe.ServerError -> attempt.failed(ConfigError.ServerError)
+                    ServerProbe.Unreachable -> attempt.failed(ConfigError.Offline)
+                }
                 if (result == ServerProbe.HappyServer) {
                     alert = Alert(
                         strings.changeServer,
                         strings.continueWithServer,
-                        listOf(AlertButton(strings.cancel), AlertButton(strings.continueLabel, destructive = true) { onSave(url) }),
+                        listOf(
+                            AlertButton(strings.cancel) { Analytics.control(Control.Cancel); attempt.cancelled() },
+                            AlertButton(strings.continueLabel, destructive = true) {
+                                Analytics.control(Control.Confirm)
+                                onSave(url)
+                                attempt.ok()
+                            },
+                        ),
                         // Modal.confirm: only a button answers it.
                         cancelable = false,
                     )
@@ -150,12 +170,15 @@ fun ServerScreen(
     }
 
     fun reset() {
+        Analytics.control(Control.CustomServerReset)
         alert = Alert(
             strings.resetToDefault,
             strings.resetServerDefault,
             listOf(
-                AlertButton(strings.cancel),
+                AlertButton(strings.cancel) { Analytics.control(Control.Cancel) },
                 AlertButton(strings.reset, destructive = true) {
+                    Analytics.control(Control.Confirm)
+                    Analytics.config(ConfigAction.CustomServerSave).ok()
                     onReset()
                     input = ""
                 },

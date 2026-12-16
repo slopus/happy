@@ -175,7 +175,7 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
         val version = bot?.string("version") ?: return
         if (state.saving) return
         stateFlow.update { it.copy(saving = true) }
-        attempt(Failure(save = true, removing = false)) { editor.save(form, version) }
+        attempt(Failure(save = true, removing = false), com.slopus.happy.analytics.ConfigAction.SettingSave) { editor.save(form, version) }
     }
 
     fun setPhoto(jpeg: ByteArray) {
@@ -183,22 +183,22 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
         if (stateFlow.value.photoBusy) return
         pickedFlow.value = jpeg
         stateFlow.update { it.copy(photoBusy = true) }
-        attempt(Failure(save = false, removing = false)) { editor.setAvatar(jpeg, version) }
+        attempt(Failure(save = false, removing = false), com.slopus.happy.analytics.ConfigAction.AgentAvatarChange) { editor.setAvatar(jpeg, version) }
     }
 
     fun removePhoto() {
         val version = bot?.string("version") ?: return
         if (stateFlow.value.photoBusy) return
         stateFlow.update { it.copy(photoBusy = true) }
-        attempt(Failure(save = false, removing = true)) { editor.removeAvatar(version) }
+        attempt(Failure(save = false, removing = true), com.slopus.happy.analytics.ConfigAction.AgentAvatarChange) { editor.removeAvatar(version) }
     }
 
     fun dismissFailure() { failureFlow.value = null }
 
-    private fun attempt(failure: Failure, change: suspend () -> JsonObject) {
+    private fun attempt(failure: Failure, action: com.slopus.happy.analytics.ConfigAction, change: suspend () -> JsonObject) {
         viewModelScope.launch {
             try {
-                change().also(session::upsertBot).let(::heard)
+                com.slopus.happy.analytics.configuring(action, block = change).also(session::upsertBot).let(::heard)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -344,8 +344,8 @@ fun BotSettingsScreen(
             Alert(
                 stringResource(R.string.policy_discard_title),
                 buttons = listOf(
-                    AlertButton(stringResource(R.string.policy_keep_editing)),
-                    AlertButton(stringResource(R.string.policy_discard), destructive = true) { onBack() },
+                    AlertButton(stringResource(R.string.policy_keep_editing)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
+                    AlertButton(stringResource(R.string.policy_discard), destructive = true) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm); onBack() },
                 ),
             ),
             onDismiss = { asking = false },
@@ -417,9 +417,9 @@ internal fun BotSettingsEntry(graph: AppGraph, nav: NavHostController, route: Bo
             state = state,
             photo = photo,
             onEdit = model::edit,
-            onSave = model::save,
-            onChangePhoto = choosePhoto,
-            onRemovePhoto = model::removePhoto,
+            onSave = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); model.save() },
+            onChangePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AgentEditAvatar); choosePhoto() },
+            onRemovePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove); model.removePhoto() },
             onBack = { nav.popBackStack() },
         )
     }

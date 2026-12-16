@@ -208,6 +208,7 @@ fun SupportBobaCard(onClick: () -> Unit, subscribed: Boolean = false) {
 @Composable
 fun supportBobaEntry(onClick: () -> Unit) = SettingsEntry(
     id = AgentVoiceTags.SUPPORT,
+    target = com.slopus.happy.analytics.Screen.SettingsSupport,
     title = stringResource(R.string.agent_voice_support_title),
     icon = { SettingsTile(Ionicon.Heart, SettingsTiles.red) },
     onClick = onClick,
@@ -217,6 +218,7 @@ fun supportBobaEntry(onClick: () -> Unit) = SettingsEntry(
 @Composable
 fun agentVoiceEntry(summary: AgentVoiceSummary, onClick: () -> Unit) = SettingsEntry(
     id = AgentVoiceTags.ROW,
+    target = com.slopus.happy.analytics.Screen.SettingsVoice,
     title = stringResource(R.string.agent_voice_title),
     icon = { SettingsTile(Ionicon.MicOutline, SettingsTiles.orange) },
     detail = if (summary.minutesLeft > 0) stringResource(R.string.agent_voice_minutes_left, summary.minutesLeft) else stringResource(R.string.agent_voice_used_up),

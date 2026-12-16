@@ -297,12 +297,14 @@ fun AgentConnectionSettingsScreen(
             listOfNotNull(
                 SettingsEntry(
                     id = AgentSettingsTags.APPEARANCE,
+                    target = com.slopus.happy.analytics.Screen.SettingsAppearance,
                     title = stringResource(R.string.settings_appearance),
                     icon = { SettingsTile(Ionicon.ColorPaletteOutline, SettingsTiles.purple) },
                     onClick = actions.onAppearance,
                 ),
                 SettingsEntry(
                     id = AgentSettingsTags.PROFILE,
+                    target = com.slopus.happy.analytics.Screen.SettingsProfile,
                     title = stringResource(R.string.settings_account_profile),
                     icon = { PersonPicture(person.photo, person.seed ?: profile.id, SettingsPageSpec.tile) },
                     detail = person.name.takeIf { it.isNotEmpty() },
@@ -312,6 +314,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onDataStorage?.let { open ->
                     SettingsEntry(
                         id = DataStorageTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsDataStorage,
                         title = stringResource(R.string.data_storage_title),
                         icon = { SettingsTile(Ionicon.ServerOutline, SettingsTiles.green) },
                         onClick = open,
@@ -321,6 +324,7 @@ fun AgentConnectionSettingsScreen(
                 (actions.onSharing ?: actions.onNotifications)?.let { open ->
                     SettingsEntry(
                         id = AgentSharingTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsSharing,
                         title = stringResource(R.string.cloud_push_title),
                         icon = { SettingsTile(Ionicon.NotificationsOutline, SettingsTiles.red) },
                         onClick = open,
@@ -333,6 +337,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onAgents?.let { open ->
                     SettingsEntry(
                         id = AgentAgentsTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsAgents,
                         title = stringResource(R.string.settings_agents),
                         icon = { SettingsTile(Ionicon.OptionsOutline, SettingsTiles.teal) },
                         onClick = open,
@@ -341,6 +346,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onProviderAccounts?.let { open ->
                     SettingsEntry(
                         id = ProviderAccountsTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.ProviderAccounts,
                         title = stringResource(R.string.provider_accounts_title),
                         icon = { SettingsTile(Ionicon.KeyOutline, SettingsTiles.indigo) },
                         onClick = open,
@@ -349,6 +355,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onProviders?.let { open ->
                     SettingsEntry(
                         id = CloudProvidersTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.ModelProviders,
                         title = stringResource(R.string.cloud_providers_title),
                         icon = { SettingsTile(Ionicon.SparklesOutline, SettingsTiles.indigo) },
                         onClick = open,
@@ -359,6 +366,7 @@ fun AgentConnectionSettingsScreen(
                     actions.onPolicy?.let { open ->
                         SettingsEntry(
                             id = PolicyDocumentTags.row(document),
+                            target = if (document == com.slopus.happy.agent.PolicyDocument.Instructions) com.slopus.happy.analytics.Screen.SettingsInstructions else com.slopus.happy.analytics.Screen.SettingsSecurityPolicy,
                             title = stringResource(if (document == com.slopus.happy.agent.PolicyDocument.Instructions) R.string.policy_instructions else R.string.policy_security),
                             icon = { SettingsTile(if (document == com.slopus.happy.agent.PolicyDocument.Instructions) Ionicon.DocumentTextOutline else Ionicon.ShieldCheckmarkOutline, if (document == com.slopus.happy.agent.PolicyDocument.Instructions) SettingsTiles.blue else SettingsTiles.green) },
                             onClick = { open(document) },
@@ -369,6 +377,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onCompute?.let { open ->
                     SettingsEntry(
                         id = ComputeTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.Computers,
                         title = stringResource(R.string.compute_title),
                         icon = { SettingsTile(Ionicon.ServerOutline, SettingsTiles.blue) },
                         onClick = open,
@@ -377,6 +386,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onSecrets?.let { open ->
                     SettingsEntry(
                         id = AgentSettingsTags.SECRETS,
+                        target = com.slopus.happy.analytics.Screen.SettingsSecrets,
                         title = stringResource(R.string.cloud_settings_secrets),
                         icon = { SettingsTile(Ionicon.LockClosedOutline, SettingsTiles.indigo) },
                         onClick = open,
@@ -385,6 +395,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onUsage?.let { open ->
                     SettingsEntry(
                         id = AgentUsageTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsUsage,
                         title = stringResource(R.string.usage_title),
                         icon = { SettingsTile(Ionicon.AnalyticsOutline, SettingsTiles.teal) },
                         onClick = open,
@@ -394,6 +405,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onPlugins?.let { open ->
                     SettingsEntry(
                         id = PluginsTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.Plugins,
                         title = stringResource(R.string.plugins_title),
                         icon = { SettingsTile(Ionicon.ExtensionPuzzleOutline, SettingsTiles.orange) },
                         onClick = open,
@@ -407,6 +419,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onMembers?.let { open ->
                     SettingsEntry(
                         id = CloudTags.MEMBERS,
+                        target = com.slopus.happy.analytics.Screen.TeamMembers,
                         title = stringResource(R.string.cloud_members),
                         icon = { SettingsTile(Ionicon.PeopleOutline, SettingsTiles.orange) },
                         onClick = open,
@@ -415,6 +428,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onTeams?.let { open ->
                     SettingsEntry(
                         id = CloudTags.TEAMS,
+                        target = com.slopus.happy.analytics.Screen.Teams,
                         title = stringResource(R.string.cloud_teams),
                         icon = { SettingsTile(Ionicon.ShieldCheckmarkOutline, SettingsTiles.indigo) },
                         onClick = open,
@@ -424,6 +438,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onSystemMonitor?.let { open ->
                     SettingsEntry(
                         id = SystemMonitorTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsSystemMonitor,
                         title = stringResource(R.string.agent_search_kind_system_monitor),
                         icon = { SettingsTile(Ionicon.PulseOutline, SettingsTiles.teal) },
                         onClick = open,
@@ -433,6 +448,7 @@ fun AgentConnectionSettingsScreen(
                 actions.onBilling?.let { open ->
                     SettingsEntry(
                         id = AgentBillingTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsBilling,
                         title = stringResource(R.string.billing_title),
                         icon = { SettingsTile(Ionicon.CardOutline, SettingsTiles.green) },
                         onClick = open,
@@ -447,6 +463,7 @@ fun AgentConnectionSettingsScreen(
                 daemonVersion?.takeIf(String::isNotBlank)?.let { version ->
                     SettingsEntry(
                         id = AgentSettingsTags.DAEMON_VERSION,
+                        control = com.slopus.happy.analytics.Control.Copy,
                         title = "${stringResource(R.string.account_kind_agent)} · ${stringResource(R.string.common_version)}",
                         detail = version,
                         icon = { SettingsTile(Ionicon.InformationCircleOutline, SettingsTiles.gray) },

@@ -139,6 +139,7 @@ fun DataStorageScreen(
             ),
             SettingsEntry(
                 id = DataStorageTags.CLEAR,
+                control = com.slopus.happy.analytics.Control.DataClearCache,
                 title = stringResource(R.string.data_storage_clear_media),
                 destructive = true,
                 chevron = false,
@@ -181,6 +182,7 @@ fun DataStorageScreen(
         onConnection?.let { open ->
             SettingsCard(SettingsSection(listOf(SettingsEntry(
                 id = ConnectionPageTags.ROW,
+                target = com.slopus.happy.analytics.Screen.SettingsConnection,
                 title = stringResource(R.string.connection_title),
                 icon = { SettingsTile(Ionicon.GlobeOutline, SettingsTiles.blue) },
                 onClick = open,

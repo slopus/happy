@@ -151,9 +151,9 @@ fun PairingScreen(
             actions = {
                 HeroActionsTop()
                 // Neither is the default (Kirill): the same neutral pill, width and weight, so the emoji decide, not the button.
-                NeutralAction(stringResource(R.string.pairing_match), onConfirm, ink, Modifier.testTag(PairingTags.MATCH))
+                NeutralAction(stringResource(R.string.pairing_match), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMatch); onConfirm() }, ink, Modifier.testTag(PairingTags.MATCH))
                 Spacer(Modifier.height(PairingSpec.actionGap))
-                NeutralAction(stringResource(R.string.pairing_mismatch), onReject, ink, Modifier.testTag(PairingTags.MISMATCH))
+                NeutralAction(stringResource(R.string.pairing_mismatch), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMismatch); onReject() }, ink, Modifier.testTag(PairingTags.MISMATCH))
             }
         }
         is PairingState.Confirming -> {

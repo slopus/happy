@@ -303,9 +303,9 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     }
     ServerSignInScreen(
         state = state,
-        onOpenBrowser = openBrowser,
-        onSubmitName = { flow?.submitName(it) },
-        onRetry = { flow?.retry() },
+        onOpenBrowser = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServerSignInSignIn); openBrowser() },
+        onSubmitName = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServerSignInContinue); flow?.submitName(it) },
+        onRetry = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); flow?.retry() },
         onBack = { nav.popBackStack() },
     )
 }

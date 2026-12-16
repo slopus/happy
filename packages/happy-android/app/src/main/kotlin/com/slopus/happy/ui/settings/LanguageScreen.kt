@@ -92,6 +92,7 @@ fun languagePageEntries(preferredLanguage: String?, detectedLanguageName: String
     val current = Languages.byCode(preferredLanguage)?.code
     fun row(code: String?, title: String, subtitle: String?) = SettingsEntry(
         id = LanguageTags.row(code),
+        control = com.slopus.happy.analytics.Control.SettingLanguage,
         title = title,
         subtitle = subtitle,
         icon = { ItemIcon(Ionicon.LanguageOutline, SettingsSpec.blue) },

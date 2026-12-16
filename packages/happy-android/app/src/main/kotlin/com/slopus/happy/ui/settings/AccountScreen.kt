@@ -186,7 +186,10 @@ fun AccountScreen(
                     rightElement = {
                         HappySwitch(
                             checked = !analyticsOptOut,
-                            onCheckedChange = { enabled -> onAnalyticsOptOutChange(!enabled) },
+                            onCheckedChange = { enabled ->
+                                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SettingAnalytics, isOn = enabled)
+                                onAnalyticsOptOutChange(!enabled)
+                            },
                             modifier = Modifier.testTag(AccountTags.ANALYTICS_SWITCH),
                             label = analytics,
                         )
@@ -210,7 +213,7 @@ fun AccountScreen(
                 Item(
                     title = stringResource(R.string.push_request_again),
                     icon = { SettingsTile(Ionicon.ShieldCheckmarkOutline, SettingsTiles.green) },
-                    onClick = onRequestPush,
+                    onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SettingNotifications, isOn = true); onRequestPush() },
                     loading = push.requesting,
                     enabled = !(push.requesting || push.loading || unsupported),
                     showChevron = false,
@@ -220,7 +223,7 @@ fun AccountScreen(
                     title = stringResource(R.string.push_reregister),
                     subtitle = push.currentToken?.let { stringResource(R.string.push_current_token, PushText.fingerprint(it)) },
                     icon = { SettingsTile(Ionicon.RefreshOutline, SettingsTiles.orange) },
-                    onClick = onRefreshPush,
+                    onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Refresh); onRefreshPush() },
                     loading = push.refreshing,
                     enabled = !(push.refreshing || push.loading),
                     showChevron = false,
@@ -248,13 +251,14 @@ fun AccountScreen(
                         subtitleLines = 0,
                         icon = { SettingsTile(if (current) Ionicon.PhonePortraitOutline else Ionicon.TrashOutline, if (current) SettingsTiles.gray else SettingsTiles.red) },
                         onClick = if (current) {
-                            { copied(fingerprint, token.token) }
+                            { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Copy); copied(fingerprint, token.token) }
                         } else {
                             {
+                                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove)
                                 alert = Alert(
                                     deleteTitle,
                                     resources.getString(R.string.push_delete_message, fingerprint),
-                                    listOf(AlertButton(cancel), AlertButton(delete, destructive = true) { onDeletePushToken(token) }),
+                                    listOf(AlertButton(cancel) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) }, AlertButton(delete, destructive = true) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm); onDeletePushToken(token) }),
                                     cancelable = false,
                                 )
                             }
@@ -306,7 +310,7 @@ fun BackupScreen(
                 Item(
                     title = stringResource(if (revealed) R.string.settings_hide_secret_key else R.string.settings_show_secret_key),
                     icon = { SettingsTile(if (revealed) Ionicon.EyeOffOutline else Ionicon.EyeOutline, SettingsTiles.orange) },
-                    onClick = { revealed = !revealed },
+                    onClick = { if (!revealed) com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.BackupShowKey); revealed = !revealed },
                     showChevron = false,
                     modifier = Modifier.revealRow(AccountTags.SECRET_KEY),
                 )
@@ -317,7 +321,7 @@ fun BackupScreen(
                         color = colors.text,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(role = Role.Button, onClick = ::copyKey)
+                            .clickable(role = Role.Button, onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.BackupCopyKey); copyKey() })
                             .testTag(AccountTags.SECRET_KEY_TEXT)
                             .padding(horizontal = AccountSpec.secretPaddingHorizontal, vertical = AccountSpec.secretPaddingVertical),
                     )
@@ -325,7 +329,7 @@ fun BackupScreen(
                         title = stringResource(R.string.settings_copy_secret_key),
                         titleColor = colors.textLink,
                         icon = { Icon(Ionicon.CopyOutline, 22.dp, colors.textLink) },
-                        onClick = ::copyKey,
+                        onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.BackupCopyKey); copyKey() },
                         showChevron = false,
                         modifier = Modifier.testTag(AccountTags.COPY_SECRET_KEY),
                     )
@@ -336,7 +340,7 @@ fun BackupScreen(
                     title = stringResource(R.string.settings_account_link_new_device),
                     detail = if (linkingDevice) stringResource(R.string.common_scanning) else null,
                     icon = { SettingsTile(Ionicon.QrCodeOutline, SettingsTiles.indigo) },
-                    onClick = onLinkNewDevice,
+                    onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PhonePair); onLinkNewDevice() },
                     enabled = !linkingDevice,
                     showChevron = false,
                     modifier = Modifier.revealRow(AccountTags.LINK_DEVICE),
@@ -346,7 +350,7 @@ fun BackupScreen(
                 Item(
                     title = stringResource(R.string.account_kind_restore_another_cli_account),
                     icon = { SettingsTile(Ionicon.KeyOutline, SettingsTiles.blue) },
-                    onClick = onRestore,
+                    onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeRestoreAccount); onRestore() },
                     modifier = Modifier.revealRow(AccountTags.RESTORE),
                 )
             }
@@ -391,6 +395,7 @@ fun accountPageEntries(
 fun backupPageEntries(open: (row: String) -> Unit): List<SettingsEntry> = listOf(
     SettingsEntry(
         id = AccountTags.SECRET_KEY,
+        control = com.slopus.happy.analytics.Control.BackupShowKey,
         title = stringResource(R.string.settings_show_secret_key),
         icon = { SettingsTile(Ionicon.EyeOutline, SettingsTiles.orange) },
         onClick = { open(AccountTags.SECRET_KEY) },
@@ -398,6 +403,7 @@ fun backupPageEntries(open: (row: String) -> Unit): List<SettingsEntry> = listOf
     ),
     SettingsEntry(
         id = AccountTags.LINK_DEVICE,
+        control = com.slopus.happy.analytics.Control.PhonePair,
         title = stringResource(R.string.settings_account_link_new_device),
         icon = { SettingsTile(Ionicon.QrCodeOutline, SettingsTiles.indigo) },
         onClick = { open(AccountTags.LINK_DEVICE) },
@@ -405,6 +411,7 @@ fun backupPageEntries(open: (row: String) -> Unit): List<SettingsEntry> = listOf
     ),
     SettingsEntry(
         id = AccountTags.RESTORE,
+        control = com.slopus.happy.analytics.Control.WelcomeRestoreAccount,
         title = stringResource(R.string.account_kind_restore_another_cli_account),
         icon = { SettingsTile(Ionicon.KeyOutline, SettingsTiles.blue) },
         onClick = { open(AccountTags.RESTORE) },

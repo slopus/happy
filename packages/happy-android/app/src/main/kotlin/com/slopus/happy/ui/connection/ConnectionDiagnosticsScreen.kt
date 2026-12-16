@@ -104,7 +104,7 @@ fun ConnectionDiagnosticsScreen(state: ConnectionPageState, appVersion: String, 
                 detail = if (copied == true) stringResource(R.string.common_copied) else null,
                 showChevron = false,
                 titleLines = 0,
-                onClick = { scope.launch { copied = onCopy(connectionDiagnosticsText(state, appVersion)) } },
+                onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Copy); scope.launch { copied = onCopy(connectionDiagnosticsText(state, appVersion)) } },
             )
         }
     }

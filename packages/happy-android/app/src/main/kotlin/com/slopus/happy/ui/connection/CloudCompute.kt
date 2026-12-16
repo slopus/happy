@@ -57,6 +57,13 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.Control
+import com.slopus.happy.analytics.OverlayShown
+import com.slopus.happy.analytics.configError
+import com.slopus.happy.analytics.configuring
+import com.slopus.happy.analytics.Screen as AnalyticsScreen
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.ComputeAccess
@@ -188,9 +195,9 @@ internal fun ComputePage(role: ComputeRole, source: ComputeSource, onOpen: (Comp
     ComputeScreen(
         state, role, pending, failure,
         ComputeActions(
-            onRetry = { scope.launch { source.refresh() } },
-            onAdd = { add = ComputerAdd.open(role) },
-            onOpen = onOpen,
+            onRetry = { Analytics.control(Control.Retry); scope.launch { source.refresh() } },
+            onAdd = { Analytics.control(Control.ComputerAdd); add = ComputerAdd.open(role) },
+            onOpen = { Analytics.open(AnalyticsScreen.Computer); onOpen(it) },
             onAnswer = { approval, approve ->
                 if (approval.key !in pending.answers) {
                     pending = pending.copy(answers = pending.answers + (approval.key to approve))
@@ -212,9 +219,10 @@ internal fun ComputePage(role: ComputeRole, source: ComputeSource, onOpen: (Comp
         onBack,
     )
     add?.let { current ->
+        OverlayShown(AnalyticsScreen.ComputerAdd)
         // The install carries a single-use secret: kept off screenshots and the recents thumbnail.
         PageDialog(
-            onDismissRequest = { if (current.closable) add = null },
+            onDismissRequest = { if (current.closable) { Analytics.control(Control.Close); add = null } },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, securePolicy = SecureFlagPolicy.SecureOn),
         ) {
             ComputerAddScreen(
@@ -224,19 +232,25 @@ internal fun ComputePage(role: ComputeRole, source: ComputeSource, onOpen: (Comp
                 onCreate = {
                     val creating = add?.create()
                     if (creating != null) {
+                        Analytics.control(Control.ComputerAdd)
                         add = creating
                         scope.launch {
+                            val attempt = Analytics.config(ConfigAction.ComputerAdd)
                             add = try {
-                                source.create(creating.draft)?.let { ComputerAdd.Shown(it) } ?: ComputerAdd.Failed(creating.draft, noCommand)
+                                source.create(creating.draft)
+                                    ?.let { attempt.ok(); ComputerAdd.Shown(it) }
+                                    ?: run { attempt.failed(com.slopus.happy.analytics.ConfigError.InvalidResponse); ComputerAdd.Failed(creating.draft, noCommand) }
                             } catch (e: CancellationException) {
+                                attempt.cancelled()
                                 throw e
                             } catch (e: Exception) {
+                                attempt.failed(configError(e))
                                 ComputerAdd.Failed(creating.draft, said(e))
                             }
                         }
                     }
                 },
-                onClose = { if (add?.closable != false) add = null },
+                onClose = { if (add?.closable != false) { Analytics.control(Control.Close); add = null } },
             )
         }
     }
@@ -483,15 +497,16 @@ internal fun ComputerPage(role: ComputeRole, source: ComputeSource, computerId: 
     ComputerScreen(
         state, computerId, role, pending, failure,
         ComputerActions(
-            onRetry = { scope.launch { source.refresh() } },
-            onRemove = { removing = it },
+            onRetry = { Analytics.control(Control.Retry); scope.launch { source.refresh() } },
+            onRemove = { Analytics.control(Control.ComputerRemove); removing = it },
             onSave = { concurrency ->
                 if (computer != null && !pending.saving) {
+                    Analytics.control(Control.Save)
                     pending = pending.copy(saving = true)
                     failure = null
                     scope.launch {
                         try {
-                            source.setConcurrency(computer, concurrency)
+                            configuring(ConfigAction.SettingSave) { source.setConcurrency(computer, concurrency) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -506,19 +521,21 @@ internal fun ComputerPage(role: ComputeRole, source: ComputeSource, computerId: 
         onBack,
     )
     removing?.let { agent ->
+        OverlayShown(AnalyticsScreen.ComputerRemoveConfirm)
         HappyAlert(Alert(
             title = stringResource(R.string.compute_remove_confirm, agent.title ?: stringResource(R.string.compute_request_agent)),
             message = stringResource(R.string.compute_remove_message),
             buttons = listOf(
-                AlertButton(stringResource(R.string.common_cancel)),
+                AlertButton(stringResource(R.string.common_cancel)) { Analytics.control(Control.Cancel) },
                 AlertButton(stringResource(R.string.compute_remove), destructive = true) {
+                    Analytics.control(Control.Confirm)
                     removing = null
                     if (computer != null && agent.id !in pending.removals) {
                         pending = pending.copy(removals = pending.removals + agent.id)
                         failure = null
                         scope.launch {
                             try {
-                                source.removeAgent(computer, agent)
+                                configuring(ConfigAction.ComputerRemove) { source.removeAgent(computer, agent) }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -785,6 +802,7 @@ private fun CommandGroup(label: String, system: String, text: String) {
             icon = { Icon(if (copied) Ionicon.Checkmark else Ionicon.CopyOutline, 22.dp, HappyTheme.colors.textLink) },
             showChevron = false,
             onClick = {
+                Analytics.control(Control.ComputerCopyCommand)
                 scope.launch {
                     val clip = ClipData.newPlainText(label, text)
                     clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }

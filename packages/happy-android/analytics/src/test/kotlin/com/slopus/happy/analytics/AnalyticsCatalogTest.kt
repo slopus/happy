@@ -266,6 +266,34 @@ class AnalyticsCatalogTest {
             ConversationKind.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Conversation, conversationKind = it)) }
             ArtifactType.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Artifact, artifactType = it)) }
             AccountKind.entries.forEach { from -> AccountKind.entries.forEach { add(AnalyticsEvent.AccountSwitched(from, it)) } }
+            // v10: every place as where a person was, every tracked one as where a control, a change or a leaving was.
+            val places = Screen.entries.map { Place.of(it) } + OnboardingStep.entries.map { Place.step(it) } +
+                OnboardingGateId.entries.map { Place.gate(it) } + listOf(Place.Other, Place.None)
+            places.forEach { previous ->
+                add(AnalyticsEvent.ScreenViewed(Screen.Settings, previous = previous))
+                add(AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Welcome, OnboardingSurface.FirstLaunch, previous))
+                add(AnalyticsEvent.OnboardingGateViewed(OnboardingGateId.Profile, OnboardingPart.Person, required = true, previous = previous))
+                add(AnalyticsEvent.ControlUsed(Place.of(Screen.Settings), Control.Open, target = previous))
+            }
+            val tracked = places.filter { it.tracked }
+            tracked.forEach { place ->
+                add(AnalyticsEvent.ControlUsed(place, Control.Back))
+                add(AnalyticsEvent.ConfigStarted(ConfigAction.ProfileSave, ConfigSurface.Settings, place))
+            }
+            Control.entries.forEach { add(AnalyticsEvent.ControlUsed(Place.step(OnboardingStep.SignIn), it, isOn = true, surface = OnboardingSurface.AddAccount)) }
+            ProviderKind.entries.forEach { add(AnalyticsEvent.ControlUsed(Place.gate(OnboardingGateId.Inference), Control.GateInferenceConnect, providerKind = it, gate = OnboardingGateId.Inference)) }
+            add(AnalyticsEvent.ControlUsed(Place.of(Screen.SettingsPrivacy), Control.SettingAnalytics, isOn = false))
+            ConfigSurface.entries.forEach { surface ->
+                ConfigAction.entries.forEach { action ->
+                    add(AnalyticsEvent.ConfigStarted(action, surface, Place.of(Screen.ModelProviders), ProviderKind.Claude, OnboardingGateId.Inference))
+                    AnalyticsEvent.ConfigEnded.Result.entries.forEach { add(AnalyticsEvent.ConfigEnded(action, surface, Place.of(Screen.ProviderAdd), it, null, DurationBucket.Under10s)) }
+                }
+            }
+            ConfigError.entries.forEach { add(AnalyticsEvent.ConfigEnded(ConfigAction.SecretAdd, ConfigSurface.Onboarding, Place.gate(OnboardingGateId.Plugins), AnalyticsEvent.ConfigEnded.Result.Failed, it, DurationBucket.Over1h, gate = OnboardingGateId.Plugins)) }
+            LeftHow.entries.forEach { how ->
+                OnboardingStep.entries.forEach { add(AnalyticsEvent.OnboardingLeft(Place.step(it), how, DurationBucket.Under10s, OnboardingSurface.SignInAgain)) }
+                OnboardingGateId.entries.forEach { add(AnalyticsEvent.OnboardingLeft(Place.gate(it), how, DurationBucket.From5mTo15m, part = OnboardingPart.Organization, walkEnded = true)) }
+            }
         }
         for (event in samples) {
             val checked = AnalyticsSchema.check(event.name, event.properties)
@@ -277,3 +305,4 @@ class AnalyticsCatalogTest {
         assertEquals(emptySet<String>(), OnboardingStep.entries.map { it.wire }.toSet() intersect AnalyticsSchema.stepsNotSent)
     }
 }
+

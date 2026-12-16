@@ -662,6 +662,8 @@ class AppGraph(
      */
     fun switchTo(id: String): Job = scope.launch {
         val from = openAccount.value
+        // A step or gate on screen is left for the other account.
+        if (from.id != id) Analytics.left(com.slopus.happy.analytics.LeftHow.AccountSwitched)
         open(id).join()
         if (from.id == id) return@launch
         withTimeoutOrNull(SWITCH_SETTLE_MILLIS) { openAccount.first { it.id == id } } ?: return@launch
