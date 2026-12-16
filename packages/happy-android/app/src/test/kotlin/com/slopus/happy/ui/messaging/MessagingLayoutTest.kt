@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.messaging.ChannelNames
@@ -119,6 +120,26 @@ class MessagingLayoutTest {
         rule.node(MessagingTags.sectionTitle("channels")).assertExists()
         rule.onNodeWithText("Channels").assertExists()
         rule.onNodeWithText("Direct messages").assertExists()
+    }
+
+    @Test
+    fun channelsAndDirectMessagesComeRightUnderTheBotsAsOnIos() {
+        val bootstrap = JsonObject(
+            Wire.bootstrap(
+                bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))),
+                tasks = listOf(Wire.task("t1", "Fix links", Wire.agent("at1"))),
+                memberships = listOf(Wire.membership("t1", "1")),
+                projects = listOf(Wire.project("p1", "Site", listOf(Wire.agent("ap1")))),
+            ) + ("profile" to buildJsonObject { put("userId", MessagingFixtures.ME) }),
+        )
+        val rows = AgentFeed.derive(AgentHomeLayoutTest.catalog(bootstrap), users = MessagingFixtures.people, messaging = MessagingFixtures.list).rows
+        fun at(predicate: (AgentFeedRow) -> Boolean) = rows.indexOfFirst(predicate).also { assertTrue("missing row", it >= 0) }
+        val bot = at { it is AgentFeedRow.Conversation && it.agentId == "ab1" }
+        val channels = at { it is AgentFeedRow.Section && it.section == AgentFeedSection.Channels }
+        val dms = at { it is AgentFeedRow.Section && it.section == AgentFeedSection.DirectMessages }
+        val task = at { it is AgentFeedRow.Conversation && it.agentId == "at1" }
+        val project = at { it is AgentFeedRow.Folder && it.id == "p1" }
+        assertTrue("the bots, then Channels, then Direct messages, then Recent and projects: $rows", bot < channels && channels < dms && dms < task && task < project)
     }
 
     @Test

@@ -390,6 +390,22 @@ data class AgentFeed(
                 if (pipelines) rows += AgentFeedRow.Pipelines
             }
             section(AgentFeedSection.Bots) { bots.forEach(::botRows) }
+            // Channels and DMs under the bots, above pins, Recent and projects, as iOS lists them.
+            if (messaging?.available == true) {
+                rows += AgentFeedRow.Section(AgentFeedSection.Channels)
+                messaging.named.forEach { joined ->
+                    val read = joined.read
+                    rows += AgentFeedRow.Channel(joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
+                }
+                rows += AgentFeedRow.MessagingAdd(AgentFeedSection.Channels)
+                rows += AgentFeedRow.Section(AgentFeedSection.DirectMessages)
+                messaging.dms.forEach { joined ->
+                    val read = joined.read
+                    val people = joined.channel.others(catalog.userId).map { id -> users[id] ?: TeamUser(id) }
+                    rows += AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
+                }
+                rows += AgentFeedRow.MessagingAdd(AgentFeedSection.DirectMessages)
+            }
             /** A task's row and its subtasks', in Recent or its pin group. */
             fun taskRows(task: JsonObject, pinGroupId: String?) {
                 val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return
@@ -449,21 +465,6 @@ data class AgentFeed(
                         }
                     folderActivity(projectAt)
                 }
-            }
-            if (messaging?.available == true) {
-                rows += AgentFeedRow.Section(AgentFeedSection.Channels)
-                messaging.named.forEach { joined ->
-                    val read = joined.read
-                    rows += AgentFeedRow.Channel(joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
-                }
-                rows += AgentFeedRow.MessagingAdd(AgentFeedSection.Channels)
-                rows += AgentFeedRow.Section(AgentFeedSection.DirectMessages)
-                messaging.dms.forEach { joined ->
-                    val read = joined.read
-                    val people = joined.channel.others(catalog.userId).map { id -> users[id] ?: TeamUser(id) }
-                    rows += AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
-                }
-                rows += AgentFeedRow.MessagingAdd(AgentFeedSection.DirectMessages)
             }
             return AgentFeed(loaded = true, rows = rows, pins = pins, spaces = spaces)
         }
