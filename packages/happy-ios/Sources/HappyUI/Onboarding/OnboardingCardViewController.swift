@@ -65,6 +65,8 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "onboarding-card"
+        // Match the other onboarding lists: only the slow-moving background is capped.
+        gradient.maximumRate = 30
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.addCard() }
