@@ -42,8 +42,17 @@ data class CloudOnboarding(
     val canFinishPair: Boolean get() = desktopHandoff?.let { it.state == DesktopHandoff.State.None && it.pairRedeemed && !it.required } == true &&
         blocking.isEmpty() && gates.none { it.blocking }
 
-    /** Its conversation, and whether the reader may send to it: the server's creator lands in it once onboarding is done, where they may. */
-    data class ChiefOfStaff(val agentId: String?, val canTalk: Boolean)
+    /**
+     * Onboarding is finished and the person's Chief of Staff waits for its first prompt: the walk ends on
+     * its intro page ([Screen.Intro]), whose Start sends it ([OnboardingApi.startChief]).
+     */
+    val introducesChief: Boolean get() = !legacy && finished && chiefOfStaff?.started == false
+
+    /**
+     * Its conversation, and whether the reader may send to it: the server's creator lands in it once onboarding is done, where they may.
+     * [started]: the person's first prompt has been sent to it; an older server doesn't say, which is true.
+     */
+    data class ChiefOfStaff(val agentId: String?, val canTalk: Boolean, val name: String? = null, val started: Boolean = true)
 
     companion object {
         /**
@@ -79,7 +88,9 @@ data class CloudOnboarding(
                 desktopHandoff = handoff,
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
-                chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let { ChiefOfStaff(it["agentId"].str, it["canTalk"].bool ?: false) },
+                chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let {
+                    ChiefOfStaff(it["agentId"].str, it["canTalk"].bool ?: false, it["name"].str?.trim()?.takeIf(String::isNotEmpty), it["started"].bool ?: true)
+                },
             )
         }
     }

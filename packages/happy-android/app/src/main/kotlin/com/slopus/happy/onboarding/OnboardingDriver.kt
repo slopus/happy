@@ -21,7 +21,7 @@ data class OnboardingGrant(val generation: Long, val binding: String?)
 
 class OnboardingDriver(
     private val read: suspend (Long) -> CloudOnboarding,
-    private val complete: suspend (OnboardingGrant) -> String?,
+    private val complete: suspend (OnboardingGrant) -> OnboardingCompletion?,
     events: SharedFlow<AgentEvent>,
     active: Flow<Boolean>,
     private val scope: CoroutineScope,
@@ -141,7 +141,8 @@ class OnboardingDriver(
                     // If a reply was lost, read back immediately. Only a later, fresh pairRedeemed
                     // may retry a failed POST. A successful POST or durable completion never retries.
                     retryAt.value = if (result.isFailure && live.value?.desktopHandoff?.state == DesktopHandoff.State.None) now() + 5_000L else null
-                    send(Event.Completed(request.ticket, result.getOrNull()))
+                    val completion = result.getOrNull()
+                    send(Event.Completed(request.ticket, completion?.agent, intro = completion?.chiefStarted == false))
                 }
             }
             asks.trySend(Unit)
@@ -194,6 +195,24 @@ class OnboardingDriver(
             cancel()
         } finally {
             if (generation() == current && authorized()) asks.trySend(Unit)
+        }
+    }
+
+    /**
+     * The intro's Start: sends the Chief of Staff its first prompt ([start] answers its conversation), then lands
+     * there. Throws what [start] throws, the intro staying for another press; a refusal reads onboarding again.
+     */
+    suspend fun startChief(start: suspend (OnboardingGrant) -> String) {
+        val current = currentGrant() // Capture before waiting on any in-flight read or account change.
+        try {
+            reads.withLock {
+                grantChanged()
+                if (current != currentGrant() || state.value.screen != Screen.Intro) return@withLock
+                val agent = start(current)
+                if (current == currentGrant()) send(Event.Started(agent))
+            }
+        } finally {
+            asks.trySend(Unit)
         }
     }
 

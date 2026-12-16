@@ -77,7 +77,7 @@ class DesktopHandoffTest {
             assertEquals(snapshot.toString(), 0, calls)
         }
         var calls = 0
-        val driver = OnboardingDriver({ redeemed }, { grant -> assertEquals(binding, grant.binding); calls++; "chief" },
+        val driver = OnboardingDriver({ redeemed }, { grant -> assertEquals(binding, grant.binding); calls++; OnboardingCompletion("chief") },
             MutableSharedFlow(), MutableStateFlow(true), backgroundScope)
         driver.send(Event.Shown(Top.Home))
         runCurrent()
@@ -157,7 +157,7 @@ class DesktopHandoffTest {
         var generation = 1L
         val reply = CompletableDeferred<String?>()
         var calls = 0
-        val driver = OnboardingDriver({ if (generation == 1L) optional else waiting }, { calls++; reply.await() },
+        val driver = OnboardingDriver({ if (generation == 1L) optional else waiting }, { calls++; reply.await()?.let(::OnboardingCompletion) },
             MutableSharedFlow(), MutableStateFlow(true), backgroundScope, generation = { generation })
         driver.send(Event.Shown(Top.Home))
         runCurrent()
@@ -262,7 +262,7 @@ class DesktopHandoffTest {
     @Test fun lastGateCanFinishBeforeOptionalPairingAndThePhoneStillCompletesExactlyOnce() = runTest {
         var snapshot = optional
         var count = 0
-        val driver = OnboardingDriver({ snapshot }, { count++; snapshot = completed; "chief" }, MutableSharedFlow(), MutableStateFlow(true), backgroundScope)
+        val driver = OnboardingDriver({ snapshot }, { count++; snapshot = completed; OnboardingCompletion("chief") }, MutableSharedFlow(), MutableStateFlow(true), backgroundScope)
         driver.send(Event.Shown(Top.Home))
         runCurrent()
         snapshot = optional.copy(finished = true, gates = listOf(mobile.copy(status = Status.Done)))

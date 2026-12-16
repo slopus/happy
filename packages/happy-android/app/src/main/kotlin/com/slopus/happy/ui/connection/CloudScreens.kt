@@ -380,7 +380,7 @@ internal fun CloudFrame(
     menu: List<CloudAction> = emptyList(),
     /** A round ✕ in place of Back, for a step whose only navigation is to close it. */
     leadingClose: CloudAction? = null,
-    /** Over the title in [art]'s place: a picture to choose. */
+    /** Over the title in [art]'s place: a picture to choose, or one to show (the Chief of Staff's intro). */
     top: (@Composable () -> Unit)? = null,
     /**
      * [top] and the title where the Happy Cloud welcome has its art and
@@ -550,7 +550,9 @@ internal fun CloudFrame(
                     // The welcome's art square, the gap under it the welcome's: its title where the welcome's is.
                     Box(Modifier.padding(bottom = deck.artGap - CloudSpec.gap).size(deck.art), contentAlignment = Alignment.Center) { top() }
                 } else {
-                    Box(Modifier.heightIn(min = if (spread) 0.dp else CloudSpec.artSlot), contentAlignment = Alignment.TopCenter) { top() }
+                    // A raised step's picture takes its scene's room.
+                    val slot = when { spread -> 0.dp; raised -> CloudSpec.raisedArt; else -> CloudSpec.artSlot }
+                    Box(Modifier.heightIn(min = slot), contentAlignment = Alignment.TopCenter) { top() }
                     if (!spread) Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
                 }
             }

@@ -649,7 +649,7 @@ class AgentSession internal constructor(
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.
                 complete = { grant ->
                     if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding).also {
-                        if (grant.generation == connections.grant(connectionId)) onboardingCompleted(it)
+                        if (grant.generation == connections.grant(connectionId)) onboardingCompleted(it.agent)
                     }
                 },
                 events = events, active = active, scope = scope,

@@ -2246,7 +2246,18 @@ change its wire behaviour on Android alone.
   loading` as its first frame has it. A joiner, or
   anyone who walked a step, ends where `POST /v0/onboarding/complete`
   lands them (`landOn: "chief"`, `landingAgentId`): their own Chief of
-  Staff conversation, owner or member; `home` (an older server) is home. The choice, sign-in, servers, onboarding and scanner stay
+  Staff conversation, owner or member; `home` (an older server) is home.
+  The phone completes with `chiefIntro: true`, so the server starts no
+  first turn (Steve, 2026-12-16: one started inside the completion went to
+  a provider not yet usable); where it answers `chiefStarted: false` the
+  walk's last page is the Chief of Staff's intro (`Screen.Intro`,
+  `ChiefIntroStep`): its name and avatar, what it is in three lines (the
+  last an owner's or a member's), and Start, which posts
+  `/v0/onboarding/chief/start` (`OnboardingDriver.startChief`) and lands in
+  the `agentId` it answers; a failure stays on the page with its error. It
+  comes back over home on any later open or read while onboarding is
+  finished and `steps.chiefOfStaff.started` is false (absent: true);
+  back closes it until the server is opened again. The choice, sign-in, servers, onboarding and scanner stay
   upright on a phone (`PortraitOnPhone`); a tablet turns.
   Besides Apple and GitHub, one sign-in is hidden: the welcome's slide art pressed ten
   times within four seconds (`CloudWelcome`) reveal a test account's login

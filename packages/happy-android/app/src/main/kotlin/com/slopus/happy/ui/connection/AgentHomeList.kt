@@ -301,7 +301,7 @@ internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: 
 
 /** The Chief of Staff's own picture (happy-agent's `chief-of-staff.webp`), for one whose computer serves none. */
 @Composable
-private fun ChiefOfStaffMark(size: Dp, radius: Dp) {
+internal fun ChiefOfStaffMark(size: Dp, radius: Dp) {
     Image(
         painterResource(R.drawable.chief_of_staff),
         contentDescription = null,
