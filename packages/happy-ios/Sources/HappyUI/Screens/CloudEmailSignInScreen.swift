@@ -91,7 +91,7 @@ final class CloudEmailViewController: CloudEmailStepViewController {
     /// When Send code can be used again after a `429`.
     private(set) var sendAt: Date?
 
-    /// `email` fills the field in: the last sign-in's (`CloudLastSignIn`).
+    /// `email` fills the field in: the last email sign-in's (`CloudLastSignIn`).
     init(context: AppContext, http: any HTTPTransport, email: String? = nil) {
         super.init(context: context, http: http, scene: .closedLock, field: CloudField(prefix: nil, placeholder: Strings.CloudEmail.emailPlaceholder),
                    title: Strings.CloudEmail.emailTitle, body: Strings.CloudEmail.emailMessage, primary: Strings.CloudEmail.send)

@@ -531,7 +531,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     let github = CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: "cloud-github")
     let email = CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "cloud-email")
     /// The last sign-in this phone keeps (`CloudLastSignIn`): "Last used"
-    /// on its way's pill, and the email step filled in with its email.
+    /// on its way's pill, and, after an email sign-in, the email step
+    /// filled in with its address.
     /// Only a label: choosing it is a real sign-in.
     private(set) var last: CloudLastSignIn?
     let lastUsed = CloudBadgeView(Strings.CloudConnect.lastUsed)
@@ -585,7 +586,10 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         email.onTap = { [weak self] in
             guard let self, signingIn == nil else { return }
             warn(nil)
-            CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: last?.email), on: navigationController)
+            // Only an email sign-in's own address: Apple's or Google's may be
+            // a relay (Hide My Email) nobody typed or would sign in with.
+            let email = last?.method == .email ? last?.email : nil
+            CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: email), on: navigationController)
         }
         gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) }
         lastUsed.accessibilityIdentifier = "cloud-last-used"

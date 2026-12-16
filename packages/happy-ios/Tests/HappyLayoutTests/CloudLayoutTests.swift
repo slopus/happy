@@ -129,6 +129,7 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 450, width: 345, height: 50)])
         XCTAssertEqual(layout.keyboardInset, 852 - 516 - 34)
         XCTAssertEqual(layout.keyboardOffset, 0, "it fits: nothing scrolls")
+        XCTAssertEqual(layout.contentHeight + layout.keyboardInset, 852, "and a finger can't scroll it")
     }
 
     /// Placed by its steady measure, a step moves nothing above what comes
@@ -160,8 +161,8 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(layout.title.minY, 103 + 24)
         XCTAssertEqual(layout.content, CGRect(x: 24, y: 229, width: 345, height: 400))
         XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 653, width: 345, height: 50)])
-        XCTAssertEqual(layout.contentHeight, 852)
-        XCTAssertGreaterThanOrEqual(layout.contentHeight + layout.keyboardInset - 516, layout.actions[0].maxY + 16 - 516)
+        XCTAssertEqual(layout.contentHeight + layout.keyboardInset - 852, layout.keyboardOffset, "it scrolls as far as the action, no further")
+        XCTAssertEqual(layout.actions[0].maxY - layout.keyboardOffset, 516 - 16)
     }
 
     func testQuickTypeChangesTheViewportButNotTheForm() {
@@ -464,9 +465,9 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(layout.title, CGRect(x: 24, y: 127 + 136 + 24, width: 345, height: 34))
         XCTAssertEqual(layout.content, CGRect(x: 24, y: 413, width: 345, height: 58))
         XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 495, width: 345, height: 50)])
-        XCTAssertEqual(layout.contentHeight, 852)
         XCTAssertEqual(layout.keyboardInset, 302)
         XCTAssertEqual(layout.keyboardOffset, 45)
+        XCTAssertEqual(layout.contentHeight, 852 - 302 + 45)
         XCTAssertEqual(layout.actions[0].maxY - layout.keyboardOffset, 516 - 16)
     }
 

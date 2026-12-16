@@ -403,10 +403,14 @@ public struct CloudStageLayout: Equatable, Sendable {
             // `keyboardOffset`), and not at all while it fits.
             let covered = size.height - (frames.first?.minY ?? bottom) + (actions.isEmpty ? 0 : M.actionsGap)
             self.contentHeight = max(size.height + keyboardOffset, y + covered) - keyboardInset
+        } else if viewport != nil {
+            // With the keyboard up it scrolls exactly as far as
+            // `keyboardOffset`, the last action over the keyboard, and no
+            // further: what fits over the keyboard doesn't slide about under
+            // a finger, and nothing is ever scrolled under it.
+            self.contentHeight = size.height - keyboardInset + keyboardOffset
         } else {
             self.contentHeight = max(size.height, top + edge + M.bottomPadding)
-            // The content runs on far enough to scroll to `keyboardOffset`.
-            if viewport != nil { self.contentHeight = max(self.contentHeight, size.height - keyboardInset + keyboardOffset) }
         }
     }
 }
