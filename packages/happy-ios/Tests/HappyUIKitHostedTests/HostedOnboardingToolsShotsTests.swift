@@ -144,12 +144,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         XCTAssertEqual(open.primary.colors, OnboardingPluginsViewController.later, "not the main action's colour")
         XCTAssertEqual(open.secondary?.isHidden, false, "Skip, in the bar")
         XCTAssertEqual(open.navigationItem.rightBarButtonItem?.title, "Skip")
-        let fade = try XCTUnwrap(open.scroll.layer.mask as? CAGradientLayer, "a fade at the foot")
-        XCTAssertEqual(fade.locations?.first, 0)
-        XCTAssertEqual(try XCTUnwrap(fade.locations?.dropFirst().first?.doubleValue), Double(1 - (1 - open.primary.frame.midY / open.scroll.bounds.height) * 1.3), accuracy: 0.000_001,
-                       "whole down to a little over the action")
-        XCTAssertEqual((fade.colors as? [CGColor])?.first?.alpha, 1, "nothing fades under the bar")
-        XCTAssertEqual(try XCTUnwrap((fade.colors as? [CGColor])?.last?.alpha), 0.25, accuracy: 0.0001)
+        try assertFootFade(on: open)
         XCTAssertEqual(open.primary.colors?.fill.light.alpha, 1, "opaque")
         let cards = Self.all(OnboardingToolCard.self, in: open.view)
         XCTAssertEqual(cards.map(\.group), [.ship, .apps, .more])
@@ -175,10 +170,24 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         XCTAssertNotNil(done.connect.icon)
         XCTAssertEqual(connected.primary.title, "Continue")
         XCTAssertNil(connected.primary.colors, "the main action's colour")
+        try assertFootFade(on: connected)
         XCTAssertEqual(connected.secondary?.isHidden, false, "Skip stays in the bar, connected or not")
         XCTAssertEqual(connected.navigationItem.rightBarButtonItem?.title, "Skip", "never ⋯ in its place")
         XCTAssertEqual([done.frame, done.connect.frame, done.picture.frame, done.name.frame, done.pitch.frame] + Self.all(OnboardingToolCard.self, in: connected.view).map(\.frame), before,
                        "connected, nothing moves")
+    }
+
+    private func assertFootFade(on step: OnboardingPluginsViewController) throws {
+        let fade = try XCTUnwrap(step.scroll.layer.mask as? CAGradientLayer, "a fade at the foot")
+        let colors = try XCTUnwrap(fade.colors as? [CGColor])
+        let height = step.scroll.bounds.height
+        let reach = 1.8 * (height - step.primary.frame.midY)
+        XCTAssertEqual(fade.locations?.first, 0)
+        XCTAssertEqual(colors.first?.alpha, 1, "nothing fades under the bar")
+        XCTAssertEqual(try XCTUnwrap(fade.locations?.dropFirst().first?.doubleValue), Double(1 - reach / height), accuracy: 0.000_001)
+        XCTAssertEqual(colors.dropFirst().first?.alpha, 1, "opaque until the fade starts above the action")
+        XCTAssertEqual(fade.locations?.last, 1)
+        XCTAssertEqual(try XCTUnwrap(colors.last?.alpha), 0.1, accuracy: 0.0001, "90% gone at the foot")
     }
 
     /// The step's list is the app's own: before the catalog answers, and
