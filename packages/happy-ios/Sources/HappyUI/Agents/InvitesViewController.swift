@@ -234,9 +234,11 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         holdOpen(true)
         reload()
         let client = session.client, grant = grant, connection = session.accountID
+        let attempt = Analytics.shared.configStarted(email == nil ? .inviteLinkCreate : .inviteEmailSend, on: .teamInvites)
         Task { @MainActor [weak self] in
             do {
                 let invite = try await client.invite(email: email, teams: grant.teams, owner: grant.owner)
+                attempt.succeeded()
                 Analytics.shared.inviteCreated(email: email != nil, owner: grant.owner, onboarding: false, connection: connection)
                 guard let self else { return }
                 if let email {
@@ -247,6 +249,7 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
                     if let url = invite.link, onScreen { share(url) }
                 }
             } catch {
+                attempt.ended(error)
                 self?.notice = .refused(Self.words(error))
             }
             guard let self else { return }
@@ -288,19 +291,26 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         // The server refuses an owner invite's email from a non-owner, and
         // any within a minute of the last.
         if !invite.isLink, !invite.owner || isOwner {
-            let resend = UIAlertAction(title: Text.resend, style: .default) { [weak self] _ in self?.resend(invite) }
+            let resend = UIAlertAction(title: Text.resend, style: .default) { [weak self] _ in
+                Analytics.shared.controlUsed(.inviteSendEmail, on: .teamInvites)
+                self?.resend(invite)
+            }
             resend.isEnabled = invite.resendable()
             sheet.addAction(resend)
         }
-        sheet.addAction(UIAlertAction(title: Text.revoke, style: .destructive) { [weak self] _ in self?.confirmRevoke(invite) })
-        sheet.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+        sheet.addAction(UIAlertAction(title: Text.revoke, style: .destructive) { [weak self] _ in
+            Analytics.shared.controlUsed(.inviteRevoke, on: .teamInvites)
+            self?.confirmRevoke(invite)
+        })
+        sheet.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel) { _ in Analytics.shared.controlUsed(.cancel, on: .teamInvites) })
         present(sheet: sheet, at: "invite-\(invite.id)")
     }
 
     private func confirmRevoke(_ invite: ServerInvite) {
         typealias Text = Strings.Invites
         Task { @MainActor [weak self] in
-            guard let self, await Alerts.confirm(Text.revokeTitle, Text.revokeMessage(invite.email), confirmTitle: Text.revokeAction, destructive: true, on: self) else { return }
+            guard let self, await Alerts.confirm(Text.revokeTitle, Text.revokeMessage(invite.email), confirmTitle: Text.revokeAction, destructive: true, on: self,
+                                                 dialog: .inviteRevokeConfirm) else { return }
             // Accepted, expired or revoked elsewhere while it was asked: the list says so.
             guard directory.invites?.first(where: { $0.id == invite.id })?.stage == .pending else { return reload() }
             revoke(invite)
@@ -308,7 +318,7 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
     }
 
     func revoke(_ invite: ServerInvite) {
-        act(invite, failure: Strings.Invites.notRevoked) { client in
+        act(invite, .inviteRevoke, on: .inviteRevokeConfirm, failure: Strings.Invites.notRevoked) { client in
             try await client.revokeInvite(invite.id)
             // Its link, if shown, no longer works.
             return { controller in if controller.notice?.invite == invite.id { controller.notice = nil } }
@@ -316,21 +326,25 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
     }
 
     func resend(_ invite: ServerInvite) {
-        act(invite, failure: Strings.Invites.notSent) { client in
+        act(invite, .inviteEmailSend, on: .teamInvites, failure: Strings.Invites.notSent) { client in
             let sent = try await client.resendInvite(invite.id)
             return { controller in controller.notice = sent.emailFailed ? .emailFailed(invite.email ?? "", sent) : .sent(invite.email ?? "") }
         }
     }
 
-    private func act(_ invite: ServerInvite, failure: String, _ change: @escaping @Sendable (AgentClient) async throws -> @MainActor @Sendable (InvitesViewController) -> Void) {
+    private func act(_ invite: ServerInvite, _ action: AnalyticsEvent.ConfigAction, on screen: AnalyticsEvent.Screen, failure: String,
+                     _ change: @escaping @Sendable (AgentClient) async throws -> @MainActor @Sendable (InvitesViewController) -> Void) {
         guard managesMembers, busy.insert(invite.id).inserted else { return }
         reload()
         let client = session.client
+        let attempt = Analytics.shared.configStarted(action, on: screen)
         Task { @MainActor [weak self] in
             do {
                 let apply = try await change(client)
+                attempt.succeeded()
                 if let self { apply(self) }
             } catch {
+                attempt.ended(error)
                 self?.refused(failure, error)
             }
             self?.busy.remove(invite.id)
