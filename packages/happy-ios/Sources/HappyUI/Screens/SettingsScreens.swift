@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyCrypto
 import HappyLayout
@@ -49,6 +50,23 @@ public final class ServerConfigViewController: UIViewController, UITextFieldDele
         view = list
     }
 
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.onboardingStepViewed(.customServer, on: self)
+        stepAppeared()
+    }
+
+    public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
+    public override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        stepDisappeared(.customServer)
+        Analytics.shared.onboardingStepLeft(self)
+    }
+
     public override func viewDidLoad() {
         super.viewDidLoad()
         title = Strings.Server.title
@@ -72,8 +90,11 @@ public final class ServerConfigViewController: UIViewController, UITextFieldDele
     }
 
     private func save() async {
+        Analytics.shared.controlUsed(.customServerSave, on: .customServer)
+        let attempt = Analytics.shared.configStarted(.customServerSave, on: .step(.customServer), in: .flow(.happyRelay))
         let input = form.field.text ?? ""
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            attempt.failed(.invalidInput)
             Alerts.show(Strings.Common.error, Strings.Server.enterServerUrl, on: self)
             return
         }
@@ -81,6 +102,7 @@ public final class ServerConfigViewController: UIViewController, UITextFieldDele
         do {
             url = try ServerConfig.validate(input)
         } catch {
+            attempt.failed(.invalidInput)
             form.error = Strings.Server.invalidFormat
             return
         }
@@ -92,12 +114,15 @@ public final class ServerConfigViewController: UIViewController, UITextFieldDele
         case .ok:
             break
         case .serverError:
+            attempt.failed(.serverError)
             form.error = Strings.Server.serverReturnedError
             return
         case .notHappyServer:
+            attempt.failed(.invalidResponse)
             form.error = Strings.Server.notValidHappyServer
             return
         case .unreachable:
+            attempt.failed(.offline)
             form.error = Strings.Server.failedToConnectToServer
             return
         }
@@ -108,17 +133,21 @@ public final class ServerConfigViewController: UIViewController, UITextFieldDele
             destructive: true,
             on: self
         )
-        guard confirmed else { return }
+        Analytics.shared.controlUsed(confirmed ? .confirm : .cancel, on: .customServer)
+        guard confirmed else { return attempt.cancelled() }
         do {
             try context.account.serverConfig.setCustomServerURL(url.absoluteString)
         } catch {
+            attempt.failed(.invalidInput)
             form.error = Strings.Server.invalidFormat
             return
         }
+        attempt.succeeded()
         form.isCustomServer = context.account.serverConfig.isCustomServer
     }
 
     private func reset() {
+        Analytics.shared.controlUsed(.customServerReset, on: .customServer)
         Task { @MainActor in
             let confirmed = await Alerts.confirm(
                 Strings.Server.resetToDefault,
@@ -127,8 +156,15 @@ public final class ServerConfigViewController: UIViewController, UITextFieldDele
                 destructive: true,
                 on: self
             )
+            Analytics.shared.controlUsed(confirmed ? .confirm : .cancel, on: .customServer)
             guard confirmed else { return }
-            try? context.account.serverConfig.setCustomServerURL(nil)
+            let attempt = Analytics.shared.configStarted(.customServerSave, on: .step(.customServer), in: .flow(.happyRelay))
+            do {
+                try context.account.serverConfig.setCustomServerURL(nil)
+                attempt.succeeded()
+            } catch {
+                attempt.failed(.storageFailed)
+            }
             form.field.text = ""
             form.error = nil
             form.isCustomServer = false

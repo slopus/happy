@@ -95,7 +95,10 @@ final class InstallDesktopViewController: UIViewController {
         scroll.alwaysBounceVertical = false
         view.addSubview(scroll)
         titleLabel.decoration = StartGalleryView.noOrphan
-        site.onTap = { UIApplication.shared.open(Strings.Onboarding.desktopURL) }
+        site.onTap = {
+            Analytics.shared.controlUsed(.open, on: .installDesktop)
+            UIApplication.shared.open(Strings.Onboarding.desktopURL)
+        }
         scan.accessibilityIdentifier = "install-desktop-scan"
         scan.onTap = { [weak self] in self?.startScan() }
         note.string = Strings.Start.noComputer
@@ -188,16 +191,24 @@ final class InstallDesktopViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         Analytics.shared.onboardingStepViewed(.installDesktop, on: self)
+        stepAppeared()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        stepDisappeared(.installDesktop)
         Analytics.shared.onboardingStepLeft(self)
     }
 
     /// No computer: Happy Cloud's sign-in, on this phone.
     private func continueOnPhone() {
         guard !busy else { return }
+        Analytics.shared.controlUsed(.installDesktopContinueOnPhone, on: .installDesktop)
         Analytics.shared.onboardingWayChosen(.happyCloud)
         navigationController?.pushViewController(CloudScreens.first(context: context), animated: true)
     }
@@ -205,6 +216,7 @@ final class InstallDesktopViewController: UIViewController {
     /// The scanner; whatever it reads, `HappyScan` routes.
     private func startScan() {
         guard !busy else { return }
+        Analytics.shared.controlUsed(.installDesktopScan, on: .installDesktop)
         AccountAdding.begin(context: context, from: self) { [weak self] in self?.busy = $0 }
     }
 }

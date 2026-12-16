@@ -95,7 +95,14 @@ enum AccountAdding {
         } else {
             // The flow's, not the welcome's: a welcome put back after the pass
             // ends wears the same button.
-            first.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in close() })
+            let step = (first as? CloudFullscreenViewController)?.onboardingStep
+            first.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in
+                if let step {
+                    Analytics.shared.controlUsed(.close, on: step)
+                    Analytics.shared.onboardingLeft(step, how: .close)
+                }
+                close()
+            })
             first.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "cloud-close"
         }
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -117,7 +124,12 @@ enum AccountAdding {
             // when the prompt or the code's answer leaves it on top.
             let under = Analytics.shared.onboardingStepArrival(controller)
             if intent == .addAccount { Analytics.shared.onboardingStepViewed(.pair) }
+            // Outside getting in (a Happy CLI account's terminal), the prompt is a dialog of its own.
+            let place: AnalyticsEvent.Place = intent == .addAccount ? .step(.pair) : .screen(.enterLink)
+            if intent != .addAccount { Analytics.shared.screenViewed(.enterLink) }
             let text = await Alerts.prompt(Strings.Start.enterLinkTitle, message, placeholder: "https://link.happy.page/…", confirmTitle: Strings.Common.continueAction, on: controller)
+            Analytics.shared.controlUsed(text == nil ? .cancel : .continue, on: place)
+            if text == nil, intent == .addAccount { Analytics.shared.onboardingLeft(.pair, how: .close) }
             guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
                 return Analytics.shared.onboardingStepResumed(controller, arrival: under)
             }

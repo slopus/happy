@@ -65,7 +65,10 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         super.viewDidLoad()
         view.accessibilityIdentifier = "invites"
         scroll.keyboardDismissMode = .interactive
-        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+            Analytics.shared.controlUsed(.close, on: .teamInvites)
+            self?.dismiss(animated: true)
+        })
         close.accessibilityIdentifier = "invites-close"
         navigationItem.rightBarButtonItem = close
         emailField.font = SettingsCardView.RowView.titleFont

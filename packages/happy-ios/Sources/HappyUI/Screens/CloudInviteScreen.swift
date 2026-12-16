@@ -193,9 +193,11 @@ final class CloudInviteViewController: CloudStageViewController {
         warn(nil)
         switch phase {
         case .offered:
+            Analytics.shared.controlUsed(.inviteAccept, on: .invite)
             joinOrSignIn()
         case .refused(let refusal):
             if case .emailMismatch = refusal.reason {
+                Analytics.shared.controlUsed(.inviteSwitchAccount, on: .invite)
                 // Another account takes it: this one is signed out, and the
                 // invite waits under the welcome as it was offered.
                 CloudScreens.account = nil
@@ -209,6 +211,7 @@ final class CloudInviteViewController: CloudStageViewController {
             // Your servers in its place, with the sheet's Close where it is the first.
             CloudScreens.driver(for: context).begin(inPlaceOf: self)
         case .failed:
+            Analytics.shared.controlUsed(.retry, on: .invite)
             if offer == nil { load() } else { joinOrSignIn() }
         case .loading, .joining:
             break
@@ -218,6 +221,9 @@ final class CloudInviteViewController: CloudStageViewController {
     /// The screen under it, or the flow's end where it is the first.
     private func notNow() {
         guard let navigation = navigationController else { return }
+        Analytics.shared.controlUsed(.inviteDecline, on: .invite)
+        placeLeavesByOwnControl()
+        Analytics.shared.onboardingLeft(.invite, how: navigation.viewControllers.first !== self ? .back : .close)
         if navigation.viewControllers.first !== self {
             navigation.popViewController(animated: true)
             return

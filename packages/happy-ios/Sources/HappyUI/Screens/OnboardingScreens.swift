@@ -55,6 +55,7 @@ public final class RestoreQRViewController: UIViewController {
         codeContainer.addSubview(spinner)
         secretKeyButton.onTap = { [weak self] in
             guard let self else { return }
+            Analytics.shared.controlUsed(.restoreAccountEnterKey, on: .restoreAccount)
             navigationController?.pushViewController(RestoreSecretKeyViewController(context: context), animated: true)
         }
         showsCode = false
@@ -83,8 +84,21 @@ public final class RestoreQRViewController: UIViewController {
         secretKeyButton.setLayoutFrame(layout.button)
     }
 
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.onboardingStepViewed(.restoreAccount, on: self)
+        stepAppeared()
+    }
+
+    public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        stepDisappeared(.restoreAccount)
+        Analytics.shared.onboardingStepLeft(self)
         // Popped back to Welcome: stop polling. Pushing the secret key
         // screen on top keeps it running, so either way can finish. A
         // sheet swiped away takes it with it.
@@ -240,6 +254,7 @@ public final class RestoreSecretKeyViewController: UIViewController, UITextViewD
 
     private func restore() async {
         let key = textView.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        Analytics.shared.controlUsed(.continue, on: .restoreAccount)
         guard !key.isEmpty else {
             Alerts.show(Strings.Common.error, Strings.Connect.enterSecretKey, on: self)
             return

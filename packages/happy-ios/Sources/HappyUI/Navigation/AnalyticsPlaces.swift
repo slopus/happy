@@ -30,6 +30,8 @@ extension UIViewController {
         var interactive = false
         var dismissing = false
         var back = false
+        /// The leaving is a control of the screen's own, which said itself.
+        var told = false
     }
 
     private static var placeMarksKey: UInt8 = 0
@@ -45,12 +47,22 @@ extension UIViewController {
     func placeAppeared(_ screen: AnalyticsEvent.Screen?) {
         guard let screen else { return }
         Analytics.shared.screenViewed(screen)
+        markBelow()
+    }
+
+    /// A getting-in step came on top (its `onboarding_step_viewed` is its
+    /// own): what it is popped to is read now.
+    func stepAppeared() {
+        markBelow()
+    }
+
+    private func markBelow() {
         let stack = navigationController?.viewControllers ?? []
         placeMarks.below = stack.firstIndex(of: self).flatMap { $0 > 0 ? stack[$0 - 1] : nil }
     }
 
-    /// Before it goes: whether a finger is taking it away, and what it was
-    /// presented over.
+    /// Before it goes: whether a finger is taking it away, whether it is
+    /// popped to the screen under it, and what it was presented over.
     func placeWillDisappear() {
         let marks = placeMarks
         marks.interactive = transitionCoordinator?.isInteractive == true
@@ -60,21 +72,41 @@ extension UIViewController {
         marks.under = marks.dismissing ? (navigationController ?? self).presentingViewController : nil
     }
 
-    /// It went: back when the person popped it to the screen under it, a
-    /// swipe down when they pulled its sheet away; and the place under a
-    /// closed sheet arrives again. A pop or dismissal the app made itself
-    /// (after a save) is no control of theirs; a close button says its
-    /// own `close`.
-    func placeDisappeared(_ screen: AnalyticsEvent.Screen?) {
+    /// The screen's own control (Change email, a sheet's Cancel) is taking
+    /// it away and has said so: its pop or dismissal is no `back` or
+    /// `swipe_dismiss` too.
+    func placeLeavesByOwnControl() {
+        placeMarks.told = true
+    }
+
+    /// How the person took it away, if they did: back, or a sheet pulled
+    /// down. A pop or dismissal the app made itself (after a save) is
+    /// none of theirs; a close button says its own `close`.
+    private func leaving() -> AnalyticsEvent.LeftHow? {
         let marks = placeMarks
-        defer { marks.dismissing = false; marks.interactive = false; marks.back = false }
-        guard let screen else { return }
-        if marks.back {
-            Analytics.shared.controlUsed(.back, on: screen)
-        } else if marks.dismissing {
-            if marks.interactive { Analytics.shared.controlUsed(.swipeDismiss, on: screen) }
-            if let under = marks.under { Self.placeReturned(under) }
+        defer { marks.dismissing = false; marks.interactive = false; marks.back = false; marks.told = false }
+        if marks.back { return .back }
+        if marks.dismissing, let under = marks.under {
+            defer { marks.under = nil }
+            Self.placeReturned(under)
         }
+        return marks.dismissing && marks.interactive ? .swipeDismiss : nil
+    }
+
+    /// It went: its back or swipe down, and the place under a closed sheet
+    /// arriving again.
+    func placeDisappeared(_ screen: AnalyticsEvent.Screen?) {
+        let told = placeMarks.told
+        guard let how = leaving(), let screen, !told else { return }
+        Analytics.shared.controlUsed(how == .back ? .back : .swipeDismiss, on: screen)
+    }
+
+    /// A getting-in step went: back or swiped away is leaving it unfinished.
+    func stepDisappeared(_ step: AnalyticsEvent.OnboardingStep?) {
+        let told = placeMarks.told
+        guard let how = leaving(), let step else { return }
+        if !told { Analytics.shared.controlUsed(how == .back ? .back : .swipeDismiss, on: .step(step)) }
+        Analytics.shared.onboardingLeft(step, how: how)
     }
 
     /// A sheet over `presenter` closed: the place shown under it arrives again.

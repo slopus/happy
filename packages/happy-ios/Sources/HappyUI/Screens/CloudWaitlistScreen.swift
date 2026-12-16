@@ -142,12 +142,19 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         emailButton.accessibilityIdentifier = "cloud-waitlist-email"
         emailButton.addAction(UIAction { [weak self] _ in
             guard let name = self?.reserved?.name else { return }
+            Analytics.shared.controlUsed(.open, on: .waitlist)
             UIApplication.shared.open(Strings.CloudWaitlist.mail(HappyCloud.handle(name)))
         }, for: .touchUpInside)
         xButton.accessibilityIdentifier = "cloud-waitlist-x"
-        xButton.addAction(UIAction { _ in UIApplication.shared.open(Strings.CloudWaitlist.x) }, for: .touchUpInside)
+        xButton.addAction(UIAction { _ in
+            Analytics.shared.controlUsed(.open, on: .waitlist)
+            UIApplication.shared.open(Strings.CloudWaitlist.x)
+        }, for: .touchUpInside)
         discordButton.accessibilityIdentifier = "cloud-waitlist-discord"
-        discordButton.addAction(UIAction { _ in UIApplication.shared.open(Strings.CloudWaitlist.discord) }, for: .touchUpInside)
+        discordButton.addAction(UIAction { _ in
+            Analytics.shared.controlUsed(.open, on: .waitlist)
+            UIApplication.shared.open(Strings.CloudWaitlist.discord)
+        }, for: .touchUpInside)
         for subview in [picture, signature, field, status, offer, emailButton, xButton, discordButton] as [UIView] { content.addSubview(subview) }
         primary.accessibilityIdentifier = "cloud-waitlist-join"
         primary.onTap = { [weak self] in
