@@ -55,7 +55,6 @@ class StartShots {
             state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
             onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
             onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null,
-            onScan = {},
         )
     }
 
@@ -64,7 +63,6 @@ class StartShots {
             state = CloudAccountState.SignedIn, servers = servers, failure = null, here = setOf("https://beta.happy-clusters.com"), joins = joins, image = { null },
             onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
             onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null,
-            onScan = {},
         )
     private val two = listOf(
         com.slopus.happy.connection.CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com", displayName = "Acme"),
@@ -79,7 +77,6 @@ class StartShots {
         state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
         onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
         onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null,
-        onScan = {},
     )
     @Composable private fun create() = com.slopus.happy.ui.connection.CloudCreateScreen(
         name = "", availability = null, busy = false, failure = null, onName = {}, onCreate = {}, onBack = {}, first = true,
@@ -93,7 +90,6 @@ class StartShots {
             onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
             onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {},
             remembered = com.slopus.happy.connection.CloudLastSignIn.Label("ada@example.com", com.slopus.happy.connection.CloudLastSignIn.Method.Email),
-            onScan = {},
         )
     }
 

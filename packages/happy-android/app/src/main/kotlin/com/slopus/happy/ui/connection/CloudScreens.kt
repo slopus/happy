@@ -221,8 +221,6 @@ object CloudTags {
     const val SLIDES = "cloud.slides"
     /** Your servers' + at the bar's end: Create server. */
     const val CREATE = "cloud.create"
-    /** Scan QR code held under the servers: the app's one scanner, an invite or any other code. */
-    const val SCAN = "cloud.scan"
     /** The welcome's "Last used" on the way the last sign-in was made. */
     const val LAST_USED = "cloud.lastUsed"
     const val TITLE = "cloud.title"
@@ -952,8 +950,6 @@ fun CloudScreen(
     onOpenServer: (CloudServer) -> Unit = {},
     /** The last sign-in's label on this phone, for the welcome's "Last used" ([com.slopus.happy.connection.CloudLastSignIn]). */
     remembered: CloudLastSignIn.Label? = null,
-    /** Scan QR code: the app's one scanner (an invite, a computer's or a server's code), its ⋮ taking a pasted link. */
-    onScan: () -> Unit = {},
     /** Who is signed in (`GET /v1/me`), over the ⋮'s items; none until it is read. */
     email: String? = null,
 ) {
@@ -963,7 +959,7 @@ fun CloudScreen(
             CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered)
         CloudAccountState.SignedIn -> YourServers(
             servers, failure, here, joins, image, email,
-            onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan,
+            onOpenServer, onJoinServer, onSignOut, onCreate, onReload,
         )
     }
 }
@@ -971,8 +967,8 @@ fun CloudScreen(
 /**
  * Your servers' measures, iOS's (CloudStageLayout's compact header,
  * CloudServerRowLayout): no art; the title 8 under the bar and its line 6
- * under it; the list 12 under that, scrolling alone down to Scan QR code,
- * which is held 16 over the bottom inset (16 at least).
+ * under it; the list 12 under that, scrolling alone down to 16 over the
+ * bottom inset (16 at least).
  */
 object CloudServersSpec {
     val barHeight = 64.dp
@@ -984,13 +980,12 @@ object CloudServersSpec {
     val titleGap = 6.dp
     val listTop = 12.dp
     val rowGap = 8.dp
-    /** Where the list stops over Scan QR code, scrolled to its end. */
+    /** Where the list stops over the bottom, scrolled to its end. */
     val listEnd = 24.dp
     /** The list fades in over this under the line, and out from [fadeOutStart] to [fadeOutEnd] over the actions. */
     val fadeIn = 12.dp
     val fadeOutStart = 44.dp
     val fadeOutEnd = 12.dp
-    val retryGap = 12.dp
     val bottom = 16.dp
     val loading = 44.dp
     val rowHeight = 76.dp
@@ -1028,10 +1023,9 @@ object CloudServersSpec {
  * this app first, no group names; each whole row is one tap all the way in
  * (a new sign-in to it as this account, joining it when it isn't on the
  * phone), its chevron a spinner once it has run a moment. Meanwhile the
- * other rows dim, back goes, and +, ⋮ and Scan QR code wait. Scan QR code
- * is held at the bottom, the start screen's pill, the app's one scanner ([onScan]);
- * the list scrolls alone between the line and it, fading at both. A list
- * that didn't load says why over the top, with Try again over Scan QR code.
+ * other rows dim, back goes, and + and ⋮ wait. The list scrolls alone
+ * under the line, fading at both ends. A list that didn't load says why
+ * over the top, with Try again at the bottom.
  * Back signs the account out, so the welcome can use another.
  */
 @Composable
@@ -1047,7 +1041,6 @@ private fun YourServers(
     onSignOut: () -> Unit,
     onCreate: () -> Unit,
     onReload: () -> Unit,
-    onScan: () -> Unit,
 ) {
     PortraitOnPhone()
     val dark = HappyTheme.colors.dark
@@ -1102,20 +1095,7 @@ private fun YourServers(
                     }
                 }
             }
-            if (failure != null) {
-                RoundButton(stringResource(R.string.team_server_try_again), onReload, column.testTag(CloudTags.PRIMARY))
-                Spacer(Modifier.height(CloudServersSpec.retryGap))
-            }
-            RoundButton(
-                title = stringResource(R.string.onboarding_scan_button),
-                onClick = onScan,
-                enabled = !opening,
-                display = RoundButtonDisplay.Inverted,
-                // The start screen's Scan QR code: a pill of its own, never a bare line of text.
-                modifier = column.testTag(CloudTags.SCAN)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
-            )
+            if (failure != null) RoundButton(stringResource(R.string.team_server_try_again), onReload, column.testTag(CloudTags.PRIMARY))
             Spacer(Modifier.height(maxOf(bottomInset, CloudServersSpec.bottom) + CloudServersSpec.bottom))
         }
         // Why the list didn't load, over the top until closed, moving nothing.

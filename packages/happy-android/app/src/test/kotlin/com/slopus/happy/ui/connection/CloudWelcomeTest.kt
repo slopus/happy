@@ -26,9 +26,6 @@ import com.slopus.happy.connection.ServerAuthException
 import androidx.test.core.app.ApplicationProvider
 import java.security.MessageDigest
 import com.slopus.happy.ui.PHONE
-import com.slopus.happy.ui.PHONE_WIDTH
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import org.junit.Assert.assertTrue
 import com.slopus.happy.ui.assertDp
@@ -87,7 +84,6 @@ class CloudWelcomeTest {
             onBack = { taps += "back" },
             onOpenServer = { taps += "open ${it.name}" },
             remembered = remembered,
-            onScan = { taps += "scan" },
             email = email,
         )
     }
@@ -243,8 +239,8 @@ class CloudWelcomeTest {
     /**
      * Your servers: just the title and its line, who is signed in only
      * over the ⋮'s Use another account and Get help; one list, those already in the app first, no group names, each whole row the
-     * one tap all the way in (Steve); Create server the bar's +; Scan QR
-     * code held at the bottom.
+     * one tap all the way in (Steve); Create server the bar's +; no Scan QR
+     * code.
      */
     @Test
     fun yourServers() {
@@ -261,11 +257,7 @@ class CloudWelcomeTest {
         // TalkBack: its name and handle, a button that opens it.
         rule.onNode(hasTestTag(CloudTags.server("acme"))).assert(hasText("Acme") and hasText("@acme") and hasClickAction()).performClick()
         rule.node(CloudTags.server("beta")).performClick()
-        // Held at the bottom, the start screen's secondary pill across the column: the app's one scanner.
-        val scan = rule.node(CloudTags.SCAN).assert(hasAnyDescendant(hasText("Scan QR code"))).bounds
-        assertDp("Scan QR code on the bottom margin", rule.onRoot().getUnclippedBoundsInRoot().bottom - CloudServersSpec.bottom * 2, scan.bottom)
-        assertDp("as wide as the column", PHONE_WIDTH.dp - CloudSpec.sidePadding * 2, scan.width)
-        rule.node(CloudTags.SCAN).performClick()
+        rule.onNodeWithText("Scan QR code").assertDoesNotExist()
         // Create server: the bar's +, its name what TalkBack says.
         rule.node(CloudTags.CREATE).assert(hasAnyDescendant(hasContentDescription("Create server")) or hasContentDescription("Create server"))
         assertTrue("the + before the ⋮", rule.node(CloudTags.CREATE).bounds.right <= rule.node(CloudTags.MENU).bounds.left)
@@ -281,7 +273,7 @@ class CloudWelcomeTest {
         rule.onNodeWithText("Use another account").performClick()
         // Back leaves the account, so the welcome can use another.
         rule.node(HeaderTags.LEFT).performClick()
-        assertEquals(listOf("join acme", "open beta", "scan", "create", "signOut", "signOut"), taps)
+        assertEquals(listOf("join acme", "open beta", "create", "signOut", "signOut"), taps)
     }
 
     /** Before `GET /v1/me` answers, the ⋮ says only that someone is signed in. */
@@ -335,13 +327,12 @@ class CloudWelcomeTest {
         assertEquals(listOf("join acme"), taps)
     }
 
-    /** While one opens, nothing else goes: the other rows, +, ⋮ and Scan QR code wait, and Back is gone. */
+    /** While one opens, nothing else goes: the other rows, + and ⋮ wait, and Back is gone. */
     @Test
     fun whileOneJoinsNothingElseGoes() {
         screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), here = setOf("https://beta.happy-clusters.com"), joins = mapOf("s1" to CloudJoin.Joining))
         rule.node(CloudTags.server("beta")).assertIsNotEnabled()
         rule.node(CloudTags.CREATE).assertIsNotEnabled()
-        rule.node(CloudTags.SCAN).assertIsNotEnabled()
         rule.node(CloudTags.MENU).assertIsNotEnabled()
         // Back goes until it is done, as iOS's does.
         rule.node(HeaderTags.LEFT).assertDoesNotExist()

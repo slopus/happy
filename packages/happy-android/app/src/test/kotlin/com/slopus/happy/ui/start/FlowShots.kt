@@ -56,7 +56,7 @@ class FlowShots {
                 2 -> CloudScreen(
                     state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
                     onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
-                    onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null, onScan = {},
+                    onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null,
                 )
                 else -> CloudWaitlistScreen(waitlist, "alex@example.com", "acme", com.slopus.happy.connection.CloudName.Available, false, {}, joining = false, failed = false, {}, {}, {}, {}, {})
             }

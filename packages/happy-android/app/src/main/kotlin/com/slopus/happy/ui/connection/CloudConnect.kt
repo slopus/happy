@@ -74,7 +74,6 @@ import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.ui.browser.openOutside
-import com.slopus.happy.ui.connect.LocalAddFlow
 import com.slopus.happy.ui.settings.rememberLast
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.cloudflow.Access
@@ -897,7 +896,6 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
     val welcome = screen == Screen.SignedOut
-    val add = LocalAddFlow.current
     CloudStepShown(graph, account, if (welcome) OnboardingStep.SignIn else if (screen == Screen.LoadFailed || home != null) OnboardingStep.Servers else null)
     CloudScreen(
         // The welcome draws the account's own sign-in as it goes; landed, it spins until the flow has the list to read.
@@ -918,8 +916,6 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         onCreate = { driver.send(Event.CreateTapped) },
         onBack = { driver.send(Event.Back) },
         remembered = remembered,
-        // Scan QR code: the app's one scanner, so what is read goes where any scanner's would.
-        onScan = { add?.scan() },
         email = remembered?.email,
     )
 }
