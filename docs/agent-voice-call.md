@@ -109,6 +109,16 @@ ID, biometrics, store confirmations) stay above it.
     the sheet keeps them light while the bar shows.
   - The QR scanner is an activity of its own. It counts as the app being in
     the foreground, so the call isn't hung up, and it shows the bar too.
+  - Off screen: a live call goes on in the background and with the screen
+    locked. From the moment it is live with the microphone allowed until it
+    ends, `CallService`, a foreground service of the microphone type, holds
+    it up (Android refuses one started from the background, so it starts
+    while the app is on screen). Its ongoing notification, on the lock
+    screen too, says "Voice call in progress" with the call's clock and End
+    call, and a tap opens the app. Meanwhile the open agent connection's link
+    keeps running, so the call's reads and sends go as they do on screen. A
+    call the service couldn't hold, and the bar of one that ended, still end
+    when the app leaves the foreground. iOS's calls end in the background.
   - Mute and End take touches in 48 dp squares (Android's least) around
     glyphs placed as Telegram's 44 pt slots place them. The bar is never
     shorter than 48 dp, so with no status bar above it (landscape,
@@ -803,7 +813,8 @@ greeting is skipped. It is a rolling list of the latest 30 slots, each a
 person line, an agent line or an ending, each with its time; an ending
 counts as a slot. A call nobody said anything in leaves nothing behind when
 it ends plainly (the person's End, the agent's `end_call`, the app going to
-the background); any other ending is kept. It is written after every slot.
+the background on iOS, or on Android with a call its service couldn't hold);
+any other ending is kept. It is written after every slot.
 iOS keeps it in the connection's own folder as `private/call-history.json`
 (`OfflineCallHistoryStore`, complete file protection, excluded from
 backup); Android beside the connection's cache, under `noBackupFilesDir`
