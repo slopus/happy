@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -12,7 +13,19 @@ import UIKit
 /// while it is on screen, off the main thread, and redraws only when what
 /// it shows changed; off screen it reads nothing. The recorder itself
 /// counts whether or not this page is open.
-final class ConnectionViewController: UIViewController {
+final class ConnectionViewController: UIViewController, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .settingsConnection }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
     enum Source {
         case agent(id: String)
         case legacy(AccountSession)
@@ -88,6 +101,7 @@ final class ConnectionViewController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
         visible = false
         timer?.invalidate()
         timer = nil

@@ -59,7 +59,7 @@ final class ProviderChooser {
     func chooser(destination: CloudProvider.Destination? = nil) -> SettingsPageViewController {
         typealias Text = Strings.Providers
         let families = families
-        let page = SettingsPageViewController(title: Text.add) { [weak self] in
+        let page = SettingsPageViewController(title: Text.add, screen: .providerAdd) { [weak self] in
             let ways = families.map { family in
                 var row = SettingsRow(id: "provider-family-\(family.kind.rawValue)", title: Text.family(family.kind))
                 row.subtitle = Text.ways(family)

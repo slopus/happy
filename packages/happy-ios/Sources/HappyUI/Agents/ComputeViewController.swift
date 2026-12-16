@@ -10,6 +10,8 @@ import UIKit
 /// its agents are and how many it runs at once. Each page owns only its
 /// visible query, not an account-wide polling loop.
 final class ComputeViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .computers }
+
     private let session: Session
     let monitor: ComputeMonitor
     private var visible = false
@@ -63,11 +65,6 @@ final class ComputeViewController: SettingsPageViewController {
                 }
             }
         }
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        Analytics.shared.screenViewed(.computers)
     }
 
     override func viewWillAppear(_ animated: Bool) {

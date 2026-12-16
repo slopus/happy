@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import HappyStore
@@ -11,6 +12,8 @@ import UIKit
 /// devices follows it. After the same alert, where happy-app reloads, the
 /// screens are built again from the root in the new language.
 final class SettingsLanguageViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsLanguage }
+
     private let session: AccountSession
     private var observation: StoreObservation?
     private var preferred: String?

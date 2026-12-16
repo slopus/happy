@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -7,6 +8,8 @@ import UIKit
 /// and the person, where their role lets them. Reuses settings' standard
 /// rows, wrapping descriptions in the existing measured subtitle slot.
 final class CloudMetadataViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsSecrets }
+
     enum Page: Sendable {
         case secrets
 

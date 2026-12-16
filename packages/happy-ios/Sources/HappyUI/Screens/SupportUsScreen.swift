@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -11,6 +12,8 @@ import UIKit
 /// happy-app's SettingsView opens its hosted voluntary_support paywall;
 /// its title, subtitle, heart and unavailable copy are retained here.
 final class SupportUsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsSupport }
+
     private let openURL: @MainActor (URL) async -> Bool
     private var observation: SubscriptionObservation?
 

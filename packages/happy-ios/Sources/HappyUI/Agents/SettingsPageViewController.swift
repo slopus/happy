@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyLayout
 import UIKit
 
@@ -7,8 +8,11 @@ import UIKit
 /// card's footer under it. `rows` is asked again whenever a row changes
 /// something the page shows; a page with state of its own subclasses and
 /// overrides `makeRows`, calling `reload` when it changes.
-class SettingsPageViewController: UIViewController {
+class SettingsPageViewController: UIViewController, AnalyticsPlaced {
     private let rowsFor: (() -> [[SettingsRow]])?
+    private let screen: AnalyticsEvent.Screen?
+    /// The catalog's name for this page (`screen_viewed`); nil sends nothing.
+    var analyticsScreen: AnalyticsEvent.Screen? { screen }
     let scroll = UIScrollView()
     private var cards: [SettingsCardView] = []
     private lazy var footers = SettingsFooters(in: scroll)
@@ -30,8 +34,9 @@ class SettingsPageViewController: UIViewController {
     /// Runs the row `id`'s action, as a finger on it would.
     func tapRow(_ id: String) { shownRow(id)?.action?() }
 
-    init(title: String, rows: (() -> [[SettingsRow]])? = nil) {
+    init(title: String, screen: AnalyticsEvent.Screen? = nil, rows: (() -> [[SettingsRow]])? = nil) {
         rowsFor = rows
+        self.screen = screen
         super.init(nibName: nil, bundle: nil)
         self.title = title
     }
@@ -89,8 +94,19 @@ class SettingsPageViewController: UIViewController {
         scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: animated)
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
         guard let id = reveal, let card = rows.firstIndex(where: { $0.contains { $0.id == id } }),
               let index = rows[card].firstIndex(where: { $0.id == id }), cards.indices.contains(card) else { return }
         reveal = nil
@@ -117,7 +133,7 @@ class SettingsPageViewController: UIViewController {
 
     func reload() {
         guard isViewLoaded else { return }
-        rows = makeRows().filter { !$0.isEmpty }.map { card in
+        rows = SettingsAnalytics.instrumented(makeRows()) { [weak self] in self?.analyticsScreen }.filter { !$0.isEmpty }.map { card in
             card.map { row in
                 var row = row
                 // A switch or a choice may change what the page shows.

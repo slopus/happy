@@ -35,7 +35,19 @@ enum PluginScreens {
 /// by category, each plugin a row with one pill (Install, Open,
 /// Configure). Opened from home's Plugins row and Settings, on a Happy
 /// Cloud server.
-final class PluginsViewController: UIViewController, UISearchResultsUpdating {
+final class PluginsViewController: UIViewController, UISearchResultsUpdating, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .plugins }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     private let session: Session
     private var watch: Watch?
     private lazy var art = PluginArt(session: session) { [weak self] in self?.render() }
@@ -112,7 +124,7 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        Analytics.shared.screenViewed(.plugins)
+        placeAppeared(analyticsScreen)
     }
 
     func updateSearchResults(for searchController: UISearchController) {

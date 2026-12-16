@@ -10,6 +10,8 @@ import UIKit
 /// the past ones (accepted, expired, revoked, used up). A link is shown
 /// once, as it was made, to share before the sheet closes.
 final class InvitesViewController: DirectoryPageViewController, UITextFieldDelegate {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .teamInvites }
+
     enum Notice: Equatable {
         case sent(String)
         case emailFailed(String, TeamInvite)
@@ -82,11 +84,6 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         emailField.delegate = self
         emailField.addTarget(self, action: #selector(edited), for: .editingChanged)
         scroll.addSubview(emailField)
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        Analytics.shared.screenViewed(.teamInvites)
     }
 
     override func viewDidLayoutSubviews() {
@@ -344,6 +341,8 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
 /// give, and the server's own teams it puts them in. Everyone is in
 /// Members, which needs no choosing.
 final class InviteGrantViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .inviteCreate }
+
     private let teams: [Team]
     /// The teams the reader may give: none giving what they don't hold.
     private let givable: Set<String>

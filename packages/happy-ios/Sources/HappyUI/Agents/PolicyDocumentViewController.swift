@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -8,7 +9,19 @@ import UIKit
 /// screen. Those granted `policy.edit` (owners) change it and Save it;
 /// everyone else reads it. Read again on `config.updated` while nothing
 /// typed here waits to be saved; Back with unsaved changes asks first.
-final class PolicyDocumentViewController: UIViewController, UITextViewDelegate {
+final class PolicyDocumentViewController: UIViewController, UITextViewDelegate, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { document == .instructions ? .settingsInstructions : .settingsSecurityPolicy }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     let document: PolicyDocument
     private let session: Session
     let textView = UITextView(usingTextLayoutManager: true)
@@ -181,6 +194,7 @@ final class PolicyDocumentViewController: UIViewController, UITextViewDelegate {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        placeWillDisappear()
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
     }
 

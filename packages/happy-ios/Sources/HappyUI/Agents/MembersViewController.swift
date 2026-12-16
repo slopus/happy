@@ -11,6 +11,8 @@ import UIKit
 /// may invite. A tap opens a member's page for those who may change
 /// them, else the member's profile.
 final class MembersViewController: DirectoryPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .teamMembers }
+
     static func offered(_ session: Session) -> Bool { session.isCloud }
 
     init(session: Session) {
@@ -20,11 +22,6 @@ final class MembersViewController: DirectoryPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "members"
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        Analytics.shared.screenViewed(.teamMembers)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -104,6 +101,8 @@ final class MembersViewController: DirectoryPageViewController {
 /// profile; and Remove from Server. What the server refuses is said in
 /// an alert and the page shows what is there.
 final class MemberViewController: DirectoryPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .memberProfile }
+
     let accountId: String
     /// What is being saved: `owner`, `team-<id>`, `remove`.
     private(set) var saving: Set<String> = []

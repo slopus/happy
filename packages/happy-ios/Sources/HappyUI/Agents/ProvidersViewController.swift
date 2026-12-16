@@ -12,6 +12,8 @@ import UIKit
 /// allows stay first. Read again on `config.updated`, usage events and
 /// whenever it shows.
 final class ProvidersViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .modelProviders }
+
     private let session: Session
     private var providers: [CloudProvider]?
     private var usage: [String: CloudAccountUsage] = [:]
@@ -41,11 +43,6 @@ final class ProvidersViewController: SettingsPageViewController {
             guard let store = self?.session.store else { return }
             for await _ in await store.events(matching: ["config.updated", "provider.usage.", "plugins.changed"]) { self?.load() }
         }
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        Analytics.shared.screenViewed(.modelProviders)
     }
 
     override func viewWillAppear(_ animated: Bool) {

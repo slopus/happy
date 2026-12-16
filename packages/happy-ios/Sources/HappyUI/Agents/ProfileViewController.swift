@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -9,7 +10,14 @@ import UIKit
 /// name as a field in a settings card, and "Remove Photo" while there is a
 /// picture. A change shows at once and stays until the computer answers
 /// (`ProfileSource`); a failure puts the computer's back and says so.
-final class ProfileViewController: UIViewController, UITextFieldDelegate {
+final class ProfileViewController: UIViewController, UITextFieldDelegate, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .settingsProfile }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     private let source: ProfileSource
     private let scroll = UIScrollView()
     private let avatar = UIImageView()
@@ -83,11 +91,13 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
         appeared = true
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        placeWillDisappear()
         // Going back keeps a name being typed.
         if nameField.isFirstResponder { nameField.resignFirstResponder() }
     }

@@ -16,6 +16,8 @@ import UserNotifications
 /// accounts card and Sign out, the key and Link New Device to
 /// `BackupSettingsViewController`; connected services are gone.
 final class AccountSettingsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsAccount }
+
     private let context: AppContext
     private let session: AccountSession
     private var observation: StoreObservation?
@@ -232,6 +234,8 @@ final class AccountSettingsViewController: SettingsPageViewController {
 /// account made for a computer has no key here and links no device: it
 /// lives on the computer (`AccountSummary.isLegacy`).
 final class BackupSettingsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsBackup }
+
     private let context: AppContext
     private let session: AccountSession
     private var revealed = false
