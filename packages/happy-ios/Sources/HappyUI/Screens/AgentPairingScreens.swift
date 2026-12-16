@@ -220,7 +220,8 @@ enum PairingFlow {
 
 /// An `AccountAddingFlow`: paired, it dissolves into the computer's home
 /// (or its wait for the computer's setup, `SetupWait`) where it stands.
-final class AgentPairingViewController: UIViewController, AccountAddingFlow {
+final class AgentPairingViewController: UIViewController, AccountAddingFlow, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .pairingConfirm }
     private let context: AppContext
     private let link: PairingLink
     private let service: PairingService
@@ -262,9 +263,16 @@ final class AgentPairingViewController: UIViewController, AccountAddingFlow {
         screen.show(.connecting, name: link.name)
         screen.accept.onTap = { [weak self] in
             guard let self else { return }
+            Analytics.shared.controlUsed(.pairEmojiMatch, on: .pairingConfirm)
             job = Task { [weak self] in await self?.confirm() }
         }
-        screen.decline.onTap = { [weak self] in self?.cancel() }
+        screen.decline.onTap = { [weak self] in
+            guard let self else { return }
+            // Don’t match while the emoji are up, Back once it has ended.
+            Analytics.shared.controlUsed(finished ? .back : ready ? .pairEmojiMismatch : .cancel, on: .pairingConfirm)
+            placeLeavesByOwnControl()
+            cancel()
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(backgrounded), name: UIApplication.didEnterBackgroundNotification, object: nil)
         let service = service
         job = Task { [weak self] in
@@ -331,8 +339,17 @@ final class AgentPairingViewController: UIViewController, AccountAddingFlow {
         navigationController?.popViewController(animated: true)
     }
     @objc private func backgrounded() { fail(PairingError.expired) }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
         if isMovingFromParent || navigationController == nil || navigationController?.isBeingDismissed == true {
             // Left before it ended: back, or the sheet swiped away.
             if !finished { report { Analytics.shared.directPairingCancelled(start: $0) } }

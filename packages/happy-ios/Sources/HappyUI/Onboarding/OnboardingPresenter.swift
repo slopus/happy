@@ -136,7 +136,9 @@ final class OnboardingPresenter {
         if let navigation, let top = navigation.viewControllers.first, next.gate == shown?.gate, next.stance == shown?.stance,
            next.optional == shown?.optional, next.done || shown?.done == false {
             if let screen = top as? OnboardingNoticeViewController, stance != .act { screen.show(notice(for: gate, plan: plan)) }
-            if next.done != shown?.done, next.done, let step = top as? any OnboardingStepScreen { step.showDone { [weak self] in self?.driver.send(.leave(gate.id)) } }
+            if next.done != shown?.done, next.done, let step = top as? any OnboardingStepScreen {
+                step.showDone { [weak self] in self?.continued(gate) }
+            }
             dressed(top)
             shown = next
         } else {
@@ -232,6 +234,36 @@ final class OnboardingPresenter {
     // MARK: Screens
 
     private func screen(for gate: OnboardingGate, plan: OnboardingPlan, onboarding: Onboarding) -> UIViewController {
+        let screen = unmarked(for: gate, plan: plan, onboarding: onboarding)
+        // The phone's own computer step is no gate of the server's.
+        if session.isCloud, gate.id != Onboarding.computerGate, let screen = screen as? CloudFullscreenViewController {
+            screen.onboardingGate = AnalyticsEvent.OnboardingGate(gate)
+        }
+        return screen
+    }
+
+    /// Continue on a gate done while it shows: the walk goes past it.
+    private func continued(_ gate: OnboardingGate) {
+        if session.isCloud, gate.id != Onboarding.computerGate { Analytics.shared.controlUsed(.gateContinue, on: .gate(.init(gate))) }
+        driver.send(.leave(gate.id))
+    }
+
+    /// A gate's Skip for now, as the catalog names it.
+    private static func skip(_ gate: AnalyticsEvent.OnboardingGate) -> AnalyticsEvent.Control {
+        switch gate {
+        case .profile: .gateProfileSkip
+        case .computer: .gateComputerSkip
+        case .mobileApp: .gateMobileAppSkip
+        case .inference: .gateInferenceSkip
+        case .plugins: .gatePluginsSkip
+        case .teammates: .gateTeammatesSkip
+        case .paymentMethod: .gatePaymentMethodSkip
+        case .payment: .gatePaymentSkip
+        case .unknown: .skip
+        }
+    }
+
+    private func unmarked(for gate: OnboardingGate, plan: OnboardingPlan, onboarding: Onboarding) -> UIViewController {
         let optional = gate.requirement == .optional
         let step: any OnboardingStepScreen
         switch plan.stance == .act ? gate.kind : .unknown {
@@ -269,11 +301,13 @@ final class OnboardingPresenter {
             // Only a required inference handoff prevents Skip for now.
             step.secondary?.isHidden = !plan.skippable
             step.secondary?.action = { [driver] in driver.skipComputer() }
-            if plan.currentDone { step.showDone { [driver] in driver.send(.leave(gate.id)) } }
+            if plan.currentDone { step.showDone { [weak self] in self?.continued(gate) } }
             return step
         case .computer, .unknown:
             let screen = OnboardingNoticeViewController(context: context, notice: notice(for: gate, plan: plan))
             screen.onPrimary = { [weak screen, driver] in
+                // Update opens the App Store; Check again reads the gates again.
+                if let place = screen?.analyticsPlace { Analytics.shared.controlUsed(plan.stance == .update ? .open : .retry, on: place) }
                 if plan.stance == .update { await UIApplication.shared.open(Self.appStore(onboarding)); return }
                 screen?.say(nil)
                 do { try await driver.read() }
@@ -283,10 +317,11 @@ final class OnboardingPresenter {
         }
         step.secondary?.isHidden = !plan.skippable
         step.secondary?.action = { [weak step, driver] in
+            if let place = step?.analyticsPlace { Analytics.shared.controlUsed(Self.skip(.init(gate)), on: place) }
             do { try await driver.read(skipping: gate) }
             catch { step?.say(Strings.CloudOnboarding.couldntSkip) }
         }
-        if plan.currentDone { step.showDone { [driver] in driver.send(.leave(gate.id)) } }
+        if plan.currentDone { step.showDone { [weak self] in self?.continued(gate) } }
         return step
     }
 

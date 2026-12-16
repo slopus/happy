@@ -421,7 +421,7 @@ struct OnboardingWalk: Equatable, Sendable {
 
 extension AnalyticsEvent.OnboardingGate {
     /// A gate by the id the server gives it; one this app doesn't know is `unknown`.
-    init(_ gate: HappyCore.OnboardingGate) {
+    public init(_ gate: HappyCore.OnboardingGate) {
         self = switch gate.id {
         case "mobileApp": .mobileApp
         case "paymentMethod": .paymentMethod

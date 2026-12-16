@@ -43,6 +43,12 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
 
     private func primaryTapped() async {
         warn(nil)
+        let control: AnalyticsEvent.Control = switch action {
+        case .register: .gateMobileAppNotifications
+        case .settings: .notificationsSystemSettings
+        case .appStore: .gateMobileAppDownload
+        }
+        Analytics.shared.controlUsed(control, on: .gate(.mobileApp))
         switch action {
         case .register: await turnOn()
         case .settings: if let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }

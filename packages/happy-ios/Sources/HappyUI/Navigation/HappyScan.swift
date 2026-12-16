@@ -50,10 +50,12 @@ enum HappyScan {
     /// The camera; the first code it reads, nil when closed. Over whatever
     /// `controller` already shows: UIKit drops a second presentation
     /// without a word, and the scan would never end.
-    static func read(from controller: UIViewController, otherWays: [ScannerWay] = [], explanation: String? = nil) async -> String? {
+    static func read(from controller: UIViewController, otherWays: [ScannerWay] = [], explanation: String? = nil,
+                     step: AnalyticsEvent.OnboardingStep? = nil) async -> String? {
         await withCheckedContinuation { continuation in
             let scanner = QRScannerViewController()
             scanner.otherWays = otherWays
+            scanner.analyticsStep = step
             scanner.explanation = explanation
             scanner.onFinish = { continuation.resume(returning: $0) }
             var presenter = controller
@@ -77,7 +79,8 @@ enum HappyScan {
         // Adding, where a computer's code is found: during its setup, or
         // in its settings.
         let explanation = intent == .connect ? nil : Strings.Scanner.explanation
-        guard let text = await read(from: controller, otherWays: otherWays, explanation: explanation) else {
+        // Adding an account, it is the getting-in step `pair`.
+        guard let text = await read(from: controller, otherWays: otherWays, explanation: explanation, step: intent == .addAccount ? .pair : nil) else {
             log.debug("scanner closed without a code")
             return .ended
         }

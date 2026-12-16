@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
@@ -16,7 +17,7 @@ import UIKit
 /// it; only the connected view says where.
 /// Secrets are sent once and kept nowhere here. Like the provider sign-in
 /// pages it is a column of stacked parts, read top to bottom.
-final class OnboardingProviderSheetViewController: UIViewController, UITextFieldDelegate {
+final class OnboardingProviderSheetViewController: UIViewController, UITextFieldDelegate, AnalyticsPlaced {
     private typealias Text = Strings.CloudOnboarding.Provider
 
     private let client: AgentClient
@@ -30,6 +31,11 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private let added: (String?) -> Void
     /// The server has no such sign-in: it is offered no more.
     var unavailable: ((CloudSignIn.CLI) -> Void)?
+    /// The onboarding gate that opened it, if one did.
+    var gate: AnalyticsEvent.OnboardingGate?
+    var analyticsScreen: AnalyticsEvent.Screen? { .providerAdd }
+    /// The connection under way, until it ends.
+    private var attempt: ConfigAttempt?
 
     private enum Phase { case idle, busy, done }
     private var phase = Phase.idle
@@ -270,8 +276,15 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private func renderActions() {
         actions.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if phase == .done {
-            actions.addArrangedSubview(Self.button(Text.addAnother, prominent: false, id: "provider-sheet-another") { [weak self] in self?.addAnother() })
-            actions.addArrangedSubview(Self.button(Text.done, prominent: true, id: "provider-sheet-done") { [weak self] in self?.dismiss(animated: true) })
+            actions.addArrangedSubview(Self.button(Text.addAnother, prominent: false, id: "provider-sheet-another") { [weak self] in
+                self?.used(.providerAdd)
+                self?.addAnother()
+            })
+            actions.addArrangedSubview(Self.button(Text.done, prominent: true, id: "provider-sheet-done") { [weak self] in
+                self?.used(.done)
+                self?.placeLeavesByOwnControl()
+                self?.dismiss(animated: true)
+            })
             return
         }
         actions.isHidden = false
@@ -334,7 +347,10 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             command.text = Text.command
             command.font = UIFont(name: FontFace.mono.rawValue, size: 15) ?? .monospacedSystemFont(ofSize: 15, weight: .regular)
             command.textColor = UIColor(Palette.startText)
-            let copy = Self.small(Text.copy, dark: false, id: "provider-token-copy") { UIPasteboard.general.string = Text.command }
+            let copy = Self.small(Text.copy, dark: false, id: "provider-token-copy") { [weak self] in
+                self?.used(.copy)
+                UIPasteboard.general.string = Text.command
+            }
             let commandRow = UIStackView(arrangedSubviews: [command, UIView(), copy])
             commandRow.alignment = .center
             commandRow.isLayoutMarginsRelativeArrangement = true
@@ -379,7 +395,8 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
                 Self.note(Text.regionHint),
             ]
         default:
-            let open = Self.small(Text.open(provider), dark: false, id: "provider-sheet-keys", external: true) { [provider] in
+            let open = Self.small(Text.open(provider), dark: false, id: "provider-sheet-keys", external: true) { [weak self, provider] in
+                self?.used(.open)
                 if let url = Text.keysURL(provider) { UIApplication.shared.open(url) }
             }
             let title = UILabel()
@@ -425,10 +442,42 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         dismiss(animated: true)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         guard isBeingDismissed || presentingViewController == nil else { return }
+        placeDisappeared(analyticsScreen)
         abandonSignIn()
+    }
+
+    /// The vendor a provider's row names (its plan's), for its controls;
+    /// none for a custom endpoint.
+    static func kind(_ provider: ProviderRow.Provider) -> AnalyticsEvent.ProviderKind? {
+        switch provider {
+        case .chatGPT: .codex
+        case .claude: .claude
+        case .xai: .grok
+        case .bedrock: .bedrock
+        case .custom: nil
+        }
+    }
+
+    private func used(_ control: AnalyticsEvent.Control, provider: AnalyticsEvent.ProviderKind? = nil) {
+        Analytics.shared.controlUsed(control, on: .providerAdd, provider: provider, gate: gate)
+    }
+
+    /// `action` begins, from the sheet: in onboarding when a gate opened it.
+    private func begin(_ action: AnalyticsEvent.ConfigAction, provider: AnalyticsEvent.ProviderKind?) -> ConfigAttempt {
+        Analytics.shared.configStarted(action, on: .providerAdd, surface: gate == nil ? nil : .onboarding, provider: provider, gate: gate)
     }
 
     private func wayPicked() {
@@ -499,11 +548,16 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         problem.text = nil
         phase = .busy
         render(rebuild: false)
+        let named = vendor.map(AnalyticsEvent.ProviderKind.init(vendor:))
+        used(.providerConnect, provider: named)
+        let attempt = begin(.providerConnect, provider: named)
         Task { @MainActor [weak self] in
             do {
                 try await send()
+                attempt.succeeded()
                 self?.connected(vendor: vendor)
             } catch {
+                attempt.ended(error)
                 guard let self else { return }
                 phase = .idle
                 problem.text = ProviderFlows.words(error)
@@ -530,15 +584,21 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         phase = .busy
         problem.text = nil
         render(rebuild: false)
+        used(.providerSignIn, provider: .codex)
+        let attempt = begin(.providerSignIn, provider: .codex)
+        self.attempt = attempt
         let container = saveTo.container(vendor: "codex"), run = chatGPT
         follow = Task { @MainActor [weak self] in
             do {
                 _ = try await run.run(container: container)
-                guard !Task.isCancelled, let self else { return }
+                guard !Task.isCancelled, let self else { return attempt.cancelled() }
+                attempt.succeeded()
                 follow = nil
                 connected(vendor: "codex")
             } catch is CancellationError {
+                attempt.cancelled()
             } catch {
+                attempt.ended(error)
                 guard !Task.isCancelled, let self else { return }
                 follow = nil
                 // Offered no more next time; this sheet stays as it is.
@@ -553,6 +613,8 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     /// Lets go of a sign-in this sheet started; the run cancels it on the
     /// server.
     private func abandonSignIn() {
+        attempt?.cancelled()
+        attempt = nil
         follow?.cancel()
         follow = nil
         chatGPT.close()

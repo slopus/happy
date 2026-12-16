@@ -56,8 +56,16 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-profile"
         primary.accessibilityIdentifier = "cloud-profile-continue"
-        primary.action = { [weak self] in await self?.submit() }
+        primary.action = { [weak self] in
+            guard let self else { return }
+            if let place = analyticsPlace { Analytics.shared.controlUsed(gettingIn ? .profileSave : .gateProfileSave, on: place) }
+            await submit()
+        }
         picture.install(on: self)
+        picture.onPick = { [weak self] in
+            guard let self, let place = analyticsPlace else { return }
+            Analytics.shared.controlUsed(gettingIn ? .profilePhoto : .gateProfilePhoto, on: place)
+        }
 
         let field = nameField.text
         field.autocapitalizationType = .words
@@ -197,6 +205,9 @@ final class CloudPictureSlot: NSObject {
     static var side: CGFloat { CloudProfileLayout.Metrics.avatar }
     var radius: CGFloat { round ? Self.side / 2 : Self.side / 4 }
 
+    /// The picture is being picked: the screen says so for analytics.
+    var onPick: (() -> Void)?
+
     init(seed: String, round: Bool, add: String, change: String, id: String) {
         self.seed = seed
         self.round = round
@@ -267,6 +278,7 @@ final class CloudPictureSlot: NSObject {
 
     @objc private func pick() {
         guard let screen else { return }
+        onPick?()
         picker.present(from: screen)
     }
 

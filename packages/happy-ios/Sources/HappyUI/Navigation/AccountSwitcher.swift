@@ -280,6 +280,7 @@ final class AccountSwitcher: NSObject {
         // (`AccountAdding.connect`).
         let add = UIAction(title: Strings.AccountSwitcher.add, image: UIImage(systemName: "plus")) { [weak self] _ in
             guard let self, let controller else { return }
+            Analytics.shared.controlUsed(.accountAdd, on: .accountSwitcher)
             AccountAdding.connect(context: context, from: controller)
         }
         add.accessibilityIdentifier = "account-add"
@@ -290,6 +291,7 @@ final class AccountSwitcher: NSObject {
             let summary = Self.waitlistSummary(connection)
             let action = UIAction(title: Self.menuTitle(handle), image: images[connection.id] ?? Self.fallback(summary)) { [weak self] _ in
                 guard let self, let controller else { return }
+                Analytics.shared.controlUsed(.open, on: .accountSwitcher, target: .step(.waitlist))
                 CloudScreens.presentWaitlist(for: connection.id, context: context, over: controller)
             }
             // Its own sign-in ended: signing in again comes before its waitlist.
@@ -323,6 +325,11 @@ final class AccountSwitcher: NSObject {
     /// A choice made while another is still opening wins over it.
     private func choose(_ account: AccountSummary, current: String?) {
         guard account.id != current else { return }
+        Analytics.shared.controlUsed(.accountSwitch, on: .accountSwitcher)
+        // Switched away from a server's onboarding, partway.
+        if let current, controller?.navigationController is OnboardingNavigationController || controller is OnboardingNavigationController {
+            Analytics.shared.gateLeft(connection: current, how: .accountSwitched)
+        }
         Task { [weak self] in
             guard let self else { return }
             do {

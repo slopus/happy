@@ -118,13 +118,23 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     }
 
     private func primaryTapped() async {
+        let used = { (control: AnalyticsEvent.Control) in Analytics.shared.controlUsed(control, on: .gate(.teammates)) }
         if unsupported {
+            used(.open)
             if let web { await UIApplication.shared.open(web) }
         } else if linksOnly {
-            if sent.isEmpty && !gateDone { await invite(email: nil) } else { session.onboarding.send(.leave("teammates")) }
+            if sent.isEmpty && !gateDone {
+                used(.gateTeammatesCopyLink)
+                await invite(email: nil)
+            } else {
+                used(.gateContinue)
+                session.onboarding.send(.leave("teammates"))
+            }
         } else if email.isEmpty, !sent.isEmpty || gateDone {
+            used(.gateContinue)
             session.onboarding.send(.leave("teammates"))
         } else if EmailAddress.looksValid(email) {
+            used(.gateTeammatesSendEmail)
             await invite(email: email)
         } else {
             shakeField()
@@ -137,8 +147,10 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         emailField.text.isEnabled = false
         secondary?.isEnabled = false
         defer { emailField.text.isEnabled = true; secondary?.isEnabled = true; update() }
+        let attempt = Analytics.shared.configStarted(email == nil ? .inviteLinkCreate : .inviteEmailSend, on: .gate(.teammates))
         do {
             let invite = try await session.client.invite(email: email)
+            attempt.succeeded()
             Analytics.shared.inviteCreated(email: email != nil, owner: false, onboarding: true, connection: session.accountID)
             add(Sent(email: email, invite: invite))
             if email == nil { share(invite, from: rows.last?.join) }
@@ -146,14 +158,18 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
             // The gate is done now; the step holds until Continue.
             try? await session.onboarding.read()
         } catch TeamInviteRefusal.emailNotConfigured {
+            attempt.failed(.unsupported)
             linksOnly = true
             say(Strings.CloudOnboarding.noEmail)
         } catch TeamInviteRefusal.unsupported {
+            attempt.failed(.unsupported)
             unsupported = true
             say(Strings.CloudOnboarding.invitesOnWeb)
         } catch TeamInviteRefusal.refused(let message) {
+            attempt.failed(.refused)
             say(message ?? Strings.CloudOnboarding.inviteFailed)
         } catch {
+            attempt.ended(error)
             say(Strings.CloudOnboarding.inviteFailed)
         }
     }
@@ -189,7 +205,10 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         }
         row.joinLabel = "\(Text.shareLink) \(row.title.string)"
         row.join.accessibilityIdentifier = "onboarding-invite-share-\(rows.count)"
-        row.join.onTap = { [weak self, weak row] in self?.share(sent.invite, from: row?.join) }
+        row.join.onTap = { [weak self, weak row] in
+            Analytics.shared.controlUsed(.share, on: .gate(.teammates))
+            self?.share(sent.invite, from: row?.join)
+        }
         content.addSubview(row)
         rows.append(row)
         relayout()

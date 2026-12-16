@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import OSLog
@@ -19,6 +20,9 @@ public final class QRScannerViewController: UIViewController {
     /// Where the code comes from, at the top while scanning; nil says
     /// nothing there.
     var explanation: String?
+    /// The getting-in step it is (`pair`, adding an account), for what is
+    /// used on it; nil sends nothing.
+    var analyticsStep: AnalyticsEvent.OnboardingStep?
 
     private enum Mode {
         case scanning
@@ -76,7 +80,8 @@ public final class QRScannerViewController: UIViewController {
         explanationLabel.accessibilityIdentifier = "scanner-explanation"
         view.addSubview(explanationLabel)
         view.addSubview(messageLabel)
-        settingsButton.onTap = {
+        settingsButton.onTap = { [weak self] in
+            if let step = self?.analyticsStep { Analytics.shared.controlUsed(.pairCameraSettings, on: step) }
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
             UIApplication.shared.open(url)
         }
@@ -97,9 +102,15 @@ public final class QRScannerViewController: UIViewController {
         moreButton.accessibilityIdentifier = "scanner-more"
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.menu = UIMenu(children: otherWays.map { way in
-            UIAction(title: way.title, image: UIImage(systemName: way.symbol)) { [weak self] _ in self?.finish(nil, then: way.run) }
+            UIAction(title: way.title, image: UIImage(systemName: way.symbol)) { [weak self] _ in
+                if let step = self?.analyticsStep { Analytics.shared.controlUsed(way.control, on: step, target: way.target) }
+                self?.finish(nil, then: way.run)
+            }
         })
         moreButton.isHidden = otherWays.isEmpty
+        moreButton.addAction(UIAction { [weak self] _ in
+            if let step = self?.analyticsStep { Analytics.shared.controlUsed(.more, on: step) }
+        }, for: .menuActionTriggered)
         view.addSubview(moreButton)
         // Before the camera starts, so no code it reads is dropped.
         camera.onCodes = { [weak self] codes in
@@ -218,6 +229,10 @@ public final class QRScannerViewController: UIViewController {
     }
 
     @objc private func close() {
+        if let step = analyticsStep, !finished {
+            Analytics.shared.controlUsed(.close, on: step)
+            Analytics.shared.onboardingLeft(step, how: .close)
+        }
         finish(nil)
     }
 
@@ -244,6 +259,17 @@ struct ScannerWay {
     var title: String
     var symbol: String
     var run: () -> Void
+
+    /// What choosing it is on the scanner: entering a link, or the step it
+    /// opens.
+    var control: AnalyticsEvent.Control { symbol == "link" ? .pairEnterLink : .open }
+    var target: AnalyticsEvent.Place? {
+        switch symbol {
+        case "key": .step(.restoreAccount)
+        case "server.rack": .step(.customServer)
+        default: nil
+        }
+    }
 }
 
 /// Dims everything but the viewfinder and outlines it.
