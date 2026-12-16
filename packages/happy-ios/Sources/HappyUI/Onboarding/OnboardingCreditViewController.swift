@@ -8,7 +8,9 @@ import UIKit
 /// and the server says the gate is done once the team holds credit
 /// (`hasCredit`). Add a card's look and its way back from Stripe
 /// (`OnboardingCardViewController`), with the gate's amounts to choose
-/// from ($10 at first) and Add $10 opening the page that pays it. Why iOS
+/// from ($10 at first), what credit buys under them (the card step's
+/// `OnboardingPerksView`, Kirill 2026-12-16), and Add $10 opening the page
+/// that pays it. Why iOS
 /// shows it at all is in `OnboardingPlan.passesOver`.
 ///
 /// The browser closing, the app coming back or `payments.updated` syncs
@@ -23,6 +25,7 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
     /// The amount Add opens Stripe's page for, in minor units.
     private(set) var chosen: Int64
     private let amounts: OnboardingAmountsView
+    private let perks = OnboardingPerksView()
     /// One per visit, so a repeated tap for the same amount answers the
     /// same top-up and page (`paymentsTopUp`).
     private let visit = UUID().uuidString.lowercased()
@@ -68,6 +71,9 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         amounts.select(chosen)
         amounts.picked = { [weak self] amount in self?.choose(amount) }
         content.addSubview(amounts)
+        perks.accessibilityIdentifier = "onboarding-credit-perks"
+        perks.show(Strings.CloudOnboarding.creditPerks)
+        content.addSubview(perks)
         activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.waiting else { return }
@@ -175,10 +181,16 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
 
     // MARK: Layout
 
-    override func contentHeight(width: CGFloat) -> CGFloat { amounts.height(width: width) }
+    /// Between the amounts and what credit buys.
+    private static let perksGap: CGFloat = 16
+
+    override func contentHeight(width: CGFloat) -> CGFloat { amounts.height(width: width) + Self.perksGap + perks.height(width: width) }
 
     override func layoutContent() {
-        amounts.setLayoutFrame(CGRect(x: 0, y: 0, width: content.bounds.width, height: amounts.height(width: content.bounds.width)))
+        let width = content.bounds.width
+        let top = amounts.height(width: width)
+        amounts.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: top))
+        perks.setLayoutFrame(CGRect(x: 0, y: top + Self.perksGap, width: width, height: perks.height(width: width)))
     }
 }
 

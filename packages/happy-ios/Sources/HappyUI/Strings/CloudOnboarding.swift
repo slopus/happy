@@ -217,6 +217,16 @@ extension Strings {
         /// Add a card (`paymentMethod`): Stripe's page in the browser.
         static let cardTitle = "Add a card"
         static let cardBody = "With a card on file, adding credit later takes one step. You won’t be charged now."
+        /// What credit buys, on Add a card and Add credit: the app's own,
+        /// never a promotion's, and no amount promised (Kirill, 2026-12-16).
+        static let creditPerks = [
+            Promotion.Perk(emoji: "🤖", title: "AI for your agents", detail: "Happy Inference: GPT, Gemini, Grok, DeepSeek and Kimi, no API key needed"),
+            Promotion.Perk(emoji: "🎨", title: "Image generation", detail: "Nano Banana Pro, Seedream and more"),
+            Promotion.Perk(emoji: "🎬", title: "Video models", detail: "Veo, Kling and Seedance, from a prompt or a picture"),
+            Promotion.Perk(emoji: "🌐", title: "External browsers", detail: "Agents browse, sign in and fill in forms for you"),
+            Promotion.Perk(emoji: "📦", title: "Sandboxes", detail: "Run code safely in a computer of its own"),
+            Promotion.Perk(emoji: "🎙️", title: "Voice and audio", detail: "Speech, music and transcripts with speakers"),
+        ]
         /// Use the available reward's amount and expiry, not the server headline.
         static func cardBonus(_ reward: Promotion.Reward, locale: Locale = .current) -> (title: String, body: String) {
             let exponent = Payments.exponent(reward.credit.currency)

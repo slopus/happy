@@ -994,13 +994,13 @@ class CardHost(
  * back has the server read Stripe ([CardHost.sync]), as `payments.updated`
  * does, and once the server has the card the walk moves on by itself.
  *
- * It always sells what credit buys (Steve, 2026-12-16): whenever the card
- * bonus answers (available, claimed or not eligible) its perks are a list
- * ([PerkList]) between the words and Add card, under the 🪩 mirror ball.
- * While it is available the promotion's headline is the title and what the
- * credit gives the body, from its reward (Steve, 2026-12-15); otherwise the
- * words are calm: Add a card and why. With no promotion (a 404, unreadable)
- * there are no perks. Either way Skip is the bar's, as iOS's.
+ * It always sells what credit buys: the app's own list ([CREDIT_PERKS] in
+ * [PerkList]) between the words and Add card, under the 🪩 mirror ball,
+ * whatever the server says of the card bonus (Kirill, 2026-12-16). While
+ * the bonus is available its headline is the title and what the credit
+ * gives the body, from its reward (Steve, 2026-12-15); otherwise the words
+ * are calm: Add a card and why, no amount promised. Either way Skip is the
+ * bar's, as iOS's.
  * If the server cannot take a required card, the person can retry, not skip.
  */
 @Composable
@@ -1077,14 +1077,27 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
         // The whole step scrolls, the mirror ball, title and words with the perks (Kirill, 2026-12-15).
         scrollsHeader = true,
     ) {
-        val perks = host?.promotion?.perks.orEmpty()
-        if (perks.isNotEmpty()) PerkList(perks)
+        PerkList()
     }
 }
 
-/** The card bonus's perks, one card of rows on the gradient: each its emoji, then its title over its detail, in the server's words. */
+/** One thing credit buys, in the app's own words: its emoji, title and detail. */
+private class CreditPerk(val emoji: String, @StringRes val title: Int, @StringRes val detail: Int)
+
+/** What credit buys, the same on every server: static on the client, never read from a promotion (Kirill, 2026-12-16). */
+private val CREDIT_PERKS = listOf(
+    CreditPerk("🤖", R.string.cloud_onboarding_perk_ai_title, R.string.cloud_onboarding_perk_ai_detail),
+    CreditPerk("🎨", R.string.cloud_onboarding_perk_images_title, R.string.cloud_onboarding_perk_images_detail),
+    CreditPerk("🎬", R.string.cloud_onboarding_perk_video_title, R.string.cloud_onboarding_perk_video_detail),
+    CreditPerk("🌐", R.string.cloud_onboarding_perk_browsers_title, R.string.cloud_onboarding_perk_browsers_detail),
+    CreditPerk("📦", R.string.cloud_onboarding_perk_sandboxes_title, R.string.cloud_onboarding_perk_sandboxes_detail),
+    CreditPerk("🎙️", R.string.cloud_onboarding_perk_voice_title, R.string.cloud_onboarding_perk_voice_detail),
+)
+
+/** What credit buys ([CREDIT_PERKS]), one card of rows on the gradient: each its emoji, then its title over its detail. */
 @Composable
-private fun PerkList(perks: List<Promotion.Perk>) {
+private fun PerkList() {
+    val perks = CREDIT_PERKS.map { Promotion.Perk(it.emoji, stringResource(it.title), stringResource(it.detail)) }
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
     Column(
@@ -1141,7 +1154,8 @@ class CreditHost(
  * The payment gate, Add credit, for an owner (Steve, 2026-12-16): the card
  * step's look ([CardStep]: the 🪩 mirror ball, Skip in the bar
  * while optional), saying the credit pays for Happy Inference, with the
- * gate's amounts to choose from ($10 first, [AmountChoice]) and Add $10
+ * gate's amounts to choose from ($10 first, [AmountChoice]), what credit
+ * buys under them ([PerkList], Kirill 2026-12-16), and Add $10
  * opening Stripe's page that pays it in a Custom Tab. Coming back has the
  * server read Stripe ([CreditHost.sync]), and once the team holds credit
  * the walk moves on by itself. If the server cannot take a required
@@ -1224,6 +1238,8 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
             enabled = runner.running == null && !away && !actions.done,
             onChoose = { chosen = it },
         )
+        // What the credit buys, as the card step lists it.
+        PerkList()
     }
 }
 

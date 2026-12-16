@@ -94,4 +94,16 @@
     <string name="cloud_onboarding_chief_point_hands_off">大きな仕事は他のエージェントに任せる</string>
     <string name="cloud_onboarding_chief_start">始める</string>
     <string name="cloud_onboarding_chief_failed">Chief of Staff を開始できませんでした。もう一度お試しください。</string>
+    <string name="cloud_onboarding_perk_ai_title">エージェントのための AI</string>
+    <string name="cloud_onboarding_perk_ai_detail">Happy Inference：GPT、Gemini、Grok、DeepSeek、Kimi。API キーは不要</string>
+    <string name="cloud_onboarding_perk_images_title">画像生成</string>
+    <string name="cloud_onboarding_perk_images_detail">Nano Banana Pro、Seedream など</string>
+    <string name="cloud_onboarding_perk_video_title">動画モデル</string>
+    <string name="cloud_onboarding_perk_video_detail">Veo、Kling、Seedance。テキストや画像から</string>
+    <string name="cloud_onboarding_perk_browsers_title">外部ブラウザ</string>
+    <string name="cloud_onboarding_perk_browsers_detail">エージェントがブラウズ、サインイン、フォーム入力を代行</string>
+    <string name="cloud_onboarding_perk_sandboxes_title">サンドボックス</string>
+    <string name="cloud_onboarding_perk_sandboxes_detail">専用のコンピュータでコードを安全に実行</string>
+    <string name="cloud_onboarding_perk_voice_title">音声とオーディオ</string>
+    <string name="cloud_onboarding_perk_voice_detail">読み上げ、音楽、話者付きの文字起こし</string>
 </resources>

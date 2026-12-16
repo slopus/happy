@@ -94,4 +94,16 @@
     <string name="cloud_onboarding_chief_point_hands_off">把更大的工作交给其他智能体</string>
     <string name="cloud_onboarding_chief_start">开始</string>
     <string name="cloud_onboarding_chief_failed">无法启动你的 Chief of Staff。请重试。</string>
+    <string name="cloud_onboarding_perk_ai_title">为你的智能体提供 AI</string>
+    <string name="cloud_onboarding_perk_ai_detail">Happy Inference：GPT、Gemini、Grok、DeepSeek 和 Kimi，无需 API 密钥</string>
+    <string name="cloud_onboarding_perk_images_title">图像生成</string>
+    <string name="cloud_onboarding_perk_images_detail">Nano Banana Pro、Seedream 等</string>
+    <string name="cloud_onboarding_perk_video_title">视频模型</string>
+    <string name="cloud_onboarding_perk_video_detail">Veo、Kling 和 Seedance，可从文字或图片生成</string>
+    <string name="cloud_onboarding_perk_browsers_title">外部浏览器</string>
+    <string name="cloud_onboarding_perk_browsers_detail">智能体替你浏览网页、登录和填写表单</string>
+    <string name="cloud_onboarding_perk_sandboxes_title">沙盒</string>
+    <string name="cloud_onboarding_perk_sandboxes_detail">在独立的计算机中安全运行代码</string>
+    <string name="cloud_onboarding_perk_voice_title">语音与音频</string>
+    <string name="cloud_onboarding_perk_voice_detail">语音、音乐和区分说话人的转录</string>
 </resources>

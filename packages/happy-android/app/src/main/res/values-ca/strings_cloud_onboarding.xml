@@ -96,4 +96,16 @@
     <string name="cloud_onboarding_chief_point_hands_off">Passa les feines grans a altres agents</string>
     <string name="cloud_onboarding_chief_start">Comença</string>
     <string name="cloud_onboarding_chief_failed">No s’ha pogut iniciar el teu Chief of Staff. Torna-ho a provar.</string>
+    <string name="cloud_onboarding_perk_ai_title">IA per als teus agents</string>
+    <string name="cloud_onboarding_perk_ai_detail">Happy Inference: GPT, Gemini, Grok, DeepSeek i Kimi, sense clau d\'API</string>
+    <string name="cloud_onboarding_perk_images_title">Generació d\'imatges</string>
+    <string name="cloud_onboarding_perk_images_detail">Nano Banana Pro, Seedream i més</string>
+    <string name="cloud_onboarding_perk_video_title">Models de vídeo</string>
+    <string name="cloud_onboarding_perk_video_detail">Veo, Kling i Seedance, a partir d\'un text o una imatge</string>
+    <string name="cloud_onboarding_perk_browsers_title">Navegadors externs</string>
+    <string name="cloud_onboarding_perk_browsers_detail">Els agents naveguen, inicien sessió i omplen formularis per tu</string>
+    <string name="cloud_onboarding_perk_sandboxes_title">Entorns aïllats</string>
+    <string name="cloud_onboarding_perk_sandboxes_detail">Executa codi de manera segura en un ordinador propi</string>
+    <string name="cloud_onboarding_perk_voice_title">Veu i àudio</string>
+    <string name="cloud_onboarding_perk_voice_detail">Veu, música i transcripcions amb parlants</string>
 </resources>

@@ -96,4 +96,16 @@
     <string name="cloud_onboarding_chief_point_hands_off">Pasa los trabajos grandes a otros agentes</string>
     <string name="cloud_onboarding_chief_start">Empezar</string>
     <string name="cloud_onboarding_chief_failed">No se pudo iniciar tu Chief of Staff. Inténtalo de nuevo.</string>
+    <string name="cloud_onboarding_perk_ai_title">IA para tus agentes</string>
+    <string name="cloud_onboarding_perk_ai_detail">Happy Inference: GPT, Gemini, Grok, DeepSeek y Kimi, sin clave de API</string>
+    <string name="cloud_onboarding_perk_images_title">Generación de imágenes</string>
+    <string name="cloud_onboarding_perk_images_detail">Nano Banana Pro, Seedream y más</string>
+    <string name="cloud_onboarding_perk_video_title">Modelos de vídeo</string>
+    <string name="cloud_onboarding_perk_video_detail">Veo, Kling y Seedance, a partir de un texto o una imagen</string>
+    <string name="cloud_onboarding_perk_browsers_title">Navegadores externos</string>
+    <string name="cloud_onboarding_perk_browsers_detail">Los agentes navegan, inician sesión y rellenan formularios por ti</string>
+    <string name="cloud_onboarding_perk_sandboxes_title">Entornos aislados</string>
+    <string name="cloud_onboarding_perk_sandboxes_detail">Ejecuta código de forma segura en un ordenador propio</string>
+    <string name="cloud_onboarding_perk_voice_title">Voz y audio</string>
+    <string name="cloud_onboarding_perk_voice_detail">Voz, música y transcripciones con hablantes</string>
 </resources>
