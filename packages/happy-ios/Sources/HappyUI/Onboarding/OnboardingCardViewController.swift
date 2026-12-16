@@ -31,7 +31,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     private var closed: CheckedContinuation<Void, Never>?
     /// Stripe's page was opened from this step and the gate isn't done yet.
     private(set) var waiting = false
-    private var checking = false
+    private let verification = PaymentVerification()
     private var leaving = false
     private var events: Task<Void, Never>?
     private var reading: Task<Void, Never>?
@@ -174,7 +174,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
             closed = continuation
             open(url)
         }
-        await checkBack()
+        await checkBack(attempt)
         guard !leaving else { return }
         waiting = false
         if toast.message == Strings.CloudOnboarding.cardWaiting { warn(nil) }
@@ -197,12 +197,10 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
 
     /// The server asks Stripe what changed, then onboarding is read again:
     /// a gate done now moves the step on (`showDone`). One at a time.
-    func checkBack() async {
-        guard !checking, !leaving else { return }
-        checking = true
-        defer { checking = false }
-        try? await session.client.paymentsSync()
-        try? await session.onboarding.read()
+    func checkBack(_ attempt: ConfigAttempt? = nil) async {
+        guard !leaving else { return }
+        let error = await verification.check(session)
+        if !leaving, let error { attempt?.ended(error) }
     }
 
     /// Payments are off on the server for now: Skip for now is the way on.
@@ -240,6 +238,29 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
 
     override func layoutContent() {
         perks.setLayoutFrame(CGRect(x: 0, y: 0, width: content.bounds.width, height: perks.height(width: content.bounds.width)))
+    }
+}
+
+/// Foreground, store events and browser dismissal can arrive together.
+/// All callers wait for the same result. Even after a sync failure the
+/// onboarding read can confirm payment through a webhook.
+@MainActor
+final class PaymentVerification {
+    private var running: Task<Error?, Never>?
+
+    func check(_ session: Session) async -> Error? {
+        if let running { return await running.value }
+        let task = Task<Error?, Never> {
+            var syncError: Error?
+            do { try await session.client.paymentsSync() }
+            catch { syncError = error }
+            do { try await session.onboarding.read() }
+            catch { return error }
+            return syncError
+        }
+        running = task
+        defer { running = nil }
+        return await task.value
     }
 }
 

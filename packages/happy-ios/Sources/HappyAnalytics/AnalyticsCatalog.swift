@@ -618,6 +618,7 @@ extension AnalyticsEvent {
         case settingsTunnels = "settings_tunnels", settingsRepositories = "settings_repositories", settingsMobileAccess = "settings_mobile_access", settingsBrowser = "settings_browser"
         case settingsTerminal = "settings_terminal", settingsTools = "settings_tools", settingsThisComputer = "settings_this_computer", settingsExperimental = "settings_experimental"
         case settingsDeveloper = "settings_developer", settingsSupport = "settings_support", teamMembers = "team_members", teamInvites = "team_invites"
+        case settingsAdministration = "settings_administration", settingsDangerZone = "settings_danger_zone", settingsFileTiers = "settings_file_tiers"
         case memberProfile = "member_profile", teams, team, computers
         case computer, machine, modelProviders = "model_providers", providerAccounts = "provider_accounts"
         case providerAccount = "provider_account", plugins, plugin, pluginInstallation = "plugin_installation"
@@ -760,6 +761,10 @@ extension AnalyticsEvent {
         case settingMultilingualDictation = "setting.multilingual_dictation", settingChatPages = "setting.chat_pages", settingContextRing = "setting.context_ring", settingSubtleSend = "setting.subtle_send"
         case settingVoice = "setting.voice", settingDefaultModel = "setting.default_model", settingDefaultEffort = "setting.default_effort", settingPermissionMode = "setting.permission_mode"
         case settingDefaultComputer = "setting.default_computer", settingSandbox = "setting.sandbox", settingLaunchAtLogin = "setting.launch_at_login", settingAutoUpdate = "setting.auto_update"
+        case billingOpenPortal = "billing.open_portal", secretMove = "secret.move", notificationsDeleteToken = "notifications.delete_token"
+        case settingUsageLimit = "setting.usage_limit", settingMonochromeAvatars = "setting.monochrome_avatars", settingCompactToolCalls = "setting.compact_tool_calls"
+        case settingDiffsSidebar = "setting.diffs_sidebar", settingLineNumbers = "setting.line_numbers", settingHarnessIcon = "setting.harness_icon"
+        case settingMessageSound = "setting.message_sound", settingAutoDownload = "setting.auto_download", settingGrouping = "setting.grouping"
         case settingMobileAccess = "setting.mobile_access", settingDirectConnection = "setting.direct_connection", settingExperiment = "setting.experiment"
     }
 
@@ -777,6 +782,10 @@ extension AnalyticsEvent {
         case secretAdd = "secret_add", secretRemove = "secret_remove", policySave = "policy_save", paymentMethodAdd = "payment_method_add"
         case creditPurchase = "credit_purchase", spendCapChange = "spend_cap_change", settingSave = "setting_save", assistantSignIn = "assistant_sign_in"
         case tunnelAdd = "tunnel_add", tunnelRemove = "tunnel_remove", repositoryAdd = "repository_add", repositoryRemove = "repository_remove"
+        case accountSwitch = "account_switch", secretMove = "secret_move", pushTokenDelete = "push_token_delete"
+        case tunnelRename = "tunnel_rename", tunnelRouteAdd = "tunnel_route_add", tunnelRouteRemove = "tunnel_route_remove"
+        case repositoryEdit = "repository_edit", serverDelete = "server_delete", serverLeave = "server_leave"
+        case teamPermissionChange = "team_permission_change", billingPortalOpen = "billing_portal_open"
         case backupKeyShow = "backup_key_show", customServerSave = "custom_server_save"
     }
 

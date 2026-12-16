@@ -97,7 +97,9 @@ final class CloudPushSettingsViewController: SettingsPageViewController {
         reload()
         let client = session.client
         Task { [weak self] in
-            let saved = try? await client.saveCloudPushSettings(CloudPushSettings(enabled: enabled))
+            let saved = try? await SettingsAnalytics.change(enabled ? .notificationEnable : .notificationDisable, on: .settingsNotifications) {
+                try await client.saveCloudPushSettings(CloudPushSettings(enabled: enabled))
+            }
             guard let self else { return }
             load = .loaded(saved ?? before, saving: false)
             reload()
@@ -137,7 +139,15 @@ final class CloudPushSettingsViewController: SettingsPageViewController {
     /// still would; what it answers shows in the permission row.
     private func register() async {
         guard let push = SettingsHooks.cloudPush else { return }
-        _ = try? await push.register(connection: session.accountID, client: session.client, ask: true, cloud: session.isCloud)
+        let attempt = Analytics.shared.configStarted(.notificationEnable, on: .settingsNotifications)
+        do {
+            switch try await push.register(connection: session.accountID, client: session.client, ask: true, cloud: session.isCloud) {
+            case .registered, .current: attempt.succeeded()
+            case .denied: attempt.failed(.systemDenied)
+            case .unsupported, .unserved: attempt.failed(.unsupported)
+            case .leaving: attempt.cancelled()
+            }
+        } catch { attempt.ended(error) }
     }
 
     private func cameBack() {

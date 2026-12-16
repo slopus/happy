@@ -10,6 +10,20 @@ import UIKit
 /// row says it alike. A row with no name here sends nothing.
 @MainActor
 enum SettingsAnalytics {
+    /// Keep the original error for the UI. Only its catalog code is recorded.
+    static func change<T>(_ action: AnalyticsEvent.ConfigAction, on screen: AnalyticsEvent.Screen,
+                          _ perform: () async throws -> T) async rethrows -> T {
+        let attempt = Analytics.shared.configStarted(action, on: screen)
+        do {
+            let result = try await perform()
+            attempt.succeeded()
+            return result
+        } catch {
+            attempt.ended(error)
+            throw error
+        }
+    }
+
     typealias Use = (control: AnalyticsEvent.Control, target: AnalyticsEvent.Place?)
 
     /// The control the row `id` is on `screen`, and where an `open` leads:
@@ -133,7 +147,7 @@ enum SettingsAnalytics {
         case I.contextRing.id: (.settingContextRing, nil)
         case I.subtleSend.id: (.settingSubtleSend, nil)
         case "server-sign-in": (.accountSignInAgain, nil)
-        case "disconnect": (.accountRemove, nil)
+        case "disconnect": (.phoneUnpair, nil)
         case "sign-out": (.accountSignOut, nil)
         default: nil
         }

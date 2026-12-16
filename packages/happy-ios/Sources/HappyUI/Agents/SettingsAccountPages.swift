@@ -161,7 +161,11 @@ final class AccountSettingsViewController: SettingsPageViewController {
             pushPermission = permission
             if permission.granted {
                 do {
-                    _ = try await registration?.register(api: session.api)
+                    if let registration {
+                        _ = try await SettingsAnalytics.change(.notificationEnable, on: .settingsAccount) {
+                            try await registration.register(api: session.api)
+                        }
+                    }
                 } catch {
                     return Alerts.show(Strings.Common.error, Strings.Push.requestFailed, on: self)
                 }
@@ -195,7 +199,9 @@ final class AccountSettingsViewController: SettingsPageViewController {
                 return Alerts.show(Strings.Common.error, Strings.PushDevice.notEnabledYet, on: self)
             }
             do {
-                guard let registration, try await registration.register(api: session.api) != nil else { throw APIError.unauthenticated }
+                try await SettingsAnalytics.change(.notificationEnable, on: .settingsAccount) {
+                    guard let registration, try await registration.register(api: session.api) != nil else { throw APIError.unauthenticated }
+                }
                 loadPush()
                 Alerts.show(Strings.Common.success, Strings.PushDevice.refreshed, on: self)
             } catch {
@@ -208,12 +214,15 @@ final class AccountSettingsViewController: SettingsPageViewController {
     private func delete(_ token: PushToken) {
         guard !busy else { return }
         Task { @MainActor in
+            Analytics.shared.controlUsed(.notificationsDeleteToken, on: .settingsAccount)
             let fingerprint = PushTokenText.fingerprint(token.token)
             guard await Alerts.confirm(Strings.Push.deleteTitle, Strings.Push.deleteMessage(fingerprint), confirmTitle: Strings.Common.delete, destructive: true, on: self), !busy else { return }
             busy = true
             defer { busy = false }
             do {
-                try await session.api.deletePushToken(token.token)
+                try await SettingsAnalytics.change(.pushTokenDelete, on: .settingsAccount) {
+                    try await session.api.deletePushToken(token.token)
+                }
             } catch {
                 Alerts.show(Strings.Common.error, Strings.Push.deleteFailed, on: self)
             }

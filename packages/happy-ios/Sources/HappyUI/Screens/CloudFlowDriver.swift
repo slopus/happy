@@ -188,7 +188,9 @@ final class CloudFlowDriver {
         if case .signedOut = screen {
             switch event {
             case .answer(_, .expired), .sessionEnded: Analytics.shared.cloudSignInOffered(again: true)
-            case .anotherAccount: Analytics.shared.cloudSignInOffered(again: false)
+            case .anotherAccount:
+                Analytics.shared.onboardingLeft(.servers, how: .signedOut)
+                Analytics.shared.cloudSignInOffered(again: false)
             default: break
             }
         }

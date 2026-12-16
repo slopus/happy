@@ -117,10 +117,13 @@ final class CloudMetadataViewController: SettingsPageViewController {
         typealias Text = Strings.GenUIClusterSecret
         Task { [weak self, client] in
             guard let self else { return }
+            Analytics.shared.controlUsed(.secretMove, on: .settingsSecrets)
             let title = Text.move(owner)
             guard await Alerts.confirm("\(title): \(secret.name)", Text.moveAbout(owner), confirmTitle: title, on: self) else { return }
             do {
-                let moved = try await client.moveCloudSecret(secret, to: owner)
+                let moved = try await SettingsAnalytics.change(.secretMove, on: .settingsSecrets) {
+                    try await client.moveCloudSecret(secret, to: owner)
+                }
                 if case .secrets(let secrets, let permissions) = self.snapshot {
                     self.snapshot = .secrets(secrets.map { $0.id == moved.id ? moved : $0 }, permissions: permissions)
                     self.reload()

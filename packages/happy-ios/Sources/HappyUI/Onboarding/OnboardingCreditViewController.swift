@@ -34,7 +34,7 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
     private var closed: CheckedContinuation<Void, Never>?
     /// Stripe's page was opened from this step and the gate isn't done yet.
     private(set) var waiting = false
-    private var checking = false
+    private let verification = PaymentVerification()
     private var leaving = false
     private var events: Task<Void, Never>?
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
@@ -116,7 +116,11 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
             if Payments.unavailable(error) { attempt.failed(.unsupported); showUnavailable() } else { attempt.ended(error); warn(Strings.CloudOnboarding.creditFailed) }
             return
         }
-        guard let url else { return await checkBack() }
+        guard let url else {
+            await checkBack(attempt)
+            if !leaving { attempt.failed(.timeout) }
+            return
+        }
         guard !leaving, view.window != nil else { return }
         waiting = true
         amounts.isUserInteractionEnabled = false
@@ -125,7 +129,7 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
             closed = continuation
             open(url)
         }
-        await checkBack()
+        await checkBack(attempt)
         guard !leaving else { return }
         waiting = false
         amounts.isUserInteractionEnabled = true
@@ -148,12 +152,10 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
 
     /// The server asks Stripe what changed, then onboarding is read again:
     /// a gate done now moves the step on (`showDone`). One at a time.
-    func checkBack() async {
-        guard !checking, !leaving else { return }
-        checking = true
-        defer { checking = false }
-        try? await session.client.paymentsSync()
-        try? await session.onboarding.read()
+    func checkBack(_ attempt: ConfigAttempt? = nil) async {
+        guard !leaving else { return }
+        let error = await verification.check(session)
+        if !leaving, let error { attempt?.ended(error) }
     }
 
     /// Payments are off on the server for now: Skip for now is the way on.

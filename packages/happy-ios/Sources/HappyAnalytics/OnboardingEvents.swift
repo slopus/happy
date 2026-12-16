@@ -425,6 +425,7 @@ extension AnalyticsEvent.OnboardingGate {
         self = switch gate.id {
         case "mobileApp": .mobileApp
         case "paymentMethod": .paymentMethod
+        case Onboarding.computerGate, Onboarding.setupGate: .computer
         default: Self(rawValue: gate.id) ?? .unknown
         }
     }

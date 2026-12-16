@@ -54,15 +54,16 @@ extension Analytics {
         log(.screenViewed(screen, conversationKind: conversationKind, artifactType: artifactType, previous: previous))
     }
 
-    /// The person chose an account to open: call the result once it is
-    /// open. It goes, as the account switched to, only when the account on
-    /// screen did change.
-    public func accountSwitch() -> @MainActor () -> Void {
+    /// The attempt belongs to the original account. Only an actual switch
+    /// also sends account_switched as the newly shown account.
+    public func accountSwitch(on place: AnalyticsEvent.Place, perform: () async throws -> Void) async rethrows {
         let from = identity(.shown).kind, before = shownAccount()
-        return { [weak self] in
-            guard let self, shownAccount() != before else { return }
-            log(.accountSwitched(from: from, to: identity(.shown).kind))
-        }
+        let attempt = configStarted(.accountSwitch, on: place)
+        do { try await perform() }
+        catch { attempt.ended(error); throw error }
+        guard shownAccount() != before else { return attempt.cancelled() }
+        attempt.succeeded()
+        log(.accountSwitched(from: from, to: identity(.shown).kind))
     }
 }
 

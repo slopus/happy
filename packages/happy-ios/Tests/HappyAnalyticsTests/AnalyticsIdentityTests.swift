@@ -178,14 +178,14 @@ final class AnalyticsIdentityTests: XCTestCase {
         analytics.identity = { _ in shown }
         analytics.shownAccount = { shownID }
         // Picking the account already open, or a pick that failed, is no switch.
-        analytics.accountSwitch()()
-        let switched = analytics.accountSwitch()
-        shown = .computer(agentId: agent)
-        shownID = "computer"
-        switched()
+        await analytics.accountSwitch(on: .screen(.accountSwitcher)) {}
+        await analytics.accountSwitch(on: .screen(.accountSwitcher)) {
+            shown = .computer(agentId: agent)
+            shownID = "computer"
+        }
         let events = try await sent(analytics, http)
-        XCTAssertEqual(events.count, 1)
-        let properties = try XCTUnwrap(events.first?["properties"])
+        XCTAssertEqual(events.count, 5)
+        let properties = try XCTUnwrap(events.last?["properties"])
         XCTAssertEqual(properties["from_kind"], .string("happy_relay"))
         XCTAssertEqual(properties["to_kind"], .string("my_computer"))
         XCTAssertEqual(properties["happy_identity"], .string("5557bc1b55d86ecf107cc178cc656c3d"))

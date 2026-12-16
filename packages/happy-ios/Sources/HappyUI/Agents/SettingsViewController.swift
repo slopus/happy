@@ -362,9 +362,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             guard self?.wanted ?? profile.id == profile.id,
                   account.accounts.first(where: { $0.id == profile.id })?.isActive == false else { return }
             do {
-                let switched = Analytics.shared.accountSwitch()
-                try await account.switchAccount(to: profile.id)
-                switched()
+                try await Analytics.shared.accountSwitch(on: .screen(self?.analyticsScreen ?? .settings)) {
+                    try await account.switchAccount(to: profile.id)
+                }
             } catch is CancellationError {
                 // A later choice took its place.
             } catch {
@@ -560,7 +560,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 ]]
             } ?? []
             let removal: [[SettingsRow]] = [[
-                Row(id: "disconnect", title: server == nil ? Strings.disconnect : Strings.ServerSignIn.signOut, accessory: .none, destructive: true, action: { [weak self] in self?.remove(id, direct: true) }),
+                Row(id: server == nil ? "disconnect" : "sign-out", title: server == nil ? Strings.disconnect : Strings.ServerSignIn.signOut, accessory: .none, destructive: true, action: { [weak self] in self?.remove(id, direct: true) }),
             ]]
             // Compute and Secrets follow Inference and policy, as on desktop.
             let session = Session.session(for: id, context: context)
@@ -809,17 +809,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         let catalog = session.models.catalog
         let mode = catalog?.startMode(preferences)
         let model = mode.flatMap { catalog?.model($0) }
-        func menu<Choice: Equatable & Sendable>(_ choices: [Choice], current: Choice?, title: @escaping (Choice) -> String, pick: @escaping @Sendable (Choice, inout ModelPreferences) -> Void) -> () -> UIMenu? {
+        func menu<Choice: Equatable & Sendable>(_ control: AnalyticsEvent.Control, _ choices: [Choice], current: Choice?, title: @escaping (Choice) -> String, pick: @escaping @Sendable (Choice, inout ModelPreferences) -> Void) -> () -> UIMenu? {
             { [weak self] in
                 UIMenu(children: choices.map { choice in
                     UIAction(title: title(choice), state: choice == current ? .on : .off) { _ in
-                        self?.updateModelPreferences { pick(choice, &$0) }
+                        self?.updateModelPreferences(control) { pick(choice, &$0) }
                     }
                 })
             }
         }
         var start = Row(id: "agents-start", title: Text.startOn, value: Text.start(preferences.start), accessory: .none)
-        start.pullDown = menu([ModelPreferences.Start.lastSession, .defaultModel], current: preferences.start, title: Text.start) { $1.start = $0 }
+        start.pullDown = menu(.settingDefaultModel, [ModelPreferences.Start.lastSession, .defaultModel], current: preferences.start, title: Text.start) { $1.start = $0 }
         var defaultModel = Row(id: "agents-model", title: Text.defaultModel,
                                value: catalog == nil ? Text.reading : model?.name ?? mode?.modelId, accessory: .none)
         if let catalog, let mode {
@@ -827,7 +827,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 UIMenu(children: Self.servedModels(catalog).map { service in
                     UIMenu(title: service.label, options: .displayInline, children: service.models.map { choice in
                         UIAction(title: choice.name, state: choice.id == mode.modelId ? .on : .off) { _ in
-                            self?.updateModelPreferences { $0.modelId = choice.id }
+                            self?.updateModelPreferences(.settingDefaultModel) { $0.modelId = choice.id }
                         }
                     })
                 })
@@ -836,11 +836,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         var effort = Row(id: "agents-effort", title: Text.defaultEffort,
                          value: model.flatMap { $0.efforts.isEmpty ? nil : mode.map { ModelMenus.effortName($0.effort) } }, accessory: .none)
         if let model, let mode, !model.efforts.isEmpty {
-            effort.pullDown = menu(model.efforts, current: mode.effort, title: ModelMenus.effortName) { $1.effort = $0 }
+            effort.pullDown = menu(.settingDefaultEffort, model.efforts, current: mode.effort, title: ModelMenus.effortName) { $1.effort = $0 }
         }
         let access = mode?.permissionMode ?? preferences.permissionMode ?? "auto"
         var permission = Row(id: "agents-access", title: Text.defaultAccess, value: Strings.permissionName(access), accessory: .none)
-        permission.pullDown = menu(ModelPickers.permissionModes, current: access, title: Strings.permissionName) { $1.permissionMode = $0 }
+        permission.pullDown = menu(.settingPermissionMode, ModelPickers.permissionModes, current: access, title: Strings.permissionName) { $1.permissionMode = $0 }
         return [
             [start].withFooter(Text.startFooter(preferences.start)),
             [defaultModel, effort].withFooter(Text.modelFooter(preferences.start)),
@@ -883,9 +883,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         return services.filter { !$0.models.isEmpty }.map { ($0.label, $0.models) }
     }
 
-    private func updateModelPreferences(_ change: @escaping @Sendable (inout ModelPreferences) -> Void) {
+    private func updateModelPreferences(_ control: AnalyticsEvent.Control, _ change: @escaping @Sendable (inout ModelPreferences) -> Void) {
         guard let id = shown?.id, let engine = context.account.agentConnections.syncEngine(for: id) else { return }
-        Task { try? await engine.updateModelPreferences(change) }
+        Analytics.shared.controlUsed(control, on: .settingsAgents)
+        Task {
+            _ = try? await SettingsAnalytics.change(.settingSave, on: .settingsAgents) {
+                try await engine.updateModelPreferences(change)
+            }
+        }
     }
 
     /// This phone's own analytics switch, whatever is signed in, on the
@@ -1225,7 +1230,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             if context.account.accounts.count == 1 { GrainGradientView.prepare() }
             let server = context.account.agentConnections.server(for: id) != nil
             // Signing out of a server or a Happy account; a computer is removed.
-            let dialog: AnalyticsEvent.Screen = server || !direct ? .signOutConfirm : .accountRemoveConfirm
+            let dialog: AnalyticsEvent.Screen = server || !direct ? .signOutConfirm : .phoneUnpairConfirm
             Analytics.shared.screenViewed(dialog)
             if server {
                 let confirmed = await Alerts.confirm(Strings.ServerSignIn.signOutTitle, Strings.ServerSignIn.signOutDetail, confirmTitle: Strings.ServerSignIn.signOut, destructive: true, on: self)
@@ -1255,10 +1260,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// clears caches shared by every account.
     func signOut(_ id: String, direct: Bool, on dialog: AnalyticsEvent.Screen? = nil) {
         let server = context.account.agentConnections.server(for: id) != nil
-        let attempt = dialog.map { Analytics.shared.configStarted(server || !direct ? .accountSignOut : .accountRemove, on: $0, in: direct ? .connection(id) : .shown) }
+        let attempt = dialog.map { Analytics.shared.configStarted(server || !direct ? .accountSignOut : .phoneUnpair, on: $0, in: direct ? .connection(id) : .shown) }
         do {
-            try context.account.beginSignOut(accountID: id)
-            attempt?.succeeded()
+            let cleanup = try context.account.beginSignOut(accountID: id)
+            Task {
+                do { try await cleanup.value; attempt?.succeeded() }
+                catch { attempt?.failed(.storageFailed) }
+            }
         } catch {
             attempt?.failed(.storageFailed)
             return Alerts.show(Strings.couldNotRemove, error.localizedDescription, on: self)

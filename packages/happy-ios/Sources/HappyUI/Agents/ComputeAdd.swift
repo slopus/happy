@@ -48,7 +48,12 @@ final class ComputeAddFlow: NSObject, UIAdaptivePresentationControllerDelegate {
         let client = client
         creating = Task { @MainActor [weak self] in
             let result: Result<ComputeInstall, ComputeFailure>
-            do { result = .success(try await client.createComputerJoinToken(request)) }
+            do {
+                let install = try await SettingsAnalytics.change(.computerAdd, on: .computerAdd) {
+                    try await client.createComputerJoinToken(request)
+                }
+                result = .success(install)
+            }
             catch AgentClientError.invalidResponse { result = .failure(ComputeFailure(Strings.Compute.invalidInstall)) }
             catch { result = .failure(ComputeFailure(ComputeViewController.words(error))) }
             guard let self, !Task.isCancelled else { return }
