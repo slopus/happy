@@ -326,17 +326,15 @@ final class AccountSwitcher: NSObject {
     private func choose(_ account: AccountSummary, current: String?) {
         guard account.id != current else { return }
         Analytics.shared.controlUsed(.accountSwitch, on: .accountSwitcher)
-        // Switched away from a server's onboarding, partway.
-        if let current, controller?.navigationController is OnboardingNavigationController || controller is OnboardingNavigationController {
-            Analytics.shared.gateLeft(connection: current, how: .accountSwitched)
-        }
+        let inWalk = controller?.navigationController is OnboardingNavigationController || controller is OnboardingNavigationController
         Task { [weak self] in
             guard let self else { return }
             do {
                 // The coordinator puts the other account's home in place.
-                let switched = Analytics.shared.accountSwitch()
-                try await context.account.switchAccount(to: account.id)
-                switched()
+                try await Analytics.shared.accountSwitch(on: .screen(.accountSwitcher)) {
+                    try await context.account.switchAccount(to: account.id)
+                }
+                if inWalk, let current { Analytics.shared.gateLeft(connection: current, how: .accountSwitched) }
             } catch is CancellationError {
                 // A later choice took its place.
             } catch {

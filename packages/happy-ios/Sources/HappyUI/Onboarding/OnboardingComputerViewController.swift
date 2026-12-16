@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import HappyWire
@@ -89,6 +90,7 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
 
     /// The scanner, then the computer's approval for this server.
     func scan() async {
+        Analytics.shared.controlUsed(.gateComputerAdd, on: .gate(.computer))
         guard let text = await HappyScan.read(from: self) else { return }
         open(text)
     }

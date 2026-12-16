@@ -233,9 +233,9 @@ enum CloudScreens {
         if !accounts.showsAgentConnections { await accounts.setShowsAgentConnections(true) }
         accounts.cancelAddingAccount()
         let opened = accounts.agentConnections.activeID != id
-        let switched = Analytics.shared.accountSwitch()
-        try await accounts.switchAccount(to: id)
-        switched()
+        try await Analytics.shared.accountSwitch(on: .step(.servers)) {
+            try await accounts.switchAccount(to: id)
+        }
         finish(from: controller, opened: opened)
     }
 

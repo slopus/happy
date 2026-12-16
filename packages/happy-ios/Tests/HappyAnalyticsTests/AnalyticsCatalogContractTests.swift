@@ -176,7 +176,7 @@ final class AnalyticsCatalogContractTests: XCTestCase {
             .screenViewed(.conversation, conversationKind: .chiefOfStaff, previous: .none),
             .accountSwitched(from: .happyRelay, to: .happyCloud),
             .controlUsed(.init(screen: try XCTUnwrap(.init(.screen(.providerAdd))), control: .providerConnect, providerKind: .claude, gate: .inference)),
-            .configStarted(.init(action: .secretAdd, surface: .settings, screen: try XCTUnwrap(.init(.screen(.secretAdd))))),
+            .configStarted(.init(action: .accountSwitch, surface: .other, screen: try XCTUnwrap(.init(.screen(.accountSwitcher))))),
             .configEnded(.init(action: .providerConnect, surface: .onboarding, screen: try XCTUnwrap(.init(.gate(.inference))), providerKind: .codex,
                                gate: .inference), result: .failed, errorCode: .invalidCredential, duration: .from10sTo30s),
             .onboardingLeft(.init(.gate(.teammates, part: .organization, isWalkEnded: true), how: .close, duration: .from2mTo5m)),

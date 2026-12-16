@@ -147,8 +147,7 @@ final class OnboardingPresenter {
             let screen = dressed(screen(for: gate, plan: plan, onboarding: onboarding))
             shown = next
             put(screen, over: home)
-            // The phone's own step is no gate of the server's.
-            if session.isCloud, gate.id != Onboarding.computerGate { Analytics.shared.gateShown(gate, stance: stance, connection: id) }
+            if session.isCloud { Analytics.shared.gateShown(gate, stance: stance, connection: id) }
         }
     }
 
@@ -237,8 +236,7 @@ final class OnboardingPresenter {
 
     private func screen(for gate: OnboardingGate, plan: OnboardingPlan, onboarding: Onboarding) -> UIViewController {
         let screen = unmarked(for: gate, plan: plan, onboarding: onboarding)
-        // The phone's own computer step is no gate of the server's.
-        if session.isCloud, gate.id != Onboarding.computerGate, let screen = screen as? CloudFullscreenViewController {
+        if session.isCloud, let screen = screen as? CloudFullscreenViewController {
             screen.onboardingGate = AnalyticsEvent.OnboardingGate(gate)
         }
         return screen
@@ -246,7 +244,7 @@ final class OnboardingPresenter {
 
     /// Continue on a gate done while it shows: the walk goes past it.
     private func continued(_ gate: OnboardingGate) {
-        if session.isCloud, gate.id != Onboarding.computerGate { Analytics.shared.controlUsed(.gateContinue, on: .gate(.init(gate))) }
+        if session.isCloud { Analytics.shared.controlUsed(.gateContinue, on: .gate(.init(gate))) }
         driver.send(.leave(gate.id))
     }
 
@@ -292,7 +290,10 @@ final class OnboardingPresenter {
             // Happy Cloud's desktop sign-in the person may leave: Set up your
             // computer, Scan QR code, and Skip in the bar (Steve, 2026-12-15).
             let step = OnboardingComputerViewController(context: context, session: session, server: serverName, required: false)
-            step.secondary?.action = { [driver] in driver.send(.exit) }
+            step.secondary?.action = { [driver] in
+                Analytics.shared.controlUsed(.gateComputerSkip, on: .gate(.computer))
+                driver.send(.exit)
+            }
             return step
         case .setup:
             // Happy Cloud holds the person until the desktop's setup is done:
@@ -302,7 +303,10 @@ final class OnboardingPresenter {
             let step = OnboardingComputerViewController(context: context, session: session, server: serverName, required: !linked)
             // Only a required inference handoff prevents Skip for now.
             step.secondary?.isHidden = !plan.skippable
-            step.secondary?.action = { [driver] in driver.skipComputer() }
+            step.secondary?.action = { [driver] in
+                Analytics.shared.controlUsed(.gateComputerSkip, on: .gate(.computer))
+                driver.skipComputer()
+            }
             if plan.currentDone { step.showDone { [weak self] in self?.continued(gate) } }
             return step
         case .computer, .unknown:

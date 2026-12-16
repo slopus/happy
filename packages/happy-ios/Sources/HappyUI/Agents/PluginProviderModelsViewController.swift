@@ -87,7 +87,9 @@ final class PluginProviderModelsViewController: SettingsPageViewController {
         let id = provider.id
         Task { @MainActor [weak self] in
             do {
-                let saved = try await client.setPluginProviderModels(id, modelIds: modelIds)
+                let saved = try await SettingsAnalytics.change(.providerModelsChange, on: .providerModels) {
+                    try await client.setPluginProviderModels(id, modelIds: modelIds)
+                }
                 guard let self else { return }
                 provider = saved
                 finished(saved)
