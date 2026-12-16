@@ -24,7 +24,11 @@ import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.MarkdownSpan
 import com.slopus.happy.chat.markdown.SpanStyle
 import com.slopus.happy.chat.markdown.parseMessageMarkdown
+import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.HappyUrl
 import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.ConversationRowBuilder
+import com.slopus.happy.references.References
 import com.slopus.happy.conversation.ConversationViewing
 import com.slopus.happy.conversation.Delivery
 import com.slopus.happy.conversation.MediaRef
@@ -74,6 +78,7 @@ internal fun channelRows(
     view: ChannelView, me: String?, nameOf: (String) -> String, mediaPrefix: String = view.channel?.id.orEmpty(),
     zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     knownName: (String) -> String? = { null },
+    references: ChannelReferences? = null,
 ): ChannelRows {
     val rows = ArrayList<ConversationRow>()
     val files = LinkedHashMap<MediaRef, MessagingFile>()
@@ -123,12 +128,14 @@ internal fun channelRows(
         }
         val first = dawned || divider || previous == null || previous.authorUserId != message.authorUserId || message.createdAt - previous.createdAt > 300_000L
         val words = message.text.takeUnless { message.deleted }.orEmpty()
+        val key = "message:${message.id}"
         rows += ConversationRow.User(
-            key = "message:${message.id}", messageId = message.id, text = words,
-            blocks = channelMarkdown(words, if (message.deleted) emptyList() else message.mentions, me, nameOf),
+            key = key, messageId = message.id, text = references.plain(words),
+            blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, nameOf),
             pictures = emptyList(), delivery = Delivery.Sent, createdAt = message.createdAt,
             files = refs(message.id, if (message.deleted) emptyList() else message.attachments),
             person = ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named),
+            artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) },
         )
         previous = message
     }
@@ -137,9 +144,11 @@ internal fun channelRows(
     var mine = previous?.authorUserId == me
     for (pending in view.pending) if (pending.id !in received) {
         if (dayOf(pending.createdAt, false)) mine = false
+        val key = "message:${pending.id}"
         rows += ConversationRow.User(
-            key = "message:${pending.id}", messageId = pending.id, text = pending.text,
-            blocks = channelMarkdown(pending.text, pending.mentions, me, nameOf), pictures = emptyList(),
+            key = key, messageId = pending.id, text = references.plain(pending.text),
+            blocks = channelMarkdown(references.resolved(pending.text), pending.mentions, me, nameOf), pictures = emptyList(),
+            artifact = references?.let { ConversationRowBuilder.artifactCard(key, pending.text, it.references, it.here) },
             delivery = if (pending.failed == null) Delivery.Sending else Delivery.Failed(Problem.Unknown),
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
@@ -155,6 +164,24 @@ internal fun channelRows(
     }
     return ChannelRows(rows.asReversed(), files)
 }
+
+/**
+ * What the Happy references in a channel's messages read as, as an agent
+ * chat's do (desktop's HappyMessagingView `references`): a tag or a Happy
+ * link under the live name of what it names, a person as "@name", and the
+ * first artifact a message names as the card closing its bubble. [here]
+ * says whether a locked link's server is this one.
+ */
+@Immutable
+internal data class ChannelReferences(val references: References, val here: (HappyUrl) -> Boolean)
+
+/** [text]'s Markdown with its tags and Happy links under their live names; as written without references. */
+internal fun ChannelReferences?.resolved(text: String): String =
+    if (this == null) text else ConversationRowBuilder.resolved(text, references, false, here)
+
+/** [text] with its tags as words, the rest as written: what is copied and read aloud. */
+internal fun ChannelReferences?.plain(text: String): String =
+    if (this == null) text else ConversationRowBuilder.plain(text, references)
 
 /** Highlight only names identified by the wire, and preserve the regular Markdown block tree. */
 internal fun channelMarkdown(text: String, ids: List<String>, me: String?, nameOf: (String) -> String): List<MarkdownBlock> {
@@ -208,9 +235,10 @@ internal fun ChannelTranscript(
     onAttachmentError: (Int) -> Unit, glass: GlassSource, keyboard: KeyboardLift, flight: SendFlight, bubble: BubblePalette,
     bar: Dp, dock: Dp,
     onEdit: (ChannelMessage) -> Unit,
+    references: ChannelReferences? = null,
 ) {
-    val projected = remember(view, me, people, media) {
-        channelRows(view, me, nameOf, media?.namespace ?: view.channel?.id.orEmpty(), knownName = { id -> people[id]?.name?.takeIf { it.isNotBlank() } })
+    val projected = remember(view, me, people, media, references) {
+        channelRows(view, me, nameOf, media?.namespace ?: view.channel?.id.orEmpty(), knownName = { id -> people[id]?.name?.takeIf { it.isNotBlank() } }, references = references)
     }
     val folded = remember(listState) { FoldHold(listState) }
     var opened by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -261,6 +289,9 @@ internal fun ChannelTranscript(
         fileDetail = { ref -> projected.files[ref]?.let { channelFileDetail(it) } },
         wallpaper = true,
         onOpenPerson = actions.onOpenPerson,
+        onOpenArtifact = actions.onOpenArtifact,
+        artifactCovers = actions.artifactCovers,
+        artifactThumbnails = actions.artifactThumbnails,
         exports = media?.let {
             com.slopus.happy.ui.conversation.MediaExports(
                 exporter,

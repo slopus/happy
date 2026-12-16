@@ -266,6 +266,8 @@ class CloudInviteInAppTest {
             val lines = file.readLines()
             lines.forEachIndexed { index, line ->
                 if ("override fun shouldOverrideUrlLoading(" !in line) return@forEachIndexed
+                // A page that follows no navigation at all (the 3D model viewer) never loads an invite either.
+                if (line.trimEnd().endsWith("): Boolean = true")) return@forEachIndexed
                 clients++
                 // The first thing decided after an in-page address, which has nothing to fetch.
                 val body = lines.drop(index + 1).take(6).joinToString("\n")

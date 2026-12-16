@@ -182,6 +182,51 @@ object HappyReferences {
             (url.link as? HappyLink.Reference)?.tagReference()?.let(::tagSource)
         }
 
+    /**
+     * The artifact a person's message closes with as a card (desktop's
+     * `messageArtifactReference`): the first one it names on this connection
+     * ([here] says whether a locked link's server is it), as a tag, a Happy
+     * link written as Markdown (not a picture) or a bare share or web app
+     * link. Nothing in code counts.
+     */
+    fun firstArtifact(text: String, here: ((HappyUrl) -> Boolean)?): Reference? {
+        if (!References.mayHold(text)) return null
+        var found: Pair<Int, Reference>? = null
+        fun take(at: Int, reference: Reference) {
+            if (reference.kind == "artifact" && (found?.first ?: Int.MAX_VALUE) > at) found = at to reference
+        }
+        fun take(at: Int, url: HappyUrl?) {
+            if (url == null || url.locked && here?.invoke(url) != true) return
+            (url.link as? HappyLink.Reference)?.let { take(at, it.tagReference()) }
+        }
+        val links = HappyMarkdownLinks.matches(text)
+        for (match in links) if (!match.image) take(match.start, match.link)
+        scan(text, streaming = false).first.forEach { take(it.start, it.reference) }
+        // A bare address, outside code and outside the Markdown links already read.
+        for ((start, end) in textBlocks(text)) {
+            var index = start
+            while (index < end) {
+                when (text[index]) {
+                    '\\' -> index += 2
+                    '`' -> index = skipCodeSpan(text, index, end, open = false)
+                    'h' -> {
+                        val bare = BARE_LINK.matchAt(text, index)?.takeIf { match -> links.none { index >= it.start && index < it.end } }
+                        if (bare != null) {
+                            take(index, target(bare.value.trimEnd('.', ',', ')', ';', ':', '!', '?')))
+                            index = bare.range.last + 1
+                        } else {
+                            index++
+                        }
+                    }
+                    else -> index++
+                }
+            }
+        }
+        return found?.second
+    }
+
+    private val BARE_LINK = Regex("https://[^\\s<>()\\[\\]`\"]+")
+
     /** What a settings link with no words reads as (desktop's). */
     private const val SETTINGS = "Settings"
 

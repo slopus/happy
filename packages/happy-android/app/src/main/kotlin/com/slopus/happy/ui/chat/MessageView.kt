@@ -215,6 +215,8 @@ fun UserMessage(
     peer: PeerBubble? = null,
     /** Files the message carries, inside the bubble over its words. */
     cards: (@Composable () -> Unit)? = null,
+    /** What closes the bubble under its words: the card of an artifact they name. */
+    closing: (@Composable () -> Unit)? = null,
 ) {
     val message = row.message
     val colors = HappyTheme.colors
@@ -292,6 +294,8 @@ fun UserMessage(
                     body != null && !selectable -> body(blocks)
                     else -> MarkdownView(blocks, onOptionPress = callbacks.onOptionPress)
                 }
+                // Its gap is from the words' last line, not from their paragraph's own margin under it.
+                if (closing != null && !selectable && !deleted) ClosingCard(if (peer != null && com.slopus.happy.chat.markdown.MarkdownBlock.Text::class.isInstance(blocks.lastOrNull())) MarkdownSpec.textMarginBottom else 0.dp, closing)
             }
             if (foot && (delivery != null || peer != null)) {
                 val slot = remember { TrailingSlot() }
@@ -304,7 +308,8 @@ fun UserMessage(
                 val named = peer?.name != null && !selectable
                 val carded = cards != null && !selectable
                 val trimTop = if (peer != null && !named && (deleted || !carded && paragraph.isInstance(blocks.firstOrNull()))) MarkdownSpec.textMarginTop else 0.dp
-                val trimBottom = if (peer != null && (deleted || onTap == null && paragraph.isInstance(blocks.lastOrNull()))) MarkdownSpec.textMarginBottom else 0.dp
+                val closed = closing != null && !selectable && !deleted
+                val trimBottom = if (peer != null && !closed && (deleted || onTap == null && paragraph.isInstance(blocks.lastOrNull()))) MarkdownSpec.textMarginBottom else 0.dp
                 val ink = if (bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
                 BubbleFoot(
                     slot,
@@ -642,3 +647,25 @@ fun EventMessage(event: AgentEvent, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * What closes a bubble under its words ([UserMessage]'s `closing`),
+ * [PeerSpec.closingGap] under their last line, [margin] being the
+ * paragraph's own margin already under it: the time can't stand on the
+ * words' last line any more, so it goes on a line of its own under it
+ * ([TrailingSlot] is cleared once this is measured).
+ */
+@Composable
+private fun ClosingCard(margin: Dp, content: @Composable () -> Unit) {
+    val slot = LocalTrailingSlot.current
+    androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints) }
+        slot?.line = null
+        // [PeerSpec.closingGap] under the words' last line: the paragraph's own [margin] under it counts toward it.
+        val top = PeerSpec.closingGap.roundToPx() - margin.roundToPx()
+        val height = placeables.sumOf { it.height }
+        layout(placeables.maxOfOrNull { it.width } ?: 0, (height + top).coerceAtLeast(0)) {
+            var y = top
+            placeables.forEach { it.place(0, y); y += it.height }
+        }
+    }
+}

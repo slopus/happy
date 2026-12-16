@@ -2,6 +2,7 @@ package com.slopus.happy.push
 
 import android.app.NotificationManager
 import android.content.Context
+import kotlinx.coroutines.flow.first
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
@@ -177,7 +178,11 @@ class CloudPushSeen(private val prefs: SharedPreferences) {
 }
 
 /** Data-only FCM lets Android discard an alert whose exact account is no longer signed in or paired. No network calls. */
-suspend fun presentCloudPush(context: Context, push: RemotePush, connections: AgentConnections) {
+suspend fun presentCloudPush(
+    context: Context, push: RemotePush, connections: AgentConnections,
+    /** The connection's running session's reader, never one started for this: the names its references read as. */
+    references: (connectionId: String) -> com.slopus.happy.references.ReferenceReader? = { null },
+) {
     // Only takes away what this installation showed for that member; it never shows anything.
     CloudPushNotification.parseClear(push.body)?.let { clear ->
         clearCloudPushes(context, clear.instanceId, clear.userId, clear.agentId!!)
@@ -199,8 +204,30 @@ suspend fun presentCloudPush(context: Context, push: RemotePush, connections: Ag
     if (!seen.take(notice.key)) return
     // A message from a person goes to their channel, whatever the push names.
     val channel = if (notice.channelId != null) NotificationChannels.HUMANS else push.channelId
-    presentNotification(context, push.copy(tag = cloudPushTag(notice.key), channelId = channel), cloudPushTapIntent(context, notice), notice.extras())
+    val words = push.message?.let { pushWords(context, it, references(account.id)) }
+    presentNotification(context, push.copy(tag = cloudPushTag(notice.key), channelId = channel, message = words), cloudPushTapIntent(context, notice), notice.extras())
 }
+
+/**
+ * A message's words as its notification says them (desktop's
+ * `messageReferencesPlainText`): a reference tag (`<happy-artifact id/>`)
+ * as the name of what it names, read through [reader] for a moment where
+ * the connection's session is running, else as the kind of thing it is;
+ * never the tag itself. Everything else is as written.
+ */
+internal suspend fun pushWords(context: Context, text: String, reader: com.slopus.happy.references.ReferenceReader?): String {
+    if (!text.contains("<happy-")) return text
+    val words = com.slopus.happy.ui.references.referenceWords(context.resources)
+    val read = reader?.let { session ->
+        session.read(text)
+        kotlinx.coroutines.withTimeoutOrNull(PUSH_NAMES_MS) { session.references.first { it.unread(text).isEmpty() && it.unknownUsers(text).isEmpty() } }
+            ?: session.references.value
+    } ?: com.slopus.happy.references.References()
+    return com.slopus.happy.references.HappyReferences.plain(text, read.copy(words = words))
+}
+
+/** How long a notification waits for the names its words need. */
+private const val PUSH_NAMES_MS = 1_500L
 
 private fun cloudPushTag(key: String) = "cloud:$key"
 

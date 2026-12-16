@@ -20,6 +20,10 @@
         <activity
             android:name=".ui.pipelines.PipelinesFixturesActivity"
             android:exported="true" />
+        <!-- A channel naming an artifact, and the 3D model viewer, over fixed data (ui/messaging/ReferencesFixturesActivity). -->
+        <activity
+            android:name=".ui.messaging.ReferencesFixturesActivity"
+            android:exported="true" />
         <!-- The header's viewers over an in-memory computer (ui/viewers/ViewersFixturesActivity). -->
         <activity
             android:name=".ui.viewers.ViewersFixturesActivity"

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_viewer_surface">表面</string>
+    <string name="model_viewer_lighting">光照</string>
+    <string name="model_viewer_background">背景</string>
+    <string name="model_surface_original">原始</string>
+    <string name="model_surface_clay">黏土</string>
+    <string name="model_surface_wireframe">線框</string>
+    <string name="model_surface_normals">法線</string>
+    <string name="model_lighting_studio">攝影棚</string>
+    <string name="model_lighting_soft">柔和</string>
+    <string name="model_lighting_dramatic">戲劇</string>
+    <string name="model_lighting_rim">輪廓</string>
+    <string name="model_lighting_headlight">頭燈</string>
+    <string name="model_backdrop_none">無</string>
+    <string name="model_backdrop_studio">攝影棚</string>
+    <string name="model_backdrop_sky">天空</string>
+    <string name="model_backdrop_sunset">日落</string>
+    <string name="model_backdrop_dusk">黃昏</string>
+    <string name="model_backdrop_paper">紙張</string>
+    <string name="model_viewer_turn">旋轉模型</string>
+    <string name="model_viewer_lights">旋轉燈光</string>
+    <string name="model_viewer_reset">重設檢視</string>
+    <string name="model_viewer_opening">正在開啟 %1$s…</string>
+    <string name="model_viewer_failed">無法開啟 %1$s</string>
+    <string name="model_viewer_unreadable">無法讀取此模型。</string>
+    <string name="model_viewer_label">3D 模型 %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="other">%1$s 個三角形</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="other">%1$s 個點</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="other">%1$s 條線段</item>
+    </plurals>
+</resources>

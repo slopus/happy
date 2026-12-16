@@ -280,6 +280,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
             )
         },
         history = rememberArtifactHistory(loader, session, nav, route, title),
+        files = loader.shown.collectAsStateWithLifecycle().value?.files.orEmpty(),
     ) }
 }
 

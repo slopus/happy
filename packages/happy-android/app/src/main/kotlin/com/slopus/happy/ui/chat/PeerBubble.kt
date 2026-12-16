@@ -138,6 +138,21 @@ object PeerSpec {
     /** A file's row inside a bubble is at most this wide. */
     val cardWidth = 280.dp
     val cardVertical = 8.dp
+    /**
+     * An artifact's card closing a bubble (desktop's LinkPreviewCard
+     * `artifact` layout): at most 340 wide, 8 under the words and padded 8,
+     * its 40 square 10 from its title (13/18 semibold, one line) over its
+     * summary (12/16, two lines), on the words' colour at 6%, radius 10.
+     */
+    val closingGap = 8.dp
+    val linkCardWidth = 340.dp
+    val linkCardPadding = 8.dp
+    val linkCardThumb = 40.dp
+    val linkCardThumbGap = 10.dp
+    val linkCardRadius = 10.dp
+    const val LINK_CARD_GROUND = 0.06f
+    val linkCardTitle = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
+    val linkCardSummary = happyTextStyle(fontSize = 12, lineHeight = 16)
     val mediaNameHorizontal = 11.dp
     val mediaNameVertical = 6.dp
     val pillInset = 6.dp

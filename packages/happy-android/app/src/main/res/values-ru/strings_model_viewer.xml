@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_viewer_surface">Поверхность</string>
+    <string name="model_viewer_lighting">Освещение</string>
+    <string name="model_viewer_background">Фон</string>
+    <string name="model_surface_original">Оригинал</string>
+    <string name="model_surface_clay">Глина</string>
+    <string name="model_surface_wireframe">Каркас</string>
+    <string name="model_surface_normals">Нормали</string>
+    <string name="model_lighting_studio">Студия</string>
+    <string name="model_lighting_soft">Мягкое</string>
+    <string name="model_lighting_dramatic">Драматичное</string>
+    <string name="model_lighting_rim">Контровое</string>
+    <string name="model_lighting_headlight">Фара</string>
+    <string name="model_backdrop_none">Нет</string>
+    <string name="model_backdrop_studio">Студия</string>
+    <string name="model_backdrop_sky">Небо</string>
+    <string name="model_backdrop_sunset">Закат</string>
+    <string name="model_backdrop_dusk">Сумерки</string>
+    <string name="model_backdrop_paper">Бумага</string>
+    <string name="model_viewer_turn">Вращать модель</string>
+    <string name="model_viewer_lights">Вращать свет</string>
+    <string name="model_viewer_reset">Сбросить вид</string>
+    <string name="model_viewer_opening">Открытие %1$s…</string>
+    <string name="model_viewer_failed">Не удалось открыть %1$s</string>
+    <string name="model_viewer_unreadable">Не удалось прочитать эту модель.</string>
+    <string name="model_viewer_label">3D-модель %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="one">%1$s треугольник</item>
+        <item quantity="few">%1$s треугольника</item>
+        <item quantity="many">%1$s треугольников</item>
+        <item quantity="other">%1$s треугольника</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="one">%1$s точка</item>
+        <item quantity="few">%1$s точки</item>
+        <item quantity="many">%1$s точек</item>
+        <item quantity="other">%1$s точки</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="one">%1$s отрезок</item>
+        <item quantity="few">%1$s отрезка</item>
+        <item quantity="many">%1$s отрезков</item>
+        <item quantity="other">%1$s отрезка</item>
+    </plurals>
+</resources>

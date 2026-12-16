@@ -113,6 +113,11 @@ class ChannelScreenActions(
     val onNoticeClosed: () -> Unit = {},
     /** Opens a person, as the app does everywhere else (their member profile); null where there is none to open. */
     val onOpenPerson: ((userId: String) -> Unit)? = null,
+    /** Opens an artifact a message's card shows; null where nothing opens one. */
+    val onOpenArtifact: ((com.slopus.happy.conversation.ConversationRow.Artifact) -> Unit)? = null,
+    /** Where an artifact card's cover is read; null where none is, and each card keeps its kind's tile. */
+    val artifactCovers: com.slopus.happy.feed.FeedCovers? = null,
+    val artifactThumbnails: com.slopus.happy.ui.artifacts.ArtifactThumbnails? = null,
 )
 
 /** What the page under the bar shows. */
@@ -165,6 +170,8 @@ internal fun ChannelScreen(
     onSendAttached: (String, List<String>) -> Boolean = { _, _ -> false },
     onAttachmentError: (Int) -> Unit = {},
     bubbleColor: String? = null,
+    /** What the messages' Happy references read as ([ChannelReferences]); null reads them as written. */
+    references: ChannelReferences? = null,
 ) {
     val colors = HappyTheme.colors
     val channel = view.channel
@@ -260,8 +267,8 @@ internal fun ChannelScreen(
                             )
                             ChannelPhase.Rows -> ChannelTranscript(
                                 view, me, people, nameOf, listState, actions, Modifier, media, onAttachmentError, glass, keyboard, flight, bubble,
-                                bar = top, dock = dockHeight,
-                            ) { editingId = it.id }
+                                bar = top, dock = dockHeight, onEdit = { editingId = it.id }, references = references,
+                            )
                         }
                     }
                     if (composes) {

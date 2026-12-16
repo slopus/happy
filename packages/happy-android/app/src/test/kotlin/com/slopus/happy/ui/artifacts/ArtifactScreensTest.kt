@@ -366,6 +366,27 @@ class ArtifactScreensTest {
         rule.node(ArtifactTags.DIFF_BAR).assertDoesNotExist()
     }
 
+    @Test fun everyFileOfTheVersionIsListedToSave() {
+        val doc = ArtifactUi.Document("index.md", com.slopus.happy.chat.markdown.parseMarkdown("# Plan"), emptyMap(), emptyList(), "# Plan")
+        val files = listOf(ArtifactFile("index.md", "text/markdown", 6), ArtifactFile("models/part.glb", "model/gltf-binary", 2_048), ArtifactFile("data.csv", "text/csv", 12))
+        rule.setHappyContent { ArtifactScreen("Plan", doc, null, "Studio", ArtifactActions(onBack = {}), files = files) }
+        rule.node(ArtifactMenuTags.MORE).performClick()
+        rule.node(ArtifactFilesTags.ACTION).performClick()
+        rule.waitUntil(3_000) { rule.onAllNodesWithTag(ArtifactFilesTags.ROW, useUnmergedTree = true).fetchSemanticsNodes().size == 3 }
+        rule.onNodeWithText("models/part.glb", useUnmergedTree = true).assertExists()
+        rule.mainClock.advanceTimeBy(600)
+        shot("artifact-files-sheet")
+    }
+
+    @Test fun aModelArtifactOpensInTheModelViewer() {
+        val loader = loaded(
+            """{"artifactId":"a1","number":1,"title":"Bracket","entry":{"path":"bracket.stl"},"files":[{"path":"bracket.stl","mimeType":"model/stl","size":1}]}""",
+            mapOf("bracket.stl" to "solid x\nendsolid x\n".toByteArray()),
+        )
+        val ui = loader.state.value
+        assertTrue("$ui", ui is ArtifactUi.Model && ui.format == "stl")
+    }
+
     @Test fun deletedAndUnavailableSaySoInPlace() {
         var ui by androidx.compose.runtime.mutableStateOf<ArtifactUi>(ArtifactUi.Message(deleted = true))
         rule.setHappyContent { ArtifactScreen("Report", ui, null, "Studio", ArtifactActions(onBack = {})) }

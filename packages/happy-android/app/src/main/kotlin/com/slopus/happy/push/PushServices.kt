@@ -79,7 +79,8 @@ class HappyMessagingService : FirebaseMessagingService() {
             // FCM invokes this on its worker thread. Finish the local credential check before returning;
             // launching detached work would let Android end the process before the alert is posted.
             kotlinx.coroutines.runBlocking {
-                presentCloudPush(this@HappyMessagingService, push, (applicationContext as HappyApplication).graph.agentConnections)
+                val graph = (applicationContext as HappyApplication).graph
+                presentCloudPush(this@HappyMessagingService, push, graph.agentConnections) { graph.agentSessions.running(it)?.references }
             }
         } else presentPush(this, push)
     }

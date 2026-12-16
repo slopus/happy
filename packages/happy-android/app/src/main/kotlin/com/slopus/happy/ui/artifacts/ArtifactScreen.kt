@@ -184,10 +184,13 @@ fun ArtifactScreen(
     actions: ArtifactActions,
     /** Its versions: History in the More menu, and a banner over an older one; null for a linked file or one not read yet. */
     history: ArtifactHistory? = null,
+    /** The files of the version on screen: Files in the More menu, each one savable (desktop's file list). */
+    files: List<com.slopus.happy.artifacts.ArtifactFile> = emptyList(),
 ) {
     var viewing by remember { mutableStateOf<Pair<List<ArtifactMediaItem>, Int>?>(null) }
     var missing by remember { mutableStateOf(false) }
     var versions by remember { mutableStateOf(false) }
+    var filesOpen by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(DeleteStep.None) }
     val scope = rememberCoroutineScope()
     val named = title.ifBlank { stringResource(R.string.artifact_untitled) }
@@ -213,6 +216,9 @@ fun ArtifactScreen(
                     is ArtifactUi.Openable -> com.slopus.happy.ui.conversation.FileExport.ofBytes(
                         context, "${actions.artifactKey}-${ui.file.path.hashCode()}", ui.file.name, ui.file.mimeType,
                     ) { actions.fileReader(ui.file) { _, _ -> } }
+                    is ArtifactUi.Model -> com.slopus.happy.ui.conversation.FileExport.ofBytes(
+                        context, "${actions.artifactKey}-${ui.file.path.hashCode()}", ui.file.name, ui.file.mimeType,
+                    ) { actions.fileReader(ui.file) { _, _ -> } }
                     else -> null
                 }
             }
@@ -229,7 +235,8 @@ fun ArtifactScreen(
             val ready = ui !is ArtifactUi.Message && ui != ArtifactUi.Loading
             val showsHistory = history?.hasVersions == true
             val deletes = actions.onDelete != null && ready
-            val start: ArtifactMenuItems? = if (link == null && !showsHistory) null else ({ close ->
+            val listsFiles = ready && files.isNotEmpty()
+            val start: ArtifactMenuItems? = if (link == null && !showsHistory && !listsFiles) null else ({ close ->
                 if (link != null) {
                     HappyMenuItem(
                         stringResource(R.string.share_link_copy_artifact),
@@ -238,6 +245,7 @@ fun ArtifactScreen(
                     )
                 }
                 if (showsHistory) HappyMenuItem(stringResource(R.string.artifact_history), onClick = { close(); versions = true }, modifier = Modifier.testTag(ArtifactHistoryTags.ACTION))
+                if (listsFiles) HappyMenuItem(stringResource(R.string.common_files), onClick = { close(); filesOpen = true }, modifier = Modifier.testTag(ArtifactFilesTags.ACTION))
             })
             // A deleted or unreadable one has nothing left to delete.
             val end: ArtifactMenuItems? = if (!deletes) null else ({ close ->
@@ -286,6 +294,7 @@ fun ArtifactScreen(
                         BrowserView(browser, prepare = ui.prepare, computer = computer, onOpenElsewhere = actions.onOpenWeb, artifactLink = actions.artifactLink)
                     }
                     is ArtifactUi.Openable -> ArtifactOpenable(ui.file, actions)
+                    is ArtifactUi.Model -> ArtifactModel(ui.file, ui.format, actions)
                     is ArtifactUi.GenUi -> if (media != null) {
                         // The chat's card of this version shares it: a secret saved here is marked there.
                         val state = remember(ui) { GenUiState.of(actions.genUiSecrets?.computer, media.artifactId, ui.version) }
@@ -303,6 +312,7 @@ fun ArtifactScreen(
         }
     }
     if (versions && history != null) ArtifactHistorySheet(history) { versions = false }
+    if (filesOpen) ArtifactFilesSheet(files, actions.artifactKey, read = { file -> actions.fileReader(file) { _, _ -> } }) { filesOpen = false }
     val shown = viewing
     if (shown != null && media != null) ArtifactViewer(shown.first, shown.second, media) { viewing = null }
     val delete = actions.onDelete
@@ -517,6 +527,58 @@ private fun ArtifactOpenable(file: ArtifactFile, actions: ArtifactActions) {
                 ),
             )
         }
+    }
+}
+
+/**
+ * A 3D model of the version, read whole (its ring and how much of how much
+ * is here while it comes, Retry if it fails), then turned in the hand in
+ * the model viewer ([com.slopus.happy.ui.files.ModelViewer]).
+ */
+@Composable
+private fun ArtifactModel(file: ArtifactFile, format: String, actions: ArtifactActions) {
+    val colors = HappyTheme.colors
+    var attempt by remember(file) { mutableStateOf(0) }
+    var read by remember(file) { mutableStateOf<Pair<Long, Long>?>(null) }
+    val bytes by androidx.compose.runtime.produceState<Result<ByteArray>?>(null, file, attempt) {
+        value = null
+        value = try {
+            Result.success(actions.fileReader(file) { done, total -> read = done to total })
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    val model = bytes?.getOrNull()
+    if (model != null) {
+        com.slopus.happy.ui.files.ModelViewer(model, file.name, format, Modifier.fillMaxSize())
+        return
+    }
+    val failed = bytes?.isFailure == true
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val ring = if (failed) MediaRingState.Failed else read?.takeIf { it.second > 0 }?.let { MediaRingState.Progress((it.first.toFloat() / it.second).coerceIn(0f, 1f)) } ?: MediaRingState.Waiting
+        MediaRing(
+            state = ring,
+            onClick = { if (failed) attempt++ },
+            label = stringResource(if (failed) R.string.common_retry else R.string.conversation_media_reading),
+            modifier = Modifier.size(64.dp).testTag(ArtifactTags.OPEN_RING),
+            disc = if (colors.dark) UploadRingSpec.fileDiscDark else UploadRingSpec.fileDisc,
+        )
+        Text(file.name, style = happyTextStyle(fontSize = 17, lineHeight = 22), color = colors.text, textAlign = TextAlign.Center)
+        Text(
+            if (failed) stringResource(R.string.model_viewer_failed, file.name)
+            else read?.let { (done, total) -> MediaSizeText.progress(done, total) } ?: stringResource(R.string.model_viewer_opening, file.name),
+            style = happyTextStyle(fontSize = 15, lineHeight = 21).copy(fontFeatureSettings = "tnum"),
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag(ArtifactTags.OPEN_STATUS),
+        )
+        if (failed) Button(onClick = { attempt++ }) { Text(stringResource(R.string.common_retry)) }
     }
 }
 

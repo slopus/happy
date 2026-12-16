@@ -78,6 +78,9 @@ sealed interface ArtifactUi {
     /** A file Android's WebView doesn't draw (a PDF, an office file), opened in an app that reads it. */
     data class Openable(val file: ArtifactFile) : ArtifactUi
 
+    /** A 3D model, read whole and drawn by the model viewer. */
+    data class Model(val file: ArtifactFile, val format: String) : ArtifactUi
+
     /**
      * A `gen_ui` version's render document, the version's pictures it names
      * by path, and its origin agent (the agent that made the version), to
@@ -196,6 +199,7 @@ class ArtifactLoader(
                 )
             }
             is ArtifactShow.Openable -> ArtifactUi.Openable(show.file)
+            is ArtifactShow.Model -> ArtifactUi.Model(show.file, show.format)
             is ArtifactShow.GenUi -> genUi(version, show.render)
         }
     }

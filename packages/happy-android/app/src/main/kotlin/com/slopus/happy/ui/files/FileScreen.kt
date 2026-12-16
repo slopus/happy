@@ -129,6 +129,18 @@ sealed interface FileLoad {
 
     /** A recording's bytes, played by the platform's player (desktop's FilePreview `video` kind). */
     class Video(val bytes: ByteArray) : FileLoad
+
+    /** A 3D model's bytes and the format its name says ([ModelFormats]), drawn by [ModelViewer] (desktop's FilePreview `model` kind). */
+    class Model(val bytes: ByteArray, val format: String) : FileLoad
+}
+
+/** The file's own bytes as read, for saving or sharing it; null until read, or for one never read (binary by its name). */
+fun FileLoad.bytes(): ByteArray? = when (this) {
+    is FileLoad.Loaded -> if (stale == null) content.toByteArray() else null
+    is FileLoad.Picture -> bytes
+    is FileLoad.Video -> bytes
+    is FileLoad.Model -> bytes
+    else -> null
 }
 
 /** desktop FilePreview's `markdown` kind: these render as a document, with the source a tab away. */
@@ -141,12 +153,13 @@ fun isPicturePath(path: String): Boolean = path.substringAfterLast('.', "").lowe
 fun isVideoPath(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in setOf("mp4", "m4v", "mov", "mkv", "webm")
 
 /**
- * [bytes] as the viewer shows them: a picture when its name says so and
+ * [bytes] as the viewer shows them: a 3D model when its name says so, a picture when its name says so and
  * they decode, a recording when its name says so (the player says if it
  * can't play it), binary when they hold a NUL or more than a tenth control
  * characters (file.tsx), text otherwise. Off the main thread.
  */
 fun fileLoadOf(path: String, bytes: ByteArray): FileLoad {
+    ModelFormats.of(path)?.let { format -> return if (bytes.isNotEmpty()) FileLoad.Model(bytes, format) else FileLoad.Binary }
     if (isVideoPath(path)) return if (bytes.isNotEmpty()) FileLoad.Video(bytes) else FileLoad.Binary
     if (isPicturePath(path)) {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -206,7 +219,7 @@ fun isBinaryPath(path: String): Boolean = '.' in path && path.substringAfterLast
  * characters, are binary.
  */
 suspend fun SessionFileOps.loadFile(sessionId: String, filePath: String, sessionPath: String?, gitDiffPath: String?): FileLoad {
-    val media = isPicturePath(filePath) || isVideoPath(filePath)
+    val media = isPicturePath(filePath) || isVideoPath(filePath) || isModelPath(filePath)
     if (isBinaryPath(filePath) && !media) return FileLoad.Binary
     return try {
         var diff: String? = null
@@ -338,6 +351,7 @@ fun FileScreen(
             FileLoad.Binary -> Centered(stringResource(R.string.files_binary_file), colors.textSecondary, stringResource(R.string.files_cannot_display_binary), fileName)
             is FileLoad.Loaded -> LoadedFile(load, filePath, line, column)
             is FileLoad.Picture -> PictureFile(load, filePath)
+            is FileLoad.Model -> ModelViewer(load.bytes, fileName, load.format)
             is FileLoad.Video -> VideoFile(load, filePath)
         }
     }

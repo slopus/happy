@@ -206,6 +206,8 @@ sealed interface ArtifactShow {
     data class Gallery(val files: List<ArtifactFile>) : ArtifactShow
     data class Page(val file: ArtifactFile) : ArtifactShow
     data class Openable(val file: ArtifactFile) : ArtifactShow
+    /** A 3D model, drawn by the model viewer (desktop's FilePreview `model` kind). */
+    data class Model(val file: ArtifactFile, val format: String) : ArtifactShow
     /** A `gen_ui` version, drawn natively from the render document the computer compiled, never from its entry. */
     data class GenUi(val render: ArtifactFile) : ArtifactShow
     data object Unavailable : ArtifactShow
@@ -226,7 +228,7 @@ sealed interface ArtifactShow {
                     Gallery(shown.ifEmpty { listOf(file) })
                 }
                 file.isWebPage -> Page(file)
-                else -> Openable(file)
+                else -> com.slopus.happy.ui.files.ModelFormats.of(file.path)?.let { Model(file, it) } ?: Openable(file)
             }
         }
     }

@@ -142,7 +142,7 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
     private suspend fun read(entry: VaultItem, number: Int?): Body = try {
         val routes = session.vaults.routes
         when (VaultPreview.kind(entry, if (version == null) entry.size else 0L)) {
-            VaultPreviewKind.Text, VaultPreviewKind.Picture -> {
+            VaultPreviewKind.Text, VaultPreviewKind.Picture, VaultPreviewKind.Model -> {
                 val bytes = routes.content(surfaceId, itemId, number).body
                 Body.Text(withContext(Dispatchers.Default) { fileLoadOf(entry.name, bytes) }, bytes)
             }
@@ -176,7 +176,7 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
  * (an HTML one through the in-app browser on an
  * origin of its own, fed from the vault's routes; a Markdown one
  * rendered), text and source with their syntax and Markdown rendered
- * (the file viewer), a picture, a PDF's pages, a recording in the viewer,
+ * (the file viewer), a picture, a 3D model, a PDF's pages, a recording in the viewer,
  * and anything else as its name and size with Open in, Share and Save to
  * device. The latest version follows the vault live; [version] shows an
  * earlier one, titled so, with Restore. The bar's Share sends it on; More

@@ -126,6 +126,8 @@ object ConversationRowTags {
     const val MEDIA = "conversation.media"
     const val MEDIA_FILE = "conversation.media.file"
     const val ARTIFACT = "conversation.artifact"
+    /** The card of an artifact a person's message names, closing its bubble. */
+    const val ARTIFACT_LINK = "conversation.artifactLink"
     const val ARTIFACT_SLOT = "conversation.artifact.slot"
     const val COLLABORATOR = "conversation.collaborator"
     const val FAILURE = "conversation.failure"
@@ -630,6 +632,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
                 menuExtras = if (person != null) actions.personMenu(row) else emptyList(),
                 peer = peer,
+                closing = row.artifact?.let { artifact -> { ArtifactLinkCard(artifact, actions) } },
             )
         }
     } else if (media) {
@@ -959,6 +962,49 @@ private fun ArtifactCard(row: ConversationRow.Artifact, actions: ConversationRow
             Text(
                 if (open == null) stringResource(R.string.conversation_artifact_unavailable) else artifactCardDetail(type, row.version ?: 1),
                 style = ConversationRowSpec.notice, color = colors.textSecondary,
+            )
+        }
+    }
+}
+
+/**
+ * The artifact a person's message names, closing its bubble (desktop's
+ * LinkPreviewCard `artifact` layout, [PeerSpec]'s link card): its cover or
+ * its kind's glyph in a 40 square, its live title on one line and up to two
+ * lines of its summary. A tap opens it.
+ */
+@Composable
+private fun ArtifactLinkCard(row: ConversationRow.Artifact, actions: ConversationRowActions) {
+    val colors = HappyTheme.colors
+    val open = actions.onOpenArtifact
+    val title = row.title.ifEmpty { stringResource(R.string.artifact_untitled) }
+    Row(
+        Modifier
+            .widthIn(max = PeerSpec.linkCardWidth)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(PeerSpec.linkCardRadius))
+            .background(colors.text.copy(alpha = PeerSpec.LINK_CARD_GROUND))
+            .then(if (open != null) Modifier.clickable(role = Role.Button, onClickLabel = title) { open(row) } else Modifier)
+            .padding(PeerSpec.linkCardPadding)
+            .testTag(ConversationRowTags.ARTIFACT_LINK),
+        horizontalArrangement = Arrangement.spacedBy(PeerSpec.linkCardThumbGap),
+    ) {
+        val square = RoundedCornerShape(PeerSpec.linkCardRadius - PeerSpec.linkCardPadding)
+        Box(Modifier.size(PeerSpec.linkCardThumb).clip(square)) {
+            val preview = row.preview
+            if (preview != null) {
+                ArtifactSlot(preview, actions.artifactThumbnails, actions.artifactCovers, square, picture = PeerSpec.linkCardThumb, glyph = 18.dp)
+            } else {
+                val (glyph, tint) = artifactTile(row.type.orEmpty())
+                Box(Modifier.fillMaxSize().background(tint.fill(colors.dark)), contentAlignment = Alignment.Center) { Icon(glyph, 18.dp, tint.ink(colors.dark)) }
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = PeerSpec.linkCardTitle, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val summary = row.preview?.summary?.trim().orEmpty()
+            Text(
+                summary.ifEmpty { artifactCardDetail(row.type.orEmpty(), row.version ?: 1) },
+                style = PeerSpec.linkCardSummary, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }

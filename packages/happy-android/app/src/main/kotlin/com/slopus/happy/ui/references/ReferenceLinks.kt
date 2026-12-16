@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.R
@@ -98,25 +97,32 @@ class ReferenceOpener(
 /** The words references read as where nothing names them, in the app's language. */
 @Composable
 fun rememberReferenceWords(): ReferenceWords {
-    val artifact = stringResource(R.string.reference_artifact)
-    val untitledArtifact = stringResource(R.string.artifact_untitled)
-    val untitledAgent = stringResource(R.string.reference_untitled_agent)
-    val untitledWorkspace = stringResource(R.string.reference_untitled_workspace)
-    val subagent = stringResource(R.string.agent_page_subagent)
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    return remember(resources, configuration) { referenceWords(resources) }
+}
+
+/** [rememberReferenceWords] outside a composition: a notification's. */
+fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
     val kinds = mapOf(
-        "artifact" to stringResource(R.string.reference_unavailable_artifact),
-        "agent" to stringResource(R.string.reference_unavailable_agent),
-        "workspace" to stringResource(R.string.reference_unavailable_workspace),
-        "project" to stringResource(R.string.reference_unavailable_project),
-        "service" to stringResource(R.string.reference_unavailable_service),
-        "user" to stringResource(R.string.reference_unavailable_user),
-        "surface" to stringResource(R.string.reference_unavailable_surface),
+        "artifact" to resources.getString(R.string.reference_unavailable_artifact),
+        "agent" to resources.getString(R.string.reference_unavailable_agent),
+        "workspace" to resources.getString(R.string.reference_unavailable_workspace),
+        "project" to resources.getString(R.string.reference_unavailable_project),
+        "service" to resources.getString(R.string.reference_unavailable_service),
+        "user" to resources.getString(R.string.reference_unavailable_user),
+        "surface" to resources.getString(R.string.reference_unavailable_surface),
     )
-    val other = stringResource(R.string.reference_unavailable)
-    val untitledSurface = stringResource(R.string.document_untitled)
-    return remember(artifact, untitledArtifact, untitledAgent, untitledWorkspace, subagent, kinds, other, untitledSurface) {
-        ReferenceWords(artifact, untitledArtifact, untitledAgent, untitledWorkspace, subagent, kinds, other, untitledSurface)
-    }
+    return ReferenceWords(
+        artifact = resources.getString(R.string.reference_artifact),
+        untitledArtifact = resources.getString(R.string.artifact_untitled),
+        untitledAgent = resources.getString(R.string.reference_untitled_agent),
+        untitledWorkspace = resources.getString(R.string.reference_untitled_workspace),
+        subagent = resources.getString(R.string.agent_page_subagent),
+        unavailableKinds = kinds,
+        unavailableReference = resources.getString(R.string.reference_unavailable),
+        untitledSurface = resources.getString(R.string.document_untitled),
+    )
 }
 
 /**

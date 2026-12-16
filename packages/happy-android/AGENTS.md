@@ -2611,6 +2611,11 @@ nobody at all until a bootstrap has said which (`memberRead`), so it then
 registers nothing and matches nothing. Where more than one connection
 matches, Happy Cloud's wins, then the open one, then the first.
 
+An alert's words never show a Happy tag (`pushWords`): a
+`<happy-artifact/>`, `<happy-user>` or other reference reads as its name,
+from the matching running session's `ReferenceReader` (waiting at most
+`PUSH_NAMES_MS` for names it hasn't read), else as its kind ("artifact").
+
 An agent's alert carries its instance, member and agent in its extras, so
 it can be taken away once the person writes in that chat
 (`clearCloudPushes`, over `NotificationManager.activeNotifications`):
@@ -2842,9 +2847,11 @@ Every file can be had as a file, from one action set on both platforms
 Save to Gallery, Save to Downloads, Copy Image for a picture, Copy Text for
 a text file by type or name). It is reached from one control,
 `MediaExportButton` (the share glyph, "Share and save"): the viewer's top
-left, `FileScreen`'s bar (a computer's file, a presented file shown in the
-app), a vault file's bar, and an artifact's bar for a document or a file
-the phone can't show; a file card in a chat or a channel has it at its end,
+left, `FileScreen`'s bar (a computer's file, a relay session's, a
+presented file shown in the app), a vault file's bar, an artifact's bar for
+a document, a 3D model or a file the phone can't show, and every row of
+the artifact's Files sheet (More → Files, `ArtifactFilesSheet`, desktop's
+`ArtifactFileList`: every file of the version on screen); a file card in a chat or a channel has it at its end,
 and a hold on a card or a tile opens the same menu. Save to Gallery and Save
 to Downloads copy into shared storage under a Happy folder through
 MediaStore (before Android 10 the storage permission, asked on the first
@@ -2883,6 +2890,30 @@ reads. Until then the play glyph is a small spinner (`MediaRingState.Starting`:
 0.7 of a circle, a fifth of the disc across, turning every 0.8 s), and the
 rest of the file reads on behind. A second tap while it spins gives up.
 This applies to the chat's tiles and the agent page's grid.
+
+### 3D models
+
+A 3D model (desktop's 28 extensions, `ModelFormats`: glTF/GLB, STL, OBJ,
+PLY, FBX, 3MF, USD/USDZ, STEP/IGES/BREP and the rest, up to 100 MB) opens
+in `ui/files/ModelViewer` wherever a file shows: `FileScreen`, a vault
+file, a chat's or channel's attachment, an artifact whose entry is one.
+It is desktop's viewer itself, not a port: a WebView on the app's asset
+origin (`WebViewAssetLoader`, nothing from the network, no file access,
+no navigation) runs three.js and desktop's own `modelScene.ts`, copied
+verbatim into `app/src/main/modelviewer/src` with `page.ts` as the
+bridge (`HappyModelHost.postMessage` up; `happyModel.open/look/reset`
+down; the bytes served from memory at `/model/model`). CAD reads through
+occt-import-js in a worker, which is most of the ~10 MB of assets; a
+native renderer (Filament) reads only glTF. After changing anything in
+`src`, or to take a newer desktop `modelScene.ts`, run `npm ci && npm
+run build` there and commit `app/src/main/assets/modelviewer`; keep the
+desktop files unedited. Under it is desktop's tool bar, 48 high: Surface,
+Lighting and Background pickers, turntable, circling lights, Reset view;
+the stats ("5,040 triangles") join the bar at 480 wide, and on a phone sit
+on a surface pill at the frame's top start. Without a WebView (Robolectric)
+it says the file could not be opened. Debug `ReferencesFixturesActivity`
+with `fixture.scene model` (and `model.file` for a file in the app's
+external files folder) opens one.
 
 ### Conversation turns
 
@@ -4412,6 +4443,18 @@ way.
   unlined (`LocalMediaBare`), the time in a dark pill 6 in from the bottom
   end, a recording's length at its top start, and on the first of another
   person's run their name in a bar over the picture, square where they meet.
+- **References are the agent chat's too.** A message's Happy tags and
+  links (`<happy-artifact/>`, `<happy-user>`, happy:// and share links)
+  read and open as in a chat: `ChannelPage` reads them through the
+  session's `ReferenceReader` and opens them with `ReferenceOpener`;
+  `channelRows` takes `ChannelReferences`, so rows show names, never raw
+  tags. The first artifact a message names (`HappyReferences.firstArtifact`:
+  a tag, a Markdown Happy link or a bare share link) closes its bubble as
+  desktop's artifact link preview does (`ArtifactLinkCard`, the same in an
+  agent chat's user rows): up to 340 wide, 8 in, a 40 square of its cover
+  or glyph, then its title on one line over its summary on two, on the
+  text's 6% ground at radius 10; a tap opens the artifact. `fixture.scene
+  channel` in debug `ReferencesFixturesActivity` shows it.
 - `MessagingLayoutTest` pins all of this, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.

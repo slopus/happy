@@ -95,6 +95,8 @@ sealed interface ConversationRow {
         val files: List<MediaRef> = emptyList(),
         /** Present in people-to-people chats; agent messages keep their existing presentation. */
         val person: Person? = null,
+        /** The artifact the words name, closing the bubble as its card ([ConversationRowBuilder.artifactCard]); null while unread or for none. */
+        val artifact: Artifact? = null,
     ) : ConversationRow
 
     /**
@@ -552,7 +554,12 @@ class ConversationRowBuilder(
                 val delivery = if (message.status == "pending") Delivery.Pending else Delivery.Sent
                 // What it names reads as an agent's does (desktop's `messagePlainTextSegments`): a link under its live name.
                 val blocks = parseMessageMarkdown(resolved(written, references, false, here), hasPage)
-                return listOf(ConversationRow.User("$id:user", id, text, blocks, pictures, delivery, message.createdAt, author = message.userId, files = files))
+                return listOf(
+                    ConversationRow.User(
+                        "$id:user", id, text, blocks, pictures, delivery, message.createdAt, author = message.userId, files = files,
+                        artifact = if (fromManager) null else artifactCard("$id:user", written, references, here),
+                    ),
+                )
             }
             val rows = ArrayList<ConversationRow>()
             message.content.forEachIndexed { index, block ->
@@ -628,6 +635,25 @@ class ConversationRowBuilder(
             references == null -> text
             streaming || References.mayHold(text) -> HappyReferences.markdown(text, references, streaming, here)
             else -> text
+        }
+
+        /**
+         * The card a person's message closes with for the first artifact on
+         * this connection it names ([HappyReferences.firstArtifact], desktop's
+         * `messageArtifactLinkPreview`): its live title, its kind and its
+         * list's picture. None until the artifact has been read, and none for
+         * one deleted, missing or another server's.
+         */
+        internal fun artifactCard(key: String, text: String, references: References?, here: ((com.slopus.happy.agent.HappyUrl) -> Boolean)?): ConversationRow.Artifact? {
+            if (references == null) return null
+            val reference = HappyReferences.firstArtifact(text, here) ?: return null
+            val read = references.artifacts[reference.id] as? References.Artifact.Active ?: return null
+            val version = reference.version ?: read.latestVersion
+            val summary = references.summaries[reference.id]?.takeIf { reference.version == null || reference.version == it.latestVersion }
+            return ConversationRow.Artifact(
+                "$key:artifact", reference.id, read.title.trim(), read.type.ifEmpty { null }, version,
+                shows = if (reference.version == null) "latest" else null, preview = summary,
+            )
         }
 
         /** [text] with its tags as words and everything else, links among it, as written: what is copied and read aloud. */

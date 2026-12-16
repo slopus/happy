@@ -162,6 +162,20 @@ class LinkOpener internal constructor(
         }
 
         /**
+         * [outer] with the app's own links of one screen taken first: [app]
+         * opens what it names there (a reference in a channel), and everything
+         * else goes where [outer] sends it.
+         */
+        fun within(outer: LinkOpener, app: (String) -> Boolean, opens: (String) -> Boolean): LinkOpener = LinkOpener(
+            proxied = outer.proxied,
+            computer = outer.computer,
+            tap = { url -> if (!app(url)) outer.open(url) },
+            inApp = { url -> if (!app(url)) outer.openInApp(url) },
+            external = outer::openExternal,
+            opensUrl = opens,
+        )
+
+        /**
          * Legacy mode: a tap does what [system] always did; "in the app" is a Custom Tab, [dark] or light as the app is.
          * [app] takes what the app opens itself first: a share link, on its agent connection.
          */

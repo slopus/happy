@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_viewer_surface">Superficie</string>
+    <string name="model_viewer_lighting">Iluminación</string>
+    <string name="model_viewer_background">Fondo</string>
+    <string name="model_surface_original">Original</string>
+    <string name="model_surface_clay">Arcilla</string>
+    <string name="model_surface_wireframe">Malla</string>
+    <string name="model_surface_normals">Normales</string>
+    <string name="model_lighting_studio">Estudio</string>
+    <string name="model_lighting_soft">Suave</string>
+    <string name="model_lighting_dramatic">Dramática</string>
+    <string name="model_lighting_rim">Contraluz</string>
+    <string name="model_lighting_headlight">Frontal</string>
+    <string name="model_backdrop_none">Ninguno</string>
+    <string name="model_backdrop_studio">Estudio</string>
+    <string name="model_backdrop_sky">Cielo</string>
+    <string name="model_backdrop_sunset">Atardecer</string>
+    <string name="model_backdrop_dusk">Crepúsculo</string>
+    <string name="model_backdrop_paper">Papel</string>
+    <string name="model_viewer_turn">Girar el modelo</string>
+    <string name="model_viewer_lights">Girar las luces</string>
+    <string name="model_viewer_reset">Restablecer vista</string>
+    <string name="model_viewer_opening">Abriendo %1$s…</string>
+    <string name="model_viewer_failed">No se pudo abrir %1$s</string>
+    <string name="model_viewer_unreadable">No se pudo leer este modelo.</string>
+    <string name="model_viewer_label">Modelo 3D %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="one">%1$s triángulo</item>
+        <item quantity="many">%1$s triángulos</item>
+        <item quantity="other">%1$s triángulos</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="one">%1$s punto</item>
+        <item quantity="many">%1$s puntos</item>
+        <item quantity="other">%1$s puntos</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="one">%1$s segmento</item>
+        <item quantity="many">%1$s segmentos</item>
+        <item quantity="other">%1$s segmentos</item>
+    </plurals>
+</resources>

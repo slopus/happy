@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The 3D model viewer's words (ui/files/ModelViewer.kt), desktop's
+  ModelViewer and modelLook.ts. Android-only, not in happy-app's catalogs.
+  Translated in values-*/ (AndroidStringsTranslatedTest); keep every
+  language in step.
+-->
+<resources>
+    <string name="model_viewer_surface">Surface</string>
+    <string name="model_viewer_lighting">Lighting</string>
+    <string name="model_viewer_background">Background</string>
+    <string name="model_surface_original">Original</string>
+    <string name="model_surface_clay">Clay</string>
+    <string name="model_surface_wireframe">Wireframe</string>
+    <string name="model_surface_normals">Normals</string>
+    <string name="model_lighting_studio">Studio</string>
+    <string name="model_lighting_soft">Soft</string>
+    <string name="model_lighting_dramatic">Dramatic</string>
+    <string name="model_lighting_rim">Rim</string>
+    <string name="model_lighting_headlight">Headlight</string>
+    <string name="model_backdrop_none">None</string>
+    <string name="model_backdrop_studio">Studio</string>
+    <string name="model_backdrop_sky">Sky</string>
+    <string name="model_backdrop_sunset">Sunset</string>
+    <string name="model_backdrop_dusk">Dusk</string>
+    <string name="model_backdrop_paper">Paper</string>
+    <string name="model_viewer_turn">Turn the model</string>
+    <string name="model_viewer_lights">Circle the lights</string>
+    <string name="model_viewer_reset">Reset view</string>
+    <string name="model_viewer_opening">Opening %1$s…</string>
+    <string name="model_viewer_failed">%1$s could not be opened</string>
+    <string name="model_viewer_unreadable">This model could not be read.</string>
+    <string name="model_viewer_label">3D model %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="one">%1$s triangle</item>
+        <item quantity="other">%1$s triangles</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="one">%1$s point</item>
+        <item quantity="other">%1$s points</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="one">%1$s segment</item>
+        <item quantity="other">%1$s segments</item>
+    </plurals>
+</resources>
