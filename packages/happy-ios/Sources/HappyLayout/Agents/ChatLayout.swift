@@ -486,6 +486,9 @@ public struct MessageLayout: Equatable, Sendable {
     /// The files the person attached that are no picture or video, one
     /// card each under the pictures, at the right.
     public var cards: [CGRect] = []
+    /// The card of the artifact the message links to, under everything
+    /// else it shows (`ArtifactCardLayout`).
+    public var artifactCard: CGRect? = nil
     /// Another person's message (`Author`): their name inside the bubble
     /// on the first of a run, and their face beside the last.
     public var name: CGRect? = nil
@@ -609,7 +612,7 @@ public struct MessageLayout: Equatable, Sendable {
     /// `top` and `bottom` are the room over and under the message
     /// (`runMargins` in a channel).
     public static func user(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, text: Measurable?, fold: Fold? = nil, pictures: [MediaFlow.Image] = [], cards: Int = 0,
-                            showsStatus: Bool, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil,
+                            artifactCard: Bool = false, showsStatus: Bool, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil,
                             author: Author? = nil, bubbles: Bubbles = .chat, top: CGFloat = Metrics.marginV, bottom margin: CGFloat = Metrics.marginV) -> MessageLayout {
         typealias M = Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
@@ -750,6 +753,19 @@ public struct MessageLayout: Equatable, Sendable {
                 bottom = frame.maxY
             }
         }
+        // An artifact it links to closes it with its card, as wide as a
+        // file's and as tall as its width makes it.
+        var artifactFrame: CGRect?
+        if artifactCard {
+            let measure = min(maxBubble, MediaFlow.messageMaxWidth)
+            if bubble != nil || !pictureFrames.isEmpty || !cardFrames.isEmpty { bottom += bubbles.blockGap }
+            var frame = CGRect(x: author == nil ? right - measure : left, y: bottom, width: measure, height: ArtifactCardLayout.height(width: measure))
+            if let barName, pictureFrames.isEmpty, cardFrames.isEmpty {
+                frame = frame.offsetBy(dx: 0, dy: bar(over: frame, name: barName))
+            }
+            artifactFrame = frame
+            bottom = frame.maxY
+        }
         // Their face, beside the last of what the message shows.
         var faceFrame: CGRect?
         if let author, author.showsFace, author.lane > 0 {
@@ -764,7 +780,7 @@ public struct MessageLayout: Equatable, Sendable {
         return MessageLayout(
             size: CGSize(width: max(0, width), height: bottom + margin),
             parts: [], bubble: bubble, text: textFrame, cut: cut, foldControl: foldControl, pictures: pictureFrames, status: status,
-            delivery: deliveryFrame, deliveryPill: deliveryPill, cards: cardFrames, name: nameFrame, face: faceFrame, mediaBubble: mediaBubble
+            delivery: deliveryFrame, deliveryPill: deliveryPill, cards: cardFrames, artifactCard: artifactFrame, name: nameFrame, face: faceFrame, mediaBubble: mediaBubble
         )
     }
 }

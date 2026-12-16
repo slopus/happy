@@ -42,6 +42,7 @@ final class WorkspaceFileViewController: UIViewController {
     private var mediaTask: Task<Void, Never>?
     private(set) var picture: PicturePage?
     private(set) var playback: AVPlayerViewController?
+    private(set) var model: ModelViewController?
     /// Where a recording is written for the player, removed with the screen.
     private let videoFolder = FileManager.default.temporaryDirectory.appendingPathComponent("WorkspaceFiles/\(UUID().uuidString)", isDirectory: true)
 
@@ -113,9 +114,22 @@ final class WorkspaceFileViewController: UIViewController {
             case .image: showPicture(media.bytes)
             case .video: showVideo(media.bytes)
             }
+        } else if let format = ModelFormat(path: file.path), format.isShown, content.bytes != nil || !content.isBinary {
+            // A 3D model turns in the viewer, as desktop's FilePreview shows one.
+            showModel(format)
         } else if content.isBinary {
             showBinary()
         }
+    }
+
+    private func showModel(_ format: ModelFormat) {
+        lines.isHidden = true
+        let viewer = ModelViewController(name: fileName, format: format) { [weak self] in await self?.exportFile() }
+        addChild(viewer)
+        view.insertSubview(viewer.view, belowSubview: header)
+        viewer.didMove(toParent: self)
+        model = viewer
+        view.setNeedsLayout()
     }
 
     private func showBinary() {
@@ -197,6 +211,7 @@ final class WorkspaceFileViewController: UIViewController {
         picture?.safeArea = LayoutInsets(bottom: view.safeAreaInsets.bottom)
         picture?.frame = layout.content
         playback?.view.frame = layout.content
+        model?.view.frame = layout.content
         updateBody()
     }
 
@@ -207,7 +222,7 @@ final class WorkspaceFileViewController: UIViewController {
 
     /// The lines at this width and text size, planned off the main thread.
     private func updateBody(force: Bool = false) {
-        guard stateView == nil, media == nil else { return }
+        guard stateView == nil, media == nil, model == nil else { return }
         let width = lines.bounds.width
         guard width > 0 else { return }
         let maxWidth = maxWidth

@@ -58,6 +58,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
     private var isFirstAppearance = true
     private var documentTap: UITapGestureRecognizer?
     private var browser: BrowserViewController?
+    private var model: ModelViewController?
     /// An app's version and file, and the button that opens it again.
     private var app: (version: Int, entry: String, close: ArtifactAppClose)?
     private var openButton: UIButton?
@@ -199,6 +200,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
             let listed = version.files.first { $0.path == GenUIRenderDocument.path }
             var isGenUI = file == entry && listed != nil
             if file == entry, listed == nil, vault == nil { isGenUI = await type() == "gen_ui" }
+            // Every file it holds can be saved, whatever shows it (desktop's file list).
+            offerFiles(file, version: version, media: media)
             if isGenUI {
                 try await showGenUI(listed, version: version, media: media)
             } else if Self.isMarkdown(file) {
@@ -207,6 +210,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
                 // An image series is all of its pictures, in path order.
                 let shown = file == entry ? version.files.filter(ArtifactMedia.isVisual) : [file]
                 await showGallery(shown.isEmpty ? [file] : shown, media: media)
+            } else if let format = ModelFormat(path: file.path) {
+                showModel(file, format: format, media: media)
             } else if vault?.app == false {
                 show(message: Strings.artifactUnavailable)
             } else {
@@ -305,7 +310,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
             return (text, ArtifactMarkdown.pictures(text))
         }.value
         documentPath = file.path
-        offerExport(file, media: media)
         let files = Dictionary(version.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         for raw in prepared.1 where pictures[raw] == nil {
             let label = Strings.picture
@@ -336,13 +340,61 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
     }
 
     /// The shown file's Share, Save and Copy in the bar, beside its link,
-    /// as every file's bar has them.
-    private func offerExport(_ file: AgentWire.ArtifactVersion.File, media: ArtifactMedia) {
-        let key = ArtifactMedia.key(file.path)
-        let export = MediaExport.barItem(host: self, identifier: "artifact-export", offered: {
-            MediaExportAction.offered(mimeType: file.mimeType, name: file.path)
-        }) { await media.shareable(key) }
+    /// as every file's bar has them, and under All Files each other file
+    /// of the version, saved the same way: desktop's artifact viewer lists
+    /// its files with a download each. A page's browser carries them in
+    /// its own share menu, after the link.
+    private func offerFiles(_ file: AgentWire.ArtifactVersion.File, version: AgentWire.ArtifactVersion, media: ArtifactMedia) {
+        filesMenu = { [weak self] in
+            guard let self else { return [] }
+            return fileActions(file, version: version, media: media)
+        }
+        let export = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+            done(self?.filesMenu?() ?? [])
+        }]))
+        export.accessibilityLabel = Strings.MediaExport.actions
+        export.accessibilityIdentifier = "artifact-export"
         navigationItem.rightBarButtonItems = [export] + (navigationItem.rightBarButtonItems ?? []).filter { $0.accessibilityIdentifier != "artifact-export" }
+    }
+
+    /// What the files menu holds now.
+    private var filesMenu: (() -> [UIMenuElement])?
+
+    private func fileActions(_ file: AgentWire.ArtifactVersion.File, version: AgentWire.ArtifactVersion, media: ArtifactMedia) -> [UIMenuElement] {
+        let bar: UIView = navigationController?.navigationBar ?? view
+        let rect = CGRect(x: bar.bounds.maxX - 44, y: 0, width: 44, height: bar.bounds.height)
+        func actions(_ file: AgentWire.ArtifactVersion.File) -> [UIAction] {
+            let key = media.media(file).key
+            return MediaExport.actions(MediaExportAction.offered(mimeType: file.mimeType, video: ArtifactMedia.isVideo(file), name: file.path),
+                                       host: self, source: bar, rect: rect) { await media.shareable(key) }
+        }
+        var elements: [UIMenuElement] = [UIMenu(title: (file.path as NSString).lastPathComponent, options: .displayInline, children: actions(file))]
+        let others = version.files.filter { $0.path != file.path && $0.path != GenUIRenderDocument.path }
+        if !others.isEmpty {
+            let files = ([file] + others).map { each in
+                let menu = UIMenu(title: each.path, image: .icon(.ionicons(ModelFormat(path: each.path) == nil ? "document-outline" : "cube-outline"), size: 20), children: actions(each))
+                menu.subtitle = each.size > 0 ? MediaSizeText.size(Int(each.size)) : nil
+                return menu as UIMenuElement
+            }
+            elements.append(UIMenu(title: Strings.ArtifactFiles.allFiles, image: .icon(.ionicons("folder-outline"), size: 20), children: files))
+        }
+        return elements
+    }
+
+    // MARK: Models
+
+    /// A 3D model in the viewer (desktop's `ModelViewer`), read whole as
+    /// it is shared, its Share and Save in this screen's bar.
+    private func showModel(_ file: AgentWire.ArtifactVersion.File, format: ModelFormat, media: ArtifactMedia) {
+        spinner.stopAnimating()
+        scrollView.isHidden = true
+        let key = media.media(file).key
+        let viewer = ModelViewController(name: (file.path as NSString).lastPathComponent, format: format) { await media.shareable(key) }
+        addChild(viewer)
+        view.addSubview(viewer.view)
+        viewer.didMove(toParent: self)
+        model = viewer
+        view.setNeedsLayout()
     }
 
     /// Waits for `task`, no longer than `limit`.
@@ -698,6 +750,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
 
     private func showBrowser(_ browser: BrowserViewController) {
         spinner.stopAnimating()
+        browser.fileActions = filesMenu
         addChild(browser)
         view.addSubview(browser.view)
         browser.didMove(toParent: self)
@@ -710,6 +763,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         scrollView.frame = view.bounds
         gallery?.frame = view.bounds
         browser?.view.frame = view.bounds
+        model?.view.frame = view.bounds
         if let openButton {
             let size = openButton.sizeThatFits(view.bounds.size)
             openButton.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: (view.bounds.height - size.height) / 2, width: size.width, height: size.height)

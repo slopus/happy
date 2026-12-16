@@ -192,6 +192,30 @@ public struct References: Equatable, Sendable {
         return ids
     }
 
+    /// The artifact a person's message closes with a card for (desktop's
+    /// `messageArtifactReference`): the first one on this installation it
+    /// names, by tag or by link, once read as there to open; nil otherwise.
+    public func linkedArtifact(in text: String) -> HappyCore.Artifact? {
+        var named: [HappyReferences.Reference] = []
+        if Self.holds(text, "<happy-artifact") {
+            for case .reference(let reference, _) in HappyReferences.parse(text) where reference.kind == "artifact" { named.append(reference) }
+        }
+        named += linked(in: text).compactMap { $0.kind == .artifact ? HappyReferences.Reference(kind: "artifact", id: $0.id, version: $0.version) : nil }
+        // A tag and a link may both name it: whichever comes first in the words.
+        let first = named.min { a, b in Self.position(of: a, in: text) < Self.position(of: b, in: text) }
+        guard let first, case .active(let title, let type, let latest)? = artifacts[first.id] else { return nil }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var artifact = HappyCore.Artifact(id: first.id, version: first.version ?? latest, type: type, title: trimmed, followsLatest: first.version == nil)
+        artifact.pinned = first.version != nil
+        return artifact
+    }
+
+    /// Where in `text` a reference's ID is first written, for ordering a
+    /// tag against a link.
+    private static func position(of reference: HappyReferences.Reference, in text: String) -> Int {
+        (text as NSString).range(of: reference.id).location
+    }
+
     /// The IDs of `kind` the Happy links in `text` name on this
     /// installation: Markdown links and share links written out bare.
     private func linked(_ kind: HappyLink.Kind, in text: String) -> [String] {

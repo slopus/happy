@@ -253,4 +253,27 @@ final class HappyMarkdownLinksTests: XCTestCase {
         // A binary file keeps its bytes, for its Share and Save.
         XCTAssertEqual(LinkedFiles.read(bytes.base64EncodedString(), path: "blob.bin"), .file(FileViewer.Content(content: "", isBinary: true, bytes: bytes)))
     }
+
+    /// The artifact a message shows a card for (desktop's
+    /// `messageArtifactReference`): the first it names, as a tag or a link,
+    /// once it has been read.
+    func testAMessagesCardIsTheFirstArtifactItNames() {
+        var references = references
+        references.artifacts["r1"] = .active(title: " Desk scene ", type: "file", latestVersion: 3)
+        references.artifacts["r2"] = .active(title: "Notes", type: "markdown", latestVersion: 1)
+        let tag = references.linkedArtifact(in: "Here it is\n<happy-artifact id=\"r1\"/>")
+        XCTAssertEqual(tag?.id, "r1")
+        XCTAssertEqual(tag?.title, "Desk scene")
+        XCTAssertEqual(tag?.version, 3)
+        XCTAssertEqual(tag?.followsLatest, true)
+        // A link before a tag comes first; a pinned version stays pinned.
+        let pinned = references.linkedArtifact(in: "[n](happy://artifacts/r2?version=1) then <happy-artifact id=\"r1\"/>")
+        XCTAssertEqual(pinned?.id, "r2")
+        XCTAssertEqual(pinned?.pinned, true)
+        XCTAssertEqual(references.linkedArtifact(in: "https://link.happy.page/#1/\(Self.here)/artifacts/r2")?.id, "r2")
+        // Unread, missing, in code, or on another server: no card.
+        XCTAssertNil(references.linkedArtifact(in: "<happy-artifact id=\"r9\"/>"))
+        XCTAssertNil(references.linkedArtifact(in: "`<happy-artifact id=\"r1\"/>`"))
+        XCTAssertNil(references.linkedArtifact(in: "[x](happy://\(Self.there)/artifacts/r1)"))
+    }
 }

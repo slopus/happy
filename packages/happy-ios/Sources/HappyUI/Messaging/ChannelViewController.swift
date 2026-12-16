@@ -104,6 +104,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var keyboardTop: CGFloat?
     /// The upload rings the sends' files have now.
     private var uploading: Set<String> = []
+    /// What the Happy references in messages read as and open, as an
+    /// agent conversation's (`References`): the store's, with this
+    /// server's installation and the channel's people.
+    private var references = References()
+    private var known = References()
+    private var rows: [Row] = []
+    private var referencesWatch: Watch?
+    /// The messages' words already looked through for references to read, by ID.
+    private var scannedTexts: [String: String] = [:]
 
     init(session: Session, channelId: String, title: String? = nil) {
         self.session = session
@@ -212,6 +221,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             mayWrite = may
             showHeader(animated: false)
         }
+        referencesWatch = session.watch { [weak self] snapshot in self?.follow(snapshot) }
         headerWatch = session.watchHeader { [weak self] state in
             guard let self else { return }
             linkState = state
@@ -286,11 +296,50 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard changed else { return }
         updateMentionPeople()
         applyHeader()
+        referencesChanged()
         replan()
+    }
+
+    /// The store's references and rows, as an agent conversation follows them.
+    private func follow(_ snapshot: Snapshot) {
+        rows = snapshot.allRows
+        guard snapshot.references != known else { return }
+        known = snapshot.references
+        referencesChanged()
+    }
+
+    /// The references messages read with: the store's, on this server,
+    /// with the channel's people named as the directory names them.
+    private func referencesChanged() {
+        var next = known
+        next.instanceId = session.instanceId
+        next.server = HappyCloud.serverName(session.server)
+        next.me = session.home.userId ?? next.me
+        for (id, person) in people where !person.name.isEmpty { next.users[id] = person.name }
+        guard next != references else { return }
+        references = next
+        replan()
+    }
+
+    /// The artifacts and people the messages name that haven't been read,
+    /// read once each: an artifact's title and card, a person's name.
+    private func readNamed() {
+        var artifacts: [String] = []
+        var users: [String] = []
+        for message in feedState.messages where message.status == .active && !message.isService && !message.text.isEmpty {
+            guard scannedTexts[message.id] != message.text else { continue }
+            scannedTexts[message.id] = message.text
+            artifacts += references.unread(in: message.text)
+            users += references.unknownUsers(in: message.text)
+        }
+        let store = session.store
+        if !artifacts.isEmpty { Task { await store.readArtifacts(artifacts) } }
+        if !users.isEmpty { Task { await store.readUsers(users) } }
     }
 
     private func feedChanged(_ state: ChannelFeed.State) {
         feedState = state
+        readNamed()
         updateHeaderStatus()
         updatePrimary()
         decideDivider()
@@ -372,6 +421,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var planKey: ChatPlanner.Key {
         var key = ChatPlanner.Key(width: transcriptWidth, maxContentWidth: ContentWidth.maxWidth, environment: traitCollection.textEnvironment)
         key.people = ChannelChat.people(people, me: session.home.userId, showsAuthors: joined.map { MessagingRules.showsAuthors($0.channel) } ?? true)
+        key.references = references
+        key.server = HappyCloud.serverName(session.server)
         return key
     }
 
@@ -836,12 +887,18 @@ extension ChannelViewController: AgentChatTranscriptHost {
             transcriptOpened(url)
         case .openPerson(let userId):
             openProfile(userId)
+        case .openArtifact(let artifact):
+            openArtifact(artifact, session: session)
         default:
             break
         }
     }
 
+    /// A link in a message: a Happy link (a tag's, `happy://`, a share or
+    /// web link of this server) opens what it names in the app, as in an
+    /// agent conversation; any other address on the web in Safari.
     func transcriptOpened(_ url: String) {
+        if openHappyLink(url, references: references, rows: rows, session: session) { return }
         guard let url = URL(string: url), url.scheme == "https" || url.scheme == "http" else { return }
         UIApplication.shared.open(url)
     }

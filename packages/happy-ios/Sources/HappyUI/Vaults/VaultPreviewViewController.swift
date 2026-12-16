@@ -9,8 +9,9 @@ import UIKit
 /// One vault entry's version, previewed by what it holds
 /// (`VaultPreviewKind`): an app as its live page, Markdown, pictures and
 /// recordings in the artifact viewer (`ArtifactViewController.Vault`),
-/// text and code as coloured lines, anything else read whole into Quick
-/// Look, whose own view offers it to other apps. With no version given it
+/// text and code as coloured lines, a 3D model in the model viewer
+/// (`ModelViewController`), anything else read whole into Quick Look,
+/// whose own view offers it to other apps. With no version given it
 /// follows the latest: a new version shows when it lands, a rename
 /// retitles it, and its removal says so. The bar shares it and holds what
 /// else can be done to it.
@@ -220,6 +221,8 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
                 try Task.checkCancellation()
                 let text = await Task.detached(priority: .userInitiated) { String(decoding: response.body, as: UTF8.self) }.value
                 showLines(text, language: language)
+            case .model:
+                showModel(number)
             case .audio, .pdf, .other:
                 try await showQuickLook(number)
             }
@@ -303,17 +306,44 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
         }
     }
 
+    // MARK: Models
+
+    /// A 3D model in the viewer, which reads the version whole, as Quick
+    /// Look's file is read, the bar's Share and Save beside it.
+    private func showModel(_ number: Int) {
+        let name = entry.name
+        let viewer = ModelViewController(name: name, format: ModelFormat(path: name)) { [weak self] in
+            guard let self else { return nil }
+            return try? await download(number)
+        }
+        embed(viewer)
+    }
+
     // MARK: Quick Look
 
     /// Reads the version whole into a folder of its own, then shows it.
     private func showQuickLook(_ number: Int) async throws {
+        let target = try await download(number)
+        message.text = nil
+        quickLook = target
+        let preview = QLPreviewController()
+        preview.dataSource = self
+        embed(preview)
+    }
+
+    /// The version read whole into a folder of its own, saying how far it has got.
+    private func download(_ number: Int) async throws -> URL {
+        if let quickLook { return quickLook }
         let folder = FilePreview.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let target = folder.appendingPathComponent(entry.name.isEmpty ? "file" : entry.name)
         let path = AgentClient.vaultContentPath(surfaceId, entry.id, version: number)
         let client = session.client
         let name = entry.name
-        show(message: Strings.Vaults.downloading)
-        spinner.startAnimating()
+        // The model viewer says it is opening itself.
+        if child == nil {
+            show(message: Strings.Vaults.downloading)
+            spinner.startAnimating()
+        }
         do {
             try await Task.detached(priority: .userInitiated) { [weak self] in
                 try await client.download(path, to: target) { written, total in
@@ -333,11 +363,9 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
             try? FileManager.default.removeItem(at: folder)
             throw CancellationError()
         }
-        message.text = nil
+        if child == nil { message.text = nil }
         quickLook = target
-        let preview = QLPreviewController()
-        preview.dataSource = self
-        embed(preview)
+        return target
     }
 
     nonisolated func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }

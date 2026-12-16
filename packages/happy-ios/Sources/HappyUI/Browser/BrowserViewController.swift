@@ -501,20 +501,33 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     /// The page as it is now: where it went, or the address that failed.
     private var currentURL: URL { BrowserPolicy.Loopback.shown((problem != nil ? failedURL : nil) ?? web?.url ?? originalURL) }
-    private var shareURL: URL { artifactID == nil ? currentURL : originalURL }
+    /// An artifact's page goes as the artifact's own link, which opens from
+    /// anywhere (`CopyLinkItem`: the server's web address, or a share
+    /// link): never the page's own origin, which only this phone serves.
+    private var artifactLink: URL? {
+        guard let artifactID, let session else { return nil }
+        return CopyLinkItem.link(.reference(.init(kind: .artifact, id: artifactID)), in: session).flatMap(URL.init(string:))
+    }
+    private var shareURL: URL { artifactLink ?? (artifactID == nil ? currentURL : originalURL) }
+
+    /// An artifact's files, each to share or save, after the link: what
+    /// the artifact's screen offers (`ArtifactViewController`).
+    var fileActions: (() -> [UIMenuElement])?
 
     func shareActions() -> [UIMenuElement] {
+        let files = fileActions?() ?? []
+        // A page only this phone serves has no address to give anyone.
+        guard !Self.isSynthetic(shareURL) else { return files }
         var actions: [UIMenuElement] = [UIAction(title: Strings.Browser.shareLink, image: .icon(.ionicons("share-outline"), size: 20)) { [weak self] _ in self?.presentShare() }]
-        guard !Self.isSynthetic(shareURL) else { return actions }
         let url = shareURL
         actions.append(UIAction(title: Strings.Browser.copyLink, image: .icon(.ionicons("copy-outline"), size: 20)) { _ in UIPasteboard.general.url = url })
         actions.append(UIAction(title: Strings.Browser.openInSafari, image: .icon(.ionicons("globe-outline"), size: 20)) { _ in UIApplication.shared.open(url) })
+        if !files.isEmpty { actions.append(UIMenu(options: .displayInline, children: files)) }
         return actions
     }
 
     private func presentShare() {
-        let item: Any = Self.isSynthetic(originalURL) && artifactID != nil ? "<happy-artifact id=\"\(artifactID!)\"/>" : shareURL
-        let controller = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: [shareURL], applicationActivities: nil)
         controller.popoverPresentationController?.sourceItem = shareItem
         present(controller, animated: true)
     }
