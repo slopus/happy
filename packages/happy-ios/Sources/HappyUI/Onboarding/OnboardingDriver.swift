@@ -304,6 +304,7 @@ final class OnboardingDriver {
     private var reading = false
 
     func read(skipping gate: OnboardingGate? = nil) async throws {
+        let requestedBinding = binding
         if reading { await withCheckedContinuation { queue.append($0) } }
         reading = true
         defer {
@@ -325,6 +326,7 @@ final class OnboardingDriver {
             return
         }
         if let gate {
+            guard binding == requestedBinding else { throw CancellationError() }
             guard flow.screen == .walking, flow.pinned == gate.id else { return }
             if flow.plan?.currentDone == false {
                 let login = binding
@@ -334,29 +336,37 @@ final class OnboardingDriver {
                     try take(skipped)
                     guard binding == login else { throw CancellationError() }
                 } catch {
-                    Task { try? await read() }
-                    throw error
+                    // A lost skip reply can still mean the write committed. Reconcile
+                    // under the same queue slot; never replay it on a replacement login.
+                    guard !stopped, !Task.isCancelled else { throw error }
+                    try await refresh()
+                    guard binding == login, flow.pinned == gate.id,
+                          flow.plan?.current?.status == .skipped else { throw error }
                 }
                 Analytics.shared.gateSkipped(gate, connection: id)
                 Task { try? await read() }
             }
             send(.leave(gate.id))
         } else {
-            let revision = readRevision
-            do {
-                // Allowed or turned off since (Settings, the step's own prompt): read with the answer.
-                notifications = await Self.notificationPermission()
-                let answer = try await client.onboarding()
-                try Task.checkCancellation()
-                guard !stopped else { throw CancellationError() }
-                if revision == readRevision { try take(answer) }
-            } catch {
-                if !stopped, !Task.isCancelled, revision == readRevision {
-                    rechecking = true
-                    followSetup()
-                }
-                throw error
+            try await refresh()
+        }
+    }
+
+    /// Called inside the read queue, including when a skip lost its answer.
+    private func refresh() async throws {
+        let revision = readRevision
+        do {
+            notifications = await Self.notificationPermission()
+            let answer = try await client.onboarding()
+            try Task.checkCancellation()
+            guard !stopped else { throw CancellationError() }
+            if revision == readRevision { try take(answer) }
+        } catch {
+            if !stopped, !Task.isCancelled, revision == readRevision {
+                rechecking = true
+                followSetup()
             }
+            throw error
         }
     }
 }
