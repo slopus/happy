@@ -134,13 +134,11 @@ public final class AppCoordinator {
         guard accountRestored, !language.isDeciding, let target = notificationChannel else { return }
         let account = context.account
         let connections = account.agentConnections
-        guard let destination = connections.accounts.first(where: {
-            $0.instanceId == target.instanceId && !$0.revoked && connections.userId(for: $0.id) == target.userId
-        }) else {
+        guard let destination = target.connection(in: connections.accounts, userId: { connections.userId(for: $0) }, open: connections.activeID) else {
             notificationChannel = nil
             return
         }
-        if case .agentConnection(let active) = account.state, active.id == destination.id {
+        if case .agentConnection(let active) = account.state, active.id == destination {
             guard let home = shell.agentHome, home.connectionID == active.id,
                   let session = Session.session(for: active.id, context: context) else { return }
             notificationChannel = nil
@@ -156,7 +154,7 @@ public final class AppCoordinator {
                 }
                 do {
                     if !account.showsAgentConnections { await account.setShowsAgentConnections(true) }
-                    try await account.switchAccount(to: destination.id)
+                    try await account.switchAccount(to: destination)
                 } catch {
                     if self?.notificationChannel == target { self?.notificationChannel = nil }
                 }

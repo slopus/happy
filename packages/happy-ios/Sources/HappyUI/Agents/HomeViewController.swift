@@ -891,16 +891,17 @@ final class HomeViewController: UIViewController {
     private func messagingNotifications(_ id: String, library: MessagingLibrary) {
         Task { @MainActor [weak self] in
             guard let self, let host = parent ?? navigationController?.topViewController,
-                  let membership = await library.current.joined(id)?.membership else { return }
-            let sheet = UIAlertController(title: Strings.Messaging.notifications, message: nil, preferredStyle: .actionSheet)
-            for level in MessagingWire.Notify.allCases {
-                let action = UIAlertAction(title: Strings.Messaging.notify(level), style: .default) { [weak self] _ in
+                  let joined = await library.current.joined(id) else { return }
+            let title = joined.supportsDefault ? Strings.Messaging.personalNotifications : Strings.Messaging.notifications
+            let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
+            for choice in joined.notifyChoices {
+                let action = UIAlertAction(title: Strings.Messaging.notify(choice, in: joined), style: .default) { [weak self] _ in
                     Task { @MainActor in
-                        do { try await library.setNotify(id, level) }
+                        do { try await library.setNotify(id, choice) }
                         catch { self?.showMessagingError(error) }
                     }
                 }
-                action.isEnabled = membership.notify != level
+                action.isEnabled = joined.notifyChoice != choice
                 sheet.addAction(action)
             }
             presentMessagingSheet(sheet, on: host)

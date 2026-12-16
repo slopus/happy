@@ -234,13 +234,11 @@ final class PushNotifications: NSObject {
     nonisolated static func tap(_ response: UNNotificationResponse) -> Tap {
         let request = response.notification.request
         let info = request.content.userInfo
-        let data = NotificationRouting.data(userInfo: info, isRemote: request.trigger is UNPushNotificationTrigger)
         return Tap(
             identifier: request.identifier,
             delivered: response.notification.date,
             isDefaultAction: response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            opens: NotificationRouting.messagingTarget(userInfo: info).map(NotificationTap.channel)
-                ?? NotificationRouting.link(userInfo: info) ?? NotificationRouting.tap(fromData: data)
+            opens: NotificationRouting.tap(userInfo: info, isRemote: request.trigger is UNPushNotificationTrigger)
         )
     }
 

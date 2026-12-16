@@ -36,20 +36,20 @@ public struct CloudPushNotification: Equatable, Sendable {
         guard data.count == 5, data["kind"] as? String == Self.kind,
               let instanceId = data["instanceId"] as? String, HappyLink.isInstanceID(instanceId),
               let userId = data["userId"] as? String, Self.isOpaque(userId),
-              let agentId = data["agentId"] as? String, Self.isAgentID(agentId),
+              let agentId = data["agentId"] as? String, Self.isPathID(agentId),
               let notificationId = data["notificationId"] as? String, Self.isOpaque(notificationId) else { return nil }
         self.init(instanceId: instanceId, userId: userId, agentId: agentId, notificationId: notificationId)
     }
 
     /// An id this app only compares: something visible, at most 256 UTF-16
     /// units, no control characters.
-    private static func isOpaque(_ value: String) -> Bool {
+    static func isOpaque(_ value: String) -> Bool {
         value.contains { !$0.isWhitespace } && value.utf16.count <= 256
             && value.unicodeScalars.allSatisfy { $0.value > 0x1F && !(0x7F...0x9F).contains($0.value) }
     }
 
     /// `[A-Za-z0-9_-]{1,128}`: it goes into a path.
-    private static func isAgentID(_ value: String) -> Bool {
+    static func isPathID(_ value: String) -> Bool {
         (1...128).contains(value.utf8.count) && value.utf8.allSatisfy { byte in
             (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) || byte == 95 || byte == 45
         }
