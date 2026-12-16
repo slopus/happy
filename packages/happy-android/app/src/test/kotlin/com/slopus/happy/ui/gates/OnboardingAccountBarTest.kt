@@ -87,6 +87,8 @@ class OnboardingAccountBarTest {
         skippable = plan.skippable,
         teammates = TeammatesHost(invite = { error("not asked") }, share = {}),
         notifications = NotificationsHost(turnOn = { PushOutcome.Registered }, openSettings = {}, store = {}),
+        // The app always hands the card step a host; without one it is the unavailable step, whose warning toast has its own Close.
+        card = CardHost(null, start = { error("not asked") }, open = {}, sync = {}),
     )
 
     @Composable
