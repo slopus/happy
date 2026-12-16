@@ -40,7 +40,7 @@ enum OnboardingScan: Equatable {
         return self != destination
     }
 
-    @MainActor static var confirm: (OnboardingScan, UIViewController) async -> Bool = { destination, controller in
+    @MainActor static var confirm: @MainActor (OnboardingScan, UIViewController) async -> Bool = { destination, controller in
         let prompt = Strings.OnboardingScanSwitch.prompt(destination)
         return await Alerts.confirm(prompt.title, prompt.message, confirmTitle: Strings.OnboardingScanSwitch.confirm, on: controller)
     }

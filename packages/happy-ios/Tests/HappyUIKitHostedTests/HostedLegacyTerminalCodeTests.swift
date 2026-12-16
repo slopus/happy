@@ -171,7 +171,36 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
             XCTAssertTrue(navigation.view.window === window)
         }
         let code = LegacyPairingLink.terminal(publicKey: computer.publicKey).urlString
-        let result = await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .scan)
+        // Start asks before switching setup to Happy CLI. Exercise the real
+        // prompt, including its localized Cancel button, before accepting.
+        func scan(choosing choice: UIAlertAction.Style) async throws -> HappyScan.Result {
+            let scan = Task { await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .scan) }
+            _ = try await until { host.presentedViewController is UIAlertController && host.presentedViewController?.transitionCoordinator == nil }
+            let alert = try XCTUnwrap(host.presentedViewController as? UIAlertController)
+            let prompt = Strings.OnboardingScanSwitch.prompt(.newCLI)
+            XCTAssertEqual(alert.title, prompt.title)
+            XCTAssertEqual(alert.message, prompt.message)
+            XCTAssertEqual(alert.actions.first { $0.style == .cancel }?.title, Strings.Common.cancel)
+            XCTAssertEqual(alert.actions.first { $0.style == .default }?.title, Strings.OnboardingScanSwitch.confirm)
+            XCTAssertNil(relay.answer(for: computer.publicKey))
+            XCTAssertTrue(account.accounts.isEmpty)
+            // As in HostedSessionLifetimeTests, invoke the action in the test host.
+            let action = try XCTUnwrap(alert.actions.first { $0.style == choice })
+            typealias Handler = @convention(block) (UIAlertAction) -> Void
+            let handler = try XCTUnwrap(action.value(forKey: "handler") as AnyObject?)
+            alert.dismiss(animated: false) { unsafeBitCast(handler, to: Handler.self)(action) }
+            return await scan.value
+        }
+        let result: HappyScan.Result
+        if here == .nothing {
+            let cancelled = try await scan(choosing: .cancel)
+            XCTAssertEqual(cancelled, .ended)
+            XCTAssertNil(relay.answer(for: computer.publicKey))
+            XCTAssertTrue(account.accounts.isEmpty)
+            result = try await scan(choosing: .default)
+        } else {
+            result = await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .scan)
+        }
         XCTAssertEqual(result, .accountAdded, "\(here)")
 
         // One account more, the new one, active; the others as they were.
