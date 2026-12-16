@@ -252,7 +252,7 @@ Usage:
 - `paywall_presented`, `paywall_purchased`, `paywall_restored`,
   `paywall_cancelled`: the purchase screen and how a purchase went.
 
-Onboarding, accounts, Settings and configuration (version 10):
+Onboarding, accounts, Settings and configuration (version 11):
 
 - `control_used`: the person used a control on an onboarding step or
   gate, or on an accounts, Settings or configuration screen, sheet or
@@ -285,8 +285,16 @@ Onboarding, accounts, Settings and configuration (version 10):
   sign-ins (`sign_in_*`), phone pairing (`mobile_pairing_*`), creating
   or joining a Happy Cloud server (`cloud_server_*`), gate completion
   (`onboarding_gate_*`), permission prompts (`permission_result`),
-  desktop's setup (`onboarding_setup_result`) and account switches
-  (`account_switched`). Turning analytics off sends nothing, because it
+  and desktop's setup (`onboarding_setup_result`). An explicit account
+  selection uses `account_switch` for the attempt and outcome. Only a
+  successful switch also sends `account_switched`, attributed to the
+  destination. Count one of those signals when measuring conversions.
+  A checkout starts when the person submits it. Opening the browser or
+  seeing a change in the balance alone does not confirm a purchase.
+  `failed` with `timeout` means the client could not confirm the outcome
+  in time. Treat it separately from a payment refusal. Opening the billing
+  portal has its own action (`billing_portal_open`).
+  Turning analytics off sends nothing, because it
   deletes everything at once. `invite_created` is kept for continuity
   beside `config_ended`'s `ok` for `invite_link_create` and
   `invite_email_send`.
