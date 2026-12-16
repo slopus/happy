@@ -123,6 +123,7 @@ final class CloudEmailViewController: CloudEmailStepViewController {
     /// The primary button's action; it leaves `isLoading` to the button.
     func send() async {
         let email = address
+        Analytics.shared.controlUsed(.emailSendCode, on: .email)
         guard !email.isEmpty else { return say(Strings.CloudEmail.emailMissing) }
         guard email.contains("@") else { return say(Strings.CloudEmail.invalidEmail) }
         say(nil)
@@ -204,7 +205,11 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
         field.text.keyboardType = .numberPad
         field.text.textContentType = .oneTimeCode
         field.text.clearButtonMode = .never
-        tertiary?.onTap = { [weak self] in self?.navigationController?.popViewController(animated: true) }
+        tertiary?.onTap = { [weak self] in
+            Analytics.shared.controlUsed(.emailCodeChangeEmail, on: .emailCode)
+            self?.placeLeavesByOwnControl()
+            self?.navigationController?.popViewController(animated: true)
+        }
         primary.action = { [weak self] in await self?.verify() }
         secondary?.action = { [weak self] in await self?.resend() }
     }
@@ -241,6 +246,7 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
     func verify() async {
         let code = code
         guard code.count == Self.length else { return }
+        Analytics.shared.controlUsed(.emailCodeVerify, on: .emailCode)
         if !waitingForCode { Analytics.shared.cloudSignInStarted(provider: .email) }
         waitingForCode = false
         say(nil)
@@ -259,6 +265,7 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
     /// Resend code's action: another code to the same address, and a
     /// minute's wait again, which its title counts down from at once.
     func resend() async {
+        Analytics.shared.controlUsed(.emailCodeResend, on: .emailCode)
         say(nil)
         do {
             try await CloudAccount.startEmailSignIn(email: email, http: http)

@@ -70,6 +70,7 @@ final class BillingViewController: SettingsPageViewController {
         }
         guard controller.presentedViewController == nil else { return }
         page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak page] _ in
+            Analytics.shared.controlUsed(.close, on: .settingsBilling)
             page?.dismiss(animated: true)
         })
         let navigation = UINavigationController(rootViewController: page)

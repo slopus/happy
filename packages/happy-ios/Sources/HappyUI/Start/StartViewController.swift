@@ -124,7 +124,11 @@ final class StartViewController: UIViewController {
 
     private func updateClose() {
         navigationItem.leftBarButtonItem = onClose.map { close in
-            let item = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in close() })
+            let item = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in
+                Analytics.shared.controlUsed(.close, on: .welcome)
+                Analytics.shared.onboardingLeft(.welcome, how: .close)
+                close()
+            })
             item.accessibilityIdentifier = "start-close"
             return item
         }
@@ -141,6 +145,7 @@ final class StartViewController: UIViewController {
         super.viewDidAppear(animated)
         if onClose != nil { Analytics.shared.screenViewed(.accountAdd) }
         Analytics.shared.onboardingStepViewed(.welcome, on: self)
+        stepAppeared()
         gallery.isRunning = true
         // Happy Cloud's sign-in opens on the liquid metal cloud.
         LiquidMetalView.prepare()
@@ -148,11 +153,13 @@ final class StartViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        placeWillDisappear()
         gallery.isRunning = false
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        stepDisappeared(.welcome)
         Analytics.shared.onboardingStepLeft(self)
     }
 
@@ -227,6 +234,7 @@ final class StartViewController: UIViewController {
     /// The toggle chose `way`: Start's words, and the next step it opens.
     private func choose(_ way: Way) {
         guard way != self.way else { return }
+        Analytics.shared.controlUsed(.welcomeToggle, on: .welcome)
         self.way = way
         start.title = title(for: way)
         view.setNeedsLayout()
@@ -238,6 +246,7 @@ final class StartViewController: UIViewController {
     /// leads to every server the account may join, and the waitlist opens
     /// only from its own server.
     private func next() {
+        Analytics.shared.controlUsed(way == .cloud ? .welcomeHappyCloud : .welcomeMyComputer, on: .welcome)
         Analytics.shared.onboardingWayChosen(way == .cloud ? .happyCloud : .myComputer)
         let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
         navigationController?.pushViewController(next, animated: true)
@@ -247,6 +256,7 @@ final class StartViewController: UIViewController {
     /// `HappyScan` routes.
     private func startScan() {
         guard !busy else { return }
+        Analytics.shared.controlUsed(.welcomeScanCode, on: .welcome)
         Analytics.shared.onboardingWayChosen(.scanCode)
         AccountAdding.begin(context: context, from: self) { [weak self] in self?.busy = $0 }
     }
@@ -258,8 +268,11 @@ final class StartViewController: UIViewController {
 enum StartMenu {
     static func items(context: AppContext, from controller: UIViewController, busy: Bool, setBusy: @escaping (Bool) -> Void) -> [UIMenuElement] {
         let enabled: UIMenuElement.Attributes = busy ? .disabled : []
+        let step = step(controller)
+        if let step { Analytics.shared.controlUsed(.more, on: step) }
         let ways = AccountAdding.otherWays(context: context, from: controller, busy: setBusy).map { way in
             let action = UIAction(title: way.title, image: UIImage(systemName: way.symbol), attributes: enabled) { [weak controller] _ in
+                if let step, let control = control(way, on: step) { Analytics.shared.controlUsed(control, on: step) }
                 // Enter link is Scan QR code's other half, a way chosen on
                 // Start. Restore and the relay server are neither clearly
                 // a team server nor self-hosted, so they choose no way.
@@ -272,12 +285,35 @@ enum StartMenu {
         return [UIMenu(options: .displayInline, children: ways), help(from: controller)]
     }
 
+    /// The getting-in step `controller` is, for its menu's controls.
+    private static func step(_ controller: UIViewController) -> AnalyticsEvent.OnboardingStep? {
+        switch controller {
+        case is StartViewController: .welcome
+        case is InstallDesktopViewController: .installDesktop
+        case let screen as CloudFullscreenViewController: screen.onboardingStep
+        default: nil
+        }
+    }
+
+    /// The ⋯ way's control on `step`: Enter link, Restore Happy CLI
+    /// account or Happy CLI server. Only Start names the last two.
+    private static func control(_ way: ScannerWay, on step: AnalyticsEvent.OnboardingStep) -> AnalyticsEvent.Control? {
+        switch (way.symbol, step) {
+        case ("link", .welcome): .welcomeEnterLink
+        case ("link", .installDesktop): .installDesktopEnterLink
+        case ("key", .welcome): .welcomeRestoreAccount
+        case ("server.rack", .welcome): .welcomeCustomServer
+        default: nil
+        }
+    }
+
     /// Get help, on its own: the menu's last part, and all of Happy Cloud's
     /// sign-in's ⋯ (`helpButton`).
     static func help(from controller: UIViewController) -> UIMenu {
         UIMenu(options: .displayInline, children: [
             UIAction(title: Strings.Onboarding.getHelp, image: UIImage(systemName: "questionmark.circle")) { [weak controller] _ in
                 guard let controller else { return }
+                if let step = step(controller) { Analytics.shared.controlUsed(.help, on: step) }
                 Alerts.help(on: controller)
             },
         ])

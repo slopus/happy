@@ -21,6 +21,7 @@ enum PluginScreens {
             return page
         }
         page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak page] _ in
+            Analytics.shared.controlUsed(.close, on: .plugin)
             page?.dismiss(animated: true)
         })
         let navigation = UINavigationController(rootViewController: page)

@@ -113,6 +113,8 @@ final class PhonePairingViewController: CloudStageViewController {
 
     private func cancel() {
         guard stage != .opening else { return }
+        Analytics.shared.controlUsed(.cancel, on: .qrSignIn)
+        Analytics.shared.onboardingLeft(.qrSignIn, how: .close)
         giveUp()
         dismiss(animated: true)
     }

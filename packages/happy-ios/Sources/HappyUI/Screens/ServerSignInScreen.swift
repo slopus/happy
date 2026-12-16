@@ -60,20 +60,30 @@ final class ServerSignInViewController: UIViewController, ASWebAuthenticationPre
         form.field.accessibilityIdentifier = "server-sign-in-url"
         form.field.text = server
         form.field.isEnabled = false
-        form.save.action = { [weak self] in await self?.signIn() }
+        form.save.action = { [weak self] in
+            Analytics.shared.controlUsed(.serverSignInContinue, on: .serverSignIn)
+            await self?.signIn()
+        }
         _ = discover()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         Analytics.shared.serverSignInViewed(server: server, again: context.account.agentConnections.accounts.contains { $0.server == server }, on: self)
+        stepAppeared()
         guard startsAtOnce else { return }
         startsAtOnce = false
         Task { await signIn() }
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        stepDisappeared(.serverSignIn)
         Analytics.shared.onboardingStepLeft(self)
     }
 
