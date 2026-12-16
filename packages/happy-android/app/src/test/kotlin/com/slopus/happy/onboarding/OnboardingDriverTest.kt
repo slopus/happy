@@ -153,7 +153,7 @@ class OnboardingDriverTest {
         scope.runCurrent()
         assertEquals(Screen.Away, cancelled.flow.value.screen)
         assertFalse(cancelled.flow.value.covered)
-        val landing = OnboardingDriver({ joined }, { "chief" }, events, MutableStateFlow(true), scope, initial = joined)
+        val landing = OnboardingDriver({ joined }, { OnboardingCompletion("chief") }, events, MutableStateFlow(true), scope, initial = joined)
         landing.send(Event.Opened(joined = true))
         landing.send(Event.Shown(Top.Home))
         scope.runCurrent()

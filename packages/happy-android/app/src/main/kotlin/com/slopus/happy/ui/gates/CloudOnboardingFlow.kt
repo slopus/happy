@@ -68,6 +68,8 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.OnboardingFlow
 import com.slopus.happy.onboarding.Screen
@@ -264,8 +266,8 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: Agen
                 }
                 driver.send(Event.Landed)
             }
-            current.walking && now == Top.Home -> nav.navigate(CloudOnboardingRoute(connectionId))
-            !current.walking && now == Top.Walk -> nav.popBackStack()
+            current.stepping && now == Top.Home -> nav.navigate(CloudOnboardingRoute(connectionId))
+            !current.stepping && now == Top.Walk -> nav.popBackStack()
         }
     }
     val profiled = "profile" in flow.passed || flow.onboarding?.gate("profile")?.status == OnboardingGate.Status.Done
@@ -290,36 +292,41 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     val driver = session.onboarding ?: return
     val flow by driver.flow.collectAsStateWithLifecycle()
     val onboarding = flow.onboarding ?: return
-    // The last step shown stays on screen as the walk leaves.
+    // The last step shown stays on screen as the walk leaves, and the intro as it lands in the Chief of Staff.
     val live = flow.plan?.takeIf { it.current != null }
     var last by remember { mutableStateOf(live) }
     if (live != null) SideEffect { last = live }
-    val shown = live ?: last ?: return
-    val current = shown.current ?: return
+    var introduced by remember { mutableStateOf(false) }
+    if (flow.screen == Screen.Intro || flow.screen == Screen.Walking) SideEffect { introduced = flow.screen == Screen.Intro }
+    val introducing = flow.screen == Screen.Intro || introduced && flow.screen is Screen.Landing
+    val shown = live ?: last ?: flow.plan?.takeIf { introducing } ?: return
+    // Null on the intro alone, with no step before it here (opened again after finishing).
+    val current = shown.current
+    if (current == null && !introducing) return
     val profile by session.profile.state.collectAsStateWithLifecycle()
     val finishing = flow.screen is Screen.Finishing
     val client = session.client
     // System back closes the walk onto home, never steps back to an earlier step. Held while the walk finishes.
-    BackHandler(flow.screen == Screen.Walking || finishing) { driver.send(Event.Exit) }
+    BackHandler(flow.screen == Screen.Walking || finishing || flow.screen == Screen.Intro) { driver.send(Event.Exit) }
     val context = LocalContext.current
     // Each gate once as it comes to the screen: not again on a re-render, a rotation or a return from the background.
     var viewedGate by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(current.id) {
-        if (viewedGate == current.id) return@LaunchedEffect
+    LaunchedEffect(current?.id) {
+        if (current == null || viewedGate == current.id) return@LaunchedEffect
         // Kept only once told: nothing of it while analytics is off.
         if (graph.onboardingWalks.viewed(connectionId, current, System.currentTimeMillis())) viewedGate = current.id
     }
     // Apart from its arrival: a gate on screen may come to hold the person, or let them pass, as the server answers.
-    LaunchedEffect(current.id, shown.stance) { graph.onboardingWalks.stance(connectionId, current, shown.stance) }
+    LaunchedEffect(current?.id, shown.stance) { current?.let { graph.onboardingWalks.stance(connectionId, it, shown.stance) } }
     // A gate viewed open is done or skipped once the server says so.
     LaunchedEffect(onboarding) { onboarding.gates.forEach { graph.onboardingWalks.changed(connectionId, it, System.currentTimeMillis()) } }
     // Back from the notification settings, the foreground's registration completes the gate.
-    if (current.kind is OnboardingGate.Kind.MobileApp) {
+    if (current?.kind is OnboardingGate.Kind.MobileApp) {
         LaunchedEffect(connectionId) { graph.cloudPush.registered.filter { it == connectionId }.collect { runCatching { driver.check() } } }
     }
     // Create your profile prefilled, as iOS: the name the server has, read here when the profile isn't read yet.
-    val saved by produceState<String?>(null, connectionId, current.kind == OnboardingGate.Kind.Profile) {
-        if (current.kind != OnboardingGate.Kind.Profile || profile.name.isNotEmpty()) return@produceState
+    val saved by produceState<String?>(null, connectionId, current?.kind == OnboardingGate.Kind.Profile) {
+        if (current?.kind != OnboardingGate.Kind.Profile || profile.name.isNotEmpty()) return@produceState
         value = try {
             client.decode<WireProfileResponse>("GET", "/v0/profile").profile.name
         } catch (e: CancellationException) {
@@ -369,11 +376,11 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 web = HappyCloud.webApp(session.server),
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
-                leave = { driver.send(Event.Leave(current.id)) },
+                leave = { current?.let { driver.send(Event.Leave(it.id)) } },
                 signInComputer = { code: com.slopus.happy.connection.ComputerCode? ->
                     nav.openComputerSignIn(code, connectionId, onboarding = true)
                 }.takeUnless { finishing },
-                inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
+                inference = current?.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
                     // Only where what is added is kept, and whether Bedrock and a custom endpoint show: the step itself is the server's word.
                     val allowed = rememberDestinations(session)
                     val scope = inferenceScope
@@ -407,7 +414,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         )
                     }
                 },
-                plugins = current.takeIf { it.kind is OnboardingGate.Kind.Plugins }?.let {
+                plugins = current?.takeIf { it.kind is OnboardingGate.Kind.Plugins }?.let {
                     val scope = rememberCoroutineScope()
                     val plugins = remember(session) {
                         PluginsSource(ClusterPlugins(client) { session.permissions.value.allows(Permission.MCP_MANAGE) }, session.events, scope)
@@ -436,7 +443,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         refresh = plugins::refresh,
                     )
                 },
-                teammates = current.takeIf { it.kind is OnboardingGate.Kind.Teammates }?.let {
+                teammates = current?.takeIf { it.kind is OnboardingGate.Kind.Teammates }?.let {
                     TeammatesHost(
                         invite = { email ->
                             val account = graph.analyticsAccount(connectionId)
@@ -445,7 +452,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         share = { link -> shareLink(context, link) },
                     )
                 },
-                card = current.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let {
+                card = current?.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let {
                     val promotion by produceState<Promotion?>(null, connectionId) { value = Promotion.read(client, Promotion.CARD_BONUS) }
                     val dark = HappyTheme.colors.dark
                     // Stripe tells the server, which tells the phone: the server reads the card, and the gate says it is done.
@@ -468,7 +475,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         )
                     }
                 },
-                notifications = (current.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
+                notifications = (current?.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
                     val permission = rememberNotificationPermission(com.slopus.happy.analytics.PermissionSurface.Onboarding)
                     val services = remember(context) { PushServices.get(context) }
                     NotificationsHost(
@@ -496,6 +503,17 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 },
             ),
             switcher = if (header) { { WalkAccountBar(graph, session, accounts, barAction = it) } } else null,
+            intro = if (!introducing) null else {
+                val feed by session.feed.collectAsStateWithLifecycle()
+                val permissions by session.permissions.collectAsStateWithLifecycle()
+                ChiefIntro(
+                    name = onboarding.chiefOfStaff?.name ?: feed.chiefOfStaffName(),
+                    // Owners alone may change the server's policy.
+                    owner = permissions.allows(Permission.POLICY_EDIT),
+                    mark = feed.rows.firstNotNullOfOrNull { row -> (row as? AgentFeedRow.Conversation)?.takeIf { it.happy } },
+                    start = { driver.startChief { grant -> OnboardingApi.startChief(session.onboardingClient(grant.generation), grant.binding) } },
+                )
+            },
         )
     }
 }
@@ -544,6 +562,9 @@ class OnboardingActions(
 @Composable
 internal fun continueAction(actions: OnboardingActions): CloudAction = CloudAction(stringResource(R.string.common_continue), actions.leave)
 
+/** The intro's page key ([CloudOnboardingTags.screen]): no gate has it. */
+internal const val INTRO_PAGE = "chiefIntro"
+
 /** How long Turn on notifications waits for the server to take this phone's registration. */
 private const val REGISTRATION_WAIT = 20_000L
 
@@ -569,16 +590,22 @@ internal fun CloudOnboardingFlow(
      * ([com.slopus.happy.ui.connection.CloudBar]), Get help's ⋮ and the step's bar action alone.
      */
     switcher: (@Composable (CloudAction?) -> Unit)? = null,
+    /** The Chief of Staff's intro, the page after the last step, in its place; null while a step shows. */
+    intro: ChiefIntro? = null,
 ) {
-    val gate = plan.current ?: return
+    val gate = plan.current?.takeIf { intro == null }
+    if (gate == null && intro == null) return
     // The top bar intercepts touches across its width. Put Skip in its action slot so it
     // stays tappable, sharing the card's runner with Add card and the return from Stripe.
-    val cardRunner = androidx.compose.runtime.key(gate.id) { rememberRunner() }
-    val card = gate.kind == OnboardingGate.Kind.PaymentMethod && plan.stance == OnboardingPlan.Stance.Act
-    val barAction = if (card) skipAction(actions, cardRunner, gate.id) else null
+    val cardRunner = androidx.compose.runtime.key(gate?.id) { rememberRunner() }
+    val card = gate?.kind == OnboardingGate.Kind.PaymentMethod && plan.stance == OnboardingPlan.Stance.Act
+    val barAction = if (card) skipAction(actions, cardRunner, gate?.id) else null
+    // Kept for the intro's way out, as a step's last frame is.
+    var lastIntro by remember { mutableStateOf(intro) }
+    if (intro != null) SideEffect { lastIntro = intro }
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
-            targetState = gate.id to plan.stance,
+            targetState = (gate?.id ?: INTRO_PAGE) to plan.stance.takeIf { gate != null },
             transitionSpec = { (slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut() },
             label = "onboarding",
         ) { (id, stance) ->
@@ -589,8 +616,12 @@ internal fun CloudOnboardingFlow(
                 com.slopus.happy.ui.connection.LocalOnboardingHeader provides { _ -> },
                 com.slopus.happy.ui.connection.LocalHeaderOver provides (switcher != null),
             ) {
-                if (stance == OnboardingPlan.Stance.Act) GateScreen(shown, onboarding, server, seed, name, actions, cardRunner)
-                else HeldScreen(shown, stance, plan.owners, onboarding, actions)
+                when {
+                    id == INTRO_PAGE -> (intro ?: lastIntro)?.let { ChiefIntroStep(it) }
+                    shown == null -> Unit
+                    stance == OnboardingPlan.Stance.Act -> GateScreen(shown, onboarding, server, seed, name, actions, cardRunner)
+                    else -> HeldScreen(shown, stance, plan.owners, onboarding, actions)
+                }
             } }
         }
         if (switcher != null) {

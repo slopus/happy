@@ -79,4 +79,12 @@
     <string name="cloud_onboarding_card_waiting">请在浏览器中完成添加银行卡。此页面会自动继续。</string>
     <string name="cloud_onboarding_card_unavailable">此服务器目前无法添加银行卡。你可以跳过这一步，稍后再添加。</string>
     <string name="cloud_onboarding_card_failed">无法打开银行卡页面。请重试。</string>
+    <string name="cloud_onboarding_chief_title">认识你的 Chief of Staff</string>
+    <string name="cloud_onboarding_chief_body_named">%1$s 是你团队专属的智能体，与你一起运营这台服务器。</string>
+    <string name="cloud_onboarding_chief_body">Chief of Staff 是你团队专属的智能体，与你一起运营这台服务器。</string>
+    <string name="cloud_onboarding_chief_does">它会了解你和你的工作，完成各项设置（代码仓库、计算机、插件、团队成员），并为更大的工作启动其他智能体。</string>
+    <string name="cloud_onboarding_chief_owner">它可以替你运营服务器。有任何需要都可以问它。</string>
+    <string name="cloud_onboarding_chief_member">它帮助你在这里完成工作。有任何需要都可以问它。</string>
+    <string name="cloud_onboarding_chief_start">开始</string>
+    <string name="cloud_onboarding_chief_failed">无法启动你的 Chief of Staff。请重试。</string>
 </resources>

@@ -79,4 +79,12 @@
     <string name="cloud_onboarding_card_waiting">ブラウザでカードの追加を完了してください。このページは自動で次に進みます。</string>
     <string name="cloud_onboarding_card_unavailable">このサーバーは現在カードを受け付けられません。このステップをスキップして、あとで追加できます。</string>
     <string name="cloud_onboarding_card_failed">カードのページを開けませんでした。もう一度お試しください。</string>
+    <string name="cloud_onboarding_chief_title">Chief of Staff のご紹介</string>
+    <string name="cloud_onboarding_chief_body_named">%1$s はチーム専用のエージェントです。あなたと一緒にこのサーバーを運用します。</string>
+    <string name="cloud_onboarding_chief_body">Chief of Staff はチーム専用のエージェントです。あなたと一緒にこのサーバーを運用します。</string>
+    <string name="cloud_onboarding_chief_does">あなたとあなたの仕事について学び、リポジトリ、コンピュータ、プラグイン、チームメンバーなどを設定し、大きな仕事には他のエージェントを起動します。</string>
+    <string name="cloud_onboarding_chief_owner">あなたに代わってサーバーを運用できます。何でも頼んでください。</string>
+    <string name="cloud_onboarding_chief_member">ここでの仕事を手伝います。何でも頼んでください。</string>
+    <string name="cloud_onboarding_chief_start">始める</string>
+    <string name="cloud_onboarding_chief_failed">Chief of Staff を開始できませんでした。もう一度お試しください。</string>
 </resources>

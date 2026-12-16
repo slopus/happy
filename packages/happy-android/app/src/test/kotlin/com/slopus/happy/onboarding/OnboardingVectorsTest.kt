@@ -61,6 +61,7 @@ class OnboardingVectorsTest {
                     Screen.Walking -> "walking"
                     is Screen.Finishing -> "finishing:${screen.ticket}"
                     is Screen.Landing -> "landing:${screen.agent}"
+                    Screen.Intro -> "intro"
                 })
                 flow.pinned?.let { put("gate", it) }
                 put("covered", flow.covered)

@@ -81,4 +81,12 @@
     <string name="cloud_onboarding_card_waiting">Acaba d\'afegir la targeta al navegador. Aquesta pàgina avançarà sola.</string>
     <string name="cloud_onboarding_card_unavailable">Aquest servidor ara no pot acceptar targetes. Pots ometre aquest pas i afegir-ne una més tard.</string>
     <string name="cloud_onboarding_card_failed">No s\'ha pogut obrir la pàgina de la targeta. Torna-ho a provar.</string>
+    <string name="cloud_onboarding_chief_title">Coneix el teu Chief of Staff</string>
+    <string name="cloud_onboarding_chief_body_named">%1$s és l’agent propi del teu equip. Gestiona aquest servidor amb tu.</string>
+    <string name="cloud_onboarding_chief_body">El teu Chief of Staff és l’agent propi del teu equip. Gestiona aquest servidor amb tu.</string>
+    <string name="cloud_onboarding_chief_does">Aprèn sobre tu i la teva feina, ho configura tot (repositoris, ordinadors, connectors, companys) i inicia altres agents per a feines més grans.</string>
+    <string name="cloud_onboarding_chief_owner">Pot gestionar el servidor per tu. Demana-li el que vulguis.</string>
+    <string name="cloud_onboarding_chief_member">T’ajuda a fer la teva feina aquí. Demana-li el que vulguis.</string>
+    <string name="cloud_onboarding_chief_start">Comença</string>
+    <string name="cloud_onboarding_chief_failed">No s’ha pogut iniciar el teu Chief of Staff. Torna-ho a provar.</string>
 </resources>

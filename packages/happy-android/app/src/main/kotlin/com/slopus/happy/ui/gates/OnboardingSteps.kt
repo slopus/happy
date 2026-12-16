@@ -1122,3 +1122,59 @@ private object CardBonusSpec {
     val rowPadding = 10.dp
     val emoji = 40.dp
 }
+
+/**
+ * The Chief of Staff's intro, the walk's last page for everyone once
+ * onboarding is finished ([com.slopus.happy.onboarding.Screen.Intro]):
+ * [name] (null: the server names none), [mark] its avatar where home has
+ * its row, and [owner] whether its last line says it can run the server.
+ */
+class ChiefIntro(
+    val name: String?,
+    val owner: Boolean,
+    val mark: com.slopus.happy.agent.AgentFeedRow.Conversation?,
+    /** Sends its first prompt, then the walk lands in its conversation. */
+    val start: suspend () -> Unit,
+)
+
+/**
+ * What the Chief of Staff is, in three short lines under its avatar (in the
+ * scene's place, [CloudSpec.raisedArt]), and one action: Start, spinning
+ * while the first prompt goes. A failure keeps the page and says so under
+ * the words, for another press.
+ */
+@Composable
+internal fun ChiefIntroStep(intro: ChiefIntro) {
+    val runner = rememberRunner()
+    val failed = stringResource(R.string.cloud_onboarding_chief_failed)
+    val lines = listOf(
+        intro.name?.let { stringResource(R.string.cloud_onboarding_chief_body_named, it) } ?: stringResource(R.string.cloud_onboarding_chief_body),
+        stringResource(R.string.cloud_onboarding_chief_does),
+        stringResource(if (intro.owner) R.string.cloud_onboarding_chief_owner else R.string.cloud_onboarding_chief_member),
+    )
+    CloudFrame(
+        pinActions = true,
+        raised = true,
+        title = stringResource(R.string.cloud_onboarding_chief_title),
+        onBack = null,
+        body = lines.joinToString("\n\n"),
+        top = {
+            val mark = intro.mark
+            if (mark != null) com.slopus.happy.ui.connection.ConversationMark(mark, CloudSpec.raisedArt, ChiefIntroSpec.radius)
+            else com.slopus.happy.ui.connection.ChiefOfStaffMark(CloudSpec.raisedArt, ChiefIntroSpec.radius)
+        },
+        primary = CloudAction(
+            stringResource(R.string.cloud_onboarding_chief_start),
+            { runner.run(0, failed, intro.start) },
+            enabled = runner.running == null,
+            loading = runner.running == 0,
+        ),
+    ) {
+        Problem(runner.problem)
+    }
+}
+
+internal object ChiefIntroSpec {
+    /** The avatar's corners, home's tile rounding at the scene's size. */
+    val radius = 28.dp
+}

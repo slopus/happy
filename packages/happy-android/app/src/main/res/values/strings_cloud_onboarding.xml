@@ -86,4 +86,12 @@
     <string name="cloud_onboarding_card_waiting">Finish adding your card in the browser. This page moves on by itself.</string>
     <string name="cloud_onboarding_card_unavailable">This server can\'t take a card right now. You can skip this step and add one later.</string>
     <string name="cloud_onboarding_card_failed">Couldn\'t open the card page. Try again.</string>
+    <string name="cloud_onboarding_chief_title">Meet your Chief of Staff</string>
+    <string name="cloud_onboarding_chief_body_named">%1$s is your team\'s own agent. It runs this server with you.</string>
+    <string name="cloud_onboarding_chief_body">Your Chief of Staff is your team\'s own agent. It runs this server with you.</string>
+    <string name="cloud_onboarding_chief_does">It learns about you and your work, sets things up (repositories, computers, plugins, teammates) and starts other agents for bigger work.</string>
+    <string name="cloud_onboarding_chief_owner">It can run the server for you. Ask it for anything.</string>
+    <string name="cloud_onboarding_chief_member">It helps you get your work done here. Ask it for anything.</string>
+    <string name="cloud_onboarding_chief_start">Start</string>
+    <string name="cloud_onboarding_chief_failed">Couldn\'t start your Chief of Staff. Try again.</string>
 </resources>

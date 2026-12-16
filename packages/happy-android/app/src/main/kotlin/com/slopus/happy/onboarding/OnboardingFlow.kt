@@ -8,6 +8,12 @@ sealed interface Screen {
     data object Walking : Screen
     data class Finishing(val ticket: Int) : Screen
     data class Landing(val agent: String) : Screen
+    /**
+     * The walk's last page: what the Chief of Staff is, its Start sending the first prompt
+     * ([CloudOnboarding.introducesChief]). Shown after completing, and over home again while
+     * onboarding is finished and that prompt is still unsent.
+     */
+    data object Intro : Screen
 }
 
 sealed interface Event {
@@ -20,7 +26,10 @@ sealed interface Event {
     data class Shown(val top: Top) : Event
     data class Leave(val gate: String) : Event
     data object Exit : Event
-    data class Completed(val ticket: Int, val agent: String?) : Event
+    /** [intro]: the server finished without starting the Chief of Staff (`chiefStarted: false`). */
+    data class Completed(val ticket: Int, val agent: String?, val intro: Boolean = false) : Event
+    /** The intro's Start sent the Chief of Staff its first prompt: land in [agent]. */
+    data class Started(val agent: String) : Event
     data object Landed : Event
     data object Settled : Event
 }
@@ -51,15 +60,19 @@ data class OnboardingFlow(
     }
     val walking get() = pinned != null
 
+    /** A page of the walk is on screen: a step, or the Chief of Staff's intro after it. */
+    val stepping get() = walking || screen == Screen.Intro
+
     /**
      * Whether a walk is under way, for the next launch to cover home: true
-     * while a step or its completion shows, false once it has landed or the
+     * while a step, its completion or the Chief of Staff's intro shows, false once it has landed or the
      * gates read leave nothing to walk, null while that isn't known.
      */
     val walks: Boolean? get() = when (screen) {
-        Screen.Walking, is Screen.Finishing -> true
+        Screen.Walking, is Screen.Finishing, Screen.Intro -> true
         is Screen.Landing -> false
-        Screen.Away -> if (onboarding != null && plan?.current == null) false else null
+        // The intro closed with back is still owed: the next launch covers home for it too.
+        Screen.Away -> if (onboarding != null && plan?.current == null && !onboarding.introducesChief) false else null
     }
 }
 
@@ -72,7 +85,7 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
                 closed = false,
             )
             // Nothing read yet: a walk left under way here covers home until the gates say otherwise.
-            val shows = opened.plan?.let { it.current != null && (!later || it.blocked) } ?: event.resumed
+            val shows = opened.plan?.let { it.current != null && (!later || it.blocked) || opened.onboarding?.introducesChief == true } ?: event.resumed
             opened.copy(covered = opened.joined || shows).settle()
         }
         is Event.Read -> {
@@ -83,18 +96,27 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
             val retry = handoff?.state == DesktopHandoff.State.None &&
                 (prior?.waiting == true || handoff.required && prior?.required == false)
             val read = if (retry) copy(passed = passed - "inference" - OnboardingGate.CONTINUE_ON_COMPUTER, closed = false, later = false) else this
-            read.copy(onboarding = answer).settle(retryPair = event.retryPair)
+            // The first prompt went from elsewhere, or a step came back: the intro is no longer the page.
+            val intro = if (read.screen == Screen.Intro && !answer.introducesChief) read.copy(screen = Screen.Away) else read
+            intro.copy(onboarding = answer).settle(retryPair = event.retryPair)
         }
         is Event.Shown -> copy(top = event.top).settle()
         is Event.Leave -> if (screen != Screen.Walking || pinned != event.gate ||
             event.gate == OnboardingGate.CONTINUE_ON_COMPUTER && onboarding?.desktopHandoff?.required == true) Next(this)
             else copy(passed = passed + event.gate, pinned = null).settle(last = event.gate)
-        Event.Exit -> if (screen != Screen.Walking) Next(this)
+        // Back from the intro closes it onto home until the server is opened again.
+        Event.Exit -> if (screen == Screen.Intro) Next(copy(screen = Screen.Away, closed = true, covered = false))
+            else if (screen != Screen.Walking) Next(this)
             else Next(copy(screen = Screen.Away, pinned = null, later = true, closed = plan?.blocked == true, joined = false, covered = false))
         is Event.Completed -> {
             if (screen != Screen.Finishing(event.ticket)) return Next(this)
-            val landing = event.agent?.let(Screen::Landing)
+            val landing = if (event.intro) Screen.Intro else event.agent?.let(Screen::Landing)
             copy(screen = landing ?: Screen.Away, joined = false, pinned = null, covered = covered && landing != null).settle()
+        }
+        is Event.Started -> {
+            // Sent: no later read of the older answer brings the intro back.
+            val started = onboarding?.let { answer -> answer.copy(chiefOfStaff = answer.chiefOfStaff?.copy(started = true)) }
+            Next(copy(onboarding = started, screen = if (screen == Screen.Intro) Screen.Landing(event.agent) else screen))
         }
         Event.Landed -> Next(if (screen is Screen.Landing) copy(screen = Screen.Away) else this)
         Event.Settled -> Next(if (screen is Screen.Finishing && !walking) this else copy(covered = false))
@@ -107,7 +129,7 @@ private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = f
     // to walk or complete. A durable completion also retires old joins and pins on restart.
     val handoff = onboarding?.desktopHandoff
     if (handoff != null && handoff.state != DesktopHandoff.State.None) {
-        if (screen is Screen.Landing || screen is Screen.Finishing && handoff.state == DesktopHandoff.State.Complete) return Next(this)
+        if (screen is Screen.Landing || screen == Screen.Intro || screen is Screen.Finishing && handoff.state == DesktopHandoff.State.Complete) return Next(this)
         return Next(copy(screen = Screen.Away, pinned = null, joined = false, covered = false))
     }
     if (screen != Screen.Away && screen != Screen.Walking) return Next(this)
@@ -125,6 +147,10 @@ private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = f
     if (plan.current != null) {
         if (screen == Screen.Away && (closed || later && !plan.blocked)) return Next(copy(covered = false))
         return Next(copy(screen = Screen.Walking, pinned = plan.current.id))
+    }
+    // Finished here or elsewhere, the first prompt still unsent: the intro, unless it was closed.
+    if (screen == Screen.Away && !joined && onboarding?.introducesChief == true) {
+        return Next(if (closed) copy(covered = false) else copy(screen = Screen.Intro, pinned = null))
     }
     if (plan.legacy || handoff?.required == true || handoff?.pairRedeemed == true) return Next(away)
     val ticket = tickets + 1

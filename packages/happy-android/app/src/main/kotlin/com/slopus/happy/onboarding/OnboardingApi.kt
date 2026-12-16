@@ -3,6 +3,7 @@ package com.slopus.happy.onboarding
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.decode
+import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.strings
@@ -33,15 +34,44 @@ object OnboardingApi {
      * complete; [OnboardingIncomplete] while one blocks. Answers where the
      * server lands them: their own Chief of Staff conversation
      * (`landOn: "chief"`, `landingAgentId`), owner or member; null for
-     * `home` or anything else, which goes home.
+     * `home` or anything else, which goes home. With [chiefIntro] the server
+     * sends the Chief of Staff no first turn (`chiefStarted: false`): the
+     * intro page's Start does ([startChief]). An older server ignores it and
+     * starts the turn itself, saying nothing of it.
      */
-    suspend fun complete(client: AgentClient, sessionBinding: String? = null): String? {
-        try {
-            val answer = client.decode<JsonObject>("POST", "/v0/onboarding/complete", body(sessionBinding))
-            return answer["landingAgentId"].str.takeIf { answer["landOn"].str == "chief" }
-        } catch (e: AgentApiException) {
-            if (e.status == 409 && e.code == "onboarding_incomplete") throw OnboardingIncomplete(e.body.obj?.get("blocking").strings.orEmpty())
-            throw e
+    suspend fun complete(client: AgentClient, sessionBinding: String? = null, chiefIntro: Boolean = true): OnboardingCompletion {
+        val body = buildJsonObject {
+            sessionBinding?.let { put("sessionBinding", it) }
+            if (chiefIntro) put("chiefIntro", true)
         }
+        val answer = refusingIncomplete { client.decode<JsonObject>("POST", "/v0/onboarding/complete", body) }
+        return OnboardingCompletion(
+            agent = answer["landingAgentId"].str.takeIf { answer["landOn"].str == "chief" },
+            chiefStarted = answer["chiefStarted"].bool ?: true,
+        )
+    }
+
+    /**
+     * Sends the person's Chief of Staff its first prompt, once onboarding is
+     * finished ([OnboardingIncomplete] before); a repeat sends nothing.
+     * Answers the Chief of Staff's conversation, to open.
+     */
+    suspend fun startChief(client: AgentClient, sessionBinding: String? = null): String {
+        val answer = refusingIncomplete { client.decode<JsonObject>("POST", "/v0/onboarding/chief/start", body(sessionBinding)) }
+        return requireNotNull(answer["agentId"].str?.takeIf(String::isNotBlank)) { "chief/start answered no agentId" }
+    }
+
+    private inline fun refusingIncomplete(call: () -> JsonObject): JsonObject = try {
+        call()
+    } catch (e: AgentApiException) {
+        if (e.status == 409 && e.code == "onboarding_incomplete") throw OnboardingIncomplete(e.body.obj?.get("blocking").strings.orEmpty())
+        throw e
     }
 }
+
+/**
+ * What `POST /v0/onboarding/complete` answered: [agent], the Chief of Staff
+ * conversation it lands the person in (null: home); [chiefStarted] false
+ * while that conversation waits for the intro page's Start.
+ */
+data class OnboardingCompletion(val agent: String?, val chiefStarted: Boolean = true)

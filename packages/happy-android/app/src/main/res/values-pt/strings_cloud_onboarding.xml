@@ -81,4 +81,12 @@
     <string name="cloud_onboarding_card_waiting">Termine de adicionar o cartão no navegador. Esta página avança sozinha.</string>
     <string name="cloud_onboarding_card_unavailable">Este servidor não pode aceitar cartões agora. Você pode pular esta etapa e adicionar um depois.</string>
     <string name="cloud_onboarding_card_failed">Não foi possível abrir a página do cartão. Tente de novo.</string>
+    <string name="cloud_onboarding_chief_title">Conheça o seu Chief of Staff</string>
+    <string name="cloud_onboarding_chief_body_named">%1$s é o agente da sua equipe. Ele administra este servidor com você.</string>
+    <string name="cloud_onboarding_chief_body">O seu Chief of Staff é o agente da sua equipe. Ele administra este servidor com você.</string>
+    <string name="cloud_onboarding_chief_does">Ele aprende sobre você e seu trabalho, configura tudo (repositórios, computadores, plugins, colegas) e inicia outros agentes para trabalhos maiores.</string>
+    <string name="cloud_onboarding_chief_owner">Ele pode administrar o servidor por você. Peça qualquer coisa.</string>
+    <string name="cloud_onboarding_chief_member">Ele ajuda você a fazer seu trabalho aqui. Peça qualquer coisa.</string>
+    <string name="cloud_onboarding_chief_start">Começar</string>
+    <string name="cloud_onboarding_chief_failed">Não foi possível iniciar o seu Chief of Staff. Tente novamente.</string>
 </resources>
