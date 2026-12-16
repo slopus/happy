@@ -318,7 +318,7 @@ data class OnboardingPlan(
         /**
          * Done on a computer, so a phone never shows or waits on it: adding a
          * computer, and buying credit. Adding a card is a step here: Steve
-         * decided on 2026-12-15 that Cloud onboarding asks owners, optionally,
+         * decided on 2026-12-15 that Cloud onboarding asks owners
          * to add a card (for the server's credit promotion), on Android in
          * every country, accepting Google Play's billing-policy risk.
          */

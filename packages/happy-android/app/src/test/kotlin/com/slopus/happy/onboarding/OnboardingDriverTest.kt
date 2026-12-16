@@ -20,6 +20,32 @@ class OnboardingDriverTest {
     private fun event(type: String) = AgentEvent(null, type, JsonObject(emptyMap()))
 
     @Test
+    fun aLostSkipReplyAdvancesOnlyWhenTheServerConfirmsThatGateWasSkipped() = kotlinx.coroutines.test.runTest {
+        for (committed in listOf(false, true)) {
+            val ai = OnboardingGate("inference", OnboardingGate.Scope.Server, OnboardingGate.Requirement.Optional, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Inference(emptyList(), false))
+            val card = OnboardingGate("paymentMethod", OnboardingGate.Scope.Server, OnboardingGate.Requirement.Required, OnboardingGate.Status.Open, blocking = true, kind = OnboardingGate.Kind.PaymentMethod)
+            var snapshot = CloudOnboarding(false, gates = listOf(ai, card))
+            val driver = OnboardingDriver({ snapshot }, { null }, MutableSharedFlow(), MutableStateFlow(false), backgroundScope)
+            driver.check()
+            driver.send(Event.Opened(joined = true))
+            driver.send(Event.Shown(Top.Home))
+            driver.send(Event.Shown(Top.Walk))
+            assertEquals(ai.id, driver.flow.value.pinned)
+            var posts = 0
+            val result = runCatching {
+                driver.skip(ai.id) {
+                    posts++
+                    if (committed) snapshot = snapshot.copy(gates = listOf(ai.copy(status = OnboardingGate.Status.Skipped), card))
+                    throw java.io.IOException("reply lost")
+                }
+            }
+            assertEquals(1, posts)
+            assertEquals(committed, result.isSuccess)
+            assertEquals(if (committed) card.id else ai.id, driver.flow.value.pinned)
+        }
+    }
+
+    @Test
     fun itIsReadOnTheContractsEventsAndOnReturning() {
         val scope = TestScope(StandardTestDispatcher())
         val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
