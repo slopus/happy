@@ -12,9 +12,23 @@ catalog and checks the client's own typed catalog against it. Happy Agent
 
 The rules every client follows:
 
-- **Fewer events, more privacy.** An event earns its place only if it
-  answers a question no other event answers. Anything that can be read off
-  `message_sent` (the model family, the effort, the provider) is not its own event.
+- **Core usage stays minimal; onboarding and configuration record
+  everything.** Core usage (conversations, messages, tasks, bots, chats,
+  artifacts, voice) keeps few events. An event earns its place there only
+  if it answers a question no other event answers. Anything that can be
+  read off `message_sent` (the model family, the effort, the provider) is
+  not its own event, and core screens have no tap tracking. Onboarding
+  (desktop's local setup, getting in on every client, a server's gates),
+  accounts, Settings and all configuration are recorded exhaustively, so
+  we can see the paths people take and where they stop:
+  every screen, sheet and dialog shown, with the place before it
+  (`screen_viewed`, `onboarding_step_viewed`, `onboarding_gate_viewed`,
+  all with `previous_screen`); every control used (`control_used`); every
+  attempt and how it ended (`config_started` and `config_ended`, and the
+  `sign_in_*`, `mobile_pairing_*`, `cloud_server_*` and
+  `onboarding_gate_*` events where they already cover it); and every exit
+  partway (`onboarding_left`). Both halves follow the same privacy rules
+  below. Recording more means more events, never more kinds of data.
 - **No private data.** A property holds a closed enum value, a count, a
   coarse duration bucket, a boolean or a version (numbers only; any
   `-`/`+` suffix is cut, anything else is null). A model is sent as its
@@ -79,19 +93,39 @@ The rules every client follows:
   a loopback capture host in a debug run).
 - **Errors come first.** An error is recorded when a person saw it, not
   when it was thrown.
-- **One event per step, named `<object>_<past-tense verb>`.** Each is sent
-  when the step succeeds. Screens are recorded through `screen_viewed`:
-  once when a listed screen becomes the top visible one, not again for the
-  same screen within 5 seconds, never on a re-render. Onboarding has its own
-  events, `onboarding_gate_viewed` (a server's gates)
-  and `onboarding_step_viewed` (desktop's local setup, and getting in on
-  every client: the welcome or Start, Happy Cloud's sign-in, email and
+- **Events are named `<object>_<past-tense verb>`.** Core usage has one
+  event per step, sent when the step succeeds. Onboarding and
+  configuration use a few generic events with closed properties instead of
+  one event per button: `control_used`, `config_started`, `config_ended`,
+  `onboarding_left`. Names already in PostHog are kept.
+- **Screen views and paths.** Screens, sheets and dialogs are recorded
+  through `screen_viewed`. A core screen (home, conversation, activity,
+  artifacts, artifact, handbook, vault) counts once per arrival, not
+  again for the same screen within 5 seconds. Every other listed place
+  (accounts, Settings and its pages, people, teams, computers, providers,
+  plugins, and every configuration or onboarding sheet and dialog) counts
+  on every arrival. A sheet arrives when it opens. When it closes, the
+  place under it arrives again. None counts on a re-render or on coming
+  back from the background. Onboarding's steps and gates keep their own
+  events, `onboarding_step_viewed` (desktop's local setup, and getting in
+  on every client: the welcome or Start, Happy Cloud's sign-in, email and
   code, the account's servers, create, the waitlist, and the phones'
-  install, scan and team server sign-in). The mobile rating button also
-  has an impression event because it may be offscreen. Otherwise screen
-  visits and navigation have no extra events, and
-  nothing is counted on the device to be sent later. Names already in
-  PostHog are kept.
+  install, scan, restore, custom server, team server sign-in, QR sign-in,
+  invite and profile) and `onboarding_gate_viewed` (a server's gates).
+  All three carry `previous_screen`: the place shown just before, from
+  one shared `place` list (the screens, `step_<step>`, `gate_<gate>`,
+  `other` for an unlisted screen, `none` at launch). Following
+  `previous_screen` from arrival to arrival gives the path. The mobile
+  rating button also has an impression event because it may be
+  offscreen. Nothing is counted on the device to be sent later.
+- **Controls share one vocabulary.** `control_used`'s `control` names are
+  the same on desktop, iOS and Android, so a funnel lines up across
+  clients. Generic words (`back`, `close`, `swipe_dismiss`, `cancel`,
+  `confirm`, `continue`, `skip`, `open`, …) are used wherever they mean the
+  same thing. Otherwise the name is `<area>.<what>` (`welcome.my_computer`,
+  `pair.scan`, `sign_in.google`, `gate.profile.skip`, `provider.connect`,
+  `setting.analytics`). A new control takes an existing name when one
+  fits; otherwise its name is added to the catalog first.
 - **Its own module, easy to switch off.** Analytics lives in its own
   package or module on every platform behind one small facade. Deleting the
   module and its call sites removes it. Every client has an Analytics switch
@@ -173,7 +207,9 @@ Usage:
   self-hosted, or (phones) a scanned or entered code.
 - `onboarding_step_viewed`: an onboarding step came on screen, once per
   arrival, with `surface` (first launch, adding an account, or signing in
-  again) on the getting-in steps, so each funnel can be read step by step.
+  again) on the getting-in steps and `previous_screen` on every step, so
+  each funnel can be read step by step. Version 10 adds the phones'
+  `restore_account` and `custom_server`, and desktop's `server_sign_in`.
 - `sign_in_completed`: a sign-in or account creation succeeded, by how
   (Happy Cloud, a Happy relay account made or restored, a team server, a
   computer's code), whether it made a new account (left out when the app
@@ -205,14 +241,62 @@ Usage:
   and dismissal only close the card. Both events require the same analytics
   consent generation and carry no extra properties. Neither event establishes
   that the store showed a sheet or that the person submitted a rating.
-- `screen_viewed`: a listed screen became the top visible screen; the
-  account switcher counts each time its menu or sheet opens.
+- `screen_viewed`: a listed screen, sheet or dialog became the top
+  visible one, with `previous_screen`; the account switcher counts each
+  time its menu or sheet opens. Core screens keep the 5-second rule;
+  everything else counts each arrival.
 - `account_switched`: the person's own selection changed the open account,
   by kind.
 - `voice_session_stopped`: a connected voice session ended normally. It is
   also the voice usage event; there is no start event.
 - `paywall_presented`, `paywall_purchased`, `paywall_restored`,
   `paywall_cancelled`: the purchase screen and how a purchase went.
+
+Onboarding, accounts, Settings and configuration (version 10):
+
+- `control_used`: the person used a control on an onboarding step or
+  gate, or on an accounts, Settings or configuration screen, sheet or
+  dialog (`screen`, from `tracked_place`). That includes buttons, links,
+  rows, menu items, switches, pickers, back (button or edge swipe),
+  close, a sheet swiped down (`swipe_dismiss`) and a dialog's cancel or
+  confirm. One event per use. `control` comes from the shared vocabulary
+  (see the catalog's `control` enum and the rules above). `open` is a row
+  or link to another place, with `target`. A `setting.*` switch carries
+  its new state in `is_on`. A control naming a vendor carries
+  `provider_kind`. A control on a gate, or on a sheet a gate opened,
+  carries `gate`. Nothing typed is sent: editing a field is not a use,
+  submitting it is. Never on core screens.
+- `config_started` and `config_ended`: one change to configuration
+  (`action`, from `config_action`: connecting or disconnecting a model
+  provider, adding, renaming or removing a computer, installing,
+  enabling or configuring a plugin, invites, members' roles and
+  removal, teams, removing an account or signing out, unpairing a phone,
+  turning notifications or analytics on, the profile, secrets, policies,
+  billing, synced settings, desktop's assistant sign-in, tunnels,
+  repositories, and more). `config_started` fires when it begins.
+  `config_ended` fires once when it ends: `ok`, `failed` with
+  `error_code` (`config_error_code`: the shared error codes plus
+  `invalid_input`, `invalid_credential`, `already_exists`,
+  `limit_reached`, `payment_required`, `system_denied`, `storage_failed`,
+  `browser_failed`), or `cancelled` when the person left it unfinished,
+  with how long it took. Both carry `surface` (`onboarding`, `settings`,
+  `other`), the `screen` it started from, and `provider_kind` and `gate`
+  where they apply. What other events already cover sends no `config_*`:
+  sign-ins (`sign_in_*`), phone pairing (`mobile_pairing_*`), creating
+  or joining a Happy Cloud server (`cloud_server_*`), gate completion
+  (`onboarding_gate_*`), permission prompts (`permission_result`),
+  desktop's setup (`onboarding_setup_result`) and account switches
+  (`account_switched`). Turning analytics off sends nothing, because it
+  deletes everything at once. `invite_created` is kept for continuity
+  beside `config_ended`'s `ok` for `invite_link_create` and
+  `invite_email_send`.
+- `onboarding_left`: a step (`step`) or a gate (`gate`) was left
+  unfinished: `back`, `close`, `swipe_dismiss`, `signed_out` (the
+  account being onboarded was signed out or removed) or
+  `account_switched`, with how long the person was on it. For a gate,
+  `is_walk_ended` says whether leaving ended the server's onboarding
+  altogether or went back to an earlier gate. Going forward, the app
+  going to the background and quitting are not leaving.
 
 Definitions:
 
