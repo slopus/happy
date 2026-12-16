@@ -113,15 +113,19 @@ final class OnboardingPresenter {
         }
         guard home.presentedViewController === navigation, let stack = home.navigationController, stack.topViewController === home else { return }
         if case .landing(let agent) = flow.screen {
-            let row = session.snapshot.allRows.first { $0.agentId == agent } ?? session.home.allRows.first { $0.agentId == agent }
-            session.warm.tap(agent)
-            let chat = ChatViewController(session: session, agentId: agent, title: row?.label ?? Strings.CloudOnboarding.chiefOfStaff, spaceId: row?.spaceId, intro: nil)
-            stack.pushViewController(chat, animated: navigation == nil && cover == nil)
-            driver.send(.shown(.other))
+            // Its first prompt held back: the Chief of Staff's page comes
+            // first (the render `landed` sets off), and its Start lands.
+            if driver.chiefIntro != nil {
+                driver.send(.landed)
+                driver.send(.settled)
+                return
+            }
+            land(agent, stack: stack)
             driver.send(.landed)
             driver.send(.settled)
             return close()
         }
+        if let chief = driver.chiefIntro, flow.pinned == nil, flow.screen == .away { return introduce(chief, home: home) }
         guard flow.pinned != nil else { return close() }
         navigation?.view.isUserInteractionEnabled = flow.screen == .walking
         guard let onboarding = flow.onboarding, let plan = flow.plan, let gate = plan.current, let stance = plan.stance else { return }
@@ -138,23 +142,65 @@ final class OnboardingPresenter {
         } else {
             let screen = dressed(screen(for: gate, plan: plan, onboarding: onboarding))
             shown = next
-            if let navigation {
-                navigation.view.endEditing(true)
-                navigation.setViewControllers([screen], animated: true)
-            } else {
-                let navigation = OnboardingNavigationController(rootViewController: screen, context: context)
-                navigation.modalPresentationStyle = .fullScreen
-                AppCoordinator.applyAppearance(to: navigation.navigationBar)
-                self.navigation = navigation
-                home.present(navigation, animated: false) { [weak self] in
-                    guard let self, driver.presenter === self else { return }
-                    driver.send(.shown(.walk))
-                    driver.send(.settled)
-                }
-            }
+            put(screen, over: home)
             // The phone's own step is no gate of the server's.
             if session.isCloud, gate.id != Onboarding.computerGate { Analytics.shared.gateShown(gate, stance: stance, connection: id) }
         }
+    }
+
+    /// `screen` as the walk's one page: in place of the one shown, else
+    /// presented over home.
+    private func put(_ screen: UIViewController, over home: UIViewController) {
+        if let navigation {
+            navigation.view.endEditing(true)
+            navigation.setViewControllers([screen], animated: true)
+        } else {
+            let navigation = OnboardingNavigationController(rootViewController: screen, context: context)
+            navigation.modalPresentationStyle = .fullScreen
+            AppCoordinator.applyAppearance(to: navigation.navigationBar)
+            self.navigation = navigation
+            home.present(navigation, animated: false) { [weak self] in
+                guard let self, driver.presenter === self else { return }
+                driver.send(.shown(.walk))
+                driver.send(.settled)
+            }
+        }
+    }
+
+    /// The person's own Chief of Staff's conversation, pushed on home.
+    private func land(_ agent: String, stack: UINavigationController) {
+        let row = session.snapshot.allRows.first { $0.agentId == agent } ?? session.home.allRows.first { $0.agentId == agent }
+        session.warm.tap(agent)
+        let chat = ChatViewController(session: session, agentId: agent, title: row?.label ?? Strings.CloudOnboarding.chiefOfStaff, spaceId: row?.spaceId, intro: nil)
+        stack.pushViewController(chat, animated: navigation == nil && cover == nil)
+        driver.send(.shown(.other))
+    }
+
+    /// The walk's last page, Meet your Chief of Staff, once onboarding is
+    /// finished and its first prompt not sent: in the last step's place,
+    /// or over home on a later launch. Its Start sends the prompt, then
+    /// its conversation opens and the page goes.
+    private func introduce(_ chief: Onboarding.ChiefOfStaff, home: UIViewController) {
+        let owner = session.permissions?.owner
+        navigation?.view.isUserInteractionEnabled = true
+        if let screen = navigation?.viewControllers.first as? OnboardingChiefViewController { return screen.show(chief, owner: owner) }
+        let screen = OnboardingChiefViewController(context: context, chief: chief, owner: owner)
+        screen.start = { [weak self, weak screen] in
+            guard let self, let screen else { return }
+            await start(from: screen)
+        }
+        shown = nil
+        put(dressed(screen), over: home)
+    }
+
+    private func start(from screen: OnboardingChiefViewController) async {
+        let agent: String
+        do { agent = try await driver.startChiefOfStaff() }
+        catch is CancellationError { return }
+        catch { return screen.say(Strings.CloudOnboarding.chiefStartFailed) }
+        guard driver.presenter === self, let stack = home?.navigationController, navigation?.viewControllers.first === screen else { return }
+        land(agent, stack: stack)
+        close()
     }
 
     @discardableResult

@@ -50,6 +50,13 @@ final class OnboardingDriver {
     static var setupInterval: Duration = .seconds(3)
     static var completionTimeout: Duration = .seconds(10)
     private var following: Task<Void, Never>?
+    /// The Chief of Staff's introduction while it is owed: onboarding is
+    /// finished and its first prompt not sent (`Onboarding.chiefIntroOwed`,
+    /// or a completion that held it back). The walk's last page shows it
+    /// until its Start (`startChiefOfStaff`).
+    private(set) var chiefIntro: Onboarding.ChiefOfStaff?
+    /// `chiefIntro` as the presenter last heard of it.
+    private var renderedIntro: Onboarding.ChiefOfStaff?
     /// The phone's notification permission as last read; nil until then.
     private(set) var notifications: PushPermission.Status?
     /// Reads it; hosted tests put their own here.
@@ -109,6 +116,7 @@ final class OnboardingDriver {
         if onboarding.desktopHandoff != nil, !onboarding.canFinishOnPhone { cancelCompletion() }
         rechecking = false
         answered = onboarding
+        if onboarding.finished, let chief = onboarding.chiefOfStaff { chiefIntro = chief.started ? nil : chief }
         let check = checkingGrant
         checkingGrant = nil
         let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
@@ -209,9 +217,13 @@ final class OnboardingDriver {
         } else if let effect {
             complete(effect.ticket)
         }
-        // A Cloud walk is kept across launches; a pairing's wait is its computer's.
-        if server != nil, let walks = flow.walks { OnboardingCache.keepWalking(walks, for: id) }
-        if flow != before { presenter?.render() }
+        // A Cloud walk is kept across launches, its Chief of Staff's page
+        // too; a pairing's wait is its computer's.
+        if server != nil, let walks = flow.walks { OnboardingCache.keepWalking(walks || chiefIntro != nil, for: id) }
+        if flow != before || chiefIntro != renderedIntro {
+            renderedIntro = chiefIntro
+            presenter?.render()
+        }
     }
 
     private var needsFollow: Bool {
@@ -266,10 +278,15 @@ final class OnboardingDriver {
             do {
                 guard self?.stopped == false else { return }
                 try Task.checkCancellation()
-                let agent = try await client.completeOnboarding(sessionBinding: binding)
+                let completion = try await client.completeOnboarding(sessionBinding: binding, chiefIntro: true)
                 guard !Task.isCancelled, let self, !stopped else { return }
-                Analytics.shared.onboardingCompleted(connection: id, landing: agent)
-                ended(ticket, agent: agent)
+                if !completion.chiefStarted {
+                    var chief = answered?.chiefOfStaff ?? Onboarding.ChiefOfStaff(agentId: completion.landingAgentId)
+                    chief.started = false
+                    chiefIntro = chief
+                }
+                Analytics.shared.onboardingCompleted(connection: id, landing: completion.landingAgentId)
+                ended(ticket, agent: completion.landingAgentId)
             } catch {
                 guard !Task.isCancelled, let self, !stopped else { return }
                 let status = (error as? AgentClientError)?.status
@@ -297,6 +314,25 @@ final class OnboardingDriver {
         }
         Task { try? await read() }
         followSetup()
+    }
+
+    /// The Chief of Staff's page's Start: sends its first prompt (once; a
+    /// repeat sends nothing) and answers the conversation to open. Refused
+    /// while onboarding isn't finished, it reads again, so a step that
+    /// blocks comes back.
+    func startChiefOfStaff() async throws -> String {
+        guard !stopped else { throw CancellationError() }
+        do {
+            let agent = try await client.startChiefOfStaff(sessionBinding: binding)
+            guard !stopped else { throw CancellationError() }
+            chiefIntro = nil
+            renderedIntro = nil
+            if server != nil, flow.walks != true { OnboardingCache.keepWalking(false, for: id) }
+            return agent
+        } catch let refusal as OnboardingIncomplete {
+            Task { try? await read() }
+            throw refusal
+        }
     }
 
     /// Serialize GETs and skips. An earlier GET must never undo a skip.
