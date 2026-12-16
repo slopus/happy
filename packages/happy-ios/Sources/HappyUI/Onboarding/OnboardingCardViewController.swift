@@ -9,10 +9,11 @@ import UIKit
 /// (`hasPaymentMethod`). Desktop's step (AppCloudOnboarding.tsx), on the
 /// phone; why iOS shows it at all is in `OnboardingPlan.passesOver`.
 ///
-/// The step always sells what credit buys: the app's own list
-/// (`Strings.CloudOnboarding.creditPerks`) scrolls alone over a pinned Add
-/// card, whatever `GET /v0/promotions/card-bonus` answers (Kirill,
-/// 2026-12-16). While the promotion is available to this account its
+/// The step always sells what credit buys, a list that scrolls alone over a
+/// pinned Add card: the perks `GET /v0/promotions/card-bonus` gives, else
+/// the app's own (`Strings.CloudOnboarding.creditPerks`, Kirill
+/// 2026-12-16). The promotion is read as the walk starts (`prefetch`), so
+/// the step opens with it rather than swapping it in. While the promotion is available to this account its
 /// headline is the title and the reward is under it (Steve, 2026-12-15);
 /// otherwise the words are calm: Add a card and a plain line, no amount
 /// promised. Its words wait for that answer, a
@@ -36,6 +37,32 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     private let perks = OnboardingPerksView()
     /// How long the words wait for the promotion before the calm ones show.
     static var promotionWait: Duration = .seconds(2)
+    /// The card bonus each account last read, a prefetch's or a step's; a
+    /// nil inside: read, and there is none.
+    private static var lastPromotion: [String: Promotion?] = [:]
+    private static var prefetching: Set<String> = []
+
+    /// Reads the card bonus as onboarding starts (`OnboardingPresenter`,
+    /// while an earlier step shows), so Add a card and Add credit open with it.
+    static func prefetch(_ session: Session) {
+        let account = session.accountID
+        let client = session.client
+        guard lastPromotion[account] == nil, prefetching.insert(account).inserted else { return }
+        Task { @MainActor in
+            defer { prefetching.remove(account) }
+            let promotion = try? await client.promotion(Promotion.cardBonus)
+            lastPromotion.updateValue(promotion, forKey: account)
+        }
+    }
+
+    /// The card bonus as last read for [session]'s account; nil while unread or where there is none.
+    static func knownPromotion(_ session: Session) -> Promotion? { lastPromotion[session.accountID] ?? nil }
+
+    /// What credit buys: the promotion's perks where it gives any, else the app's own.
+    static func perks(_ promotion: Promotion?) -> [Promotion.Perk] {
+        let given = promotion?.shownPerks ?? []
+        return given.isEmpty ? Strings.CloudOnboarding.creditPerks : given
+    }
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
 
     init(context: AppContext, session: Session, optional: Bool, skippable: Bool) {
@@ -67,9 +94,14 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.addCard() }
         perks.accessibilityIdentifier = "onboarding-card-perks"
-        perks.show(Strings.CloudOnboarding.creditPerks)
         content.addSubview(perks)
-        for words in [titleLabel, bodyLabel] as [UIView] { words.alpha = 0 }
+        if let read = Self.lastPromotion[session.accountID] {
+            // Prefetched: the step opens as it will stay; read again under it.
+            show(read)
+        } else {
+            perks.show(Self.perks(nil))
+            for words in [titleLabel, bodyLabel, perks] as [UIView] { words.alpha = 0 }
+        }
         activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.waiting else { return }
@@ -87,6 +119,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         reading = Task { [weak self] in
             let promotion = try? await client.promotion(Promotion.cardBonus)
             guard !Task.isCancelled, let self else { return }
+            Self.lastPromotion.updateValue(promotion, forKey: self.session.accountID)
             show(promotion)
         }
         Task { [weak self] in
@@ -104,6 +137,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         let copy = offer.map { Text.cardBonus($0) }
         titleLabel.string = copy?.title ?? Text.cardTitle
         bodyLabel.string = copy?.body ?? Text.cardBody
+        perks.show(Self.perks(promotion))
         relayout()
         reveal()
     }
@@ -111,7 +145,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     /// The words, once the promotion answered or the wait for it ended.
     private func reveal() {
         guard titleLabel.alpha == 0 else { return }
-        let words: [UIView] = [titleLabel, bodyLabel]
+        let words: [UIView] = [titleLabel, bodyLabel, perks]
         guard view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return words.forEach { $0.alpha = 1 } }
         UIView.animate(withDuration: 0.2) { words.forEach { $0.alpha = 1 } }
     }

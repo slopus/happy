@@ -305,6 +305,11 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     val profile by session.profile.state.collectAsStateWithLifecycle()
     val finishing = flow.screen is Screen.Finishing
     val client = session.client
+    // The card bonus, read as soon as the walk has a payment step, so Add a card and Add credit open with their perks.
+    val paying = shown.gates.any { it.payment }
+    val bonus by produceState<Pair<Boolean, Promotion?>>(false to null, connectionId, paying) {
+        if (paying) value = true to Promotion.read(client, Promotion.CARD_BONUS)
+    }
     // System back closes the walk onto home, never steps back to an earlier step. Held while the walk finishes.
     BackHandler(flow.screen == Screen.Walking || finishing || flow.screen == Screen.Intro) { driver.send(Event.Exit) }
     val context = LocalContext.current
@@ -452,7 +457,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     )
                 },
                 card = current?.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let {
-                    val promotion by produceState<Promotion?>(null, connectionId) { value = Promotion.read(client, Promotion.CARD_BONUS) }
                     val dark = HappyTheme.colors.dark
                     // Stripe tells the server, which tells the phone: the server reads the card, and the gate says it is done.
                     LaunchedEffect(connectionId) {
@@ -461,9 +465,10 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                             runCatching { driver.check() }
                         }
                     }
-                    remember(promotion, dark) {
+                    remember(bonus, dark) {
                         CardHost(
-                            promotion = promotion,
+                            promotion = bonus.second,
+                            promotionRead = bonus.first,
                             start = { CardSetup.start(client) },
                             open = { url -> openCustomTab(context, url, dark) },
                             sync = {
@@ -485,8 +490,10 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     }
                     // One per visit, so a repeated Add for the same amount answers the same top-up and page.
                     val visit = rememberSaveable { java.util.UUID.randomUUID().toString() }
-                    remember(dark, visit) {
+                    remember(bonus, dark, visit) {
                         CreditHost(
+                            promotion = bonus.second,
+                            promotionRead = bonus.first,
                             start = { amount -> TopUp.start(client, amount, "$visit-${amount.minor}") },
                             open = { url -> openCustomTab(context, url, dark) },
                             sync = {

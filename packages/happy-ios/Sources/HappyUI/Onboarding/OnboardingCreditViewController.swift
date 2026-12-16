@@ -72,7 +72,7 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         amounts.picked = { [weak self] amount in self?.choose(amount) }
         content.addSubview(amounts)
         perks.accessibilityIdentifier = "onboarding-credit-perks"
-        perks.show(Strings.CloudOnboarding.creditPerks)
+        perks.show(OnboardingCardViewController.perks(OnboardingCardViewController.knownPromotion(session)))
         content.addSubview(perks)
         activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {

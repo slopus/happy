@@ -980,6 +980,8 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mob
 class CardHost(
     /** The card bonus ([Promotion.CARD_BONUS]); null while it is read, and where there is none. */
     val promotion: Promotion?,
+    /** The card bonus has been read, [promotion] or not: the perks wait for it, so they never swap. */
+    val promotionRead: Boolean = true,
     /** Stripe's setup page's address; [com.slopus.happy.agent.PaymentsUnavailable] where the server takes no card now. */
     val start: suspend () -> String,
     /** Opens Stripe's page outside the app, in a Custom Tab. */
@@ -994,9 +996,11 @@ class CardHost(
  * back has the server read Stripe ([CardHost.sync]), as `payments.updated`
  * does, and once the server has the card the walk moves on by itself.
  *
- * It always sells what credit buys: the app's own list ([CREDIT_PERKS] in
- * [PerkList]) between the words and Add card, under the 🪩 mirror ball,
- * whatever the server says of the card bonus (Kirill, 2026-12-16). While
+ * It always sells what credit buys ([PerkList]) between the words and Add
+ * card, under the 🪩 mirror ball: the card bonus's perks where the server
+ * gives them, else the app's own ([creditPerks], Kirill 2026-12-16). The
+ * bonus is read as the walk starts ([CardHost.promotionRead]), so the list
+ * is there as the step opens rather than swapped in under the person. While
  * the bonus is available its headline is the title and what the credit
  * gives the body, from its reward (Steve, 2026-12-15); otherwise the words
  * are calm: Add a card and why, no amount promised. Either way Skip is the
@@ -1077,7 +1081,7 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
         // The whole step scrolls, the mirror ball, title and words with the perks (Kirill, 2026-12-15).
         scrollsHeader = true,
     ) {
-        PerkList()
+        if (host?.promotionRead != false) PerkList(creditPerks(host?.promotion))
     }
 }
 
@@ -1094,10 +1098,14 @@ private val CREDIT_PERKS = listOf(
     CreditPerk("🎙️", R.string.cloud_onboarding_perk_voice_title, R.string.cloud_onboarding_perk_voice_detail),
 )
 
-/** What credit buys ([CREDIT_PERKS]), one card of rows on the gradient: each its emoji, then its title over its detail. */
+/** What credit buys: the card bonus's perks, in the server's words, where it gives any; else the app's own ([CREDIT_PERKS]). */
 @Composable
-private fun PerkList() {
-    val perks = CREDIT_PERKS.map { Promotion.Perk(it.emoji, stringResource(it.title), stringResource(it.detail)) }
+private fun creditPerks(promotion: Promotion?): List<Promotion.Perk> =
+    promotion?.perks?.takeIf { it.isNotEmpty() } ?: CREDIT_PERKS.map { Promotion.Perk(it.emoji, stringResource(it.title), stringResource(it.detail)) }
+
+/** What credit buys ([creditPerks]), one card of rows on the gradient: each its emoji, then its title over its detail. */
+@Composable
+private fun PerkList(perks: List<Promotion.Perk>) {
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
     Column(
@@ -1139,6 +1147,10 @@ private object CardBonusSpec {
 
 /** The payment gate's top-up: Stripe's page paying an amount, and the sync on the way back. */
 class CreditHost(
+    /** The card bonus, for what the credit buys ([CardHost.promotion]). */
+    val promotion: Promotion? = null,
+    /** As [CardHost.promotionRead]. */
+    val promotionRead: Boolean = true,
     /**
      * Stripe's page paying [amount]; null once that top-up was paid or ended, when only the sync is left.
      * [com.slopus.happy.agent.PaymentsUnavailable] where the server takes no payments now.
@@ -1239,7 +1251,7 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
             onChoose = { chosen = it },
         )
         // What the credit buys, as the card step lists it.
-        PerkList()
+        if (host?.promotionRead != false) PerkList(creditPerks(host?.promotion))
     }
 }
 

@@ -132,6 +132,8 @@ final class OnboardingPresenter {
         // Connect your AI's list is read while the steps before it show.
         let inference = { (gate: OnboardingGate) in if case .inference = gate.kind { true } else { false } }
         if session.isCloud, !inference(gate), plan.gates.contains(where: inference) { OnboardingInferenceViewController.prefetch(session) }
+        // And the card bonus, for what Add a card and Add credit say credit buys.
+        if plan.gates.contains(where: \.isPayment) { OnboardingCardViewController.prefetch(session) }
         let next = Shown(gate: gate.id, stance: stance, optional: gate.requirement == .optional, done: plan.currentDone)
         if let navigation, let top = navigation.viewControllers.first, next.gate == shown?.gate, next.stance == shown?.stance,
            next.optional == shown?.optional, next.done || shown?.done == false {
