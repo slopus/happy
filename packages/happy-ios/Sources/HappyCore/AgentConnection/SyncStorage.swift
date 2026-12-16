@@ -221,9 +221,27 @@ public actor SyncStorage {
         try database.write { try $0.execute(sql: "UPDATE outbox SET value = ? WHERE id = ?", arguments: [data, message.id]) }
     }
 
-    public func acknowledgeMessage(_ id: String) throws {
+    func hasQueuedMessage(_ id: String) throws -> Bool {
         try checkOpen()
-        try database.write { try $0.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [id]) }
+        return try database.read { db in
+            try Int.fetchOne(db, sql: "SELECT 1 FROM outbox WHERE id = ?", arguments: [id]) != nil
+        }
+    }
+
+    @discardableResult
+    public func acknowledgeMessage(_ id: String, for agentID: String? = nil) throws -> Bool {
+        try checkOpen()
+        return try database.write { db in
+            if let agentID {
+                // A stream echo can be from any conversation on the account.
+                // Only decode the destination, never the queued picture bytes.
+                struct Destination: Decodable { let agentID: String }
+                guard let data = try Data.fetchOne(db, sql: "SELECT value FROM outbox WHERE id = ?", arguments: [id]),
+                      try JSONDecoder().decode(Destination.self, from: data).agentID == agentID else { return false }
+            }
+            try db.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [id])
+            return db.changesCount > 0
+        }
     }
 }
 

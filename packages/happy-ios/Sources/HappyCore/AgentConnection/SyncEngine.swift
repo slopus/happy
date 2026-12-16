@@ -750,6 +750,17 @@ public actor SyncEngine {
                     if let id = frame.id {
                         guard !eventIDs.contains(id) else { continue }
                     }
+                    // The stream can outlive the POST during an app switch. Its
+                    // copy confirms delivery even when no conversation is open.
+                    if event["type"] == .string("message.created"), let payload = event["payload"],
+                       payload["message"]?["role"] == .string("user"), let id = payload["message"]?["id"]?.stringValue,
+                       let agentID = payload["agentId"]?.stringValue {
+                        if (try? await database().acknowledgeMessage(id, for: agentID)) == true {
+                            if deliveringMessage == id { messageBackoff?.cancel() }
+                            acceptedMessage(id, for: agentID)
+                        }
+                        guard current(generation) else { return }
+                    }
                     await spaces.externalEvent(event)
                     guard current(generation) else { return }
                     if let type = event["type"]?.stringValue, SpaceApp.refreshEvents.contains(where: type.hasPrefix) {
@@ -2025,6 +2036,10 @@ public actor SyncEngine {
         }
     }
 
+    private func acceptedMessage(_ id: String, for agentID: String) {
+        for listener in messageListeners.values where listener.agentID == agentID { listener.continuation.yield(.accepted(id)) }
+    }
+
     private func drainMessages(_ generation: Int) async {
         guard let database = try? database() else { return }
         var attempt = 0
@@ -2054,18 +2069,22 @@ public actor SyncEngine {
                 guard current(generation), message.mode != nil else { return }
                 try await client.deliverMessage(message, media: media) { updated in try await database.updateMessage(updated) }
                 guard current(generation) else { return }
-                try await database.acknowledgeMessage(message.id)
+                let accepted = try await database.acknowledgeMessage(message.id)
                 // A conversation checkpoint may still restore this send as
                 // unaccepted. Its owned bytes live until an echoed-message
                 // checkpoint durably removes the outgoing ID.
-                for listener in messageListeners.values where listener.agentID == message.agentID { listener.continuation.yield(.accepted(message.id)) }
+                if accepted { acceptedMessage(message.id, for: message.agentID) }
                 attempt = 0
             } catch {
                 guard current(generation) else { return }
+                // A live echo may have already retired this request.
+                guard let queued = try? await database.hasQueuedMessage(message.id), current(generation) else { return }
+                guard queued else { attempt = 0; continue }
                 if let error = error as? AgentClientError, error == .revoked || (error.status.map { (400..<500).contains($0) } ?? false) {
                     // A later file may have failed after earlier progress was
                     // persisted. Mark that latest record, preserving its paths.
-                    message = (try? await database.queuedMessages().first { $0.id == message.id }) ?? message
+                    guard let latest = try? await database.queuedMessages().first(where: { $0.id == message.id }) else { continue }
+                    message = latest
                     message.failure = Store.describe(error)
                     try? await database.updateMessage(message)
                     for listener in messageListeners.values where listener.agentID == message.agentID { listener.continuation.yield(.failed(message.id, message.failure ?? "")) }

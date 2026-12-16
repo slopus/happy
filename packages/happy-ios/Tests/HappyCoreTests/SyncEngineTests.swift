@@ -650,6 +650,46 @@ final class SyncEngineTests: XCTestCase {
         await engine.stop()
     }
 
+    func testEchoOnlyAcknowledgesTheMatchingConversationOnce() async throws {
+        let storage = try SyncStorage()
+        let queued = QueuedMessage(id: "photo", agentID: "chat", text: "Caption", pictures: [.init(mimeType: "image/png", data: Data([1, 2, 3]))], mode: nil)
+        try await storage.enqueueMessage(queued)
+        let unrelated = try await storage.acknowledgeMessage("photo", for: "another-chat")
+        let remaining = try await storage.queuedMessages()
+        XCTAssertFalse(unrelated)
+        XCTAssertEqual(remaining, [queued])
+        let matched = try await storage.acknowledgeMessage("photo", for: "chat")
+        let repeated = try await storage.acknowledgeMessage("photo", for: "chat")
+        XCTAssertTrue(matched)
+        XCTAssertFalse(repeated)
+        try await storage.close()
+    }
+
+    func testPhotoEchoWhileBackgroundedRetiresSendAfterLostReply() async throws {
+        let transport = SyncFixture(), lease = StreamLease()
+        await transport.loseNextSendAcknowledgement()
+        let engine = SyncEngine(client: AgentClient(transport: transport, token: "test"), directory: nil,
+                                streamHold: { await lease.acquire($0) }, rereadInterval: .zero)
+        await engine.start()
+        _ = try await wait(engine) { $0.live && !$0.syncing }
+        let mode = AgentWire.Mode(providerId: "test", modelId: "chosen-model", effort: "high", serviceTier: nil, permissionMode: "auto")
+        try await engine.enqueueMessage(.init(id: "photo", agentID: "chat", text: "Caption", pictures: [.init(mimeType: "image/png", data: Data([1, 2, 3]))], mode: mode))
+        try await eventually { await transport.savedSends().count == 1 }
+        await engine.background()
+
+        // The short background lease still receives the server's copy even
+        // though the POST lost its reply. No chat screen needs to be open.
+        let echo = try JSONValue.decode(Data(#"{"type":"message.created","payload":{"agentId":"chat","runId":null,"message":{"id":"photo","role":"user","content":[{"type":"text","text":"Caption"},{"type":"image","mimeType":"image/png","data":"AQID"}]}}}"#.utf8))
+        await transport.emitHeld(id: "echo", echo)
+        try await eventually { (try? await engine.queuedMessages(for: "chat").isEmpty) == true }
+        await engine.foreground()
+        _ = try await wait(engine) { $0.live && !$0.syncing }
+        try await eventually { (try? await engine.queuedMessages(for: "chat").isEmpty) == true }
+        let sends = await transport.savedSends()
+        XCTAssertEqual(sends.count, 1)
+        await engine.stop()
+    }
+
     /// A daemon draining for an update answers every send 503 while its
     /// stream and reads go on, so home stays online and the message waits
     /// in the outbox. Once the computer is verified again (here a new
