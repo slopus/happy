@@ -94,9 +94,11 @@ import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.StateArt
+import com.slopus.happy.ui.components.ToastTone
 import com.slopus.happy.ui.connection.CloudAction
 import com.slopus.happy.ui.connection.CloudField
 import com.slopus.happy.ui.connection.CloudFrame
+import com.slopus.happy.ui.connection.CloudNotice
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.NotePill
 import com.slopus.happy.ui.start.StartSpec
@@ -117,8 +119,6 @@ object OnboardingStepTags {
     const val GITHUB_PITCH = "cloudOnboarding.github.pitch"
     /** The check and "Connected" in the card's button's place. */
     const val GITHUB_CONNECTED = "cloudOnboarding.github.connected"
-    /** The card step's note while Stripe's page is open. */
-    const val CARD_WAITING = "cloudOnboarding.cardWaiting"
     /** The card bonus's perk list, and each of its rows. */
     const val PERKS = "cloudOnboarding.perks"
     fun perk(index: Int) = "cloudOnboarding.perk.$index"
@@ -1011,6 +1011,8 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
     // Stripe's page is open in the browser.
     var away by rememberSaveable { mutableStateOf(false) }
     var unavailable by rememberSaveable { mutableStateOf(host == null) }
+    // Closing a notice does not change retry eligibility or cancel the sync on return.
+    var status by rememberSaveable { mutableStateOf(if (host == null) R.string.cloud_onboarding_card_unavailable else null) }
     val failed = stringResource(R.string.cloud_onboarding_card_failed)
     val checkFailed = stringResource(R.string.cloud_onboarding_couldnt_check)
     LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
@@ -1021,20 +1023,26 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
                 host.sync()
             } finally {
                 away = false
+                status = null
             }
         }
     }
     val add = {
         if (host == null) {
             unavailable = true
+            runner.problem = null
+            status = R.string.cloud_onboarding_card_unavailable
         } else {
             runner.run(0, failed) {
+                status = null
                 try {
                     host.open(host.start())
                     unavailable = false
                     away = true
+                    status = R.string.cloud_onboarding_card_waiting
                 } catch (_: PaymentsUnavailable) {
                     unavailable = true
+                    status = R.string.cloud_onboarding_card_unavailable
                 }
             }
         }
@@ -1045,6 +1053,7 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
         else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0)
     }
     val offer = host?.promotion?.takeIf { it.status == Promotion.Status.Available }
+    val closeNotice = { runner.problem = null; status = null }
     CloudFrame(
         pinActions = true,
         raised = true,
@@ -1061,14 +1070,13 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
         // The gradient under the globe and translucent perks uses the same budget as the other lists.
         skyRate = CloudSpec.LIST_SKY_RATE,
         primary = primary,
+        notice = if (actions.done) null else runner.problem?.let { CloudNotice(it, closeNotice) } ?: status?.let {
+            val message = if (it == R.string.cloud_onboarding_card_unavailable && !actions.skippable) R.string.cloud_onboarding_card_failed else it
+            CloudNotice(stringResource(message), closeNotice, if (it == R.string.cloud_onboarding_card_waiting) ToastTone.Notice else ToastTone.Warning)
+        },
         // The whole step scrolls, the mirror ball, title and words with the perks (Kirill, 2026-12-15).
         scrollsHeader = true,
     ) {
-        when {
-            unavailable -> NotePill(stringResource(if (actions.skippable) R.string.cloud_onboarding_card_unavailable else R.string.cloud_onboarding_card_failed), null)
-            away && !actions.done -> Box(Modifier.testTag(OnboardingStepTags.CARD_WAITING)) { NotePill(stringResource(R.string.cloud_onboarding_card_waiting), null) }
-        }
-        Problem(runner.problem)
         if (offer != null && offer.perks.isNotEmpty()) PerkList(offer.perks)
     }
 }

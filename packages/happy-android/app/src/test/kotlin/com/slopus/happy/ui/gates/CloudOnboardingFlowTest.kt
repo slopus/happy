@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -34,6 +35,7 @@ import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.components.HeaderTags
 import com.slopus.happy.ui.components.RoundButtonSize
+import com.slopus.happy.ui.components.ToastTags
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.connection.CloudTags
@@ -386,15 +388,18 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("Sandboxes").assertExists()
         rule.onNodeWithTag(com.slopus.happy.ui.connection.CloudTags.BAR_ACTION, useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        val perks = rule.node(OnboardingStepTags.PERKS).bounds
         rule.onNodeWithText("Add card").performClick()
         rule.waitForIdle()
         assertEquals(listOf("setup", "open https://checkout.stripe.com/x"), asked)
-        rule.onNodeWithTag(OnboardingStepTags.CARD_WAITING, useUnmergedTree = true).assertExists()
+        rule.node(ToastTags.TEXT).assertTextEquals("Finish adding your card in the browser. This page moves on by itself.")
+        assertEquals(perks, rule.node(OnboardingStepTags.PERKS).bounds)
         rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
         rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
         rule.waitForIdle()
         assertEquals(listOf("setup", "open https://checkout.stripe.com/x", "sync"), asked)
-        rule.onNodeWithTag(OnboardingStepTags.CARD_WAITING, useUnmergedTree = true).assertDoesNotExist()
+        rule.node(ToastTags.TOAST).assertDoesNotExist()
+        assertEquals(perks, rule.node(OnboardingStepTags.PERKS).bounds)
     }
 
     /** Claimed, not eligible, or no promotion at all: plain words, no credit promised. */
@@ -411,13 +416,38 @@ class CloudOnboardingFlowTest {
     /** `503 payments_unavailable`: the server takes no card now, so it says so and Skip for now stays. */
     @Test
     fun aServerWithoutPaymentsLeavesTheCardStepToSkip() {
-        showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(null, start = { throw com.slopus.happy.agent.PaymentsUnavailable() }))
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Available), start = { throw com.slopus.happy.agent.PaymentsUnavailable() }))
+        val perks = rule.node(OnboardingStepTags.PERKS).bounds
         rule.onNodeWithText("Add card").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("This server can't take a card right now. You can skip this step and add one later.").assertIsDisplayed()
+        val message = "This server can't take a card right now. You can skip this step and add one later."
+        rule.node(ToastTags.TEXT).assertTextEquals(message)
+        assertEquals(perks, rule.node(OnboardingStepTags.PERKS).bounds)
+        assertTrue(rule.node(CloudTags.BAR_ACTION).bounds.bottom <= rule.node(ToastTags.TOAST).bounds.top)
+        rule.node(ToastTags.CLOSE).performClick()
+        rule.node(ToastTags.TOAST).assertDoesNotExist()
+        rule.onNodeWithText("Try again").performClick()
+        rule.node(ToastTags.TEXT).assertTextEquals(message)
         rule.onNodeWithText("Skip for now").performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip paymentMethod"), asked)
+    }
+
+    @Test
+    fun aFailedSetupLeavesTheOfferInPlaceAndCanBeRetried() {
+        var attempts = 0
+        val host = cardHost(bonus(Promotion.Status.Available)) {
+            if (++attempts == 1) error("offline")
+            "https://checkout.stripe.com/x"
+        }
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), host)
+        val perks = rule.node(OnboardingStepTags.PERKS).bounds
+        rule.onNodeWithText("Add card").performClick()
+        rule.node(ToastTags.TEXT).assertTextEquals("Couldn't open the card page. Try again.")
+        assertEquals(perks, rule.node(OnboardingStepTags.PERKS).bounds)
+        rule.onNodeWithText("Add card").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("open https://checkout.stripe.com/x"), asked)
     }
 
     /** Once the server has the card, the step moves on by itself. */

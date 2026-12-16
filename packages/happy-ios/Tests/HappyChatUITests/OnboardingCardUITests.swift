@@ -96,11 +96,22 @@ final class OnboardingCardUITests: XCTestCase {
 
     func testAServerWithoutPaymentsLeavesSkip() {
         let app = launch(["-paymentsdown"])
+        let body = app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."]
+        let perk = app.staticTexts["Image generation"]
+        XCTAssertTrue(body.waitForExistence(timeout: 5))
+        let bodyFrame = body.frame, perkFrame = perk.frame
         app.buttons["onboarding-primary"].tap()
-        XCTAssertTrue(app.staticTexts["This server can’t take a card right now. Skip for now and add one later."].waitForExistence(timeout: 5))
+        let toast = app.staticTexts["warning-toast-text"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertEqual(toast.label, "This server can’t take a card right now. Skip for now and add one later.")
+        XCTAssertEqual(body.frame, bodyFrame)
+        XCTAssertEqual(perk.frame, perkFrame)
         let add = app.buttons["onboarding-primary"]
         XCTAssertFalse(add.exists && add.isHittable, "Add card goes; Skip for now stays")
         shoot("card-unavailable")
+        app.buttons["warning-toast-close"].tap()
+        XCTAssertFalse(toast.isHittable)
+        XCTAssertEqual(perk.frame, perkFrame)
         app.buttons["onboarding-secondary"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["onboarding-teammates"].waitForExistence(timeout: 10))
     }
