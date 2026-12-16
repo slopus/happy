@@ -42,9 +42,9 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         self.session = session
         self.skippable = skippable
         super.init(context: context, scene: .mirrorBall, title: Strings.CloudOnboarding.cardTitle, body: Strings.CloudOnboarding.cardBody,
-                   primary: Strings.CloudOnboarding.addCard, secondary: optional ? Strings.CloudOnboarding.skip : nil)
+                   primary: Strings.CloudOnboarding.addCard, secondary: optional ? Strings.CloudOnboarding.skipAction : nil)
         raisesHeader = true
-        // Skip for now in the bar, as the other steps have it (Steve, 2026-12-15).
+        // Skip in the bar, as the other steps have it (Steve, 2026-12-15; Kirill, 2026-12-16).
         secondaryInBar = true
         // The perks scroll alone; Add card stays in reach (the List template).
         pinsActions = true
