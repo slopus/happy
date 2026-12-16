@@ -30,3 +30,10 @@ final class OnboardingPointsLayoutTests: XCTestCase {
         XCTAssertEqual(OnboardingPointsLayout(width: 300, words: [], firstLine: 18).size, .zero)
     }
 }
+
+final class ChiefAvatarShapeTests: XCTestCase {
+    func testTheIntrosPictureIsHomesRoundedSquareScaled() {
+        XCTAssertEqual(ChiefAvatarShape.radius(side: Metrics.mark), Metrics.pictureRadius)
+        XCTAssertEqual(ChiefAvatarShape.radius(side: 96), 28.8, accuracy: 0.001)
+    }
+}

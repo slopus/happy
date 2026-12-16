@@ -1,9 +1,11 @@
 #if canImport(UIKit)
 import AVFoundation
 import HappyCore
+import HappyLayout
 import UIKit
 
-/// The Chief of Staff's picture on Meet your Chief of Staff, round. Its
+/// The Chief of Staff's picture on Meet your Chief of Staff, in home's
+/// rounded square (`ChiefAvatarShape`), still and video alike. Its
 /// own photo where the app has it (`mark`); else Happy Cloud's default,
 /// which comes to life once: `chief-of-staff.mp4` (happy-desktop's
 /// animated avatar) plays muted when the page is on screen and rests on
@@ -45,7 +47,8 @@ final class ChiefAvatarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.cornerRadius = bounds.width / 2
+        layer.cornerRadius = ChiefAvatarShape.radius(side: bounds.width)
+        layer.cornerCurve = .continuous
         mark.frame = bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
