@@ -1,7 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.slopus.happy.ui.connection
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -54,6 +57,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -232,7 +236,9 @@ internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onC
  *   transcript rather than jumping it.
  * - Everything sits over the keyboard's inset frame by frame
  *   ([WindowInsets.ime]).
- * - A downward drag on the transcript, or a tap on it, puts the keyboard away.
+ * - A downward drag on the transcript takes the keyboard down under the
+ *   finger where the transcript has nothing older to show ([imeNestedScroll]),
+ *   else puts it away as the drag starts; a tap on it puts it away too.
  */
 @Composable
 internal fun OnboardingChatScreen(
@@ -259,11 +265,13 @@ internal fun OnboardingChatScreen(
         keyboard?.hide()
         focus.clearFocus()
     }
-    // A finger moving down over the transcript puts the keyboard away as the drag starts.
-    val dragDismiss = remember {
+    // A finger moving down over a transcript that still has older messages to show scrolls it and puts the
+    // keyboard away as the drag starts; with nothing older, what is left of the drag goes to the keyboard,
+    // which follows the finger ([imeNestedScroll], API 30+).
+    val dragDismiss = remember(list) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f) dismiss()
+                if (source == NestedScrollSource.UserInput && available.y > 0f && list.canScrollForward) dismiss()
                 return Offset.Zero
             }
         }
@@ -274,13 +282,6 @@ internal fun OnboardingChatScreen(
     // Rows there when the transcript first had any don't enter: only what comes while it is watched does.
     val seen = remember { HashSet<String>() }
     if (seen.isEmpty() && rows.isNotEmpty()) rows.mapTo(seen) { it.key }
-    // A new row at the foot while the foot is in view: it stays in view, the older rows sliding up for it.
-    val newest = newestFirst.firstOrNull()?.key
-    var lastNewest by remember { mutableStateOf(newest) }
-    if (newest != lastNewest) {
-        if (list.firstVisibleItemIndex == 0) list.requestScrollToItem(0)
-        lastNewest = newest
-    }
     val density = LocalDensity.current
     var inputHeight by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize()) {
@@ -301,11 +302,15 @@ internal fun OnboardingChatScreen(
                         .fillMaxSize()
                         .padding(top = if (canGoBack) CloudSpec.barHeight else 0.dp)
                         .topFade(OnboardingChatSpec.fade)
+                        .imeNestedScroll()
                         .nestedScroll(dragDismiss)
                         .pointerInput(Unit) { detectTapGestures { dismiss() } }
                         .testTag(OnboardingChatTags.LIST),
                     contentPadding = PaddingValues(top = 8.dp, bottom = with(density) { inputHeight.toDp() } + 12.dp),
                 ) {
+                    // The foot: always the first item, so a new row goes in above it, in view, the older ones sliding up for
+                    // it, while a reader scrolled up stays where they are. No scroll call moves the list for a new row.
+                    item(key = "foot") { Spacer(Modifier.fillMaxWidth()) }
                     items(newestFirst, key = { it.key }) { row ->
                         val entering = row.key !in seen
                         SideEffect { seen += row.key }
@@ -481,32 +486,27 @@ private fun chatRows(state: OnboardingChatState): List<ChatRow> {
 private fun AgentBubble(text: String?, max: Dp, ink: Color) {
     val shape = RoundedCornerShape(OnboardingChatSpec.radius)
     val typing = stringResource(R.string.cloud_chat_typing)
+    // The words fade in once the bubble has begun to grow; a message there from the start shows at once.
+    val words = remember { Animatable(if (text == null) 0f else 1f) }
+    LaunchedEffect(text != null) { if (text != null) words.animateTo(1f, tween(300, delayMillis = 40, easing = FastOutSlowInEasing)) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-        // The ground on a box of its own around the content, which follows the content's animated size.
         Box(
             Modifier
                 .widthIn(max = max)
                 .agentBubble(shape, ink)
+                // The dots' bubble grows to the message's in place: its size springs from one to the other, the
+                // words clipped to it while it grows.
+                .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow))
                 .then(if (text == null) Modifier.testTag(OnboardingChatTags.TYPING).semantics { contentDescription = typing } else Modifier),
         ) {
-        AnimatedContent(
-            targetState = text,
-            transitionSpec = {
-                (fadeIn(tween(280, delayMillis = 120)) togetherWith fadeOut(tween(90))) using
-                    SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow) }
-            },
-            contentAlignment = Alignment.TopStart,
-            label = "agent",
-        ) { words ->
-            if (words == null) {
+            if (text == null) {
                 Dots(ink)
             } else {
-                Box(Modifier.padding(horizontal = OnboardingChatSpec.paddingHorizontal, vertical = OnboardingChatSpec.paddingVertical)) {
+                Box(Modifier.graphicsLayer { alpha = words.value }.padding(horizontal = OnboardingChatSpec.paddingHorizontal, vertical = OnboardingChatSpec.paddingVertical)) {
                     // The gradient's ink, as every Cloud step's words.
-                    WithHappyColors(HappyTheme.colors.copy(text = ink)) { MarkdownView(chatMarkdown(words)) }
+                    WithHappyColors(HappyTheme.colors.copy(text = ink)) { MarkdownView(chatMarkdown(text)) }
                 }
             }
-        }
         }
     }
 }
