@@ -12,6 +12,8 @@ typedef struct {
   int64_t started_ms, candidate_ms, last_ms;
   int evidence, mask;
 } HappyPrismScanner;
+// Anonymous animation hint only. A stable first face never identifies or claims a request.
+int happy_prism_wake(const HappyPrismScanner *scanner);
 void happy_prism_reset(HappyPrismScanner *scanner);
 // Pack pixels as BGRA (format 0), RGBA (1), or YUV_420_888 (2, pass Y,U,V
 // planes). Supply a centered, even-aligned ROI or the entire frame. rotation is

@@ -268,3 +268,11 @@ int happy_prism_scan(HappyPrismScanner *s, int64_t now, int width, int height,
   happy_prism_reset(s);
   return 4;
 }
+
+// A partial read can only wake the display. Require page zero to still be
+// in view, so moving away from a screen cannot trigger stale wake requests.
+int happy_prism_wake(const HappyPrismScanner *s) {
+  return s && (s->mask & 1) && s->evidence >= 3 && s->candidate == s->page[0]
+             ? (int)s->page[0]
+             : -1;
+}
