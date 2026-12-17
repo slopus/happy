@@ -80,6 +80,21 @@ class QrDecoderTest {
         assertTrue(frames.all { it.closed })
     }
 
+    @Test
+    fun aShortPlaneIsClosedAndTheNextQrWinsBeforeAnyColorRead() {
+        val short = FakeImage(ByteArray(3), 640, 640, 480)
+        val qr = FakeImage(frame(link, rowStride = 704), 704, 640, 480)
+        val decoded = mutableListOf<String>()
+        val analyzer = QrAnalyzer(onPrism = { error("unnecessary color read") }) {
+            assertTrue(qr.closed)
+            decoded += it
+        }
+        analyzer.analyze(short)
+        analyzer.analyze(qr)
+        assertTrue(short.closed)
+        assertEquals(listOf(link), decoded)
+    }
+
     private class FakeImage(bytes: ByteArray, private val stride: Int, private val w: Int, private val h: Int) : ImageProxy {
         var closed = false
         private val plane = object : ImageProxy.PlaneProxy {
