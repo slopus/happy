@@ -154,95 +154,140 @@ public enum SidebarRows {
             guard let agentId, let read = reads[agentId], read.mentions > 0, let message = read.firstMentionId else { return nil }
             return Row.MentionAt(agentId: agentId, messageId: message)
         }
-        // Folders under the places, over the messaging sections: each a
-        // heading over its card, folded as the person folded it.
+        // On a server with trees (§1.11), one card of folders that nest,
+        // each with its disclosure, its subfolders and then its items under
+        // it, at the very top, over everything (Steve, 2026-12-17): taken
+        // there once made, since they need what the sections above them
+        // read. Else each folder a heading over its card, here.
         var messaging = messaging
+        let treeOn = desktop.folderTreeOn
+        var folderBlock = rows.count..<rows.count
         if let folders {
             let channels = Dictionary(messaging.filter { $0.targetKind == MessagingRows.channelKind && $0.targetId != nil }.map { ($0.targetId!, $0) }, uniquingKeysWith: { first, _ in first })
             messaging.removeAll { row in row.targetId.map { filed.contains(FolderItemRef(kind: "channel", id: $0)) } == true && row.targetKind == MessagingRows.channelKind }
+            let blockStart = rows.count
             heading("direct:folders", "Folders", add: .folder)
-            for folder in folders {
-                let headingAt = rows.count
-                var head = Row(id: "folder:\(folder.id)", nodeId: "folder:\(folder.id)", kind: .section, label: folder.name, mark: folderMark(folder),
-                               collapsed: folder.collapsed, targetKind: "folder")
-                head.targetId = folder.id
-                head.folderId = folder.id
-                head.add = .folderItems
-                head.shared = folder.audience.isShared
-                rows.append(head)
-                var unread = 0
-                var mentions = 0
-                for item in folder.items {
-                    let at = rows.count
-                    switch item.kind {
-                    case "task":
-                        guard let task = tasksByID[item.id], live(task), let agent = task.agent else { continue }
-                        agentRow(agent, depth: 0, label: task.name, owner: task, kind: "task")
-                        if rows.indices.contains(at) {
-                            mention(at, taskMentions[task.id] ?? 0)
-                            rows[at].mentionAt = taskMentionAt[task.id]
-                        }
-                    case "bot":
-                        guard let bot = botsByID[item.id] else { continue }
-                        botRow(bot)
-                        if rows.indices.contains(at), let agentId = rows[at].agentId {
-                            mention(at, reads[agentId]?.mentions ?? 0)
-                            rows[at].mentionAt = readMentionAt(agentId)
-                        }
-                    case "channel":
-                        if let channel = channels[item.id] {
-                            rows.append(channel)
-                        } else if let channel = extras.channels[item.id], channel.archivedAt == nil {
-                            // A public channel the person isn't in: it opens as a preview, to join.
-                            var row = Row(id: MessagingRows.rowId(channel.id), nodeId: channel.id, kind: .space, label: channel.name ?? "", mark: .glyph("hash"),
-                                          targetKind: MessagingRows.channelKind)
-                            row.targetId = channel.id
-                            rows.append(row)
-                        } else { continue }
-                    case "automaton":
-                        guard let automaton = extras.automata?[item.id], !automaton.archived else { continue }
-                        // Its own agent's conversation is where people talk to it.
-                        var row = Row(id: "automaton:\(automaton.id)", nodeId: "automaton:\(automaton.id)", kind: .space, label: automaton.name,
-                                      mark: automaton.avatar.map { .image(path: "/v0/automata/\(AgentClient.escape(automaton.id))/avatar", thumbhash: $0.thumbhash) } ?? .placeholder(seed: automaton.id),
-                                      status: automaton.replyPending ? .working : .none, unread: automaton.unread(reads[automaton.agentId]),
-                                      agentId: automaton.agentId, targetKind: "automaton")
-                        row.targetId = automaton.id
+            /// The item's rows, under `folder` at `depth`: whether it is
+            /// unread and its mentions, or nil for one not shown.
+            func itemRows(_ item: Folder.Item, in folder: Folder, depth: Int) -> (unread: Bool, mentions: Int)? {
+                let at = rows.count
+                switch item.kind {
+                case "task":
+                    guard let task = tasksByID[item.id], live(task), let agent = task.agent else { return nil }
+                    agentRow(agent, depth: 0, label: task.name, owner: task, kind: "task")
+                    if rows.indices.contains(at) {
+                        mention(at, taskMentions[task.id] ?? 0)
+                        rows[at].mentionAt = taskMentionAt[task.id]
+                    }
+                case "bot":
+                    guard let bot = botsByID[item.id] else { return nil }
+                    botRow(bot)
+                    if rows.indices.contains(at), let agentId = rows[at].agentId {
+                        mention(at, reads[agentId]?.mentions ?? 0)
+                        rows[at].mentionAt = readMentionAt(agentId)
+                    }
+                case "channel":
+                    if let channel = channels[item.id] {
+                        rows.append(channel)
+                    } else if let channel = extras.channels[item.id], channel.archivedAt == nil {
+                        // A public channel the person isn't in: it opens as a preview, to join.
+                        var row = Row(id: MessagingRows.rowId(channel.id), nodeId: channel.id, kind: .space, label: channel.name ?? "", mark: .glyph("hash"),
+                                      targetKind: MessagingRows.channelKind)
+                        row.targetId = channel.id
                         rows.append(row)
-                        if let read = reads[automaton.agentId], read.mentions > 0 {
-                            mention(at, read.mentions)
-                            rows[at].mentionAt = readMentionAt(automaton.agentId)
-                        }
-                    case "space":
-                        guard let title = extras.spaces[item.id], !title.isEmpty else { continue }
-                        // Opened as its published edition, as a shared link opens it.
-                        var row = Row(id: "space:\(item.id)", nodeId: "space:\(item.id)", kind: .space, label: title, mark: .glyph("layers"), targetKind: "space")
-                        row.targetId = item.id
-                        rows.append(row)
-                    default:
-                        // A kind this phone doesn't know keeps its place.
-                        continue
+                    } else { return nil }
+                case "automaton":
+                    guard let automaton = extras.automata?[item.id], !automaton.archived else { return nil }
+                    // Its own agent's conversation is where people talk to it.
+                    var row = Row(id: "automaton:\(automaton.id)", nodeId: "automaton:\(automaton.id)", kind: .space, label: automaton.name,
+                                  mark: automaton.avatar.map { .image(path: "/v0/automata/\(AgentClient.escape(automaton.id))/avatar", thumbhash: $0.thumbhash) } ?? .placeholder(seed: automaton.id),
+                                  status: automaton.replyPending ? .working : .none, unread: automaton.unread(reads[automaton.agentId]),
+                                  agentId: automaton.agentId, targetKind: "automaton")
+                    row.targetId = automaton.id
+                    rows.append(row)
+                    if let read = reads[automaton.agentId], read.mentions > 0 {
+                        mention(at, read.mentions)
+                        rows[at].mentionAt = readMentionAt(automaton.agentId)
                     }
-                    guard rows.indices.contains(at) else { continue }
-                    let itemRow = rows[at]
-                    let isUnread: Bool
-                    switch item.kind {
-                    case "task": isUnread = unreadTasks.contains(item.id) || itemRow.mentions > 0
-                    case "bot": isUnread = !itemRow.muted && (botsByID[item.id]?.agent?.unread != nil || itemRow.mentions > 0)
-                    default: isUnread = itemRow.unread || itemRow.badge != .none
-                    }
-                    if isUnread { unread += 1 }
-                    mentions += itemRow.mentions
-                    for index in at..<rows.count {
-                        // One item may be in several folders: each row its own.
-                        rows[index].id = "folder:\(folder.id):\(rows[index].id)"
-                        rows[index].folderId = folder.id
-                    }
+                case "space":
+                    guard let title = extras.spaces[item.id], !title.isEmpty else { return nil }
+                    // Opened as its published edition, as a shared link opens it.
+                    var row = Row(id: "space:\(item.id)", nodeId: "space:\(item.id)", kind: .space, label: title, mark: .glyph("layers"), targetKind: "space")
+                    row.targetId = item.id
+                    rows.append(row)
+                default:
+                    // A kind this phone doesn't know keeps its place.
+                    return nil
                 }
-                rows[headingAt].mentions = mentions
-                // Folded, it says what is unread in it: its mentions of the
-                // person first, else how many of its items are unread.
-                if folder.collapsed { rows[headingAt].badge = mentions > 0 ? .mentions(mentions) : unread > 0 ? .count(unread, mentions: false) : .none }
+                guard rows.indices.contains(at) else { return nil }
+                let itemRow = rows[at]
+                let isUnread: Bool
+                switch item.kind {
+                case "task": isUnread = unreadTasks.contains(item.id) || itemRow.mentions > 0
+                case "bot": isUnread = !itemRow.muted && (botsByID[item.id]?.agent?.unread != nil || itemRow.mentions > 0)
+                default: isUnread = itemRow.unread || itemRow.badge != .none
+                }
+                for index in at..<rows.count {
+                    // One item may be in several folders: each row its own.
+                    rows[index].id = "folder:\(folder.id):\(rows[index].id)"
+                    rows[index].folderId = folder.id
+                    rows[index].depth += depth
+                    rows[index].inFolderTree = treeOn
+                }
+                return (isUnread, itemRow.mentions)
             }
+            /// What is unread under a folder, each item once (§1.11).
+            func badge(_ counted: [FolderItemRef: (unread: Bool, mentions: Int)]) -> (unread: Int, mentions: Int) {
+                (counted.values.filter(\.unread).count, counted.values.reduce(0) { $0 + $1.mentions })
+            }
+            if treeOn {
+                let children = Folders.children(folders)
+                func walk(_ folder: Folder, depth: Int) -> [FolderItemRef: (unread: Bool, mentions: Int)] {
+                    let headAt = rows.count
+                    var head = Row(id: "folder:\(folder.id)", nodeId: "folder:\(folder.id)", kind: .space, depth: depth, label: folder.name, mark: folderMark(folder),
+                                   collapsed: folder.collapsed, targetKind: "folder")
+                    head.targetId = folder.id
+                    head.folderId = folder.id
+                    head.folderParentId = folder.parentId
+                    head.shared = folder.audience.isShared
+                    head.inFolderTree = true
+                    rows.append(head)
+                    var counted: [FolderItemRef: (unread: Bool, mentions: Int)] = [:]
+                    for child in children[folder.id] ?? [] {
+                        counted.merge(walk(child, depth: depth + 1)) { first, _ in first }
+                    }
+                    for item in folder.items {
+                        if let shown = itemRows(item, in: folder, depth: depth + 1) { counted[item.ref] = counted[item.ref] ?? shown }
+                    }
+                    let (unread, mentions) = badge(counted)
+                    rows[headAt].mentions = mentions
+                    // Folded, it says what is unread anywhere under it.
+                    if folder.collapsed { rows[headAt].badge = mentions > 0 ? .mentions(mentions) : unread > 0 ? .count(unread, mentions: false) : .none }
+                    return counted
+                }
+                for root in children[nil] ?? [] { _ = walk(root, depth: 0) }
+            } else {
+                for folder in folders {
+                    let headingAt = rows.count
+                    var head = Row(id: "folder:\(folder.id)", nodeId: "folder:\(folder.id)", kind: .section, label: folder.name, mark: folderMark(folder),
+                                   collapsed: folder.collapsed, targetKind: "folder")
+                    head.targetId = folder.id
+                    head.folderId = folder.id
+                    head.add = .folderItems
+                    head.shared = folder.audience.isShared
+                    rows.append(head)
+                    var counted: [FolderItemRef: (unread: Bool, mentions: Int)] = [:]
+                    for item in folder.items {
+                        if let shown = itemRows(item, in: folder, depth: 0) { counted[item.ref] = counted[item.ref] ?? shown }
+                    }
+                    let (unread, mentions) = badge(counted)
+                    rows[headingAt].mentions = mentions
+                    // Folded, it says what is unread in it: its mentions of the
+                    // person first, else how many of its items are unread.
+                    if folder.collapsed { rows[headingAt].badge = mentions > 0 ? .mentions(mentions) : unread > 0 ? .count(unread, mentions: false) : .none }
+                }
+            }
+            folderBlock = blockStart..<rows.count
         }
         rows += messaging
         heading("direct:bots", "Bots", add: .bot)
@@ -303,16 +348,24 @@ public enum SidebarRows {
                 }
             }
         }
+        // Nested folders fold row by row, so nothing after them hides with
+        // one; headings would fold what follows them up to the next.
+        if treeOn, !folderBlock.isEmpty {
+            let block = Array(rows[folderBlock])
+            rows.removeSubrange(folderBlock)
+            rows.insert(contentsOf: block, at: 0)
+        }
         return rows
     }
 
     /// A folder's icon as its heading wears it: its picture, its glyph, or
     /// the folder (people, when it is shared).
-    static func folderMark(_ folder: Folder) -> Row.Mark {
+    public static func folderMark(_ folder: Folder) -> Row.Mark {
         switch folder.icon {
         // Shared, without an icon of its own: the people it is shared with.
         case nil where folder.audience.isShared: .glyph("people-outline")
         case .glyph(let name): .glyph(pinGlyphPrefix + name)
+        case .emoji(let value): .emoji(value)
         case .image(let digest, _, let thumbhash): .image(path: "/v0/folders/\(AgentClient.escape(folder.id))/image", thumbhash: thumbhash ?? digest)
         case nil: .glyph(pinGlyphPrefix)
         }
@@ -326,7 +379,8 @@ public enum SidebarRows {
         case .image(let digest, _, let thumbhash):
             // Its path stays as its picture changes: the hash tells them apart.
             .image(path: "/v0/task-pin-groups/\(AgentClient.escape(group.id))/image", thumbhash: thumbhash ?? digest)
-        case nil: .glyph(pinGlyphPrefix)
+        // Pin groups know no emoji (§1.11 projects one as none).
+        case .emoji, nil: .glyph(pinGlyphPrefix)
         }
     }
 

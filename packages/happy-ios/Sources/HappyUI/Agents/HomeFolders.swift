@@ -12,6 +12,14 @@ import UIKit
 /// tap on a heading folds it, on every device the person has; moving the
 /// held finger carries a folder or an item in one (`SidebarReorder`).
 ///
+/// Where folders nest (§1.11) they are one card at home's top, Notion's
+/// way: each folder a row with its icon (an emoji, a glyph or a picture)
+/// and a disclosure, its subfolders and then its items under it. A tap
+/// folds it; its hold menu makes a subfolder, renames, re-icons, moves
+/// it to another place in the tree ("Move to…") or deletes it, as the
+/// person's rights in the tree allow; a held finger moves it among its
+/// sibling folders, or an item among its folder's items.
+///
 /// Every change shows at once and is kept until the server has it
 /// (`SyncEngine.changeFolders`); a picture goes straight up, as the person
 /// waits on it.
@@ -35,16 +43,21 @@ extension HomeViewController {
     /// The person's folders as home shows them now.
     var folders: [Folder]? { agentHome.folders }
 
+    /// Whether folders nest (§1.11).
+    var folderTree: Bool { agentHome.serves("folderTree") }
+
     /// The row's hold menu where folders have one; nil elsewhere.
     func folderMenu(for row: Row) -> [[MenuItem]]? {
         guard let folders, foldersEngine != nil else { return nil }
-        if row.kind == .section, row.targetKind == "folder", let id = row.targetId, let folder = folders.first(where: { $0.id == id }) {
-            return headingMenu(folder)
+        if row.kind == .section || row.inFolderTree, row.targetKind == "folder", let id = row.targetId, let folder = folders.first(where: { $0.id == id }) {
+            return row.inFolderTree ? treeMenu(folder, in: folders) : headingMenu(folder)
         }
         guard let ref = Self.itemRef(row) else { return nil }
+        // Where folders nest, only one the person may edit takes or gives up an item.
+        let open = folders.filter { !folderTree || $0.canEdit }
         var items = [MenuItem(title: Strings.Folders.addToFolder, icon: "folder-open-outline") { [weak self] in self?.chooseFolder(for: ref, from: row, moving: nil) }]
-        if let current = row.folderId, let folder = folders.first(where: { $0.id == current }) {
-            if folders.contains(where: { !$0.holds(ref) }) {
+        if let current = row.folderId, let folder = open.first(where: { $0.id == current }) {
+            if open.contains(where: { !$0.holds(ref) }) {
                 items.append(MenuItem(title: Strings.Folders.moveToFolder, icon: "arrow-forward") { [weak self] in self?.chooseFolder(for: ref, from: row, moving: current) })
             }
             items.append(MenuItem(title: Strings.Folders.removeFrom(folder.name), icon: "close") { [weak self] in self?.change(.remove(folderId: current, item: ref)) })
@@ -54,7 +67,7 @@ extension HomeViewController {
 
     /// The item a row stands for: a task, a bot or a channel at home's top.
     static func itemRef(_ row: Row) -> FolderItemRef? {
-        guard row.kind == .space, row.depth == 0, let id = row.targetId else { return nil }
+        guard row.kind == .space, row.depth == 0 || row.inFolderTree, let id = row.targetId else { return nil }
         switch row.targetKind {
         case "task", "bot", "automaton", "space": return FolderItemRef(kind: row.targetKind!, id: id)
         case MessagingRows.channelKind: return FolderItemRef(kind: "channel", id: id)
@@ -74,6 +87,35 @@ extension HomeViewController {
             edit.append(MenuItem(title: Strings.Folders.removeIcon, icon: "close") { [weak self] in self?.change(.edit(folderId: folder.id, name: nil, icon: .some(nil), audience: nil)) })
         }
         return [add, edit, [MenuItem(title: Strings.Folders.deleteFolder, icon: "trash", destructive: true) { [weak self] in self?.delete(folder) }]]
+    }
+
+    /// A nested folder's menu (§1.11): what is in it and its subfolders
+    /// for whoever may edit the tree; a root's name, icon, sharing and
+    /// deletion, a move out of the tree or to the top, and deleting a
+    /// subfolder with anything in it for its manager alone.
+    private func treeMenu(_ folder: Folder, in folders: [Folder]) -> [[MenuItem]] {
+        let root = folder.parentId == nil
+        var add: [MenuItem] = []
+        if folder.canEdit { add.append(MenuItem(title: Strings.Folders.addTo(folder.name), icon: "add") { [weak self] in self?.addItems(toFolder: folder.id) }) }
+        if Folders.roomForSubfolder(in: folder.id, of: folders) {
+            add.append(MenuItem(title: Strings.Folders.newSubfolder, icon: "folder-outline") { [weak self] in self?.newSubfolder(in: folder) })
+        }
+        if root, folder.canManage { add.append(MenuItem(title: Strings.Folders.share, icon: "people-outline") { [weak self] in self?.share(folder) }) }
+        var edit: [MenuItem] = []
+        if root ? folder.canManage : folder.canEdit {
+            edit.append(MenuItem(title: Strings.Folders.rename, icon: "pencil") { [weak self] in self?.rename(folder) })
+            edit.append(MenuItem(title: Strings.Folders.changeIcon, icon: "happy-outline") { [weak self] in self?.changeIcon(folder) })
+            if folder.icon != nil {
+                edit.append(MenuItem(title: Strings.Folders.removeIcon, icon: "close") { [weak self] in self?.change(.edit(folderId: folder.id, name: nil, icon: .some(nil), audience: nil)) })
+            }
+        }
+        let destinations = Folders.destinations(for: folder.id, in: folders)
+        if !destinations.folders.isEmpty || destinations.top {
+            edit.append(MenuItem(title: Strings.Folders.moveTo, icon: "arrow-forward") { [weak self] in self?.move(folder) })
+        }
+        let deletes = folder.canManage || !root && folder.canEdit && Folders.isEmpty(folder.id, in: folders)
+        let groups = [add, edit].filter { !$0.isEmpty }
+        return deletes ? groups + [[MenuItem(title: Strings.Folders.deleteFolder, icon: "trash", destructive: true) { [weak self] in self?.delete(folder) }]] : groups
     }
 
     // MARK: Changes
@@ -100,9 +142,19 @@ extension HomeViewController {
 
     /// Every folder but those holding it already in a sheet, and, to add
     /// it, a new one. A move goes only into a folder already there: one
-    /// server change takes it out of the one it leaves as it lands.
+    /// server change takes it out of the one it leaves as it lands. Where
+    /// folders nest, the sheet is the tree, those the person may edit.
     private func chooseFolder(for ref: FolderItemRef, from row: Row, moving: String?) {
         guard let folders else { return }
+        if folderTree {
+            let open = Folders.inTreeOrder(folders).filter { $0.canEdit && !$0.holds(ref) }
+            let picker = FolderTreePickerViewController(title: moving == nil ? Strings.Folders.addToFolder : Strings.Folders.moveToFolder,
+                                                        folders: open, in: folders, top: nil,
+                                                        newFolder: moving == nil ? { [weak self] in self?.newFolder(with: [ref]) } : nil) { [weak self] id in
+                if let id { self?.put(ref, into: id, moving: moving) }
+            }
+            return (parent ?? self).present(UINavigationController(rootViewController: picker), animated: true)
+        }
         let sheet = UIAlertController(title: moving == nil ? Strings.Folders.addToFolder : Strings.Folders.moveToFolder, message: row.label, preferredStyle: .actionSheet)
         for folder in folders where !folder.holds(ref) {
             sheet.addAction(UIAlertAction(title: folder.name, style: .default) { [weak self] _ in self?.put(ref, into: folder.id, moving: moving) })
@@ -124,6 +176,47 @@ extension HomeViewController {
             guard let self else { return }
             change(.create(id: ClientID.make(), name: name, icon: nil, audience: .private, afterFolderId: self.folders?.last?.id, items: items))
         }
+    }
+
+    /// A subfolder in `parent`, named first, last among its subfolders;
+    /// the parent opens to show it.
+    private func newSubfolder(in parent: Folder) {
+        askName(Strings.Folders.newSubfolderTitle, text: nil, confirm: Strings.Folders.create) { [weak self] name in
+            guard let self, let folders else { return }
+            if parent.collapsed, let engine = session?.engine {
+                Task { await engine.changeFolders(.place(folderId: parent.id, collapsed: false, after: nil)) }
+            }
+            let last = Folders.children(folders)[parent.id]?.last?.id
+            change(.create(id: ClientID.make(), name: name, icon: nil, audience: parent.audience, parentId: parent.id, afterFolderId: last, items: []))
+        }
+    }
+
+    /// "Move to…": the tree, each folder it may go into, and the top level
+    /// where it may. Out of its tree it takes the other tree's sharing:
+    /// the person says so first.
+    private func move(_ folder: Folder) {
+        guard let folders else { return }
+        let destinations = Folders.destinations(for: folder.id, in: folders)
+        let picker = FolderTreePickerViewController(title: Strings.Folders.moveTitle(folder.name), folders: destinations.folders, in: folders,
+                                                    top: destinations.top ? Strings.Folders.topLevelDetail : nil, newFolder: nil) { [weak self] id in
+            guard let self, let folders = self.folders else { return }
+            guard let id else {
+                self.change(.move(folderId: folder.id, parentId: nil, afterFolderId: nil))
+                return
+            }
+            let last = Folders.children(folders)[id]?.last { $0.id != folder.id }?.id
+            let move = FolderChange.move(folderId: folder.id, parentId: id, afterFolderId: last)
+            guard Folders.root(id, in: folders) != Folders.root(folder.id, in: folders) else {
+                self.change(move)
+                return
+            }
+            Task { [weak self] in
+                guard let self, await Alerts.confirm(Strings.Folders.moveUnderTitle(folder.name), Strings.Folders.moveUnderMessage,
+                                                     confirmTitle: Strings.Folders.move, destructive: false, on: self) else { return }
+                change(move)
+            }
+        }
+        (parent ?? self).present(UINavigationController(rootViewController: picker), animated: true)
     }
 
     /// The tasks, bots and channels home lists that aren't in the folder
@@ -179,10 +272,13 @@ extension HomeViewController {
 
     private func changeIcon(_ folder: Folder) {
         var current: String?
+        var emoji: String?
         if case .glyph(let name) = folder.icon { current = name }
-        PinIconPickerViewController.present(title: Strings.Folders.chooseIcon, current: current, from: self) { [weak self] choice in
+        if case .emoji(let value) = folder.icon { emoji = value }
+        PinIconPickerViewController.present(title: Strings.Folders.chooseIcon, current: current, emoji: folderTree, currentEmoji: emoji, from: self) { [weak self] choice in
             switch choice {
             case .glyph(let name): self?.change(.edit(folderId: folder.id, name: nil, icon: .some(.glyph(name)), audience: nil))
+            case .emoji(let value): self?.change(.edit(folderId: folder.id, name: nil, icon: .some(.emoji(value)), audience: nil))
             case .photo(let image): Task { await self?.upload(image, to: folder.id) }
             case nil: break
             }
@@ -191,7 +287,8 @@ extension HomeViewController {
 
     private func delete(_ folder: Folder) {
         Task { [weak self] in
-            guard let self, await Alerts.confirm(Strings.Folders.deleteTitle(folder.name), Strings.Folders.deleteMessage,
+            let message = folder.parentId == nil && !(self?.folders ?? []).contains(where: { $0.parentId == folder.id }) ? Strings.Folders.deleteMessage : Strings.Folders.deleteSubfolderMessage
+            guard let self, await Alerts.confirm(Strings.Folders.deleteTitle(folder.name), message,
                                                  confirmTitle: Strings.Folders.delete, destructive: true, on: self) else { return }
             change(.delete(folderId: folder.id))
         }
@@ -239,6 +336,72 @@ extension HomeViewController {
         alert.preferredAction = create
         create.isEnabled = Folders.name(text ?? "") != nil
         present(alert, animated: true)
+    }
+}
+
+/// A place in the folder tree, picked (§1.11): the top level where it is
+/// offered, then each folder in tree order, indented by its depth, with
+/// its icon; "New Folder" last where one may be made.
+final class FolderTreePickerViewController: SettingsPageViewController {
+    private let folders: [Folder]
+    private let all: [Folder]
+    private let top: String?
+    private let newFolder: (() -> Void)?
+    private let pick: (String?) -> Void
+
+    /// `top`: the top level's detail, nil where it isn't offered; `pick`
+    /// hears the folder chosen, nil for the top level.
+    init(title: String, folders: [Folder], in all: [Folder], top: String?, newFolder: (() -> Void)?, pick: @escaping (String?) -> Void) {
+        self.folders = folders
+        self.all = all
+        self.top = top
+        self.newFolder = newFolder
+        self.pick = pick
+        super.init(title: title)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.accessibilityIdentifier = "folder-tree-picker"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+    }
+
+    override func makeRows() -> [[SettingsRow]] {
+        var rows: [[SettingsRow]] = []
+        if let top {
+            var row = SettingsRow(id: "folder-top", title: Strings.Folders.topLevel, icon: ("home", .gray), accessory: .none, action: { [weak self] in self?.chose(nil) })
+            row.subtitle = top
+            rows.append([row])
+        }
+        let shown = folders.map { folder in
+            // Indented by its depth, as the sidebar nests it.
+            let indent = String(repeating: "\u{2003}", count: Folders.depth(folder.id, in: all) - 1)
+            var row = SettingsRow(id: "folder-\(folder.id)", title: indent + folder.name, accessory: .none, action: { [weak self] in self?.chose(folder.id) })
+            row.image = Self.mark(folder)
+            row.squareImage = true
+            return row
+        }
+        if !shown.isEmpty { rows.append(shown) }
+        if let newFolder {
+            rows.append([SettingsRow(id: "folder-new", title: Strings.Folders.newFolder, icon: ("add", .blue), accessory: .none, action: { [weak self] in
+                self?.dismiss(animated: true, completion: newFolder)
+            })])
+        }
+        return rows
+    }
+
+    private func chose(_ id: String?) {
+        let pick = pick
+        dismiss(animated: true) { pick(id) }
+    }
+
+    /// The folder's emoji or glyph as the row's picture; a picture's folder the folder glyph.
+    private static func mark(_ folder: Folder) -> UIImage {
+        switch SidebarRows.folderMark(folder) {
+        case .emoji(let value): .emoji(value, size: 24)
+        case .glyph(let name): Glyphs.image(name, size: 20).withTintColor(UIColor(Palette.settingsSecondary), renderingMode: .alwaysOriginal)
+        default: Glyphs.image(SidebarRows.pinGlyphPrefix, size: 20).withTintColor(UIColor(Palette.settingsSecondary), renderingMode: .alwaysOriginal)
+        }
     }
 }
 

@@ -251,6 +251,10 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             picture.isHidden = false
             picture.contentMode = .center
             picture.image = Glyphs.image(name, size: row.kind == .section ? GroupedSidebarMetrics.headingMarkGlyph : Metrics.glyph)
+        case .emoji(let value):
+            picture.isHidden = false
+            picture.contentMode = .center
+            picture.image = .emoji(value, size: row.kind == .section ? GroupedSidebarMetrics.headingMarkGlyph : Metrics.mark)
         case .placeholder(let seed):
             picture.isHidden = false
             picture.contentMode = .scaleAspectFill

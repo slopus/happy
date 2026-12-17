@@ -48,7 +48,7 @@ extension HomeViewController {
         ]
         switch group.icon {
         case .image: edit.append(MenuItem(title: Strings.Pins.removeImage, icon: "close") { [weak self] in self?.change(.edit(groupId: group.id, name: nil, icon: .some(nil), collapsed: nil)) })
-        case .glyph: edit.append(MenuItem(title: Strings.Pins.removeIcon, icon: "close") { [weak self] in self?.change(.edit(groupId: group.id, name: nil, icon: .some(nil), collapsed: nil)) })
+        case .glyph, .emoji: edit.append(MenuItem(title: Strings.Pins.removeIcon, icon: "close") { [weak self] in self?.change(.edit(groupId: group.id, name: nil, icon: .some(nil), collapsed: nil)) })
         case nil: break
         }
         return [edit, [MenuItem(title: Strings.Pins.deleteGroup, icon: "trash", destructive: true) { [weak self] in self?.delete(group) }]]
@@ -118,6 +118,7 @@ extension HomeViewController {
             PinIconPickerViewController.present(title: Strings.Pins.chooseIcon, current: nil, from: self) { [weak self] choice in
                 switch choice {
                 case .glyph(let name): made(.glyph(name))
+                case .emoji: made(nil)
                 case .photo(let image):
                     // An image is only ever set by its upload, once the group is there.
                     let making = made(nil)
@@ -146,7 +147,7 @@ extension HomeViewController {
             switch choice {
             case .glyph(let name): self?.change(.edit(groupId: group.id, name: nil, icon: .some(.glyph(name)), collapsed: nil))
             case .photo(let image): Task { await self?.upload(image, to: group.id) }
-            case nil: break
+            case .emoji, nil: break
             }
         }
     }

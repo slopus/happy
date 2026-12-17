@@ -92,6 +92,8 @@ public struct Row: Equatable, Sendable, Identifiable {
         /// A plain glyph: "search", "compose", "tasks", "agents", "doc",
         /// "calendar", "pulse" or "users".
         case glyph(String)
+        /// One emoji, drawn as it is: a folder's (folders §1.11).
+        case emoji(String)
     }
 
     public enum Status: Equatable, Sendable {
@@ -194,6 +196,11 @@ public struct Row: Equatable, Sendable, Identifiable {
     }
     /// A folder's heading: shared with others.
     public var shared = false
+    /// A folder's row, or a row in one, on a server whose folders nest
+    /// (§1.11): one card of folders under disclosures, not headings.
+    public var inFolderTree = false
+    /// A nested folder's row: the folder it is in; nil for a root.
+    public var folderParentId: String?
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id

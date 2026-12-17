@@ -672,7 +672,12 @@ final class HomeViewController: UIViewController {
     private func revealFolder(_ id: String) {
         endSearch()
         let rowId = "folder:\(id)"
-        if let row = snapshot.allRows.first(where: { $0.id == rowId }), row.collapsed == true { foldFolder(row) }
+        // A nested one's folders open with it, down from its root.
+        var opening = [id]
+        while opening.count < Folder.maxDepth, let parent = folders?.first(where: { $0.id == opening[0] })?.parentId { opening.insert(parent, at: 0) }
+        for id in opening {
+            if let row = snapshot.allRows.first(where: { $0.id == "folder:\(id)" }), row.collapsed == true { foldFolder(row) }
+        }
         Task { [weak self] in
             // Home fades back first, and an opened folder's items arrive.
             try? await Task.sleep(for: .milliseconds(250))
@@ -838,6 +843,9 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
             show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row), focusing: row.mentionAt?.messageId), for: row, animated: animated)
+        case .space where row.targetKind == "folder":
+            // A nested folder (§1.11) opens nothing: a tap folds it.
+            foldFolder(row)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break

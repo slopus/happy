@@ -876,7 +876,7 @@ final class SidebarList: UIView {
     /// task's, a group's or a folder's, or what is in one, which have one.
     static func menuFirst(_ row: Row) -> Bool {
         let kind = SidebarReorder.moveKind(row)
-        return kind == "pin" || kind == "pinGroup" || kind == "folder" || kind == "folderItem"
+        return kind == "pin" || kind == "pinGroup" || kind == "folder" || kind == "folderItem" || kind == "treeFolder" || kind == "treeItem"
     }
 
     /// Every row with a menu shows it before it lifts: on a server with

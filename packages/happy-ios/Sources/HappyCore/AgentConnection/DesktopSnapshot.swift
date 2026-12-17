@@ -300,6 +300,8 @@ extension DesktopSnapshot {
     /// Whether home shows folders in place of pin groups: the server says
     /// it has them, and the bootstrap carried them.
     public var foldersOn: Bool { folders != nil && health?.supports("folders") == true }
+    /// Whether folders nest, Notion-style, each tree with one audience (§1.11).
+    public var folderTreeOn: Bool { foldersOn && health?.supports("folderTree") == true }
     /// Whether home lists the person's inbox (§12).
     public var inboxOn: Bool { health?.supports("inbox") == true }
     /// Whether the server keeps "Hide subtasks" for the person (§11).

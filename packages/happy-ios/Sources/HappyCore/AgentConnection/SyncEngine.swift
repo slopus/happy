@@ -292,6 +292,9 @@ public actor SyncEngine {
     private var folderSeen: [String: Int] = [:]
     /// Bumped as every folder is read again: an older read's answer is dropped.
     private var foldersEpoch = 0
+    /// A read of every folder is under way, and another is asked for after it.
+    private var readingFolders = false
+    private var foldersAgain = false
     /// Bumped as the person's places (order, folds) change: a read begun
     /// before keeps the ones held.
     private var folderPlaces = 0
@@ -1836,13 +1839,16 @@ public actor SyncEngine {
         case "folder":
             return await changeFolders(.place(folderId: move.id, collapsed: nil, after: .some(move.afterId)))
         case "folderItem":
-            func ref(_ text: String?) -> FolderItemRef? {
-                guard let parts = text?.split(separator: ":", maxSplits: 1), parts.count == 2 else { return nil }
-                return FolderItemRef(kind: String(parts[0]), id: String(parts[1]))
-            }
-            guard let folderId = move.groupId, let item = ref(move.id) else { return nil }
-            return await changeFolders(.put(folderId: folderId, item: item, afterItem: ref(move.afterId),
+            guard let folderId = move.groupId, let item = FolderItemRef(text: move.id) else { return nil }
+            return await changeFolders(.put(folderId: folderId, item: item, afterItem: move.afterId.flatMap(FolderItemRef.init(text:)),
                                             fromFolderId: move.fromGroupId == folderId ? nil : move.fromGroupId))
+        case "treeFolder":
+            // A root's place is the person's own; a subfolder's its tree's.
+            guard let parentId = move.groupId else { return await changeFolders(.place(folderId: move.id, collapsed: nil, after: .some(move.afterId))) }
+            return await changeFolders(.move(folderId: move.id, parentId: parentId, afterFolderId: move.afterId))
+        case "treeItem":
+            guard let folderId = move.groupId, let item = FolderItemRef(text: move.id) else { return nil }
+            return await changeFolders(.put(folderId: folderId, item: item, afterItem: move.afterId.flatMap(FolderItemRef.init(text:)), fromFolderId: nil))
         default: break
         }
         return try? await intents.enqueue(.reorder, target: move.id, value: .object(["kind": .string(move.kind), "afterId": move.afterId.map(JSONValue.string) ?? .null]))
@@ -1860,7 +1866,7 @@ public actor SyncEngine {
         guard !stopped, desktop?.foldersOn == true else { return nil }
         var value = change.value
         switch change {
-        case .edit, .delete:
+        case .edit, .delete, .move:
             if let folder = desktop?.folders?.first(where: { $0.id == change.folderId }), folder.audience.isShared, case .object(var object) = value {
                 let version = folder.version
                 object["ifMatch"] = .string(version)
@@ -1904,6 +1910,14 @@ public actor SyncEngine {
             switch change {
             case .delete(let id):
                 hideFolder(id)
+                // A subfolder's answer is the person's listing without it.
+                if let folders = Self.foldersAnswer(response.body) { adoptTree(folders, sight: folderSight) }
+            case .create(_, _, _, _, .some, _, _), .move:
+                // Its tree changed: the answer is the person's whole listing.
+                if let folder = Self.folderAnswer(response.body), let before = headers["If-Match"], before != folder.version {
+                    ownVersions[folder.id, default: [:]][before] = folder.version
+                }
+                if let folders = Self.foldersAnswer(response.body) { adoptTree(folders, sight: sight) }
             case .place:
                 // The person's places as this change left them: newer than any read begun before.
                 folderPlaces += 1
@@ -1939,6 +1953,13 @@ public actor SyncEngine {
     private func adoptOwn(_ folder: Folder, over before: String?, sight: Int) {
         if let before, before != folder.version { ownVersions[folder.id, default: [:]][before] = folder.version }
         adoptFolder(folder, sight: sight, own: true)
+    }
+
+    /// A structural write's listing (§1.11), unless the held listing is
+    /// newer for one of its trees: an answer that came late.
+    private func adoptTree(_ folders: [Folder], sight: Int) {
+        guard !Folders.stale(folders, under: desktop?.folders) else { return }
+        adoptFolders(folders, sight: sight, placed: folderPlaces)
     }
 
     nonisolated static func folderAnswer(_ body: Data) -> Folder? {
@@ -1985,6 +2006,8 @@ public actor SyncEngine {
         guard desktop?.foldersOn == true else { return }
         if let epoch, epoch != foldersEpoch { return }
         let held = desktop?.folders
+        // Read before a tree changed that the person has since seen changed.
+        guard !Folders.stale(folders, under: held) else { return }
         let next = Self.listed(folders, over: held, fresh: sight == folderSight, placed: placed == folderPlaces) { self.admitted($0, over: $1, sight: sight) }
         guard next != held else { return }
         desktop?.folders = next
@@ -2027,14 +2050,23 @@ public actor SyncEngine {
         }
     }
 
-    /// Reads every folder again: what the person may see changed.
+    /// Reads every folder again: what the person may see changed. One
+    /// read at a time: what asks for one meanwhile is one more after it.
     func readFolders() {
+        guard !readingFolders else { return foldersAgain = true }
+        readingFolders = true
         foldersEpoch += 1
         let epoch = foldersEpoch
         let sight = folderSight, placed = folderPlaces
         Task { [client] in
-            guard let response = try? await client.send("GET", "/v0/folders"), let folders = Self.foldersAnswer(response.body) else { return }
-            self.adoptFolders(folders, sight: sight, placed: placed, epoch: epoch)
+            if let response = try? await client.send("GET", "/v0/folders"), let folders = Self.foldersAnswer(response.body) {
+                self.adoptFolders(folders, sight: sight, placed: placed, epoch: epoch)
+            }
+            self.readingFolders = false
+            if self.foldersAgain {
+                self.foldersAgain = false
+                self.readFolders()
+            }
         }
     }
 
@@ -2122,7 +2154,15 @@ public actor SyncEngine {
             }
             if held.version != payload["version"]?.stringValue || held.truncated { readFolder(id) }
         case "folder.hidden":
-            if let id = payload["folderId"]?.stringValue { hideFolder(id) }
+            guard let id = payload["folderId"]?.stringValue else { return }
+            // Where folders nest, only the listing says what went (§1.11):
+            // the tree may be shared again since.
+            guard desktop?.folderTreeOn == true else { return hideFolder(id) }
+            folderSightChanged(id)
+            readFolders()
+        case "folders.tree.updated":
+            folderSightChanged()
+            readFolders()
         case "folders.place.updated":
             let places = (payload["folders"]?.arrayValue ?? []).compactMap { place -> (id: String, collapsed: Bool, orderKey: String)? in
                 guard let id = place["id"]?.stringValue else { return nil }

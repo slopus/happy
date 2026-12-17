@@ -102,13 +102,16 @@ public struct PinnedTask: Codable, Equatable, Sendable {
 public enum PinIcon: Codable, Equatable, Sendable {
     case glyph(String)
     case image(digest: String, mime: String, thumbhash: String?)
+    /// One emoji, a folder's where the server nests them (folders §1.11).
+    case emoji(String)
 
-    enum CodingKeys: String, CodingKey { case kind, name, digest, mime, thumbhash }
+    enum CodingKeys: String, CodingKey { case kind, name, digest, mime, thumbhash, value }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(String.self, forKey: .kind) {
         case "glyph": self = .glyph(try container.decode(String.self, forKey: .name))
+        case "emoji": self = .emoji(try container.decode(String.self, forKey: .value))
         case "image":
             self = .image(digest: try container.decode(String.self, forKey: .digest), mime: (try? container.decode(String.self, forKey: .mime)) ?? "",
                           thumbhash: try? container.decodeIfPresent(String.self, forKey: .thumbhash))
@@ -127,13 +130,26 @@ public enum PinIcon: Codable, Equatable, Sendable {
             try container.encode(digest, forKey: .digest)
             try container.encode(mime, forKey: .mime)
             try container.encodeIfPresent(thumbhash, forKey: .thumbhash)
+        case .emoji(let value):
+            try container.encode("emoji", forKey: .kind)
+            try container.encode(value, forKey: .value)
         }
     }
 
-    /// As a body carries it: a glyph only (an image is set by its upload).
+    /// As a body carries it: a glyph or an emoji (an image is set by its upload).
     var json: JSONValue? {
-        guard case .glyph(let name) = self else { return nil }
-        return .object(["kind": .string("glyph"), "name": .string(name)])
+        switch self {
+        case .glyph(let name): .object(["kind": .string("glyph"), "name": .string(name)])
+        case .emoji(let value): .object(["kind": .string("emoji"), "value": .string(value)])
+        case .image: nil
+        }
+    }
+
+    /// What a body's icon says: a glyph or an emoji.
+    init?(json value: JSONValue?) {
+        if let name = value?["name"]?.stringValue, value?["kind"]?.stringValue != "emoji" { self = .glyph(name); return }
+        if value?["kind"]?.stringValue == "emoji", let emoji = value?["value"]?.stringValue { self = .emoji(emoji); return }
+        return nil
     }
 }
 

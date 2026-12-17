@@ -1070,6 +1070,9 @@ final class DetailMarkView: UIView {
             picture.backgroundColor = UIColor(Palette.settingsTilePurple)
             picture.tintColor = UIColor(Palette.settingsGlyph)
             picture.image = Glyphs.image(name, size: 40)
+        case .emoji(let value):
+            picture.contentMode = .center
+            picture.image = .emoji(value, size: 56)
         case .none:
             picture.contentMode = .center
             picture.backgroundColor = UIColor(Palette.settingsTilePurple)

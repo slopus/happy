@@ -50,5 +50,21 @@ extension Strings {
         static let tasks = "Tasks"
         static let bots = "Bots"
         static let channels = "Channels"
+        static let newSubfolder = "New Subfolder"
+        static let newSubfolderTitle = "New Subfolder"
+        static let moveTo = "Move to…"
+        static func moveTitle(_ name: String) -> String { "Move “\(name)”" }
+        static let topLevel = "Top Level"
+        static let topLevelDetail = "Keeps who it is shared with"
+        static func moveUnderTitle(_ name: String) -> String { "Move “\(name)” into another folder?" }
+        static let moveUnderMessage = "It takes that folder’s sharing: whoever sees that folder sees it and what is in it."
+        static let move = "Move"
+        static let deleteSubfolderMessage = "What is in it, and in the folders under it, goes back where it was, for everyone who sees it."
+        static let tooDeep = "Folders nest at most 8 deep."
+        static let treeFull = "This folder tree holds as many folders as it can."
+        static let inherited = "A subfolder is shared as the folder it is in."
+        static let emoji = "Emoji"
+        static let icons = "Icons"
+        static let anyEmoji = "Any emoji"
     }
 }

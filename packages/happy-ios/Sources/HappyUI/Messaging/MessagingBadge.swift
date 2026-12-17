@@ -73,7 +73,23 @@ extension UIImage {
         hashGlyphs.setObject(image, forKey: key)
         return image
     }
+
+    /// A folder's emoji (§1.11) as its mark, in its own colours, centred
+    /// on a `size`-point square.
+    static func emoji(_ value: String, size: CGFloat) -> UIImage {
+        let key = "\(size)|\(value)" as NSString
+        if let cached = emojiMarks.object(forKey: key) { return cached }
+        let text = NSAttributedString(string: value, attributes: [.font: UIFont.systemFont(ofSize: size * 0.82)])
+        let measured = text.size()
+        let box = CGSize(width: size, height: size)
+        let image = UIGraphicsImageRenderer(size: box).image { _ in
+            text.draw(at: CGPoint(x: (box.width - measured.width) / 2, y: (box.height - measured.height) / 2))
+        }.withRenderingMode(.alwaysOriginal)
+        emojiMarks.setObject(image, forKey: key)
+        return image
+    }
 }
 
 private nonisolated(unsafe) let hashGlyphs = NSCache<NSString, UIImage>()
+private nonisolated(unsafe) let emojiMarks = NSCache<NSString, UIImage>()
 #endif

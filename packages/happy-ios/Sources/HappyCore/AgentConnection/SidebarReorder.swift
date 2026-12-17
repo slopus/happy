@@ -11,6 +11,11 @@ import Foundation
 /// tasks stay put; a pinned task moves among the pinned ones, into any
 /// group (`pin`: after the task it now follows in its group, nil for
 /// first), and a group moves among the groups with its tasks (`pinGroup`).
+///
+/// Where folders nest (§1.11), a folder moves among its sibling folders
+/// with everything under it (`treeFolder`: a root in the person's own
+/// order, a subfolder in its tree's), and an item among its folder's
+/// items (`treeItem`); anything farther goes by "Move to…".
 public enum SidebarReorder {
     /// One move: the bot or task (`kind`), its ID, and the one of its kind
     /// it now follows, nil for first; a pinned task's (`pin`) also the
@@ -36,6 +41,10 @@ public enum SidebarReorder {
     /// server without pins), `pin` (a pinned task) or `pinGroup` (a
     /// group's heading); nil for a row that stays.
     public static func moveKind(_ row: Row) -> String? {
+        if row.inFolderTree {
+            guard row.kind == .space, row.targetId != nil else { return nil }
+            return row.targetKind == "folder" ? "treeFolder" : row.folderId != nil ? "treeItem" : nil
+        }
         if row.kind == .section {
             guard row.targetId != nil else { return nil }
             return row.targetKind == "pinGroup" ? "pinGroup" : row.targetKind == "folder" ? "folder" : nil
@@ -52,7 +61,7 @@ public enum SidebarReorder {
 
     /// A bot's or task's own row: what swipes to Archive.
     public static func archivable(_ row: Row) -> Bool {
-        row.kind == .space && row.depth == 0 && row.targetId != nil && (row.targetKind == "bot" || row.targetKind == "task")
+        row.kind == .space && (row.depth == 0 || row.inFolderTree) && row.targetId != nil && (row.targetKind == "bot" || row.targetKind == "task")
     }
 
     /// Whether a finger may carry `row`: a bot's or task's own row, or a group's heading.
@@ -67,6 +76,7 @@ public enum SidebarReorder {
         switch kind {
         case "pinGroup", "folder": return groups(rows, around: index)
         case "pin", "folderItem": return pinned(rows, around: index)
+        case "treeFolder", "treeItem": return siblings(rows, at: index)
         default: break
         }
         func peer(_ row: Row) -> Bool { moveKind(row) == kind }
@@ -83,6 +93,32 @@ public enum SidebarReorder {
         while at < rows.count, peer(rows[at]) {
             var end = at + 1
             while end < rows.count, rows[end].depth > 0 { end += 1 }
+            units.append(at..<end)
+            at = end
+        }
+        return units
+    }
+
+    /// The folders or items of one folder (the roots, for a root) `index`
+    /// is one of, each with what nests under it, in order.
+    private static func siblings(_ rows: [Row], at index: Int) -> [Range<Int>] {
+        let row = rows[index]
+        let kind = moveKind(row)
+        func parent(_ row: Row) -> String? { kind == "treeItem" ? row.folderId : row.folderParentId }
+        func peer(_ other: Row) -> Bool { other.depth == row.depth && moveKind(other) == kind && parent(other) == parent(row) }
+        var start = index
+        var probe = index - 1
+        while probe >= 0 {
+            if rows[probe].depth > row.depth { probe -= 1; continue }
+            guard peer(rows[probe]) else { break }
+            start = probe
+            probe -= 1
+        }
+        var units: [Range<Int>] = []
+        var at = start
+        while at < rows.count, peer(rows[at]) {
+            var end = at + 1
+            while end < rows.count, rows[end].depth > row.depth { end += 1 }
             units.append(at..<end)
             at = end
         }
@@ -136,13 +172,14 @@ public enum SidebarReorder {
     /// ("task:t1"), anything else by its ID.
     public static func moveId(_ row: Row) -> String? {
         guard let id = row.targetId else { return nil }
-        return moveKind(row) == "folderItem" ? "\(row.targetKind ?? ""):\(id)" : id
+        let kind = moveKind(row)
+        return kind == "folderItem" || kind == "treeItem" ? "\(row.targetKind ?? ""):\(id)" : id
     }
 
     /// Where the bot, task or group `kind`/`id` heads its row, if `rows`
     /// has it; a folder item (`id` "kind:id") in folder `groupId`.
     public static func index(_ rows: [Row], kind: String, id: String, groupId: String? = nil) -> Int? {
-        rows.firstIndex { moveKind($0) == kind && moveId($0) == id && (kind != "folderItem" || $0.folderId == groupId) }
+        rows.firstIndex { moveKind($0) == kind && moveId($0) == id && (kind != "folderItem" && kind != "treeItem" || $0.folderId == groupId) }
     }
 
     /// The group a pinned task or folder item is in.
@@ -226,6 +263,11 @@ public enum SidebarReorder {
                         fromGroupId: kind == "folderItem" ? rows[index].folderId : nil)
         }
         guard place != from else { return nil }
+        if kind == "treeFolder" || kind == "treeItem" {
+            let row = rows[index]
+            return Move(kind: kind, id: id, afterId: place == 0 ? nil : moveId(rows[rest[place - 1].lowerBound]),
+                        groupId: kind == "treeItem" ? row.folderId : row.folderParentId)
+        }
         return Move(kind: kind, id: id, afterId: place == 0 ? nil : rows[rest[place - 1].lowerBound].targetId)
     }
 }
