@@ -264,10 +264,22 @@ final class StateSceneTests: XCTestCase {
             XCTAssertTrue(view.isAnimating, "\(play): a tap plays it")
             try await Task.sleep(nanoseconds: 1_200_000_000)
             XCTAssertTrue(view.isAnimating, "\(play): once through, 180 frames at 60 fps")
-            for _ in 0..<80 where view.isAnimating {
+            // Lottie stops moving frames, on the last one, before it
+            // delivers the completion that puts the wand back at rest.
+            func finishedPlaying() -> Bool {
+                guard !view.isAnimating else { return false }
+                #if DEBUG
+                guard !view.isPlaybackCompletionPending else { return false }
+                #endif
+                return true
+            }
+            for _ in 0..<80 where !finishedPlaying() {
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
             XCTAssertFalse(view.isAnimating, "\(play): it stops")
+            #if DEBUG
+            XCTAssertFalse(view.isPlaybackCompletionPending, "\(play): its play ended")
+            #endif
             XCTAssertEqual(view.progress, 0, accuracy: 0.001, "\(play): back at rest")
             view.isHidden = true
             view.isHidden = false
