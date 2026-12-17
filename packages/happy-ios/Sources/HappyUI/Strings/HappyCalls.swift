@@ -36,7 +36,7 @@ extension Strings {
         static let accept = "Accept"
         static let decline = "Decline"
         static let inProgress = "Call in progress"
-        static func inProgress(people: Int) -> String { people == 1 ? "Call in progress · 1 person" : "Call in progress · \(people) people" }
+        static func people(_ count: Int) -> String { count == 1 ? "1 person" : "\(count) people" }
         static let joiningEnds = "Joining ends your current call."
         static let youreIn = "You're in this call."
         static let calling = "Calling…"

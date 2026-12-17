@@ -43,6 +43,11 @@ private struct ClusterNoSocket: WebSocketConnector {
 /// installations, as the server does a member without `mcp.manage`.
 actor ClusterServer: AgentTransport {
     private let servesMessaging = ProcessInfo.processInfo.arguments.contains("-messaging")
+    /// `-calls` with `-messaging`: Happy Calls offered (`voice_calls`), #humans with a call going on
+    /// to join, a call that ran and its recording, and a missed one. The recording's tracks are
+    /// the files in `HAPPY_CALLS_FIXTURES` (`ios.mp4`, AAC, and `p1.mp4`, Opus), as the recorder
+    /// wrote them in the interop check.
+    private let servesCalls = ProcessInfo.processInfo.arguments.contains("-calls")
     /// What answers in the server's place first, when anything does: the
     /// waitlist harness's `403 server_waitlisted` while it is on.
     nonisolated(unsafe) static var gate: (@Sendable (String) async -> HTTP1Response?)?
@@ -406,6 +411,41 @@ actor ClusterServer: AgentTransport {
         }
     }
 
+    /// Happy Calls' routes for `-calls`.
+    private func callsPreview(_ method: String, _ path: String) -> HTTP1Response? {
+        func json(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
+        let now = Date().timeIntervalSince1970 * 1000
+        let start = (now - 3_600_000).rounded()
+        func participant(_ id: String, _ user: String, joined: Double, left: Double?) -> String {
+            #"{"participantId":"\#(id)","userId":"\#(user)","broadcast":"calls/x/\#(id)","joinedAt":\#(joined),"leftAt":\#(left.map { "\($0)" } ?? "null"),"connected":\#(left == nil)}"#
+        }
+        let ran = #"{"id":"call-ran","channelId":"humans","status":"ended","endReason":"hangup","startedBy":"steve","startedAt":\#(start),"answeredAt":\#(start),"endedAt":\#(start + 754_000),"declinedBy":[],"recording":true,"participants":[\#(participant("ios", "steve", joined: start, left: start + 754_000)),\#(participant("p1", "olga", joined: start + 2_000, left: start + 750_000))]}"#
+        let missed = #"{"id":"call-missed","channelId":"humans","status":"ended","endReason":"missed","startedBy":"olga","startedAt":\#(start + 1_200_000),"answeredAt":null,"endedAt":\#(start + 1_245_000),"declinedBy":[],"recording":true,"participants":[\#(participant("p9", "olga", joined: start + 1_200_000, left: start + 1_245_000))]}"#
+        let live = #"{"id":"call-live","channelId":"humans","status":"active","endReason":null,"startedBy":"olga","startedAt":\#((now - 125_000).rounded()),"answeredAt":\#((now - 125_000).rounded()),"endedAt":null,"declinedBy":[],"recording":true,"participants":[\#(participant("l1", "olga", joined: now - 125_000, left: nil)),\#(participant("l2", "kirill", joined: now - 60_000, left: nil))]}"#
+        let fixtures = ProcessInfo.processInfo.environment["HAPPY_CALLS_FIXTURES"].map { URL(fileURLWithPath: $0) }
+        func size(_ name: String) -> Int { fixtures.flatMap { try? Data(contentsOf: $0.appendingPathComponent(name)).count } ?? 0 }
+        switch (method, path) {
+        case ("GET", "/v0/config"):
+            return json(#"{"config":{},"featureFlags":["voice_calls"]}"#)
+        case ("GET", let path) where path.hasPrefix("/v0/messaging/channels/humans/calls"):
+            return json(#"{"calls":[\#(live),\#(missed),\#(ran)],"next":null}"#)
+        case ("GET", let path) where path.hasPrefix("/v0/messaging/channels/") && path.contains("/calls"):
+            return json(#"{"calls":[],"next":null}"#)
+        case ("GET", "/v0/calls/call-live"): return json(#"{"call":\#(live)}"#)
+        case ("GET", "/v0/calls/call-ran"): return json(#"{"call":\#(ran)}"#)
+        case ("GET", "/v0/calls/call-ran/recording"):
+            return json(#"{"recording":{"callId":"call-ran","status":"ready","durationMs":null,"tracks":[{"participantId":"ios","userId":"steve","track":"audio","codec":"mp4a.40.2","mime":"audio/mp4","startOffsetMs":0,"durationMs":24875,"size":\#(size("ios.mp4")),"finished":true},{"participantId":"p1","userId":"olga","track":"audio","codec":"opus","mime":"audio/mp4","startOffsetMs":3000,"durationMs":2133,"size":\#(size("p1.mp4")),"finished":true}]}}"#)
+        case ("GET", "/v0/calls/call-missed/recording"):
+            return json(#"{"recording":{"callId":"call-missed","status":"failed","durationMs":0,"tracks":[]}}"#)
+        case ("GET", let path) where path.hasPrefix("/v0/calls/call-ran/recording/tracks/"):
+            let participant = path.split(separator: "/").dropLast().last.map(String.init) ?? ""
+            guard let data = fixtures.flatMap({ try? Data(contentsOf: $0.appendingPathComponent("\(participant).mp4")) }) else { return nil }
+            return HTTP1Response(status: 200, headers: ["content-type": "audio/mp4"], body: data)
+        default:
+            return nil
+        }
+    }
+
     /// A file's bytes for `-messaging`: a picture for any photo, preview or poster.
     private func messagingFile(_ path: String) -> Data? {
         guard path.hasPrefix("/v0/messaging/channels/"), path.contains("/files/") else { return nil }
@@ -461,6 +501,9 @@ actor ClusterServer: AgentTransport {
      "taskMemberships":[{"taskId":"t1"}],"surfaces":[]}
     """#
 
+    /// The bootstrap for `-calls`: its health says the server offers calls.
+    static let callsBootstrap = String(bootstrap.dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"calls":true}}}"#
+
     /// Bots as a server with bot kinds sends them (`-botkinds`): the Chief
     /// of Staff, every member's own and nobody's to edit, and two more, one
     /// an owner may edit; to a member (`-member`) neither is editable.
@@ -475,7 +518,7 @@ actor ClusterServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[\#(bots)],
          "tasks":[{"id":"t1","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"t1-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"t1"}],"surfaces":[],"feedUnread":2,
-         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines)}}}
+         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls)}}}
         """#
     }
 
@@ -676,6 +719,7 @@ actor ClusterServer: AgentTransport {
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
+        if servesCalls, let answer = callsPreview(method, path) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
             // `-slowmessages`: a channel's messages take three seconds, to see it open before they are read.
             if path.contains("/messages?"), ProcessInfo.processInfo.arguments.contains("-slowmessages") { try? await Task.sleep(for: .seconds(3)) }
@@ -699,7 +743,7 @@ actor ClusterServer: AgentTransport {
         }
         if let answer = ClusterChat.answer(method, path) { return ok(answer) }
         switch (method, path) {
-        case ("GET", "/v0/bootstrap/desktop"): return ok(botKinds ? botsBootstrap : Self.bootstrap)
+        case ("GET", "/v0/bootstrap/desktop"): return ok(botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap)
         case ("GET", "/v0/bots/helper") where botKinds: return ok(helperJSON)
         case ("GET", let path) where botKinds && path.hasPrefix("/v0/feed?"): return ok(#"{"items":[],"unread":2,"hasMore":false}"#)
         case ("GET", "/v0/feed/clusters") where botKinds: return ok(#"{"clusters":[]}"#)
@@ -711,7 +755,7 @@ actor ClusterServer: AgentTransport {
             helperVersion += 1
             return ok(helperJSON)
         case ("GET", "/v0/health"):
-            let served = ["\"vaults\":true"] + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : [])
+            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -882,11 +926,12 @@ actor ClusterServer: AgentTransport {
     }
 
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
-        guard livePipelines else { throw URLError(.notConnectedToInternet) }
+        // `-calls` opens the stream too: whether calls are offered is read at its hello.
+        guard livePipelines || servesCalls else { throw URLError(.notConnectedToInternet) }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         streams.append(continuation)
         continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":true}\n\n".utf8))
-        if streams.count == 1 {
+        if livePipelines, streams.count == 1 {
             Task {
                 for _ in 0..<8 {
                     try? await Task.sleep(for: .seconds(1))
@@ -1336,6 +1381,16 @@ final class ClusterHarness {
             for point in people { print("TAPNAME at=\(point) \(String(describing: plan.action(at: point)))") }
             let index = value("-tapindex", in: arguments).flatMap(Int.init) ?? 0
             if people.indices.contains(index), let action = plan.action(at: people[index]) { channel.transcriptTapped(action) }
+        }
+        if let id = value("-opencall", in: arguments) {
+            // Call `id`'s card tapped where its band is drawn, as a finger's
+            // tap is told: a live call joins, an ended one opens its recording.
+            try? await Task.sleep(for: .seconds(3))
+            func canvas(in view: UIView) -> ChatPlanView? { view as? ChatPlanView ?? view.subviews.lazy.compactMap { canvas(in: $0) }.first }
+            guard let row = channel.transcript.list.loadedItemViews.compactMap({ $0 as? AgentChatRowView }).first(where: { $0.row.plan.id == "call:" + id }),
+                  let plan = canvas(in: row), let hit = plan.plan?.hits.first(where: { if case .openCall = $0.action { true } else { false } }),
+                  let action = plan.action(at: CGPoint(x: hit.frame.midX, y: hit.frame.midY)) else { return print("OPENCALL none") }
+            channel.transcriptTapped(action)
         }
         if arguments.contains("-measure") {
             // Each own bubble's, picture's and card's trailing edge, from the

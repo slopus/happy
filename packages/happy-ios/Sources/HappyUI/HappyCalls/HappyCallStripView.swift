@@ -99,8 +99,9 @@ final class HappyCallStripView: UIView {
             actions = [.decline, .accept]
         case .live(let call):
             let people = Set(call.participants.filter { $0.leftAt == nil }.map(\.userId)).count
-            statusText = S.inProgress(people: people) + " · " + S.clock(milliseconds: now - call.startedAt)
-            noteText = busy ? S.joiningEnds : S.playbackNotice
+            // A phone's line holds the clock; who is in it goes on the note.
+            statusText = S.inProgress + " · " + S.clock(milliseconds: now - call.startedAt)
+            noteText = S.people(people) + " · " + (busy ? S.joiningEnds : S.playbackNotice)
             actions = [.join]
         }
         if status.text != statusText { status.text = statusText }
