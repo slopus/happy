@@ -51,11 +51,14 @@ public struct CloudMe: Decodable, Equatable, Sendable {
 }
 
 /// `GET /v1/servers`: the account's servers, whether a server it makes now
-/// starts on the waitlist (missing: no), and who the account is.
+/// starts on the waitlist (missing: no), whether an account with none gets
+/// the onboarding chat in place of the name form (missing: no), and who the
+/// account is.
 public struct CloudHome: Decodable, Equatable, Sendable {
     public var servers: [CloudServer]
     public var serverWaitlist: Bool?
+    public var onboardingChat: Bool?
     public var account: CloudMe?
 
-    private enum CodingKeys: String, CodingKey { case servers, serverWaitlist = "server_waitlist", account }
+    private enum CodingKeys: String, CodingKey { case servers, serverWaitlist = "server_waitlist", onboardingChat = "onboarding_chat", account }
 }

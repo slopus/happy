@@ -53,9 +53,15 @@ public struct CloudServer: Codable, Equatable, Sendable {
     /// The server's own name for itself (its node name), when it has one.
     public var displayName: String?
     public var image: Image?
+    /// A temporary server whose onboarding chat is still open: a tap opens
+    /// the chat, not the server (docs/onboarding-chat.md in happy-cluster).
+    public var onboardingChatOpen: Bool?
 
-    public init(id: String, name: String, url: String, role: Role?, displayName: String? = nil, image: Image? = nil) {
+    private enum CodingKeys: String, CodingKey { case id, name, url, role, displayName, image, onboardingChatOpen = "onboarding_chat_open" }
+
+    public init(id: String, name: String, url: String, role: Role?, displayName: String? = nil, image: Image? = nil, onboardingChatOpen: Bool? = nil) {
         self.id = id; self.name = name; self.url = url; self.role = role; self.displayName = displayName; self.image = image
+        self.onboardingChatOpen = onboardingChatOpen
     }
 
     public var title: String { displayName.flatMap { $0.isEmpty ? nil : $0 } ?? name }
@@ -380,7 +386,7 @@ public actor CloudAccount {
     /// refreshed first; a 401 refreshes it once and repeats the request. The
     /// API refusing the refresh, a second 401, or the session running out
     /// ends the account; a refresh that fails on the network keeps it.
-    private func send(_ method: String, url: URL, body: Data? = nil, accept: String = "application/json",
+    func send(_ method: String, url: URL, body: Data? = nil, accept: String = "application/json",
                       refuse: (HTTPResponse) -> any Error = { refusal($0) }) async throws -> HTTPResponse {
         guard !ended, isLive(at: now()) else { throw CloudAccountError.signInRequired }
         if let expiry = access.expiresAt, expiry.timeIntervalSince(now()) <= 60 { try await refresh(after: access.token) }
@@ -428,7 +434,7 @@ public actor CloudAccount {
         }
     }
 
-    private static func refusal(_ response: HTTPResponse, endsPass: Bool = true) -> CloudAccountError {
+    static func refusal(_ response: HTTPResponse, endsPass: Bool = true) -> CloudAccountError {
         if response.status == 401, endsPass { return .signInRequired }
         struct Failure: Decodable { let code: String?; let error: String? }
         let failure = try? JSONDecoder().decode(Failure.self, from: response.body)

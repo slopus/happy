@@ -40,6 +40,8 @@ final class CloudFlowDriver {
     var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
     var loads: (() async -> Answer)?
     var creates: ((String) async -> Answer)?
+    /// The onboarding chat's API; nil: the account's.
+    var chats: (any OnboardingChatAPI)?
     var asks: ((CloudFlowServer) async -> Answer)?
     var availability: ((String) async throws -> CloudAccount.Availability)?
     var connected: (() -> Bool)?
@@ -76,6 +78,7 @@ final class CloudFlowDriver {
         switch effect {
         case .load(let ticket): answer(ticket, limit) { await self.load() }
         case .create(let name, let ticket): answer(ticket, limit) { await self.create(name) }
+        case .createChat(let ticket): answer(ticket, limit) { await self.createChat() }
         case .ask(let server, let ticket): answer(ticket, limit) { await self.ask(server) }
         case .enter(let server, let pass, let ticket): answer(ticket, nil) { await self.enter(server, with: pass) }
         case .keep(let server, let pass, let ticket):
@@ -234,6 +237,12 @@ final class CloudFlowDriver {
             return [welcome ?? listScreen()]
         case .loadFailed, .list:
             return [listScreen()]
+        case .creatingChat(let home, _):
+            return over(home, chatScreen(nil))
+        case .chatting(let home, let server):
+            // Nothing but chats under it: Back signs out, so no list to show.
+            let chat = chatScreen(server)
+            return home.onlyChats ? [chat] : [listScreen(), chat]
         case .naming(let home, _), .creating(let home, _, _):
             if home.waitlist { return over(home, (top as? CloudWaitlistViewController).flatMap { $0.reserved == nil ? $0 : nil } ?? made(CloudWaitlistViewController(context: context, email: home.account?.email))) }
             return over(home, top as? CloudCreateViewController ?? made(CloudCreateViewController(context: context, first: home.servers.isEmpty)))
@@ -241,8 +250,10 @@ final class CloudFlowDriver {
             // A handle just reserved, or a server just made: its form stays, spinning.
             if let form = top as? CloudWaitlistViewController, form.reserved == nil { return over(home, form) }
             if let form = top as? CloudCreateViewController { return over(home, form) }
+            // A chat just completed: Complete spins until the server's first step.
+            if let chat = top as? CloudOnboardingChatViewController { return over(home, chat) }
             return over(home, connectingScreen(server))
-        case .entering(let home, _, _) where top is CloudCreateViewController:
+        case .entering(let home, _, _) where top is CloudCreateViewController || top is CloudOnboardingChatViewController:
             return over(home, top!)
         case .entering(nil, _, _) where top is CloudWaitlistViewController:
             return [top].compactMap { $0 }
@@ -274,6 +285,16 @@ final class CloudFlowDriver {
         return made(CloudConnectingViewController(context: context, server: server.server))
     }
 
+    /// The chat of `server`, or the one being made (nil); a screen's chat
+    /// is one server's.
+    private func chatScreen(_ server: CloudFlowServer?) -> CloudOnboardingChatViewController {
+        if let chat = shown.last as? CloudOnboardingChatViewController, chat.server == nil || chat.server?.id == server?.server.id { return chat }
+        return made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats))
+    }
+
+    /// The API of a chat with no account: every call is the session ended.
+    private static let signedOutChats: any OnboardingChatAPI = SignedOutChats()
+
     private func waitlistScreen(_ server: CloudFlowServer) -> CloudWaitlistViewController {
         if let waitlist = shown.last as? CloudWaitlistViewController, waitlist.reserved == nil || waitlist.reserved?.id == server.server.id { return waitlist }
         let email = server.kept.flatMap { context.account.agentConnections.server(for: $0) }.flatMap { CloudScreens.waitlistEmails[$0] }
@@ -304,9 +325,16 @@ final class CloudFlowDriver {
             if answered { list.warn(why.map { CloudScreens.problem($0) }) }
         case (let list as CloudServersViewController, _):
             if let home = screen.home { list.show(.servers(home.servers), account: home.account) }
+        case (let chat as CloudOnboardingChatViewController, .creatingChat):
+            chat.show(server: nil, offersBack: false)
+        case (let chat as CloudOnboardingChatViewController, .chatting(let home, let server)):
+            chat.show(server: server.server, offersBack: !home.onlyChats)
+        case (let chat as CloudOnboardingChatViewController, _):
+            chat.connecting()
         case (let form as CloudCreateViewController, .naming(let home, let problem)):
             form.show(first: home.servers.isEmpty, busy: false)
-            if let problem, answered { form.say(problem, why: why) }
+            // The chat off: the form, as if it had always been, without a word.
+            if let problem, answered, !Self.quiet(why) { form.say(problem, why: why) }
         case (let form as CloudCreateViewController, _):
             // Made and being opened: still spinning, until the server's first step.
             form.show(first: screen.home?.servers.isEmpty ?? true, busy: true)
@@ -315,7 +343,7 @@ final class CloudFlowDriver {
             waitlist.join(server.server, connection: server.kept ?? entered[server.server.id])
         case (let waitlist as CloudWaitlistViewController, .naming(let home, let problem)):
             waitlist.show(email: home.account?.email, busy: false)
-            if let problem, answered { waitlist.say(problem, why: why) }
+            if let problem, answered, !Self.quiet(why) { waitlist.say(problem, why: why) }
         case (let waitlist as CloudWaitlistViewController, _):
             waitlist.show(email: screen.home?.account?.email, busy: true)
         case (let connecting as CloudConnectingViewController, .failed(let home, let server)):
@@ -324,6 +352,11 @@ final class CloudFlowDriver {
             connecting.show(problem: nil, offersBack: screen.home != nil)
         default: break
         }
+    }
+
+    /// A refusal the form doesn't speak of: the chat being off.
+    private static func quiet(_ why: (any Error)?) -> Bool {
+        (why as? OnboardingChatError) == .unavailable
     }
 
     /// Puts `shown` on the stack once no transition or sheet is moving.
@@ -390,7 +423,9 @@ final class CloudFlowDriver {
         do {
             let home = try await account.home()
             let servers = home.servers.filter { $0.origin != nil }.map { CloudFlowServer($0) }
-            return (.home(Model.Home(waitlist: home.serverWaitlist ?? false, servers: servers, account: home.account)), nil)
+            let chats = servers.filter { $0.server.onboardingChatOpen == true }
+            return (.home(Model.Home(waitlist: home.serverWaitlist ?? false, servers: servers, chat: home.onboardingChat ?? false, chats: chats,
+                                     account: home.account)), nil)
         } catch CloudAccountError.signInRequired {
             return (.expired, nil)
         } catch {
@@ -416,6 +451,25 @@ final class CloudFlowDriver {
             if case CloudAccountError.signInRequired = error { return (.expired, nil) }
             guard case CloudAccountError.refused(let status, let code, _) = error, (400..<500).contains(status) else { return (.failed, error) }
             return (.rejected(status == 409 || code?.contains("taken") == true ? .taken : .refused), error)
+        }
+    }
+
+    /// A temporary server for the onboarding chat, or the account's own
+    /// whose chat is open. The chat off, or the waitlist's limit: the name
+    /// form instead.
+    func createChat() async -> Answer {
+        let api: any OnboardingChatAPI
+        if let chats { api = chats } else if let account = CloudScreens.account { api = account } else { return (.expired, nil) }
+        do {
+            return (.created(CloudFlowServer(try await api.createOnboardingChat())), nil)
+        } catch CloudAccountError.signInRequired {
+            return (.expired, nil)
+        } catch let error as OnboardingChatError {
+            return (.rejected(.refused), error)
+        } catch CloudAccountError.refused(let status, _, _) where (400..<500).contains(status) {
+            return (.rejected(.refused), nil)
+        } catch {
+            return (.failed, error)
         }
     }
 
@@ -505,10 +559,17 @@ final class CloudFlowDriver {
 private extension CloudFlowDriver.Model.Screen {
     var home: CloudFlowDriver.Model.Home? {
         switch self {
-        case .list(let home, _), .naming(let home, _), .creating(let home, _, _): home
+        case .list(let home, _), .naming(let home, _), .creating(let home, _, _), .creatingChat(let home, _), .chatting(let home, _): home
         case .connecting(let home, _, _), .entering(let home, _, _), .keeping(let home, _, _), .failed(let home, _), .reserved(let home, _, _), .banned(let home, _): home
         default: nil
         }
     }
+}
+/// A chat's API with no account under it: the session ended.
+private struct SignedOutChats: OnboardingChatAPI {
+    func createOnboardingChat() async throws -> CloudServer { throw CloudAccountError.signInRequired }
+    func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
+    func sendOnboardingChat(_ server: String, key: UUID, reply: OnboardingChatReply) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
+    func completeOnboardingChat(_ server: String) async throws -> CloudServer { throw CloudAccountError.signInRequired }
 }
 #endif
