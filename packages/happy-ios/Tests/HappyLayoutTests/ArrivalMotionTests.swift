@@ -28,4 +28,13 @@ final class ArrivalMotionTests: XCTestCase {
         XCTAssertEqual(top.x, -150 + 300 * 0.86, accuracy: 0.001)
         XCTAssertEqual(top.y, 40 - 80 * 0.86, accuracy: 0.001)
     }
+
+    /// A streaming reply shows its first 30 of 200: it grows from the
+    /// foot of what shows, not from the foot of all it will be.
+    func testAStreamingReplyGrowsFromTheFootOfWhatShows() {
+        let size = CGSize(width: 300, height: 200)
+        let shown = CGPoint(x: -150, y: 30 - 100).applying(ArrivalMotion.startTransform(size: size, foot: 30))
+        XCTAssertEqual(shown.x, -150, accuracy: 0.001)
+        XCTAssertEqual(shown.y, -70, accuracy: 0.001)
+    }
 }

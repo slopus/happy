@@ -390,7 +390,9 @@ final class AgentChatUltraList: UIView {
             let now = CACurrentMediaTime()
             let grown = ArrivalMotion.arrivals(plans.suffix(ArrivalMotion.maxRows + 1).map { plan in
                 let identity = "chat:row:\(plan.id)"
-                return (id: identity, grows: plan.fromAnotherPerson, known: known[identity] != nil)
+                // Another person's message, or an agent's words: once, as
+                // the row first shows, however its reply goes on streaming.
+                return (id: identity, grows: plan.fromAnotherPerson || plan.revealable, known: known[identity] != nil)
             })
             arrivals = grown.filter { $0.key != landing?.identity }.mapValues { (delay: $0, at: now) }
         }
@@ -736,10 +738,15 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         if let delay = row.transcript?.takeArrival(row.identity) { arrive(after: delay) }
     }
 
-    /// Someone else's new message grows in from its sender's side, on Core
-    /// Animation's clock: the main thread only hands the animations over.
+    /// Someone else's new message, a person's or an agent's, grows in from
+    /// its sender's side, on Core Animation's clock: the main thread only
+    /// hands the animations over. A streaming reply's words keep coming out
+    /// over it (`reveal`), on the same layers, untouched.
     private func arrive(after delay: Double) {
-        let start = CATransform3DMakeAffineTransform(ArrivalMotion.startTransform(size: plan.size))
+        // The canvas is as tall as the whole message; a reply coming out
+        // shows only its first words, and grows from their foot.
+        let size = CGSize(width: plan.size.width, height: max(height, plan.size.height))
+        let start = CATransform3DMakeAffineTransform(ArrivalMotion.startTransform(size: size, foot: height))
         let begin = CACurrentMediaTime() + delay
         for layer in [canvas.layer, reveal.overlay] {
             let grow = CASpringAnimation(keyPath: "transform")
