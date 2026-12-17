@@ -68,6 +68,9 @@ data class ToolUse(
     val isResult: Boolean get() = preview != null || space != null || presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
 }
 
+/** Where a message's reactions stand: under the agent's words, the reader's own bubble, or another person's, with or without a face's lane. */
+enum class ReactionSide { Agent, Own, Faced, Plain }
+
 /** The message a row draws a piece of; null for rows of no message (a day, a turn's end). */
 val ConversationRow.messageId: String?
     get() = when (this) {
@@ -76,10 +79,39 @@ val ConversationRow.messageId: String?
         is ConversationRow.SelfNote -> messageId
         is ConversationRow.Failure -> messageId
         is ConversationRow.Undisplayable -> messageId
+        is ConversationRow.ReactionBar -> messageId
         is ConversationRow.Text, is ConversationRow.Reasoning, is ConversationRow.Picture, is ConversationRow.Media,
         is ConversationRow.Tool, is ConversationRow.GenUi, is ConversationRow.Collaborator -> key.substringBefore(':')
         else -> null
     }
+
+/** Where a message's reactions stand under [row]: a person's by their [ConversationRow.Person], anything else the agent's. */
+fun reactionSideOf(row: ConversationRow): ReactionSide {
+    val person = (row as? ConversationRow.User)?.person ?: return if (row is ConversationRow.User) ReactionSide.Own else ReactionSide.Agent
+    return when {
+        person.own -> ReactionSide.Own
+        person.faced -> ReactionSide.Faced
+        else -> ReactionSide.Plain
+    }
+}
+
+/**
+ * Each message's [ConversationRow.ReactionBar] after its last row in [rows] (oldest first), from
+ * [reactionsOf]; [sideOf] says where it stands. A message none of whose rows show has none.
+ */
+fun withReactionBars(rows: List<ConversationRow>, reactionsOf: (String) -> Reactions?, sideOf: (ConversationRow) -> ReactionSide = ::reactionSideOf): List<ConversationRow> {
+    var out: ArrayList<ConversationRow>? = null
+    for (i in rows.indices) {
+        val row = rows[i]
+        out?.add(row)
+        val id = row.messageId ?: continue
+        if (rows.getOrNull(i + 1)?.messageId == id) continue
+        val reactions = reactionsOf(id)?.takeUnless { it.isEmpty } ?: continue
+        if (out == null) out = ArrayList<ConversationRow>(rows.size + 8).apply { addAll(rows.subList(0, i + 1)) }
+        out.add(ConversationRow.ReactionBar("$id:reactions", id, reactions, sideOf(row)))
+    }
+    return out ?: rows
+}
 
 /**
  * One row of a conversation as the phone draws it. A message becomes one
@@ -134,6 +166,9 @@ sealed interface ConversationRow {
         /** Another person's message where names and faces show: it keeps the face's room at its start. */
         val faced: Boolean get() = named && !own
     }
+
+    /** A message's reactions, under it on the side it stands ([ReactionSide]). */
+    data class ReactionBar(override val key: String, val messageId: String, val reactions: Reactions, val side: ReactionSide) : ConversationRow
 
     data object UnreadDivider : ConversationRow { override val key = "chat:unread" }
 

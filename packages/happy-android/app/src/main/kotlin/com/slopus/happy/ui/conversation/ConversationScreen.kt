@@ -211,6 +211,8 @@ class ConversationScreenActions(
     val onJumpToLatest: () -> Unit = {},
     /** What a held message offers besides Copy and Select, by its ID and whether it is the reader's own. */
     val messageExtras: @Composable (messageId: String, own: Boolean) -> com.slopus.happy.ui.chat.LiftExtras? = { _, _ -> null },
+    /** What reaction chips do; null where the server keeps no reactions. */
+    val reactions: ReactionActions? = null,
 )
 
 /**
@@ -357,6 +359,7 @@ fun ConversationScreen(
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
             messageExtras = actions.messageExtras,
+            reactions = actions.reactions,
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },
             exports = MediaExports(
                 exporter,
@@ -912,12 +915,18 @@ internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List
     fun author(row: ConversationRow?): String? = (row as? ConversationRow.User)?.let { user ->
         if (self == null || user.author == null || user.author == self) "" else user.author
     }
+    // A message's reactions stand under it without parting its run.
+    fun near(index: Int, step: Int): ConversationRow? {
+        var at = index + step
+        while (rows.getOrNull(at) is ConversationRow.ReactionBar) at += step
+        return rows.getOrNull(at)
+    }
     return rows.mapIndexed { index, row ->
         val user = row as? ConversationRow.User ?: return@mapIndexed row
         val who = author(user)!!
         // The newest row is the first.
-        val starts = author(rows.getOrNull(index + 1)) != who
-        val ends = author(rows.getOrNull(index - 1)) != who
+        val starts = author(near(index, 1)) != who
+        val ends = author(near(index, -1)) != who
         val person = if (who.isEmpty()) ConversationRow.Person(self.orEmpty(), "", own = true, startsGroup = starts, endsGroup = ends)
         else ConversationRow.Person(who, names[who]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = starts, endsGroup = ends)
         if (user.person == person) user else user.copy(person = person)

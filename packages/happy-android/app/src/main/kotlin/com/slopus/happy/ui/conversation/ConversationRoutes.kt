@@ -323,6 +323,7 @@ internal fun AgentSession.makeConversation(
     grouped = toolCallsGrouped,
     thinking = thinkingShown,
     partials = { client.messagePartials },
+    self = { catalog.value.userId },
     sent = {
         onUserMessage()
         clearPushes(agentId, emptyList())
@@ -583,6 +584,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     LaunchedEffect(holder, task) { task?.let(holder::followTask) }
     FocusRequests(entry, route.messageId) { id -> conversation.goTo(id) }
     val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    val you = stringResource(R.string.messaging_you)
+    val someone = stringResource(R.string.messaging_someone)
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
@@ -601,7 +604,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             usage = usage,
             onRefreshUsage = session.usage::refresh,
             bubbleColor = settings.userMessageBubbleColor,
-            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable) {
+            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, you, someone) {
                 ConversationScreenActions(
                     onBack = { nav.popBackStack() },
                     onCompose = { nav.composeConversation(route.connectionId) },
@@ -623,9 +626,11 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onLoadNewer = conversation::loadNewer,
                     onJumpToLatest = conversation::jumpToLatest,
                     messageExtras = { messageId, _ ->
-                        if (!LocalConversationFeatures.current.messageWindow) null
-                        else com.slopus.happy.ui.chat.LiftExtras(listOf(copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_COPY_LINK)))
+                        val link = if (LocalConversationFeatures.current.messageWindow) copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_COPY_LINK) else null
+                        val reactions = liftReactions(messageId, conversation::reactionsOf, conversation::toggleReaction)
+                        if (link == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link), reactions)
                     },
+                    reactions = if (features.reactions) ReactionActions(conversation::toggleReaction, reactorNames(session, you, someone)) else null,
                     onOpenArtifact = { row -> nav.openArtifact(route.connectionId, row.ref) },
                     onOpenSpace = if (!spacesAvailable) null else { result ->
                         nav.openSpace(com.slopus.happy.ui.spaces.SpaceRoute(route.connectionId, result.id, result.preview))

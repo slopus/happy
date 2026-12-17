@@ -7,6 +7,7 @@ import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.strings
+import com.slopus.happy.conversation.Reactions
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -213,6 +214,8 @@ data class ChannelMessage(
     val version: String? = null,
     val attachments: List<MessagingFile> = emptyList(),
     val service: ServiceMessage? = null,
+    /** Its emoji reactions (happy-cluster's §8); null where the server sent none, as an event's copy. */
+    val reactions: Reactions? = null,
 ) {
     val isService: Boolean get() = service != null
 
@@ -233,6 +236,7 @@ data class ChannelMessage(
                 version = versionOf(o["version"]),
                 attachments = o["attachments"].arr.orEmpty().mapNotNull(MessagingFile::parse).take(MAX_MESSAGING_FILES),
                 service = if (o["kind"].str == "service") ServiceMessage.parse(o["service"]) else null,
+                reactions = Reactions.of(o),
             )
         }
     }

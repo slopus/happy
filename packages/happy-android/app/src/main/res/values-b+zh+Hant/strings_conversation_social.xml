@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="conversation_message_unavailable">此訊息無法使用</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="other">%2$s：%1$d 個表情回應</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="other">還有 %d 人</item>
+    </plurals>
 </resources>

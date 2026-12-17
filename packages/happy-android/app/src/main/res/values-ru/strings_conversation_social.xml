@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="conversation_message_unavailable">Это сообщение недоступно</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d реакция</item>
+        <item quantity="few">%2$s: %1$d реакции</item>
+        <item quantity="many">%2$s: %1$d реакций</item>
+        <item quantity="other">%2$s: %1$d реакции</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">и ещё %d</item>
+        <item quantity="few">и ещё %d</item>
+        <item quantity="many">и ещё %d</item>
+        <item quantity="other">и ещё %d</item>
+    </plurals>
 </resources>

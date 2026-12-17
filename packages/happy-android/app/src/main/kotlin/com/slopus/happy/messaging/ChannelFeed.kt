@@ -5,6 +5,8 @@ import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.AgentHello
 import com.slopus.happy.chat.str
+import com.slopus.happy.conversation.Reactions
+import com.slopus.happy.conversation.Reactor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -278,6 +280,14 @@ class ChannelFeed internal constructor(
                 state.update { it.copy(messages = merge(it.messages, listOf(message)), pending = it.pending.filter { p -> p.id != message.id }) }
                 if (event.type == MessagingSource.MESSAGE_CREATED) markReadIfDue()
             }
+            MessagingSource.REACTIONS_UPDATED -> {
+                if (data["channelId"].str != channelId) return
+                val id = data["messageId"].str ?: return
+                val me = source.me()?.let { Reactor(false, it) }
+                state.update { view ->
+                    view.copy(messages = view.messages.map { m -> if (m.id != id) m else m.copy(reactions = (m.reactions ?: Reactions.NONE).updated(data, me) ?: return@map m) })
+                }
+            }
             MessagingSource.MEMBER_UPDATED -> {
                 if (data["channelId"].str != channelId) return
                 val userId = data["userId"].str ?: return
@@ -398,6 +408,33 @@ class ChannelFeed internal constructor(
         state.update { it.copy(messages = merge(it.messages, listOf(edited))) }
     }
 
+    /**
+     * The reader's [emoji] on [messageId] added or taken back: shown at once, then as the server
+     * answers. A change its events made meanwhile stands over the answer, and a refusal puts it back.
+     */
+    fun toggleReaction(messageId: String, emoji: String) {
+        val me = source.me()?.let { Reactor(false, it) } ?: return
+        val message = state.value.messages.firstOrNull { it.id == messageId }?.takeUnless { it.deleted } ?: return
+        val before = message.reactions ?: Reactions.NONE
+        val adding = emoji !in before.mine
+        setReactions(messageId, before.revision) { before.toggled(emoji, me) }
+        scope.launch {
+            val answer = try {
+                backend.react(channelId, messageId, emoji, adding)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            setReactions(messageId, before.revision) { answer?.let { Reactions.answer(it, before.revision) } ?: before }
+        }
+    }
+
+    /** [messageId]'s reactions as [to] says, unless an event moved them past [revision]. */
+    private fun setReactions(messageId: String, revision: Long, to: () -> Reactions) = state.update { view ->
+        view.copy(messages = view.messages.map { m -> if (m.id != messageId || (m.reactions?.revision ?: 0) != revision) m else m.copy(reactions = to()) })
+    }
+
     suspend fun delete(message: ChannelMessage) {
         val deleted = try {
             backend.delete(channelId, message.id, message.version)
@@ -427,7 +464,10 @@ class ChannelFeed internal constructor(
             held.forEach { byId[it.id] = it }
             incoming.forEach { message ->
                 val current = byId[message.id]
-                if (current == null || !current.deleted && (message.deleted || message.changedAt >= current.changedAt)) byId[message.id] = message
+                val newer = if (current == null || !current.deleted && (message.deleted || message.changedAt >= current.changedAt)) message else current
+                // An event's copy carries no reactions; of two lists the later revision's stands.
+                val reactions = listOfNotNull(current?.reactions, message.reactions).maxByOrNull { it.revision }
+                byId[message.id] = if (newer.reactions == reactions) newer else newer.copy(reactions = reactions)
             }
             return byId.values.sortedBy { it.seq }
         }

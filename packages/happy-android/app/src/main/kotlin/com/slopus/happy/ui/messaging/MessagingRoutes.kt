@@ -249,6 +249,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         val found = try { feed.goTo(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         if (!found) work.notice = resources.getString(R.string.conversation_message_unavailable)
     }
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null
@@ -257,7 +258,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         if (listed) wasListed = true
         else if (wasListed && nav.currentBackStackEntry?.destination?.hasRoute<ChannelRoute>() == true) nav.popBackStack()
     }
-    val actions = remember(feed, work, resources) {
+    val actions = remember(feed, work, resources, features.reactions) {
         ChannelScreenActions(
             onBack = { nav.popBackStack() },
             onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
@@ -270,6 +271,10 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onLoadOlder = feed::loadOlder,
             onLoadNewer = feed::loadNewer,
             onJumpToLatest = feed::jumpToLatest,
+            reactions = if (!features.reactions) null else com.slopus.happy.ui.conversation.ReactionActions(
+                feed::toggleReaction,
+                com.slopus.happy.ui.conversation.reactorNames(session, resources.getString(R.string.messaging_you), resources.getString(R.string.messaging_someone)),
+            ),
             onAtEnd = feed::atEnd,
             onRetryOpen = feed::retryOpen,
             onNoticeClosed = { work.notice = null },
@@ -318,7 +323,6 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onJoin = callActions.onJoin,
         )
     }
-    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
     com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features) {
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, bubbleColor = bubbleColor, references = references,

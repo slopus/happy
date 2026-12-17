@@ -500,6 +500,8 @@ data class Message(
      * ID (`<runId>:<index>`): a row's identity, never asked of the computer.
      */
     val localId: Boolean = false,
+    /** Its emoji reactions (happy-cluster's §8); null where the server sent none, as an older one or an event's copy. */
+    val reactions: Reactions? = null,
 ) {
     val text: String get() = content.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
 
@@ -552,6 +554,7 @@ data class Message(
                 error = o["error"].obj,
                 undisplayable = o["undisplayable"].str,
                 localId = o["localId"].bool == true,
+                reactions = Reactions.of(o),
             )
         }
     }

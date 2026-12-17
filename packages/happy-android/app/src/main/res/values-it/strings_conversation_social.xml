@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="conversation_message_unavailable">Questo messaggio non è disponibile</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d reazione</item>
+        <item quantity="many">%2$s: %1$d reazioni</item>
+        <item quantity="other">%2$s: %1$d reazioni</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">e %d altro</item>
+        <item quantity="many">e altri %d</item>
+        <item quantity="other">e altri %d</item>
+    </plurals>
 </resources>

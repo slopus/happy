@@ -6,4 +6,12 @@
 -->
 <resources>
     <string name="conversation_message_unavailable">This message isn\'t available</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d reaction</item>
+        <item quantity="other">%2$s: %1$d reactions</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
 </resources>

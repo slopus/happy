@@ -39,6 +39,7 @@ import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.ServiceMessage
 import com.slopus.happy.conversation.ServiceSaid
+import com.slopus.happy.conversation.withReactionBars
 import com.slopus.happy.ui.chat.BubblePalette
 import com.slopus.happy.ui.chat.CopyMenuAction
 import com.slopus.happy.agent.HappyLink
@@ -182,7 +183,8 @@ internal fun channelRows(
         val ends = (rows.getOrNull(index + 1) as? ConversationRow.User)?.person?.startsGroup != false
         if (ends != person.endsGroup) rows[index] = row.copy(person = person.copy(endsGroup = ends))
     }
-    return ChannelRows(rows.asReversed(), files)
+    val reacted = view.messages.filter { it.reactions?.isEmpty == false && !it.deleted && !it.isService }.associate { it.id to it.reactions }
+    return ChannelRows(withReactionBars(rows, reacted::get).asReversed(), files)
 }
 
 /**
@@ -286,6 +288,8 @@ internal fun ChannelTranscript(
     }
     val resources = LocalResources.current
     val messages = remember(view.messages) { view.messages.associateBy { it.id } }
+    // What a lift reads when it opens, past the row's last composition.
+    val latest = rememberUpdatedState(messages)
     val channelId = view.channel?.id.orEmpty()
     // A channel's files are read as the agent chat's media, and shown, played and opened by its own
     // tiles, viewer, player and file cards ([MessagingMediaAccess] is where one becomes the other).
@@ -319,9 +323,14 @@ internal fun ChannelTranscript(
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
         messageExtras = { messageId, _ ->
-            if (!com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow || messages[messageId]?.deleted != false) null
-            else com.slopus.happy.ui.chat.LiftExtras(listOf(com.slopus.happy.ui.conversation.copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_COPY_LINK)))
+            if (messages[messageId]?.deleted != false) null
+            else {
+                val link = if (com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow) com.slopus.happy.ui.conversation.copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_COPY_LINK) else null
+                val reactions = actions.reactions?.let { com.slopus.happy.ui.conversation.liftReactions(messageId, { id -> latest.value[id]?.reactions }, it.onToggle) }
+                if (link == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link), reactions)
+            }
         },
+        reactions = actions.reactions,
         exports = media?.let {
             com.slopus.happy.ui.conversation.MediaExports(
                 exporter,

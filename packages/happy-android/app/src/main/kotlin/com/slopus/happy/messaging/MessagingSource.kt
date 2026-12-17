@@ -369,6 +369,7 @@ class MessagingSource(
         const val MEMBER_UPDATED = "messaging.member.updated"
         const val MESSAGE_CREATED = "messaging.message.created"
         const val MESSAGE_UPDATED = "messaging.message.updated"
+        const val REACTIONS_UPDATED = "messaging.reactions.updated"
         const val READ_UPDATED = "messaging.read.updated"
 
         fun toJson(list: MessagingList): JsonObject = buildJsonObject {

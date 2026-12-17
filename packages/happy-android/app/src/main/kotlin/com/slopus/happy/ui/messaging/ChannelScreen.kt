@@ -113,6 +113,8 @@ class ChannelScreenActions(
     val onLoadNewer: () -> Unit = {},
     /** The way down from a window ([com.slopus.happy.messaging.ChannelFeed.jumpToLatest]). */
     val onJumpToLatest: () -> Unit = {},
+    /** What reaction chips do; null where the server keeps no reactions. */
+    val reactions: com.slopus.happy.ui.conversation.ReactionActions? = null,
     val onAtEnd: (Boolean) -> Unit = {},
     val onRetryOpen: () -> Unit = {},
     val onNoticeClosed: () -> Unit = {},

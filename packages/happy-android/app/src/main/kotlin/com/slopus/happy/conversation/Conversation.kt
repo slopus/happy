@@ -248,6 +248,8 @@ class Conversation(
     private val outbox: CloudOutbox? = null,
     private val cloudMetrics: CloudMetrics? = null,
     private val deliveryPhase: StateFlow<SyncPhase>? = null,
+    /** The reader's user ID, whose reactions are theirs ([Reactions.mine]); null where nobody is signed in by one. */
+    private val self: () -> String? = { null },
 ) {
     /**
      * A send on its way: the person's [text], its pictures and its [files].
@@ -867,7 +869,8 @@ class Conversation(
         }
         val after = MessageStream.reduce(before, event, now())
         streams[id] = after
-        after.message?.let { messages[id] = it }
+        // An event's copy carries no reactions: the ones shown stay until their own event.
+        after.message?.let { messages[id] = if (it.reactions == null && shown?.reactions != null) it.copy(reactions = shown.reactions) else it }
         return after
     }
 
@@ -1129,6 +1132,37 @@ class Conversation(
         }
     }
 
+    /**
+     * The reader's [emoji] on [messageId] added or taken back: shown at once, then as the server
+     * answers. A change its events made meanwhile stands over the answer, and a refusal puts it back.
+     */
+    fun toggleReaction(messageId: String, emoji: String) {
+        scope.launch(lane) {
+            val me = self()?.let { Reactor(false, it) } ?: return@launch
+            val message = messages[messageId] ?: return@launch
+            val before = message.reactions ?: Reactions.NONE
+            val adding = emoji !in before.mine
+            messages[messageId] = message.copy(reactions = before.toggled(emoji, me))
+            publish()
+            val answer = try {
+                api.react(agentId, messageId, emoji, adding)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            val now = messages[messageId] ?: return@launch
+            // Its events, whole lists, came while it was asked: they are newer than the answer.
+            if ((now.reactions?.revision ?: 0) != before.revision) return@launch
+            messages[messageId] = now.copy(reactions = answer?.let { Reactions.answer(it, before.revision) } ?: before)
+            publish()
+        }
+    }
+
+    /** [messageId]'s reactions as shown. */
+    fun reactionsOf(messageId: String): Reactions? =
+        state.value.rows.firstNotNullOfOrNull { row -> (row as? ConversationRow.ReactionBar)?.takeIf { it.messageId == messageId }?.reactions }
+
     /** The way down from a window: the newest, read whole. */
     fun jumpToLatest() {
         scope.launch(lane) { if (detached) attach() }
@@ -1204,6 +1238,11 @@ class Conversation(
                 val id = payload["messageId"].str ?: return
                 follow(id, MessageStream.Event.Deleted)
                 forget(id)
+            }
+            "message.reactions.updated" -> {
+                val id = payload["messageId"].str ?: return
+                val message = messages[id] ?: return
+                messages[id] = message.copy(reactions = (message.reactions ?: Reactions.NONE).updated(payload, self()?.let { Reactor(false, it) }) ?: return)
             }
             "run.started" -> {
                 val run = payload["run"].obj ?: return
@@ -2444,6 +2483,13 @@ class Conversation(
             val sections = ToolSections.group(rows, working, sectionsEnded, apart) { row -> messages[row.key.substringBeforeLast(':')]?.createdAt?.takeIf { it > 0 } }
             rows = ArrayList(sections)
         }
+        // Whose a person's message is, as the screen places it ([peopleRows]): no reader or no author is the reader's own.
+        val me = self()
+        rows = ArrayList(withReactionBars(rows, { id -> messages[id]?.reactions }) { row ->
+            val user = row as? ConversationRow.User ?: return@withReactionBars ReactionSide.Agent
+            val author = messages[user.messageId]?.userId
+            if (me == null || author == null || author == me) ReactionSide.Own else ReactionSide.Faced
+        })
         if (!detached) for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, parentAgentId, false)) }
         if (!detached) for (send in outgoing) {
             val action = send.action

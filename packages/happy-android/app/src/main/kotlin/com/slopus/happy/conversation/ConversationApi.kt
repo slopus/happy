@@ -147,6 +147,10 @@ open class ConversationApi(
     open suspend fun messagesAround(agentId: String, messageId: String, limit: Int = 60): MessageWindow =
         MessageWindow.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?around=${escape(messageId)}&limit=$limit&omitToolData=true")) ?: throw invalid()
 
+    /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: the message's reactions after, `{reactions, myReactions}`. */
+    open suspend fun react(agentId: String, messageId: String, emoji: String, on: Boolean): JsonObject =
+        call(if (on) "PUT" else "DELETE", "/v0/agents/${escape(agentId)}/messages/${escape(messageId)}/reactions/${escape(emoji)}", if (on) JsonObject(emptyMap()) else null)
+
     /** The models a message can run with, and the mode new work is sent with when nothing was picked. */
     open suspend fun catalog(): ModeCatalog {
         val catalog = ModeCatalog.parse(call("GET", "/v0/config"))

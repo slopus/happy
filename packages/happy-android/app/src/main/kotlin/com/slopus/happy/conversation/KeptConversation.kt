@@ -109,6 +109,7 @@ data class KeptConversation(
             message.error?.let { put("error", it) }
             message.undisplayable?.let { put("undisplayable", it) }
             if (message.localId) put("localId", true)
+            message.reactions?.putInto(this)
         }
 
         private fun blockJson(block: Block): JsonObject = when (block) {

@@ -226,6 +226,8 @@ class ConversationRowActions(
     val exports: MediaExports? = null,
     /** What a held message offers besides Copy and Select ([com.slopus.happy.ui.chat.LiftExtras]), by its ID and whether it is the reader's own. */
     val messageExtras: @Composable (messageId: String, own: Boolean) -> com.slopus.happy.ui.chat.LiftExtras? = { _, _ -> null },
+    /** What a message's reaction chips do; null where they are only shown. */
+    val reactions: ReactionActions? = null,
 )
 
 /** A held tile's menu ([MediaExportMenu]): what does the actions, and how the file behind a viewer key is staged. */
@@ -390,6 +392,7 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             is ConversationRow.Change -> ChangeRow(row.change, content)
             is ConversationRow.Service -> ServiceRow(row, actions, content)
             is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
+            is ConversationRow.ReactionBar -> ReactionBarRow(row, actions.reactions, actions.onOpenPerson, content)
         }
     }
 }

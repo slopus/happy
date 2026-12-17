@@ -69,6 +69,8 @@ interface MessagingBackend {
     suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList()): ChannelMessage
     suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage
     suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage
+    /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: its reactions after, `{reactions, myReactions}`. */
+    suspend fun react(channelId: String, messageId: String, emoji: String, on: Boolean): JsonObject = throw MessagingException(MessagingRefusal.NotFound)
     suspend fun read(channelId: String, seq: Long): ReadState
     /** From [seq] on (null: the whole channel, marked with no seq). */
     suspend fun unread(channelId: String, seq: Long?): ReadState
@@ -212,6 +214,11 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
 
     override suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage = refusals {
         message(client.decode<JsonObject>("DELETE", messagePath(channelId, messageId), headers = ifMatch(version)))
+    }
+
+    override suspend fun react(channelId: String, messageId: String, emoji: String, on: Boolean): JsonObject = refusals {
+        val path = "${messagePath(channelId, messageId)}/reactions/${AgentClient.escape(emoji)}"
+        if (on) client.decode<JsonObject>("PUT", path, JsonObject(emptyMap())) else client.decode<JsonObject>("DELETE", path)
     }
 
     override suspend fun read(channelId: String, seq: Long): ReadState = refusals {

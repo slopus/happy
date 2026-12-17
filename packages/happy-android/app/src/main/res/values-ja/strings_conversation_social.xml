@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="conversation_message_unavailable">このメッセージは表示できません</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="other">%2$s: リアクション%1$d件</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="other">ほか%d人</item>
+    </plurals>
 </resources>
