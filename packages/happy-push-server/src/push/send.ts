@@ -82,6 +82,18 @@ export async function sendPushMessages(env: Env, messages: readonly PushMessage[
             };
             return null;
         }
+        // A VoIP installation takes only call pushes, which iOS requires the
+        // app to report to CallKit; a call push goes only where it rings.
+        if (message.call ? !takesCalls(device) : device.kind === 'voip') {
+            tickets[index] = {
+                status: 'error',
+                message: message.call
+                    ? `"${to}" takes no call pushes; register a voip installation (iOS) or send to an FCM one`
+                    : `"${to}" is a voip installation, which takes only call pushes`,
+                details: { reason: 'CallPushMismatch' },
+            };
+            return null;
+        }
         // Keyed by recipient, not sender: the hosted happy-server sends for
         // every user from a few IPs, while one token getting flooded is the
         // abuse an open send endpoint invites. Unknown tokens are answered
@@ -140,6 +152,11 @@ export async function sendPushMessages(env: Env, messages: readonly PushMessage[
         console.error(`push: failed to record deliveries: ${error instanceof Error ? error.message : String(error)}`);
     }
     return tickets;
+}
+
+/** Whether a call push rings this installation: iOS VoIP, or any FCM one. */
+function takesCalls(device: DeviceRecord): boolean {
+    return device.kind === 'voip' || device.provider === 'fcm';
 }
 
 async function deliver(

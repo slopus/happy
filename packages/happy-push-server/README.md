@@ -40,6 +40,7 @@ All request errors use one envelope: `{ "errors": [{ "code", "message", "details
     "provider": "apns",                                  // optional: "apns" | "fcm" | "expo"; defaults to apns for ios, fcm for android
     "pushToken": "<APNs hex | FCM registration token | ExponentPushToken[…]>",
     "environment": "production",                         // apns only: "production" | "development" (APNs sandbox). Default production.
+    "kind": "standard",                                  // optional: "standard" | "voip" (an iOS PushKit token; see below). Default standard.
     "metadata": {                                        // optional; every field optional, ≤128 chars
         "deviceName": "…", "deviceModel": "…", "osName": "…", "osVersion": "…",
         "appVersion": "…", "appBuild": "…", "locale": "…", "timezone": "…"
@@ -53,6 +54,7 @@ The response is `200 { "token": "HappyPushToken[3MTQ1KZhQAh5CdD4rY7xRX]" }`. The
 
 - **Stable.** The token is keyed on `(appId, deviceId)`. A rotated push token, a switch between Expo and native delivery (either way), new metadata, or a re-registration after unregister all update the same row and return the same `HappyPushToken[…]` token. If `metadata` is omitted, the stored metadata is kept.
 - **No double delivery.** A push token can be live on only one install, per provider. If it is registered under a new `deviceId`, for example after a reinstall that generated a fresh id, the old install is marked inactive with `inactive_reason = 'superseded'`. The old `HappyPushToken[…]` token then answers `DeviceNotRegistered`, so happy-server's existing cleanup deletes it. A partial unique index enforces this rule in the database too.
+- **VoIP installations.** An iOS app that rings calls registers its PushKit token as a second installation of the same `deviceId`, with `"kind": "voip"` (platform `ios`, provider `apns`; anything else is 400). It gets a `HappyPushToken[…]` of its own, stable like the standard one, and the two never replace each other: an install is keyed on `(appId, deviceId, kind)`. A VoIP installation takes only call pushes ([below](#call-pushes)). Unregistering a `deviceId` deactivates both.
 - APNs tokens are lowercased. `environment` is ignored, and stored as `production`, for `fcm` and `expo`.
 - `ALLOWED_APP_IDS` restricts which `appId`s may register (403 `APP_NOT_ALLOWED`). The default in `wrangler.jsonc` lists the mobile app ids (`com.ex3ndr.happy`, `com.slopus.happy.preview`, `com.slopus.happy.dev`) and the native macOS app ids (`com.slopus.happy.native.mac`, `.preview`, `.dev`, from the HappyMac target in `packages/happy-ios/project.yml`).
 - **macOS registers as `ios`.** APNs for a macOS app works the same way: same hosts, same token auth, the topic is the app's bundle id, and the payload format is the same. The difference is on the client: the HappyMac entitlements currently have no `com.apple.developer.aps-environment`, and the app does not call `NSApplication.registerForRemoteNotifications()` yet.
@@ -75,7 +77,7 @@ The response is `200 { "token": "HappyPushToken[3MTQ1KZhQAh5CdD4rY7xRX]" }`. The
 
 ### `POST /v1/devices/unregister` (public)
 
-`{ "deviceId", "appId" }` → `200 { "ok": true }`, including for unknown installs. This marks the install inactive. Its `HappyPushToken[…]` id stays reserved, so re-registering returns the same token.
+`{ "deviceId", "appId" }` → `200 { "ok": true }`, including for unknown installs. This marks the install inactive, its VoIP installation too. Its `HappyPushToken[…]` id stays reserved, so re-registering returns the same token.
 
 ### `POST /v1/push/send` (public, called by happy-server, self-hosted servers, and happy-cli)
 
@@ -109,6 +111,7 @@ No auth header is needed. The body is one message or an array of messages, with 
 | `contentAvailable` | `aps.content-available: 1` (wake the app for a visible alert too) | — |
 | `priority` | `high` → `apns-priority: 10`, `normal` → `5` | `high` → `android.priority: HIGH`, `normal` → `NORMAL` |
 | `ttl` | `apns-expiration` = now + ttl (`0` → `0`: try once, don't store) | `android.ttl` = `"<ttl>s"` |
+| `call` | VoIP installations only: a PushKit push ([Call pushes](#call-pushes)) | `android.priority: HIGH` |
 
 **Priority.** `priority` is `'high' | 'normal'`:
 
@@ -117,6 +120,16 @@ No auth header is needed. The body is one message or an array of messages, with 
 - FCM deprioritizes apps whose high-priority messages don't show a notification, so send data-only pushes at `normal` unless they really need to arrive at once.
 
 **Background pushes.** On iOS, a message with no title, subtitle, or body is sent as a background push: `apns-push-type: background` and `content-available: 1`. Apple requires priority 5 for background pushes, so they always go out at 5, even when the message asks for `high`.
+
+### Call pushes
+
+A message with `"call": true` rings a call or stops it ringing (Happy Calls). It carries only `data` (with `priority`, `ttl`), and goes only where a call rings:
+
+- To a **VoIP installation**: an APNs push with `apns-push-type: voip`, `apns-topic: <appId>.voip`, `apns-priority: 10` and `apns-expiration` from `ttl`. The payload is `{ "body": <data> }`: no `aps`, as PushKit hands the whole payload to the app. iOS requires the app to report every VoIP push to CallKit, so send one only for a call.
+- To an **FCM installation**: the usual data-only message (`data.body` is the JSON string of `data`), always at `android.priority: HIGH`, with `android.ttl` from `ttl`. The app shows its own full-screen call notification.
+- To any other installation (a standard APNs or an Expo one) it is not sent: the recipient's ticket is an error with `details.reason: 'CallPushMismatch'` and no `details.error`, and the install stays active. The same goes for an ordinary message (no `call`) to a VoIP installation.
+
+The same APNs `.p8` key signs VoIP pushes; the app's App ID needs the Push Notifications capability and the app the `voip` background mode, nothing more here.
 
 **Size limit.** Payloads over 4096 bytes return `MessageTooBig` without calling the provider.
 
