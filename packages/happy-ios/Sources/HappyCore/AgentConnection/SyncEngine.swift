@@ -216,6 +216,10 @@ public actor SyncEngine {
     /// among `snapshot.rows`, as `derive` last drew them: an update redraws
     /// only its agent's rows (one in each folder it is in, and its own).
     private var agentRows: [String: [Int]] = [:]
+    /// What folders hold that home lists nowhere else (`FolderExtras`),
+    /// and what of it is being read.
+    private var folderExtras = FolderExtras()
+    private var readingExtras: Set<String> = []
     /// The tasks the person's membership says are unread, as last derived.
     private var unreadTasks: Set<String> = []
     private var shownRows: [String: Int] = [:]
@@ -1462,7 +1466,8 @@ public actor SyncEngine {
             desktop.folders = desktop.foldersOn ? overlay.folders(desktop.folders, me: desktop.profile?.userId) : nil
             snapshot.folders = desktop.folders
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
-                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought))
+                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, extras: folderExtras))
+            if let folders = desktop.folders { readFolderExtras(folders) }
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -2019,6 +2024,47 @@ public actor SyncEngine {
         }
     }
 
+    /// Reads what `folders` hold that home has no row for yet: the
+    /// automata, Spaces' titles, and public channels the person isn't in.
+    private func readFolderExtras(_ folders: [Folder]) {
+        let joined = Set(messagingState.channels.map(\.id))
+        let missing = folderExtras.missing(in: folders, joined: joined)
+        if missing.automata, folderExtras.automata == nil { readAutomata() }
+        for id in missing.spaces where readingExtras.insert("space:\(id)").inserted {
+            Task { [client] in
+                let title = try? await client.spaceApp(id).title
+                self.readingExtras.remove("space:\(id)")
+                // One unreadable stays out, untitled, until home is read again.
+                self.folderExtras.spaces[id] = title ?? ""
+                if title != nil { self.deriveSoon() }
+            }
+        }
+        for id in missing.channels where readingExtras.insert("channel:\(id)").inserted {
+            Task { [client] in
+                let detail = try? await client.channel(id)
+                self.readingExtras.remove("channel:\(id)")
+                guard let channel = detail?.channel, channel.kind == .channel, channel.visibility == .public else { return }
+                self.folderExtras.channels[id] = channel
+                self.deriveSoon()
+            }
+        }
+    }
+
+    /// Every automaton the person sees, read again.
+    private func readAutomata() {
+        guard readingExtras.insert("automata").inserted else { return }
+        Task { [client] in
+            struct Answer: Decodable { var automata: [Lossy<FolderExtras.Automaton>] }
+            let answer = try? await client.decode(Answer.self, "GET", "/v0/automata")
+            self.readingExtras.remove("automata")
+            guard let answer else { return }
+            let automata = Dictionary(answer.automata.compactMap(\.value).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            guard automata != self.folderExtras.automata else { return }
+            self.folderExtras.automata = automata
+            self.deriveSoon()
+        }
+    }
+
     /// What the person may see of folders changed: `id`'s alone, or any.
     private func folderSightChanged(_ id: String? = nil) {
         folderSight += 1
@@ -2062,6 +2108,7 @@ public actor SyncEngine {
         case "task.left", "automaton.shown", "automaton.hidden", "bot.access.changed", "messaging.member.updated":
             folderSightChanged()
             readFolders()
+            if type.hasPrefix("automaton.") { readAutomata() }
         case "conversation.read.updated":
             guard let value = payload["read"], let data = try? JSONEncoder().encode(value),
                   let read = try? JSONDecoder().decode(ConversationRead.self, from: data) else { return }
@@ -2070,6 +2117,8 @@ public actor SyncEngine {
             reads.append(read)
             desktop?.conversationReads = reads
             deriveSoon()
+        case "automaton.updated", "automaton.created", "automaton.archived", "automaton.unarchived":
+            readAutomata()
         default:
             if type.hasPrefix("policies.") {
                 folderSightChanged()

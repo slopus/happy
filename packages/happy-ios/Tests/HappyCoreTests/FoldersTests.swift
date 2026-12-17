@@ -279,4 +279,27 @@ final class FoldersTests: XCTestCase {
         let newer = SyncEngine.listed(listed, over: held, fresh: true, placed: true) { next, _ in next }
         XCTAssertEqual(newer.map(\.id), ["launch", "someday"])
     }
+
+    /// Automata, Spaces and public channels the person isn't in are read
+    /// for the folders and drawn in them; until read, they keep their place.
+    func testAutomataSpacesAndUnjoinedChannelsShowInFolders() throws {
+        var desktop = try desktop()
+        desktop.folders?[1].items.append(Folder.Item(kind: "channel", id: "open", addedBy: nil, addedAt: 3))
+        XCTAssertEqual(FolderExtras().missing(in: desktop.folders!, joined: ["general"]).automata, true)
+        XCTAssertEqual(FolderExtras().missing(in: desktop.folders!, joined: ["general"]).spaces, ["s1"])
+        XCTAssertEqual(FolderExtras().missing(in: desktop.folders!, joined: ["general"]).channels, ["open"])
+        let open = MessagingWire.Channel(id: "open", kind: .channel, name: "open", topic: "", visibility: .public, dmUserIds: nil, createdBy: "u", createdAt: 1, updatedAt: 1,
+                                         archivedAt: nil, lastSeq: 1, lastMessageAt: nil, memberCount: 2, version: "1")
+        desktop.conversationReads = [ConversationRead(agentId: "a1-agent", readAt: 5)]
+        let extras = FolderExtras(automata: ["a1": .init(id: "a1", name: "Watcher", agentId: "a1-agent", replyPending: true, lastReplyAt: 9)], spaces: ["s1": "Board"], channels: ["open": open])
+        let rows = SidebarRows.make(desktop, settings: [:], extras: extras)
+        let someday = rows.filter { $0.folderId == "someday" && $0.kind != .section }
+        XCTAssertEqual(someday.map(\.label), ["Three", "Two", "Watcher", "Board", "open"])
+        let watcher = try XCTUnwrap(someday.first { $0.targetKind == "automaton" })
+        XCTAssertEqual(watcher.agentId, "a1-agent")
+        XCTAssertTrue(watcher.unread, "it answered after the person last read")
+        XCTAssertEqual(watcher.status, .working)
+        XCTAssertEqual(someday.first { $0.label == "Board" }?.targetKind, "space")
+        XCTAssertEqual(someday.last?.targetKind, MessagingRows.channelKind)
+    }
 }

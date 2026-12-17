@@ -24,7 +24,7 @@ public enum SidebarRows {
     /// and being joined or restored (`TaskAccess`), with when: listed, live
     /// and first in Recent, until the server says.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
-                            returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:]) -> [Row] {
+                            returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:], extras: FolderExtras = FolderExtras()) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         let tasksByID = Dictionary((desktop.tasks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -159,10 +159,33 @@ public enum SidebarRows {
                         botRow(bot)
                         if rows.indices.contains(at), let agentId = rows[at].agentId { mention(at, reads[agentId]?.mentions ?? 0) }
                     case "channel":
-                        guard let channel = channels[item.id] else { continue }
-                        rows.append(channel)
+                        if let channel = channels[item.id] {
+                            rows.append(channel)
+                        } else if let channel = extras.channels[item.id], channel.archivedAt == nil {
+                            // A public channel the person isn't in: it opens as a preview, to join.
+                            var row = Row(id: MessagingRows.rowId(channel.id), nodeId: channel.id, kind: .space, label: channel.name ?? "", mark: .glyph("hash"),
+                                          targetKind: MessagingRows.channelKind)
+                            row.targetId = channel.id
+                            rows.append(row)
+                        } else { continue }
+                    case "automaton":
+                        guard let automaton = extras.automata?[item.id], !automaton.archived else { continue }
+                        // Its own agent's conversation is where people talk to it.
+                        var row = Row(id: "automaton:\(automaton.id)", nodeId: "automaton:\(automaton.id)", kind: .space, label: automaton.name,
+                                      mark: automaton.avatar.map { .image(path: "/v0/automata/\(AgentClient.escape(automaton.id))/avatar", thumbhash: $0.thumbhash) } ?? .placeholder(seed: automaton.id),
+                                      status: automaton.replyPending ? .working : .none, unread: automaton.unread(reads[automaton.agentId]),
+                                      agentId: automaton.agentId, targetKind: "automaton")
+                        row.targetId = automaton.id
+                        rows.append(row)
+                        if let read = reads[automaton.agentId], read.mentions > 0 { mention(at, read.mentions) }
+                    case "space":
+                        guard let title = extras.spaces[item.id], !title.isEmpty else { continue }
+                        // Opened as its published edition, as a shared link opens it.
+                        var row = Row(id: "space:\(item.id)", nodeId: "space:\(item.id)", kind: .space, label: title, mark: .glyph("layers"), targetKind: "space")
+                        row.targetId = item.id
+                        rows.append(row)
                     default:
-                        // Automata and Spaces aren't on the phone yet; they keep their place.
+                        // A kind this phone doesn't know keeps its place.
                         continue
                     }
                     guard rows.indices.contains(at) else { continue }

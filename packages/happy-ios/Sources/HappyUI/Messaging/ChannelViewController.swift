@@ -46,6 +46,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var linkState: Strings.HeaderStatus.State = .connecting
     /// Whether the person's role may start new work: Compose shows then.
     private var mayWrite = false
+    /// A public channel the reader isn't in (opened from a folder) reads as
+    /// a preview: Join stands where the composer would, until they join.
+    private let joinBar = UIButton(configuration: .filled())
+    private var libraryLoaded = false
+    private var joining = false
+    private var previewing: Bool { joined == nil && libraryLoaded }
     private var composing = false
     private let empty = UILabel()
     let card: AgentInputCardView
@@ -195,6 +201,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         composerScrim.isUserInteractionEnabled = false
         view.addSubview(composerScrim)
         view.addSubview(card)
+        joinBar.isHidden = true
+        joinBar.accessibilityIdentifier = "channel-join"
+        joinBar.configuration?.cornerStyle = .capsule
+        joinBar.configuration?.baseBackgroundColor = UIColor(Palette.text)
+        joinBar.configuration?.baseForegroundColor = UIColor(Palette.background)
+        joinBar.addAction(UIAction { [weak self] _ in self?.join() }, for: .primaryActionTriggered)
+        view.addSubview(joinBar)
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
         view.addSubview(mentions.list)
@@ -292,9 +305,14 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     private func libraryChanged(_ state: MessagingLibrary.State) {
         let joined = state.joined(channelId)
+        libraryLoaded = state.loaded
         if !hasOpeningRead, let joined {
             hasOpeningRead = true
             readSeqAtOpen = joined.read.unread > 0 ? joined.read.readSeq : nil
+            decideDivider()
+        } else if !hasOpeningRead, state.loaded {
+            // A preview: nothing of it is the reader's to have read.
+            hasOpeningRead = true
             decideDivider()
         }
         // Left or archived elsewhere: the screen goes back.
@@ -306,6 +324,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let changed = joined != self.joined || state.people != people
         self.joined = joined
         people = state.people
+        applyPreview()
         guard changed else { return }
         updateMentionPeople()
         applyHeader()
@@ -371,6 +390,37 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func updateMentionPeople() {
         let teammates = feedState.members.compactMap { people[$0.userId] }.filter { !$0.name.isEmpty }
         mentions.update(teammates: teammates, me: session.home.userId)
+    }
+
+    /// The preview's Join in the composer's place, or the composer.
+    private func applyPreview() {
+        let previewing = previewing
+        guard joinBar.isHidden == previewing else { return }
+        joinBar.isHidden = !previewing
+        card.isHidden = previewing
+        if previewing {
+            let name = (title ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+            joinBar.configuration?.title = joining ? "…" : Strings.Messaging.joinChannel(name)
+        }
+        view.setNeedsLayout()
+    }
+
+    /// Joins the channel previewed: the composer comes as the list has it.
+    private func join() {
+        guard !joining else { return }
+        joining = true
+        joinBar.configuration?.showsActivityIndicator = true
+        Task { [weak self, library, channelId] in
+            do {
+                _ = try await library.join(channelId)
+                Haptics.play(.drop)
+            } catch {
+                guard let self else { return }
+                Alerts.show(Strings.Messaging.failed, Store.describe(error), on: self)
+            }
+            self?.joining = false
+            self?.joinBar.configuration?.showsActivityIndicator = false
+        }
     }
 
     private func applyHeader() {
@@ -517,6 +567,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         header.maxWidth = ChatTitleLayout.maxWidth(barWidth: transcriptWidth)
         let layout = ChatScreenLayout(size: view.bounds.size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, cardHeight: card.height(fitting:))
         card.setLayoutFrame(layout.card)
+        if !joinBar.isHidden {
+            let height = min(card.frame.height, 50)
+            joinBar.frame = CGRect(x: card.frame.minX, y: card.frame.maxY - height, width: card.frame.width, height: height)
+        }
         composerScrim.setLayoutFrame(ChatFootLayout(size: view.bounds.size, card: layout.card).scrim)
         headerScrim.setLayoutFrame(layout.headerScrim)
         // The transcript starts under the navigation bar and scrolls under

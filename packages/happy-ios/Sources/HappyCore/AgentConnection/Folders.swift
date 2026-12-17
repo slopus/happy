@@ -405,3 +405,79 @@ public struct ServerHealth: Codable, Equatable, Sendable {
 
     public func supports(_ flag: String) -> Bool { capabilities[flag] == true }
 }
+
+/// What folders hold that home lists nowhere else, read for them: the
+/// automata the person sees, the Spaces in a folder, and the public
+/// channels in one the person hasn't joined (§1.1).
+public struct FolderExtras: Equatable, Sendable {
+    /// An automaton as its row draws it (API.md "Automata").
+    public struct Automaton: Decodable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+        public var agentId: String
+        public var avatar: AgentWire.Avatar?
+        /// A person waits for its answer.
+        public var replyPending: Bool
+        /// When it last answered (`automaton_reply`), for §3.4's unread.
+        public var lastReplyAt: Double?
+        public var archived: Bool
+
+        public init(id: String, name: String, agentId: String, avatar: AgentWire.Avatar? = nil, replyPending: Bool = false, lastReplyAt: Double? = nil, archived: Bool = false) {
+            self.id = id
+            self.name = name
+            self.agentId = agentId
+            self.avatar = avatar
+            self.replyPending = replyPending
+            self.lastReplyAt = lastReplyAt
+            self.archived = archived
+        }
+
+        enum CodingKeys: String, CodingKey { case id, name, agentId, avatar, replyPending, lastReplyAt, archivedAt }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            name = try container.decode(String.self, forKey: .name)
+            agentId = try container.decode(String.self, forKey: .agentId)
+            avatar = (try? container.decodeIfPresent(AgentWire.Avatar.self, forKey: .avatar)) ?? nil
+            replyPending = ((try? container.decodeIfPresent(JSONValue.self, forKey: .replyPending)) ?? nil).map { $0 != .null } ?? false
+            lastReplyAt = (try? container.decodeIfPresent(Double.self, forKey: .lastReplyAt)) ?? nil
+            archived = ((try? container.decodeIfPresent(Double.self, forKey: .archivedAt)) ?? nil) != nil
+        }
+
+        /// Unread for the person: it answered after what they last read (§3.4).
+        public func unread(_ read: ConversationRead?) -> Bool {
+            guard let lastReplyAt else { return false }
+            return lastReplyAt > (read?.readAt ?? 0)
+        }
+    }
+
+    /// Every automaton the person sees, by ID; nil until read.
+    public var automata: [String: Automaton]?
+    /// The Spaces' titles, by ID.
+    public var spaces: [String: String] = [:]
+    /// Public channels the person isn't in, by ID.
+    public var channels: [String: MessagingWire.Channel] = [:]
+
+    public init(automata: [String: Automaton]? = nil, spaces: [String: String] = [:], channels: [String: MessagingWire.Channel] = [:]) {
+        self.automata = automata
+        self.spaces = spaces
+        self.channels = channels
+    }
+
+    /// What `folders` hold that this doesn't know yet: whether automata are
+    /// to be read, and which Spaces and channels (`joined` aside).
+    public func missing(in folders: [Folder], joined: Set<String>) -> (automata: Bool, spaces: [String], channels: [String]) {
+        var automata = false, spaces: [String] = [], channels: [String] = []
+        var seen = Set<FolderItemRef>()
+        for item in folders.flatMap(\.items) where seen.insert(item.ref).inserted {
+            switch item.kind {
+            case "automaton": if self.automata?[item.id] == nil { automata = true }
+            case "space": if self.spaces[item.id] == nil { spaces.append(item.id) }
+            case "channel": if !joined.contains(item.id), self.channels[item.id] == nil { channels.append(item.id) }
+            default: break
+            }
+        }
+        return (automata, spaces, channels)
+    }
+}

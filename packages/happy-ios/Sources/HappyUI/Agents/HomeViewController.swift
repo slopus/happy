@@ -825,6 +825,10 @@ final class HomeViewController: UIViewController {
                 guard let controller = await self?.surfaceScreen(row), let self else { return }
                 show(controller, for: row, animated: animated)
             }
+        case .space where row.targetKind == "space":
+            // A Space in a folder: its published edition.
+            guard let id = row.targetId, session.snapshot.references.servesSpaces else { return }
+            present(SpaceViewController(session: session, id: id, preview: false, title: row.label), animated: animated)
         case .space where row.openSpace != nil:
             guard let viewer = place(row) else { return }
             present(viewer, animated: animated)

@@ -56,7 +56,7 @@ extension HomeViewController {
     static func itemRef(_ row: Row) -> FolderItemRef? {
         guard row.kind == .space, row.depth == 0, let id = row.targetId else { return nil }
         switch row.targetKind {
-        case "task", "bot": return FolderItemRef(kind: row.targetKind!, id: id)
+        case "task", "bot", "automaton", "space": return FolderItemRef(kind: row.targetKind!, id: id)
         case MessagingRows.channelKind: return FolderItemRef(kind: "channel", id: id)
         default: return nil
         }
