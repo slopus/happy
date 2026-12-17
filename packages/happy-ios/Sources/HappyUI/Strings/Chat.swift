@@ -61,6 +61,15 @@ extension Strings {
         /// The lift menu's quick reactions, and a chip's action (not in en.ts).
         public static func react(_ emoji: String) -> String { "React with \(emoji)" }
         public static let reactionFailed = "Couldn’t react"
+        /// The pinned-message bar and its list (not in en.ts).
+        public static let pinnedMessage = "Pinned message"
+        public static func pinnedOf(_ index: Int, _ count: Int) -> String { "Pinned message \(index) of \(count)" }
+        public static func pinnedMessages(_ count: Int) -> String { count == 1 ? "1 pinned message" : "\(count) pinned messages" }
+        public static let allPinnedMessages = "All pinned messages"
+        public static let pinnedAttachment = "Attachment"
+        public static let pinFailed = "Couldn’t pin"
+        public static let unpinFailed = "Couldn’t unpin"
+        public static let tooManyPins = "This conversation has 50 pinned messages, the most it can have. Unpin one first."
         public static let tooManyReactions = "That message has as many reactions as it can take."
         /// EmptyMessages.tsx (not in en.ts)
         public static func created(_ time: String) -> String { "Created \(time)" }

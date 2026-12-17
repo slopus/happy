@@ -180,6 +180,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         headerScrim.presence = 0
         view.addSubview(headerScrim)
         view.addSubview(calls.strip)
+        followPins()
         calls.host = self
         calls.title = { [weak self] in self?.header.titleView.text ?? "" }
         calls.onHeader = { [weak self] in self?.showHeader(animated: true) }
@@ -305,6 +306,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         // Its calls are followed while the page is in the stack.
         if isMovingFromParent || navigationController?.isBeingDismissed == true {
             calls.stop()
+            pinned?.stop()
             // A window read far back is let go: the channel opens on its newest next time.
             Task { [feed] in await feed.returnToNewest() }
         }
@@ -607,6 +609,24 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     // MARK: Layout
 
+    /// Where the transcript's rows start: under the bar, and the call
+    /// strip and the pins when they show.
+    private var contentTop: CGFloat = 0
+    /// The channel's pinned messages, under the bar where the server keeps them.
+    private var pinned: PinnedMessages?
+
+    private func followPins() {
+        guard pinned == nil, session.home.serves("messagePins") else { return }
+        let channelId = channelId
+        let pinned = PinnedMessages(session: session, conversation: .channel(channelId))
+        pinned.host = self
+        pinned.open = { [weak self] messageId in _ = self?.focus(HappyLink.Message(conversation: .channel(channelId), messageId: messageId)) }
+        pinned.changed = { [weak self] in self?.view.setNeedsLayout() }
+        self.pinned = pinned
+        view.insertSubview(pinned.bar, aboveSubview: headerScrim)
+        pinned.start()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let maxWidth = ContentWidth.maxWidth
@@ -639,6 +659,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             calls.strip.apply(strip)
             listTop += strip.size.height
         }
+        if let pinned {
+            pinned.layout(width: view.bounds.width, barFoot: listTop, maxWidth: maxWidth)
+            listTop += pinned.room
+        }
+        contentTop = listTop
         transcript.setViewport(frame: layout.list, insets: UIEdgeInsets(top: listTop, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
         mentions.place(card: card.frame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
         keyboard?.refresh()
@@ -652,7 +677,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     /// top of the transcript and while that day's own pill shows there.
     private func placeSticky() {
         typealias M = MessagingMetrics
-        let rest = view.safeAreaInsets.top + M.stickyTop
+        let rest = contentTop + M.stickyTop
         let inset = (M.separatorRow - M.pillHeight) / 2
         var current: (id: String, isDay: Bool, top: CGFloat)?
         var next: CGFloat?
@@ -874,7 +899,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
         guard let message = feedState.messages.first(where: { $0.id == id }), message.status == .active else { return [] }
         let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id))
-        return [link].compactMap { $0 } + ownActions(message)
+        let pin = message.isService ? nil : pinned?.item(for: message.id)
+        return [link, pin].compactMap { $0 } + ownActions(message)
     }
 
     /// What a held message's reaction bar offers, where the server takes

@@ -273,6 +273,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// the title keeps the bar's middle; a new task gets it once the
     /// computer has made it.
     private var viewers: ViewersFloat?
+    /// The conversation's pinned messages, under the bar where the
+    /// server keeps them.
+    private var pinned: PinnedMessages?
 
     init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false,
          focusing messageId: String? = nil) {
@@ -330,6 +333,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 self?.creating = false
                 if let self {
                     followViewers(id)
+                    followPins()
                     showHeader(animated: true)
                 }
                 self?.skillsFollow?.cancel()
@@ -362,6 +366,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             view.addSubview(transcriptHeaderScrim)
             if let viewers { view.addSubview(viewers.slot) }
         }
+        followPins()
         // Back, the title, and Compose alone, a glass circle as Back is:
         // the permission mode is on the detail the title opens. New work
         // has Back alone until its first send.
@@ -687,6 +692,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             modelsWatch?.invalidate()
             headerWatch?.invalidate()
             proposals.stop()
+            pinned?.stop()
             // The list lets go of its rows, and of this screen with them.
             ultra.deactivate()
             // Read ahead, it stays read for a quick way back.
@@ -1192,6 +1198,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         view.setNeedsLayout()
     }
 
+    /// The pins bar, once the conversation exists on a server that keeps pins.
+    private func followPins() {
+        guard pinned == nil, !previewing, isViewLoaded, !media.agentId.isEmpty, session.home.serves("messagePins") else { return }
+        let agentId = media.agentId
+        let pinned = PinnedMessages(session: session, conversation: .agent(agentId))
+        pinned.host = self
+        pinned.open = { [weak self] messageId in _ = self?.focus(HappyLink.Message(conversation: .agent(agentId), messageId: messageId)) }
+        pinned.changed = { [weak self] in self?.view.setNeedsLayout() }
+        self.pinned = pinned
+        view.insertSubview(pinned.bar, aboveSubview: transcriptHeaderScrim)
+        pinned.start()
+    }
+
     /// The faces fade in under the title while someone is here or was
     /// lately, and out with the header.
     private func updateViewers(animated: Bool) {
@@ -1280,6 +1299,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// session too, whenever home has it: from a closed app that is after
     /// this screen is up.
     private func follow(_ home: HomeSnapshot) {
+        followPins()
         let busy = References.busy(in: home.allRows)
         if busy != homeBusy {
             let shown = subagentReferences
@@ -2000,8 +2020,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             tabBar: tabBarHeight
         ) { [card] width in card.height(fitting: width) }
         transcriptHeaderScrim.setLayoutFrame(screen.headerScrim)
+        let pinsRoom = pinned?.room ?? 0
+        pinned?.layout(width: view.bounds.width, barFoot: view.safeAreaInsets.top, maxWidth: ContentWidth.maxWidth)
         if let viewers {
-            let frame = ChatHeaderLayout.viewers(width: view.bounds.width, barFoot: view.safeAreaInsets.top)
+            let frame = ChatHeaderLayout.viewers(width: view.bounds.width, barFoot: view.safeAreaInsets.top + pinsRoom)
             if viewers.slot.frame != frame { viewers.slot.frame = frame }
             updateViewers(animated: true)
         }
@@ -2033,7 +2055,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if pagesOn { layoutPages(card: screen.card.union(dock), listBottom: listBottom) }
         else if ultra.frame != view.bounds { ultra.frame = view.bounds }
         ultra.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
-        ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0),
+        ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top + pinsRoom, left: 0, bottom: listBottom, right: 0),
                           keyboard: insetMotion)
         // Centred in what the transcript shows of itself.
         missing?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
@@ -2227,6 +2249,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
               !media.agentId.isEmpty else { return nil }
         let messageId = String(id.prefix { $0 != "/" })
         return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId))
+    }
+
+    /// Pin or Unpin on a held message the server holds.
+    private func pinItem(forPlan id: String) -> MenuItem? {
+        guard let pinned, let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id) else { return nil }
+        return pinned.item(for: String(id.prefix { $0 != "/" }))
     }
 
     /// What a held message's reaction bar offers, where the server takes
@@ -3355,7 +3383,7 @@ extension ChatViewController: AgentChatTranscriptHost {
                     plan: plan, selection: selection,
                     canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                     setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                    host: self, actions: [link(forPlan: plan.id)].compactMap { $0 },
+                    host: self, actions: [link(forPlan: plan.id), pinItem(forPlan: plan.id)].compactMap { $0 },
                     reactions: liftReactions(forPlan: plan.id)
                 )
                 if MessageLiftOverlay.present(source, in: window) != nil { return }
