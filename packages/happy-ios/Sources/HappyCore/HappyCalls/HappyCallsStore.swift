@@ -1,0 +1,740 @@
+import Foundation
+import HappyWire
+
+/// What the media reports, on its own schedule, from any thread.
+public struct HappyCallMediaEvents: Sendable {
+    public var connection: @Sendable (HappyCallsStore.MediaStatus) -> Void
+    /// The relay would not take the session, or gave up dialing it: the call
+    /// goes on once a renewed credential arrives.
+    public var relayRefused: @Sendable (String) -> Void
+    public var microphone: @Sendable (HappyCallsStore.Microphone) -> Void
+    /// Nil once their broadcast is gone.
+    public var peer: @Sendable (String, HappyCallsStore.PeerMedia?) -> Void
+    public var selfSpeaking: @Sendable (Bool) -> Void
+
+    public init(connection: @escaping @Sendable (HappyCallsStore.MediaStatus) -> Void, relayRefused: @escaping @Sendable (String) -> Void,
+                microphone: @escaping @Sendable (HappyCallsStore.Microphone) -> Void, peer: @escaping @Sendable (String, HappyCallsStore.PeerMedia?) -> Void,
+                selfSpeaking: @escaping @Sendable (Bool) -> Void) {
+        self.connection = connection
+        self.relayRefused = relayRefused
+        self.microphone = microphone
+        self.peer = peer
+        self.selfSpeaking = selfSpeaking
+    }
+}
+
+/// One call's open media: microphone, relay connection, playback. Made by
+/// the app (`HappyCallMediaEngine`), closed by the store when the call ends here.
+public protocol HappyCallMedia: AnyObject, Sendable {
+    /// Moves to a renewed relay credential, redialing, keeping the call.
+    func relayUpdate(_ relay: HappyCallWire.Relay)
+    /// Everyone else in the call now: participant ID to broadcast path. Only these are played.
+    func participantsUpdate(_ peers: [String: String])
+    func mutedUpdate(_ muted: Bool)
+    /// Asks for the microphone again where it is unavailable, keeping the call.
+    func microphoneRetry()
+    /// A voice's level, 0 to 1; nil for the microphone.
+    func level(_ participantId: String?) -> Float
+    func stats() -> HappyCallsStore.MediaStats
+    /// Releases everything. Idempotent.
+    func close()
+}
+
+public typealias HappyCallMediaOpen = @Sendable (HappyCallWire.Session, HappyCallMediaEvents) async throws -> any HappyCallMedia
+
+/// The account's calls: the one call this phone is in, with its media, the
+/// DM calls ringing for the person, and each channel's call history as a
+/// channel's page asks for it. A port of the desktop's `callsStore.ts` and
+/// `callsHistoryStore.ts`.
+///
+/// `calls.*` events are hints: each says which call to read again from the
+/// server. A reconnect reads every call held again. Off the main thread.
+public actor HappyCallsStore {
+    /// Where the phone's own call stands.
+    public enum Phase: String, Sendable, Equatable {
+        /// The server has not answered the start or join yet.
+        case starting
+        /// Joined; the media is opening or has not reached the relay.
+        case connecting
+        case live
+        /// The media lost the relay and is dialing it again, or waits for a
+        /// credential it will take. Only hanging up or the server's end leaves.
+        case reconnecting
+    }
+
+    public enum MediaStatus: Sendable, Equatable { case connecting, connected, reconnecting }
+
+    /// Whether the microphone feeds the call. Without one the person stays
+    /// and listens; `microphoneRetry` speaks from it once it opens.
+    public enum Microphone: Sendable, Equatable {
+        case opening
+        case on
+        case unavailable(String)
+    }
+
+    public struct PeerMedia: Sendable, Equatable {
+        /// Their voice is arriving.
+        public var heard: Bool
+        public var speaking: Bool
+        public init(heard: Bool, speaking: Bool) { self.heard = heard; self.speaking = speaking }
+    }
+
+    public struct MediaStats: Sendable, Equatable {
+        public var framesSent = 0
+        public var framesReceived = 0
+        /// Failed to open, replayed, or not sealed when they had to be.
+        public var framesDropped = 0
+        public init(framesSent: Int = 0, framesReceived: Int = 0, framesDropped: Int = 0) {
+            self.framesSent = framesSent
+            self.framesReceived = framesReceived
+            self.framesDropped = framesDropped
+        }
+    }
+
+    public struct Active: Sendable, Equatable {
+        public var channelId: String
+        /// Nil while starting a new call, whose ID the server has not said.
+        public var callId: String?
+        public var phase: Phase
+        public var call: HappyCallWire.Call?
+        public var selfParticipantId: String?
+        public var muted = false
+        public var microphone: Microphone = .opening
+        /// When the media first connected, epoch milliseconds.
+        public var since: Double?
+        public var peers: [String: PeerMedia] = [:]
+        public var selfSpeaking = false
+        /// Whether the phone placed it (rather than answering one ringing).
+        public var outgoing: Bool
+    }
+
+    /// A channel's calls as its page shows them.
+    public struct History: Sendable, Equatable {
+        public enum Status: Sendable, Equatable { case loading, ready, unavailable }
+        public var status: Status = .loading
+        /// The newest first, including one in progress.
+        public var calls: [HappyCallWire.Call] = []
+        public var next: String?
+        public var recordings: [String: HappyCallWire.Recording] = [:]
+        public var failed = false
+    }
+
+    public struct State: Sendable, Equatable {
+        /// Whether the server offers calls (`voice_calls` and `capabilities.calls`).
+        /// Off, every entry point hides; a call going on still finishes.
+        public var available = false
+        public var active: Active?
+        /// DM calls ringing for the person, the newest first.
+        public var incoming: [HappyCallWire.Call] = []
+        /// Why the last start, join, leave or decline failed, or why the call dropped.
+        public var failure: String?
+        /// The calls of the channels whose pages asked, by channel ID.
+        public var histories: [String: History] = [:]
+
+        public init() {}
+
+        /// The call going on in a channel, as its history last said.
+        public func live(in channelId: String) -> HappyCallWire.Call? {
+            histories[channelId]?.calls.first { $0.status != .ended }
+        }
+    }
+
+    public static let heartbeatSeconds: Double = 15
+    /// How long before the relay's credential expires a new one is asked for.
+    public static let renewLeadMs: Double = 120_000
+    static let renewRetryMin: Double = 2
+    static let renewRetryMax: Double = 30
+    public static let historyPage = 20
+
+    private let routes: any HappyCallRoutes
+    private let mediaOpen: HappyCallMediaOpen
+    private let now: @Sendable () -> Double
+    private var state = State()
+    private var listeners: [UUID: AsyncStream<State>.Continuation] = [:]
+    /// Who the person is.
+    public private(set) var me: String?
+    /// Whether each channel is a DM, as the messaging list says.
+    private var dms: Set<String> = []
+    /// Every call not ended the server told the phone of.
+    private var calls: [String: HappyCallWire.Call] = [:]
+    private var declined: Set<String> = []
+    private var reading: [String: Bool] = [:]
+    private var attempt: Attempt?
+    private var ringTimer: Task<Void, Never>?
+    private var offeredRead: Task<Void, Never>?
+
+    /// The call the phone is in, with everything it holds for it.
+    private final class Attempt: @unchecked Sendable {
+        let id = UUID()
+        var callId: String?
+        var session: HappyCallWire.Session?
+        var media: (any HappyCallMedia)?
+        var heartbeat: Task<Void, Never>?
+        var renew: Task<Void, Never>?
+        var mediaOpening: Task<Void, Never>?
+        /// Credentials asked for in a row without the relay taking one.
+        var retries = 0
+        var closed = false
+    }
+
+    public init(routes: any HappyCallRoutes, mediaOpen: @escaping HappyCallMediaOpen, now: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }) {
+        self.routes = routes
+        self.mediaOpen = mediaOpen
+        self.now = now
+    }
+
+    // MARK: Observing
+
+    public func states() -> AsyncStream<State> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: State.self, bufferingPolicy: .bufferingNewest(1))
+        listeners[id] = continuation
+        continuation.yield(state)
+        continuation.onTermination = { [weak self] _ in Task { await self?.unlisten(id) } }
+        return stream
+    }
+
+    public var current: State { state }
+
+    private func unlisten(_ id: UUID) { listeners[id] = nil }
+
+    private func publish() {
+        for listener in listeners.values { listener.yield(state) }
+    }
+
+    private func update(_ change: (inout State) -> Void) {
+        var next = state
+        change(&next)
+        guard next != state else { return }
+        state = next
+        publish()
+    }
+
+    private func activeUpdate(_ change: (inout Active) -> Void) {
+        update { state in
+            guard var active = state.active else { return }
+            change(&active)
+            state.active = active
+        }
+    }
+
+    // MARK: Account
+
+    public func identify(_ me: String?, dms: Set<String>) {
+        self.me = me
+        self.dms = dms
+        incomingUpdate()
+    }
+
+    /// Reads whether the server offers calls, and every call held again: at
+    /// start and after every reconnect.
+    public func resync() {
+        offeredRead?.cancel()
+        let routes = routes
+        offeredRead = Task { [weak self] in
+            let offered = (try? await routes.callsOffered()) ?? false
+            guard !Task.isCancelled else { return }
+            await self?.availableUpdate(offered)
+        }
+        reconcile()
+    }
+
+    /// Off, nothing rings and nothing new starts or joins; a call going on
+    /// finishes. On, the calls held are read again.
+    public func availableUpdate(_ available: Bool) {
+        guard state.available != available else { return }
+        update { $0.available = available }
+        incomingUpdate()
+        if available { reconcile() }
+    }
+
+    public func finish() {
+        leave()
+        offeredRead?.cancel()
+        ringTimer?.cancel()
+        for listener in listeners.values { listener.finish() }
+        listeners = [:]
+    }
+
+    // MARK: Events
+
+    /// A `calls.*` event: the call it names is read again.
+    public func receive(_ event: JSONValue) {
+        guard let type = event["type"]?.stringValue, type.hasPrefix(HappyCallWire.eventPrefix),
+              let target = HappyCallWire.eventTarget(event["payload"]) else { return }
+        if type == HappyCallWire.recordingUpdated {
+            recordingRead(target.callId)
+            return
+        }
+        // Only while offered, or while a call here must hear its own end.
+        guard state.available || attempt?.callId == target.callId else { return }
+        callRead(target.callId)
+    }
+
+    /// A push said a call rings: read it, so it rings here too.
+    public func rang(callId: String) {
+        callRead(callId)
+    }
+
+    private func reconcile() {
+        var ids = Set(calls.keys)
+        if let id = attempt?.callId { ids.insert(id) }
+        for id in ids { callRead(id) }
+        for channelId in state.histories.keys { historyRead(channelId) }
+    }
+
+    private func callRead(_ callId: String) {
+        if reading[callId] != nil {
+            reading[callId] = true
+            return
+        }
+        reading[callId] = false
+        let routes = routes
+        Task {
+            let call = try? await routes.call(callId)
+            self.callReadDone(callId, call)
+        }
+    }
+
+    private func callReadDone(_ callId: String, _ call: HappyCallWire.Call?) {
+        let again = reading.removeValue(forKey: callId) == true
+        if let call { take(call) }
+        if again { callRead(callId) }
+    }
+
+    /// Takes a call as the server answered it.
+    private func take(_ call: HappyCallWire.Call) {
+        if call.status == .ended { calls[call.id] = nil } else { calls[call.id] = call }
+        historyTake(call)
+        if let current = attempt, current.callId == call.id, let active = state.active {
+            let selfLeft = call.participants.first { $0.participantId == active.selfParticipantId }?.leftAt != nil
+            // Ended, or left from somewhere else: the call is over here too.
+            if call.status == .ended || selfLeft {
+                end(current)
+                return
+            }
+            // An answered DM call is over for the person once everyone else
+            // hung up; the server keeps it until they do.
+            if call.answeredAt != nil, dms.contains(call.channelId), !call.participants.contains(where: { $0.leftAt == nil && $0.userId != me }) {
+                end(current)
+                leaveSend(call.id)
+                return
+            }
+            activeUpdate { $0.call = call }
+            current.media?.participantsUpdate(call.others(than: active.selfParticipantId))
+        }
+        incomingUpdate()
+    }
+
+    // MARK: Ringing
+
+    /// Until when the call rings for the person, or nil.
+    private func ringsUntil(_ call: HappyCallWire.Call) -> Double? {
+        guard state.available, call.status == .ringing, let me, call.startedBy != me, !declined.contains(call.id),
+              !call.declinedBy.contains(me), call.id != attempt?.callId, !call.isIn(me) else { return nil }
+        let until = call.startedAt + HappyCallWire.ringSeconds * 1000
+        return until > now() ? until : nil
+    }
+
+    private func incomingUpdate() {
+        ringTimer?.cancel()
+        ringTimer = nil
+        var next: Double?
+        var ringing: [HappyCallWire.Call] = []
+        for call in calls.values {
+            guard let until = ringsUntil(call) else { continue }
+            ringing.append(call)
+            next = min(next ?? until, until)
+        }
+        ringing.sort { $0.startedAt > $1.startedAt }
+        update { $0.incoming = ringing }
+        if let next {
+            let wait = max(0, next - now()) / 1000
+            ringTimer = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                await self?.incomingUpdate()
+            }
+        }
+    }
+
+    public func decline(_ callId: String) {
+        guard !declined.contains(callId) else { return }
+        update { $0.failure = nil }
+        declined.insert(callId)
+        incomingUpdate()
+        let routes = routes
+        Task {
+            do {
+                if let call = try await routes.callDecline(callId) { self.take(call) }
+            } catch where !HappyCallRefusal.moot(error) {
+                self.update { $0.failure = HappyCallsStore.words(error) }
+            } catch {}
+        }
+    }
+
+    // MARK: Joining
+
+    /// Starts the channel's call, or joins the one going on there, leaving
+    /// any other first. Returns once joined and the media is opening.
+    public func start(channelId: String) async throws {
+        let routes = routes
+        try await join(channelId: channelId, callId: nil, outgoing: true) { try await routes.callStart(channelId: channelId) }
+    }
+
+    /// Joins a call by its ID, such as one ringing.
+    public func join(callId: String) async throws {
+        let channelId = calls[callId]?.channelId ?? state.histories.values.lazy.flatMap(\.calls).first { $0.id == callId }?.channelId
+        guard let channelId else { throw HappyCallsError.gone }
+        let routes = routes
+        try await join(channelId: channelId, callId: callId, outgoing: false) { try await routes.callJoin(callId) }
+    }
+
+    private func join(channelId: String, callId: String?, outgoing: Bool, send: @Sendable () async throws -> (HappyCallWire.Call, HappyCallWire.Session)) async throws {
+        guard state.available else { throw HappyCallsError.off }
+        if attempt != nil { leave() }
+        let current = Attempt()
+        attempt = current
+        if let callId { declined.remove(callId) }
+        update {
+            $0.failure = nil
+            $0.active = Active(channelId: channelId, callId: callId, phase: .starting, outgoing: outgoing)
+        }
+        let call: HappyCallWire.Call
+        let session: HappyCallWire.Session
+        do {
+            (call, session) = try await send()
+        } catch {
+            let words = Self.words(error)
+            end(current, failure: words)
+            throw HappyCallsError.refused(words)
+        }
+        // Left, or replaced, while the server answered.
+        guard attempt === current else {
+            leaveSend(call.id)
+            return
+        }
+        current.callId = call.id
+        current.session = session
+        activeUpdate {
+            $0.callId = call.id
+            $0.call = call
+            $0.selfParticipantId = session.participantId
+            $0.phase = .connecting
+        }
+        take(call)
+        renewSchedule(current)
+        current.mediaOpening = Task { await self.mediaStart(current, session: session, callId: call.id) }
+    }
+
+    private func mediaStart(_ current: Attempt, session: HappyCallWire.Session, callId: String) async {
+        let events = eventsOf(current)
+        do {
+            let media = try await mediaOpen(session, events)
+            guard attempt === current, !current.closed else {
+                media.close()
+                return
+            }
+            current.media = media
+            media.mutedUpdate(state.active?.muted ?? false)
+            if let call = state.active?.call { media.participantsUpdate(call.others(than: session.participantId)) }
+        } catch {
+            guard attempt === current else { return }
+            end(current, failure: Self.words(error))
+            leaveSend(callId)
+        }
+    }
+
+    /// Leaves the phone's call at once; the server is told in the background.
+    public func leave() {
+        guard let current = attempt else { return }
+        let callId = current.callId
+        end(current)
+        if let callId { leaveSend(callId) }
+    }
+
+    private func end(_ current: Attempt, failure: String? = nil) {
+        guard attempt === current else { return }
+        attempt = nil
+        current.closed = true
+        current.heartbeat?.cancel()
+        current.renew?.cancel()
+        current.mediaOpening?.cancel()
+        current.media?.close()
+        update {
+            $0.active = nil
+            if let failure { $0.failure = failure }
+        }
+        incomingUpdate()
+    }
+
+    private func leaveSend(_ callId: String) {
+        let routes = routes
+        Task {
+            do {
+                if let call = try await routes.callLeave(callId) { self.take(call) }
+            } catch where !HappyCallRefusal.moot(error) {
+                self.update { $0.failure = HappyCallsStore.words(error) }
+            } catch {}
+        }
+    }
+
+    public func mutedUpdate(_ muted: Bool) {
+        guard state.active != nil, state.active?.muted != muted else { return }
+        activeUpdate { $0.muted = muted }
+        attempt?.media?.mutedUpdate(muted)
+    }
+
+    public func microphoneRetry() {
+        guard case .unavailable = state.active?.microphone, let media = attempt?.media else { return }
+        activeUpdate { $0.microphone = .opening }
+        media.microphoneRetry()
+    }
+
+    public func failureDismiss() {
+        update { $0.failure = nil }
+    }
+
+    public nonisolated func level(_ participantId: String?, of media: (any HappyCallMedia)?) -> Float {
+        media?.level(participantId) ?? 0
+    }
+
+    /// The phone's open media, to read levels from on the main thread.
+    public var media: (any HappyCallMedia)? { attempt?.media }
+
+    // MARK: Presence and credentials
+
+    /// Tells the server the phone is still in its call, every 15 s while connected.
+    private func heartbeatStart(_ current: Attempt) {
+        guard current.heartbeat == nil, let callId = current.callId else { return }
+        let routes = routes
+        current.heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await routes.callHeartbeat(callId)
+                } catch where HappyCallRefusal.moot(error) {
+                    await self?.endIfCurrent(current, failure: HappyCallsStore.words(error))
+                    return
+                } catch AgentClientError.status(404, _, _) {
+                    // A server without heartbeats stops being told.
+                    return
+                } catch {}
+                try? await Task.sleep(for: .seconds(HappyCallsStore.heartbeatSeconds))
+            }
+        }
+    }
+
+    private func heartbeatStop(_ current: Attempt) {
+        current.heartbeat?.cancel()
+        current.heartbeat = nil
+    }
+
+    private func endIfCurrent(_ current: Attempt, failure: String?) {
+        end(current, failure: failure)
+    }
+
+    private func renewSchedule(_ current: Attempt) {
+        guard let session = current.session else { return }
+        renewAfter(current, seconds: max(5, (session.relay.expiresAt - Self.renewLeadMs - now()) / 1000))
+    }
+
+    private func renewRetry(_ current: Attempt) {
+        let delay = current.retries == 0 ? 0 : min(Self.renewRetryMax, Self.renewRetryMin * pow(2, Double(current.retries - 1)))
+        current.retries += 1
+        renewAfter(current, seconds: delay)
+    }
+
+    /// Asks for the relay's next credential after `seconds` and hands it to
+    /// the media; a call the server no longer has the phone in is over.
+    private func renewAfter(_ current: Attempt, seconds: Double) {
+        guard attempt === current, let callId = current.callId else { return }
+        current.renew?.cancel()
+        let routes = routes
+        current.renew = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            do {
+                let session = try await routes.callToken(callId)
+                await self?.renewed(current, session)
+            } catch where HappyCallRefusal.moot(error) {
+                await self?.endIfCurrent(current, failure: HappyCallsStore.words(error))
+            } catch {
+                await self?.renewFailed(current)
+            }
+        }
+    }
+
+    private func renewed(_ current: Attempt, _ session: HappyCallWire.Session) {
+        guard attempt === current else { return }
+        current.session = session
+        current.media?.relayUpdate(session.relay)
+        renewSchedule(current)
+    }
+
+    private func renewFailed(_ current: Attempt) {
+        guard attempt === current else { return }
+        renewRetry(current)
+    }
+
+    private func eventsOf(_ current: Attempt) -> HappyCallMediaEvents {
+        HappyCallMediaEvents(
+            connection: { status in Task { await self.mediaConnection(current, status) } },
+            relayRefused: { _ in Task { await self.mediaRefused(current) } },
+            microphone: { microphone in Task { await self.mediaMicrophone(current, microphone) } },
+            peer: { id, peer in Task { await self.mediaPeer(current, id, peer) } },
+            selfSpeaking: { speaking in Task { await self.mediaSelfSpeaking(current, speaking) } }
+        )
+    }
+
+    private func mediaConnection(_ current: Attempt, _ status: MediaStatus) {
+        guard attempt === current else { return }
+        if status == .connected {
+            current.retries = 0
+            heartbeatStart(current)
+            let at = now()
+            activeUpdate {
+                $0.phase = .live
+                if $0.since == nil { $0.since = at }
+            }
+        } else {
+            heartbeatStop(current)
+            activeUpdate { $0.phase = status == .connecting && $0.since == nil ? .connecting : .reconnecting }
+        }
+    }
+
+    private func mediaRefused(_ current: Attempt) {
+        guard attempt === current else { return }
+        heartbeatStop(current)
+        // The call goes on: a fresh credential, or the server's end, decides what's next.
+        activeUpdate { $0.phase = $0.since == nil ? .connecting : .reconnecting }
+        renewRetry(current)
+    }
+
+    private func mediaMicrophone(_ current: Attempt, _ microphone: Microphone) {
+        guard attempt === current else { return }
+        activeUpdate {
+            $0.microphone = microphone
+            if microphone != .on { $0.selfSpeaking = false }
+        }
+    }
+
+    private func mediaPeer(_ current: Attempt, _ id: String, _ peer: PeerMedia?) {
+        guard attempt === current else { return }
+        activeUpdate { $0.peers[id] = peer }
+    }
+
+    private func mediaSelfSpeaking(_ current: Attempt, _ speaking: Bool) {
+        guard attempt === current else { return }
+        activeUpdate { $0.selfSpeaking = speaking }
+    }
+
+    // MARK: History
+
+    /// Reads a channel's newest calls and keeps them current while its page
+    /// shows; their recordings are read as they end.
+    public func historyOpen(_ channelId: String) {
+        if state.histories[channelId] == nil { update { $0.histories[channelId] = History() } }
+        historyRead(channelId)
+    }
+
+    public func historyClose(_ channelId: String) {
+        // The one the phone is in stays, so its card still offers what it should.
+        guard state.active?.channelId != channelId else { return }
+        update { $0.histories[channelId] = nil }
+    }
+
+    private func historyRead(_ channelId: String) {
+        let routes = routes
+        Task {
+            do {
+                let page = try await routes.channelCalls(channelId, before: nil, limit: Self.historyPage)
+                self.historyLanded(channelId, page.calls, next: page.next, older: false)
+            } catch AgentClientError.status(404, _, _) {
+                self.update { $0.histories[channelId]?.status = .unavailable }
+            } catch {
+                self.update { $0.histories[channelId]?.failed = true }
+            }
+        }
+    }
+
+    public func historyOlder(_ channelId: String) {
+        guard let next = state.histories[channelId]?.next else { return }
+        let routes = routes
+        Task {
+            guard let page = try? await routes.channelCalls(channelId, before: next, limit: Self.historyPage) else { return }
+            self.historyLanded(channelId, page.calls, next: page.next, older: true)
+        }
+    }
+
+    private func historyLanded(_ channelId: String, _ page: [HappyCallWire.Call], next: String?, older: Bool) {
+        guard var history = state.histories[channelId] else { return }
+        var byId = Dictionary(history.calls.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for call in page {
+            byId[call.id] = call
+            if call.status != .ended { calls[call.id] = call }
+        }
+        history.calls = byId.values.sorted { $0.startedAt != $1.startedAt ? $0.startedAt > $1.startedAt : $0.id > $1.id }
+        if older || history.status == .loading || history.next == nil { history.next = next }
+        history.status = .ready
+        history.failed = false
+        update { $0.histories[channelId] = history }
+        for call in page where call.status == .ended && call.recording && history.recordings[call.id]?.status != .ready {
+            recordingRead(call.id)
+        }
+        incomingUpdate()
+    }
+
+    private func historyTake(_ call: HappyCallWire.Call) {
+        guard var history = state.histories[call.channelId] else { return }
+        if let index = history.calls.firstIndex(where: { $0.id == call.id }) {
+            history.calls[index] = call
+        } else {
+            history.calls.insert(call, at: 0)
+            history.calls.sort { $0.startedAt > $1.startedAt }
+        }
+        update { $0.histories[call.channelId] = history }
+        if call.status == .ended, call.recording { recordingRead(call.id) }
+    }
+
+    private func recordingRead(_ callId: String) {
+        guard let channelId = state.histories.first(where: { $0.value.calls.contains { $0.id == callId } })?.key else { return }
+        let routes = routes
+        Task {
+            guard let recording = try? await routes.callRecording(callId) else { return }
+            self.update { $0.histories[channelId]?.recordings[callId] = recording }
+        }
+    }
+
+    // MARK: Words
+
+    /// What a call route's refusal says to the person.
+    static func words(_ error: any Error) -> String {
+        switch error {
+        case let error as HappyCallsError: return error.words
+        case AgentClientError.status(_, "call_ended"?, _): return "This call has ended."
+        case AgentClientError.status(_, "not_in_call"?, _): return "You're no longer in this call."
+        case AgentClientError.status(_, "calls_unavailable"?, _): return "This server doesn't offer calls."
+        case AgentClientError.status(_, "archived"?, _): return "This channel is archived, so it can't have calls."
+        case let error as LocalizedError where error.errorDescription != nil: return error.errorDescription ?? ""
+        default: return "The call couldn't be connected. Try again."
+        }
+    }
+}
+
+public enum HappyCallsError: Error, Equatable, LocalizedError {
+    case off
+    case gone
+    case refused(String)
+    /// The media couldn't start, and says why.
+    case media(String)
+
+    public var words: String {
+        switch self {
+        case .off: "Voice calls are turned off on this server."
+        case .gone: "This call isn't here any more."
+        case .refused(let words), .media(let words): words
+        }
+    }
+
+    public var errorDescription: String? { words }
+}
