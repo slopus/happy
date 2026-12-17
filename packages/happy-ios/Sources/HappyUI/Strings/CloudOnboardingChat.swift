@@ -33,6 +33,7 @@ extension Strings {
             case .tooLong: return "That’s too long for one message. Try something shorter."
             case .tooMany: return "This chat has taken all the messages it can."
             case .notCompletable: return "The chat isn’t finished yet."
+            case .unreadable: return "\(what) The app couldn’t read Happy Cloud’s answer. Updating the app may help."
             case .refused(let message?): return "\(what) \(message)"
             case .refused(nil): return what
             }

@@ -170,9 +170,10 @@ extension CloudAccount: OnboardingChatAPI {
     }
 
     public func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead {
-        var parts = URLComponents()
-        parts.queryItems = (cursor.map { [URLQueryItem(name: "after", value: $0)] } ?? []) + [URLQueryItem(name: "wait", value: String(min(max(wait, 0), 25)))]
-        return try await chatCall("GET", Self.chatPath(server) + (parts.percentEncodedQuery.map { "?" + $0 } ?? ""), as: OnboardingChatRead.self)
+        // The cursor is opaque: every character but the unreserved ones is
+        // percent-encoded, `+` included, which a query would otherwise read as a space.
+        let after = cursor.map { "after=" + ($0.addingPercentEncoding(withAllowedCharacters: Self.unreserved) ?? $0) + "&" } ?? ""
+        return try await chatCall("GET", Self.chatPath(server) + "?" + after + "wait=\(min(max(wait, 0), 25))", as: OnboardingChatRead.self)
     }
 
     public func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead {
@@ -188,8 +189,10 @@ extension CloudAccount: OnboardingChatAPI {
         try await chatCall("POST", Self.chatPath(server) + "/complete", body: Data("{}".utf8), as: ServerAnswer.self).server
     }
 
+    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
     private static func chatPath(_ server: String) -> String {
-        "/v1/servers/" + (server.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_"))) ?? server) + "/onboarding-chat"
+        "/v1/servers/" + (server.addingPercentEncoding(withAllowedCharacters: unreserved) ?? server) + "/onboarding-chat"
     }
 
     private func chatCall<T: Decodable>(_ method: String, _ path: String, body: Data? = nil, as: T.Type) async throws -> T {
@@ -276,6 +279,8 @@ public struct OnboardingChatState: Equatable, Sendable {
         case tooMany
         /// Complete before the chat was finished.
         case notCompletable
+        /// An answer the phone couldn't read, or a request it couldn't make.
+        case unreadable
         /// Another refusal, with the API's sentence if it gave one.
         case refused(String?)
 
@@ -287,6 +292,7 @@ public struct OnboardingChatState: Equatable, Sendable {
             case OnboardingChatError.tooMany: self = .tooMany
             case OnboardingChatError.notCompletable: self = .notCompletable
             case CloudAccountError.refused(_, _, let message): self = .refused(message.flatMap { $0.isEmpty ? nil : $0 })
+            case CloudAccountError.invalidResponse, is DecodingError, is EncodingError: self = .unreadable
             default: self = .refused(nil)
             }
         }
@@ -494,13 +500,18 @@ public actor OnboardingChat {
         return nil
     }
 
-    /// A try that may go through if made again: no answer, or the server's
-    /// own trouble. A refusal (4xx) is final, and so is the session ending.
+    /// A try that may go through if made again: the request didn't get an
+    /// answer (the network, a timeout, the session's refresh not reached), or
+    /// the server's own trouble (5xx, 408). Everything else is final: a
+    /// refusal (4xx), the session ending, and anything the phone itself
+    /// failed at, such as encoding a request or reading a 200, which would
+    /// fail the same way forever.
     static func transient(_ error: any Error) -> Bool {
         switch error {
-        case is OnboardingChatError, CloudAccountError.signInRequired: false
         case CloudAccountError.refused(let status, _, _): status >= 500 || status == 408
-        default: true
+        case OAuthError.network: true
+        case let error as URLError: ![.badURL, .unsupportedURL].contains(error.code)
+        default: false
         }
     }
 
