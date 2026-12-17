@@ -88,7 +88,7 @@ final class HostedQRScannerEngineTests: XCTestCase {
         let navigation = UINavigationController(rootViewController: UIViewController())
         window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
         let scanner = QRScannerViewController(camera: camera)
-        var read: String??
+        var read: QRScannerViewController.Reading??
         scanner.onFinish = { read = $0 }
         navigation.present(scanner, animated: false)
         scanner.view.layoutIfNeeded()
@@ -96,7 +96,7 @@ final class HostedQRScannerEngineTests: XCTestCase {
         XCTAssertEqual(camera.calls.last, .stop)
         let deadline = ContinuousClock.now + .seconds(3)
         while read == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(read, .some("happy://terminal?x"))
+        XCTAssertEqual(read, .some(.text("happy://terminal?x")))
     }
 }
 #endif

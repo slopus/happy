@@ -2,18 +2,28 @@
 import HappyAnalytics
 import HappyCore
 import HappyLayout
+import HappyWire
 import OSLog
 import UIKit
 
-/// Full-screen camera QR scanner. Reports the first QR code it reads, or nil
+/// Full-screen scanner. Reports the first QR code or verified H, or nil
 /// when closed, then dismisses itself. It never judges a code: the caller
 /// says what a wrong one is, so none is ignored. Without camera access it explains
 /// why and offers the Settings app; in the simulator there is no camera, so
 /// it says so. The camera is the app's one engine (`CameraEngine`) in its
 /// QR mode.
 public final class QRScannerViewController: UIViewController {
+    /// Keep QR text intact, and hand an H straight to computer sign-in
+    /// without creating a URL or introducing another link format.
+    public enum Reading: Equatable, Sendable {
+        case text(String)
+        case request(SignInRequestLink)
+    }
+
     /// Called exactly once.
-    public var onFinish: ((String?) -> Void)?
+    public var onFinish: ((Reading?) -> Void)?
+    var resolve: @Sendable (PrismPrefix) async -> SignInRequestLink? = { await $0.resolve() }
+    var wake: @Sendable (PrismFace) async -> Void = { await $0.wake() }
     /// The other ways in, under ⋯ at the top right (entering a link,
     /// restoring, the server): each closes the scanner, then runs.
     var otherWays: [ScannerWay] = []
@@ -39,6 +49,11 @@ public final class QRScannerViewController: UIViewController {
     let camera: CameraEngine
     private var observation: CameraObservation?
     private let overlay = ScannerOverlayView()
+    private let progress = PrismProgressView()
+    private var lookup: Task<Void, Never>?
+    private var waking: Task<Void, Never>?
+    /// The same H keeps playing on screen. Don't keep asking for it.
+    private var failed: PrismPrefix?
     private let hintLabel = StyledLabel(style: TextStyles.scannerHint, color: ColorToken(light: .white, dark: .white), alignment: .center)
     private let explanationLabel = StyledLabel(style: TextStyles.scannerHint, color: ColorToken(light: .white, dark: .white), alignment: .center)
     private let messageLabel = StyledLabel(style: TextStyles.scannerMessage, color: Palette.text, alignment: .center)
@@ -74,6 +89,7 @@ public final class QRScannerViewController: UIViewController {
         view.backgroundColor = .black
         view.addSubview(camera.preview)
         view.addSubview(overlay)
+        view.addSubview(progress)
         hintLabel.string = Strings.Scanner.hint
         view.addSubview(hintLabel)
         explanationLabel.string = explanation ?? ""
@@ -117,6 +133,7 @@ public final class QRScannerViewController: UIViewController {
             guard let code = codes.first else { return }
             self?.found(code)
         }
+        camera.onPrism = { [weak self] reading in self?.read(reading) }
         updateMode()
         observation = camera.observe { [weak self] state in self?.apply(state) }
         // Started as the screen loads, so the camera warms while it slides up.
@@ -126,13 +143,15 @@ public final class QRScannerViewController: UIViewController {
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let mode: QRScannerLayout.Mode = switch self.mode {
-        case .scanning: .scanning(hint: hintLabel.measurable, explanation: explanationLabel.string.isEmpty ? nil : explanationLabel.measurable)
+        case .scanning: .scanning(hint: hintLabel.measurable, explanation: explanationLabel.string.isEmpty ? nil : explanationLabel.measurable,
+                                  receiving: progress.pages > 0)
         case .denied, .restricted, .unavailable: .message(text: messageLabel.measurable, button: settingsButton.measurable)
         }
         let layout = QRScannerLayout(.init(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), mode: mode))
         camera.preview.frame = layout.preview
         overlay.frame = layout.preview
         overlay.viewfinder = layout.viewfinder
+        if let frame = layout.progress { progress.setLayoutFrame(frame) }
         if let frame = layout.hint { hintLabel.setLayoutFrame(frame) }
         if let frame = layout.explanation { explanationLabel.setLayoutFrame(frame) }
         if let frame = layout.message { messageLabel.setLayoutFrame(frame) }
@@ -160,7 +179,11 @@ public final class QRScannerViewController: UIViewController {
 
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        camera.stop()
+        if !finished {
+            stop()
+            onFinish?(nil)
+            onFinish = nil
+        }
     }
 
     public override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
@@ -170,6 +193,13 @@ public final class QRScannerViewController: UIViewController {
     }
 
     private func apply(_ state: CameraState) {
+        if !state.running || state.interruption != nil {
+            lookup?.cancel()
+            lookup = nil
+            waking?.cancel()
+            waking = nil
+            progress.show(0)
+        }
         mode = switch state.availability {
         case .denied, .notDetermined: .denied
         case .restricted: .restricted
@@ -180,7 +210,11 @@ public final class QRScannerViewController: UIViewController {
         case .inUse: Strings.Camera.inUse
         case .multitasking: Strings.Camera.multitasking
         case .systemPressure: Strings.Camera.systemPressure
-        case .audio, .background, nil: Strings.Scanner.hint
+        case .audio, .background, nil:
+            if failed != nil { Strings.Scanner.fallback }
+            else if lookup != nil { Strings.Scanner.checking }
+            else if progress.pages > 0 { "\(Strings.Scanner.reading) · \(progress.pages)/4" }
+            else { Strings.Scanner.hint }
         }
         if hintLabel.string != hint {
             hintLabel.string = hint
@@ -223,9 +257,41 @@ public final class QRScannerViewController: UIViewController {
     }
 
     private func found(_ value: String) {
-        Self.log.debug("read a code of \(value.utf8.count) bytes")
-        guard !finished else { return }
-        finish(value)
+        finish(.text(value))
+    }
+
+    private func read(_ reading: PrismReading) {
+        guard !finished, !isBeingDismissed, camera.state.running, camera.state.interruption == nil, lookup == nil else { return }
+        switch reading {
+        case .progress(let pages, let face):
+            if let face {
+                waking?.cancel()
+                waking = Task { [wake] in await wake(face) }
+            }
+            guard failed == nil else { return }
+            progress.show(pages)
+            apply(camera.state)
+        case .complete(let prefix):
+            guard prefix != failed else { return }
+            failed = nil
+            progress.show(4)
+            // QR stays live while we wait. A QR, dismissal or interruption
+            // cancels this task, even if the transport answers later.
+            lookup = Task { [weak self, resolve] in
+                guard !Task.isCancelled else { return }
+                let link = await resolve(prefix)
+                guard let self, !Task.isCancelled, !finished, !isBeingDismissed else { return }
+                lookup = nil
+                if let link {
+                    finish(.request(link))
+                } else {
+                    failed = prefix
+                    progress.show(0)
+                    apply(camera.state)
+                }
+            }
+            apply(camera.state)
+        }
     }
 
     @objc private func close() {
@@ -242,11 +308,27 @@ public final class QRScannerViewController: UIViewController {
         finish(nil, then: next)
     }
 
-    private func finish(_ value: String?, then next: (() -> Void)? = nil) {
-        guard !finished else { return }
+    /// The caller went away while the scanner was reading or resolving.
+    func cancelRead() { finish(nil) }
+
+    private func stop() {
         finished = true
+        lookup?.cancel()
+        lookup = nil
+        waking?.cancel()
+        waking = nil
+        failed = nil
+        observation?.cancel()
+        camera.onCodes = nil
+        camera.onPrism = nil
         camera.stop()
+    }
+
+    private func finish(_ value: Reading?, then next: (() -> Void)? = nil) {
+        guard !finished else { return }
+        stop()
         let onFinish = onFinish
+        self.onFinish = nil
         dismiss(animated: true) {
             onFinish?(value)
             next?()

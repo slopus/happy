@@ -24,6 +24,7 @@ final class FixtureCamera: CameraEngine {
 
     let preview: CameraPreviewView
     var onCodes: (@MainActor ([String]) -> Void)?
+    var onPrism: (@MainActor (PrismReading) -> Void)?
     private(set) var calls: [Call] = []
     /// What a run comes to.
     var availability: CameraAvailability

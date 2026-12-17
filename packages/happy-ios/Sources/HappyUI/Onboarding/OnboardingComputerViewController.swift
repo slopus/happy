@@ -91,8 +91,8 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
     /// The scanner, then the computer's approval for this server.
     func scan() async {
         Analytics.shared.controlUsed(.gateComputerAdd, on: .gate(.computer))
-        guard let text = await HappyScan.read(from: self) else { return }
-        open(text)
+        guard let reading = await HappyScan.read(from: self) else { return }
+        await HappyScan.open(reading, intent: .addAccount, context: context, on: self)
     }
 
     /// Only a computer sign-in can advance this onboarding session. Other
