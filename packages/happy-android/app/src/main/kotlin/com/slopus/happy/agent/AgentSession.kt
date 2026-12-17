@@ -486,6 +486,10 @@ class AgentSession internal constructor(
     private val taskDraftsAvailability = keptCapability(TASK_DRAFTS_AVAILABLE)
     val taskDraftsAvailable: StateFlow<Boolean> get() = taskDraftsAvailability.available
 
+    /** Whether home shows folders in place of pin groups: bootstrap health's `capabilities.folders`. */
+    private val foldersAvailability = keptCapability(FOLDERS_AVAILABLE)
+    val foldersAvailable: StateFlow<Boolean> get() = foldersAvailability.available
+
     /** The provider accounts' sign-ins (Settings › Inference), made when a page first asks. */
     val providerAccounts: ProviderAccounts by lazy { ProviderAccounts(AgentProviderSignIns(client), events, scope) }
 
@@ -710,8 +714,20 @@ class AgentSession internal constructor(
     /** Pin changes made here and not yet answered, in the order they were made: shown over the server's state. */
     private val pinChanges = MutableStateFlow<List<PendingPin>>(emptyList())
 
+    /** What home's rows are drawn over besides the catalog: changes made here and not yet settled. */
+    private data class HomeChanges<C>(val current: C, val pins: List<PendingPin>, val folders: List<FolderChange>, val foldersShown: Boolean)
+
     /** Sends pin changes one at a time, in order. */
     private val pinLock = Mutex()
+
+    /** Folder changes made here and not yet settled, in the order they were made: shown over the server's folders. */
+    private val folderChanges = MutableStateFlow<List<FolderChange>>(emptyList())
+
+    /** Sends folder changes one at a time, in order. */
+    private val folderLock = Mutex()
+
+    /** A read of the whole folder list is waiting: a burst of visibility events reads it once. */
+    private val foldersQueued = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
      * Happy Messaging on a Happy Cloud server (happy-cluster `/v0/messaging`):
@@ -807,17 +823,18 @@ class AgentSession internal constructor(
 
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
-        combine(catalogWithIntents, pinChanges, ::Pair), combine(gitSnapshots, taskChanges, ::Pair),
+        combine(catalogWithIntents, pinChanges, folderChanges, foldersAvailable) { a, b, c, d -> HomeChanges(a, b, c, d) }, combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null), spacesAvailable) { users, plugins, pipelines, channels, spaces ->
             FeedExtras(users, plugins, pipelines, channels, spaces)
         },
-    ) { (current, changes), (git, tasks), feedUnread, extras ->
+    ) { (current, changes, folding, folders), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
         val (pins, returned) = shownPins(catalog, changes)
         AgentFeed.derive(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels, spaces = extras.spaces,
+            folders = if (folders) shownFolders(catalog, folding) else null, reads = catalog.reads(),
         )
     }
         .distinctUntilChanged()
@@ -1091,6 +1108,123 @@ class AgentSession internal constructor(
             }
         } finally {
             pinChanges.update { list -> list.filterNot { it === pending } }
+        }
+    }
+
+    /** The server's folders with [changes] over them; null where it has none. */
+    private fun shownFolders(catalog: AgentCatalog, changes: List<FolderChange>): List<Folder>? =
+        catalog.folderList()?.let { list -> changes.fold(list) { folders, change -> change.apply(folders) } }
+
+    /**
+     * Changes the person's folders (docs/sidebar-folders-mentions-presence.md
+     * §1.5): shown at once, then sent in order and retried with the same body
+     * and `mutationId` until the server answers. The change stays shown
+     * until what it touched is read back: the answer's folder (the larger
+     * `version` wins), the folder a move left, and the whole list where a
+     * fold or order the answer carries may have been overtaken. A refusal
+     * drops it, says why in home's notice and reads the list again.
+     */
+    fun changeFolder(change: FolderChange) {
+        if (catalogState.value.folders == null) return
+        folderChanges.update { it + change }
+        scope.launch { folderLock.withLock { deliverFolder(change) } }
+    }
+
+    private suspend fun deliverFolder(change: FolderChange) {
+        var attempt = 0
+        try {
+            while (true) {
+                phase.first { it == SyncPhase.Verified }
+                val places = catalogState.value.folderPlaces
+                try {
+                    val (method, path, body) = change.request()
+                    val response = if (change is FolderChange.Image) client.sendBytes(method, path, change.bytes, mapOf("Content-Type" to change.mime))
+                        else client.send(method, path, body)
+                    val answer = response.text.takeIf { it.isNotBlank() }?.let { AgentClient.json.parseToJsonElement(it) as? JsonObject }
+                    var overtaken = false
+                    catalogLock.withLock {
+                        catalogState.update { catalog ->
+                            when (change) {
+                                is FolderChange.Delete -> catalog.withoutFolder(change.folderId)
+                                // The person's own order and folds carry no version: an answer a newer one overtook is read again.
+                                is FolderChange.Place -> {
+                                    val list = (answer?.get("folders") as? JsonArray)?.filterIsInstance<JsonObject>()
+                                    if (list == null || catalog.folderPlaces != places) catalog.also { overtaken = true } else catalog.withFolders(list)
+                                }
+                                else -> (answer?.get("folder") as? JsonObject)?.let(catalog::withFolder) ?: catalog
+                            }
+                        }
+                    }
+                    // A new folder's place among the others, and the folder a move took the item out of.
+                    if (overtaken || change is FolderChange.Create) readFolders() else (change as? FolderChange.Add)?.fromFolderId?.let { readFolder(it) }
+                    return
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: AgentApiException) {
+                    if (e.status in 400..499 && e.status != 408 && e.status != 429) {
+                        notice(if (Permission.refused(e.status, e.code, e.message)) IntentRefusal.FORBIDDEN else e.message.orEmpty())
+                        readFolders()
+                        return
+                    }
+                } catch (_: Exception) {
+                    // Not heard: tried again once the link is back.
+                }
+                delay(settingsBackoff(attempt++))
+            }
+        } finally {
+            folderChanges.update { list -> list.filterNot { it === change } }
+        }
+    }
+
+    /** Reads one folder again (`folder.updated` at another version, one cut short, one a move left); gone when no longer listed. */
+    private suspend fun readFolder(id: String) {
+        val places = catalogState.value.folderPlaces
+        try {
+            val folder = client.decode<JsonObject>("GET", "/v0/folders/${AgentClient.escape(id)}")["folder"] as? JsonObject ?: return
+            catalogLock.withLock {
+                catalogState.update { catalog ->
+                    // Hidden or deleted while it was read: a late answer must not bring it back.
+                    val gone = catalog.folders?.none { it.string("id") == id } == true && catalog.folderPlaces != places
+                    if (gone) catalog else catalog.withFolder(folder)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AgentApiException) {
+            if (e.status == 404) catalogLock.withLock { catalogState.update { it.withoutFolder(id) } }
+        } catch (_: Exception) {
+            missedRefresh()
+        }
+    }
+
+    /** Reads the whole folder list again: what the person sees changed (§1.6). */
+    private suspend fun readFolders() {
+        try {
+            val list = (client.decode<JsonObject>("GET", "/v0/folders")["folders"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: return
+            catalogLock.withLock { catalogState.update { it.withFolders(list) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            missedRefresh()
+        }
+    }
+
+    /** After a snapshot: the folders it cut short, and the reads past its first page (§1.1, §3.3). */
+    private suspend fun completeSnapshot(bootstrap: WireDesktopBootstrap) {
+        bootstrap.folders.orEmpty().filter { (it["truncated"] as? JsonPrimitive)?.content == "true" }.mapNotNull { it.string("id") }.forEach { readFolder(it) }
+        if (bootstrap.conversationReadsComplete != false) return
+        var after = bootstrap.conversationReads.orEmpty().lastOrNull()?.string("agentId")
+        try {
+            while (after != null) {
+                val page = client.decode<JsonObject>("GET", "/v0/conversation-reads?after=${AgentClient.escape(after)}")
+                val reads = (page["reads"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                catalogLock.withLock { catalogState.update { it.withReads(reads) } }
+                after = reads.lastOrNull()?.string("agentId")?.takeIf { (page["complete"] as? JsonPrimitive)?.content == "false" }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            missedRefresh()
         }
     }
 
@@ -1683,6 +1817,7 @@ class AgentSession internal constructor(
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
+        foldersAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("folders") == JsonPrimitive(true))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
@@ -1726,6 +1861,7 @@ class AgentSession internal constructor(
                 snapshotWindows.removeAll { it === window }
                 catalogState.update { it.withBootstrap(bootstrap, window) }
             }
+            scope.launch { completeSnapshot(bootstrap) }
             feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of))
             span.end("send=${response.sent - span.startedAt} ${response.describe()} decode=${decoded - response.lastByte} apply=${Timing.now() - decoded}")
             cloudMetrics?.home?.fresh()
@@ -1989,6 +2125,17 @@ class AgentSession internal constructor(
             }
             return
         }
+        if (stale.kind == AgentCatalog.Stale.FOLDERS) {
+            if (!foldersQueued.compareAndSet(false, true)) return
+            try {
+                delay(SNAPSHOT_COALESCE)
+            } finally {
+                foldersQueued.set(false)
+            }
+            readFolders()
+            return
+        }
+        if (stale.kind == "folder") return readFolder(stale.id)
         // Happy Cloud has no projects or workspaces to read.
         if ((stale.kind == "workspace" || stale.kind == "project") && client.cloud) return
         reads.update { it + 1 }
@@ -2131,6 +2278,7 @@ class AgentSession internal constructor(
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
+        const val FOLDERS_AVAILABLE = "folders-available"
         const val CALLS_AVAILABLE = "calls-available"
         /** The person wrote in a chat: its push alerts go (happy-cluster's private event). */
         const val PUSH_NOTIFICATION_CLEARED = "push.notification.cleared"
@@ -2158,3 +2306,4 @@ private data class FeedExtras(
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */
 internal fun JsonObject?.setupCompleted(): Boolean? =
     (this?.get("completed") as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull()
+

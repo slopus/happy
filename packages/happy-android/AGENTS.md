@@ -4021,6 +4021,52 @@ saying why, and a picked picture goes to the bot it was picked for
 takes its name and picture from `canRename` and its instructions from
 `editable`.
 
+### Folders
+
+A Happy Cloud server's folders (happy-cluster docs/sidebar-folders-mentions-presence.md
+§1), behind health's `capabilities.folders` (`AgentSession.foldersAvailable`);
+desktop has the same. They replace the pin groups there: `taskPins` is the
+server's projection of them and goes unread while folders show.
+`agent/Folders.kt` is the model and the changes, `ui/connection/FolderControls.kt`
+the menus, picker, editor and sharing; the title row is the pin groups'
+(`PinGroupHeaderRow` over `GroupHeaderControls`). Words are
+`strings_sidebar.xml` in every locale.
+
+- **Home:** after the places, a Folders title with its + (New folder), then
+  each folder as a card under its title in the person's own order: icon (a
+  folder glyph for none), name, a people mark when shared, ⋯ and the
+  chevron. A folder holds tasks, bots, channels and DMs drawn as their own
+  sections draw them, and they stand in none of those sections while in a
+  folder. An item in several folders is a row in each, each keyed with its
+  folder (`|in:<folderId>`), so its rows never share state. An empty folder
+  keeps its title. Folded, its title wears what waits inside (§1.8): `@N`
+  in red for the person's mentions, else the number of unread items.
+  Automata and Spaces are kept in a folder's order but not drawn yet.
+- **State:** `AgentCatalog.folders`, from the bootstrap, each answer and
+  `GET /v0/folders[/{id}]`; a copy is replaced only by one whose integer
+  `version` is not smaller. `folder.updated` at another version reads that
+  folder; `folder.hidden` drops it; `folders.place.updated` reorders and
+  folds. `task.left`, `automaton.shown`/`hidden`, `bot.access.changed`,
+  `messaging.member.updated` and `policies.*` read the whole list again,
+  once per burst. A cut-short folder (`truncated`) is read whole after the
+  snapshot. `conversationReads` (with `?after=` pages when the bootstrap
+  says it is incomplete, and `conversation.read.updated`) give the mention
+  counts.
+- **Changes:** `AgentSession.changeFolder` with a `FolderChange`: shown at
+  once over the server's list, sent in order with its `mutationId`, retried
+  with the same body, and kept shown until its answer is in. A move also
+  reads the folder it left; a new folder, and a place answer a later fold or
+  reorder overtook (`AgentCatalog.folderPlaces`), read the whole list. A
+  refusal drops the change, says why in home's notice and reads the list.
+- **Actions:** a folder title's tap folds it (`PATCH …/place`, the person's
+  own); its ⋯ or hold offers, to its manager (`canManage`), Edit folder…
+  (the pin group editor), Remove icon, Share with everyone, Share with
+  people… (the people picker; the owner always stays in), Make private and
+  Delete folder (confirmed), and to everyone Move up and Move down among
+  their folders. A held task, bot, channel or DM offers Add to folder… and,
+  in a folder, Move up, Move down, Move to folder…, Remove from it and, when
+  in several, Remove from all folders; the sheet ends with New folder….
+
 ### Pinned tasks and Recent
 
 A Happy Cloud server's pins (happy-cluster docs/pinned-tasks.md), private to

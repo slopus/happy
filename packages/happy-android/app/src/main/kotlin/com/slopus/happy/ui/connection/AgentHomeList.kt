@@ -385,7 +385,9 @@ fun agentHomeItems(feed: AgentFeed): List<AgentHomeItem> {
     val out = ArrayList<AgentHomeItem>(feed.rows.size)
     for (row in feed.rows) {
         out += when (row) {
-            is AgentFeedRow.Section -> AgentHomeItem.Gap(row.section, first = out.isEmpty(), id = row.id)
+            // A folder's card right under the Folders title stands on the title's own room.
+            is AgentFeedRow.Section -> if (out.lastOrNull().let { it is AgentHomeItem.Gap && it.section == AgentFeedSection.Folders }) continue
+                else AgentHomeItem.Gap(row.section, first = out.isEmpty(), id = row.id)
             is AgentFeedRow.PinGroupHeader -> AgentHomeItem.Header(row)
             else -> AgentHomeItem.Row(row, first = out.lastOrNull() !is AgentHomeItem.Row, last = false)
         }
@@ -418,6 +420,8 @@ fun LazyListScope.agentHomeRows(
     messaging: MessagingRowActions? = null,
     /** What the sections' titles' + do; null offers none. */
     adds: HomeSectionAdds? = null,
+    /** The folders' controls; null where the server has none or the person may not change them. */
+    folders: FolderControls? = null,
 ) {
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: (it as? AgentHomeItem.Header)?.row?.let { row -> row::class } ?: it::class }) { item ->
         val motion = if (reduceMotion) Modifier else Modifier.animateItem(
@@ -439,11 +443,11 @@ fun LazyListScope.agentHomeRows(
                         .testTag(AgentHomeTags.row(item.key)),
                 )
             }
-            is AgentHomeItem.Header -> PinGroupHeaderRow(item.row as AgentFeedRow.PinGroupHeader, motion, pins)
+            is AgentHomeItem.Header -> (item.row as AgentFeedRow.PinGroupHeader).let { row -> PinGroupHeaderRow(row, motion, if (row.folder) folders else pins) }
             // Drawn from what its line shows: a change to nothing on it composes nothing.
             is AgentHomeItem.Row -> AgentHomeCardRow(
                 item.drawn(), motion, selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging,
+                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, folders,
             )
         }
     }
@@ -469,6 +473,7 @@ internal fun AgentHomeCardRow(
     onOpenPipelines: () -> Unit = {},
     onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     messaging: MessagingRowActions? = null,
+    folders: FolderControls? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -489,8 +494,8 @@ internal fun AgentHomeCardRow(
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)
             is AgentFeedRow.Feed -> FeedPlaceRow(row.unread, onOpenFeed)
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
-            is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
-            is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
+            is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging, folders?.itemActions(row).orEmpty())
+            is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging, folders?.itemActions(row).orEmpty())
             is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> Unit
         }
     }
@@ -817,6 +822,7 @@ fun AgentHomeList(
     pins: PinControls? = null,
     messaging: MessagingRowActions? = null,
     adds: HomeSectionAdds? = null,
+    folders: FolderControls? = null,
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     androidx.compose.runtime.LaunchedEffect(state.isScrollInProgress) {
@@ -840,7 +846,7 @@ fun AgentHomeList(
         contentPadding = contentPadding,
     ) {
         header?.invoke(this)
-        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds)
+        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds, folders = folders)
         item(key = "bottom", contentType = "bottom") { bottom() }
     }
 }

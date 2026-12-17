@@ -128,8 +128,8 @@ fun AgentFeed.withoutPlaces(): AgentFeed {
         if (section == AgentFeedSection.Places || section == AgentFeedSection.Spaces) continue
         out += row
     }
-    // A heading with nothing under it goes.
-    val kept = out.filterIndexed { i, row -> row !is AgentFeedRow.Section || out.getOrNull(i + 1).let { it != null && it !is AgentFeedRow.Section } }
+    // A heading with nothing under it goes, but for one whose + makes the first (Folders, Channels, Direct messages).
+    val kept = out.filterIndexed { i, row -> row !is AgentFeedRow.Section || row.section.actionable || out.getOrNull(i + 1).let { it != null && it !is AgentFeedRow.Section } }
     return copy(rows = kept)
 }
 

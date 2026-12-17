@@ -207,6 +207,10 @@ class AgentHomeActions(
     val onNewBot: (() -> Unit)? = null,
     /** A held row's items beyond the pins' ([com.slopus.happy.ui.bots.BotRowActions]: a bot's rename and picture). */
     val holdActions: (AgentFeedRow.Conversation) -> List<HoldAction> = { emptyList() },
+    /** Changes the person's folders ([com.slopus.happy.agent.AgentSession.changeFolder]); null offers no folder actions. */
+    val onFolderChange: ((com.slopus.happy.agent.FolderChange) -> Unit)? = null,
+    /** The person, who is always among those a folder they share is shared with. */
+    val me: String? = null,
 ) {
     /** The section titles' +, from what the person may do here. */
     val sectionAdds = HomeSectionAdds(onNewBot = onNewBot, onNewThread = onCompose.takeIf { canCompose }, messaging = messaging)
@@ -385,14 +389,19 @@ fun AgentHomeScreen(
         // other than the network keeps it away (a pairing to redo, an update, a sign-in), which says so.
         !feed.loaded && !status.needsAction -> HomePhase.Loading
         !feed.loaded -> HomePhase.Unavailable
-        // Fixed places alone are no home yet: the first chat is. Channels and DMs are, though empty: their titles
-        // carry the + that starts one.
-        shownFeed.rows.all { (it is AgentFeedRow.Section && !it.section.messaging) || it.homePage } -> HomePhase.Empty
+        // Fixed places alone are no home yet: the first chat is. Channels, DMs and Folders are, though empty: their
+        // titles carry the + that starts one.
+        shownFeed.rows.all { (it is AgentFeedRow.Section && !it.section.actionable) || it.homePage } -> HomePhase.Empty
         else -> HomePhase.List
     }
     val chatPreview = remember { ChatPreview() }
     // Pinning, where the server keeps pins and the person may start work.
     val pins = rememberPinControls(feed, actions.onPinChange.takeIf { actions.canCompose }, actions.onDiscardDraft)
+    // Folders, where the server has them: in place of the pin groups, which are their projection.
+    val folders = rememberFolderControls(feed, actions.onFolderChange.takeIf { actions.canCompose }, actions.onDiscardDraft, remember(people) { people.values.toList() }, actions.me)
+    val adds = remember(actions, folders) {
+        actions.sectionAdds.let { if (folders == null) it else HomeSectionAdds(it.onNewBot, it.onNewThread, it.messaging, folders::newFolder) }
+    }
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
@@ -474,7 +483,8 @@ fun AgentHomeScreen(
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
                             pins = pins,
-                            adds = actions.sectionAdds,
+                            adds = adds,
+                            folders = folders,
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -582,8 +592,9 @@ fun AgentHomeScreen(
             }
         } }
         // Over the bar too: the whole screen blurs under a held row's preview.
-        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> pins?.taskActions(row).orEmpty() + actions.holdActions(row) }, content = preview)
+        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> pins?.taskActions(row).orEmpty() + actions.holdActions(row) + folders?.itemActions(row).orEmpty() }, content = preview)
         pins?.Dialogs()
+        folders?.Dialogs()
     }
 }
 
@@ -1052,6 +1063,8 @@ private fun SignedInAgentHome(
             billingAvailable = billing,
             onOpenPerson = onOpenPerson.takeIf { session.client.cloud },
             onPinChange = session::changePins,
+            onFolderChange = session::changeFolder,
+            me = session.catalog.value.userId,
             messaging = messaging,
             onDiscardDraft = { taskId -> scope.launch { session.archive("task", taskId) } },
             onNewBot = onAskChief?.takeIf { canAskChief && hasChief }?.let { ask -> { ask(newBotAsk) } },

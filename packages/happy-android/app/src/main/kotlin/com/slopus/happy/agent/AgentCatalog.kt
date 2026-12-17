@@ -51,7 +51,73 @@ data class AgentCatalog(
      * bootstrap carries none (a server without pins, a Happy Agent).
      */
     val taskPins: JsonObject? = null,
+    /**
+     * The person's folders as the server last said, in their sidebar order
+     * (docs/sidebar-folders-mentions-presence.md §1), each kept at the
+     * largest `version` seen; null where the bootstrap carries none.
+     */
+    val folders: List<JsonObject>? = null,
+    /** The person's reads of agent conversations by agent ID (§3.3): their unread mentions there. */
+    val conversationReads: Map<String, JsonObject> = emptyMap(),
+    /**
+     * Moved by every change to the folders' personal side that no version
+     * covers (a fold, a sidebar order, a folder hidden), so an answer read
+     * before it is known stale ([AgentSession]'s folder writes).
+     */
+    @kotlinx.serialization.Transient val folderPlaces: Int = 0,
 ) {
+    /** [folders] read; null where the server has none. */
+    fun folderList(): List<Folder>? = folders?.mapNotNull(Folder::of)
+
+    /** [folder] in place of the copy held unless that one's `version` is larger; a new one goes last. */
+    fun withFolder(folder: JsonObject): AgentCatalog {
+        val list = folders ?: return this
+        val id = folder.string("id") ?: return this
+        val at = list.indexOfFirst { it.string("id") == id }
+        if (at < 0) return copy(folders = list + folder)
+        if (Folder.versionOf(list[at]) > Folder.versionOf(folder)) return this
+        return copy(folders = list.toMutableList().also { it[at] = folder })
+    }
+
+    /** The whole list as read (`GET /v0/folders`, a place change's answer): its order and folds, each folder held at a larger version kept. */
+    fun withFolders(read: List<JsonObject>): AgentCatalog {
+        val held = folders.orEmpty().associateBy { it.string("id") }
+        val next = read.map { folder ->
+            val kept = held[folder.string("id")]
+            if (kept != null && Folder.versionOf(kept) > Folder.versionOf(folder)) {
+                JsonObject(kept + ("collapsed" to (folder["collapsed"] ?: JsonPrimitive(false))))
+            } else folder
+        }
+        return copy(folders = next)
+    }
+
+    fun withoutFolder(id: String): AgentCatalog {
+        val list = folders ?: return this
+        return copy(folders = list.filterNot { it.string("id") == id }, folderPlaces = folderPlaces + 1)
+    }
+
+    /** `folders.place.updated`: the person's own order and folds, by `orderKey`; a folder it doesn't name keeps after them. */
+    private fun withPlaces(places: List<JsonObject>): AgentCatalog {
+        val list = folders ?: return this
+        val byId = places.mapNotNull { place -> place.string("id")?.let { it to place } }.toMap()
+        val next = list.map { folder ->
+            val place = byId[folder.string("id")] ?: return@map folder
+            JsonObject(folder + ("collapsed" to (place["collapsed"] ?: JsonPrimitive(false))))
+        }.withIndex().sortedWith(compareBy({ byId[it.value.string("id")]?.string("orderKey") ?: "\uFFFF" }, { it.index })).map { it.value }
+        return copy(folders = next, folderPlaces = folderPlaces + 1)
+    }
+
+    /** The person's reads ([ConversationRead]) by agent ID. */
+    fun reads(): Map<String, ConversationRead> = conversationReads.mapNotNull { (id, json) -> ConversationRead.of(json)?.let { id to it } }.toMap()
+
+    /** Reads as `GET /v0/conversation-reads` or an event gave them, over those held. */
+    fun withReads(reads: List<JsonObject>): AgentCatalog {
+        if (reads.isEmpty()) return this
+        val next = conversationReads.toMutableMap()
+        for (read in reads) read.string("agentId")?.let { next[it] = read }
+        return copy(conversationReads = next)
+    }
+
     /** [taskPins] read; null where the server has no pins. */
     fun pins(): TaskPins? = TaskPins.of(taskPins)
 
@@ -107,6 +173,9 @@ data class AgentCatalog(
     data class Stale(val kind: String, val id: String) {
         companion object {
             const val SNAPSHOT = "snapshot"
+
+            /** The person's whole folder list (`GET /v0/folders`). */
+            const val FOLDERS = "folders"
         }
     }
 
@@ -175,6 +244,10 @@ data class AgentCatalog(
             userSettingsSupported = bootstrap.userSettings != null,
             // Only a higher revision replaces what an answer or event already brought.
             taskPins = bootstrap.taskPins?.let { read -> if (TaskPins.revisionOf(taskPins) > TaskPins.revisionOf(read)) taskPins else read },
+            // The snapshot's order and folds; a folder an answer or event brought at a larger version stays.
+            folders = bootstrap.folders?.let { read -> copy(folders = folders ?: emptyList()).withFolders(read).folders },
+            conversationReads = bootstrap.conversationReads?.mapNotNull { read -> read.string("agentId")?.let { it to read } }?.toMap().orEmpty(),
+            folderPlaces = folderPlaces,
         )
     }
 
@@ -213,6 +286,7 @@ data class AgentCatalog(
         task.string("id") in memberships && (task["draft"] as? JsonPrimitive)?.content == "true" && !task.isArchived() &&
             task.string("name").let { it == null || it == DRAFT_NAME } &&
             task.string("id") !in pins()?.pinned.orEmpty() &&
+            folderList().orEmpty().none { it.holds(FolderItemRef(FolderItemKind.Task, task.string("id").orEmpty())) } &&
             (agent?.get("lastActivityAt") as? JsonPrimitive)?.content.let { it == null || it == (task["createdAt"] as? JsonPrimitive)?.content }
     }.maxByOrNull { (it["createdAt"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0 }?.let { (it["agent"] as? JsonObject)?.string("id") }
 
@@ -324,8 +398,18 @@ data class AgentCatalog(
             }
             "task.left" -> {
                 val taskId = (data["membership"] as? JsonObject)?.string("taskId")
-                Applied(if (taskId == null) moved else moved.copy(memberships = memberships - taskId))
+                Applied(if (taskId == null) moved else moved.copy(memberships = memberships - taskId), moved.foldersStale())
             }
+            // Only the ID and version: a copy at another version reads the folder again (§1.6).
+            "folder.updated" -> {
+                val id = data.string("folderId")
+                val held = folders?.firstOrNull { it.string("id") == id }
+                val version = data.string("version")?.toLongOrNull() ?: -1
+                Applied(moved, if (id == null || folders == null || (held != null && Folder.versionOf(held) >= version)) emptyList() else listOf(Stale("folder", id)))
+            }
+            "folder.hidden" -> Applied(data.string("folderId")?.let(moved::withoutFolder) ?: moved)
+            "folders.place.updated" -> Applied(moved.withPlaces((data["folders"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()))
+            "conversation.read.updated" -> Applied((data["read"] as? JsonObject)?.let { moved.withReads(listOf(it)) } ?: moved)
             // The whole state each time; the highest revision wins (pinned-tasks.md, "Events").
             "task_pins.updated" -> Applied(moved.withTaskPins(data["taskPins"]))
             // Standalone, the whole profile comes; a team's is only who changed ([withProfile] when read).
@@ -334,9 +418,13 @@ data class AgentCatalog(
             "user_settings.updated" -> Applied((data["setting"] as? JsonObject)?.let(moved::withSetting) ?: moved)
             // Who is in a Surface and where it sits in their list come only whole, with the snapshot (as iOS reads them),
             // and so does what a vault lets the person do, which its access rules or their teams change (a role, before teams).
-            else -> if (event.type.startsWith("surface.") || event.type == "vault.settings.updated" || event.type.startsWith("team.") || event.type.startsWith("role.")) Applied(moved, listOf(Stale(Stale.SNAPSHOT, ""))) else Applied(moved)
+            // What the person may see changed: the folders list it anew (§1.6).
+            "automaton.shown", "automaton.hidden", "bot.access.changed", "messaging.member.updated" -> Applied(moved, moved.foldersStale())
+            else -> if (event.type.startsWith("policies.")) Applied(moved, moved.foldersStale()) else if (event.type.startsWith("surface.") || event.type == "vault.settings.updated" || event.type.startsWith("team.") || event.type.startsWith("role.")) Applied(moved, listOf(Stale(Stale.SNAPSHOT, ""))) else Applied(moved)
         }
     }
+
+    private fun foldersStale(): List<Stale> = if (folders == null) emptyList() else listOf(Stale(Stale.FOLDERS, ""))
 
     private fun created(value: JsonElement?, kind: String): Applied {
         val resource = value as? JsonObject ?: return Applied(this)

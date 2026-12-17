@@ -9,4 +9,25 @@
     <string name="sidebar_new_bot_ask">"Ajuda\'m a crear un bot nou. Pregunta\'m què necessito abans de configurar-lo. Vull un bot que "</string>
     <string name="sidebar_rename_bot">Canvia el nom del bot</string>
     <string name="sidebar_bot_change_failed">No s’ha pogut canviar el bot. Torna-ho a provar.</string>
+    <string name="folders_title">Carpetes</string>
+    <string name="folders_new">Carpeta nova</string>
+    <string name="folders_new_item">Carpeta nova…</string>
+    <string name="folders_edit">Edita la carpeta</string>
+    <string name="folders_remove_icon">Treu la icona</string>
+    <string name="folders_share_everyone">Comparteix amb tothom</string>
+    <string name="folders_share_people">Comparteix amb persones…</string>
+    <string name="folders_make_private">Fes-la privada</string>
+    <string name="folders_delete">Elimina la carpeta</string>
+    <string name="folders_delete_title">Vols eliminar «%1$s»?</string>
+    <string name="folders_delete_message">El que conté torna a la seva secció, per a tothom qui la veu.</string>
+    <string name="folders_add_to">Afegeix a una carpeta…</string>
+    <string name="folders_move_to">Mou a una carpeta…</string>
+    <string name="folders_remove_from">Treu de %1$s</string>
+    <string name="folders_remove_all">Treu de totes les carpetes</string>
+    <string name="folders_add_title">Afegeix a una carpeta</string>
+    <string name="folders_move_title">Mou a una carpeta</string>
+    <string name="folders_share_title">Comparteix la carpeta</string>
+    <string name="folders_share">Comparteix</string>
+    <string name="folders_shared">Compartida</string>
+    <string name="folders_name">Nom de la carpeta</string>
 </resources>

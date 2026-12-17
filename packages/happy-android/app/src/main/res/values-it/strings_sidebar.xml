@@ -9,4 +9,25 @@
     <string name="sidebar_new_bot_ask">"Aiutami a creare un nuovo bot. Chiedimi di cosa ho bisogno prima di configurarlo. Vorrei un bot che "</string>
     <string name="sidebar_rename_bot">Rinomina bot</string>
     <string name="sidebar_bot_change_failed">Impossibile modificare il bot. Riprova.</string>
+    <string name="folders_title">Cartelle</string>
+    <string name="folders_new">Nuova cartella</string>
+    <string name="folders_new_item">Nuova cartella…</string>
+    <string name="folders_edit">Modifica cartella</string>
+    <string name="folders_remove_icon">Rimuovi icona</string>
+    <string name="folders_share_everyone">Condividi con tutti</string>
+    <string name="folders_share_people">Condividi con persone…</string>
+    <string name="folders_make_private">Rendi privata</string>
+    <string name="folders_delete">Elimina cartella</string>
+    <string name="folders_delete_title">Eliminare «%1$s»?</string>
+    <string name="folders_delete_message">Ciò che contiene torna alla sua sezione, per tutti quelli che la vedono.</string>
+    <string name="folders_add_to">Aggiungi a cartella…</string>
+    <string name="folders_move_to">Sposta in cartella…</string>
+    <string name="folders_remove_from">Rimuovi da %1$s</string>
+    <string name="folders_remove_all">Rimuovi da tutte le cartelle</string>
+    <string name="folders_add_title">Aggiungi a cartella</string>
+    <string name="folders_move_title">Sposta in cartella</string>
+    <string name="folders_share_title">Condividi cartella</string>
+    <string name="folders_share">Condividi</string>
+    <string name="folders_shared">Condivisa</string>
+    <string name="folders_name">Nome della cartella</string>
 </resources>

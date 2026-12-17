@@ -9,4 +9,25 @@
     <string name="sidebar_new_bot_ask">"Pomóż mi stworzyć nowego bota. Zapytaj, czego potrzebuję, zanim go skonfigurujesz. Chcę bota, który "</string>
     <string name="sidebar_rename_bot">Zmień nazwę bota</string>
     <string name="sidebar_bot_change_failed">Nie udało się zmienić bota. Spróbuj ponownie.</string>
+    <string name="folders_title">Foldery</string>
+    <string name="folders_new">Nowy folder</string>
+    <string name="folders_new_item">Nowy folder…</string>
+    <string name="folders_edit">Edytuj folder</string>
+    <string name="folders_remove_icon">Usuń ikonę</string>
+    <string name="folders_share_everyone">Udostępnij wszystkim</string>
+    <string name="folders_share_people">Udostępnij osobom…</string>
+    <string name="folders_make_private">Ustaw jako prywatny</string>
+    <string name="folders_delete">Usuń folder</string>
+    <string name="folders_delete_title">Usunąć „%1$s”?</string>
+    <string name="folders_delete_message">To, co zawiera, wróci do swoich sekcji u wszystkich, którzy go widzą.</string>
+    <string name="folders_add_to">Dodaj do folderu…</string>
+    <string name="folders_move_to">Przenieś do folderu…</string>
+    <string name="folders_remove_from">Usuń z „%1$s”</string>
+    <string name="folders_remove_all">Usuń ze wszystkich folderów</string>
+    <string name="folders_add_title">Dodaj do folderu</string>
+    <string name="folders_move_title">Przenieś do folderu</string>
+    <string name="folders_share_title">Udostępnij folder</string>
+    <string name="folders_share">Udostępnij</string>
+    <string name="folders_shared">Udostępniony</string>
+    <string name="folders_name">Nazwa folderu</string>
 </resources>

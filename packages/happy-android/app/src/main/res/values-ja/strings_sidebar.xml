@@ -9,4 +9,25 @@
     <string name="sidebar_new_bot_ask">新しいボットの作成を手伝ってください。設定する前に、何が必要か聞いてください。作りたいのは、</string>
     <string name="sidebar_rename_bot">ボットの名前を変更</string>
     <string name="sidebar_bot_change_failed">ボットを変更できませんでした。もう一度お試しください。</string>
+    <string name="folders_title">フォルダ</string>
+    <string name="folders_new">新規フォルダ</string>
+    <string name="folders_new_item">新規フォルダ…</string>
+    <string name="folders_edit">フォルダを編集</string>
+    <string name="folders_remove_icon">アイコンを削除</string>
+    <string name="folders_share_everyone">全員と共有</string>
+    <string name="folders_share_people">ユーザーと共有…</string>
+    <string name="folders_make_private">非公開にする</string>
+    <string name="folders_delete">フォルダを削除</string>
+    <string name="folders_delete_title">「%1$s」を削除しますか?</string>
+    <string name="folders_delete_message">中身は、このフォルダが見えるすべての人の元のセクションに戻ります。</string>
+    <string name="folders_add_to">フォルダに追加…</string>
+    <string name="folders_move_to">フォルダに移動…</string>
+    <string name="folders_remove_from">%1$s から削除</string>
+    <string name="folders_remove_all">すべてのフォルダから削除</string>
+    <string name="folders_add_title">フォルダに追加</string>
+    <string name="folders_move_title">フォルダに移動</string>
+    <string name="folders_share_title">フォルダを共有</string>
+    <string name="folders_share">共有</string>
+    <string name="folders_shared">共有中</string>
+    <string name="folders_name">フォルダ名</string>
 </resources>
