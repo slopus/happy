@@ -58,6 +58,8 @@ import com.slopus.happy.R
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.conversation.Activity
 import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.SeenReader
+import com.slopus.happy.conversation.withSeen
 import com.slopus.happy.conversation.messageId
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.ConversationViewing
@@ -258,6 +260,10 @@ fun ConversationScreen(
     viewers: @Composable () -> Unit = {},
     /** The conversation's pins under its bar ([PinnedBar]); nothing where the server keeps none. */
     pinned: @Composable () -> Unit = {},
+    /** The other people typing here by name ([com.slopus.happy.conversation.TypingBoard]), said in the bar's status line. */
+    typing: List<String> = emptyList(),
+    /** Who has seen the reader's newest message ([com.slopus.happy.conversation.SeenBy]), said under it; null for nobody. */
+    seen: com.slopus.happy.conversation.SeenBy? = null,
     /** The team, in name order, whom an `@` in the composer can mention; [self], the reader, is never offered. */
     people: List<com.slopus.happy.agent.TeamUser> = emptyList(),
     self: String? = null,
@@ -322,7 +328,7 @@ fun ConversationScreen(
     // Every person's bubble here is a DM's ([peopleRows]): the reader's own at the end, another
     // member's at the start with their name and face.
     val someone = stringResource(R.string.messaging_someone)
-    val shownRows = remember(state.rows, self, people, someone) { peopleRows(state.rows, self, people, someone) }
+    val shownRows = remember(state.rows, self, people, someone, seen) { withSeen(peopleRows(state.rows, self, people, someone), seenRow(seen, people.associate { it.id to it.name }, someone)) }
     val rows by rememberUpdatedState(shownRows)
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
@@ -428,7 +434,9 @@ fun ConversationScreen(
                     // link while it isn't live, otherwise what the agent
                     // is doing. Its room is always kept, so neither the title nor
                     // the transcript moves when the link or the work changes.
-                    val working = activityLabel(state.activity)
+                    // Others typing say so, the agent among them while it works (happy-cluster's §6); alone, it says what it does.
+                    val typingNow = typingWords(if (typing.isNotEmpty() && state.working) typing + state.title.orEmpty().ifBlank { stringResource(R.string.conversation_untitled) } else typing)
+                    val working = typingNow ?: activityLabel(state.activity)
                     val syncing = state.syncing || (state.created && (!state.loaded || state.error != null))
                     // The link on its way, or the chat still catching up: said with the spinner, as home's title says it.
                     val linkWords = linkStatusWords(if (link == LinkState.Online && syncing) LinkState.Syncing else link)
@@ -908,6 +916,11 @@ internal fun activityLabel(activity: Activity?): String? = activity?.let {
 internal fun primaryActionOf(hasContent: Boolean, state: ConversationState): PrimaryAction =
     resolvePrimaryAction(hasContent = hasContent, showAbort = state.working, canAbort = state.created, blocked = false, disabled = false)
 
+/** [seen] as its row, each reader by name ([names], else [someone]). */
+internal fun seenRow(seen: com.slopus.happy.conversation.SeenBy?, names: Map<String, String>, someone: String): ConversationRow.Seen? = seen?.let {
+    ConversationRow.Seen("${it.messageId}:seen", it.messageId, it.readers.map { read -> SeenReader(read.userId, names[read.userId]?.takeIf(String::isNotBlank) ?: someone, read.seenAt) })
+}
+
 /**
  * [rows] with every person's message standing as it does in a DM ([ConversationRow.Person],
  * [com.slopus.happy.ui.chat.PeerSpec]): the reader's own at the end, another member's
@@ -921,10 +934,10 @@ internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List
     fun author(row: ConversationRow?): String? = (row as? ConversationRow.User)?.let { user ->
         if (self == null || user.author == null || user.author == self) "" else user.author
     }
-    // A message's reactions stand under it without parting its run.
+    // A message's reactions, and who has seen it, stand under it without parting its run.
     fun near(index: Int, step: Int): ConversationRow? {
         var at = index + step
-        while (rows.getOrNull(at) is ConversationRow.ReactionBar) at += step
+        while (rows.getOrNull(at).let { it is ConversationRow.ReactionBar || it is ConversationRow.Seen }) at += step
         return rows.getOrNull(at)
     }
     return rows.mapIndexed { index, row ->

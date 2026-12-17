@@ -3,6 +3,7 @@ package com.slopus.happy.conversation
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.chat.markdown.MarkdownBlock
+import com.slopus.happy.chat.markdown.markOwnMentions
 import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
@@ -71,6 +72,18 @@ data class ToolUse(
 /** Where a message's reactions stand: under the agent's words, the reader's own bubble, or another person's, with or without a face's lane. */
 enum class ReactionSide { Agent, Own, Faced, Plain }
 
+/** One member who has seen a message ([ConversationRow.Seen]), by name, and when they last looked. */
+@Immutable
+data class SeenReader(val userId: String, val name: String, val seenAt: Long?)
+
+/** [rows] (newest first) with [seen] under its message and that message's reactions; as they were where its message isn't there. */
+fun withSeen(rows: List<ConversationRow>, seen: ConversationRow.Seen?): List<ConversationRow> {
+    seen ?: return rows
+    val at = rows.indexOfFirst { it is ConversationRow.User && it.messageId == seen.messageId }.takeIf { it >= 0 } ?: return rows
+    val under = if ((rows.getOrNull(at - 1) as? ConversationRow.ReactionBar)?.messageId == seen.messageId) at - 1 else at
+    return rows.toMutableList().apply { add(under, seen) }
+}
+
 /** The message a row draws a piece of; null for rows of no message (a day, a turn's end). */
 val ConversationRow.messageId: String?
     get() = when (this) {
@@ -80,6 +93,7 @@ val ConversationRow.messageId: String?
         is ConversationRow.Failure -> messageId
         is ConversationRow.Undisplayable -> messageId
         is ConversationRow.ReactionBar -> messageId
+        is ConversationRow.Seen -> messageId
         is ConversationRow.Text, is ConversationRow.Reasoning, is ConversationRow.Picture, is ConversationRow.Media,
         is ConversationRow.Tool, is ConversationRow.GenUi, is ConversationRow.Collaborator -> key.substringBefore(':')
         else -> null
@@ -169,6 +183,9 @@ sealed interface ConversationRow {
 
     /** A message's reactions, under it on the side it stands ([ReactionSide]). */
     data class ReactionBar(override val key: String, val messageId: String, val reactions: Reactions, val side: ReactionSide) : ConversationRow
+
+    /** Who has seen the reader's newest message, under it ([SeenBy]), the latest look first. */
+    data class Seen(override val key: String, val messageId: String, val readers: List<SeenReader>) : ConversationRow
 
     data object UnreadDivider : ConversationRow { override val key = "chat:unread" }
 
@@ -454,6 +471,9 @@ class ConversationRowBuilder(
     /** Which settings pages the conversation's connection has: a link to any other is its words. Null leaves every link. */
     var hasPage: ((String) -> Boolean)? = null
 
+    /** The reader's user ID, whose mentions are tinted ([markOwnMentions]) once a message settles; null marks none. */
+    var self: (() -> String?)? = null
+
     /** The computer's models, which name what a configuration record changed; null leaves their IDs. */
     var catalog: ModeCatalog? = null
 
@@ -485,6 +505,7 @@ class ConversationRowBuilder(
         // Rows that can't be built are the message's placeholder, never a broken chat.
         val rows = try {
             build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog)
+                .let { built -> self?.invoke()?.let { me -> ownMentions(built, me) } ?: built }
         } catch (e: Exception) {
             listOf(undisplayable(message.id, "rows: ${e.javaClass.simpleName}"))
         }
@@ -502,6 +523,17 @@ class ConversationRowBuilder(
         if (!streaming) lives.keys.removeAll { it.startsWith(message.id + ":") }
         cache[message.id] = Built(message, streaming, rows, references, names, catalog)
         return rows
+    }
+
+    private fun ownMentions(rows: List<ConversationRow>, me: String): List<ConversationRow> {
+        val mine = { url: String -> HappyReferences.mentions(url, me) }
+        return rows.map { row ->
+            when (row) {
+                is ConversationRow.Text -> markOwnMentions(row.blocks, mine).let { if (it === row.blocks) row else row.copy(blocks = it) }
+                is ConversationRow.User -> markOwnMentions(row.blocks, mine).let { if (it === row.blocks) row else row.copy(blocks = it) }
+                else -> row
+            }
+        }
     }
 
     private fun live(key: String, text: String, markdown: Boolean): LiveText {

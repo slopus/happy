@@ -169,6 +169,30 @@ fun settleSettingsLinks(blocks: List<MarkdownBlock>, hasPage: (String) -> Boolea
     return if (changed) out else blocks
 }
 
+/** [blocks] with each link [isMention] says names the reader marked [SpanStyle.OwnMention]: the reader's own, tinted. */
+fun markOwnMentions(blocks: List<MarkdownBlock>, isMention: (url: String) -> Boolean): List<MarkdownBlock> {
+    fun own(span: MarkdownSpan) = span.url?.let(isMention) == true && SpanStyle.OwnMention !in span.styles
+    fun mark(spans: List<MarkdownSpan>): List<MarkdownSpan> =
+        if (spans.none(::own)) spans else spans.map { if (own(it)) it.copy(styles = it.styles + SpanStyle.OwnMention) else it }
+    var changed = false
+    val out = blocks.map { block ->
+        val marked = when (block) {
+            is MarkdownBlock.Text -> mark(block.content).let { if (it === block.content) block else MarkdownBlock.Text(it) }
+            is MarkdownBlock.Header -> mark(block.content).let { if (it === block.content) block else MarkdownBlock.Header(block.level, it) }
+            is MarkdownBlock.BulletList -> if (block.items.none { it.spans.any(::own) }) block else MarkdownBlock.BulletList(block.items.map { it.copy(spans = mark(it.spans)) })
+            is MarkdownBlock.NumberedList -> if (block.items.none { it.spans.any(::own) }) block else MarkdownBlock.NumberedList(block.items.map { it.copy(spans = mark(it.spans)) })
+            is MarkdownBlock.Quote -> markOwnMentions(block.blocks, isMention).let { if (it === block.blocks) block else MarkdownBlock.Quote(it, block.text) }
+            is MarkdownBlock.Table ->
+                if ((block.headers + block.rows.flatten()).none { cell -> cell.any(::own) }) block
+                else MarkdownBlock.Table(block.headers.map(::mark), block.rows.map { row -> row.map(::mark) })
+            else -> block
+        }
+        if (marked !== block) changed = true
+        marked
+    }
+    return if (changed) out else blocks
+}
+
 private fun MutableList<MarkdownSpan>.pushTextWithAutoLinks(text: String, styles: Set<SpanStyle>) {
     var lastIndex = 0
     for (match in URL_PATTERN.findAll(text)) {

@@ -254,6 +254,15 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val pins = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelPins(session, route.channelId) }
     if (features.pins) LaunchedEffect(pins) { pins.follow() }
     val pinList by pins.pins.collectAsStateWithLifecycle()
+    val typing = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelTyping(session, route.channelId, holder.viewModelScope) }
+    if (features.typing) LaunchedEffect(typing) { typing.follow() }
+    val typers by typing.typing.collectAsStateWithLifecycle()
+    val reads = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelReads(session, route.channelId) }
+    if (features.reads) LaunchedEffect(reads) { reads.follow() }
+    val readList by reads.reads.collectAsStateWithLifecycle()
+    val self = me(session)
+    val mine = view.messages.lastOrNull { it.authorUserId == self && !it.deleted && !it.isService }
+    val seen = remember(readList, mine?.id, self) { com.slopus.happy.conversation.SeenBy.of(readList, self, mine?.id, mine?.createdAt ?: 0) }
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null
@@ -266,7 +275,10 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         ChannelScreenActions(
             onBack = { nav.popBackStack() },
             onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
-            onSend = { text, mentions -> feed.send(text, mentions) },
+            onSend = { text, mentions ->
+                typing.stop()
+                feed.send(text, mentions)
+            },
             onEdit = { message, text, mentions -> work.run(resources) { feed.edit(message, text, mentions) } },
             onDelete = { message -> work.run(resources) { feed.delete(message) } },
             onMarkUnread = { message -> work.run(resources) { feed.markUnread(message) } },
@@ -342,11 +354,16 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, bubbleColor = bubbleColor, references = references,
         draftFiles = draftFiles, media = media,
-        draftText = drafts[route.channelId].orEmpty(), onDraftChange = { source.drafts.change(route.channelId, it) },
+        draftText = drafts[route.channelId].orEmpty(),
+        onDraftChange = {
+            source.drafts.change(route.channelId, it)
+            if (features.typing) typing.typed(it)
+        },
         onAddAttachments = draft?.let { queue -> { files -> queue.add(context, emptyList(), staged = files) } },
         onPasteAttachments = draft?.let { queue -> { uris -> queue.add(context, uris) } },
         onRemoveAttachment = { draft?.remove(it) }, onRetryAttachment = { draft?.retry(it) },
         onSendAttached = { text, mentions ->
+            typing.stop()
             val files = draft?.takeReady()
             if (files.isNullOrEmpty()) false else {
                 feed.send(text, mentions, files)
@@ -363,6 +380,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             com.slopus.happy.ui.conversation.PinnedBar(pinList, remember(names) { com.slopus.happy.ui.conversation.PinActions({ id -> holder.viewModelScope.launch { goTo(id) } }, names) })
         },
         pins = pinList,
+        seen = seen,
+        typing = remember(typers, resources) { typers.map { session.team.users.value[it]?.name?.takeIf(String::isNotBlank) ?: resources.getString(R.string.messaging_someone) } },
     )
     } } }
 }

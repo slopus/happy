@@ -206,7 +206,7 @@ class Conversation(
     /** Lays out the rows' text on [lane] before each publish, so the screen only draws it; null leaves it to the screen. */
     private val typesetter: RowTypesetter? = null,
     /** Reads the chat: the connection's outbox, kept until the computer hears ([com.slopus.happy.agent.AgentSession.markRead]); null asks [api] once. */
-    private val read: (suspend (String) -> Unit)? = null,
+    private val read: (suspend (agentId: String, messageId: String?) -> Unit)? = null,
     /** What the Happy references in its messages read as ([AgentSession.references][com.slopus.happy.agent.AgentSession.references]); null leaves the tags as written. */
     private val references: com.slopus.happy.references.ReferenceReader? = null,
     /** Which settings pages its connection has: a link to any other reads as its words. Null leaves every link. */
@@ -322,6 +322,7 @@ class Conversation(
         shown = this@Conversation.references?.let { reader -> reader::readArtifacts }
         hasPage = hasSettingsPage
         here = this@Conversation.here
+        self = this@Conversation.self
     }
     private val runs = ArrayList<Pair<String, MutableList<String>>>()
     /** Each run's status, start and end as last read, so it is kept as it came. */
@@ -363,6 +364,8 @@ class Conversation(
     private var reading: Job? = null
     private var olderReading: Job? = null
     private var newerReading: Job? = null
+    private var readLater: Job? = null
+    private var readAsked: Long? = null
     /**
      * The runs held are a window around an older message ([goTo]), not the newest: what is new
      * isn't followed into it, and nothing is kept on the phone until it reaches the newest again.
@@ -2293,16 +2296,28 @@ class Conversation(
     private fun markRead() {
         // The end of a window isn't the newest: nothing past it was read.
         if (!created || detached) return
-        scope.launch(lane) {
+        // At most every 2 s (happy-cluster's §5): one waiting reads the newest held when it goes.
+        if (readLater?.isActive == true) return
+        val wait = readAsked?.let { it + READ_EVERY - now() } ?: 0
+        readLater = scope.launch(lane) {
+            if (wait > 0) delay(wait)
+            readAsked = now()
+            val newest = newestHeld()
             try {
-                read?.invoke(agentId) ?: api.markRead(agentId)
+                read?.invoke(agentId, newest) ?: api.markRead(agentId, newest)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // Unread stays: the next read clears it.
             }
+            readLater = null
+            // Newer came while it was asked: read again, in its turn.
+            if (visible && newestHeld() != newest) markRead()
         }
     }
+
+    /** The newest message the server has that the rows show. */
+    private fun newestHeld(): String? = _state.value.rows.firstNotNullOfOrNull { row -> row.messageId?.takeIf { it in messages } }
 
     // Draft
 
@@ -2556,6 +2571,8 @@ class Conversation(
 
         /** Pages of catch-up read after the kept history before reading the newest page whole instead. */
         const val MAX_CATCH_UP_PAGES = 4
+        /** The least between two reads of the chat (happy-cluster's §5). */
+        const val READ_EVERY = 2_000L
 
         /** A failure worth trying again: the agent unreachable, or the daemon's own fault. */
         fun transient(e: Exception): Boolean = when (e) {

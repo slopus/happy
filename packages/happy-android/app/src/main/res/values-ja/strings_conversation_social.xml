@@ -11,4 +11,14 @@
     <string name="conversation_pinned_of">ピン留め · %2$d件中%1$d件目</string>
     <string name="conversation_pins_title">ピン留めしたメッセージ</string>
     <string name="conversation_pins_too_many">ここでピン留めできるのは50件までです</string>
+    <string name="conversation_typing_one">%1$sが入力中…</string>
+    <string name="conversation_typing_two">%1$sと%2$sが入力中…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="other">%d人が入力中…</item>
+    </plurals>
+    <string name="conversation_seen">既読</string>
+    <string name="conversation_seen_by_one">%1$sが既読 · %2$s</string>
+    <plurals name="conversation_seen_by_many">
+        <item quantity="other">%1$sほか%2$d人が既読</item>
+    </plurals>
 </resources>

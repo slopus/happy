@@ -11,4 +11,14 @@
     <string name="conversation_pinned_of">已置頂 · 第 %1$d 則，共 %2$d 則</string>
     <string name="conversation_pins_title">置頂訊息</string>
     <string name="conversation_pins_too_many">這裡最多可置頂 50 則訊息</string>
+    <string name="conversation_typing_one">%1$s 正在輸入…</string>
+    <string name="conversation_typing_two">%1$s 和 %2$s 正在輸入…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="other">%d 人正在輸入…</item>
+    </plurals>
+    <string name="conversation_seen">已讀</string>
+    <string name="conversation_seen_by_one">%1$s 已讀 · %2$s</string>
+    <plurals name="conversation_seen_by_many">
+        <item quantity="other">%1$s 和另外 %2$d 人已讀</item>
+    </plurals>
 </resources>

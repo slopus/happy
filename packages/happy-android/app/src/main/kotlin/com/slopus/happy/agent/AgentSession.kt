@@ -1021,9 +1021,11 @@ class AgentSession internal constructor(
      * Opening a chat reads it (iOS's `markRead`): its dot goes from home at
      * once and stays gone until the computer has heard, through a kill.
      */
-    suspend fun markRead(agentId: String) {
-        if (intents.pending.value.any { it.kind == Intent.READ && it.target == agentId }) return
-        intents.enqueue(Intent.READ, agentId)
+    suspend fun markRead(agentId: String, messageId: String? = null) {
+        // How far goes where the server keeps it (happy-cluster's §5), each newer one in place of the last.
+        val at = messageId?.takeIf { client.conversationFeatures.value.reads }
+        if (at == null && intents.pending.value.any { it.kind == Intent.READ && it.target == agentId }) return
+        intents.enqueue(Intent.READ, agentId, at?.let { buildJsonObject { put("messageId", it) } } ?: JsonObject(emptyMap()))
     }
 
     /** Archives a task, bot (`kind`) or subtask (`agent`): its row goes at once, with what nests under it, and comes back only if the computer refuses. */
@@ -1148,7 +1150,7 @@ class AgentSession internal constructor(
                 } else {
                     throw IntentRefusal("")
                 }
-                Intent.READ -> client.send("POST", "/v0/agents/$id/read", JsonObject(emptyMap()))
+                Intent.READ -> client.send("POST", "/v0/agents/$id/read", intent.value)
                 Intent.LEAVE -> client.send("POST", if (intent.of == "surface") "/v0/surfaces/$id/leave" else "/v0/tasks/$id/leave", mutation)
                 Intent.ARCHIVE -> when (intent.of) {
                     "agent" -> client.send("POST", "/v0/agents/$id/archive", mutation)

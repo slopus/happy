@@ -17,4 +17,20 @@
     <string name="conversation_pinned_of">Przypięte · %1$d z %2$d</string>
     <string name="conversation_pins_title">Przypięte wiadomości</string>
     <string name="conversation_pins_too_many">Tutaj można przypiąć maksymalnie 50 wiadomości</string>
+    <string name="conversation_typing_one">%1$s pisze…</string>
+    <string name="conversation_typing_two">%1$s i %2$s piszą…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d osoba pisze…</item>
+        <item quantity="few">%d osoby piszą…</item>
+        <item quantity="many">%d osób pisze…</item>
+        <item quantity="other">%d osoby piszą…</item>
+    </plurals>
+    <string name="conversation_seen">Wyświetlono</string>
+    <string name="conversation_seen_by_one">Wyświetlono: %1$s · %2$s</string>
+    <plurals name="conversation_seen_by_many">
+        <item quantity="one">Wyświetlono: %1$s i jeszcze %2$d osoba</item>
+        <item quantity="few">Wyświetlono: %1$s i jeszcze %2$d osoby</item>
+        <item quantity="many">Wyświetlono: %1$s i jeszcze %2$d osób</item>
+        <item quantity="other">Wyświetlono: %1$s i jeszcze %2$d osoby</item>
+    </plurals>
 </resources>

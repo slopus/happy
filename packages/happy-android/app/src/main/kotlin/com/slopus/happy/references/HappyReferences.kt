@@ -91,6 +91,18 @@ object HappyReferences {
     /** Whether [url] names a person: a mention, drawn in the strong face and opening nothing. */
     fun mention(url: String): Boolean = reference(url)?.first?.kind == "user"
 
+    /** Whether [url] mentions [userId]. */
+    fun mentions(url: String, userId: String): Boolean = reference(url)?.first?.let { it.kind == "user" && it.id == userId } == true
+
+    /** The people [text] mentions by their links (`[Ann Lee](happy://users/ann)`), each once, the first [MOST_MENTIONS] (happy-cluster's §3.1). */
+    fun mentioned(text: String): List<String> {
+        if (!text.contains("happy:", ignoreCase = true)) return emptyList()
+        return HappyMarkdownLinks.matches(text).mapNotNull { match -> match.url.takeUnless { match.image }?.let(::reference)?.first?.takeIf { it.kind == "user" }?.id }
+            .distinct().take(MOST_MENTIONS)
+    }
+
+    const val MOST_MENTIONS = 20
+
     /**
      * Whether a Markdown link to [url] is the app's own to open: a Happy URL
      * (`happy://`, `happy-file:`), well-formed or not, a link.happy.page

@@ -286,6 +286,7 @@ internal fun AgentSession.makeConversation(
     api = ConversationApi(
         bytesRequest = conversationBytesRequest(), request = conversationRequest(agentId), cloud = client.cloud, fileRequest = conversationFileRequest(),
         sendingDevice = { client.environment.sendingDeviceId },
+        mentions = { client.conversationFeatures.value.mentions },
     ),
     signals = events.signalsFor(agentId, { event -> chatNeedsResync(agentId, event.data.string("cursor")) }),
     initialRead = { takeChatRead(agentId) },
@@ -601,6 +602,14 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             }
         }
     }
+    val typing = remember(session, conversation) { agentTyping(session, conversation.agentId, scope) }
+    if (features.typing) LaunchedEffect(typing) { typing.follow() }
+    val typers by typing.typing.collectAsStateWithLifecycle()
+    val reads = remember(session, conversation) { agentReads(session, conversation.agentId) }
+    if (features.reads) LaunchedEffect(reads) { reads.follow() }
+    val readList by reads.reads.collectAsStateWithLifecycle()
+    val mine = newestOwn(state.rows, self)
+    val seen = remember(readList, mine?.messageId, self) { com.slopus.happy.conversation.SeenBy.of(readList, self, mine?.messageId, mine?.createdAt ?: 0) }
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
@@ -611,6 +620,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             // Opened at a message, it opens there and not where the reader left it.
             place = remember(conversation) { if (route.messageId == null) TranscriptPlace(session.scrollPlaces, conversation.agentId) else null },
             viewers = { ViewersSlot(session, ViewerTarget.agent(conversation.agentId)) },
+            seen = seen,
+            typing = remember(typers, you, someone) { typers.map { reactorNames(session, you, someone)(com.slopus.happy.conversation.Reactor(false, it)) } },
             pinned = { PinnedBar(pinList, remember(conversation, you, someone) { PinActions(conversation::goTo, pinAuthors(session, you, someone)) }) },
             people = people,
             self = self,
@@ -620,15 +631,22 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             usage = usage,
             onRefreshUsage = session.usage::refresh,
             bubbleColor = settings.userMessageBubbleColor,
-            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, you, someone) {
+            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, you, someone) {
+                val typed: (String) -> Unit = if (features.typing) typing::typed else { _ -> }
                 ConversationScreenActions(
                     onBack = { nav.popBackStack() },
                     onCompose = { nav.composeConversation(route.connectionId) },
                     onDetails = { nav.navigate(ConversationDetailsRoute(route.connectionId, conversation.agentId)) },
-                    onDraftChange = conversation::setDraft,
-                    onSubmit = if (session.cloudOutbox == null) null else conversation::submit,
-                    onSend = { words, attachments -> conversation.send(words, attachments) },
-                    onSendPending = { words, attachments, pending -> conversation.send(words, attachments, pending) },
+                    onDraftChange = { words ->
+                        conversation.setDraft(words)
+                        typed(words)
+                    },
+                    onSubmit = if (session.cloudOutbox == null) null else { words, attachments, pending, request ->
+                        typing.stop()
+                        conversation.submit(words, attachments, pending, request)
+                    },
+                    onSend = { words, attachments -> typing.stop(); conversation.send(words, attachments) },
+                    onSendPending = { words, attachments, pending -> typing.stop(); conversation.send(words, attachments, pending) },
                     onModeChange = conversation::setMode,
                     onStop = conversation::stop,
                     onRetrySend = conversation::retrySend,

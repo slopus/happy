@@ -261,6 +261,7 @@ internal fun ChannelTranscript(
     calls: com.slopus.happy.calls.CallHistorySnapshot? = null,
     joinedCallId: String? = null,
     pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
+    seen: com.slopus.happy.conversation.SeenBy? = null,
 ) {
     val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId) {
         channelRows(
@@ -270,7 +271,11 @@ internal fun ChannelTranscript(
     }
     val folded = remember(listState) { FoldHold(listState) }
     var opened by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val rows = remember(projected, opened) { projected.rows.map { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it } }
+    val someone = stringResource(R.string.messaging_someone)
+    val rows = remember(projected, opened, seen, people) {
+        val shown = projected.rows.map { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it }
+        com.slopus.happy.conversation.withSeen(shown, com.slopus.happy.ui.conversation.seenRow(seen, people.mapValues { it.value.name }, someone))
+    }
     var placed by rememberSaveable(view.channel?.id) { mutableStateOf(false) }
     val opening = remember(view.channel?.id) { BooleanArray(1) }
     if (!placed && !opening[0] && view.loaded && rows.isNotEmpty()) {

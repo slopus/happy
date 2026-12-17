@@ -15,4 +15,18 @@
     <string name="conversation_pinned_of">Fijado · %1$d de %2$d</string>
     <string name="conversation_pins_title">Mensajes fijados</string>
     <string name="conversation_pins_too_many">Aquí se pueden fijar hasta 50 mensajes</string>
+    <string name="conversation_typing_one">%1$s está escribiendo…</string>
+    <string name="conversation_typing_two">%1$s y %2$s están escribiendo…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d persona está escribiendo…</item>
+        <item quantity="many">%d personas están escribiendo…</item>
+        <item quantity="other">%d personas están escribiendo…</item>
+    </plurals>
+    <string name="conversation_seen">Visto</string>
+    <string name="conversation_seen_by_one">Visto por %1$s · %2$s</string>
+    <plurals name="conversation_seen_by_many">
+        <item quantity="one">Visto por %1$s y %2$d persona más</item>
+        <item quantity="many">Visto por %1$s y %2$d personas más</item>
+        <item quantity="other">Visto por %1$s y %2$d personas más</item>
+    </plurals>
 </resources>

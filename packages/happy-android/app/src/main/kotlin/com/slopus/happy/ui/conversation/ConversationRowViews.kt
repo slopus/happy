@@ -393,6 +393,7 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             is ConversationRow.Service -> ServiceRow(row, actions, content)
             is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
             is ConversationRow.ReactionBar -> ReactionBarRow(row, actions.reactions, actions.onOpenPerson, content)
+            is ConversationRow.Seen -> SeenRow(row, actions.onOpenPerson, content)
         }
     }
 }
