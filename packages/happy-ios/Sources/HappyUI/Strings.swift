@@ -357,17 +357,6 @@ public enum Strings {
         public static let terminalNeedsUpdate = "This terminal runs an old version of Happy. Update Happy on your computer, then scan again."
     }
 
-    // happy-app uses the system scanner, so this copy is new.
-    public enum Scanner {
-        public static let hint = "Scan the QR code"
-        /// At the top while adding: where the code is. Happy on a computer
-        /// shows one whether it runs Local or signs in to Happy Cloud.
-        public static let explanation = "Open Happy on your computer and scan the QR code it shows."
-        public static let openSettings = "Open Settings"
-        public static let unavailable = "This device has no camera that can scan QR codes."
-        public static let close = "Close"
-    }
-
     public enum Errors {
         public static var authenticationFailed: String { localized("errors.authenticationFailed", "Authentication failed") }
     }

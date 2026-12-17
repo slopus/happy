@@ -15,11 +15,15 @@ import UIKit
 @MainActor
 final class DeviceCamera: CameraEngine {
     private(set) var state = CameraState() {
-        didSet { if state != oldValue { notify() } }
+        didSet {
+            if state.captureRotation != oldValue.captureRotation { core.setCaptureRotation(state.captureRotation) }
+            if state != oldValue { notify() }
+        }
     }
 
     let preview: CameraPreviewView
     var onCodes: (@MainActor ([String]) -> Void)?
+    var onPrism: (@MainActor (PrismReading) -> Void)?
     private let layer: AVCaptureVideoPreviewLayer
     /// Internal so a test can hand its metadata delegate a code.
     let core = CaptureCore()
@@ -202,6 +206,8 @@ final class DeviceCamera: CameraEngine {
             state.zoom = zoom
         case .flashScene(let flashScene):
             state.flashScene = flashScene
+        case .prism(let reading):
+            if state.configuration?.mode == .qr, state.running, state.interruption == nil { onPrism?(reading) }
         }
     }
 
@@ -330,7 +336,7 @@ final class PhotoCapture: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Se
 /// queue: AVCaptureSession is not Sendable, and starting, stopping and
 /// configuring it block. Nothing here runs on the main thread except the
 /// metadata delegate, whose work is a handful of strings.
-final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
+final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     /// A device, handed to the main thread for its rotation coordinator.
     struct DeviceHandle: @unchecked Sendable {
         let device: AVCaptureDevice
@@ -366,6 +372,7 @@ final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unch
         case zoom(Double)
         /// The photo output's `isFlashScene`: an auto flash would fire.
         case flashScene(Bool)
+        case prism(PrismReading)
     }
 
     let session = AVCaptureSession()
@@ -380,6 +387,9 @@ final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unch
     private var input: AVCaptureDeviceInput?
     private var device: AVCaptureDevice? { input?.device }
     private let metadata = AVCaptureMetadataOutput()
+    private var prismOutput: AVCaptureVideoDataOutput?
+    private var prism = PrismFrames()
+    private var captureRotation: CGFloat = 90
     /// The photo mode's output. Read on the main thread only to make a
     /// shot's settings, as AVCam does.
     let photo = AVCapturePhotoOutput()
@@ -417,6 +427,7 @@ final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unch
     func stop() {
         queue.async {
             self.wanted = false
+            self.prism = PrismFrames()
             if self.session.isRunning {
                 self.session.stopRunning()
                 self.log.debug("stopped")
@@ -427,6 +438,10 @@ final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unch
 
     func setZoom(_ zoom: Double, ramp: Bool) {
         queue.async { self.zoom(to: zoom, ramp: ramp) }
+    }
+
+    func setCaptureRotation(_ angle: CGFloat) {
+        queue.async { self.captureRotation = angle }
     }
 
     func focus(at point: CGPoint?, lock: Bool) {
@@ -574,6 +589,12 @@ final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unch
             session.sessionPreset = preset
         }
         let wantsMetadata = configuration.mode == .qr
+        if let prismOutput {
+            prismOutput.setSampleBufferDelegate(nil, queue: nil)
+            session.removeOutput(prismOutput)
+            self.prismOutput = nil
+            prism = PrismFrames()
+        }
         if wantsMetadata, !session.outputs.contains(metadata) {
             guard session.canAddOutput(metadata) else {
                 session.commitConfiguration()
@@ -603,11 +624,43 @@ final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unch
             session.removeOutput(photo)
         }
         if wantsPhoto { preparePhoto(mirrored: configuration.position == .front) }
+        if wantsMetadata, configuration.position == .back { addPrismOutput() }
         session.commitConfiguration()
         self.configuration = configuration
         prepareDevice(resetZoom: newDevice)
         log.debug("configured \(String(describing: configuration.mode), privacy: .public) \(String(describing: configuration.position), privacy: .public) in \(Int((CACurrentMediaTime() - started) * 1000), privacy: .public) ms")
         return true
+    }
+
+    /// QR metadata is always installed first. If the device can't supply
+    /// unmirrored BGRA alongside it, keep the original QR session intact.
+    private func addPrismOutput() {
+        let output = AVCaptureVideoDataOutput()
+        guard session.canAddOutput(output) else { return }
+        session.addOutput(output)
+        guard output.availableVideoPixelFormatTypes.contains(kCVPixelFormatType_32BGRA),
+              let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(0) else {
+            session.removeOutput(output)
+            return
+        }
+        connection.videoRotationAngle = 0
+        if connection.isVideoMirroringSupported {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = false
+        }
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(self, queue: queue)
+        prismOutput = output
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard wanted, output === prismOutput, let image = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let time = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
+        if let reading = prism.read(image, area: scanArea, rotation: captureRotation, milliseconds: time) {
+            onEvent?(.prism(reading))
+        }
     }
 
     /// The photo output as the system camera runs its own, within the
@@ -779,6 +832,7 @@ final class CaptureCore: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unch
         default: .background
         }
         log.info("interrupted: \(String(describing: reason), privacy: .public) (\(String(describing: raw), privacy: .public))")
+        queue.async { self.prism.interrupt() }
         onEvent?(.interrupted(reason))
     }
 
