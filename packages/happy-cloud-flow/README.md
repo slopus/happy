@@ -38,6 +38,8 @@ screen or an account that had moved on. Here that cannot be written.
 | `list` | Your servers | the list read again, while it is |
 | `naming` | **Reserve server handle** or **Create your server** | |
 | `creating` | the name sent | the create |
+| `creatingChat` | no server and the onboarding chat on: a temporary server being made | the create |
+| `chatting` | the server's onboarding chat, full screen (its transcript and input are the chat's own, outside the flow) | |
 | `connecting` | Connecting: the server asked whether the account may use it | the server's answer |
 | `entering` | Connecting: let in, the device signing in (the member's profile, if asked for) | the sign-in |
 | `keeping` | Connecting: on the waitlist, the sign-in being saved on the device | the save |
@@ -51,7 +53,15 @@ Two things are never stored, so they can never disagree with the list:
 - **Which name form shows** is `waitlist` of the list just read: on, Reserve server handle; off,
   Create your server. An account with no server and the list's + read the same value.
 - **Where Back goes** is whether that list has a server: the list if it has, the sign-in if it
-  has none, off screen for a kept server opened from the switcher.
+  has none, off screen for a kept server opened from the switcher. From a chat, the sign-in when
+  the list has nothing but open chats (the list would only open the chat again).
+
+The onboarding chat (happy-cluster `docs/onboarding-chat.md`): `Home` carries `chat` (the
+list's `onboarding_chat`) and `chats` (its servers whose `onboarding_chat_open`). A list read
+with no server and `chat` on asks for a temporary server (`createChat`) and shows its chat; a
+refused or unanswered one is the name form, with why. A list of nothing but open chats shows the
+first one's chat; a list with others shows the list, where tapping an open chat's row opens it.
+Complete (`chatCompleted`, with the server under its real name) connects to it as to any server.
 
 ## Events
 
@@ -62,6 +72,7 @@ Two things are never stored, so they can never disagree with the list:
 | `sessionEnded` | the session found ended outside the flow's own effects: the name check as the person types |
 | `back`, `retry` | Back, Try again |
 | `serverTapped(server)`, `createTapped`, `submitted(name)` | a row, the list's +, the name form's button |
+| `chatCompleted(server)` | the chat's Complete answered, with the server under its real name |
 | `tick` | time to ask again: the screen appeared, its timer fired, the app came back |
 | `answer(ticket, result)` | the network: `home`, `created`, `rejected`, `admitted(access, pass)`, `ready`, `failed`, `expired` |
 
@@ -71,6 +82,7 @@ Two things are never stored, so they can never disagree with the list:
 | --- | --- | --- |
 | `load(ticket)` | `GET /v1/servers` | `home`, `failed`, `expired` |
 | `create(name, ticket)` | `POST /v1/servers` | `created`, `rejected`, `failed`, `expired` |
+| `createChat(ticket)` | `POST /v1/servers {onboarding_chat: true}` | `created`, `rejected`, `failed`, `expired` |
 | `ask(server, ticket)` | a token for the server, then the server's own answer | `admitted(access, pass)`, `failed`, `expired` |
 | `enter(server, pass, ticket)` | signs the device in with the pass, the profile if asked for, the connection saved | `ready`, `failed` |
 | `keep(server, pass, ticket)` | saves the server on the device, waitlisted, with the pass | `ready` once it is stored where a restart finds it, `failed` |
@@ -90,6 +102,7 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 | `same_form`, `same_form_reloaded` | An account with no server, a list that comes back empty and the list's + show the same name form for the same answer. |
 | `form_never_decides` | What the server answers decides what happens after the name is sent, never the form shown: a reserve that comes back active goes in, a plain create that comes back waitlisted is the waitlist. |
 | `create_only_on_submit` | Only the name form's button makes a server. Try again, Back and the waitlist never do. |
+| `createChat_only_on_empty_list` | A temporary server is asked for only by the awaited list read with no server while the chat is on: never by a tap, Try again or Back. |
 | `made_is_listed`, `back_to_the_list` | A server just made is in the list at once, and Back from any of its screens is that list: never the sign-in, never the form to make it again. |
 | `reserved_only_once_kept` | You're on the waitlist shows only after the awaited answer that the sign-in is stored on the device. A save that failed is Try again, never the waitlist. |
 | `keep_only_on_waitlisted_answer` | A server is saved as waitlisted only in the step that takes the server's awaited answer that it is: never by a late reply, never after it answered active. |
