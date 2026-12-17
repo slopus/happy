@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_chat.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_chat_placeholder">Сообщение</string>
+    <string name="cloud_chat_send">Отправить</string>
+    <string name="cloud_chat_complete">Готово</string>
+    <string name="cloud_chat_typing">Печатает…</string>
+    <string name="cloud_chat_read_failed">Не удалось загрузить разговор.</string>
+    <string name="cloud_chat_send_failed">Сообщение не отправлено.</string>
+    <string name="cloud_chat_complete_failed">Не удалось завершить настройку сервера.</string>
+    <string name="cloud_chat_limited">Этот разговор достиг своего предела.</string>
+</resources>

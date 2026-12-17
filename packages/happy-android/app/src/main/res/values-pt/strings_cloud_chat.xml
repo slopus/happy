@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_chat.xml in pt: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_chat_placeholder">Mensagem</string>
+    <string name="cloud_chat_send">Enviar</string>
+    <string name="cloud_chat_complete">Concluir</string>
+    <string name="cloud_chat_typing">Digitando…</string>
+    <string name="cloud_chat_read_failed">Não foi possível carregar a conversa.</string>
+    <string name="cloud_chat_send_failed">Sua mensagem não foi enviada.</string>
+    <string name="cloud_chat_complete_failed">Não foi possível concluir a configuração do servidor.</string>
+    <string name="cloud_chat_limited">Esta conversa atingiu o limite.</string>
+</resources>

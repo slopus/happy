@@ -6,7 +6,7 @@ package com.slopus.happy.cloudflow
  * on the waitlist.
  *
  * This file is `packages/happy-cloud-flow/CloudFlow/Model.lean` ported line
- * for line: the same 14 screens, 13 events, 7 results and 8 effects, and
+ * for line: the same 16 screens, 14 events, 7 results and 9 effects, and
  * the same branches in the same order. The Lean model, with its proofs, is
  * the source of truth; `CloudFlowVectorsTest` replays every trace of
  * `packages/happy-cloud-flow/vectors/cloud_flow.json` against [step]. A
@@ -47,10 +47,30 @@ enum class Access { Active, Waitlisted, Banned }
  * server it creates now starts on the waitlist. Its [account] (the email)
  * travels with it, so no screen shows another account's.
  */
-data class Home<out S, out A>(val waitlist: Boolean, val servers: kotlin.collections.List<S>, val account: A)
+data class Home<out S, out A>(
+    val waitlist: Boolean,
+    val servers: kotlin.collections.List<S>,
+    val account: A,
+    /**
+     * The onboarding chat is on: an account with no server gets a temporary
+     * one and its chat in place of the name form (`onboarding_chat`).
+     */
+    val chat: Boolean = false,
+    /** The servers whose onboarding chat is still open (`onboarding_chat_open`). */
+    val chats: kotlin.collections.List<S> = emptyList(),
+)
 
 /** This home with [s] in it: a server just made is in the list at once. */
 fun <S, A> Home<S, A>.having(s: S): Home<S, A> = if (s in servers) this else copy(servers = servers + s)
+
+/** This home with [s] in it and its chat open: a temporary server just made. */
+fun <S, A> Home<S, A>.chatting(s: S): Home<S, A> = having(s).copy(chats = if (s in chats) chats else chats + s)
+
+/** This home once the chat of [s] completed and named it [renamed]: the server under its real name, its chat no longer open. */
+fun <S, A> Home<S, A>.renamed(s: S, renamed: S): Home<S, A> = copy(servers = servers.filter { it != s } + renamed, chats = chats.filter { it != s })
+
+/** Every server of the list is one whose chat is open: the list itself has nothing to show. */
+val Home<*, *>.onlyChats: Boolean get() = servers.all { it in chats }
 
 /** Why a name wasn't taken on. */
 enum class Problem {
@@ -90,6 +110,16 @@ sealed interface Screen<out S, out N, out A> {
 
     /** The name sent. */
     data class Creating<out S, out N, out A>(val home: Home<S, A>, val name: N, val t: Ticket) : Screen<S, N, A>
+
+    /** No server and the chat on: a temporary server being made. */
+    data class CreatingChat<out S, out A>(val home: Home<S, A>, val t: Ticket) : Screen<S, Nothing, A>
+
+    /**
+     * The onboarding chat of [server], full screen. Its transcript and input
+     * are the chat's own, read and sent outside the flow; the flow hears only
+     * that it completed.
+     */
+    data class Chatting<out S, out A>(val home: Home<S, A>, val server: S) : Screen<S, Nothing, A>
 
     /** Connecting: the server asked whether the account may use it. */
     data class Connecting<out S, out A>(val home: Home<S, A>?, val server: S, val t: Ticket) : Screen<S, Nothing, A>
@@ -163,6 +193,9 @@ sealed interface Event<out S, out N, out P, out A> {
 
     data class Submitted<out N>(val name: N) : Event<Nothing, N, Nothing, Nothing>
 
+    /** The chat's Complete answered: the server, under the real name the chat gave it. */
+    data class ChatCompleted<out S>(val server: S) : Event<S, Nothing, Nothing, Nothing>
+
     /** Use another account. */
     data object AnotherAccount : Event<Nothing, Nothing, Nothing, Nothing>
 
@@ -184,6 +217,9 @@ sealed interface Effect<out S, out N, out P> {
 
     /** `POST /v1/servers`; repeating it for a server the account made answers that server. */
     data class Create<out N>(val name: N, val t: Ticket) : Effect<Nothing, N, Nothing>
+
+    /** `POST /v1/servers {onboarding_chat: true}`: a temporary server, or the account's own one whose chat is open. */
+    data class CreateChat(val t: Ticket) : Effect<Nothing, Nothing, Nothing>
 
     /** A token for the server, then its answer: [Result.Admitted], with the pass. */
     data class Ask<out S>(val server: S, val t: Ticket) : Effect<S, Nothing, Nothing>
@@ -212,6 +248,7 @@ val Effect<*, *, *>.ticket: Ticket?
     get() = when (this) {
         is Effect.Load -> t
         is Effect.Create -> t
+        is Effect.CreateChat -> t
         is Effect.Ask -> t
         is Effect.Enter -> t
         is Effect.Keep -> t
@@ -233,6 +270,7 @@ val Screen<*, *, *>.waits: Ticket?
     get() = when (this) {
         is Screen.Loading -> t
         is Screen.Creating -> t
+        is Screen.CreatingChat -> t
         is Screen.Connecting -> t
         is Screen.Entering -> t
         is Screen.Keeping -> t
@@ -277,9 +315,22 @@ private fun <S, N, P, A> leave(f: Flow<S, N, A>, home: Home<S, A>?): Out<S, N, P
     else -> issue(f, { t -> Screen.List(home, t) }, { t -> Effect.Load(t) })
 }
 
-/** A list read: never an empty list, the name form in its place. */
-private fun <S, N, P, A> listed(f: Flow<S, N, A>, h: Home<S, A>): Out<S, N, P, A> =
-    if (h.servers.isEmpty()) go(f, Screen.Naming(h, null)) else go(f, Screen.List(h, null))
+/**
+ * Back from a chat: the sign-in when the list has nothing but chats, which
+ * would only open the chat again; else the list, read again.
+ */
+private fun <S, N, P, A> leaveChat(f: Flow<S, N, A>, h: Home<S, A>): Out<S, N, P, A> =
+    if (h.onlyChats) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else issue(f, { t -> Screen.List(h, t) }, { t -> Effect.Load(t) })
+
+/**
+ * A list read: never an empty list. With no server, the chat's temporary
+ * server where the chat is on, the name form otherwise; a list of nothing
+ * but open chats is the first one's chat.
+ */
+private fun <S, N, P, A> listed(f: Flow<S, N, A>, h: Home<S, A>): Out<S, N, P, A> = when (val s = h.servers.firstOrNull()) {
+    null -> if (h.chat) issue(f, { t -> Screen.CreatingChat(h, t) }, { t -> Effect.CreateChat(t) }) else go(f, Screen.Naming(h, null))
+    else -> if (h.onlyChats) go(f, Screen.Chatting(h, s)) else go(f, Screen.List(h, null))
+}
 
 /** The answer the screen waits for. */
 private fun <S, N, P, A> answered(f: Flow<S, N, A>, r: Result<S, P, A>): Out<S, N, P, A> = when (r) {
@@ -296,6 +347,12 @@ private fun <S, N, P, A> answered(f: Flow<S, N, A>, r: Result<S, P, A>): Out<S, 
         }
         is Screen.Creating -> when (r) {
             is Result.Created -> issue(f, { t -> Screen.Connecting(sc.home.having(r.server), r.server, t) }, { t -> Effect.Ask(r.server, t) })
+            is Result.Rejected -> go(f, Screen.Naming(sc.home, r.problem))
+            else -> go(f, Screen.Naming(sc.home, Problem.Failed))
+        }
+        is Screen.CreatingChat -> when (r) {
+            is Result.Created -> go(f, Screen.Chatting(sc.home.chatting(r.server), r.server))
+            // No chat: the name form, with why.
             is Result.Rejected -> go(f, Screen.Naming(sc.home, r.problem))
             else -> go(f, Screen.Naming(sc.home, Problem.Failed))
         }
@@ -346,6 +403,8 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         is Screen.Naming -> leave(f, sc.home)
         // The name is the person's again; what the create answers now changes nothing.
         is Screen.Creating -> go(f, Screen.Naming(sc.home, null))
+        is Screen.CreatingChat -> leave(f, sc.home)
+        is Screen.Chatting -> leaveChat(f, sc.home)
         is Screen.Connecting -> leave(f, sc.home)
         is Screen.Entering -> leave(f, sc.home)
         is Screen.Keeping -> leave(f, sc.home)
@@ -359,7 +418,11 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         else -> f to emptyList()
     }
     is Event.ServerTapped -> when (val sc = f.screen) {
-        is Screen.List -> if (e.server in sc.home.servers) issue(f, { t -> Screen.Connecting(sc.home, e.server, t) }, { t -> Effect.Ask(e.server, t) }) else f to emptyList()
+        is Screen.List -> when {
+            e.server in sc.home.chats && e.server in sc.home.servers -> go(f, Screen.Chatting(sc.home, e.server))
+            e.server in sc.home.servers -> issue(f, { t -> Screen.Connecting(sc.home, e.server, t) }, { t -> Effect.Ask(e.server, t) })
+            else -> f to emptyList()
+        }
         else -> f to emptyList()
     }
     is Event.CreateTapped -> when (val sc = f.screen) {
@@ -370,12 +433,16 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         is Screen.Naming -> issue(f, { t -> Screen.Creating(sc.home, e.name, t) }, { t -> Effect.Create(e.name, t) })
         else -> f to emptyList()
     }
+    is Event.ChatCompleted -> when (val sc = f.screen) {
+        is Screen.Chatting -> issue(f, { t -> Screen.Connecting(sc.home.renamed(sc.server, e.server), e.server, t) }, { t -> Effect.Ask(e.server, t) })
+        else -> f to emptyList()
+    }
     is Event.AnotherAccount -> when (f.screen) {
         is Screen.Loading, is Screen.LoadFailed, is Screen.List -> go(f, Screen.SignedOut, listOf(Effect.SignOut))
         else -> f to emptyList()
     }
     is Event.SessionEnded -> when (val sc = f.screen) {
-        is Screen.Loading, is Screen.LoadFailed, is Screen.List, is Screen.Naming, is Screen.Creating ->
+        is Screen.Loading, is Screen.LoadFailed, is Screen.List, is Screen.Naming, is Screen.Creating, is Screen.CreatingChat, is Screen.Chatting ->
             go(f, Screen.SignedOut, listOf(Effect.SignOut))
         // A kept server's own screen has no account under it.
         is Screen.Connecting -> if (sc.home != null) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else f to emptyList()
