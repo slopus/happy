@@ -2,10 +2,10 @@ import * as React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { GoalScopeOverviewSchema, type GoalArtifact, type GoalTask, type GoalTaskSession } from '@slopus/happy-wire';
+import { buildGoalContextRolloverPrompt, GoalScopeOverviewSchema, type GoalArtifact, type GoalTask, type GoalTaskSession } from '@slopus/happy-wire';
 import { accountRuntimeCurrent, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { Typography } from '@/constants/Typography';
-import { t } from '@/text';
+import { getCurrentLanguage, t } from '@/text';
 import { Modal } from '@/modal';
 import { storage, useSocketStatus } from '@/sync/storage';
 import {
@@ -58,6 +58,8 @@ import { GoalBoardButton as Button } from './GoalBoardButton';
 import { ProjectArchiveTree } from './ProjectArchiveTree';
 import { ProjectConversationActions } from './ProjectConversationActions';
 import { ProjectConversationEmptyState } from './ProjectConversationEmptyState';
+import { ProjectStewardTemplateModal, type ProjectStewardLaunchRequest } from './ProjectStewardTemplateModal';
+import { getOrCreateStewardAttempt, settleStewardAttempt } from './stewardAttemptState';
 import { ProjectSurfaces } from './ProjectSurfaces';
 import { ProjectTaskDetails } from './ProjectTaskDetails';
 import { ProjectTaskProgress } from './ProjectTaskProgress';
@@ -316,6 +318,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         return treeScopes.find(item => normalizeArchivePath(item.featurePath) === scope);
     }, [selectedFeaturePath, selectedProjectPath, activeFeatures, treeScopes]);
     const selectedSessionId = selectedConversationId ?? authorSessionId;
+    const locationKey = JSON.stringify([machineId, selectedProjectPath, selectedFeaturePath, selectedTaskId, selectedSessionId]);
+    const latestLocationKeyRef = React.useRef(locationKey);
+    latestLocationKeyRef.current = locationKey;
 
     const navEpochRef = React.useRef(0);
     const navigateSafe = React.useCallback(
@@ -459,6 +464,12 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const [activeCenterTab, setActiveCenterTab] = React.useState<'chat' | 'file'>('chat');
     const [actionBusy, setActionBusy] = React.useState(false);
     const [actionError, setActionError] = React.useState<string | null>(null);
+    const [stewardModalFeature, setStewardModalFeature] = React.useState<ActiveWorkspaceFeature | null>(null);
+    const [stewardModalError, setStewardModalError] = React.useState<string | null>(null);
+    const defaultFocusedRef = React.useRef(true);
+    const defaultFocusEpochRef = React.useRef(0);
+    const focusedRef = props.focusedRef ?? defaultFocusedRef;
+    const focusEpochRef = props.focusEpochRef ?? defaultFocusEpochRef;
     const leftBeforeSplitRef = React.useRef(true);
     const autoFoldedBySplitRef = React.useRef(false);
     const launchLockRef = React.useRef(false);
@@ -589,6 +600,98 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             }
         },
         [actionBusy, offline, readOnly, machineId, props.agent, activeBoards.addLocalGlobalSession, navigateSafe],
+    );
+
+    const handleOpenStewardTemplates = React.useCallback(
+        (feature: ActiveWorkspaceFeature) => {
+            if (offline || readOnly || !canCreateProjectConversation()) return;
+            setStewardModalError(null);
+            setStewardModalFeature(feature);
+        },
+        [offline, readOnly],
+    );
+
+    const handleLaunchStewardTemplate = React.useCallback(
+        async (request: ProjectStewardLaunchRequest) => {
+            const target = stewardModalFeature;
+            if (!target || launchLockRef.current || actionBusy || offline || readOnly || !canCreateProjectConversation()) return;
+            launchLockRef.current = true;
+            setActionBusy(true);
+            setActionError(null);
+            setStewardModalError(null);
+            const owner = accountKey();
+            const epoch = navEpochRef.current;
+            const startLocationKey = latestLocationKeyRef.current;
+            const startFocusEpoch = focusEpochRef.current;
+            const attemptKey = JSON.stringify([owner, machineId, target.featurePath, request.templateId, request.agent, request.engineeringPath ?? '']);
+            const activeAttempt = getOrCreateStewardAttempt(attemptKey, requestId);
+            let settled = false;
+            try {
+                const res = await machineStartGoalAuthor(machineId, {
+                    scopePath: target.featurePath,
+                    requestId: activeAttempt.requestId,
+                    agent: request.agent,
+                    stewardTemplate: request.templateId,
+                    ...(request.engineeringPath ? { engineeringPath: request.engineeringPath } : {}),
+                    language: getCurrentLanguage(),
+                });
+                // Always settle idempotency state BEFORE any UI/focus/location guard so a blur or navigation
+                // mid-request can never drop a possibly-dispatched requestId on later retry.
+                if (res.type === 'success') {
+                    settleStewardAttempt(attemptKey, activeAttempt, 'success');
+                    settled = true;
+                } else {
+                    const wasNotDispatched = res.type === 'error' && 'notDispatched' in res && res.notDispatched === true;
+                    settleStewardAttempt(attemptKey, activeAttempt, wasNotDispatched ? 'notDispatched' : 'uncertain');
+                    settled = true;
+                    throw new Error(res.type === 'error' ? res.errorMessage : t('projectGoals.sessionUnavailable'));
+                }
+                if (!aliveRef.current || !accountRuntimeCurrent() || accountKey() !== owner) return;
+                const linked: GoalTaskSession = {
+                    sessionId: res.sessionId,
+                    title: target.title,
+                    directory: target.featurePath,
+                    updatedAt: Date.now(),
+                    executed: true,
+                };
+                activeBoards.addLocalGlobalSession(target.featurePath, linked);
+                const cacheKey = projectCacheKey('history', machineId, target.featurePath);
+                const prev = readProjectCache(cacheKey, projectHistorySchema)?.value.sessions ?? [];
+                writeProjectCache(cacheKey, { sessions: [linked, ...prev.filter(s => s.sessionId !== linked.sessionId)] });
+                setStewardModalFeature(null);
+                if (
+                    !focusedRef.current
+                    || focusEpochRef.current !== startFocusEpoch
+                    || navEpochRef.current !== epoch
+                    || latestLocationKeyRef.current !== startLocationKey
+                ) {
+                    return;
+                }
+                setExpandedFeatures(v => ({ ...v, [target.featurePath]: true }));
+                setExpandedGlobals(v => ({ ...v, [target.featurePath]: true }));
+                setActiveCenterTab('chat');
+                navigateSafe(globalChatLocation(target, res.sessionId));
+            } catch (err) {
+                if (!settled) {
+                    settleStewardAttempt(attemptKey, activeAttempt, 'uncertain');
+                }
+                if (
+                    aliveRef.current
+                    && focusedRef.current
+                    && focusEpochRef.current === startFocusEpoch
+                    && accountRuntimeCurrent()
+                    && accountKey() === owner
+                    && navEpochRef.current === epoch
+                    && latestLocationKeyRef.current === startLocationKey
+                ) {
+                    setStewardModalError(err instanceof Error ? err.message : String(err));
+                }
+            } finally {
+                launchLockRef.current = false;
+                if (aliveRef.current) setActionBusy(false);
+            }
+        },
+        [stewardModalFeature, actionBusy, offline, readOnly, machineId, activeBoards.addLocalGlobalSession, navigateSafe, focusedRef, focusEpochRef],
     );
 
     const handleStartTaskSession = React.useCallback(
@@ -725,7 +828,6 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [navigateSafe],
     );
 
-    const locationKey = JSON.stringify([machineId, selectedProjectPath, selectedFeaturePath, selectedTaskId, selectedSessionId]);
     const pendingGlobal = React.useRef<{ path: string; epoch: number; from?: string } | null>(null);
     const handleSelectGlobal = React.useCallback(
         (feature: ActiveWorkspaceFeature, sessionId?: string) => {
@@ -854,6 +956,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             onSelectTask={handleSelectTask}
             onSelectSession={handleSelectSession}
             onNewGlobalSession={handleNewGlobalFromTree}
+            onOpenStewardTemplates={handleOpenStewardTemplates}
             onNewTaskSession={handleNewTaskFromTree}
             onExecuteTask={handleExecTaskFromTree}
             onTogglePin={handleTogglePin}
@@ -914,6 +1017,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                         setActiveCenterTab={setActiveCenterTab}
                         sidebarNode={sidebarNode}
                         onSelectTask={task => handleSelectTask(activeFeature, task)}
+                        onOpenStewardTemplates={handleOpenStewardTemplates}
                         onNewConversation={() => {
                             if (currentTask) void handleStartTaskSession(activeFeature, currentTask, 'chat', true);
                             else void handleNewGlobalSession(activeFeature);
@@ -1000,6 +1104,21 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 onCreateProject={props.onCreateNewProject}
                 createDisabled={readOnly || offline || actionBusy || !machineId}
             />
+
+            <ProjectStewardTemplateModal
+                visible={!!stewardModalFeature}
+                scopeTitle={stewardModalFeature?.title ?? activeFeature?.title ?? ''}
+                scopePath={stewardModalFeature?.featurePath ?? activeFeature?.featurePath ?? ''}
+                initialEngineeringPath={stewardModalFeature?.engineeringPath}
+                defaultAgent={props.agent}
+                busy={actionBusy}
+                error={stewardModalError}
+                onClose={() => {
+                    setStewardModalFeature(null);
+                    setStewardModalError(null);
+                }}
+                onLaunch={handleLaunchStewardTemplate}
+            />
         </View>
     );
 }
@@ -1035,6 +1154,7 @@ type ActiveFeatureStageProps = {
     setActiveCenterTab: React.Dispatch<React.SetStateAction<'chat' | 'file'>>;
     sidebarNode: React.ReactNode;
     onSelectTask: (task: GoalTask) => void;
+    onOpenStewardTemplates: (feature: ActiveWorkspaceFeature) => void;
     onNewConversation: () => void;
     onOpenConversation: () => void;
     onExecuteTask: () => void;
@@ -1053,6 +1173,13 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
     const { rightExpandedWidth } = useDesktopWorkspaceLayout();
     const [stageWidth, setStageWidth] = React.useState(0);
     const [chatSplitWidth, setChatSplitWidth] = React.useState<number | null>(null);
+    const [draftInsertRequest, setDraftInsertRequest] = React.useState<{ sessionId: string; text: string; requestId: string } | undefined>(undefined);
+    const [rolloverNotice, setRolloverNotice] = React.useState(false);
+
+    React.useEffect(() => {
+        setDraftInsertRequest(undefined);
+        setRolloverNotice(false);
+    }, [conversationId, props.authorSessionId, feature.featurePath, task?.id]);
 
     const hoverBg = surfaces ? surfaces.surface : theme.colors.surfaceHigh;
     const pressedBg = surfaces ? surfaces.pressed : theme.colors.surfacePressed;
@@ -1269,6 +1396,13 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                     id={verifiedConversationId}
                     embedded
                     fullWidth
+                    draftInsertRequest={draftInsertRequest?.sessionId === verifiedConversationId ? draftInsertRequest : undefined}
+                    onDraftInsertConsumed={consumedId => {
+                        if (draftInsertRequest?.requestId === consumedId && draftInsertRequest.sessionId === verifiedConversationId) {
+                            setDraftInsertRequest(undefined);
+                            setRolloverNotice(true);
+                        }
+                    }}
                     emptyState={appendDraft => (
                         <ProjectConversationEmptyState
                             scope={task ? 'task' : 'global'}
@@ -1277,6 +1411,7 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                             compact={false}
                             scrollable={false}
                             onDraft={appendDraft}
+                            onOpenStewardTemplates={!task && !readOnly && !offline && canCreateProjectConversation() ? () => props.onOpenStewardTemplates(feature) : undefined}
                             onFiles={() => {
                                 props.setRightOpen(true);
                                 props.setRightTab('files');
@@ -1291,6 +1426,7 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                     archivePath={task ? undefined : feature.featurePath}
                     compact={false}
                     onStart={props.onOpenConversation}
+                    onOpenStewardTemplates={!task && !readOnly && !offline && canCreateProjectConversation() ? () => props.onOpenStewardTemplates(feature) : undefined}
                     startLabel={t(knownSessions.length ? 'projectGoals.continueChat' : 'projectGoals.openChat')}
                     disabled={busy || (!knownSessions.length && (offline || !canCreateProjectConversation()))}
                     onFiles={() => {
@@ -1459,6 +1595,49 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                             <Text style={styles.body}>index.md</Text>
                         </Button>
                     )}
+                    <View style={styles.overviewSection} testID="overview-active-items">
+                        <View style={styles.overviewSectionHead}>
+                            <Text style={styles.sectionLabel}>{copy.overviewItemsTitle}</Text>
+                            {!readOnly && !offline && canCreateProjectConversation() && (
+                                <Button
+                                    variant="toolbar"
+                                    label={copy.stewardTemplates}
+                                    disabled={busy}
+                                    onPress={() => props.onOpenStewardTemplates(feature)}
+                                    testID="overview-open-steward-templates"
+                                >
+                                    <Ionicons name="sparkles-outline" size={14} color={theme.colors.textLink} />
+                                    <Text style={styles.link}>{copy.stewardTemplates}</Text>
+                                </Button>
+                            )}
+                        </View>
+                        {(() => {
+                            const activeItems = allTasks.filter(item => item.status === 'running' || item.status === 'review' || item.status === 'blocked');
+                            if (activeItems.length === 0) {
+                                return (
+                                    <View style={[styles.overviewItemsEmptyCard, surfaces && { backgroundColor: surfaces.surface }]}>
+                                        <Text style={styles.meta}>{copy.overviewItemsEmpty}</Text>
+                                    </View>
+                                );
+                            }
+                            return activeItems.map(item => (
+                                <Button
+                                    key={`active-${item.id}`}
+                                    variant="row"
+                                    label={item.title}
+                                    onPress={() => props.onSelectTask(item)}
+                                    testID={`overview-active-item-${item.id}`}
+                                >
+                                    <View style={[styles.tag, item.status === 'blocked' ? styles.pendingTag : { backgroundColor: theme.colors.surfaceSelected }]}>
+                                        <Text style={[styles.tagText, item.status === 'blocked' ? styles.pendingText : { color: theme.colors.textLink }]}>
+                                            {t(`goalBoard.status.${item.status}`)}
+                                        </Text>
+                                    </View>
+                                    <Text numberOfLines={1} style={[styles.body, styles.flexOne]}>{item.title}</Text>
+                                </Button>
+                            ));
+                        })()}
+                    </View>
                     <View style={styles.overviewSection}>
                         <Text style={styles.sectionLabel}>{t('goalBoard.allTasks')} · {allTasks.length}</Text>
                         {allTasks.map((item, idx) => (
@@ -1528,6 +1707,36 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                                 testIDPrefix="project-tree-chat"
                                 onRemoved={props.onClearConversation}
                             />
+                        )}
+                        {verifiedConversationId && !readOnly && (
+                            <Button
+                                variant="toolbar"
+                                selected={rolloverNotice}
+                                label={rolloverNotice ? t('projectGoals.rolloverDraftReady') : copy.rolloverContext}
+                                tooltip={t('projectGoals.rolloverContextTooltip')}
+                                disabled={busy}
+                                onPress={() => {
+                                    const prompt = buildGoalContextRolloverPrompt({
+                                        scopePath: feature.featurePath,
+                                        taskId: task?.id,
+                                        taskTitle: task?.title,
+                                        taskIndexPath: task?.indexPath,
+                                        language: getCurrentLanguage(),
+                                    });
+                                    setDraftInsertRequest({
+                                        sessionId: verifiedConversationId,
+                                        text: prompt,
+                                        requestId: `rollover-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                                    });
+                                    props.setActiveCenterTab('chat');
+                                }}
+                                testID="tree-context-rollover"
+                            >
+                                <Ionicons name="archive-outline" size={15} color={theme.colors.textLink} />
+                                <Text style={styles.link}>
+                                    {rolloverNotice ? t('projectGoals.rolloverDraftReady') : copy.rolloverContext}
+                                </Text>
+                            </Button>
                         )}
                         {fileOpen && !maximized && (
                             <>
@@ -1887,6 +2096,19 @@ const styles = StyleSheet.create(theme => ({
     },
     overviewSection: {
         gap: 8,
+    },
+    overviewSectionHead: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+    },
+    overviewItemsEmptyCard: {
+        padding: 12,
+        borderRadius: 9,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh,
     },
     sectionLabel: {
         fontSize: 12,

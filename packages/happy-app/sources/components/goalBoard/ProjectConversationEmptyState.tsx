@@ -7,8 +7,8 @@ import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
 import { GoalBoardButton as Button } from './GoalBoardButton';
 
-export function ProjectConversationEmptyState({ task, onDraft, onFiles, archivePath, onStart, startLabel, disabled, scrollable = true, compact = false, scope = 'task' }: {
-    scope?: 'task' | 'global'; task: Pick<GoalTask, 'title' | 'goal'>; onDraft?: (value: string) => void; onFiles?: () => void; archivePath?: string; onStart?: () => void; startLabel?: string; disabled?: boolean; scrollable?: boolean; compact?: boolean;
+export function ProjectConversationEmptyState({ task, onDraft, onFiles, onOpenStewardTemplates, archivePath, onStart, startLabel, disabled, scrollable = true, compact = false, scope = 'task' }: {
+    scope?: 'task' | 'global'; task: Pick<GoalTask, 'title' | 'goal'>; onDraft?: (value: string) => void; onFiles?: () => void; onOpenStewardTemplates?: () => void; archivePath?: string; onStart?: () => void; startLabel?: string; disabled?: boolean; scrollable?: boolean; compact?: boolean;
 }) {
     const { theme } = useUnistyles();
     const content = <View style={[styles.content, compact && { gap: 8 }]}>
@@ -18,6 +18,27 @@ export function ProjectConversationEmptyState({ task, onDraft, onFiles, archiveP
             <Text style={styles.hint}>{t(scope === 'global' ? 'projectGoals.globalCardHint' : 'projectGoals.emptyConversationHint')}</Text>
             {!!task.goal && task.goal !== task.title && <View style={styles.goal}><View style={styles.goalRule} /><Text numberOfLines={3} style={styles.goalText}>{task.goal}</Text></View>}
             <View style={styles.actions}>
+                {scope === 'global' && onOpenStewardTemplates && <Button
+                    variant="primary"
+                    disabled={disabled}
+                    label={t('projectGoals.openStewardTemplates')}
+                    onPress={onOpenStewardTemplates}
+                    testID="project-empty-steward-templates"
+                >
+                    <Ionicons name="sparkles-outline" size={18} color={theme.colors.textLink} />
+                    <Text style={styles.actionLabel}>{t('projectGoals.openStewardTemplates')}</Text>
+                    <Ionicons name="arrow-forward" size={14} color={theme.colors.textSecondary} />
+                </Button>}
+                {scope === 'global' && onOpenStewardTemplates && onDraft && archivePath && <Button
+                    variant="row"
+                    label={t('projectGoals.stewardPlanAction')}
+                    onPress={() => onDraft(t('projectGoals.stewardPlanDraft', { title: task.title, path: archivePath }))}
+                    testID="project-empty-steward-plan"
+                >
+                    <Ionicons name="list-outline" size={18} color={theme.colors.textLink} />
+                    <Text style={styles.actionLabel}>{t('projectGoals.stewardPlanAction')}</Text>
+                    <Ionicons name="arrow-up-outline" size={14} color={theme.colors.textSecondary} />
+                </Button>}
                 {scope === 'global' && onDraft && archivePath && <Button
                     variant="row"
                     label={t('projectGoals.organizeArchive')}

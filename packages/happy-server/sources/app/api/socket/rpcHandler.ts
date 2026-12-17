@@ -21,6 +21,8 @@ const RPC_CALL_TIMEOUT_MS = 30_000;
 // 60-second acknowledgement deadline.
 const RPC_CODEX_QUOTA_REFRESH_TIMEOUT_MS = 55_000;
 const RPC_STARTUP_TIMEOUT_MS = 100_000;
+// Project Small Steward startup combines a cold agent spawn (up to 90s) with initial prompt delivery (up to 15s).
+const RPC_GOAL_STEWARD_AUTHOR_TIMEOUT_MS = 120_000;
 const RPC_ENVIRONMENT_APPLY_TIMEOUT_MS = 600_000;
 const RPC_STARTUP_METHODS = new Set(['spawn-happy-session', 'spawn-conversation-session', 'cancel-conversation-launch', 'resume-happy-session']);
 const RPC_PRESENCE_POLL_MS = 2_000;
@@ -135,6 +137,7 @@ function rpcCallTimeoutMs(prefixedMethod: string): number {
     const method = baseMethodName(prefixedMethod);
     // Only acknowledgement routing changes; encrypted request/response data stays opaque.
     if (method === 'environment-apply') return RPC_ENVIRONMENT_APPLY_TIMEOUT_MS;
+    if (method === 'goalProjectStewardAuthor') return RPC_GOAL_STEWARD_AUTHOR_TIMEOUT_MS;
     if (method === 'refresh-codex-account-quota') return RPC_CODEX_QUOTA_REFRESH_TIMEOUT_MS;
     return RPC_STARTUP_METHODS.has(method)
         ? RPC_STARTUP_TIMEOUT_MS

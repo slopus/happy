@@ -44,6 +44,7 @@ export const GoalGithubUrlSchema = z.string().max(2048)
 export const GoalProjectSchema = z.object({
     projectPath: path, title: label, summary: label.optional(), features: z.array(GoalBoardCatalogEntrySchema).max(100),
     direct: GoalBoardCatalogEntrySchema.optional(), githubUrl: GoalGithubUrlSchema.optional().catch(undefined),
+    engineeringPath: path.optional(),
 });
 export type GoalProject = z.infer<typeof GoalProjectSchema>;
 export const GoalTaskSessionSchema = z.object({

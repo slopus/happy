@@ -218,6 +218,7 @@ vi.mock('@/sync/sync', () => ({ sync: { ensureSessionHydrated: vi.fn().mockResol
 vi.mock('@/sync/projectSessionLinks', () => ({ isProjectSessionDeleted: () => false }));
 
 import { ProjectTreeWorkspace } from './ProjectTreeWorkspace.web';
+import { resetSharedStewardAttemptsForTest } from './stewardAttemptState';
 
 const task1: GoalTask = {
     id: 't1',
@@ -654,9 +655,180 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(sessionView.props.id).toBe('author-sess-1');
     });
 
+    it('launches a Project Small Steward from template modal with engineeringPath and passes rollover draft to SessionView', async () => {
+        resetSharedStewardAttemptsForTest();
+        const ops = await import('@/sync/ops');
+        vi.mocked(ops.machineStartGoalAuthor).mockClear();
+        const projectWithEng: GoalProject = {
+            projectPath: '/p1',
+            title: 'Project One',
+            engineeringPath: '/repos/p1',
+            direct: { featurePath: '/p1', title: 'Project One', projectPath: '/p1', projectTitle: 'Project One' },
+            features: [],
+        };
+        const { onNavigate } = renderWorkspace({
+            projects: [projectWithEng],
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+        });
+        await act(async () => {});
+
+        // Right panel Overview renders Active items including running task1.
+        expect(renderer.root.findByProps({ testID: 'overview-active-items' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'overview-active-item-t1' })).toBeDefined();
+
+        // Open Project Small Steward template modal from sidebar sparkle action.
+        act(() => {
+            renderer.root.findByProps({ testID: 'tree-global-steward-/p1' }).props.onPress();
+        });
+        expect(renderer.root.findByProps({ 'data-testid': 'project-steward-template-modal' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'steward-engineering-path-input' }).props.value).toBe('/repos/p1');
+
+        // First attempt returns uncertain error, second returns notDispatched — third retry MUST STILL reuse first requestId (1 -> 1 -> 1).
+        vi.mocked(ops.machineStartGoalAuthor)
+            .mockResolvedValueOnce({ type: 'error', outcomeUnknown: true, errorMessage: 'network timeout' })
+            .mockResolvedValueOnce({ type: 'error', notDispatched: true, errorMessage: 'RPC method not available' })
+            .mockResolvedValueOnce({ type: 'success', sessionId: 'sess-global-new' });
+        await act(async () => {
+            await renderer.root.findByProps({ testID: 'steward-template-launch-primary' }).props.onPress();
+        });
+        const firstRequestId = vi.mocked(ops.machineStartGoalAuthor).mock.calls[0][1].requestId;
+        expect(renderer.root.findByProps({ testID: 'steward-template-error' })).toBeDefined();
+
+        await act(async () => {
+            await renderer.root.findByProps({ testID: 'steward-template-launch-primary' }).props.onPress();
+        });
+        expect(vi.mocked(ops.machineStartGoalAuthor).mock.calls[1][1].requestId).toBe(firstRequestId);
+
+        await act(async () => {
+            await renderer.root.findByProps({ testID: 'steward-template-launch-primary' }).props.onPress();
+        });
+        expect(vi.mocked(ops.machineStartGoalAuthor).mock.calls[2][1].requestId).toBe(firstRequestId);
+        expect(ops.machineStartGoalAuthor).toHaveBeenCalledWith('m1', expect.objectContaining({
+            scopePath: '/p1',
+            requestId: firstRequestId,
+            agent: 'codex',
+            stewardTemplate: 'multi-model-dev',
+            engineeringPath: '/repos/p1',
+            language: 'zh-Hans',
+        }));
+        expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({
+            project: '/p1',
+            feature: '/p1',
+            conversation: 'sess-global-new',
+        }));
+
+        // Verify Context Rollover toolbar button drafts a session-bound Goal First rollover checkpoint and clears after consumption.
+        mock.sessions = {
+            'sess-global-new': { id: 'sess-global-new', updatedAt: 500, metadata: { machineId: 'm1', path: '/p1' } },
+        };
+        renderWorkspace({
+            projects: [projectWithEng],
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: 't1',
+            selectedConversationId: 'sess-global-new',
+        });
+        await act(async () => {});
+        act(() => {
+            renderer.root.findByProps({ testID: 'tree-context-rollover' }).props.onPress();
+        });
+        const sessionView = renderer.root.findByType('SessionViewMock');
+        expect(sessionView.props.draftInsertRequest?.sessionId).toBe('sess-global-new');
+        expect(sessionView.props.draftInsertRequest?.text).toContain('rollover.mjs checkpoint');
+        expect(sessionView.props.draftInsertRequest?.text).toContain('t1');
+        act(() => {
+            sessionView.props.onDraftInsertConsumed(sessionView.props.draftInsertRequest.requestId);
+        });
+        expect(renderer.root.findByType('SessionViewMock').props.draftInsertRequest).toBeUndefined();
+    });
+
+    it('keeps per-key steward requestIds across A(uncertain) -> B(notDispatched) -> A(retry) and survives mid-flight blur', async () => {
+        resetSharedStewardAttemptsForTest();
+        const ops = await import('@/sync/ops');
+        vi.mocked(ops.machineStartGoalAuthor).mockReset();
+        const projectWithEng: GoalProject = {
+            projectPath: '/p1',
+            title: 'Project One',
+            engineeringPath: '/repos/p1',
+            direct: { featurePath: '/p1', title: 'Project One', projectPath: '/p1', projectTitle: 'Project One' },
+            features: [],
+        };
+        const focusedRef = { current: true };
+        const focusEpochRef = { current: 1 };
+        const { onNavigate } = renderWorkspace({
+            projects: [projectWithEng],
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            focusedRef,
+            focusEpochRef,
+        });
+        await act(async () => {});
+
+        act(() => {
+            renderer.root.findByProps({ testID: 'tree-global-steward-/p1' }).props.onPress();
+        });
+
+        // 1) Launch key A (multi-model-dev) and simulate blur while in flight -> settles uncertain BEFORE UI guard, suppressing stale modal error.
+        let resolveFirst!: (val: any) => void;
+        vi.mocked(ops.machineStartGoalAuthor).mockReturnValueOnce(new Promise(resolve => { resolveFirst = resolve; }));
+        const firstPromise = act(async () => {
+            const p = renderer.root.findByProps({ testID: 'steward-template-launch-primary' }).props.onPress();
+            focusedRef.current = false;
+            focusEpochRef.current = 2;
+            resolveFirst({ type: 'error', outcomeUnknown: true, errorMessage: 'timed out after dispatch' });
+            await p;
+        });
+        await firstPromise;
+        const reqA = vi.mocked(ops.machineStartGoalAuthor).mock.calls[0][1].requestId;
+        // Stale error must NOT render because the screen lost focus mid-flight.
+        expect(renderer.root.findAllByProps({ testID: 'steward-template-error' })).toHaveLength(0);
+
+        // User returns focus to /projects.
+        focusedRef.current = true;
+        focusEpochRef.current = 3;
+
+        // 2) Switch to key B (staged-creation) and get notDispatched -> B gets a fresh requestId and is cleared, A stays intact!
+        vi.mocked(ops.machineStartGoalAuthor).mockResolvedValueOnce({
+            type: 'error',
+            notDispatched: true,
+            errorMessage: 'RPC method not available',
+        });
+        act(() => {
+            renderer.root.findByProps({ testID: 'steward-template-item-staged-creation' }).props.onPress();
+        });
+        await act(async () => {
+            await renderer.root.findByProps({ testID: 'steward-template-launch-primary' }).props.onPress();
+        });
+        const reqB = vi.mocked(ops.machineStartGoalAuthor).mock.calls[1][1].requestId;
+        expect(reqB).not.toBe(reqA);
+
+        // 3) Switch back to key A -> gets notDispatched, MUST still reuse reqA (1 -> 2 -> 1), and 4th retry ALSO reuses reqA!
+        vi.mocked(ops.machineStartGoalAuthor)
+            .mockResolvedValueOnce({ type: 'error', notDispatched: true, errorMessage: 'RPC method not available' })
+            .mockResolvedValueOnce({ type: 'success', sessionId: 'sess-a-reused' });
+        act(() => {
+            renderer.root.findByProps({ testID: 'steward-template-item-multi-model-dev' }).props.onPress();
+        });
+        await act(async () => {
+            await renderer.root.findByProps({ testID: 'steward-template-launch-primary' }).props.onPress();
+        });
+        expect(vi.mocked(ops.machineStartGoalAuthor).mock.calls[2][1].requestId).toBe(reqA);
+
+        await act(async () => {
+            await renderer.root.findByProps({ testID: 'steward-template-launch-primary' }).props.onPress();
+        });
+        expect(vi.mocked(ops.machineStartGoalAuthor).mock.calls[3][1].requestId).toBe(reqA);
+        expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ conversation: 'sess-a-reused' }));
+    });
+
     it('contains zero hardcoded hex colors in the new tree workspace components (theme token contract)', () => {
         const dir = path.dirname(fileURLToPath(import.meta.url));
-        const files = ['ProjectTreeWorkspace.web.tsx', 'ProjectActiveTreeSidebar.web.tsx'];
+        const files = ['ProjectTreeWorkspace.web.tsx', 'ProjectActiveTreeSidebar.web.tsx', 'ProjectStewardTemplateModal.tsx'];
         const hexColorPattern = /#[0-9a-fA-F]{3,8}\b/;
         for (const file of files) {
             const content = fs.readFileSync(path.join(dir, file), 'utf8');

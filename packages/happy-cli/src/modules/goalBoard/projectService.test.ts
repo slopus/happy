@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm, symlink, realpath, rename, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { watch } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1041,5 +1042,182 @@ describe('project canvas RPC', () => {
         expect(await reopened.get({ projectPath })).toEqual(saved);
         expect(await reopened.asset({ projectPath, assetId: side.id, versionId: side.versionId, offset: 0 }))
             .toMatchObject({ base64: jpeg.toString('base64'), nextOffset: null });
+    });
+});
+
+describe('project small steward launch and engineering root association', () => {
+    it('parses explicit absolute frontmatter engineering_path while rejecting prose, relative paths and control characters', async () => {
+        const f = await fixture();
+        const repoDir = join(f.home, 'repo-happy');
+        await mkdir(repoDir, { recursive: true });
+        await f.put(join(f.root, 'p/index.md'), `---\nengineering_path: "${repoDir}"\n---\n# Project\n工程路径 prose: /should/ignore`);
+        await f.put(join(f.root, 'empty/index.md'), '---\nengineering_path: relative/path\n---\n# Empty');
+        await f.put(join(f.root, 'direct/index.md'), '---\nengineering_path: "/tmp/bad\u0007path"\n---\n# Direct');
+        const projects = (await f.service.projects()).projects;
+        expect(projects.find(p => p.projectPath === join(f.root, 'p'))?.engineeringPath).toBe(repoDir);
+        expect(projects.find(p => p.projectPath === join(f.root, 'empty'))?.engineeringPath).toBeUndefined();
+        expect(projects.find(p => p.projectPath === join(f.root, 'direct'))?.engineeringPath).toBeUndefined();
+    });
+
+    it('launches a template small steward in an authorized Git/declared engineering root, binds it to Goal First scope and appears in scopeHistory and conversations', async () => {
+        const f = await fixture();
+        const repoDir = join(f.home, 'repo-happy');
+        await mkdir(repoDir, { recursive: true });
+        execFileSync('git', ['init', '-q', repoDir]);
+        const input = {
+            scopePath: f.feature,
+            requestId: 'steward-dev-1',
+            agent: 'antigravity' as const,
+            stewardTemplate: 'multi-model-dev' as const,
+            engineeringPath: repoDir,
+            language: 'zh-Hans',
+        };
+        const [first, second] = await Promise.all([f.service.stewardAuthor(input), f.service.stewardAuthor(input)]);
+        expect(first).toEqual({ type: 'success', sessionId: 'session-1' });
+        expect(second).toEqual(first);
+        expect(f.deps.spawn).toHaveBeenCalledTimes(1);
+        expect(f.deps.spawn).toHaveBeenCalledWith({
+            directory: repoDir,
+            agent: 'antigravity',
+            approvedNewDirectoryCreation: false,
+        });
+        expect(f.deps.send).toHaveBeenCalledTimes(1);
+        expect(f.deps.send).toHaveBeenCalledWith(
+            'session-1',
+            expect.stringContaining('极简 3 行分工计划'),
+            expect.stringMatching(/^goal-steward:/),
+        );
+        expect(f.deps.send).toHaveBeenCalledWith(
+            'session-1',
+            expect.stringContaining(repoDir),
+            expect.any(String),
+        );
+        expect(f.deps.changed).toHaveBeenCalled();
+
+        // Simulate daemon history returning the session with its real engineering cwd.
+        f.history.push({
+            sessionId: 'session-1',
+            title: 'Project Small Steward',
+            directory: repoDir,
+            updatedAt: 500,
+            executed: true,
+            metadata: { path: repoDir } as any,
+        });
+        const scopeRows = (await f.service.scopeHistory({ scopePath: f.feature })).sessions;
+        expect(scopeRows.map(s => s.sessionId)).toEqual(['session-1']);
+        expect(scopeRows[0].directory).toBe(f.feature);
+
+        const convGroups = (await f.service.conversations({ projectPath: join(f.root, 'p') })).groups;
+        const featureGroup = convGroups.find(g => g.scopePath === f.feature);
+        expect(featureGroup?.sessions.map(s => s.sessionId)).toContain('session-1');
+
+        // Replaying with identical parameters after restart returns the verified completed session without double-send.
+        expect(await f.make().stewardAuthor(input)).toEqual(first);
+        expect(f.deps.spawn).toHaveBeenCalledTimes(1);
+        expect(f.deps.send).toHaveBeenCalledTimes(1);
+
+        // Reusing the same requestId with different parameters fails closed.
+        expect(await f.make().stewardAuthor({ ...input, stewardTemplate: 'blank' })).toMatchObject({
+            type: 'error',
+            errorMessage: expect.stringContaining('different launch parameters'),
+        });
+    });
+
+    it('rejects legacy engineeringPath injection, relative/arbitrary engineering directories, and refuses fake success on failed/in-flight steward replay', async () => {
+        const f = await fixture();
+        const plainDir = join(f.home, 'plain-dir');
+        await mkdir(plainDir, { recursive: true });
+
+        // Legacy author strictly rejects steward/engineeringPath fields.
+        await expect(f.service.author({
+            scopePath: f.feature,
+            requestId: 'legacy-bad',
+            agent: 'codex',
+            engineeringPath: plainDir,
+        })).rejects.toThrow();
+
+        // Steward rejects relative path, missing path, and undeclared non-git directory.
+        await expect(f.service.stewardAuthor({
+            scopePath: f.feature,
+            requestId: 'bad-rel',
+            agent: 'codex',
+            stewardTemplate: 'blank',
+            engineeringPath: '../relative',
+        })).rejects.toThrow('absolute path');
+        await expect(f.service.stewardAuthor({
+            scopePath: f.feature,
+            requestId: 'bad-missing',
+            agent: 'codex',
+            stewardTemplate: 'blank',
+            engineeringPath: join(f.home, 'missing-dir'),
+        })).rejects.toThrow('Engineering directory');
+        // Fake empty .git folder (not a real Git worktree top-level) must be rejected.
+        const fakeGitDir = join(f.home, 'fake-git-dir');
+        await mkdir(join(fakeGitDir, '.git'), { recursive: true });
+        await expect(f.service.stewardAuthor({
+            scopePath: f.feature,
+            requestId: 'bad-fake-git',
+            agent: 'codex',
+            stewardTemplate: 'blank',
+            engineeringPath: fakeGitDir,
+        })).rejects.toThrow('local Git repository');
+        await expect(f.service.stewardAuthor({
+            scopePath: f.feature,
+            requestId: 'bad-plain',
+            agent: 'codex',
+            stewardTemplate: 'blank',
+            engineeringPath: plainDir,
+        })).rejects.toThrow('local Git repository');
+        expect(f.deps.spawn).not.toHaveBeenCalled();
+
+        // Declared engineering_path in project index.md is authorized even without .git (e.g. creative/video folders).
+        await f.put(join(f.root, 'p/index.md'), `---\nengineering_path: "${plainDir}"\n---\n# Project`);
+        expect(await f.service.stewardAuthor({
+            scopePath: f.feature,
+            requestId: 'declared-creative-dir',
+            agent: 'antigravity',
+            stewardTemplate: 'staged-creation',
+            engineeringPath: plainDir,
+        })).toEqual({ type: 'success', sessionId: 'session-1' });
+
+        // Task launches support antigravity.
+        const taskChat = await f.service.launch({ ...f.input, requestId: 'agy-chat', action: 'chat', agent: 'antigravity' });
+        expect(taskChat).toEqual({ type: 'success', sessionId: 'session-2' });
+        expect(f.deps.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'antigravity', directory: f.taskDirectory }));
+
+        // Failed prompt send must NOT return fake success on replay; it stays uncertain without double-spawning or double-sending.
+        const failingSend = vi.fn(async () => { throw new Error('send lost'); });
+        const f2 = await fixture({ send: failingSend });
+        const failed = await f2.service.stewardAuthor({
+            scopePath: f2.feature,
+            requestId: 'steward-fail',
+            agent: 'codex',
+            stewardTemplate: 'staged-creation',
+        });
+        expect(failed).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('uncertain') });
+        const replayed = await f2.make().stewardAuthor({
+            scopePath: f2.feature,
+            requestId: 'steward-fail',
+            agent: 'codex',
+            stewardTemplate: 'staged-creation',
+        });
+        expect(replayed).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('uncertain') });
+        expect(f2.deps.spawn).toHaveBeenCalledTimes(1);
+        expect(failingSend).toHaveBeenCalledTimes(1);
+
+        // Immutable rollover records under rollovers/ cannot be overwritten via archive file write.
+        await f.put(join(f.taskDirectory, 'rollovers/cp-immutable.md'), '# immutable checkpoint\n');
+        await expect(f.service.files({
+            featurePath: f.feature,
+            taskId: f.input.taskId,
+            path: join(f.taskDirectory, 'rollovers/cp-immutable.md'),
+            content: '# tampered\n',
+        }, 'write')).rejects.toThrow('Immutable rollover records');
+
+        // Registering handlers exposes explicit goalProjectStewardAuthor capability.
+        const handlers = new Map<string, (input: unknown) => Promise<any>>();
+        const registered = registerProjectGoalHandlers({ registerHandler: (name, handler) => handlers.set(name, handler) }, f.deps);
+        cleanups.push(() => registered.dispose());
+        expect(handlers.has('goalProjectStewardAuthor')).toBe(true);
     });
 });

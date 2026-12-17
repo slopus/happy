@@ -1,12 +1,14 @@
 import { createGoalAssociationService } from './associations';
 import { createTaskIdentityStore, isStableTaskId } from './taskIdentity';
 import { watch, type FSWatcher } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdir, open, readdir, rename, realpath, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { goalOutputRecognition, GoalProjectConversationCandidateSchema, GoalProjectConversationIndexEntrySchema } from '@slopus/happy-wire';
-import type { GoalTask, GoalTaskSession, GoalProjectConversation, GoalProjectConversationGroup, GoalProjectConversationCandidate, GoalProjectConversationCatalogPage, GoalProjectConversationCatalogManifestPage, GoalProjectConversationIndexEntry, GoalProjectCanvasChangeNotice, GoalAssociationState } from '@slopus/happy-wire';
+import { buildProjectStewardBootstrapPrompt, GoalAuthorAgentSchema, goalOutputRecognition, GoalProjectConversationCandidateSchema, GoalProjectConversationIndexEntrySchema, ProjectStewardTemplateIdSchema } from '@slopus/happy-wire';
+import type { GoalAssociationTarget, GoalTask, GoalTaskSession, GoalProjectConversation, GoalProjectConversationGroup, GoalProjectConversationCandidate, GoalProjectConversationCatalogPage, GoalProjectConversationCatalogManifestPage, GoalProjectConversationIndexEntry, GoalProjectCanvasChangeNotice, GoalAssociationState } from '@slopus/happy-wire';
 import { discoverRoots, readCatalog, readProjects, safePath, within, catalogSummary, MAX_CATALOG, type CatalogRecord } from './catalog';
 import { digest, goalFileRevision, goalOf, titleOf, parseBoard, readBoundedFile } from './parser';
 import { goalBoardTaskPrompt } from './taskPrompt';
@@ -39,7 +41,7 @@ const pathInput = z.string().min(1).max(8192);
 const taskInput = z.object({ featurePath: pathInput, taskId: z.string().min(1).max(2048) });
 const launchInput = taskInput.extend({
     requestId: z.string().min(1).max(128), action: z.enum(['chat', 'execute']),
-    agent: z.enum(['codex', 'claude']), model: z.string().min(1).max(200).optional(),
+    agent: GoalAuthorAgentSchema, model: z.string().min(1).max(200).optional(),
     effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(), codexSessionGrant: z.string().max(4096).optional(),
 });
 const archived = (state?: string) => state === 'archived' || state === 'archiveRequested';
@@ -54,6 +56,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
     let disposed = false;
     const watchers = new Map<string, { watcher: FSWatcher; identity: string }>();
     const inFlight = new Map<string, Promise<SpawnSessionResult>>();
+    const authorInFlight = new Map<string, { inputHash: string; promise: Promise<SpawnSessionResult> }>();
     const transfers = new Map<string, { scope: boolean; featureReadOnly: boolean; featurePath: string; taskId?: string; directory: string; root: string; path: string; revision: string; expiresAt: number }>();
     const identities = createTaskIdentityStore(deps.storageDirectory);
     const associations = createGoalAssociationService(deps);
@@ -553,6 +556,12 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         const handlers = createWorkspaceFileHandlers(directory, deps.getArtifactStore);
         if (operation === 'list') { await watchDirectories([path]); return handlers.list({ path }); }
         if (operation === 'write') {
+            const relParts = relative(directory, path).split(sep).filter(Boolean);
+            const targetsImmutableRollover = relParts[0] === 'rollovers'
+                || relParts.some((segment, idx) => segment === 'tasks' && relParts[idx + 2] === 'rollovers');
+            if (targetsImmutableRollover) {
+                throw new Error('Immutable rollover records under rollovers/ cannot be edited directly');
+            }
             const result = await handlers.write({ path, content: data.content!, expectedHash: data.expectedHash });
             if (result.success) { await deps.changed(); return { ...result, revision: goalFileRevision(await stat(path)) }; }
             return result;
@@ -602,6 +611,182 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         approvalLocks.set(file, pending);
         try { return await pending; } finally { if (approvalLocks.get(file) === pending) approvalLocks.delete(file); }
     };
+    const execFileAsync = promisify(execFile);
+    const isRealGitTopLevel = async (dir: string) => {
+        try {
+            const { stdout } = await execFileAsync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { timeout: 3000 });
+            const top = stdout.trim();
+            if (!top) return false;
+            return await realpath(top) === dir;
+        } catch {
+            return false;
+        }
+    };
+    type AuthorReceipt = {
+        requestId: string;
+        inputHash?: string;
+        state?: 'starting' | 'submitted' | 'uncertain';
+        sessionId?: string;
+        requiresAssociation?: boolean;
+        associated?: boolean;
+        requiresPrompt?: boolean;
+        promptSent?: boolean;
+        createdAt?: number;
+    };
+    const runAuthor = async (params: {
+        mode: 'legacy' | 'steward';
+        directory: string;
+        requestId: string;
+        agent: 'codex' | 'claude' | 'antigravity';
+        codexSessionGrant?: string;
+        stewardTemplate?: 'multi-model-dev' | 'staged-creation' | 'blank';
+        engineeringDir?: string;
+        matchedProject?: { projectPath: string; title: string };
+        matchedFeature?: { featurePath: string; title: string };
+        language?: string;
+    }): Promise<SpawnSessionResult> => {
+        const requiresAssociation = Boolean(params.engineeringDir && params.engineeringDir !== params.directory && params.matchedProject);
+        const requiresPrompt = Boolean(params.stewardTemplate);
+        const inputHash = sha256(Buffer.from(JSON.stringify({
+            mode: params.mode,
+            directory: params.directory,
+            agent: params.agent,
+            stewardTemplate: params.stewardTemplate ?? null,
+            engineeringDir: params.engineeringDir ?? null,
+            language: params.language ?? null,
+        })));
+        const operationKey = JSON.stringify([params.mode, params.directory, params.requestId]);
+        const pending = authorInFlight.get(operationKey);
+        if (pending) {
+            if (pending.inputHash !== inputHash) {
+                return { type: 'error', errorMessage: 'This requestId was already used with different launch parameters.' };
+            }
+            return pending.promise;
+        }
+        const operation = (async (): Promise<SpawnSessionResult> => {
+            const prefix = params.mode === 'steward' ? 'steward-author' : 'author';
+            const file = join(await stateDirectory(params.directory), `${prefix}-${digest(params.requestId)}.json`);
+            const receipt: AuthorReceipt = {
+                requestId: params.requestId,
+                inputHash,
+                state: 'starting',
+                requiresAssociation,
+                associated: false,
+                requiresPrompt,
+                promptSent: false,
+                createdAt: Date.now(),
+            };
+            if (!await claim(file, receipt)) {
+                const previous = await readJSON<AuthorReceipt>(file);
+                if (!previous) {
+                    return { type: 'error', errorMessage: 'The conversation launch outcome is unknown.' };
+                }
+                if (previous.inputHash && previous.inputHash !== inputHash) {
+                    return { type: 'error', errorMessage: 'This requestId was already used with different launch parameters.' };
+                }
+                const fullyCompleted = previous.state === 'submitted'
+                    && Boolean(previous.sessionId)
+                    && (!previous.requiresAssociation || previous.associated === true)
+                    && (!previous.requiresPrompt || previous.promptSent === true);
+                if (fullyCompleted) {
+                    return { type: 'success', sessionId: previous.sessionId! };
+                }
+                // Backward compatibility for pre-existing legacy receipts that predated state/inputHash fields.
+                if (params.mode === 'legacy' && previous.state === undefined && previous.sessionId) {
+                    return { type: 'success', sessionId: previous.sessionId };
+                }
+                return {
+                    type: 'error',
+                    errorMessage: previous.sessionId
+                        ? `The previous launch outcome is uncertain (session ${previous.sessionId} may already exist). Verify it in the session list before starting a new request.`
+                        : 'The previous launch outcome is unknown and will not be automatically retried.',
+                };
+            }
+            let changed = false;
+            try {
+                const spawnDirectory = params.engineeringDir ?? params.directory;
+                const result = await deps.spawn({
+                    directory: spawnDirectory,
+                    agent: params.agent,
+                    ...(params.agent === 'codex' && params.codexSessionGrant ? { codexSessionGrant: params.codexSessionGrant } : {}),
+                    approvedNewDirectoryCreation: false,
+                });
+                if (result.type !== 'success') {
+                    receipt.state = 'uncertain';
+                    await saveJSON(file, receipt);
+                    return result;
+                }
+                receipt.sessionId = result.sessionId;
+                receipt.state = requiresAssociation || requiresPrompt ? 'uncertain' : 'submitted';
+                await saveJSON(file, receipt);
+                if (requiresAssociation && params.matchedProject) {
+                    const target: GoalAssociationTarget = params.matchedFeature
+                        ? {
+                            kind: 'feature',
+                            projectPath: params.matchedProject.projectPath,
+                            featurePath: params.matchedFeature.featurePath,
+                            title: params.matchedFeature.title,
+                            projectTitle: params.matchedProject.title,
+                            featureTitle: params.matchedFeature.title,
+                        }
+                        : {
+                            kind: 'project',
+                            projectPath: params.matchedProject.projectPath,
+                            featurePath: params.matchedProject.projectPath,
+                            title: params.matchedProject.title,
+                            projectTitle: params.matchedProject.title,
+                        };
+                    await associations.store.change(
+                        {
+                            sessionId: result.sessionId,
+                            requestId: `goal-author:${params.requestId}`,
+                            expectedRevision: 0,
+                            inputHash: createHash('sha256').update(JSON.stringify(target)).digest('hex'),
+                        },
+                        {
+                            sessionId: result.sessionId,
+                            target,
+                            metadataBinding: { featurePath: params.directory },
+                            source: 'manual',
+                            suppressAutomatic: false,
+                            updatedAt: Date.now(),
+                        },
+                    );
+                    receipt.associated = true;
+                    if (!requiresPrompt) receipt.state = 'submitted';
+                    await saveJSON(file, receipt);
+                    changed = true;
+                }
+                if (params.stewardTemplate) {
+                    const prompt = buildProjectStewardBootstrapPrompt({
+                        templateId: params.stewardTemplate,
+                        projectTitle: params.matchedProject?.title ?? basename(params.directory),
+                        featureTitle: params.matchedFeature?.title,
+                        scopePath: params.directory,
+                        engineeringPath: params.engineeringDir,
+                        language: params.language,
+                    });
+                    await deps.send(result.sessionId, prompt, `goal-steward:${digest(params.requestId)}`);
+                    receipt.promptSent = true;
+                    receipt.state = 'submitted';
+                    await saveJSON(file, receipt);
+                    changed = true;
+                }
+                return result;
+            } catch (error) {
+                receipt.state = 'uncertain';
+                await saveJSON(file, receipt);
+                return {
+                    type: 'error',
+                    errorMessage: `Project steward launch outcome is uncertain${receipt.sessionId ? ` (session ${receipt.sessionId} may already exist)` : ''}; no automatic resubmission. ${error instanceof Error ? error.message : 'Launch failed'}`,
+                };
+            } finally {
+                if (changed) await deps.changed();
+            }
+        })();
+        authorInFlight.set(operationKey, { inputHash, promise: operation });
+        try { return await operation; } finally { authorInFlight.delete(operationKey); }
+    };
     return {
         canvas, associations,
         projects: async () => {
@@ -626,20 +811,83 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         },
         board, launch, files, approve, historyPage, overview, scopeHistory, conversations, conversationCatalog, conversationIndex, conversationCatalogRelease, resolveWorkspace,
         author: async (input: unknown): Promise<SpawnSessionResult> => {
-            const data = z.object({ scopePath: pathInput.optional(), requestId: z.string().min(1).max(128), agent: z.enum(['codex', 'claude']), codexSessionGrant: z.string().max(4096).optional() }).parse(input);
+            const data = z.object({
+                scopePath: pathInput.optional(),
+                requestId: z.string().min(1).max(128),
+                agent: GoalAuthorAgentSchema,
+                codexSessionGrant: z.string().max(4096).optional(),
+            }).strict().parse(input);
             const roots = await discoverRoots(deps.workingDirectory, deps.homeDirectory);
             const projects = await readProjects(roots);
             const allowed = [...roots, ...projects.flatMap(project => [project.projectPath, ...project.features.map(feature => feature.featurePath)])];
             const directory = data.scopePath ? await realpath(data.scopePath) : roots[0];
             if (!directory || !allowed.includes(directory)) throw new Error('Choose an installed Goal First project archive');
-            const file = join(await stateDirectory(directory), `author-${digest(data.requestId)}.json`);
-            if (!await claim(file, { requestId: data.requestId })) {
-                const receipt = await readJSON<{ sessionId?: string }>(file);
-                return receipt?.sessionId ? { type: 'success', sessionId: receipt.sessionId } : { type: 'error', errorMessage: 'The conversation launch outcome is unknown.' };
+            return runAuthor({
+                mode: 'legacy',
+                directory,
+                requestId: data.requestId,
+                agent: data.agent,
+                codexSessionGrant: data.codexSessionGrant,
+            });
+        },
+        stewardAuthor: async (input: unknown): Promise<SpawnSessionResult> => {
+            const data = z.object({
+                scopePath: pathInput,
+                requestId: z.string().min(1).max(128),
+                agent: GoalAuthorAgentSchema,
+                codexSessionGrant: z.string().max(4096).optional(),
+                stewardTemplate: ProjectStewardTemplateIdSchema,
+                engineeringPath: pathInput.optional(),
+                language: z.string().min(1).max(32).optional(),
+            }).strict().parse(input);
+            const roots = await discoverRoots(deps.workingDirectory, deps.homeDirectory);
+            const projects = await readProjects(roots);
+            const allowed = projects.flatMap(project => [project.projectPath, ...project.features.map(feature => feature.featurePath)]);
+            const directory = await realpath(data.scopePath);
+            if (!allowed.includes(directory)) throw new Error('Choose a Goal First project or feature for the Project Small Steward');
+            const matchedProject = projects.find(project => project.projectPath === directory || project.features.some(feature => feature.featurePath === directory));
+            const matchedFeature = matchedProject?.features.find(feature => feature.featurePath === directory);
+            if (!matchedProject) throw new Error('Choose a Goal First project or feature for the Project Small Steward');
+            let engineeringDir: string | undefined;
+            const trimmedEngineeringPath = data.engineeringPath?.trim();
+            if (trimmedEngineeringPath) {
+                if (/[\x00-\x1f\x7f]/.test(trimmedEngineeringPath) || !isAbsolute(trimmedEngineeringPath)) {
+                    throw new Error('Engineering directory must be an absolute path without control characters');
+                }
+                let resolved: string;
+                try {
+                    resolved = await realpath(trimmedEngineeringPath);
+                    if (!(await stat(resolved)).isDirectory()) throw new Error('Engineering directory is not a folder');
+                } catch (error) {
+                    throw new Error(error instanceof Error && error.message === 'Engineering directory is not a folder'
+                        ? error.message
+                        : 'Engineering directory does not exist or is inaccessible');
+                }
+                if (resolved === dirname(resolved)) {
+                    throw new Error('Filesystem root cannot be bound as an engineering directory');
+                }
+                const declaredEngineeringDir = matchedProject.engineeringPath
+                    ? await realpath(matchedProject.engineeringPath).catch(() => undefined)
+                    : undefined;
+                const authorizedDeclared = Boolean(declaredEngineeringDir && resolved === declaredEngineeringDir);
+                const authorizedGitRepo = await isRealGitTopLevel(resolved);
+                if (!authorizedDeclared && !authorizedGitRepo) {
+                    throw new Error('Engineering directory must match the project engineering_path or be a local Git repository');
+                }
+                engineeringDir = resolved;
             }
-            const result = await deps.spawn({ directory, agent: data.agent, codexSessionGrant: data.codexSessionGrant, approvedNewDirectoryCreation: false });
-            if (result.type === 'success') await saveJSON(file, { requestId: data.requestId, sessionId: result.sessionId });
-            return result;
+            return runAuthor({
+                mode: 'steward',
+                directory,
+                requestId: data.requestId,
+                agent: data.agent,
+                codexSessionGrant: data.codexSessionGrant,
+                stewardTemplate: data.stewardTemplate,
+                engineeringDir,
+                matchedProject,
+                matchedFeature,
+                language: data.language,
+            });
         },
         dispose() { disposed = true; associations.dispose(); canvas.dispose(); deps.disposeConversationCatalog?.(); for (const { watcher } of watchers.values()) watcher.close(); watchers.clear(); transfers.clear(); },
     };
@@ -679,6 +927,7 @@ export function registerProjectGoalHandlers(manager: { registerHandler(method: s
     manager.registerHandler('goalTaskHistory', wrap(service.historyPage));
     manager.registerHandler('goalTaskLaunch', wrap(service.launch));
     manager.registerHandler('goalProjectAuthor', wrap(service.author));
+    manager.registerHandler('goalProjectStewardAuthor', wrap(service.stewardAuthor));
     manager.registerHandler('goalTaskListDirectory', wrap(input => service.files(input, 'list')));
     manager.registerHandler('goalTaskReadFile', wrap(input => service.files(input, 'read')));
     manager.registerHandler('goalFeatureListDirectory', wrap(input => service.files(input, 'list', true, true)));

@@ -17,6 +17,7 @@ export * from './portableContext';
 export * from './portableContextPreview';
 
 export * from './goalBoard';
+export * from './projectSteward';
 export * from './goalProjectCanvas';
 export * from './goalCanvasBundle';
 export * from './goalDelivery';

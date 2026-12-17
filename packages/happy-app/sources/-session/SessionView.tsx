@@ -532,6 +532,9 @@ type SessionViewProps = {
     projectTaskContext?: boolean;
     fullWidth?: boolean;
     emptyState?: React.ReactNode | ((appendDraft: (text: string) => void) => React.ReactNode);
+    /** One-shot draft insertion from an embedded workspace action (e.g. Goal First context rollover); never auto-submits. */
+    draftInsertRequest?: { sessionId: string; text: string; requestId: string };
+    onDraftInsertConsumed?: (requestId: string) => void;
 };
 
 function ConversationDeleteRecovery({ session }: { session: Session }) {
@@ -2598,6 +2601,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                         <SessionViewLoaded
                             key={sessionId}
                             emptyState={props.emptyState}
+                            draftInsertRequest={props.draftInsertRequest}
+                            onDraftInsertConsumed={props.onDraftInsertConsumed}
                             projectTaskContext={taskConversation}
                             composerHandleRef={sessionComposerHandleRef}
                             onManageTags={() => setOrganizerOpen(true)}
@@ -3340,6 +3345,8 @@ function SessionViewLoaded({
     onRemoveTag,
     tags,
     emptyState,
+    draftInsertRequest,
+    onDraftInsertConsumed,
     projectTaskContext = false,
     canOpenSideChat = false,
     onOpenSideChat,
@@ -3361,6 +3368,8 @@ function SessionViewLoaded({
     onRemoveTag: (tagId: string) => void;
     tags: readonly SidebarTag[];
     emptyState?: SessionViewProps['emptyState'];
+    draftInsertRequest?: SessionViewProps['draftInsertRequest'];
+    onDraftInsertConsumed?: SessionViewProps['onDraftInsertConsumed'];
     projectTaskContext?: boolean;
     canOpenSideChat?: boolean;
     onOpenSideChat?: () => boolean;
@@ -4050,6 +4059,19 @@ function SessionViewLoaded({
             );
         }
     }, [composerHandleRef]);
+    const lastDraftInsertRequestIdRef = React.useRef<string | null>(null);
+    React.useEffect(() => {
+        if (!draftInsertRequest?.requestId || !draftInsertRequest.text) return;
+        const matchesTarget = draftInsertRequest.sessionId === sessionId
+            || (conversationRootId !== undefined && draftInsertRequest.sessionId === conversationRootId)
+            || conversationSessionIds.includes(draftInsertRequest.sessionId);
+        if (!matchesTarget) return;
+        if (lastDraftInsertRequestIdRef.current === draftInsertRequest.requestId) return;
+        if (!composerHandleRef.current) return;
+        lastDraftInsertRequestIdRef.current = draftInsertRequest.requestId;
+        appendEmptyStateDraft(draftInsertRequest.text);
+        onDraftInsertConsumed?.(draftInsertRequest.requestId);
+    }, [draftInsertRequest, sessionId, conversationRootId, conversationSessionIds, appendEmptyStateDraft, composerHandleRef, onDraftInsertConsumed]);
     const placeholder = !hasTranscript ? (
         <>
             {isLoaded ? (

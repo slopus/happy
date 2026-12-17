@@ -239,7 +239,13 @@ function normalizeSpawnSessionResult(result: unknown): SpawnSessionResult {
 
     // Older daemon RPC handlers encrypt thrown errors as { error: string }.
     if (typeof response.error === 'string') {
-        return { type: 'error', errorMessage: response.error };
+        return {
+            type: 'error',
+            errorMessage: response.error,
+            ...(response.notDispatched === true ? { notDispatched: true } : {}),
+            ...(response.outcomeUnknown === true ? { outcomeUnknown: true } : {}),
+            ...(response.conversationCancelled === true ? { conversationCancelled: true } : {}),
+        };
     }
 
     return { type: 'error', errorMessage: 'Invalid response while spawning session' };
@@ -469,24 +475,33 @@ export async function sessionPrepareConversation(record: { rootId: string; sourc
 
 /** Project tasks use the same ephemeral Codex-account grants as ordinary session creation. */
 export async function machineStartGoalTask(machineId: string, input: {
-    featurePath: string; taskId: string; requestId: string; action: 'chat' | 'execute'; agent: 'codex' | 'claude';
+    featurePath: string; taskId: string; requestId: string; action: 'chat' | 'execute'; agent: 'codex' | 'claude' | 'antigravity';
 }) {
     return machineStartSession(machineId, 'goalTaskLaunch', input.agent === 'codex', input);
 }
 /** Preview archives remain read-only; this separate endpoint can only create an empty chat. */
 export async function machineStartGoalPreviewChat(machineId: string, input: {
-    featurePath: string; taskId: string; requestId: string; agent: 'codex' | 'claude';
+    featurePath: string; taskId: string; requestId: string; agent: 'codex' | 'claude' | 'antigravity';
 }) {
     return machineStartSession(machineId, 'previewGoalTaskLaunch', input.agent === 'codex', { ...input, action: 'chat' });
 }
-export async function machineStartGoalAuthor(machineId: string, input: { scopePath?: string; requestId: string; agent: 'codex' | 'claude' }) {
-    return machineStartSession(machineId, 'goalProjectAuthor', input.agent === 'codex', input);
+export async function machineStartGoalAuthor(machineId: string, input: {
+    scopePath?: string;
+    requestId: string;
+    agent: 'codex' | 'claude' | 'antigravity';
+    stewardTemplate?: 'multi-model-dev' | 'staged-creation' | 'blank';
+    engineeringPath?: string;
+    language?: string;
+}): Promise<SpawnSessionResult> {
+    const isSteward = Boolean(input.stewardTemplate || input.engineeringPath);
+    const method = isSteward ? 'goalProjectStewardAuthor' : 'goalProjectAuthor';
+    return machineStartSession(machineId, method, input.agent === 'codex', input);
 }
 
 /** Every final process launch goes through here; grants never enter persisted App state. */
 async function machineStartSession(
     machineId: string,
-    method: 'continue-with-agent' | 'spawn-conversation-session' | 'spawn-happy-session' | 'resume-happy-session' | 'goalTaskLaunch' | 'previewGoalTaskLaunch' | 'goalProjectAuthor',
+    method: 'continue-with-agent' | 'spawn-conversation-session' | 'spawn-happy-session' | 'resume-happy-session' | 'goalTaskLaunch' | 'previewGoalTaskLaunch' | 'goalProjectAuthor' | 'goalProjectStewardAuthor',
     isCodex: boolean,
     parameters: Record<string, unknown>,
     expectedCodexAccountProfileId?: string | null,
@@ -524,18 +539,50 @@ async function machineStartSession(
         }
         assertCurrent();
         dispatching = true;
-        const result = normalizeSpawnSessionResult(await apiSocket.machineRPC<SpawnSessionResult, Record<string, unknown>>(
+        const rawResult = await apiSocket.machineRPC<SpawnSessionResult, Record<string, unknown>>(
             machineId, method,
             { ...parameters, ...(grant ? { codexSessionGrant: grant } : {}) },
             { timeoutMs: SESSION_START_RPC_TIMEOUT_MS, ...(isCurrent ? { isCurrent } : {}) },
-        ));
+        );
+        // Only exact single-key RpcHandlerManager missing-method envelopes (`{ error: 'Method not found' }`
+        // with zero extra keys like `type`, `success`, or `outcomeUnknown`) prove zero handler execution.
+        const rawEnvelope = rawResult as unknown as Record<string, unknown>;
+        if (
+            method === 'goalProjectStewardAuthor'
+            && rawResult
+            && typeof rawResult === 'object'
+            && !Array.isArray(rawResult)
+            && Object.keys(rawEnvelope).length === 1
+            && typeof rawEnvelope.error === 'string'
+            && /^(?:method not found|unknown method|method is not registered)(?::\s*goalProjectStewardAuthor)?$/i.test(
+                rawEnvelope.error.trim(),
+            )
+        ) {
+            const { t } = await import('@/text');
+            return {
+                type: 'error',
+                notDispatched: true,
+                errorMessage: t('projectGoals.stewardUnsupportedCli'),
+            };
+        }
+        const result = normalizeSpawnSessionResult(rawResult);
         return result.type === 'error' ? { ...result, errorMessage: redact(result.errorMessage) } as SpawnSessionResult : result;
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to start session';
+        // When the server relay reports `RPC method not available`, zero daemon sockets received the call.
+        const relayUnavailable = method === 'goalProjectStewardAuthor' && message === 'RPC method not available';
+        if (relayUnavailable) {
+            const { t } = await import('@/text');
+            return {
+                type: 'error',
+                notDispatched: true,
+                errorMessage: t('projectGoals.stewardMethodUnavailable'),
+            };
+        }
         return {
             type: 'error',
             ...(dispatching ? { outcomeUnknown: true } : {}),
-            ...(!dispatching && (method === 'spawn-conversation-session' || method === 'goalTaskLaunch' || method === 'previewGoalTaskLaunch') ? { notDispatched: true } : {}),
+            ...(!dispatching && (method === 'spawn-conversation-session' || method === 'goalTaskLaunch' || method === 'previewGoalTaskLaunch' || method === 'goalProjectStewardAuthor') ? { notDispatched: true } : {}),
             ...(error instanceof CodexAccountError ? { codexAccountErrorCode: error.code } : {}),
             errorMessage: error instanceof CodexAccountError
                 ? `${message} (machine: ${machineId}; RPC: ${method}; ${error.code}${error.status ? `; HTTP ${error.status}` : ''})`

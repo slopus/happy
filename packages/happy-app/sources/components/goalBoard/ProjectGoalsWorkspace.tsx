@@ -7,9 +7,9 @@ import { MobileTaskWorkspace } from './MobileTaskWorkspace';
 import { MobileProjectFileReader } from './MobileProjectFileReader';
 import { mergeMobileProjectLocation, replaceMobileProjectLocation, canPopMobileProjectLocation, mobileProjectParent, findProjectForLocation, mobileProjectBackView, type MobileProjectLocation } from './mobileProjectNavigation';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import type { GoalArtifact, GoalBoardCatalogEntry, GoalProject, GoalTask, GoalTaskSession } from '@slopus/happy-wire';
+import type { GoalArtifact, GoalAuthorAgent, GoalBoardCatalogEntry, GoalProject, GoalTask, GoalTaskSession } from '@slopus/happy-wire';
 import { Typography } from '@/constants/Typography';
-import { t } from '@/text';
+import { getCurrentLanguage, t } from '@/text';
 import { storage, useAllMachines, useLocalSetting, useMachine } from '@/sync/storage';
 import { getRuntimeAccountSelection, accountRuntimeCurrent } from '@/auth/accountRuntime';
 import { useContinueProjectTask } from '@/hooks/useContinueProjectTask';
@@ -34,6 +34,8 @@ import { getProjectCatalogWidth, projectPanelGap } from './projectWorkspaceLayou
 import { ProjectWorkspaceWidthProvider, useProjectWorkspaceWidth } from './ProjectWorkspaceWidth';
 import { ProjectCatalogResizeHandle } from './ProjectCatalogResizeHandle';
 import { ProjectOverviewWorkspace } from './ProjectOverviewWorkspace';
+import { ProjectStewardTemplateModal, type ProjectStewardLaunchRequest } from './ProjectStewardTemplateModal';
+import { getOrCreateStewardAttempt, settleStewardAttempt } from './stewardAttemptState';
 import { ProjectTreeWorkspace } from './ProjectTreeWorkspace';
 import { getProjectCanvasFramePath } from './ProjectCanvas';
 import { ProjectConversationNavigationProvider } from './ProjectConversationNavigation';
@@ -74,6 +76,8 @@ import { mergeProjectTaskHistory } from '@/sync/mergeProjectTaskHistory';
 import { latestProjectTaskConversation, projectSessionMatchesTask } from '@/sync/projectGoals';
 
 const requestId = () => `goal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const nextGoalAgent = (value: GoalAuthorAgent): GoalAuthorAgent => value === 'codex' ? 'antigravity' : value === 'antigravity' ? 'claude' : 'codex';
+const goalAgentLabel = (value: GoalAuthorAgent) => value === 'codex' ? 'Codex' : value === 'antigravity' ? 'Antigravity' : 'Claude';
 function accountKey() { const a = getRuntimeAccountSelection(); return JSON.stringify([a?.key, a?.generation, a?.serverUrl]); }
 
 const verifiedHistories = new Map<string, string>();
@@ -192,10 +196,28 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
     const [deliveryTarget, setDeliveryTarget] = React.useState<{ featurePath: string; tasks: GoalTask[] } | null>(null);
     React.useEffect(() => { setDeliveryTarget(null); }, [scope]);
     const setDeliveryTasks = (tasks: GoalTask[] | null) => setDeliveryTarget(tasks && feature ? { featurePath: feature.featurePath, tasks } : null);
-    const [agent, setAgent] = React.useState<'codex' | 'claude'>(() => useNewSessionDraft.getState().agentType === 'claude' ? 'claude' : 'codex');
+    const [agent, setAgent] = React.useState<GoalAuthorAgent>(() => {
+        const draft = useNewSessionDraft.getState().agentType;
+        return draft === 'claude' ? 'claude' : draft === 'antigravity' ? 'antigravity' : 'codex';
+    });
+    const [mobileStewardOpen, setMobileStewardOpen] = React.useState(false);
+    const [mobileStewardError, setMobileStewardError] = React.useState<string | null>(null);
+    const mobileStewardLockRef = React.useRef(false);
+    React.useEffect(() => {
+        setMobileStewardOpen(false);
+        setMobileStewardError(null);
+    }, [scope]);
     const alive = React.useRef(true);
     const focused = React.useRef(true);
-    useFocusEffect(React.useCallback(() => { focused.current = true; return () => { focused.current = false; }; }, []));
+    const focusEpoch = React.useRef(0);
+    useFocusEffect(React.useCallback(() => {
+        focused.current = true;
+        focusEpoch.current++;
+        return () => {
+            focused.current = false;
+            focusEpoch.current++;
+        };
+    }, []));
     const safeArea = useSafeAreaInsets();
     const { width } = useWindowDimensions();
     const mobile = Platform.OS !== 'web' || width < 1100;
@@ -416,7 +438,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                 {(data.stale || data.status === 'offline' || data.status === 'connecting') && <Text testID="project-data-status" style={[styles.meta, { maxWidth: 220 }]} accessibilityLiveRegion="polite">{t(data.status === 'offline' ? 'projectGoals.offlineArchive' : data.status === 'connecting' ? 'projectGoals.connecting' : data.error ? 'projectGoals.cachedContent' : 'projectGoals.refreshing')}</Text>}
                 {readOnly && <Text style={styles.meta}>{t('projectGoals.realArchive')}</Text>}
 
-                {!readOnly && <Button variant="toolbar" label={t('projectGoals.agent')} onPress={() => setAgent(value => value === 'codex' ? 'claude' : 'codex')}><Text style={styles.meta}>{agent === 'codex' ? 'Codex' : 'Claude'}</Text></Button>}
+                {!readOnly && <Button variant="toolbar" label={t('projectGoals.agent')} onPress={() => setAgent(nextGoalAgent)}><Text style={styles.meta}>{goalAgentLabel(agent)}</Text></Button>}
                 {!scopeDesktop && <Button variant="toolbar" label={t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')} disabled={readOnly || busy || !machineId || data.offline} onPress={() => { void organize(); }} testID="project-goals-organize"><Ionicons name="sparkles-outline" size={16} color={theme.colors.textLink} /><Text style={styles.link}>{t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')}</Text></Button>}
             </View>
         </View>
@@ -436,7 +458,8 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                     <ScrollView style={{ flexGrow: 0 }}>
                         <Button variant="row" label={t('projectGoals.backProjects')} onPress={() => { setMoreOpen(false); go({ project: undefined, feature: undefined, task: undefined }); }}><Text style={styles.body}>{t('projectGoals.allProjects')}</Text></Button>
                         <Button variant="row" label={t('projectGoals.refresh')} disabled={data.loading || ((!machineId || data.offline) && !data.canRetryMachine)} onPress={() => { void data.refresh(); }}><Text style={styles.body}>{t(data.loading ? 'projectGoals.refreshing' : 'projectGoals.refresh')}</Text></Button>
-                        <Button variant="row" label={t('projectGoals.agent')} onPress={() => setAgent(value => value === 'codex' ? 'claude' : 'codex')}><Text style={styles.body}>{agent === 'codex' ? 'Codex' : 'Claude'}</Text></Button>
+                        <Button variant="row" label={t('projectGoals.agent')} onPress={() => setAgent(nextGoalAgent)}><Text style={styles.body}>{goalAgentLabel(agent)}</Text></Button>
+                        {(feature || project) && !readOnly && <Button variant="row" testID="project-mobile-steward-templates" label={t('projectGoals.stewardTemplates')} disabled={busy || data.offline || !machineId || !canCreateProjectConversation()} onPress={() => { setMoreOpen(false); setMobileStewardError(null); setMobileStewardOpen(true); }}><Text style={styles.link}>{t('projectGoals.stewardTemplates')}</Text></Button>}
                         <Button variant="row" label={t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')} disabled={readOnly || busy || data.offline} onPress={() => { setMoreOpen(false); void organize(); }}><Text style={styles.link}>{t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')}</Text></Button>
                         <Text style={[styles.meta, { padding: 12 }]}>{t('projectGoals.chooseMachine')}</Text>
                         {machines.map(machine => <Button key={machine.id} variant="row" selected={machine.id === machineId} disabled={readOnly} label={machine.metadata?.displayName || machine.id} onPress={() => { setMoreOpen(false); navigate({ machine: machine.id, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined, view: undefined, file: undefined }); }}><Text style={styles.body}>{machine.metadata?.displayName || machine.metadata?.host || machine.id}</Text></Button>)}
@@ -467,6 +490,8 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             onRefresh={data.refresh}
             onEditDelivery={(featurePath, tasks) => setDeliveryTarget({ featurePath, tasks })}
             onCreateNewProject={() => { void organize(true); }}
+            focusedRef={focused}
+            focusEpochRef={focusEpoch}
         /> : !scopeDesktop && !canvasOpen && params.author ? <View style={[styles.author, { backgroundColor: photo && !reduced ? 'transparent' : surface }]}><Text style={[styles.meta, { padding: 12 }]}>{t('projectGoals.authoringHint')}</Text><SessionView key={params.author} id={params.author} embedded fullWidth /></View>
             : task && feature ? <TaskWorkspace key={JSON.stringify([machineId, feature.featurePath, task.id])} machineId={machineId} featurePath={feature.featurePath} task={task}
                 mobileMenuOpen={taskMenuOpen} closeMobileMenu={() => setTaskMenuOpen(false)} openProjectMenu={() => setMoreOpen(true)} editDelivery={setDeliveryTasks} openCardConversation={openCardConversation} featureTitle={feature.title} githubUrl={project?.githubUrl} catalogScrollPosition={scrollPosition} onCatalogScroll={offset => { scrollPosition.current = offset; catalogStates.set(scope, { query, status: statusFilter, scroll: offset }); }} query={query} setQuery={setQuery} statusFilter={statusFilter} setStatusFilter={setStatusFilter}
@@ -488,6 +513,91 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         {savedFile && <ProjectSavedFile key={savedFile.projectPath} machineId={machineId} item={savedFile} onClose={() => setSavedFile(null)} />}
         {reviewOpen && <ProjectRetrospective key={scope} machineId={machineId} featurePaths={feature ? [feature.featurePath] : [...new Set([...(project?.features.map(item => item.featurePath) ?? []), ...(project?.direct ? [project.direct.featurePath] : [])])]} disabled={readOnly || data.offline || busy} onClose={() => setReviewOpen(false)} onStart={startRetrospective} onSaved={data.refresh} onOpenTask={item => { setReviewOpen(false); go({ feature: item.featurePath, task: item.task.id }); }} />}
         {deliveryTarget && !!deliveryTarget.tasks.length && <ProjectDeliveryEditor key={JSON.stringify([accountKey(), machineId, deliveryTarget.featurePath])} machineId={machineId} featurePath={deliveryTarget.featurePath} tasks={deliveryTarget.tasks} onClose={() => setDeliveryTarget(null)} onSaved={data.refresh} onDiscuss={target => { setDeliveryTarget(null); if (mobile) void cardAction.continueTask(target); else void openCardConversation(target); }} />}
+        {mobile && (feature || project) && (
+            <ProjectStewardTemplateModal
+                visible={mobileStewardOpen}
+                scopeTitle={feature?.title ?? project?.title ?? ''}
+                scopePath={feature?.featurePath ?? project?.projectPath ?? ''}
+                initialEngineeringPath={project?.engineeringPath}
+                defaultAgent={agent}
+                busy={busy}
+                error={mobileStewardError}
+                onClose={() => {
+                    setMobileStewardOpen(false);
+                    setMobileStewardError(null);
+                }}
+                onLaunch={async (request: ProjectStewardLaunchRequest) => {
+                    const targetScope = feature?.featurePath ?? project?.projectPath;
+                    if (!targetScope || mobileStewardLockRef.current || busy || !machineId || readOnly || data.offline) return;
+                    const owner = accountKey();
+                    const requestedScope = scope;
+                    const requestedEpoch = navigationEpoch.current;
+                    const requestedLocation = latestLocation.current;
+                    const requestedFocusEpoch = focusEpoch.current;
+                    const attemptKey = JSON.stringify([owner, machineId, targetScope, request.templateId, request.agent, request.engineeringPath ?? '']);
+                    const activeAttempt = getOrCreateStewardAttempt(attemptKey, requestId);
+                    mobileStewardLockRef.current = true;
+                    setBusy(true); setMobileStewardError(null);
+                    let settled = false;
+                    try {
+                        const result = await machineStartGoalAuthor(machineId, {
+                            scopePath: targetScope,
+                            requestId: activeAttempt.requestId,
+                            agent: request.agent,
+                            stewardTemplate: request.templateId,
+                            ...(request.engineeringPath ? { engineeringPath: request.engineeringPath } : {}),
+                            language: getCurrentLanguage(),
+                        });
+                        // Always settle idempotency state BEFORE any UI/focus/location guard so blur or
+                        // location changes mid-request never drop a possibly-dispatched requestId.
+                        if (result.type === 'success') {
+                            settleStewardAttempt(attemptKey, activeAttempt, 'success');
+                            settled = true;
+                        } else {
+                            const wasNotDispatched = result.type === 'error' && 'notDispatched' in result && result.notDispatched === true;
+                            settleStewardAttempt(attemptKey, activeAttempt, wasNotDispatched ? 'notDispatched' : 'uncertain');
+                            settled = true;
+                            throw new Error(result.type === 'error' ? result.errorMessage : t('projectGoals.sessionUnavailable'));
+                        }
+                        if (!alive.current || !accountRuntimeCurrent() || accountKey() !== owner) return;
+                        const key = projectCacheKey('history', machineId, targetScope);
+                        const prev = readProjectCache(key, projectHistorySchema)?.value.sessions ?? [];
+                        const linked: GoalTaskSession = { sessionId: result.sessionId, title: feature?.title ?? project?.title ?? '', directory: targetScope, updatedAt: Date.now(), executed: true };
+                        writeProjectCache(key, { sessions: [linked, ...prev.filter(s => s.sessionId !== linked.sessionId)] });
+                        setMobileStewardOpen(false);
+                        if (
+                            !focused.current
+                            || focusEpoch.current !== requestedFocusEpoch
+                            || scopeRef.current !== requestedScope
+                            || navigationEpoch.current !== requestedEpoch
+                            || latestLocation.current !== requestedLocation
+                        ) {
+                            return;
+                        }
+                        navigate({ author: result.sessionId, conversation: undefined, task: undefined });
+                    } catch (err) {
+                        if (!settled) {
+                            settleStewardAttempt(attemptKey, activeAttempt, 'uncertain');
+                        }
+                        if (
+                            alive.current
+                            && focused.current
+                            && focusEpoch.current === requestedFocusEpoch
+                            && accountRuntimeCurrent()
+                            && accountKey() === owner
+                            && scopeRef.current === requestedScope
+                            && navigationEpoch.current === requestedEpoch
+                            && latestLocation.current === requestedLocation
+                        ) {
+                            setMobileStewardError(err instanceof Error ? err.message : String(err));
+                        }
+                    } finally {
+                        mobileStewardLockRef.current = false;
+                        if (alive.current) setBusy(false);
+                    }
+                }}
+            />
+        )}
     </View></ProjectSurfaces.Provider></ProjectWorkspaceWidthProvider></ProjectSessionMonitor></ProjectConversationNavigationProvider>;
 }
 
@@ -544,7 +654,7 @@ export function TaskCards({ globalCard, machineId, featurePath, onRefresh, onDel
     </View>;
 }
 
-type TaskWorkspaceProps = { mobileMenuOpen?: boolean; closeMobileMenu: () => void; openProjectMenu: () => void; deselectTask: () => void; openGlobalConversation: () => void; globalBusy: boolean; catalogScrollPosition: React.MutableRefObject<number>; onCatalogScroll: (offset: number) => void; editDelivery: (tasks: GoalTask[]) => void; openCardConversation: (task: GoalTask) => Promise<void>; mobileView?: string; readerPath?: string; changeView: (view: string) => void; openReader: (file: string) => void; closeReader: () => void; featureTitle: string; githubUrl?: string; query: string; setQuery: (value: string) => void; statusFilter: TaskStatusFilter; setStatusFilter: (value: TaskStatusFilter) => void; machineId: string; featurePath: string; task: GoalTask; allTasks: GoalTask[]; conversationId?: string; agent: 'codex' | 'claude'; offline: boolean; refresh: () => Promise<void>; selectTask: (id: string) => void; selectConversation: (id?: string) => void; };
+type TaskWorkspaceProps = { mobileMenuOpen?: boolean; closeMobileMenu: () => void; openProjectMenu: () => void; deselectTask: () => void; openGlobalConversation: () => void; globalBusy: boolean; catalogScrollPosition: React.MutableRefObject<number>; onCatalogScroll: (offset: number) => void; editDelivery: (tasks: GoalTask[]) => void; openCardConversation: (task: GoalTask) => Promise<void>; mobileView?: string; readerPath?: string; changeView: (view: string) => void; openReader: (file: string) => void; closeReader: () => void; featureTitle: string; githubUrl?: string; query: string; setQuery: (value: string) => void; statusFilter: TaskStatusFilter; setStatusFilter: (value: TaskStatusFilter) => void; machineId: string; featurePath: string; task: GoalTask; allTasks: GoalTask[]; conversationId?: string; agent: GoalAuthorAgent; offline: boolean; refresh: () => Promise<void>; selectTask: (id: string) => void; selectConversation: (id?: string) => void; };
 function TaskWorkspace(props: TaskWorkspaceProps) {
     const { machineId, featurePath, task } = props;
     const binding = React.useMemo(() => projectTaskFiles(machineId, featurePath, task), [machineId, featurePath, task.id, task.indexPath]);

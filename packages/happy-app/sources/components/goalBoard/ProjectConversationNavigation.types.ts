@@ -5,7 +5,7 @@ export type ProjectConversationNavigationProps = {
     children: React.ReactNode;
     project?: GoalProject;
     machineId: string;
-    agent: 'codex' | 'claude';
+    agent: 'codex' | 'claude' | 'antigravity';
     offline: boolean;
     revision?: string;
     selectedId?: string;

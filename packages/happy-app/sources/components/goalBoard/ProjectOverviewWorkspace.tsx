@@ -32,7 +32,7 @@ import { ProjectCanvasChatPopup } from './ProjectCanvasChatPopup';
 
 export type ProjectOverviewProps = {
     machineId: string; scopePath: string; projectPath?: string; title: string; conversationId?: string; initialTab?: 'files' | 'details';
-    agent: 'codex' | 'claude'; offline: boolean; connecting?: boolean; revision?: string; surface: string;
+    agent: 'codex' | 'claude' | 'antigravity'; offline: boolean; connecting?: boolean; revision?: string; surface: string;
     canvasOpen?: boolean;
     selectConversation: (id?: string) => void; children: React.ReactNode;
 };

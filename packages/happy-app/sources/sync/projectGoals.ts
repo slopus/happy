@@ -106,7 +106,7 @@ export async function loadProjectGoalBoard(machineId: string, featurePath: strin
     if (result.snapshot.featurePath !== featurePath) throw new Error('Project returned a different feature');
     return result;
 }
-export async function launchProjectGoalTask(machineId: string, featurePath: string, task: GoalTask, action: 'chat' | 'execute', requestId: string, agent: 'codex' | 'claude') {
+export async function launchProjectGoalTask(machineId: string, featurePath: string, task: GoalTask, action: 'chat' | 'execute', requestId: string, agent: 'codex' | 'claude' | 'antigravity') {
     if (isReadOnlyProjectPreview() && (action !== 'chat' || !canCreateProjectConversation())) throw new ProjectGoalLaunchError(t('projectGoals.readOnlyArchive'), true);
     const current = owner();
     const result = isReadOnlyProjectPreview()
@@ -134,7 +134,7 @@ export function latestProjectTaskConversation(sessions: z.infer<typeof GoalTaskS
 
 /** The main entry resumes a verified Task conversation; only explicit new-chat bypasses history. */
 export async function openProjectGoalConversation(machineId: string, featurePath: string, task: GoalTask,
-    requestId: string, agent: 'codex' | 'claude', knownSessions: z.infer<typeof GoalTaskSessionSchema>[] = [], forceNew = false, historyVersion?: string) {
+    requestId: string, agent: 'codex' | 'claude' | 'antigravity', knownSessions: z.infer<typeof GoalTaskSessionSchema>[] = [], forceNew = false, historyVersion?: string) {
     const current = owner();
     const directory = task.indexPath.replace(/[\\/][^\\/]+$/, '');
     if (!forceNew) {

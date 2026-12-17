@@ -9,7 +9,7 @@ import { projectCacheKey, projectHistorySchema, readProjectCache, writeProjectCa
 
 /** A card continues once, preserving an uncertain request across retries and fencing navigation on blur. */
 export function useContinueProjectTask({ machineId, featurePath, agent, sessions, onOpened }: {
-    machineId: string; featurePath?: string; agent: 'codex' | 'claude';
+    machineId: string; featurePath?: string; agent: 'codex' | 'claude' | 'antigravity';
     sessions?: Record<string, GoalTaskSession[]>; onOpened: (taskId: string, sessionId: string) => void;
 }) {
     const [busy, setBusy] = React.useState(false);

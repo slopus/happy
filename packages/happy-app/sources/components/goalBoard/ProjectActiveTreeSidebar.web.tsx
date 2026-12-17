@@ -64,6 +64,7 @@ type TreeSidebarProps = {
     onSelectTask: (feature: ActiveWorkspaceFeature, task: GoalTask) => void;
     onSelectSession: (feature: ActiveWorkspaceFeature, task: GoalTask, sessionId: string) => void;
     onNewGlobalSession: (feature: ActiveWorkspaceFeature) => void;
+    onOpenStewardTemplates?: (feature: ActiveWorkspaceFeature) => void;
     onNewTaskSession: (feature: ActiveWorkspaceFeature, task: GoalTask) => void;
     onExecuteTask: (feature: ActiveWorkspaceFeature, task: GoalTask) => void;
     onTogglePin: (feature: ActiveWorkspaceFeature) => void;
@@ -388,14 +389,26 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                             <Text style={styles.mutedCount}>{globalRows.length}</Text>
                                         )}
                                     </InteractivePressable>
-                                    <CompactActionIcon
-                                        icon="add"
-                                        label={`${copy.newSession} · ${globalLabel}`}
-                                        color={theme.colors.textSecondary}
-                                        disabled={props.busy || props.offline || props.readOnly}
-                                        onPress={() => props.onNewGlobalSession(feature)}
-                                        testID={`tree-global-new-${feature.featurePath}`}
-                                    />
+                                    <View style={styles.taskActions}>
+                                        {props.onOpenStewardTemplates && !props.readOnly && (
+                                            <CompactActionIcon
+                                                icon="sparkles-outline"
+                                                label={`${copy.stewardTemplates} · ${feature.title}`}
+                                                color={theme.colors.textLink}
+                                                disabled={props.busy || props.offline}
+                                                onPress={() => props.onOpenStewardTemplates?.(feature)}
+                                                testID={`tree-global-steward-${feature.featurePath}`}
+                                            />
+                                        )}
+                                        <CompactActionIcon
+                                            icon="add"
+                                            label={`${copy.newSession} · ${globalLabel}`}
+                                            color={theme.colors.textSecondary}
+                                            disabled={props.busy || props.offline || props.readOnly}
+                                            onPress={() => props.onNewGlobalSession(feature)}
+                                            testID={`tree-global-new-${feature.featurePath}`}
+                                        />
+                                    </View>
                                 </View>
                                 {globalOpen && (
                                     <View style={styles.sessionsIndent}>

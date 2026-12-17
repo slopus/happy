@@ -436,4 +436,21 @@ describe('rpcHandler', () => {
         expect(Buffer.isBuffer(returned)).toBe(true);
         expect(returned.equals(binaryResponse)).toBe(true);
     });
+
+    it('uses the 120-second relay timeout for goalProjectStewardAuthor cold startup plus prompt delivery', async () => {
+        const target = new FakeTargetSocket();
+        const caller = new FakeCallerSocket();
+        const io = createIo(target);
+        rpcHandler('user-1', caller as any, io as any);
+        const acknowledge = vi.fn();
+
+        await caller.receive('rpc-call', {
+            method: 'machine-1:goalProjectStewardAuthor',
+            params: 'encrypted-params',
+            reconnectGraceMs: 0,
+        }, acknowledge);
+
+        expect(target.timeout).toHaveBeenCalledWith(120_000);
+        expect(acknowledge).toHaveBeenCalledWith({ ok: true, result: 'encrypted-response' });
+    });
 });

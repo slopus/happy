@@ -1,3 +1,4 @@
+import type * as React from 'react';
 import type { GoalProject, GoalTask } from '@slopus/happy-wire';
 import type { ProjectBoardData } from '@/sync/projectGoals';
 
@@ -10,7 +11,7 @@ export type ProjectTreeWorkspaceProps = {
     selectedConversationId?: string;
     authorSessionId?: string;
     selectedBoard: ProjectBoardData | null;
-    agent: 'codex' | 'claude';
+    agent: 'codex' | 'claude' | 'antigravity';
     offline: boolean;
     loading: boolean;
     readOnly: boolean;
@@ -22,6 +23,8 @@ export type ProjectTreeWorkspaceProps = {
     onRefresh: () => Promise<void>;
     onEditDelivery: (featurePath: string, tasks: GoalTask[]) => void;
     onCreateNewProject: () => void;
+    focusedRef?: React.RefObject<boolean>;
+    focusEpochRef?: React.RefObject<number>;
 };
 
 /** Desktop PC Web implementation lives in ProjectTreeWorkspace.web.tsx; native keeps mobile workspace. */

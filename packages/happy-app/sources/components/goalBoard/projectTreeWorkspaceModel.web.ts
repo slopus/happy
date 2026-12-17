@@ -22,6 +22,7 @@ export type ActiveWorkspaceFeature = {
     title: string;
     summary?: string;
     githubUrl?: string;
+    engineeringPath?: string;
     isDirect: boolean;
     /** A project root without a visible direct board. Never fetch a task board for this row. */
     projectChatOnly?: boolean;
@@ -125,6 +126,10 @@ export function treeWorkspaceCopy() {
             statusCompleted: '已完成',
             statusIdle: '空闲',
             statusHistory: '历史会话',
+            stewardTemplates: '小总管模板',
+            rolloverContext: '沉淀并续跑',
+            overviewItemsTitle: '当前事项',
+            overviewItemsEmpty: '暂无进行中或待处理事项；可通过「小总管模板」先给 3 行计划并拆解任务。',
         };
     }
     return {
@@ -186,6 +191,10 @@ export function treeWorkspaceCopy() {
         statusCompleted: 'Completed',
         statusIdle: 'Idle',
         statusHistory: 'History',
+        stewardTemplates: 'Steward templates',
+        rolloverContext: 'Checkpoint & continue',
+        overviewItemsTitle: 'Active items',
+        overviewItemsEmpty: 'No running or attention items yet. Launch a Project Small Steward template to plan and break down tasks.',
     };
 }
 
@@ -269,6 +278,7 @@ export function collectAllWorkspaceFeatures(
                 title: sub.title,
                 summary: sub.summary,
                 githubUrl: project.githubUrl,
+                engineeringPath: project.engineeringPath,
                 isDirect: sub.isDirect,
                 libraryKind: sub.libraryKind,
                 pinned: !archived && (featurePinned || (parentPinned && !featureExplicitlyUnpinned)),
@@ -325,7 +335,7 @@ export function workspaceChatScopes(
         roots.add(path);
         rows.push({
             projectPath: item.projectPath, featurePath: item.projectPath,
-            projectTitle: item.projectTitle, title: item.projectTitle, githubUrl: item.githubUrl,
+            projectTitle: item.projectTitle, title: item.projectTitle, githubUrl: item.githubUrl, engineeringPath: item.engineeringPath,
             isDirect: true, projectChatOnly: true, libraryKind: 'project',
             pinned: false, archived: item.archived, ephemeral: false,
         });

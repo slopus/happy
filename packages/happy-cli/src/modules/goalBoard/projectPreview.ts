@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RpcHandlerManager } from '@/api/rpc/RpcHandlerManager';
 import type { createProjectGoalService } from './projectService';
-import type { GoalTaskSession } from '@slopus/happy-wire';
+import { GoalAuthorAgentSchema, type GoalTaskSession } from '@slopus/happy-wire';
 
 type HistoryCursor = { sessionId: string; updatedAt: number };
 
@@ -26,7 +26,7 @@ const emptyChat = z.object({
     featurePath: z.string().min(1).max(8192),
     taskId: z.string().min(1).max(2048),
     requestId: z.string().min(1).max(128),
-    agent: z.enum(['codex', 'claude']),
+    agent: GoalAuthorAgentSchema,
     action: z.literal('chat'),
     codexSessionGrant: z.string().max(4096).optional(),
 }).strict();
