@@ -76,12 +76,16 @@ final class OnboardingCardUITests: XCTestCase {
         shoot("card-plain")
     }
 
-    /// No promotion at all (a 404): calm words and no perks.
-    func testWithoutThePromotionTheStepHasNoPerks() {
+    /// A 404 leaves the app's own credit perks, without promising a bonus.
+    func testWithoutThePromotionTheStepShowsBuiltInPerksAndNoOffer() {
         let app = launch(["-nopromotion"])
         XCTAssertTrue(app.staticTexts["With a card on file, adding credit later takes one step. You won’t be charged now."].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["AI for your agents"].exists)
-        XCTAssertFalse(app.staticTexts["Image generation"].exists)
+        XCTAssertTrue(app.staticTexts["Add a card"].exists)
+        XCTAssertFalse(app.staticTexts["Get $10 free credit"].exists)
+        XCTAssertFalse(app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."].exists)
+        for perk in ["AI for your agents", "Image generation", "Video models", "External browsers", "Sandboxes", "Voice and audio"] {
+            XCTAssertTrue(app.staticTexts[perk].exists, "missing built-in perk: \(perk)")
+        }
     }
 
     /// On the smallest phone the perks scroll alone; the last one comes into view.
