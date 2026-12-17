@@ -291,6 +291,20 @@ sealed interface ConversationRow {
         val createdAt: Long = 0,
     ) : ConversationRow
 
+    /**
+     * A call in a channel or DM, at its start, as one card (desktop's
+     * HappyCallEntryCard): how it went, who was in it, joining it while it
+     * goes on and its [recording] once it ended. [own]: the reader started it.
+     */
+    data class Call(
+        override val key: String,
+        val call: com.slopus.happy.calls.Call,
+        val own: Boolean,
+        val recording: com.slopus.happy.calls.RecordingState? = null,
+        /** The phone is in it. */
+        val joined: Boolean = false,
+    ) : ConversationRow
+
     /** One line of housekeeping worth showing (a compaction). */
     data class Notice(override val key: String, val kind: NoticeKind) : ConversationRow
 

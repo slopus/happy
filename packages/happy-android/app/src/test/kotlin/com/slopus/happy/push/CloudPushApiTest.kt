@@ -36,7 +36,25 @@ class CloudPushApiTest {
     @Test fun registrationExposesOnlyWrapperAndContractMetadata() = runTest {
         val server = Server().apply { body = registered() }
         assertEquals(registration, api(server).register(id, HappyPushToken.parse(token)!!, "com.slopus.happy.dev", "en-US"))
-        assertEquals(Asked("PUT", "/v0/cloud/push/registrations/$id", """{"token":"$token","platform":"android","appId":"com.slopus.happy.dev","locale":"en-US"}""", emptyMap()), server.asked.single())
+        assertEquals(Asked("PUT", "/v0/cloud/push/registrations/$id", """{"token":"$token","platform":"android","appId":"com.slopus.happy.dev","locale":"en-US","callToken":"$token"}""", emptyMap()), server.asked.single())
+    }
+
+    @Test fun callsRingByTheDevicesOwnTokenAndAServerBeforeCallsIsAskedWithout() = runTest {
+        val server = Server().apply { body = registered().replace("1796688000000", "1796688000000,\"calls\":true") }
+        assertEquals(registration.copy(calls = true), api(server).register(id, HappyPushToken.parse(token)!!, "com.slopus.happy.dev", null))
+        // An older server refuses the unknown field: the same registration again, without it.
+        val older = object : Transport {
+            val asked = mutableListOf<String?>()
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                val text = body?.decodeToString()
+                asked += text
+                return if (text?.contains("callToken") == true) TransportResponse(400, mapOf("content-type" to "application/json"), """{"error":{"code":"invalid_request","message":"bad"}}""".toByteArray())
+                else TransportResponse(200, mapOf("content-type" to "application/json"), registered().toByteArray())
+            }
+            override suspend fun close() {}
+        }
+        assertEquals(registration, CloudPushApi(AgentClient(older, "server-bearer", cloud = true)).register(id, HappyPushToken.parse(token)!!, "com.slopus.happy.dev", null))
+        assertEquals(listOf(true, false), older.asked.map { it!!.contains("callToken") })
     }
 
     @Test fun unregisterUsesExactOpaqueVersion() = runTest {

@@ -56,6 +56,8 @@ data class CallsSnapshot(
     val live: Map<String, Call> = emptyMap(),
     /** Why the last start, join, leave or decline failed, or why the call dropped. */
     val failure: CallRefusal? = null,
+    /** Whether calls are offered here: off, every way into one hides (a call going on keeps its own). */
+    val offered: Boolean = true,
 )
 
 /** Opens a call's media; the store closes what it returns. */
@@ -81,8 +83,11 @@ class CallsStore(
     private val isDm: (channelId: String) -> Boolean? = { null },
     private val now: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = AgentClient::newId,
+    /** Whether calls are offered from the start ([availableUpdate]). */
+    offered: Boolean = true,
 ) {
-    private val state = MutableStateFlow(CallsSnapshot())
+    private val state = MutableStateFlow(CallsSnapshot(offered = offered))
+    private val events = events
     val snapshot: StateFlow<CallsSnapshot> = state.asStateFlow()
 
     private val lock = Any()
@@ -91,7 +96,7 @@ class CallsStore(
     private val reading = HashMap<String, Boolean>()
     private var attempt: Attempt? = null
     private var ringTimer: Job? = null
-    @Volatile private var available = true
+    @Volatile private var available = offered
     @Volatile private var closed = false
 
     /** The call this phone is in, with everything it holds for it. */
@@ -138,6 +143,16 @@ class CallsStore(
             }
         }
     }
+
+    /** A recorded track's bytes, for [MediaCallRecordingPlayer]. */
+    suspend fun recordingTrack(callId: String, participantId: String, track: String): ByteArray = backend.track(callId, participantId, track)
+
+    /** A channel's calls and recordings for its page; the page closes it. */
+    fun history(channelId: String, scope: CoroutineScope, player: CallRecordingPlayer?): CallHistory =
+        CallHistory(backend, events, channelId, scope, player)
+
+    /** Reads [callId] now and takes it, as a ringing push arrives; null where the server has no such call. Throws where it couldn't be read. */
+    suspend fun callFetch(callId: String): Call? = backend.call(callId)?.also(::callTake)
 
     /** Reads whether a call goes on in [channelId], as a channel's page opens. */
     fun channelRead(channelId: String) {
@@ -462,11 +477,28 @@ class CallsStore(
     fun availableUpdate(next: Boolean) {
         if (closed || available == next) return
         available = next
+        state.update { it.copy(offered = next) }
         incomingUpdate()
         if (next) reconcile()
     }
 
     val isAvailable: Boolean get() = available
+
+    /** Ends a call going on and tells the server, as the session closes: [close], waiting for the leave. */
+    suspend fun closeLeaving() {
+        val current = synchronized(lock) { attempt }
+        val callId = current?.callId
+        if (current != null) attemptEnd(current)
+        close()
+        if (callId == null) return
+        try {
+            backend.leave(callId, newId())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: CallException) {
+            // The server ends it on missed heartbeats anyway.
+        }
+    }
 
     fun close() {
         if (closed) return

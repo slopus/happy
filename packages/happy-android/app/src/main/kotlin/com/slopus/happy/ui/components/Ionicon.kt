@@ -135,6 +135,12 @@ enum class Ionicon(val codepoint: Int) {
     Mic(0xf454), // mic
     MicOutline(0xf45e), // mic-outline
     MicOff(0xf458), // mic-off
+    Call(0xf1d8), // call
+    CallOutline(0xf1d9), // call-outline
+    Ellipse(0xf2cb), // ellipse
+    Pause(0xf493), // pause
+    Play(0xf4c6), // play
+    VolumeHigh(0xf613), // volume-high
     HeartOutline(0xf377), // heart-outline
     SearchOutline(0xf563), // search-outline
     MoonOutline(0xf461), // moon-outline

@@ -172,8 +172,15 @@ internal fun ChannelScreen(
     bubbleColor: String? = null,
     /** What the messages' Happy references read as ([ChannelReferences]); null reads them as written. */
     references: ChannelReferences? = null,
+    /** The channel's call; null where the server offers no calls, and nothing of them shows. */
+    call: ChannelCall? = null,
+    callActions: ChannelCallActions = ChannelCallActions(),
+    /** The channel's calls, each a card in the transcript; null where none are read. */
+    callHistory: com.slopus.happy.calls.CallHistorySnapshot? = null,
+    callCards: ChannelCallCards = ChannelCallCards(),
 ) {
     val colors = HappyTheme.colors
+    var callConfirm by remember { mutableStateOf(false) }
     val channel = view.channel
     val someone = stringResource(R.string.messaging_someone)
     val nameOf: (String) -> String = { id -> people[id]?.name?.takeIf { it.isNotBlank() } ?: someone }
@@ -239,6 +246,8 @@ internal fun ChannelScreen(
                         detailsLabel = stringResource(R.string.messaging_details),
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
+                        // In this channel's call, its panel has the controls; a call going on is joined from the panel.
+                        if (call != null && call.active == null && call.live == null && channel != null) ChannelCallButton { callConfirm = true }
                         IconButton(onClick = actions.onDetails, modifier = Modifier.testTag(ChannelTags.DETAILS)) {
                             Icon(Ionicon.PeopleOutline, 24.dp, colors.text, contentDescription = stringResource(R.string.messaging_details))
                         }
@@ -265,11 +274,20 @@ internal fun ChannelScreen(
                             ChannelPhase.Loading -> LoadingIndicator(
                                 Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight).testTag(ConversationScreenTags.LOADING),
                             )
-                            ChannelPhase.Rows -> ChannelTranscript(
-                                view, me, people, nameOf, listState, actions, Modifier, media, onAttachmentError, glass, keyboard, flight, bubble,
-                                bar = top, dock = dockHeight, onEdit = { editingId = it.id }, references = references,
-                            )
+                            ChannelPhase.Rows -> CompositionLocalProvider(LocalChannelCallCards provides callCards) {
+                                ChannelTranscript(
+                                    view, me, people, nameOf, listState, actions, Modifier, media, onAttachmentError, glass, keyboard, flight, bubble,
+                                    bar = top, dock = dockHeight, onEdit = { editingId = it.id }, references = references,
+                                    calls = callHistory, joinedCallId = call?.active?.callId,
+                                )
+                            }
                         }
+                    }
+                    if (call != null && phase == ChannelPhase.Rows) {
+                        ChannelCallPanel(
+                            call, me, people, isDm = channel?.isDm == true, actions = callActions,
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = barFoot),
+                        )
                     }
                     if (composes) {
                         // What scrolls under the dock goes soft and pale over it, as under the agent chat's.
@@ -334,10 +352,14 @@ internal fun ChannelScreen(
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )
                     Toast(notice, actions.onNoticeClosed)
+                    call?.failure?.let { failure -> Toast(callRefusalWords(failure), callActions.onFailureClosed) }
                 }
             }
         }
         CompositionLocalProvider(LocalMessageLift provides null, LocalCodeCopy provides CodeCopy.Icon) { MessageLiftOverlay(lift) }
         ChannelComposerEditor(draft)
+        if (callConfirm && call != null) {
+            ChannelCallConfirm(join = false, busy = call.busyElsewhere, onConfirm = callActions.onStart, onDismiss = { callConfirm = false })
+        }
     }
 }
