@@ -330,6 +330,11 @@ public final class StateSceneView: UIView {
     /// Whether frames are moving now. Tests read this; screens do not need it.
     var isAnimating: Bool { animationView.isAnimationPlaying }
 
+    #if DEBUG
+    /// Lottie can stop moving frames before it delivers the playback completion.
+    var isPlaybackCompletionPending: Bool { isPlaying }
+    #endif
+
     /// Where the one play has got to, 0…1. The last frame is 1.
     var progress: CGFloat { animationView.currentProgress }
 
