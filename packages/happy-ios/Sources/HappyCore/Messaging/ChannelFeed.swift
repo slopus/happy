@@ -33,6 +33,14 @@ public actor ChannelFeed {
         /// Older messages are there to read.
         public var hasOlder = false
         public var loadingOlder = false
+        /// A window read around one message (`openAround`) that stops
+        /// short of the newest: newer messages are read as the reader
+        /// nears its end (`newer`).
+        public var hasNewer = false
+        public var loadingNewer = false
+        /// The message the window held now was read around; nil once the
+        /// channel is followed from its newest again.
+        public var windowAround: String?
         public var members: [MessagingWire.Member] = []
         public var membersLoaded = false
 
@@ -58,6 +66,10 @@ public actor ChannelFeed {
     private var online = false
     private var cacheSave: Task<Void, Never>?
     private var saved: Cached?
+    /// Where the window's newer page starts (`hasNewer`).
+    private var newerCursor: Int?
+    /// The newest page read replaces what is held: the window let go.
+    private var returning = false
     static let pageSize = 50
 
     private struct Cached: Codable, Equatable {
@@ -141,7 +153,8 @@ public actor ChannelFeed {
     }
 
     private func save() {
-        guard let keep, !restoring else { return }
+        // A window far back isn't the channel to open on next time.
+        guard let keep, !restoring, !state.hasNewer else { return }
         let transcript = Array(state.messages.suffix(200))
         let before = state.messages.count > transcript.count ? transcript.first?.seq : olderCursor
         let cache = Cached(messages: transcript, members: state.members, pending: state.pending, before: before)
@@ -171,6 +184,18 @@ public actor ChannelFeed {
             state.failed = true
             state.loaded = true
             return publish()
+        }
+        // While a window short of the newest is held, only what it holds is changed.
+        if state.hasNewer {
+            let held = Set(state.messages.map(\.id))
+            if let merged = MessagingRules.merge(page.messages.filter { held.contains($0.id) }, into: state.messages) { state.messages = merged }
+            return publish()
+        }
+        if returning {
+            returning = false
+            state.messages = page.messages
+            newestLoaded = false
+            through = nil
         }
         let first = !newestLoaded
         newestLoaded = true
@@ -212,10 +237,79 @@ public actor ChannelFeed {
         publish()
     }
 
+    /// The window around `messageId` (sidebar-folders-mentions-presence
+    /// 3.5) in place of what is held, for a link or a mention to open on.
+    public func openAround(_ messageId: String) async -> WindowOpening {
+        let page: MessagingWire.MessagePage
+        do {
+            page = try await routes.channelMessages(channelId, aroundId: messageId, limit: Self.pageSize)
+        } catch {
+            return (error as? AgentClientError)?.status == 404 ? .missing : .failed
+        }
+        returning = false
+        state.messages = page.messages
+        olderCursor = page.nextBeforeSeq
+        state.hasOlder = page.nextBeforeSeq != nil
+        newerCursor = page.nextAfterSeq
+        state.hasNewer = page.nextAfterSeq != nil
+        state.windowAround = messageId
+        // Reaching the newest, it is followed from there.
+        through = state.hasNewer ? nil : page.messages.last?.seq
+        newestLoaded = true
+        state.loaded = true
+        settlePending()
+        requestAuthors(page.messages)
+        publish()
+        return .opened
+    }
+
+    /// The window's next newer page; at the newest, the channel is
+    /// followed from there, with what came meanwhile read after it.
+    public func newer() {
+        guard state.hasNewer, !state.loadingNewer, let after = newerCursor else { return }
+        state.loadingNewer = true
+        publishState()
+        let (routes, id) = (routes, channelId)
+        Task {
+            let page = try? await routes.channelMessages(id, beforeSeq: nil, afterSeq: after, limit: Self.pageSize)
+            self.landedNewer(page, after: after)
+        }
+    }
+
+    private func landedNewer(_ page: MessagingWire.MessagePage?, after: Int) {
+        state.loadingNewer = false
+        guard let page, state.hasNewer, newerCursor == after else { return publishState() }
+        if let merged = MessagingRules.merge(page.messages, into: state.messages) { state.messages = merged }
+        newerCursor = page.nextAfterSeq
+        requestAuthors(page.messages)
+        if page.nextAfterSeq == nil || page.messages.isEmpty {
+            state.hasNewer = false
+            state.windowAround = nil
+            through = state.messages.last?.seq
+            publish()
+            resync()
+            return
+        }
+        publish()
+    }
+
+    /// The window let go: the newest page read again, in its place.
+    public func returnToNewest() {
+        guard state.hasNewer else { return }
+        state.hasNewer = false
+        state.windowAround = nil
+        newerCursor = nil
+        returning = true
+        publishState()
+        readNewest()
+    }
+
     /// After a gap in the stream: what came after the newest held, page
     /// by page, and the newest page again for edits and deletions.
     public func resync() {
         guard started, !restoring, !listeners.isEmpty else { return }
+        // A window short of the newest reads on when its reader gets there.
+        if state.hasNewer { return readNewest() }
         guard !catchingUp else { catchUpAgain = true; return }
         catchingUp = true
         let (routes, id) = (routes, channelId)
@@ -285,6 +379,8 @@ public actor ChannelFeed {
         switch envelope["type"]?.stringValue {
         case "messaging.message.created", "messaging.message.updated":
             guard let message = decode(payload["message"], MessagingWire.Message.self), message.channelId == channelId else { return }
+            // Past a window short of the newest: read when its reader gets there.
+            if state.hasNewer, !state.messages.contains(where: { $0.id == message.id }) { return }
             // A message past a gap: what's between is read.
             if let through, envelope["type"]?.stringValue == "messaging.message.created" {
                 if message.seq == through + 1 {
@@ -315,6 +411,8 @@ public actor ChannelFeed {
     @discardableResult
     /// `id` is the message's, pending and once posted.
     public func send(id: String = ClientID.make(), text: String, mentions: [String], files: [MessagingDraftFile] = [], now: Double = Date().timeIntervalSince1970 * 1000) -> String {
+        // Sent from a window far back: the channel is followed from its newest again.
+        returnToNewest()
         let pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, files: files, createdAt: now)
         state.pending.append(pending)
         publish()

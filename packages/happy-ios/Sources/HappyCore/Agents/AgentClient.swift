@@ -442,6 +442,13 @@ public final class AgentClient: Sendable {
         return try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
     }
 
+    /// The runs around one message, whole, about `limit / 2` messages
+    /// either side (a link to it, a mention); 404 when it isn't there.
+    public func messages(_ agentId: String, around messageId: String, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
+        try await decode(AgentWire.MessagesResponse.self, "GET",
+                         "/v0/agents/\(Self.escape(agentId))/messages?limit=\(limit)&omitToolData=true&around=\(Self.escape(messageId))")
+    }
+
     /// One tool call's whole block, raw data included: the run `before`
     /// names the run after it (nil for the newest run), read alone with its
     /// tool data, which the transcript's own pages leave out. Nil when the

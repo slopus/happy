@@ -2160,16 +2160,22 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         foldMoved = false
         ultra.apply(settled + waiting, intro: opening, animated: wasTaken, moves: folds, streaming: chat.working, queued: waiting.count)
         updateJump()
+        if jumpsOnReturn, chat.windowAround == nil, chat.synced {
+            jumpsOnReturn = false
+            // The rows under it all changed: it lands there at once.
+            ultra.scrollToNewest(animated: false)
+        }
         focusIfReady()
     }
 
-    /// A message to open on (a mention of the person, a link to it): the
-    /// history read is looked through, older pages read until it shows
-    /// (`maxFocusPages` at most), then it is brought to the middle and lit.
+    /// A message to open on (a mention of the person, a link to it): one
+    /// the history read holds is brought to the middle and lit; any other
+    /// is read with the window around it (`Conversation.openAround`), the
+    /// newer messages after it read as the reader scrolls down.
     private var focusMessageId: String?
-    private var focusPages = 0
     private var focusReading = false
-    private static let maxFocusPages = 20
+    /// Jumped to the newest out of a window: gone to again once its read lands.
+    private var jumpsOnReturn = false
 
     private func focusIfReady() {
         guard let id = focusMessageId, chat.loaded, !focusReading, view.window != nil else { return }
@@ -2178,19 +2184,31 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             return
         }
         // Laid out but not handed to the list yet: the next pass finds it.
-        if chat.items.contains(where: { $0.id == id || $0.id.hasPrefix(id + ":") }) { return }
-        guard chat.hasMore, focusPages < Self.maxFocusPages else {
+        if chat.items.contains(where: { $0.id == id || $0.id.hasPrefix(id + ":") || $0.id.hasPrefix(id + "/") }) { return }
+        // Its window is held and it shows in no row.
+        if chat.windowAround == id {
             focusMessageId = nil
             return focusMissed()
         }
-        focusPages += 1
         focusReading = true
         let conversation = conversation
         Task { [weak self] in
-            await conversation.loadOlder()
-            self?.focusReading = false
-            self?.focusIfReady()
+            let opening = await conversation.openAround(id)
+            guard let self else { return }
+            focusReading = false
+            switch opening {
+            case .opened: focusIfReady()
+            case .missing: focusMessageId = nil; focusMissed()
+            case .failed: focusMessageId = nil
+            }
         }
+    }
+
+    /// Near the end of a window short of the newest: the next newer page.
+    private func loadNewerIfNear() {
+        guard chat.hasNewer, ultra.distanceFromNewest < max(ultra.viewportHeight, 400) else { return }
+        let conversation = conversation
+        Task { await conversation.loadNewer() }
     }
 
     /// The message opened on isn't here (deleted, or further back than
@@ -2204,7 +2222,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
               !media.agentId.isEmpty else { return nil }
         let messageId = String(id.prefix { $0 != "/" })
-        return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId), in: session)
+        return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId))
     }
 
     /// The transcript is up: history read and its rows, if any, laid out.
@@ -2241,7 +2259,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// shimmers while the working line spins: not on a question to the
     /// person or a scheduled wait, which show still.
     private func updateJump() {
-        let away = !previewing && page == .chat && ChatFootLayout.showsJump(distanceFromEnd: ultra.distanceFromNewest, viewport: ultra.viewportHeight)
+        let away = !previewing && page == .chat && (chat.hasNewer || ChatFootLayout.showsJump(distanceFromEnd: ultra.distanceFromNewest, viewport: ultra.viewportHeight))
         // Hidden, it doesn't sweep.
         jump.working = away && ChatJumpButton.spins(chat.activity)
         guard away != jumpShown else { return }
@@ -2269,6 +2287,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// Back to the newest message, following it from there.
     @objc private func jumpToLatest() {
+        // A window far back: the newest is read again, and gone to once it shows.
+        if chat.hasNewer {
+            jumpsOnReturn = true
+            let conversation = conversation
+            Task { await conversation.returnToNewest() }
+        }
         followsNewest = true
         ultra.scrollToNewest(animated: true)
         tellReadsNewest(moving: false)
@@ -3229,7 +3253,6 @@ extension ChatViewController: MessageFocusing {
         guard !previewing, case .agent(let agentId) = message.conversation, agentId == media.agentId else { return false }
         unavailable.hide()
         focusMessageId = message.messageId
-        focusPages = 0
         focusIfReady()
         return true
     }
@@ -3253,6 +3276,8 @@ extension ChatViewController: AgentChatTranscriptHost {
         updatePreviewFade()
         updateJump()
         tellReadsNewest(moving: ultra.list.isTracking || ultra.list.isDecelerating)
+        // Read on as the reader scrolls down, not as the list settles on the message opened.
+        if ultra.list.isTracking || ultra.list.isDecelerating { loadNewerIfNear() }
     }
 
     func transcriptWillBeginDragging() {

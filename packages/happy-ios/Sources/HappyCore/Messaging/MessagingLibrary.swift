@@ -23,6 +23,7 @@ public protocol MessagingRoutes: Sendable {
     func setChannelNotify(_ id: String, _ notify: MessagingWire.NotifyChoice) async throws -> MessagingWire.Membership
     func openDM(userIds: [String]) async throws -> MessagingWire.JoinedChannel
     func channelMessages(_ id: String, beforeSeq: Int?, afterSeq: Int?, limit: Int) async throws -> MessagingWire.MessagePage
+    func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage
     func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
     func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
     func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File

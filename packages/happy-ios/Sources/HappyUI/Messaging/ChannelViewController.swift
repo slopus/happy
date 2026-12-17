@@ -299,7 +299,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         super.viewDidDisappear(animated)
         unavailable.hide(animated: false)
         // Its calls are followed while the page is in the stack.
-        if isMovingFromParent || navigationController?.isBeingDismissed == true { calls.stop() }
+        if isMovingFromParent || navigationController?.isBeingDismissed == true {
+            calls.stop()
+            // A window read far back is let go: the channel opens on its newest next time.
+            Task { [feed] in await feed.returnToNewest() }
+        }
         keyboard?.deactivate()
         ChatComposerMotion.land(list: transcript.list, riders: keyboardRiders, scrim: composerScrim)
     }
@@ -557,28 +561,44 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         Task { [feed] in await feed.older() }
     }
 
-    /// A message to open on (a mention, a link): older pages read until it
-    /// shows, then it stands in the middle and lights up (`ChatFocus`).
+    /// A message to open on (a mention, a link): one held stands in the
+    /// middle and lights up (`ChatFocus`); any other is read with the
+    /// window around it (`ChannelFeed.openAround`), newer pages after it
+    /// read as the reader scrolls down.
     private var focusMessageId: String?
-    private var focusPages = 0
-    private static let maxFocusPages = 20
+    private var focusReading = false
     /// The message opened on isn't here: it says so over the transcript.
     private let unavailable = WarningToastView()
 
     private func focusIfReady() {
-        guard let id = focusMessageId, feedState.loaded, view.window != nil else { return }
+        guard let id = focusMessageId, feedState.loaded, !focusReading, view.window != nil else { return }
         if transcript.focus(id) {
             focusMessageId = nil
             return
         }
         if shownItems.contains(where: { $0.id == id }) { return }
-        guard feedState.hasOlder, focusPages < Self.maxFocusPages else {
+        // Its window is held and it shows in no row.
+        if feedState.windowAround == id {
             focusMessageId = nil
             return sayUnavailable(unavailable)
         }
-        guard !feedState.loadingOlder else { return }
-        focusPages += 1
-        Task { [feed] in await feed.older() }
+        focusReading = true
+        Task { [weak self, feed] in
+            let opening = await feed.openAround(id)
+            guard let self else { return }
+            focusReading = false
+            switch opening {
+            case .opened: focusIfReady()
+            case .missing: focusMessageId = nil; sayUnavailable(unavailable)
+            case .failed: focusMessageId = nil
+            }
+        }
+    }
+
+    /// Near the end of a window short of the newest: the next newer page.
+    private func loadNewerIfNear() {
+        guard feedState.hasNewer, !feedState.loadingNewer, transcript.distanceFromNewest < max(transcript.viewportHeight, 400) else { return }
+        Task { [feed] in await feed.newer() }
     }
 
     // MARK: Layout
@@ -675,6 +695,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         headerScrim.presence = HeaderScrim.presence(scrolledUnder: transcript.distanceFromOldest)
         placeSticky()
         if transcript.distanceFromOldest < 200 { loadOlder() }
+        // Read on as the reader scrolls down, not as the list settles on the message opened.
+        if transcript.list.isTracking || transcript.list.isDecelerating { loadNewerIfNear() }
         markReadIfAtFoot()
     }
 
@@ -847,7 +869,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             ]
         }
         guard let message = feedState.messages.first(where: { $0.id == id }), message.status == .active else { return [] }
-        let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id), in: session)
+        let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id))
         return [link].compactMap { $0 } + ownActions(message)
     }
 
@@ -958,7 +980,6 @@ extension ChannelViewController: MessageFocusing {
         guard case .channel(let id) = message.conversation, id == channelId else { return false }
         unavailable.hide()
         focusMessageId = message.messageId
-        focusPages = 0
         focusIfReady()
         return true
     }

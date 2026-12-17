@@ -49,11 +49,12 @@ enum CopyLinkItem {
         return UIAction(title: title(target, as: role), image: Glyphs.image("link-outline", size: 20), identifier: .init(identifier)) { _ in copy(link) }
     }
 
-    /// A held message's Copy link. Without a link that opens from outside
-    /// (no instance ID), the in-app form, `happy://agents/<id>/messages/<id>`,
-    /// which opens in any conversation on this server.
-    static func message(_ message: HappyLink.Message, in session: Session) -> MenuItem? {
-        guard let link = link(.message(message), in: session) ?? HappyLink(.message(message)).url else { return nil }
+    /// A held message's Copy link: the contract's form,
+    /// `happy://agents/<id>/messages/<id>` or
+    /// `happy://channels/<id>/messages/<id>`, which every client opens in
+    /// a conversation on its server (sidebar-folders-mentions-presence 9).
+    static func message(_ message: HappyLink.Message) -> MenuItem? {
+        guard let link = HappyLink(.message(message)).url else { return nil }
         return MenuItem(title: Strings.InstanceLinks.copyMessageLink, icon: "link-outline") { copy(link) }
     }
 }

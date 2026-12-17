@@ -367,6 +367,10 @@ public struct Activity: Equatable, Sendable {
     }
 }
 
+/// A window read around one message: there, not in the conversation
+/// (deleted, or never in it), or not read (offline).
+public enum WindowOpening: Sendable { case opened, missing, failed }
+
 public struct ChatSnapshot: Equatable, Sendable {
     /// History has been read, or there is none to read yet.
     public var loaded = false
@@ -384,6 +388,13 @@ public struct ChatSnapshot: Equatable, Sendable {
     public var activity: Activity?
     /// Older runs exist before the first one shown.
     public var hasMore = false
+    /// A window read around one message (`Conversation.openAround`) that
+    /// stops short of the newest: newer runs are read as the reader nears
+    /// its end (`loadNewer`).
+    public var hasNewer = false
+    /// The message the window held now was read around; nil once the
+    /// conversation is followed from its newest again.
+    public var windowAround: String?
     /// The agents this one spawned, by ID, as titled (a sender a
     /// collaborator row names when the sidebar doesn't hold it).
     public var subagentTitles: [String: String] = [:]
@@ -573,6 +584,10 @@ public actor Conversation {
     /// Subagents made or retitled while history was being read, applied over
     /// the bootstrap's list.
     private var heldChildren: [JSONValue] = []
+    /// What is held is a window that stops short of the newest runs
+    /// (`openAround`): only what it holds takes events, nothing is kept on
+    /// the phone, and newer runs come by `loadNewer`.
+    private var detached = false
 
     /// The runs, their messages, the pending ones and the runs' times,
     /// found by key (`Transcript`).
@@ -761,7 +776,9 @@ public actor Conversation {
         self.visible = visible
         if visible, publishing != nil { publish() }
         if visible, !transcript.runs.isEmpty { markRead() }
-        // Left: desktop's `releaseSession`.
+        // Left: desktop's `releaseSession`. A window read far back is let
+        // go, and the newest runs read again.
+        if !visible, detached { return returnToNewest() }
         if !visible { trimHistory() }
     }
 
@@ -1046,7 +1063,16 @@ public actor Conversation {
         }
         for id in runs.lazy.flatMap(\.messageIds) { messages[id] = transcript[message: id] }
         for run in history.runs {
-            runs.append(.init(id: run.id, messageIds: (run.messages ?? []).map(\.id)))
+            var ids = (run.messages ?? []).map(\.id)
+            // A read after a message answers its run from after it: the
+            // messages held up to it stay, before what came.
+            if run.id == since, let held = transcript.run(run.id) {
+                let read = Set(ids)
+                let kept = held.messageIds.filter { !read.contains($0) }
+                for id in kept { messages[id] = transcript[message: id] }
+                ids = kept + ids
+            }
+            runs.append(.init(id: run.id, messageIds: ids))
             times[run.id] = RunTime(run)
             for message in run.messages ?? [] { messages[message.id] = message }
         }
@@ -1079,6 +1105,10 @@ public actor Conversation {
             activeRun = nil
         }
         if since == nil { snapshot.hasMore = history.hasMore }
+        // A read joins the window to the newest runs.
+        detached = false
+        snapshot.hasNewer = false
+        snapshot.windowAround = nil
         if let subagents = start.subagents {
             // desktop's `projectSubagents`: an untitled child is "Subagent".
             snapshot.subagentTitles = Dictionary(subagents.map { ($0.id, $0.title ?? "") }, uniquingKeysWith: { first, _ in first })
@@ -1145,6 +1175,98 @@ public actor Conversation {
         let before = index + 1 < runs.count ? runs[index + 1].id : nil
         guard let block = try? await client.toolCall(agentId, id: callId, before: before) else { return nil }
         return (block["arguments"], block["result"])
+    }
+
+    /// The window around `messageId`: the runs holding it, whole, and about
+    /// fifty messages either side (sidebar-folders-mentions-presence 3.5),
+    /// in place of what is held, for a link or a mention to open on. Events
+    /// that come while it is read are laid on it after.
+    public func openAround(_ messageId: String) async -> WindowOpening {
+        guard creation == nil else { return .failed }
+        reading?.cancel()
+        reading = nil
+        if heldEvents == nil { heldEvents = [] }
+        let page: AgentWire.MessagesResponse
+        do {
+            page = try await client.messages(agentId, around: messageId)
+        } catch {
+            releaseHeld()
+            // A message gone, or never here.
+            if (error as? AgentClientError)?.status == 404 { return .missing }
+            // A read stopped (offline): the newest runs are asked for again.
+            reload()
+            return .failed
+        }
+        var messages: [String: AgentWire.Message] = [:]
+        var times: [String: RunTime] = [:]
+        for id in transcript.pending { messages[id] = transcript[message: id] }
+        for run in page.runs {
+            times[run.id] = RunTime(run)
+            for message in run.messages ?? [] { messages[message.id] = message }
+        }
+        transcript.replace(runs: page.runs.map { .init(id: $0.id, messageIds: ($0.messages ?? []).map(\.id)) }, messages: messages,
+                           pending: transcript.pending, times: times)
+        adoptStreams(page, pending: [], readAt: page.cursor)
+        forgetUnheld()
+        detached = page.hasMoreAfter == true && page.anchorPending != true
+        snapshot.hasMore = page.hasMoreBefore ?? page.hasMore
+        snapshot.hasNewer = detached
+        snapshot.windowAround = messageId
+        releaseHeld()
+        publish()
+        return .opened
+    }
+
+    /// The runs after the window's last message, a page at a time; once
+    /// there are no more, the conversation is followed from its newest
+    /// again with a read after the newest finished run held.
+    public func loadNewer() async {
+        guard detached, heldEvents == nil, let last = transcript.runs.last?.messageIds.last(where: { !AgentWire.Message.isLocal($0) }),
+              let lastRun = transcript.runs.last?.id else { return }
+        do {
+            let page = try await client.messages(agentId, after: last)
+            guard detached, transcript.runs.last?.id == lastRun else { return }
+            for run in page.runs {
+                times(run)
+                if transcript.run(run.id) == nil {
+                    transcript.append(read: run)
+                } else {
+                    for message in run.messages ?? [] {
+                        transcript.set(message)
+                        transcript.place(message.id, in: run.id)
+                    }
+                }
+            }
+            adoptStreams(page, pending: [], readAt: page.cursor)
+            if !page.hasMore {
+                anchoring = true
+                reload()
+            }
+            publish()
+        } catch {}
+    }
+
+    /// The window let go: the newest runs read again, as on opening.
+    public func returnToNewest() {
+        guard detached else { return }
+        detached = false
+        snapshot.hasNewer = false
+        snapshot.windowAround = nil
+        // Current again once the newest runs are read.
+        snapshot.synced = false
+        refreshesInFull = true
+        reload()
+    }
+
+    private func times(_ run: AgentWire.Run) {
+        transcript.setTime(RunTime(run), for: run.id)
+    }
+
+    /// The events held while a read was on its way, applied now.
+    private func releaseHeld() {
+        let held = heldEvents ?? []
+        heldEvents = nil
+        for event in held { receive(event, publishes: false) }
     }
 
     public func loadOlder() async {
@@ -1238,11 +1360,28 @@ public actor Conversation {
 
     static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
+    private func windowHolds(_ type: String, _ payload: JSONValue) -> Bool {
+        switch type {
+        case "message.created", "message.updated", "message.partial", "message.delta", "message.deleted":
+            let id = payload["message"]?["id"]?.stringValue ?? payload["messageId"]?.stringValue ?? payload["id"]?.stringValue
+            return id.map(transcript.holds) ?? false
+        case "run.started":
+            return payload["run"]?["id"]?.stringValue.flatMap(transcript.run) != nil
+        case "run.boundary":
+            return payload["startedRun"]?["id"]?.stringValue.flatMap(transcript.run) != nil
+        default:
+            return true
+        }
+    }
+
     // MARK: Events
 
     private func receive(_ event: JSONValue, publishes: Bool = true) {
         guard let type = event["type"]?.stringValue else { return }
         let payload = event["payload"] ?? .null
+        // A window short of the newest takes only what touches what it
+        // holds; the rest comes when its newer pages are read.
+        if detached, !windowHolds(type, payload) { return }
         switch type {
         case "message.created", "message.updated", "message.partial", "message.delta", "message.deleted":
             guard let change = MessageStreams.Event(event, decode: { Self.decodeMessage($0, cursor: event["cursor"]?.stringValue) }) else { return }
@@ -1441,6 +1580,8 @@ public actor Conversation {
         // A Cloud message is accepted only with all of its owned bytes.
         guard persistence?.cloud != true || previews.isEmpty else { return false }
         guard !outgoing.contains(where: { $0.id == id }), transcript[message: id] == nil else { return false }
+        // Sent from a window far back: the conversation is followed from its newest again.
+        returnToNewest()
         admitting.insert(id)
         defer { admitting.remove(id) }
         var inline = pictures
@@ -1785,7 +1926,8 @@ public actor Conversation {
 
     private func keepConversation() {
         conversationDirty = true
-        guard persistence != nil else { return }
+        // A window far back isn't the conversation to open on next time.
+        guard persistence != nil, !detached else { return }
         // The run ended during a working wait: what it wrote is kept soon.
         if keeping != nil, keepingLong, !snapshot.working {
             keeping?.cancel()

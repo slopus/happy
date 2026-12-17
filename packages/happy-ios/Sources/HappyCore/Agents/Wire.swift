@@ -1065,6 +1065,12 @@ extension AgentWire {
         public var runs: [Run]
         public var hasMore: Bool
         public var cursor: String?
+        /// A window around one message (`?around=`): runs left out before
+        /// and after it, and whether the message is still pending, its
+        /// window then the newest runs.
+        public var hasMoreBefore: Bool?
+        public var hasMoreAfter: Bool?
+        public var anchorPending: Bool?
     }
 
     /// One version of an artifact (`GET /v0/artifacts/:id/versions/:number`).
