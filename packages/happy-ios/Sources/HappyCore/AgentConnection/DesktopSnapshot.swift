@@ -252,8 +252,6 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     /// The person's own read positions and unread mentions, per agent
     /// conversation; nil from a server without them.
     public var conversationReads: [ConversationRead]?
-    /// The server's tree of pages (§2); nil from a server without them.
-    public var pages: PagesTree?
     /// What the server supports; nil from one that doesn't say here.
     public var health: ServerHealth?
     public var surfaces: [Surface]?
@@ -271,7 +269,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public var cursor: String
 
     enum CodingKeys: String, CodingKey {
-        case projects, workspaces, bots, tasks, taskMemberships, taskPins, folders, conversationReads, pages, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, cursor
+        case projects, workspaces, bots, tasks, taskMemberships, taskPins, folders, conversationReads, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, cursor
     }
 
     public init(from decoder: Decoder) throws {
@@ -287,7 +285,6 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         // Folders and reads it can't read are none, never a lost bootstrap.
         folders = (try? container.decodeIfPresent([Lossy<Folder>].self, forKey: .folders))?.compactMap(\.value)
         conversationReads = (try? container.decodeIfPresent([Lossy<ConversationRead>].self, forKey: .conversationReads))?.compactMap(\.value)
-        pages = (try? container.decodeIfPresent(PagesTree.self, forKey: .pages)) ?? nil
         health = (try? container.decodeIfPresent(ServerHealth.self, forKey: .health)) ?? nil
         surfaces = try container.decodeIfPresent([Surface].self, forKey: .surfaces)
         profile = try container.decodeIfPresent(Profile.self, forKey: .profile)
@@ -303,8 +300,6 @@ extension DesktopSnapshot {
     /// Whether home shows folders in place of pin groups: the server says
     /// it has them, and the bootstrap carried them.
     public var foldersOn: Bool { folders != nil && health?.supports("folders") == true }
-    /// Whether home shows the pages tree (§2).
-    public var pagesOn: Bool { health?.supports("pages") == true }
     /// Whether home lists the person's inbox (§12).
     public var inboxOn: Bool { health?.supports("inbox") == true }
     /// Whether the server keeps "Hide subtasks" for the person (§11).

@@ -239,11 +239,6 @@ extension Search {
         case "folder":
             guard let folderId = result.folderId else { return nil }
             shown = Shown(title: result.name ?? "", detail: "Folder", glyph: "folder-outline", opens: .folder(id: folderId))
-        case "page":
-            guard let artifactId = result.artifactId else { return nil }
-            let title = result.title ?? ""
-            shown = Shown(title: title, detail: joined(["Page", artifactTypeLabel(result.artifactType)]), glyph: artifactGlyph(result.artifactType),
-                          opens: .artifact(id: artifactId, type: result.artifactType ?? "", title: title))
         case "agent":
             guard let agentId = result.agentId, result.archived != true, result.workspaceId != nil || names.v2 else { return nil }
             let title = result.title ?? ""

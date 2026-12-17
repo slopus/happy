@@ -12,7 +12,6 @@ extension Strings {
             case .channel: "Add Channels"
             case .directMessage: "New Message"
             case .folder: "New Folder"
-            case .page: "New Page"
             }
         }
     }

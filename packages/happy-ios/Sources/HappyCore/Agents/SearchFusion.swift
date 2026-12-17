@@ -20,8 +20,8 @@ extension Search {
 
     /// The types a server with `capabilities.searchV2` adds (sidebar-
     /// folders-mentions-presence 4): tasks, bots and automata as
-    /// themselves, channels and DMs, folders and pages.
-    public static let v2Types = ["task", "bot", "automaton", "channel", "folder", "page"]
+    /// themselves, channels and DMs, and folders.
+    public static let v2Types = ["task", "bot", "automaton", "channel", "folder"]
 
     /// `POST /v0/search`'s body for `query`, as desktop's palette sends it:
     /// no `types`, so every type is searched; with `v2`, every type named,
@@ -36,11 +36,10 @@ extension Search {
     /// What a result fuses under: the thing it opens, so the sidebar's
     /// row for it and every result naming it are one. A task, a bot or an
     /// automaton is its conversation (`agent:<agentId>`, as its row is
-    /// keyed), and a page its artifact. Anything else is its own `key`.
+    /// keyed). Anything else is its own `key`.
     public static func fusionKey(_ result: Result) -> String {
         switch result.type {
         case "task", "bot", "automaton": result.agentId.map { "agent:\($0)" } ?? result.key
-        case "page": result.artifactId.map { "artifact:\($0)" } ?? result.key
         default: result.key
         }
     }

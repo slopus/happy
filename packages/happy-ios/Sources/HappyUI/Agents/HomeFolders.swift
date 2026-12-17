@@ -23,12 +23,6 @@ extension HomeViewController {
     /// `rows` without the folders' "+", for one who may not change what is
     /// in them; their items stay where they are (`SidebarList.fixedKinds`).
     func filing(_ rows: [Row]) -> [Row] {
-        var rows = rows
-        // A new page is a write too: without one, no "+", and no Pages heading over nothing.
-        if session?.gate.allows(.contentWrite) != true, let at = rows.firstIndex(where: { $0.id == Pages.headingId }) {
-            let alone = !rows.indices.contains(at + 1) || rows[at + 1].targetKind != "page"
-            if alone { rows.remove(at: at) } else { rows[at].add = nil }
-        }
         guard agentHome.folders != nil, foldersEngine == nil else { return rows }
         return rows.map { row in
             guard row.add == .folder || row.add == .folderItems else { return row }

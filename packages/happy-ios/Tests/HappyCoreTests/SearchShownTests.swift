@@ -148,10 +148,10 @@ final class SearchShownTests: XCTestCase {
     func testAServerWithSearchV2IsAskedForEveryTypeByName() throws {
         let body = Search.request("launch", v2: true)
         let types = try XCTUnwrap(body["types"]?.arrayValue?.compactMap(\.stringValue))
-        XCTAssertEqual(Set(types), Set(Search.resultTypes + ["task", "bot", "automaton", "channel", "folder", "page"]))
+        XCTAssertEqual(Set(types), Set(Search.resultTypes + ["task", "bot", "automaton", "channel", "folder"]))
     }
 
-    func testTasksBotsChannelsFoldersAndPagesOpenWhereTheyLive() throws {
+    func testTasksBotsChannelsAndFoldersOpenWhereTheyLive() throws {
         let task = try XCTUnwrap(Search.shown(result(#"""
         {"type":"task","key":"task:t1","rank":1,"taskId":"t1","agentId":"a9","title":"Launch plan","joined":false,"left":false,"archived":false,"draft":false,"inFolder":false}
         """#), names: v2))
@@ -181,11 +181,6 @@ final class SearchShownTests: XCTestCase {
         let folder = try XCTUnwrap(Search.shown(result(#"{"type":"folder","key":"folder:f1","rank":1,"folderId":"f1","name":"Launch","audience":{"kind":"private"}}"#), names: v2))
         XCTAssertEqual(folder.opens, .folder(id: "f1"))
 
-        let page = try XCTUnwrap(Search.shown(result(#"""
-        {"type":"page","key":"page:p1","rank":1,"artifactId":"p1","title":"Roadmap","artifactType":"rich_document","parentId":null}
-        """#), names: v2))
-        XCTAssertEqual(page.detail, "Page · Document")
-        XCTAssertEqual(page.opens, .artifact(id: "p1", type: "rich_document", title: "Roadmap"))
     }
 
     func testAMessageOnACloudServerOpensOnTheMessage() throws {
@@ -196,18 +191,14 @@ final class SearchShownTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(Search.shown(message, names: v2)).opens, .message(agentId: "a1", messageId: "m1", title: "Research Assistant"))
     }
 
-    func testATaskOrBotFusesWithItsConversationAndAPageWithItsArtifact() throws {
+    func testATaskOrBotFusesWithItsConversation() throws {
         XCTAssertEqual(Search.fusionKey(try result(#"{"type":"task","key":"task:t1","rank":1,"taskId":"t1","agentId":"a9"}"#)), "agent:a9")
         XCTAssertEqual(Search.fusionKey(try result(#"{"type":"bot","key":"bot:b1","rank":1,"botId":"b1","agentId":"a2"}"#)), "agent:a2")
-        XCTAssertEqual(Search.fusionKey(try result(#"{"type":"page","key":"page:p1","rank":1,"artifactId":"p1"}"#)), "artifact:p1")
         XCTAssertEqual(Search.fusionKey(try result(#"{"type":"channel","key":"channel:c1","rank":1,"channelId":"c1"}"#)), "channel:c1")
         // A channel filed in a folder is the computer's channel result.
         var filed = Row(id: "folder:f1:channel:c1", nodeId: "c1", kind: .space, label: "design", mark: .glyph("hash"), targetKind: MessagingRows.channelKind)
         filed.targetId = "c1"
         XCTAssertEqual(Search.key(filed), "channel:c1")
-        var page = Row(id: "page:p1", nodeId: "page:p1", kind: .space, label: "Roadmap", mark: .glyph("doc"), targetKind: "page")
-        page.artifactId = "p1"
-        XCTAssertEqual(Search.key(page), "artifact:p1")
         // The bot and its conversation, both found, are one row.
         let fused = Search.found(local: [], remote: [("agent:a2", 1), ("agent:a2", 2)])
         XCTAssertEqual(fused.map(\.key), ["agent:a2"])

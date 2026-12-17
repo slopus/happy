@@ -57,7 +57,7 @@ public struct Places: Equatable, Sendable {
 
 /// What a section heading's "+" makes (`Row.add`).
 public enum SectionAdd: String, Equatable, Sendable {
-    case bot, task, channel, directMessage, folder, page
+    case bot, task, channel, directMessage, folder
     /// A folder's own: what goes in it.
     case folderItems
 }
