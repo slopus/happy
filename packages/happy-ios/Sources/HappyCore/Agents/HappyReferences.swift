@@ -211,6 +211,7 @@ public enum HappyReferences {
         switch link.target {
         case .file(let file): return written.isEmpty ? file.path : written
         case .settings: return written.isEmpty ? "Settings" : written
+        case .message: return written.isEmpty ? "a message" : written
         case .reference(let named):
             let reference = Reference(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId)
             // Another installation's isn't looked up here.

@@ -67,10 +67,25 @@ public struct HappyLink: Equatable, Sendable {
         case members, roles, policy, mcp, computes, permissions
     }
 
+    /// One message in a conversation (sidebar-folders-mentions-presence
+    /// §9): `happy://agents/<agentId>/messages/<messageId>` for any agent
+    /// conversation, `happy://channels/<channelId>/messages/<messageId>`
+    /// for a channel or DM.
+    public struct Message: Equatable, Sendable {
+        public enum Conversation: Equatable, Sendable { case agent(String), channel(String) }
+        public var conversation: Conversation
+        public var messageId: String
+
+        public init(conversation: Conversation, messageId: String) {
+            self.conversation = conversation; self.messageId = messageId
+        }
+    }
+
     public enum Target: Equatable, Sendable {
         case reference(Reference)
         case file(File)
         case settings(SettingsPage)
+        case message(Message)
     }
 
     public var target: Target
@@ -170,6 +185,7 @@ public struct HappyLink: Equatable, Sendable {
         switch target {
         case .reference(let reference): inner = Self.format(reference)
         case .file(let file): inner = Self.format(file)
+        case .message(let message): inner = Self.format(message)
         case .settings(let page):
             let query = [providerOptions.vendor.map { "vendor=\($0)" }, providerOptions.destination.map { "to=\($0)" }].compactMap { $0 }
             inner = "happy://settings/\(page.rawValue)" + (query.isEmpty ? "" : "?" + query.joined(separator: "&"))
@@ -192,8 +208,9 @@ public struct HappyLink: Equatable, Sendable {
     private static let service = try! NSRegularExpression(pattern: "^happy://workspaces/(\(id))/services/(\(id))$")
     private static let file = try! NSRegularExpression(pattern: "^happy://(agents|workspaces)/(\(id))/files/(\(encodedPath))(?:\(lines))?$")
     private static let settings = try! NSRegularExpression(pattern: "^happy://settings/(.+)$")
+    private static let message = try! NSRegularExpression(pattern: "^happy://(agents|channels)/(\(id))/messages/(\(id))$")
     private static let owned = try! NSRegularExpression(
-        pattern: "^happy://(artifacts|agents|workspaces|projects|services|surfaces|users|spaces|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?$",
+        pattern: "^happy://(artifacts|agents|workspaces|projects|services|surfaces|users|spaces|settings|channels|[a-z][a-z0-9]{23})(?:[/?#].*)?$",
         options: [.caseInsensitive, .dotMatchesLineSeparators]
     )
     private static let happyFile = try! NSRegularExpression(pattern: "^happy-file://(agents|workspaces)/(\(id))/(\(encodedPath))(?:\(lines))?$")
@@ -210,6 +227,9 @@ public struct HappyLink: Equatable, Sendable {
     private static func parse(_ text: String) -> Target? {
         if let parts = groups(settings, text), let page = parts[1] {
             return SettingsPage(rawValue: page).map(Target.settings)
+        }
+        if let parts = groups(message, text), let host = parts[1], let id = parts[2], let messageId = parts[3] {
+            return .message(Message(conversation: host == "agents" ? .agent(id) : .channel(id), messageId: messageId))
         }
         if let parts = groups(space, text), let id = parts[1] {
             return .reference(Reference(kind: .space, id: id, preview: parts[2] != nil))
@@ -290,6 +310,15 @@ public struct HappyLink: Equatable, Sendable {
             return "happy://workspaces/\(workspace)/services/\(reference.id)"
         }
         return "happy://\(reference.kind.host)/\(reference.id)" + (reference.version.map { "?version=\($0)" } ?? "")
+    }
+
+    private static func format(_ message: Message) -> String? {
+        let conversation = switch message.conversation {
+        case .agent(let id): ("agents", id)
+        case .channel(let id): ("channels", id)
+        }
+        guard isID(conversation.1), isID(message.messageId) else { return nil }
+        return "happy://\(conversation.0)/\(conversation.1)/messages/\(message.messageId)"
     }
 
     private static func format(_ file: File) -> String? {

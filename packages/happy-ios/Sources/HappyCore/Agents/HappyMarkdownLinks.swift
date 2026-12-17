@@ -202,7 +202,8 @@ public enum ChatLinks {
         if let named = link.instanceId, named != references.instanceId { return unresolved }
         if let named = link.server, named != references.server { return unresolved }
         switch link.target {
-        case .settings:
+        case .settings, .message:
+            // A message opens in its conversation, or says it isn't there.
             return .here(link, busy: false)
         case .file(let file):
             return references.opens(file) ? .here(link, busy: false) : .words

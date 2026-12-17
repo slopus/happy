@@ -53,6 +53,9 @@ extension Strings {
         public static var startingChat: String { localized("session.startingChat", "Starting a new chat…") }
         /// EmptyMessages.tsx (not in en.ts)
         public static let noMessages = "No messages yet"
+        /// A link to a message that is deleted, or isn't this person's to
+        /// read: desktop's banner (not in en.ts).
+        public static let messageUnavailable = "This message isn’t available"
         /// EmptyMessages.tsx (not in en.ts)
         public static func created(_ time: String) -> String { "Created \(time)" }
         /// RigActivityBar.tsx (not in en.ts): "2 agents", "1 +3 queued tasks".

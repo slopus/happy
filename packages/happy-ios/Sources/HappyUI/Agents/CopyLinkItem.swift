@@ -48,5 +48,13 @@ enum CopyLinkItem {
         guard let link = link(target, as: role, in: session) else { return nil }
         return UIAction(title: title(target, as: role), image: Glyphs.image("link-outline", size: 20), identifier: .init(identifier)) { _ in copy(link) }
     }
+
+    /// A held message's Copy link. Without a link that opens from outside
+    /// (no instance ID), the in-app form, `happy://agents/<id>/messages/<id>`,
+    /// which opens in any conversation on this server.
+    static func message(_ message: HappyLink.Message, in session: Session) -> MenuItem? {
+        guard let link = link(.message(message), in: session) ?? HappyLink(.message(message)).url else { return nil }
+        return MenuItem(title: Strings.InstanceLinks.copyMessageLink, icon: "link-outline") { copy(link) }
+    }
 }
 #endif

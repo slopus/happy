@@ -654,6 +654,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        unavailable.hide(animated: false)
         #if DEBUG
         composeTrace?.event("didDisappear")
         if isMovingFromParent || navigationController == nil { composeTrace?.stop() }
@@ -1968,6 +1969,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if previewing { return layoutPreview() }
+        placeUnavailable(unavailable)
         planInPlace()
         replan()
         if firstFrame == nil {
@@ -2191,9 +2193,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
     }
 
-    /// The message opened on isn't here: a link to it says so.
-    var onFocusMissed: (() -> Void)?
-    private func focusMissed() { onFocusMissed?() }
+    /// The message opened on isn't here (deleted, or further back than
+    /// the pages read): it says so over the transcript.
+    private let unavailable = WarningToastView()
+    private func focusMissed() { sayUnavailable(unavailable) }
+
+    /// A held message's link, to copy: its own ID, not a run of words
+    /// after a tool call (`<id>/<n>`); none while it is on its way.
+    private func link(forPlan id: String) -> MenuItem? {
+        guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
+              !media.agentId.isEmpty else { return nil }
+        let messageId = String(id.prefix { $0 != "/" })
+        return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId), in: session)
+    }
 
     /// The transcript is up: history read and its rows, if any, laid out.
     private var drawn: Bool { chat.loaded && (chat.items.isEmpty || planShown) }
@@ -3212,6 +3224,17 @@ final class PreviewFadeView: UIView {
 /// The transcript on UltraList (`AgentChatUltraList`) asks the screen for
 /// the same things the rows it mounts itself do: what a row shows, and
 /// what a tap or a press on one means.
+extension ChatViewController: MessageFocusing {
+    func focus(_ message: HappyLink.Message) -> Bool {
+        guard !previewing, case .agent(let agentId) = message.conversation, agentId == media.agentId else { return false }
+        unavailable.hide()
+        focusMessageId = message.messageId
+        focusPages = 0
+        focusIfReady()
+        return true
+    }
+}
+
 extension ChatViewController: AgentChatTranscriptHost {
     func show(_ plan: ChatRowPlan, in view: ChatPlanView) {
         configure(view, plan)
@@ -3267,7 +3290,7 @@ extension ChatViewController: AgentChatTranscriptHost {
                     plan: plan, selection: selection,
                     canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                     setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                    host: self
+                    host: self, actions: [link(forPlan: plan.id)].compactMap { $0 }
                 )
                 if MessageLiftOverlay.present(source, in: window) != nil { return }
             default:
