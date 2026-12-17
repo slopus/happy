@@ -127,6 +127,11 @@ enum SettingsIndex {
 }
 
 extension SettingsRow {
+    init(appearanceSwitch entry: SettingsIndex.Entry, isOn: Bool, toggled: @escaping (Bool) -> Void) {
+        self.init(entry, accessory: .toggle, isOn: isOn, toggled: toggled)
+        wrapsSwitchTitle = true
+    }
+
     /// `entry`'s row: its id, title and icon.
     init(_ entry: SettingsIndex.Entry, image: UIImage? = nil, value: String? = nil, accessory: SettingsLayout.Accessory = .chevron, isOn: Bool = false, action: (() -> Void)? = nil, toggled: ((Bool) -> Void)? = nil) {
         self.init(id: entry.id, title: entry.title, icon: (entry.glyph, entry.tile), image: image, value: value, accessory: accessory, isOn: isOn, action: action, toggled: toggled)
