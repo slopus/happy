@@ -36,6 +36,7 @@ export function createApp() {
             deviceId: input.deviceId,
             platform: input.platform,
             provider: input.provider,
+            kind: input.kind,
             // APNs sandbox vs production; FCM and Expo have no such split.
             environment: input.provider === 'apns' ? input.environment ?? 'production' : 'production',
             // APNs accepts either case; normalizing keeps dedupe exact.

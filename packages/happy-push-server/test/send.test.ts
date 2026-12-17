@@ -111,6 +111,73 @@ describe('POST /v1/push/send rate limiting', () => {
     });
 });
 
+describe('call pushes', () => {
+    const VOIP_TOKEN = 'c'.repeat(64);
+    const data = { kind: 'happy.cloud.calls.v1', event: 'ring', callId: 'c1' };
+
+    it('ring a voip installation over APNs VoIP and an Android one by a high-priority data message', async () => {
+        const h = configured();
+        const providers = mockProviders({
+            apns: () => new Response(null, { status: 200 }),
+            oauth: () => oauthOk(),
+            fcm: () => json({ name: 'projects/happy-test/messages/1' }),
+        });
+        const voip = await h.register(iosDevice({ kind: 'voip', pushToken: VOIP_TOKEN }));
+        const android = await h.register(androidDevice());
+
+        const result = await tickets(await h.send({ to: [voip, android], data, priority: 'high', ttl: 41, call: true }));
+        expect(result.map((t) => t.status)).toEqual(['ok', 'ok']);
+        const [apns] = providers.apnsCalls();
+        expect(apns!.url).toBe(`https://api.push.apple.com/3/device/${VOIP_TOKEN}`);
+        expect(apns!.headers).toMatchObject({
+            'apns-topic': `${APP_ID}.voip`,
+            'apns-push-type': 'voip',
+            'apns-priority': '10',
+            'apns-expiration': String(Math.floor(Date.now() / 1000) + 41),
+        });
+        expect(JSON.parse(apns!.body)).toEqual({ body: data });
+        const [fcm] = providers.fcmCalls();
+        expect(JSON.parse(fcm!.body)).toEqual({
+            message: { token: FCM_TOKEN, data: { body: JSON.stringify(data) }, android: { priority: 'HIGH', ttl: '41s' } },
+        });
+    });
+
+    it('go only where they ring, and a voip installation takes nothing else', async () => {
+        const h = configured();
+        const providers = mockProviders({ apns: () => new Response(null, { status: 200 }), expo: expoOk });
+        const standard = await h.register(iosDevice());
+        const expo = await h.register(expoDevice());
+        const voip = await h.register(iosDevice({ kind: 'voip', pushToken: VOIP_TOKEN }));
+
+        const refused = await tickets(await h.send([
+            { to: [standard, expo], data, call: true },
+            { to: voip, title: 'hi', body: 'there' },
+            { to: voip, data },
+        ]));
+        expect(refused).toHaveLength(4);
+        for (const ticket of refused) {
+            expect(ticket).toMatchObject({ status: 'error', details: { reason: 'CallPushMismatch' } });
+            expect(ticket.details?.error).toBeUndefined();
+        }
+        expect(providers.calls).toHaveLength(0);
+        // Refusing is no dead token: every installation stays active.
+        for (const token of [standard, expo, voip]) {
+            expect(deviceRow(h, token)).toMatchObject({ active: 1 });
+        }
+    });
+
+    it('deactivate a voip installation APNs says is gone, and only it', async () => {
+        const h = configured();
+        mockProviders({ apns: () => json({ reason: 'Unregistered' }, 410) });
+        const standard = await h.register(iosDevice());
+        const voip = await h.register(iosDevice({ kind: 'voip', pushToken: VOIP_TOKEN }));
+        const [ticket] = await tickets(await h.send({ to: voip, data, call: true }));
+        expect(ticket).toMatchObject({ status: 'error', details: { error: 'DeviceNotRegistered' } });
+        expect(deviceRow(h, voip)).toMatchObject({ active: 0 });
+        expect(deviceRow(h, standard)).toMatchObject({ active: 1 });
+    });
+});
+
 describe('POST /v1/push/send validation', () => {
     it('rejects more than 100 recipients', async () => {
         const h = configured();
@@ -560,7 +627,7 @@ describe('recordDeliveries', () => {
         const h = configured();
         const token = await h.register(iosDevice());
         const id = parsePushToken(token)!;
-        const stale = { id, appId: APP_ID, platform: 'ios' as const, provider: 'apns' as const, environment: 'production' as const, pushToken: IOS_TOKEN, active: true };
+        const stale = { id, appId: APP_ID, platform: 'ios' as const, provider: 'apns' as const, kind: 'standard' as const, environment: 'production' as const, pushToken: IOS_TOKEN, active: true };
 
         await h.register(iosDevice({ pushToken: 'e'.repeat(64) }));
         await recordDeliveries(h.db, [{ kind: 'unregistered', device: stale, error: 'apns:Unregistered' }], Date.now());

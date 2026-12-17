@@ -32,6 +32,15 @@ export const deviceMetadataSchema = z.object({
 export type DeviceMetadata = z.infer<typeof deviceMetadataSchema>;
 
 /**
+ * What an installation receives. 'standard' takes ordinary pushes. 'voip' is
+ * an iOS app's PushKit token, registered beside its standard installation
+ * under the same deviceId: it takes only call pushes (`call: true`), sent as
+ * APNs VoIP pushes on the topic '<appId>.voip'.
+ */
+export const installKindSchema = z.enum(['standard', 'voip']);
+export type InstallKind = z.infer<typeof installKindSchema>;
+
+/**
  * How an install is delivered to: natively over APNs or FCM, or forwarded to
  * Expo's push service for apps that only have an Expo push token so far.
  */
@@ -65,6 +74,8 @@ export const registerRequestSchema = z.preprocess(
         provider: pushProviderSchema.optional(),
         pushToken: z.string(),
         environment: apnsEnvironmentSchema.optional(),
+        /** Defaults to 'standard'; 'voip' is an iOS PushKit token, over APNs only. */
+        kind: installKindSchema.optional(),
         metadata: deviceMetadataSchema.optional(),
     }).superRefine((value, ctx) => {
         const provider = value.provider ?? nativeProviderFor[value.platform];
@@ -72,11 +83,19 @@ export const registerRequestSchema = z.preprocess(
             ctx.addIssue({ code: 'custom', path: ['provider'], message: `provider "${provider}" does not deliver to ${value.platform}` });
             return;
         }
+        if (value.kind === 'voip' && provider !== 'apns') {
+            ctx.addIssue({ code: 'custom', path: ['kind'], message: 'a voip installation is an iOS PushKit token delivered over apns' });
+            return;
+        }
         const result = tokenSchemas[provider].safeParse(value.pushToken);
         if (!result.success) {
             ctx.addIssue({ code: 'custom', path: ['pushToken'], message: result.error.issues[0]?.message ?? 'invalid pushToken' });
         }
-    }).transform((value) => ({ ...value, provider: value.provider ?? nativeProviderFor[value.platform] }))
+    }).transform((value) => ({
+        ...value,
+        provider: value.provider ?? nativeProviderFor[value.platform],
+        kind: value.kind ?? 'standard',
+    }))
 );
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 
@@ -116,6 +135,12 @@ export const pushMessageSchema = z.strictObject({
     interruptionLevel: z.enum(['active', 'critical', 'passive', 'time-sensitive']).optional(),
     /** Also wake the app in the background for a visible alert (APNs content-available). */
     contentAvailable: z.boolean().optional(),
+    /**
+     * A call push, which rings a call or stops it ringing: an APNs VoIP push to a
+     * 'voip' installation, a high-priority FCM data message to an Android one.
+     * Refused for any other installation, as an ordinary push is for a 'voip' one.
+     */
+    call: z.boolean().optional(),
 });
 export type PushMessage = z.infer<typeof pushMessageSchema>;
 
@@ -124,6 +149,9 @@ export function hasVisibleAlert(message: PushMessage): boolean {
 }
 
 export function resolvePriority(message: PushMessage): PushPriority {
+    if (message.call) {
+        return 'high';
+    }
     return message.priority ?? (hasVisibleAlert(message) ? 'high' : 'normal');
 }
 

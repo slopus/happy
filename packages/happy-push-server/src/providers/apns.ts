@@ -74,6 +74,9 @@ export interface ApnsRequest {
 }
 
 export function buildApnsRequest(message: PushMessage, device: DeviceRecord, now: number): ApnsRequest {
+    if (device.kind === 'voip') {
+        return buildVoipRequest(message, device, now);
+    }
     const hasAlert = hasVisibleAlert(message);
     const aps: Record<string, unknown> = {};
     if (hasAlert) {
@@ -99,12 +102,33 @@ export function buildApnsRequest(message: PushMessage, device: DeviceRecord, now
         'apns-priority': isBackground || resolvePriority(message) === 'normal' ? '5' : '10',
         'content-type': 'application/json',
     };
+    setExpiration(headers, message, now);
+
+    return { headers, payload: { aps, body: message.data ?? {} } };
+}
+
+/**
+ * A call push to an iOS app's PushKit token: apns-push-type voip on the
+ * '<appId>.voip' topic, always priority 10. PushKit hands the whole payload to
+ * the app, which must report it to CallKit; `data` is its `body`, as for
+ * every other APNs push, and there is no alert, sound or badge.
+ */
+function buildVoipRequest(message: PushMessage, device: DeviceRecord, now: number): ApnsRequest {
+    const headers: Record<string, string> = {
+        'apns-topic': `${device.appId}.voip`,
+        'apns-push-type': 'voip',
+        'apns-priority': '10',
+        'content-type': 'application/json',
+    };
+    setExpiration(headers, message, now);
+    return { headers, payload: { body: message.data ?? {} } };
+}
+
+function setExpiration(headers: Record<string, string>, message: PushMessage, now: number): void {
     if (message.ttl !== undefined) {
         // An expiration of 0 tells APNs to try once and not store the push.
         headers['apns-expiration'] = String(message.ttl === 0 ? 0 : Math.floor(now / 1000) + message.ttl);
     }
-
-    return { headers, payload: { aps, body: message.data ?? {} } };
 }
 
 export async function sendApns(params: {

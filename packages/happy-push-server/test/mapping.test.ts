@@ -8,7 +8,8 @@ import { formatPushToken, mintDeviceId, parsePushToken } from '@/token';
 const NOW = Date.UTC(2026, 9, 29, 12, 0, 0);
 const NOW_SECONDS = Math.floor(NOW / 1000);
 
-const ios: DeviceRecord = { id: 'x', appId: 'com.ex3ndr.happy', platform: 'ios', provider: 'apns', environment: 'production', pushToken: 'a'.repeat(64), active: true };
+const ios: DeviceRecord = { id: 'x', appId: 'com.ex3ndr.happy', platform: 'ios', provider: 'apns', kind: 'standard', environment: 'production', pushToken: 'a'.repeat(64), active: true };
+const voip: DeviceRecord = { ...ios, kind: 'voip', pushToken: 'c'.repeat(64) };
 const android: DeviceRecord = { ...ios, platform: 'android', provider: 'fcm', pushToken: 'fcm-token' };
 
 describe('HappyPushToken tokens', () => {
@@ -29,6 +30,20 @@ describe('HappyPushToken tokens', () => {
 });
 
 describe('buildApnsRequest', () => {
+    it('sends a call push to a voip installation as a PushKit push on the .voip topic', () => {
+        const data = { kind: 'happy.cloud.calls.v1', event: 'ring', callId: 'c1' };
+        const { headers, payload } = buildApnsRequest({ to: 'x', data, call: true, priority: 'normal', ttl: 41 }, voip, NOW);
+        expect(payload).toEqual({ body: data });
+        expect(headers).toEqual({
+            'apns-topic': 'com.ex3ndr.happy.voip',
+            'apns-push-type': 'voip',
+            'apns-priority': '10',
+            'apns-expiration': String(NOW_SECONDS + 41),
+            'content-type': 'application/json',
+        });
+        expect(buildApnsRequest({ to: 'x', call: true, ttl: 0 }, voip, NOW).headers['apns-expiration']).toBe('0');
+    });
+
     it('defaults data to an empty body and omits unset aps fields', () => {
         const { headers, payload } = buildApnsRequest({ to: 'x', body: 'hello' }, ios, NOW);
         expect(payload).toEqual({ aps: { alert: { body: 'hello' } }, body: {} });
