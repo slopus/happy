@@ -4101,21 +4101,6 @@ On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows anywhere;
 a parent with one at work still shows as delegating. Settings › Appearance
 has the switch (`AgentPagesTags.HIDE_SUBTASKS`), written with `setSetting`.
 
-### Pages
-
-The server's one shared tree of artifacts (§2), behind `capabilities.pages`
-(`AgentSession.pagesAvailable`), stands above everything on home: the Pages
-section and an `AgentFeedRow.Page` per visible `PageLine`. `pages/Pages.kt` is
-the tree's pure arithmetic (desktop's pagesStore); `pages/PageStore.kt` reads
-on every reconnect and on a `pages.updated` whose revision is any other than
-the one held (equality only: the sequence may commit out of order), shows a
-change at once, sends changes one at a time in order under one mutation ID,
-and takes only an answer sent after the one held, so a change's answer never
-undoes a later read. Folds are per phone (`togglePage`). Every member opens a
-page; only `content.write` offers the + (`newPage`: an untitled document) and
-a page's hold (a page inside, Remove from Pages). Tests: `PagesTest`,
-`PagesLayoutTest`.
-
 ### Inbox
 
 The person's Activity inbox (happy-cluster's §12, iOS `InboxViewController`),
@@ -4127,11 +4112,17 @@ pages are read again, at most 20); an `inbox.created` joins at once and
 stays across a read that started before it; the bootstrap's `inboxUnread`
 is the count until the first read. Marking read shows at once; the asks go
 in order, one mutation ID for an entry's tries (three), and a "read all" is
-never retried (it would read what came since). The page
+never retried (it would read what came since). What the person may see
+changing (`InboxStore.sightChanged`: a task left, a folder hidden, a channel's
+membership, a policy) reads it again; where the event names the place, its
+entries go at once, and a read sent before the change is let go, so a lost
+channel's excerpt never comes back. A read that fails is tried again, ever
+more slowly, until one is taken; an older page that fails waits for Show
+older. The page
 (`ui/inbox/`) is New (unread) and Earlier, each a card, older pages read at
 the list's end, ✓✓ for Mark all as read. A tap reads the entry and opens it:
 a channel's or conversation's message, lit where `messageWindow` says so; a
-shared folder back on home, brought into view. Tests: `InboxTest`.
+shared folder back on home, brought into view. Tests: `InboxTest`, `InboxLayoutTest`.
 
 ### Pinned tasks and Recent
 

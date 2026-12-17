@@ -33,16 +33,6 @@
     <string name="messaging_join_channel">加入 #%1$s</string>
     <string name="settings_hide_subtasks">隐藏子任务</string>
     <string name="settings_hide_subtasks_footer">子任务不会显示在侧边栏及其文件夹中。可从启动它们的对话、搜索或链接中打开。适用于你的所有设备。</string>
-    <string name="pages_title">页面</string>
-    <string name="pages_new">新建页面</string>
-    <string name="pages_new_inside">在其中添加页面</string>
-    <string name="pages_remove">从页面中移除</string>
-    <string name="pages_toggle">显示或隐藏其中的页面</string>
-    <string name="pages_failed">无法更改页面。</string>
-    <string name="pages_too_deep">页面最多嵌套 8 层。</string>
-    <string name="pages_too_many">页面已满:最多 2000 个。</string>
-    <string name="pages_gone">该页面已不存在。</string>
-    <string name="pages_not_made">无法创建页面。</string>
     <string name="search_kind_automaton">自动化</string>
     <string name="search_kind_channel">频道</string>
     <string name="inbox_new">新的</string>

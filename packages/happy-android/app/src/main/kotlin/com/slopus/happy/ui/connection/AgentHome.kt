@@ -172,8 +172,6 @@ class AgentHomeActions(
     val onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     val onOpenSurface: (AgentFeedRow.Surface) -> Unit = {},
     val onOpenArtifact: (ArtifactRef) -> Unit = {},
-    /** What the pages at the top do (§2); null where the server keeps none. */
-    val pages: PageControls? = null,
     /** Opens the person's Feed on this computer. */
     val onOpenFeed: () -> Unit = {},
     /** Signs a team server in again, once its sign-in expired (edge SSO). */
@@ -394,7 +392,7 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Folder -> row.name
                 is AgentFeedRow.Surface -> row.name
                 AgentFeedRow.Artifacts -> artifacts
-                is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace, is AgentFeedRow.Page -> null
+                is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace -> null
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
@@ -430,10 +428,7 @@ fun AgentHomeScreen(
     // Folders, where the server has them: in place of the pin groups, which are their projection.
     val folders = rememberFolderControls(feed, actions.onFolderChange.takeIf { actions.canCompose }, actions.onDiscardDraft, remember(people) { people.values.toList() }, actions.me)
     val adds = remember(actions, folders) {
-        actions.sectionAdds.let { adds ->
-            val newPage = actions.pages?.onNew?.let { run -> { run(null) } }
-            if (folders == null && newPage == null) adds else HomeSectionAdds(adds.onNewBot, adds.onNewThread, adds.messaging, folders?.let { it::newFolder }, newPage)
-        }
+        actions.sectionAdds.let { if (folders == null) it else HomeSectionAdds(it.onNewBot, it.onNewThread, it.messaging, folders::newFolder) }
     }
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
@@ -519,7 +514,6 @@ fun AgentHomeScreen(
                             pins = pins,
                             adds = adds,
                             folders = folders,
-                            pages = actions.pages,
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -1101,30 +1095,7 @@ private fun SignedInAgentHome(
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val push = servesPush(graph, id)
     val (messaging, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
-    // The pages at the top (§2): every member opens them; those who may write arrange them.
-    val pagesOn = session.pagesAvailable.collectAsStateWithLifecycle().value && session.pages != null
-    val untitledPage = stringResource(R.string.document_untitled)
-    val pages = remember(session, pagesOn, canCompose, onOpenArtifact, untitledPage) {
-        if (!pagesOn) null else PageControls(
-            onOpen = { line -> onOpenArtifact(ArtifactRef(line.artifactId, 1, line.type ?: com.slopus.happy.artifacts.CollaborativeType.DOCUMENT, line.title, followsLatest = true)) },
-            onToggle = session::togglePage,
-            onNew = { parent: String? -> scope.launch { session.newPage(parent, untitledPage)?.let { onOpenArtifact(it.ref) } }; Unit }.takeIf { canCompose },
-            onRemove = { id: String -> session.pages?.remove(id); Unit }.takeIf { canCompose },
-        )
-    }
-    val pageFailure = session.pages?.state?.collectAsStateWithLifecycle()?.value?.failure
-    val pagesNotice = pageFailure?.let { failure ->
-        stringResource(when (failure) {
-            com.slopus.happy.pages.PageStore.Failure.TooDeep -> R.string.pages_too_deep
-            com.slopus.happy.pages.PageStore.Failure.TooMany -> R.string.pages_too_many
-            com.slopus.happy.pages.PageStore.Failure.Gone -> R.string.pages_gone
-            com.slopus.happy.pages.PageStore.Failure.Failed -> R.string.pages_failed
-            com.slopus.happy.pages.PageStore.Failure.NotMade -> R.string.pages_not_made
-        })
-    }
-    // Said a while, then gone: the tree already shows what the server holds.
-    LaunchedEffect(pageFailure) { if (pageFailure != null) { kotlinx.coroutines.delay(5_000); session.pages?.dismiss() } }
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, pages, onOpenInbox, onOpenMessage) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, onOpenInbox, onOpenMessage) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -1140,7 +1111,6 @@ private fun SignedInAgentHome(
             onOpenPipelines = onOpenPipelines,
             onOpenSurface = onOpenSurface,
             onOpenArtifact = onOpenArtifact,
-            pages = pages,
             onOpenFeed = onOpenFeed,
             onOpenInbox = onOpenInbox,
             // On the message where the server reads a window around one; else the conversation, as it always opened.
@@ -1182,7 +1152,7 @@ private fun SignedInAgentHome(
             actions = actions,
             profileRequired = agents.firstOrNull { it.id == id }?.profileRequired == true,
             link = link,
-            notice = notice ?: pagesNotice ?: messagingNotice,
+            notice = notice ?: messagingNotice,
             preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
             listState = rememberAgentHomeListState(graph, id),
             searchSources = remember(session) {

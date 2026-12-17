@@ -33,16 +33,6 @@
     <string name="messaging_join_channel">Uneix-te a #%1$s</string>
     <string name="settings_hide_subtasks">Amaga les subtasques</string>
     <string name="settings_hide_subtasks_footer">Les subtasques no surten a la barra lateral ni a les seves carpetes. Obre-les des de la conversa que les va iniciar, des de la cerca o des d’un enllaç. S’aplica a tots els teus dispositius.</string>
-    <string name="pages_title">Pàgines</string>
-    <string name="pages_new">Pàgina nova</string>
-    <string name="pages_new_inside">Afegeix una pàgina a dins</string>
-    <string name="pages_remove">Treu de Pàgines</string>
-    <string name="pages_toggle">Mostra o amaga les seves pàgines</string>
-    <string name="pages_failed">No s’han pogut canviar les pàgines.</string>
-    <string name="pages_too_deep">Les pàgines s’imbriquen com a màxim 8 nivells.</string>
-    <string name="pages_too_many">Les pàgines són plenes: com a màxim 2.000.</string>
-    <string name="pages_gone">Aquesta pàgina ja no hi és.</string>
-    <string name="pages_not_made">No s’ha pogut crear la pàgina.</string>
     <string name="search_kind_automaton">Autòmat</string>
     <string name="search_kind_channel">Canal</string>
     <string name="inbox_new">Nou</string>

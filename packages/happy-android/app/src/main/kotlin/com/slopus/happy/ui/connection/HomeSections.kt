@@ -49,8 +49,6 @@ class HomeSectionAdds(
     val messaging: MessagingRowActions? = null,
     /** Folders' +: a new folder (docs/sidebar-folders-mentions-presence.md §1). */
     val onNewFolder: (() -> Unit)? = null,
-    /** Pages' +: a new page at the top level (§2). */
-    val onNewPage: (() -> Unit)? = null,
 )
 
 /**
@@ -70,7 +68,6 @@ internal fun HomeSectionTitle(section: AgentFeedSection, adds: HomeSectionAdds?,
         AgentFeedSection.Channels -> stringResource(R.string.messaging_channels)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_direct_messages)
         AgentFeedSection.Folders -> stringResource(R.string.folders_title)
-        AgentFeedSection.Pages -> stringResource(R.string.pages_title)
         AgentFeedSection.Places, AgentFeedSection.Pinned -> return
     }
     val colors = HappyTheme.colors
@@ -102,7 +99,6 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
         AgentFeedSection.Tasks -> stringResource(R.string.agent_search_new_task) to (adds?.onNewThread ?: return)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_new_dm) to (messaging?.onNewDm ?: return)
         AgentFeedSection.Folders -> stringResource(R.string.folders_new) to (adds?.onNewFolder ?: return)
-        AgentFeedSection.Pages -> stringResource(R.string.pages_new) to (adds?.onNewPage ?: return)
         // Where the person may only join, the + is Browse: its glyph and name say so.
         AgentFeedSection.Channels -> stringResource(if (messaging?.canCreate == false) R.string.messaging_browse_channels else R.string.messaging_add_channels) to (messaging?.let { { } } ?: return)
         else -> return

@@ -33,16 +33,6 @@
     <string name="messaging_join_channel">加入 #%1$s</string>
     <string name="settings_hide_subtasks">隱藏子任務</string>
     <string name="settings_hide_subtasks_footer">子任務不會顯示在側邊欄及其資料夾中。可從啟動它們的對話、搜尋或連結中開啟。適用於你的所有裝置。</string>
-    <string name="pages_title">頁面</string>
-    <string name="pages_new">新增頁面</string>
-    <string name="pages_new_inside">在其中新增頁面</string>
-    <string name="pages_remove">從頁面中移除</string>
-    <string name="pages_toggle">顯示或隱藏其中的頁面</string>
-    <string name="pages_failed">無法變更頁面。</string>
-    <string name="pages_too_deep">頁面最多巢狀 8 層。</string>
-    <string name="pages_too_many">頁面已滿:最多 2,000 個。</string>
-    <string name="pages_gone">該頁面已不存在。</string>
-    <string name="pages_not_made">無法建立頁面。</string>
     <string name="search_kind_automaton">自動化</string>
     <string name="search_kind_channel">頻道</string>
     <string name="inbox_new">新的</string>

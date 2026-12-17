@@ -426,8 +426,6 @@ fun LazyListScope.agentHomeRows(
     adds: HomeSectionAdds? = null,
     /** The folders' controls; null where the server has none or the person may not change them. */
     folders: FolderControls? = null,
-    /** What the pages do; null opens and folds nothing. */
-    pages: PageControls? = null,
     onOpenInbox: () -> Unit = {},
 ) {
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: (it as? AgentHomeItem.Header)?.row?.let { row -> row::class } ?: it::class }) { item ->
@@ -454,7 +452,7 @@ fun LazyListScope.agentHomeRows(
             // Drawn from what its line shows: a change to nothing on it composes nothing.
             is AgentHomeItem.Row -> AgentHomeCardRow(
                 item.drawn(), motion, selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, folders, pages, onOpenInbox = onOpenInbox,
+                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, folders, onOpenInbox = onOpenInbox,
             )
         }
     }
@@ -481,7 +479,6 @@ internal fun AgentHomeCardRow(
     onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     messaging: MessagingRowActions? = null,
     folders: FolderControls? = null,
-    pages: PageControls? = null,
     onOpenInbox: () -> Unit = {},
 ) {
     HomeCardRow(
@@ -513,7 +510,6 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging, folders?.itemActions(row).orEmpty())
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging, folders?.itemActions(row).orEmpty())
-            is AgentFeedRow.Page -> PageRow(row.line, pages)
             is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> Unit
         }
     }
@@ -597,8 +593,6 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
         is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage -> 0 to true
-        // A page's level steps in by less than a mark's lane: 8 of them still leave its title room.
-        is AgentFeedRow.Page -> return AgentHomeSpec.markInset + PageRowSpec.indent * row.line.depth + AgentHomeSpec.mark + AgentHomeSpec.markGap
         is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp
@@ -863,7 +857,6 @@ fun AgentHomeList(
     messaging: MessagingRowActions? = null,
     adds: HomeSectionAdds? = null,
     folders: FolderControls? = null,
-    pages: PageControls? = null,
     onOpenInbox: () -> Unit = {},
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
@@ -888,7 +881,7 @@ fun AgentHomeList(
         contentPadding = contentPadding,
     ) {
         header?.invoke(this)
-        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds, folders = folders, pages = pages, onOpenInbox = onOpenInbox)
+        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds, folders = folders, onOpenInbox = onOpenInbox)
         item(key = "bottom", contentType = "bottom") { bottom() }
     }
 }

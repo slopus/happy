@@ -33,16 +33,6 @@
     <string name="messaging_join_channel">Join #%1$s</string>
     <string name="settings_hide_subtasks">Hide subtasks</string>
     <string name="settings_hide_subtasks_footer">Subtasks stay out of the sidebar and its folders. Open them from the conversation that started them, from search or from a link. Applies on all your devices.</string>
-    <string name="pages_title">Pages</string>
-    <string name="pages_new">New page</string>
-    <string name="pages_new_inside">Add a page inside</string>
-    <string name="pages_remove">Remove from Pages</string>
-    <string name="pages_toggle">Show or hide its pages</string>
-    <string name="pages_failed">The pages couldn’t be changed.</string>
-    <string name="pages_too_deep">Pages nest at most 8 levels deep.</string>
-    <string name="pages_too_many">The pages are full: at most 2,000.</string>
-    <string name="pages_gone">That page is no longer there.</string>
-    <string name="pages_not_made">The page couldn’t be made.</string>
     <string name="search_kind_automaton">Automaton</string>
     <string name="search_kind_channel">Channel</string>
     <string name="inbox_new">New</string>
