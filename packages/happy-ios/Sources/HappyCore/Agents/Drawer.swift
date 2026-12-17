@@ -9,7 +9,7 @@ import Foundation
 public enum Drawer {
     /// The places' kinds, in the drawer's order (Android's too): a Happy
     /// Cloud server's Plugins and Pipelines after the person's own.
-    public static let placeKinds = ["feed", "artifacts", "plugins", "pipelines"]
+    public static let placeKinds = ["inbox", "feed", "artifacts", "plugins", "pipelines"]
     public static let homeId = "drawer:home"
     public static let settingsId = "drawer:settings"
     public static let surfacesId = "drawer:surfaces"

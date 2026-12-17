@@ -887,6 +887,7 @@ public actor SyncEngine {
                     // version was missed (`AgentUpdate`).
                     if let type = event["type"]?.stringValue, desktop?.foldersOn == true { folderNews(type, event["payload"] ?? .null) }
                     if let type = event["type"]?.stringValue, desktop?.pagesOn == true { pageNews(type, event["payload"] ?? .null) }
+                    if let type = event["type"]?.stringValue, desktop?.inboxOn == true { inboxNews(type, event["payload"] ?? .null) }
                     if event["type"] == .string("agent.updated"), desktop != nil {
                         if agentIndex == nil, let desktop { agentIndex = AgentIndex(desktop) }
                         // Changed where it is held: nothing else of it is copied.
@@ -2084,6 +2085,21 @@ public actor SyncEngine {
               desktop?.pages?.nodes.contains(where: { $0.artifactId == id }) == true else { return }
         pageArtifacts[id] = nil
         readPageArtifacts([id])
+    }
+
+    /// The inbox's unread count, as its events move it: one more for an
+    /// unread entry written, the server's count after a read (§12).
+    private func inboxNews(_ type: String, _ payload: JSONValue) {
+        let held = desktop?.inboxUnread ?? 0
+        var unread = held
+        if type == InboxList.created, payload["entry"]?["readAt"] == .null || payload["entry"]?["readAt"] == nil {
+            unread = min(InboxList.unreadCap, held + 1)
+        } else if type == InboxList.updated, let count = payload["unread"]?.numberValue.flatMap({ Int(exactly: $0) }) {
+            unread = min(InboxList.unreadCap, count)
+        }
+        guard unread != held else { return }
+        desktop?.inboxUnread = unread
+        deriveSoon()
     }
 
     /// The tree read again: one read at a time, one asked for meanwhile after it.

@@ -262,13 +262,16 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     /// How many Feed entries the person has not looked at; nil from a
     /// daemon without the Feed, and for a guest.
     public var feedUnread: Int?
+    /// How many of the person's inbox entries are unread, up to 99 (§12);
+    /// nil from a server without the inbox.
+    public var inboxUnread: Int?
     /// The most recently archived agents of the projects and workspaces
     /// listed, which the Feed names as actors; one it can't read is left out.
     public var archivedAgents: [AgentWire.Agent]?
     public var cursor: String
 
     enum CodingKeys: String, CodingKey {
-        case projects, workspaces, bots, tasks, taskMemberships, taskPins, folders, conversationReads, pages, health, surfaces, profile, userSettings, feedUnread, archivedAgents, cursor
+        case projects, workspaces, bots, tasks, taskMemberships, taskPins, folders, conversationReads, pages, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, cursor
     }
 
     public init(from decoder: Decoder) throws {
@@ -290,6 +293,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         profile = try container.decodeIfPresent(Profile.self, forKey: .profile)
         userSettings = try container.decodeIfPresent([UserSetting].self, forKey: .userSettings)
         feedUnread = try container.decodeIfPresent(Int.self, forKey: .feedUnread)
+        inboxUnread = (try? container.decodeIfPresent(Int.self, forKey: .inboxUnread)) ?? nil
         archivedAgents = (try? container.decodeIfPresent([Lossy<AgentWire.Agent>].self, forKey: .archivedAgents))?.compactMap(\.value)
         cursor = try container.decode(String.self, forKey: .cursor)
     }
@@ -301,6 +305,8 @@ extension DesktopSnapshot {
     public var foldersOn: Bool { folders != nil && health?.supports("folders") == true }
     /// Whether home shows the pages tree (§2).
     public var pagesOn: Bool { health?.supports("pages") == true }
+    /// Whether home lists the person's inbox (§12).
+    public var inboxOn: Bool { health?.supports("inbox") == true }
     /// Whether the server keeps "Hide subtasks" for the person (§11).
     public var hidesSubtasksServed: Bool { health?.supports("hideSubtasksSetting") == true }
 }

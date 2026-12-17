@@ -812,6 +812,7 @@ final class HomeViewController: UIViewController {
         if shown is PluginsViewController { return rows.first { $0.targetKind == "plugins" }?.id }
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
         if shown is FeedViewController { return rows.first { $0.targetKind == "feed" }?.id }
+        if shown is InboxViewController { return rows.first { $0.targetKind == "inbox" }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         return nil
     }
@@ -1001,6 +1002,21 @@ final class HomeViewController: UIViewController {
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)
+        case "inbox":
+            let inbox = InboxViewController(session: session)
+            inbox.openFolder = { [weak self, weak inbox] id in
+                guard let self else { return }
+                // Home again: the drawer's, where the inbox is the place it
+                // made the root, else under the inbox.
+                if let shell = inbox?.view.window?.rootViewController as? ShellViewController, !shell.isExpanded,
+                   let drawer = PhoneDrawer.of(shell.phone), shell.stack.first !== drawer.home {
+                    drawer.showHome()
+                } else {
+                    navigationController?.popToRootViewController(animated: true)
+                }
+                revealFolder(id)
+            }
+            return inbox
         default: return nil
         }
     }

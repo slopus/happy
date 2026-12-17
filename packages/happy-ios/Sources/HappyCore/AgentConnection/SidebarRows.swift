@@ -118,6 +118,13 @@ public enum SidebarRows {
         // (`SurfaceKinds`). Documents, todo lists and calendars are
         // artifacts, under Artifacts. Every bot, the Chief of Staff among
         // them, is the person's own conversation, listed with the bots.
+        // The person's inbox (§12), over the Feed: bold while something is unread.
+        if desktop.inboxOn {
+            let unread = desktop.inboxUnread ?? 0
+            var row = Row(id: "direct:inbox", nodeId: "direct:inbox", kind: .space, label: "Inbox", mark: .glyph("file-tray-outline"), unread: unread > 0, targetKind: "inbox")
+            row.count = unread > 0 ? unread : nil
+            rows.append(row)
+        }
         if let feed {
             // Bold while something is unread, with how many beside it.
             var row = Row(id: "direct:feed", nodeId: "direct:feed", kind: .space, label: "Activity", mark: .glyph("feed"), unread: feed.unread > 0, targetKind: "feed")
