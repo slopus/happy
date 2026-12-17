@@ -23,6 +23,7 @@ public enum NotificationRouting {
 
     private static func ownsMessaging(_ data: [AnyHashable: Any]) -> Bool {
         (data["kind"] as? String)?.hasPrefix("happy.cloud.messaging.") == true
+            || (data["kind"] as? String)?.hasPrefix("happy.cloud.calls.") == true
             || ["instanceId", "userId", "channelId"].allSatisfy { data[$0] != nil }
     }
 
@@ -30,7 +31,8 @@ public enum NotificationRouting {
     /// `aps`. Read one complete envelope, never mix fields between the two.
     public static func messagingTarget(userInfo: [AnyHashable: Any]) -> MessagingTarget? {
         let data = ownsMessaging(userInfo) ? userInfo : normalized(userInfo["body"])
-        guard let data, data["kind"] as? String == "happy.cloud.messaging.v1",
+        // A call's "is calling" notice opens its channel, where the call is joined.
+        guard let data, ["happy.cloud.messaging.v1", HappyCallPush.kind].contains(data["kind"] as? String),
               let instanceId = data["instanceId"] as? String, HappyLink.isInstanceID(instanceId),
               let userId = data["userId"] as? String, CloudPushNotification.isOpaque(userId), userId != CloudPushNotification.standalone,
               let channelId = data["channelId"] as? String, CloudPushNotification.isPathID(channelId) else { return nil }
@@ -117,7 +119,7 @@ public enum NotificationRouting {
 
     /// `normalizeNotificationData` plus the object check: only a dictionary
     /// (after `JSON.parse` for a string) can name a session.
-    private static func normalized(_ data: Any?) -> [AnyHashable: Any]? {
+    static func normalized(_ data: Any?) -> [AnyHashable: Any]? {
         var value = data
         if let string = value as? String {
             // JSON.parse, or the string itself when it isn't JSON.
