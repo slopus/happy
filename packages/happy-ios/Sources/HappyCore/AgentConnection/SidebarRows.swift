@@ -24,8 +24,10 @@ public enum SidebarRows {
     /// and being joined or restored (`TaskAccess`), with when: listed, live
     /// and first in Recent, until the server says.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
-                            returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:], extras: FolderExtras = FolderExtras()) -> [Row] {
-        var rows: [Row] = []
+                            returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:], extras: FolderExtras = FolderExtras(),
+                            pageArtifacts: [String: PageArtifact] = [:]) -> [Row] {
+        // The pages tree first, over everything else (§2).
+        var rows: [Row] = desktop.pagesOn ? Pages.rows(desktop.pages, artifacts: pageArtifacts) : []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
         let hidesSubtasks = desktop.hidesSubtasksServed && DesktopSettingKeys.subtasksHidden(settings)

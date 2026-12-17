@@ -161,6 +161,7 @@ final class HomeViewController: UIViewController {
         sidebar.onSwipe = { [weak self] row in self?.swiped(row) }
         sidebar.menu = { [weak self] row in
             guard let self else { return nil }
+            if row.targetKind == "page" { return pageMenu(row) }
             // A channel's own actions over its folder ones.
             let folder = folderMenu(for: row)
             if let messaging = messagingMenu(row) { return messaging + (folder ?? []) }
@@ -819,7 +820,7 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
-        case .space where row.targetKind == "surface" && SurfaceKinds.opensScreen(row):
+        case .space where (row.targetKind == "surface" || row.targetKind == "page") && SurfaceKinds.opensScreen(row):
             sidebar.selectedRowId = row.id
             Task { [weak self] in
                 guard let controller = await self?.surfaceScreen(row), let self else { return }
@@ -983,6 +984,19 @@ final class HomeViewController: UIViewController {
         }
     }
 
+    /// A page's: taken out of the tree (its artifact stays, and its
+    /// children move up to its place).
+    private func pageMenu(_ row: Row) -> [[MenuItem]]? {
+        guard let session, let artifactId = row.artifactId, session.gate.allows(.contentWrite) else { return nil }
+        return [[MenuItem(title: Strings.Home.removeFromPages, icon: "remove-circle-outline", destructive: true) { [weak self, weak session] in
+            guard let session else { return }
+            Task {
+                do { try await session.client.removePage(artifactId) }
+                catch { if let self { Alerts.show(Strings.Home.removeFromPagesFailed, Store.describe(error), on: self) } }
+            }
+        }]]
+    }
+
     func spaceRemoval(_ row: Row) -> MenuItem? {
         guard let item = row.openSpace, let session else { return nil }
         return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "remove-circle-outline") { [weak self, weak session] in
@@ -995,7 +1009,8 @@ final class HomeViewController: UIViewController {
     /// artifact one kept for an artifact points at, in its editor or the
     /// viewer, or a vault; nil for a row that opens a conversation.
     func surfaceScreen(_ row: Row) async -> UIViewController? {
-        guard let session, row.targetKind == "surface" else { return nil }
+        // A page of the tree (§2) is its artifact, opened as a Surface's is.
+        guard let session, row.targetKind == "surface" || row.targetKind == "page" else { return nil }
         if let artifactId = row.artifactId {
             return await ArtifactScreens.make(session: session, artifactId: artifactId, title: row.label)
         }

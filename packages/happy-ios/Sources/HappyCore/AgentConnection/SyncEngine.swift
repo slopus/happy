@@ -226,6 +226,10 @@ public actor SyncEngine {
     /// What folders hold that home lists nowhere else (`FolderExtras`),
     /// and what of it is being read.
     private var folderExtras = FolderExtras()
+    /// The pages tree's artifacts, read as its nodes name them (§2).
+    private var pageArtifacts: [String: PageArtifact] = [:]
+    private var readingPages = false
+    private var readPagesAgain = false
     private var readingExtras: Set<String> = []
     /// The tasks the person's membership says are unread, as last derived.
     private var unreadTasks: Set<String> = []
@@ -882,6 +886,7 @@ public actor SyncEngine {
                     // laid over the held bootstrap, it is read again only when a
                     // version was missed (`AgentUpdate`).
                     if let type = event["type"]?.stringValue, desktop?.foldersOn == true { folderNews(type, event["payload"] ?? .null) }
+                    if let type = event["type"]?.stringValue, desktop?.pagesOn == true { pageNews(type, event["payload"] ?? .null) }
                     if event["type"] == .string("agent.updated"), desktop != nil {
                         if agentIndex == nil, let desktop { agentIndex = AgentIndex(desktop) }
                         // Changed where it is held: nothing else of it is copied.
@@ -1477,8 +1482,10 @@ public actor SyncEngine {
             desktop.folders = desktop.foldersOn ? overlay.folders(desktop.folders, me: desktop.profile?.userId) : nil
             snapshot.folders = desktop.folders
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
-                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, extras: folderExtras))
+                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, extras: folderExtras,
+                                                              pageArtifacts: pageArtifacts))
             if let folders = desktop.folders { readFolderExtras(folders) }
+            if desktop.pagesOn { readPageArtifacts(Pages.missing(desktop.pages, artifacts: pageArtifacts)) }
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -2058,6 +2065,52 @@ public actor SyncEngine {
                 self.readingExtras.remove("channel:\(id)")
                 guard let channel = detail?.channel, channel.kind == .channel, channel.visibility == .public else { return }
                 self.folderExtras.channels[id] = channel
+                self.deriveSoon()
+            }
+        }
+    }
+
+    /// The stream's news of the pages tree and its artifacts: a revision
+    /// other than the one held reads the tree again (revisions may commit
+    /// out of order, so "older" isn't enough), an artifact in it changed
+    /// reads that artifact again.
+    private func pageNews(_ type: String, _ payload: JSONValue) {
+        if type == "pages.updated" {
+            let revision = payload["revision"]?.numberValue.flatMap { Int(exactly: $0) }
+            if revision == nil || revision != desktop?.pages?.revision { readPages() }
+            return
+        }
+        guard type.hasPrefix("artifact."), let id = payload["artifactId"]?.stringValue ?? payload["artifact"]?["id"]?.stringValue,
+              desktop?.pages?.nodes.contains(where: { $0.artifactId == id }) == true else { return }
+        pageArtifacts[id] = nil
+        readPageArtifacts([id])
+    }
+
+    /// The tree read again: one read at a time, one asked for meanwhile after it.
+    private func readPages() {
+        guard !readingPages else { readPagesAgain = true; return }
+        readingPages = true
+        Task { [client] in
+            let answer = try? await client.decode(PagesTree.Answer.self, "GET", "/v0/pages")
+            self.readingPages = false
+            if let tree = answer?.pages, self.desktop != nil, self.desktop?.pages != tree {
+                self.desktop?.pages = tree
+                self.deriveSoon()
+            }
+            if self.readPagesAgain {
+                self.readPagesAgain = false
+                self.readPages()
+            }
+        }
+    }
+
+    private func readPageArtifacts(_ ids: [String]) {
+        for id in ids where readingExtras.insert("page:\(id)").inserted {
+            Task { [client] in
+                let read = try? await client.artifact(id)
+                self.readingExtras.remove("page:\(id)")
+                // One unreadable is left out, as a deleted one is, until home is read again.
+                self.pageArtifacts[id] = read.flatMap(PageArtifact.init) ?? PageArtifact(title: "", type: nil, deleted: true)
                 self.deriveSoon()
             }
         }
