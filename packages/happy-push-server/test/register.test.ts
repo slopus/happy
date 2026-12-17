@@ -231,6 +231,47 @@ describe('Expo tokens', () => {
     });
 });
 
+describe('voip installations', () => {
+    const VOIP_TOKEN = 'C'.repeat(64);
+
+    it('live beside the standard installation of the same device, with a token of their own', async () => {
+        const h = createHarness();
+        const standard = await h.register(iosDevice());
+        const voip = await h.register(iosDevice({ kind: 'voip', pushToken: VOIP_TOKEN }));
+        expect(voip).toMatch(TOKEN_PATTERN);
+        expect(voip).not.toBe(standard);
+        expect(deviceRow(h, voip)).toMatchObject({ kind: 'voip', provider: 'apns', push_token: 'c'.repeat(64), active: 1 });
+        expect(deviceRow(h, standard)).toMatchObject({ kind: 'standard', push_token: IOS_TOKEN, active: 1 });
+        // Each keeps its token across re-registration and token rotation.
+        expect(await h.register(iosDevice({ kind: 'voip', pushToken: 'd'.repeat(64) }))).toBe(voip);
+        expect(await h.register(iosDevice({ pushToken: 'e'.repeat(64) }))).toBe(standard);
+        expect(deviceRow(h, voip)).toMatchObject({ push_token: 'd'.repeat(64), active: 1 });
+    });
+
+    it('go with their device on unregister and come back on re-register', async () => {
+        const h = createHarness();
+        const standard = await h.register(iosDevice());
+        const voip = await h.register(iosDevice({ kind: 'voip', pushToken: VOIP_TOKEN }));
+        await postJson(h.request, '/v1/devices/unregister', { deviceId: 'ios-device-0001', appId: APP_ID });
+        expect(deviceRow(h, standard)).toMatchObject({ active: 0 });
+        expect(deviceRow(h, voip)).toMatchObject({ active: 0 });
+        expect(await h.register(iosDevice({ kind: 'voip', pushToken: VOIP_TOKEN }))).toBe(voip);
+        expect(deviceRow(h, voip)).toMatchObject({ active: 1 });
+    });
+
+    it.each([
+        ['on android', androidDevice({ kind: 'voip' })],
+        ['through expo', expoDevice({ kind: 'voip' })],
+        ['with a token that is not an APNs one', iosDevice({ kind: 'voip', pushToken: 'not-hex' })],
+        ['of an unknown kind', iosDevice({ kind: 'alert' })],
+    ])('are refused %s', async (_name, body) => {
+        const h = createHarness();
+        const response = await postJson(h.request, '/v1/devices/register', body);
+        expect(response.status).toBe(400);
+        expect(h.sqlite.prepare('SELECT COUNT(*) AS n FROM devices').get()).toEqual({ n: 0 });
+    });
+});
+
 describe('nativeToken alias', () => {
     it('still accepts the original nativeToken field', async () => {
         const h = createHarness();
