@@ -49,12 +49,16 @@ final class StartViewController: UIViewController {
     /// Happy Cloud's half tagged Beta, or Beta · Waitlist while a server
     /// of this phone's is on the waitlist.
     private let toggle: ConnectToggle
-    private let start = RoundButton(title: Strings.Start.computerAction)
+    private static func primary() -> RoundButton {
+        RoundButton(wrappingTitle: Strings.Start.computerAction, reserving: [Strings.Start.computerAction, Strings.Start.cloudAction])
+    }
+
+    private let start = StartViewController.primary()
     /// Between Start and Scan QR code, faint.
     private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
     /// Scan QR code: Start's size in regular glass, the secondary action
     /// beside the filled one.
-    private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+    private let scan = RoundButton(wrappingTitle: Strings.Onboarding.scanButton)
     private(set) var way: Way
     private lazy var more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
         UIDeferredMenuElement.uncached { [weak self] done in
@@ -182,10 +186,9 @@ final class StartViewController: UIViewController {
 
     private static func layout(size: CGSize, safeArea: LayoutInsets, start: RoundButton, scan: RoundButton, or: StyledLabel, toggle: ConnectToggle,
                                slides: [StartLayout.Slide], dots: CGSize) -> StartLayout {
-        StartLayout(size: size, safeArea: safeArea, button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-                    cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-                    separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
-                    slides: slides, dots: dots, toggle: toggle.sizeThatFits(.zero).height)
+        let width = StartLayout.actionWidth(size: size, safeArea: safeArea, titles: [start.titleMeasure, scan.titleMeasure], matching: toggle.preferredWidth)
+        return StartLayout(size: size, safeArea: safeArea, button: start.layout(width: width).size, cloud: scan.layout(width: width).size,
+                           separator: or.measurable.size(fitting: width), slides: slides, dots: dots, toggle: toggle.measurable.height(fitting: width))
     }
 
     /// The first screen's pieces, measured and never shown, for the next
@@ -196,8 +199,8 @@ final class StartViewController: UIViewController {
         private let slides = StartGalleryView.Measure()
         private let toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud], identifiers: ["", ""],
                                            tags: [nil, Strings.Start.cloudTag])
-        private let start = RoundButton(title: Strings.Start.computerAction)
-        private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+        private let start = StartViewController.primary()
+        private let scan = RoundButton(wrappingTitle: Strings.Onboarding.scanButton)
         private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
 
         init() { or.string = Strings.Start.or }

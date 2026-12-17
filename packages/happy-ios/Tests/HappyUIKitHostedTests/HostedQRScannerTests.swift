@@ -208,8 +208,7 @@ final class HostedQRScannerTests: XCTestCase {
         }
         try await wait { scanner.camera.state.availability == .noCamera }
         scanner.view.layoutIfNeeded()
-        let texts = scanner.view.subviews.compactMap { ($0 as? StyledLabel).flatMap { $0.isHidden ? nil : $0.string } }
-        XCTAssertEqual(texts, [Strings.Scanner.unavailable])
+        XCTAssertEqual(scanner.visibleScannerTexts, [Strings.Scanner.unavailable])
         scanner.camera.onCodes?(["done"])
     }
 

@@ -5,6 +5,18 @@ import HappyLayout
 import UIKit
 import XCTest
 
+extension QRScannerViewController {
+    /// Includes the scrollable permission message, excluding button titles.
+    var visibleScannerTexts: [String] {
+        func labels(in view: UIView) -> [String] {
+            guard !view.isHidden, !(view is UIControl) else { return [] }
+            if let label = view as? StyledLabel { return [label.string] }
+            return view.subviews.flatMap { labels(in: $0) }
+        }
+        return labels(in: view)
+    }
+}
+
 /// The scanner over a stand-in engine: what it asks of the camera, and
 /// what it shows for each thing the camera reports.
 @MainActor
@@ -26,10 +38,6 @@ final class HostedQRScannerEngineTests: XCTestCase {
         return scanner
     }
 
-    private func visibleTexts(_ scanner: QRScannerViewController) -> [String] {
-        scanner.view.subviews.compactMap { ($0 as? StyledLabel).flatMap { $0.isHidden ? nil : $0.string } }
-    }
-
     private func areas(_ camera: FixtureCamera) -> [CGRect] {
         camera.calls.compactMap { call in
             if case .scanArea(let area) = call { area } else { nil }
@@ -46,7 +54,7 @@ final class HostedQRScannerEngineTests: XCTestCase {
         XCTAssertEqual(camera.calls.first, .run(CameraConfiguration(mode: .qr), asking: true))
         let expected = QRScannerLayout.scanArea(viewfinder: try viewfinder(scanner), preview: camera.preview.bounds.size, video: video, rotation: 90)
         XCTAssertEqual(areas(camera).last, expected)
-        XCTAssertEqual(visibleTexts(scanner), [Strings.Scanner.hint])
+        XCTAssertEqual(scanner.visibleScannerTexts, [Strings.Scanner.hint])
     }
 
     /// A turn of the device or the window changes the preview's rotation,
@@ -65,22 +73,22 @@ final class HostedQRScannerEngineTests: XCTestCase {
 
     func testRefusedShowsSettingsAndRestrictedSaysSo() async throws {
         let denied = try await show(FixtureCamera(availability: .denied))
-        XCTAssertEqual(visibleTexts(denied), [Strings.Modals.cameraPermissionsRequiredToScanQr])
+        XCTAssertEqual(denied.visibleScannerTexts, [Strings.Modals.cameraPermissionsRequiredToScanQr])
         let restricted = try await show(FixtureCamera(availability: .restricted))
-        XCTAssertEqual(visibleTexts(restricted), [Strings.Camera.restricted])
+        XCTAssertEqual(restricted.visibleScannerTexts, [Strings.Camera.restricted])
         let none = try await show(FixtureCamera(availability: .noCamera))
-        XCTAssertEqual(visibleTexts(none), [Strings.Scanner.unavailable])
+        XCTAssertEqual(none.visibleScannerTexts, [Strings.Scanner.unavailable])
     }
 
     func testAnInterruptionSaysWhyAndClearsWhenItEnds() async throws {
         let camera = FixtureCamera()
         let scanner = try await show(camera)
         camera.report { $0.interruption = .inUse }
-        XCTAssertEqual(visibleTexts(scanner), [Strings.Camera.inUse])
+        XCTAssertEqual(scanner.visibleScannerTexts, [Strings.Camera.inUse])
         camera.report { $0.interruption = .systemPressure }
-        XCTAssertEqual(visibleTexts(scanner), [Strings.Camera.systemPressure])
+        XCTAssertEqual(scanner.visibleScannerTexts, [Strings.Camera.systemPressure])
         camera.report { $0.interruption = nil }
-        XCTAssertEqual(visibleTexts(scanner), [Strings.Scanner.hint])
+        XCTAssertEqual(scanner.visibleScannerTexts, [Strings.Scanner.hint])
     }
 
     func testACodeStopsTheCameraAndIsReported() async throws {

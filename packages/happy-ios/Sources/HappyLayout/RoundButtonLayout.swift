@@ -45,6 +45,8 @@ public struct RoundButtonMetrics: Equatable, Sendable {
     public static let minimumWidth: CGFloat = 64
     /// Vertical padding of the inverted (wrapping) variant.
     public static let invertedPaddingVertical: CGFloat = 8
+    /// A wrapping pill leaves more of its column for long words.
+    public static let wrappingPaddingHorizontal: CGFloat = 12
     /// Between the spinner and the loading title.
     public static let inlineSpinnerSpacing: CGFloat = 10
     /// Between a glyph and the title after it.
@@ -65,6 +67,7 @@ public struct RoundButtonLayout: Equatable, Sendable {
         public var width: CGFloat
         public var size: RoundButtonSize
         public var display: RoundButtonDisplay
+        public var wrapsTitle: Bool
         /// The visible label: the title, or the loading title when inline.
         public var label: Measurable
         public var loading: Loading
@@ -73,10 +76,11 @@ public struct RoundButtonLayout: Equatable, Sendable {
         public var icon: CGSize?
 
         public init(width: CGFloat, size: RoundButtonSize = .large, display: RoundButtonDisplay = .filled, label: Measurable, loading: Loading = .none,
-                    icon: CGSize? = nil) {
+                    icon: CGSize? = nil, wrapsTitle: Bool = false) {
             self.width = width
             self.size = size
             self.display = display
+            self.wrapsTitle = wrapsTitle
             self.label = label
             self.loading = loading
             self.icon = icon
@@ -93,7 +97,8 @@ public struct RoundButtonLayout: Equatable, Sendable {
     public init(_ input: Input) {
         let metrics = RoundButtonMetrics.of(input.size)
         let width = max(RoundButtonMetrics.minimumWidth, input.width)
-        let innerWidth = max(0, width - metrics.paddingHorizontal * 2)
+        let padding = input.wrapsTitle ? RoundButtonMetrics.wrappingPaddingHorizontal : metrics.paddingHorizontal
+        let innerWidth = max(0, width - padding * 2)
 
         let spinnerSize: CGSize?
         let labelWidthLimit: CGFloat
@@ -112,11 +117,12 @@ public struct RoundButtonLayout: Equatable, Sendable {
         }
 
         let labelSize = input.label.size(fitting: labelWidthLimit)
-        let paddingVertical = input.display == .inverted ? RoundButtonMetrics.invertedPaddingVertical : 0
+        let paddingVertical = input.display == .inverted || input.wrapsTitle ? RoundButtonMetrics.invertedPaddingVertical : 0
         let height = max(metrics.height, labelSize.height + paddingVertical * 2, spinnerSize?.height ?? 0, iconSize?.height ?? 0)
         let midY = height / 2
         size = CGSize(width: width, height: height)
-        cornerRadius = height / 2
+        // A tall capsule would cut across the first and last lines.
+        cornerRadius = input.wrapsTitle ? metrics.height / 2 : height / 2
 
         switch input.loading {
         case .inline(let spinner):
@@ -131,7 +137,7 @@ public struct RoundButtonLayout: Equatable, Sendable {
             )
         case .overlay(let spinner):
             self.spinner = CGRect(x: (width - spinner.width) / 2, y: midY - spinner.height / 2, width: spinner.width, height: spinner.height)
-            label = CGRect(x: metrics.paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
+            label = CGRect(x: padding, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
         case .none:
             self.spinner = nil
             if let iconSize {
@@ -141,7 +147,7 @@ public struct RoundButtonLayout: Equatable, Sendable {
                 label = CGRect(x: x + iconSize.width + RoundButtonMetrics.iconSpacing, y: midY - labelSize.height / 2, width: labelSize.width, height: labelSize.height)
             } else {
                 // The label spans the inner width so centred text stays centred.
-                label = CGRect(x: metrics.paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
+                label = CGRect(x: padding, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
             }
         }
     }

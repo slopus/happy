@@ -128,6 +128,28 @@ public final class RoundButton: UIControl {
     private let iconView = UIImageView()
     let spinner = UIActivityIndicatorView(style: .medium)
 
+    /// Only steps that measure their full scrollable content opt in. Reserve
+    /// the largest choice so changing the selected way doesn't move the stack.
+    private var reservedTitles: [StyledLabel] = []
+    convenience init(wrappingTitle title: String, reserving alternatives: [String] = []) {
+        self.init(title: title)
+        label.numberOfLines = 0
+        reservedTitles = alternatives.map { title in
+            let other = StyledLabel(style: label.style, color: label.color, alignment: label.alignment)
+            other.string = title
+            other.isHidden = true
+            other.isAccessibilityElement = false
+            addSubview(other)
+            return other
+        }
+    }
+
+    var titleMeasure: Measurable {
+        if let measuredLabelSize { return .fixed(measuredLabelSize) }
+        if reservedTitles.isEmpty { return label.measurable }
+        return .largest(of: reservedTitles.map(\.measurable))
+    }
+
     public init(title: String, size: RoundButtonSize = .large, display: RoundButtonDisplay = .filled) {
         self.title = title
         self.size = size
@@ -171,8 +193,8 @@ public final class RoundButton: UIControl {
         let loading: RoundButtonLayout.Loading = !isLoading ? .none
             : inline ? .inline(spinner: spinnerSize)
             : .overlay(spinner: spinnerSize)
-        let label = measuredLabelSize.map(Measurable.fixed) ?? label.measurable
-        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size))
+        return RoundButtonLayout(.init(width: width, size: size, display: display, label: titleMeasure, loading: loading, icon: icon?.size,
+                                       wrapsTitle: display == .filled && label.numberOfLines == 0))
     }
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {

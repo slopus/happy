@@ -67,33 +67,36 @@ final class ConnectToggle: UIView {
         onChange?(number)
     }
 
+    private var titles: [Measurable] { segments.map { $0.label.measurable } }
+
+    var preferredWidth: CGFloat { ConnectToggleLayout.preferredWidth(labels: titles) }
+
     override func sizeThatFits(_ size: CGSize) -> CGSize {
-        CGSize(width: size.width, height: ConnectToggleLayout.Metrics.height)
+        CGSize(width: size.width, height: layout(width: size.width).height)
     }
 
-    private var layout: ConnectToggleLayout {
-        ConnectToggleLayout(width: bounds.width, labels: segments.map { $0.label.measurable.size(fitting: .greatestFiniteMagnitude) },
-                            tags: tags.map { $0?.sizeThatFits(.zero) ?? .zero })
+    private func layout(width: CGFloat) -> ConnectToggleLayout {
+        ConnectToggleLayout(width: width, labels: titles, tags: tags.map { $0?.sizeThatFits(.zero) ?? .zero })
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let layout = layout
+        let layout = layout(width: bounds.width)
         track.setLayoutFrame(bounds)
-        track.layer.cornerRadius = bounds.height / 2
+        track.layer.cornerRadius = ConnectToggleLayout.Metrics.trackRadius
         for (number, segment) in segments.enumerated() {
             segment.setLayoutFrame(layout.segments[number])
             segment.label.setLayoutFrame(layout.labels[number])
             tags[number]?.setLayoutFrame(layout.tags[number])
         }
-        layoutThumb()
+        layoutThumb(layout)
     }
 
-    private func layoutThumb() {
-        let layout = layout
+    private func layoutThumb(_ measured: ConnectToggleLayout? = nil) {
+        let layout = measured ?? layout(width: bounds.width)
         guard layout.segments.indices.contains(selected) else { return }
         thumb.setLayoutFrame(layout.segments[selected])
-        thumb.layer.cornerRadius = layout.segments[selected].height / 2
+        thumb.layer.cornerRadius = ConnectToggleLayout.Metrics.thumbRadius
     }
 
     private func update() {
@@ -111,7 +114,7 @@ final class ConnectToggle: UIView {
     /// One half: its words, in the gradient's ink, or the pill's colour on
     /// the thumb.
     private final class Segment: UIControl {
-        let label = StyledLabel(style: TextStyles.secondaryAction, color: Palette.startText, lines: 1, alignment: .center)
+        let label = StyledLabel(style: TextStyles.secondaryAction, color: Palette.startText, alignment: .center)
 
         var isChosen = false {
             didSet {

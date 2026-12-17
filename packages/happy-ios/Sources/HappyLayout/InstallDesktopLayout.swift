@@ -108,7 +108,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// screen's bar ends, from the window's top: the upper filler's room
     /// starts there. `note` is the line over the second action, its own size.
     public init(size: CGSize, safeArea: LayoutInsets, barBottom: CGFloat, start: StartLayout, title: Measurable, numbers: [Measurable], steps stepWords: [Measurable],
-                button buttonSize: CGSize, note noteSize: CGSize = .zero) {
+                button buttonSize: CGSize, note noteSize: CGSize = .zero, secondary secondarySize: CGSize? = nil) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         // The slides' column.
@@ -123,18 +123,29 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let words = titleSize.height + M.titleGap + stepsHeight
         let stage = max(start.gallery.height, side + start.artGap + words)
         let artY = start.gallery.minY + start.art.minY
-        let buttonY = max(start.button.minY, artY + stage + M.margin)
+        // Keep the shared button line while it fits. When Start scrolls,
+        // don't scroll past empty space for a stacked toggle that isn't here.
+        let overflow = max(0, start.contentHeight - (size.height - safeArea.vertical))
+        let extraToggle = max(0, start.toggle.height - ConnectToggleLayout.Metrics.height)
+        let buttonY = max(start.button.minY - min(overflow, extraToggle), artY + stage + M.margin)
         func centred(_ size: CGSize, _ y: CGFloat) -> CGRect {
             CGRect(x: safeArea.left + (width - size.width) / 2, y: y, width: size.width, height: size.height)
         }
         button = centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY)
-        secondary = start.cloud == .zero ? .zero : start.cloud.offsetBy(dx: 0, dy: button.minY - start.button.minY)
         if noteSize.height > 0, start.separator != .zero {
             let noteWidth = min(textWidth, ceil(noteSize.width))
-            note = CGRect(x: safeArea.left + ((width - noteWidth) / 2).rounded(), y: start.separator.minY + button.minY - start.button.minY,
+            note = CGRect(x: safeArea.left + ((width - noteWidth) / 2).rounded(), y: button.maxY + StartLayout.Metrics.separatorGap,
                           width: noteWidth, height: ceil(noteSize.height))
         } else {
             note = .zero
+        }
+        // Keep the first screen's gap unless the caption needs more room.
+        if start.cloud != .zero {
+            let gap = start.cloud.minY - start.button.maxY
+            let y = max(button.maxY + gap, note.maxY + StartLayout.Metrics.separatorGap)
+            secondary = centred(secondarySize ?? start.cloud.size, y)
+        } else {
+            secondary = .zero
         }
         art = centred(CGSize(width: side, height: side), artY)
         var y = art.maxY + start.artGap
@@ -147,7 +158,8 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let targetHeight = max(M.linkMinHeight, site.height)
         link = CGRect(x: site.minX - M.linkPadding, y: site.midY - targetHeight / 2, width: site.width + M.linkPadding * 2, height: targetHeight)
         linkLabel = CGRect(x: M.linkPadding, y: (targetHeight - site.height) / 2, width: site.width, height: site.height)
-        contentHeight = max(size.height, button.maxY + start.bottomPadding + safeArea.bottom)
+        let bottom = secondary == .zero ? button.maxY + start.bottomPadding : secondary.maxY + StartLayout.Metrics.cloudBottomPadding
+        contentHeight = max(size.height, bottom + safeArea.bottom)
 
         let wordsBottom = rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY
         // Each room, and what a filler keeps clear at its bottom end (at its top, always a control's margin).

@@ -7,7 +7,7 @@ import CoreGraphics
 /// fills the window; ⋯ (the other ways in and Get help) is at the top right, Close (where the
 /// screen is Connect's, presented) at the top left; the toggle between Happy Cloud and
 /// Self Hosted sits 16 over Start; Start is centred across, as wide as its label
-/// (at least 200), 48 above the bottom inset, with a second action under it
+/// (at least 280 where it fits), 48 above the bottom inset, with a second action under it
 /// where the screen has one (the first screen's Scan QR code, with a faint
 /// "or" between the two; Happy Cloud's welcome's GitHub: Start rises
 /// when they don't fit in its 48); the slides and their dots are centred
@@ -114,6 +114,14 @@ public struct StartLayout: Equatable, Sendable {
     /// The scrolled content's height, the safe area's when it all fits.
     public var contentHeight: CGFloat
 
+    /// Measure both pills at their final shared width. They can grow from
+    /// 280 to the words' column before either the toggle or a title wraps.
+    public static func actionWidth(size: CGSize, safeArea: LayoutInsets, titles: [Measurable], matching: CGFloat = 0) -> CGFloat {
+        let column = min(Metrics.columnMaxWidth, max(0, size.width - safeArea.horizontal - Metrics.sidePadding * 2))
+        let widest = titles.map { ceil($0.size(fitting: .greatestFiniteMagnitude).width) }.max() ?? 0
+        return min(column, max(Metrics.buttonMinWidth, widest + RoundButtonMetrics.wrappingPaddingHorizontal * 2, matching))
+    }
+
     /// `button` is Start's own size, as wide as its label; it is widened
     /// to the minimum and kept inside the safe area. `dots` is the page
     /// control's own size for the slides. `separator` is the "or"'s own
@@ -145,7 +153,7 @@ public struct StartLayout: Equatable, Sendable {
         // Under ⋯'s row, over Start.
         let top = M.controlsPadding + M.control
         // Both buttons as wide as the wider, so neither reads as the lesser.
-        let buttonWidth = min(width, max(M.buttonMinWidth, buttonSize.width, cloudSize.width))
+        let buttonWidth = min(width, max(min(column, M.buttonMinWidth), buttonSize.width, cloudSize.width))
         // Between Start and the second action: 12, or the "or" 12 from each.
         let separated = cloudSize.height > 0 && separatorSize.height > 0
         let gap = separated ? M.separatorGap * 2 + ceil(separatorSize.height) : M.buttonGap

@@ -26,6 +26,7 @@ public struct QRScannerLayout: Equatable, Sendable {
         public static let closeButtonMargin: CGFloat = 8
         public static let messageButtonSpacing: CGFloat = 24
         public static let messageButtonMaxWidth: CGFloat = 280
+        public static let messageMinMargin: CGFloat = 16
         /// Past this the picture jumps about too much to aim.
         public static let maxFocusZoom: CGFloat = 3
     }
@@ -55,6 +56,14 @@ public struct QRScannerLayout: Equatable, Sendable {
     public var explanation: CGRect?
     public var message: CGRect?
     public var button: CGRect?
+    /// Message and button are in screen coordinates at rest. Only these
+    /// two scroll, below the fixed close button and above the bottom inset.
+    public var messageViewport: CGRect = .zero
+    public var messageContentSize: CGSize = .zero
+
+    public func inMessageScroll(_ frame: CGRect) -> CGRect {
+        frame.offsetBy(dx: -messageViewport.minX, dy: -messageViewport.minY)
+    }
 
     public static func textWidth(size: CGSize, safeArea: LayoutInsets) -> CGFloat {
         max(0, size.width - safeArea.horizontal - Metrics.textPaddingHorizontal * 2)
@@ -172,18 +181,26 @@ public struct QRScannerLayout: Equatable, Sendable {
             message = nil
             button = nil
         case .message(let text, let button):
-            let textHeight = text.height(fitting: textWidth)
-            let buttonWidth = Self.buttonWidth(size: size, safeArea: insets)
+            let standardWidth = Self.buttonWidth(size: size, safeArea: insets)
+            let expanded = button.height(fitting: standardWidth) > RoundButtonMetrics.of(.large).height
+            let messageWidth = expanded ? max(0, safe.width - M.messageMinMargin * 2) : textWidth
+            let textHeight = text.height(fitting: messageWidth)
+            let buttonWidth = expanded ? min(messageWidth, StartLayout.Metrics.columnMaxWidth) : standardWidth
             let buttonHeight = button.height(fitting: buttonWidth)
-            let total = textHeight + M.messageButtonSpacing + buttonHeight
-            let top = safe.midY - total / 2
-            message = CGRect(x: textX, y: top, width: textWidth, height: textHeight)
+            let first = close.maxY + M.closeButtonMargin
+            messageViewport = CGRect(x: safe.minX, y: first, width: safe.width, height: max(0, safe.maxY - first))
+            let spare = messageViewport.height - textHeight - buttonHeight - M.closeButtonMargin
+            let gap = min(M.messageButtonSpacing, max(M.messageButtonSpacing / 2, spare.rounded(.down)))
+            let total = textHeight + gap + buttonHeight
+            let top = max(first, safe.midY - total / 2)
+            message = CGRect(x: safe.midX - messageWidth / 2, y: top, width: messageWidth, height: textHeight)
             self.button = CGRect(
-                x: textX + (textWidth - buttonWidth) / 2,
-                y: top + textHeight + M.messageButtonSpacing,
+                x: safe.midX - buttonWidth / 2,
+                y: top + textHeight + gap,
                 width: buttonWidth,
                 height: buttonHeight
             )
+            messageContentSize = CGSize(width: safe.width, height: max(messageViewport.height, top - first + total + M.closeButtonMargin))
             viewfinder = nil
             hint = nil
             explanation = nil

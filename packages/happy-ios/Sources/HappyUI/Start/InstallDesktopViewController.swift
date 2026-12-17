@@ -52,10 +52,10 @@ final class InstallDesktopViewController: UIViewController {
         label.string = string
         return label
     }
-    private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+    private let scan = RoundButton(wrappingTitle: Strings.Onboarding.scanButton)
     /// Over Continue on this phone, faint, where the first screen's "or" is.
     private let note = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 0, alignment: .center)
-    private let phone = RoundButton(title: Strings.Start.onThisPhone)
+    private let phone = RoundButton(wrappingTitle: Strings.Start.onThisPhone)
     private lazy var more = UIBarButtonItem(
         image: UIImage(systemName: "ellipsis"),
         menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
@@ -122,19 +122,22 @@ final class InstallDesktopViewController: UIViewController {
             insets.top = max(0, insets.top - bar.frame.height)
         }
         let safeArea = LayoutInsets(insets)
-        let button = scan.layout(width: StartLayout.Metrics.buttonMinWidth).size
+        let start = reference.layout(size: view.bounds.size, safeArea: safeArea)
+        let width = StartLayout.actionWidth(size: view.bounds.size, safeArea: safeArea,
+                                            titles: [scan.titleMeasure, phone.titleMeasure], matching: start.button.width)
         let layout = InstallDesktopLayout(
             size: view.bounds.size,
             safeArea: safeArea,
             barBottom: view.safeAreaInsets.top,
             // The first screen's own: the TV where its mark is, Scan QR
             // code and Continue on this phone where its two buttons are.
-            start: reference.layout(size: view.bounds.size, safeArea: safeArea),
+            start: start,
             title: titleLabel.measurable,
             numbers: numbers.map(\.measurable),
             steps: [site.label.measurable, follow.measurable],
-            button: button,
-            note: note.measurable.size(fitting: StartLayout.Metrics.buttonMinWidth)
+            button: scan.layout(width: width).size,
+            note: note.measurable.size(fitting: width),
+            secondary: phone.layout(width: width).size
         )
         self.layout = layout
         scroll.frame = view.bounds

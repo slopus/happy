@@ -42,7 +42,8 @@ public final class QRScannerViewController: UIViewController {
     private let hintLabel = StyledLabel(style: TextStyles.scannerHint, color: ColorToken(light: .white, dark: .white), alignment: .center)
     private let explanationLabel = StyledLabel(style: TextStyles.scannerHint, color: ColorToken(light: .white, dark: .white), alignment: .center)
     private let messageLabel = StyledLabel(style: TextStyles.scannerMessage, color: Palette.text, alignment: .center)
-    private let settingsButton = RoundButton(title: Strings.Scanner.openSettings)
+    private let messageScroll = UIScrollView()
+    private let settingsButton = RoundButton(wrappingTitle: Strings.Scanner.openSettings)
     private let closeButton = UIButton(type: .system)
     private let moreButton = UIButton(type: .system)
     private var finished = false
@@ -79,13 +80,15 @@ public final class QRScannerViewController: UIViewController {
         explanationLabel.string = explanation ?? ""
         explanationLabel.accessibilityIdentifier = "scanner-explanation"
         view.addSubview(explanationLabel)
-        view.addSubview(messageLabel)
+        messageScroll.contentInsetAdjustmentBehavior = .never
+        view.addSubview(messageScroll)
+        messageScroll.addSubview(messageLabel)
         settingsButton.onTap = { [weak self] in
             if let step = self?.analyticsStep { Analytics.shared.controlUsed(.pairCameraSettings, on: step) }
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
             UIApplication.shared.open(url)
         }
-        view.addSubview(settingsButton)
+        messageScroll.addSubview(settingsButton)
         // happy-app shows the system scanner, so there is no RN icon to
         // match; Ionicons' close, as happy-app's own close buttons use.
         closeButton.setImage(.icon(.ionicons("close"), size: 22), for: .normal)
@@ -135,8 +138,10 @@ public final class QRScannerViewController: UIViewController {
         overlay.viewfinder = layout.viewfinder
         if let frame = layout.hint { hintLabel.setLayoutFrame(frame) }
         if let frame = layout.explanation { explanationLabel.setLayoutFrame(frame) }
-        if let frame = layout.message { messageLabel.setLayoutFrame(frame) }
-        if let frame = layout.button { settingsButton.setLayoutFrame(frame) }
+        messageScroll.frame = layout.messageViewport
+        messageScroll.contentSize = layout.messageContentSize
+        if let frame = layout.message { messageLabel.setLayoutFrame(layout.inMessageScroll(frame)) }
+        if let frame = layout.button { settingsButton.setLayoutFrame(layout.inMessageScroll(frame)) }
         closeButton.setLayoutFrame(layout.close)
         // The close button's mirror at the right.
         moreButton.setLayoutFrame(CGRect(x: view.bounds.width - layout.close.maxX, y: layout.close.minY, width: layout.close.width, height: layout.close.height))
@@ -196,7 +201,7 @@ public final class QRScannerViewController: UIViewController {
         overlay.isHidden = !scanning
         hintLabel.isHidden = !scanning
         explanationLabel.isHidden = !scanning || explanationLabel.string.isEmpty
-        messageLabel.isHidden = scanning
+        messageScroll.isHidden = scanning
         settingsButton.isHidden = mode != .denied
         closeButton.tintColor = scanning ? .white : UIColor(Palette.text)
         moreButton.tintColor = closeButton.tintColor
