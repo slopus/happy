@@ -1,0 +1,96 @@
+import Foundation
+import HappyWire
+
+/// How much of a conversation's transcript is shown (desktop's
+/// `HappyAgentTranscriptDisplay`). It is the same conversation either way,
+/// read and written through the same routes.
+public enum TranscriptDisplay: Equatable, Sendable {
+    /// Everything, as every chat.
+    case full
+    /// An automaton's root agent's conversation as people read it: their
+    /// own messages (and the rows their form answers and Gen UI actions
+    /// make), each `automaton_reply` call as the agent's message in its
+    /// words, and each `gen_ui` call as the card or form it shows. Its
+    /// other text, thinking, tool calls, results, failures and turn rows
+    /// are left out. The working line shows only while a reply is pending
+    /// (`Conversation.setReplyPending`), never from the run's state.
+    case automatonReplies
+}
+
+/// One line of an automaton's log: what its root agent wrote with
+/// `automaton_log`, shown on its canvas card, never in its chat.
+public struct AutomatonLogLine: Equatable, Sendable, Identifiable {
+    /// The call's ID, stable while its text streams in and after.
+    public var id: String
+    public var text: String
+    /// When the call was made, in ms; nil where not known.
+    public var at: Double?
+
+    public init(id: String, text: String, at: Double?) {
+        self.id = id; self.text = text; self.at = at
+    }
+}
+
+/// The `automatonReplies` projection over a conversation's items, pure so
+/// it is tested on Linux.
+public enum AutomatonTranscript {
+    /// The tool an automaton's root agent replies to people with; its `text` argument is the reply.
+    public static let replyTool = "automaton_reply"
+    /// Its log, `{text}`: shown on its card, never in its chat.
+    public static let logTool = "automaton_log"
+    /// Any agent's Gen UI card or form, which an automaton asks people with.
+    public static let genUITool = "gen_ui"
+
+    /// `items` as an automaton's chat shows them (`TranscriptDisplay.automatonReplies`).
+    /// An item kept as it was keeps its making; a reply made from a call
+    /// is the same making while its call is (`ChatItem.derived`).
+    public static func shown(_ items: [ChatItem]) -> [ChatItem] {
+        items.compactMap { item in
+            switch item.role {
+            case .user, .actionResult, .formAnswer, .divider:
+                return item
+            case .tool(let tool):
+                if tool.name == genUITool || tool.presentation?.type == "gen_ui" {
+                    return item.derived(1) { $0.turn = nil }
+                }
+                guard tool.name == replyTool, !tool.failed, let text = replyText(tool), !text.isEmpty else { return nil }
+                return item.derived(2) { reply in
+                    reply.role = .agent
+                    reply.pieces = Conversation.pieces(text, shown: [:], streaming: tool.running)
+                    reply.turn = nil
+                }
+            case .agent, .collaborator, .own, .failure, .thinking, .turnEnd, .question, .trace, .section, .unreadable, .configuration, .service:
+                return nil
+            }
+        }
+    }
+
+    /// A reply call's words, trimmed; nil while it says nothing yet.
+    static func replyText(_ tool: ChatItem.Tool) -> String? {
+        guard let text = tool.arguments?["text"]?.stringValue else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// An automaton's log, oldest first: each `automaton_log` call's text in
+    /// its root agent's transcript, the same items its chat is shown from.
+    /// A refused call, or one that says nothing yet, is no line.
+    public static func log(_ items: [ChatItem]) -> [AutomatonLogLine] {
+        items.compactMap { item in
+            guard case .tool(let tool) = item.role, tool.name == logTool, !tool.failed,
+                  let text = tool.arguments?["text"]?.stringValue, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return AutomatonLogLine(id: tool.callId.isEmpty ? item.id : tool.callId, text: text, at: item.madeAt)
+        }
+    }
+
+    /// The last `count` lines, as the canvas card shows them.
+    public static func tail(_ lines: [AutomatonLogLine], count: Int = 5) -> [AutomatonLogLine] {
+        Array(lines.suffix(count))
+    }
+
+    /// The working line an automaton's chat shows: "Thinking" with the time
+    /// since its reply was asked for, while one is; never from the run.
+    public static func activity(replyPending: AutomataWire.ReplyPending?) -> Activity? {
+        replyPending.map { Activity(phase: .thinking, startedAt: $0.since) }
+    }
+}

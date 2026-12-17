@@ -96,6 +96,12 @@ public actor SyncEngine {
     private var messagingState = MessagingLibrary.State()
     private var messagingFollowing: Task<Void, Never>?
     private var messagingTold: (me: String?, users: [String: TeamUser])?
+    /// The server's automata (cloud only), followed for as long as the
+    /// account is; home lists the live ones after the bots.
+    public nonisolated let automata: AutomataLibrary
+    /// The automata home lists, as last heard.
+    private var automataLive: [AutomataWire.Automaton] = []
+    private var automataFollowing: Task<Void, Never>?
     /// The Feed's row as home lists it: nil while there is no feed.
     private var feedRow: SidebarRows.FeedRow?
     private let cloud: Bool
@@ -316,6 +322,7 @@ public actor SyncEngine {
         )
         lookups = FeedLookups(routes: client, keep: keep)
         messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
+        automata = AutomataLibrary(routes: client)
         forward.engine = self
         pinDelivery.engine = self
         keep.engine = self
@@ -550,6 +557,8 @@ public actor SyncEngine {
         await artifacts.stop()
         await messaging.finish()
         messagingFollowing?.cancel()
+        await automata.finish()
+        automataFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
         directoryFollowing.forEach { $0.cancel() }
@@ -617,6 +626,7 @@ public actor SyncEngine {
             await spaces.startExternal()
             await artifacts.start()
             if cloud { await followMessaging() }
+            if cloud { await followAutomata() }
         } catch {
             // What this phone keeps could not be read: nothing to do with the link.
             // No bootstrap will come: whoever waits for health asks.
@@ -732,6 +742,7 @@ public actor SyncEngine {
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
                         if cloud { await messaging.resync() }
+                        if cloud { await automata.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
                         // A later hello is a race candidate's, opened from the cursor.
@@ -768,6 +779,9 @@ public actor SyncEngine {
                     }
                     if cloud, event["type"]?.stringValue?.hasPrefix(MessagingRules.eventPrefix) == true {
                         await messaging.receive(event, cursor: frame.id)
+                    }
+                    if cloud, event["type"]?.stringValue?.hasPrefix(AutomataLibrary.eventPrefix) == true {
+                        await automata.receive(event)
                     }
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
@@ -1362,7 +1376,8 @@ public actor SyncEngine {
             desktop.taskPins = overlay.pins(desktop.taskPins, returned: &returned)
             snapshot.taskPins = desktop.taskPins
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
-                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought))
+                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought,
+                                                              automata: automataLive))
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             agentRows = [:]
             for index in snapshot.allRows.indices {
@@ -1513,6 +1528,31 @@ public actor SyncEngine {
             changed = true
         }
         if changed { derive() }
+    }
+
+    // MARK: Automata
+
+    /// Home's automaton rows follow the automata list: a change that moves
+    /// no row (a status, a pending reply) draws nothing.
+    private func followAutomata() async {
+        guard automataFollowing == nil else { return }
+        await automata.start()
+        let states = await automata.states()
+        automataFollowing = Task { [weak self] in
+            for await state in states {
+                guard let self else { return }
+                await self.automataChanged(state)
+            }
+        }
+    }
+
+    private func automataChanged(_ state: AutomataLibrary.State) {
+        let live = state.live
+        let rows = { (list: [AutomataWire.Automaton]) in list.map(SidebarRows.automatonRow) }
+        guard rows(live) != rows(automataLive) else { automataLive = live; return }
+        automataLive = live
+        guard desktop != nil else { return }
+        derive()
     }
 
     // MARK: Messaging

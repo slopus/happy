@@ -422,6 +422,13 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// the bootstrap's, replaced whole by `agent.slash_commands.updated`,
     /// and kept with the conversation for when the computer is away.
     public var slashCommands: [AgentWire.SlashCommand] = []
+    /// How much of the transcript `items` holds (`Conversation.setDisplay`).
+    /// With `automatonReplies` the screen offers no Stop, and `activity`
+    /// is the pending reply's alone.
+    public var display: TranscriptDisplay = .full
+    /// An automaton's log (`AutomatonTranscript.log`), oldest first; empty
+    /// for a conversation shown whole.
+    public var log: [AutomatonLogLine] = []
 
     public init() {}
 }
@@ -670,6 +677,10 @@ public actor Conversation {
     private var showsThinking = false { didSet { if showsThinking != oldValue { itemContext += 1 } } }
     /// On screen, the reader at the newest message and at rest.
     private var readsNewest = false
+    /// How much of the transcript is shown (`TranscriptDisplay`).
+    private var display: TranscriptDisplay = .full
+    /// An automaton's reply awaited since (`automatonReplies` only).
+    private var replyPending: AutomataWire.ReplyPending?
 
     /// The draft as desktop keeps it (`connectHappyAgent` `setDraft`): this
     /// phone's copy first, saved to the computer 300 ms after the last
@@ -770,6 +781,25 @@ public actor Conversation {
 
     /// The reader is at the newest message and the scroll at rest: a run's
     /// end may trim what is above, as nothing read is there.
+    /// Shows the transcript as `display` has it: an automaton's chat is
+    /// `automatonReplies` (`AutomatonTranscript`), set before it is shown.
+    public func setDisplay(_ display: TranscriptDisplay) {
+        guard display != self.display else { return }
+        self.display = display
+        publish()
+    }
+
+    /// Since when an automaton's reply is awaited, as its automaton says
+    /// (`AutomataWire.Automaton.replyPending`): the working line shows
+    /// "Thinking" from then while it is set, and only then.
+    public func setReplyPending(_ pending: AutomataWire.ReplyPending?) {
+        guard pending != replyPending else { return }
+        replyPending = pending
+        guard display == .automatonReplies else { return }
+        snapshot.activity = AutomatonTranscript.activity(replyPending: pending)
+        continuation.yield(snapshot)
+    }
+
     public func setReadsNewest(_ readsNewest: Bool) {
         self.readsNewest = readsNewest
     }
@@ -2493,6 +2523,13 @@ public actor Conversation {
             items.append(ChatItem(id: notice.id, role: .actionResult(notice.result), pieces: [], delivery: .pending, time: notice.result.at).stamped())
             snapshot.actionResults.append(notice.result)
         }
+        snapshot.display = display
+        if display == .automatonReplies {
+            snapshot.log = AutomatonTranscript.log(items)
+            items = AutomatonTranscript.shown(items)
+        } else {
+            snapshot.log = []
+        }
         snapshot.items = items
         // Only steering for a run already going: a send that starts one is
         // its first message, not next in line.
@@ -2510,6 +2547,10 @@ public actor Conversation {
             working: snapshot.working, status: status, wait: wait, retrying: retrying, question: question,
             subagentsRunning: subagentsRunning, produced: produced, startedAt: activeRun?.startedAt
         )
+        if display == .automatonReplies {
+            snapshot.activity = AutomatonTranscript.activity(replyPending: replyPending)
+            snapshot.queued = 0
+        }
         continuation.yield(snapshot)
     }
 

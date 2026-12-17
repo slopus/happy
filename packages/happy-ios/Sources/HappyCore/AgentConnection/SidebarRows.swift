@@ -22,9 +22,11 @@ public enum SidebarRows {
     /// `returned`: tasks this phone sent back to Recent the server may not
     /// have said yet, with when (`Recent`). `brought`: tasks opened here
     /// and being joined or restored (`TaskAccess`), with when: listed, live
-    /// and first in Recent, until the server says.
+    /// and first in Recent, until the server says. `automata`: the
+    /// server's live automata (`AutomataLibrary`), each a row right after
+    /// the bots that opens its chat (`automatonRow`).
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
-                            returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:]) -> [Row] {
+                            returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:], automata: [AutomataWire.Automaton] = []) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         let tasksByID = Dictionary((desktop.tasks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -108,6 +110,7 @@ public enum SidebarRows {
         rows += messaging
         separator("direct:bots")
         for bot in bots { botRow(bot) }
+        for automaton in automata where !automaton.isArchived { rows.append(automatonRow(automaton)) }
         // After all bots (and their sessions), before any pinned tasks.
         if !openedSpaces.isEmpty {
             if rows.last?.id == "direct:bots" { rows.removeLast() }
@@ -158,6 +161,22 @@ public enum SidebarRows {
         }
         return rows
     }
+
+    /// An automaton's home row: its name and picture (else the placeholder
+    /// its ID picks), opening its root agent's conversation as an
+    /// automaton's chat (`targetKind` "automaton", `targetId` its ID). It
+    /// wears no run status: an automaton's agent is always at work, and its
+    /// chat tells only of its replies.
+    public static func automatonRow(_ automaton: AutomataWire.Automaton) -> Row {
+        let mark: Row.Mark = automaton.avatar.map { .image(path: automaton.avatarPath, thumbhash: $0.thumbhash ?? $0.digest) } ?? .placeholder(seed: automaton.id)
+        var row = Row(id: "automaton:\(automaton.id)", nodeId: "automaton:\(automaton.id)", kind: .space, label: automaton.name, mark: mark,
+                      agentId: automaton.agentId, targetKind: automatonKind)
+        row.targetId = automaton.id
+        return row
+    }
+
+    /// The `targetKind` of an automaton's row.
+    public static let automatonKind = "automaton"
 
     /// A group's icon as its heading wears it: its picture, its glyph, or
     /// the folder.
