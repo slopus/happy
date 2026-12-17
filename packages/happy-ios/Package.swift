@@ -26,7 +26,8 @@ let cryptoBackend: Target.Dependency = .product(
 
 // Happy Calls' media transport (packages/happy-calls-core): linked once
 // `build-ios.sh` there has built its xcframework, which isn't committed.
-// Without it the app builds with calls' media unavailable (`canImport`).
+// Without it a Debug build leaves calls' media out with a warning (`canImport`), and any other
+// build fails (HappyCallsApp.swift).
 let callsCore = FileManager.default.fileExists(atPath: Context.packageDirectory + "/../happy-calls-core/dist/HappyCallsCoreFFI.xcframework")
 
 let package = Package(

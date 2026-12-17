@@ -2,7 +2,8 @@
 # Builds the calls core for iOS: dist/HappyCallsCoreFFI.xcframework (device and Apple-silicon
 # simulator static libraries, with the UniFFI C header and module map) and regenerates the Swift
 # bindings in swift/Sources/HappyCallsCore. happy-ios links it through this folder's
-# Package.swift once the xcframework exists; without it the app builds with calls' media off.
+# Package.swift once the xcframework exists; without it a Debug build leaves calls' media out
+# with a warning, and a Preview, Release or archive build fails.
 #
 #   ./build-ios.sh            # release
 #   ./build-ios.sh --debug
