@@ -362,8 +362,9 @@ public enum SidebarRows {
     /// the folder (people, when it is shared).
     public static func folderMark(_ folder: Folder) -> Row.Mark {
         switch folder.icon {
-        // Shared, without an icon of its own: the people it is shared with.
-        case nil where folder.audience.isShared: .glyph("people-outline")
+        // A shared root without an icon of its own: the people it is
+        // shared with. A subfolder is its tree's, a folder.
+        case nil where folder.audience.isShared && folder.parentId == nil: .glyph("people-outline")
         case .glyph(let name): .glyph(pinGlyphPrefix + name)
         case .emoji(let value): .emoji(value)
         case .image(let digest, _, let thumbhash): .image(path: "/v0/folders/\(AgentClient.escape(folder.id))/image", thumbhash: thumbhash ?? digest)

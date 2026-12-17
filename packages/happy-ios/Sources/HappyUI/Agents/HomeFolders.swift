@@ -377,7 +377,9 @@ final class FolderTreePickerViewController: SettingsPageViewController {
             // Indented by its depth, as the sidebar nests it.
             let indent = String(repeating: "\u{2003}", count: Folders.depth(folder.id, in: all) - 1)
             var row = SettingsRow(id: "folder-\(folder.id)", title: indent + folder.name, accessory: .none, action: { [weak self] in self?.chose(folder.id) })
+            // Its icon in the row's square, as an account's picture stands.
             row.image = Self.mark(folder)
+            row.avatar = true
             row.squareImage = true
             return row
         }
