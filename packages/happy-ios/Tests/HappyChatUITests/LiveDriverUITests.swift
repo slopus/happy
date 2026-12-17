@@ -7,7 +7,7 @@ import XCTest
 /// `HAPPY_LIVE_SCRIPT` (`TEST_RUNNER_HAPPY_LIVE_SCRIPT` through xcodebuild) names a JSON file:
 /// `{ "arguments": [...], "out": "<dir>", "steps": [...] }`. Each step is one object:
 /// `{"tap": "<identifier or label>"}`, `{"tapAt": [x, y]}` (points in the window),
-/// `{"hold": "<identifier or label>"}`, `{"type": "<text>"}`, `{"wait": "<identifier or label>"}`,
+/// `{"hold": "<identifier or label>"}`, `{"drag": "<from>", "to": "<onto>"}` (held, then carried), `{"type": "<text>"}`, `{"wait": "<identifier or label>"}`,
 /// `{"gone": "<identifier or label>"}`, `{"sleep": <seconds>}`, `{"shot": "<name>"}`,
 /// `{"tree": "<name>"}` (the accessibility tree, as a missing element writes it too),
 /// `{"swipe": "up" | "down" | "left" | "right"}`, `{"run": "<shell line>"}` (written to
@@ -33,7 +33,16 @@ final class LiveDriverUITests: XCTestCase {
             if let point = step["tapAt"] as? [Double] {
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point[0], dy: point[1])).tap()
             }
+            if let name = step["button"] as? String {
+                let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).element(boundBy: max(0, app.buttons.matching(NSPredicate(format: "label == %@", name)).count - 1))
+                _ = button.waitForExistence(timeout: 10)
+                button.tap()
+            }
+            if let name = step["toggle"] as? String { app.switches.matching(NSPredicate(format: "label == %@", name)).firstMatch.tap() }
             if let name = step["hold"] as? String { try find(app, name).press(forDuration: 1.0) }
+            if let name = step["drag"] as? String, let onto = step["to"] as? String {
+                try find(app, name).press(forDuration: 0.8, thenDragTo: try find(app, onto), withVelocity: .slow, thenHoldForDuration: 0.6)
+            }
             if let text = step["type"] as? String { app.typeText(text) }
             if let name = step["wait"] as? String { _ = try find(app, name, timeout: step["timeout"] as? Double ?? 20) }
             if let name = step["gone"] as? String {

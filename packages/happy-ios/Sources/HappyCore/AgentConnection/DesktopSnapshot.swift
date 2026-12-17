@@ -142,20 +142,25 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// When the person last unpinned it or deleted the group it was in
         /// (ms): Recent's order counts it as activity (`Recent`).
         public var returnedAt: Double?
+        /// What the person hasn't read of it (`{ since, reason, … }`), nil
+        /// once read: a task's unread is the person's own (§1.8).
+        public var unread: JSONValue?
 
-        public init(taskId: String, orderKey: String? = nil, returnedAt: Double? = nil) {
+        public init(taskId: String, orderKey: String? = nil, returnedAt: Double? = nil, unread: JSONValue? = nil) {
             self.taskId = taskId
             self.orderKey = orderKey
             self.returnedAt = returnedAt
+            self.unread = unread
         }
 
-        enum CodingKeys: String, CodingKey { case taskId, orderKey, returnedAt }
+        enum CodingKeys: String, CodingKey { case taskId, orderKey, returnedAt, unread }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             taskId = try container.decode(String.self, forKey: .taskId)
             orderKey = try container.decodeIfPresent(String.self, forKey: .orderKey)
             returnedAt = (try? container.decodeIfPresent(Double.self, forKey: .returnedAt)) ?? nil
+            unread = (try? container.decodeIfPresent(JSONValue.self, forKey: .unread)).flatMap { $0 == .null ? nil : $0 }
         }
     }
     /// The person signed in: their team user (nil outside a team) and
@@ -237,6 +242,14 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     /// The person's pinned tasks (`TaskPins`); nil from a server without
     /// them, whose tasks keep the person's own order.
     public var taskPins: TaskPins?
+    /// The person's folders (`Folder`), in their sidebar order; nil from a
+    /// server without them, which keeps pins.
+    public var folders: [Folder]?
+    /// The person's own read positions and unread mentions, per agent
+    /// conversation; nil from a server without them.
+    public var conversationReads: [ConversationRead]?
+    /// What the server supports; nil from one that doesn't say here.
+    public var health: ServerHealth?
     public var surfaces: [Surface]?
     public var profile: Profile?
     public var userSettings: [UserSetting]?
@@ -249,7 +262,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public var cursor: String
 
     enum CodingKeys: String, CodingKey {
-        case projects, workspaces, bots, tasks, taskMemberships, taskPins, surfaces, profile, userSettings, feedUnread, archivedAgents, cursor
+        case projects, workspaces, bots, tasks, taskMemberships, taskPins, folders, conversationReads, health, surfaces, profile, userSettings, feedUnread, archivedAgents, cursor
     }
 
     public init(from decoder: Decoder) throws {
@@ -262,6 +275,10 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         taskMemberships = try container.decodeIfPresent([Membership].self, forKey: .taskMemberships)
         // Pins it can't read are none, never a lost bootstrap.
         taskPins = (try? container.decodeIfPresent(TaskPins.self, forKey: .taskPins)) ?? nil
+        // Folders and reads it can't read are none, never a lost bootstrap.
+        folders = (try? container.decodeIfPresent([Lossy<Folder>].self, forKey: .folders))?.compactMap(\.value)
+        conversationReads = (try? container.decodeIfPresent([Lossy<ConversationRead>].self, forKey: .conversationReads))?.compactMap(\.value)
+        health = (try? container.decodeIfPresent(ServerHealth.self, forKey: .health)) ?? nil
         surfaces = try container.decodeIfPresent([Surface].self, forKey: .surfaces)
         profile = try container.decodeIfPresent(Profile.self, forKey: .profile)
         userSettings = try container.decodeIfPresent([UserSetting].self, forKey: .userSettings)
@@ -269,6 +286,12 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         archivedAgents = (try? container.decodeIfPresent([Lossy<AgentWire.Agent>].self, forKey: .archivedAgents))?.compactMap(\.value)
         cursor = try container.decode(String.self, forKey: .cursor)
     }
+}
+
+extension DesktopSnapshot {
+    /// Whether home shows folders in place of pin groups: the server says
+    /// it has them, and the bootstrap carried them.
+    public var foldersOn: Bool { folders != nil && health?.supports("folders") == true }
 }
 
 public enum DesktopSettingKeys {

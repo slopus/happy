@@ -33,24 +33,33 @@ public enum SidebarRows {
         // One being brought in goes first, as a task made here does.
         memberships.insert(contentsOf: brought.keys.sorted().filter { !held.contains($0) && tasksByID[$0] != nil }.map { DesktopSnapshot.Membership(taskId: $0, orderKey: "") }, at: 0)
         let joined = Set(memberships.map(\.taskId))
+        let unreadTasks = Set(memberships.filter { $0.unread != nil }.map(\.taskId))
         func live(_ task: DesktopSnapshot.Owner) -> Bool { !task.isArchived || brought[task.id] != nil }
         // With pins, Recent is the joined tasks in no group, the latest
         // first; without, the person's tasks in their own order. A group
         // shows only the tasks the person is in and that are live.
-        let pins = desktop.taskPins
+        // With folders (§1), they take the pin groups' place: what is in
+        // one the person sees leaves its default section.
+        let folders = desktop.foldersOn ? desktop.folders ?? [] : nil
+        let filed = Set((folders ?? []).flatMap { $0.items.map(\.ref) })
+        let pins = folders == nil ? desktop.taskPins : TaskPins(groups: [])
         let groups = (pins?.groups ?? []).map { group in
             (group, group.tasks.compactMap { pin in tasksByID[pin.taskId].flatMap { joined.contains($0.id) && live($0) ? $0 : nil } })
         }.filter { !$0.1.isEmpty }
-        let recent = pins.map { Recent.order(memberships, tasks: tasksByID, pinned: $0.pinned, returned: returned.merging(brought) { max($0, $1) }) } ?? memberships.compactMap { tasksByID[$0.taskId] }
+        // A shared folder may hold a task the person reads but never joined.
+        let inFolders = Set(filed.filter { $0.kind == "task" && tasksByID[$0.id].map(live) == true }.map(\.id))
+        let recent = pins.map { Recent.order(memberships, tasks: tasksByID, pinned: $0.pinned.union(inFolders), returned: returned.merging(brought) { max($0, $1) }) } ?? memberships.compactMap { tasksByID[$0.taskId] }
         let tasks = recent.filter(live)
-        let bots = (desktop.bots ?? []).filter { !$0.isArchived }
+        let allBots = (desktop.bots ?? []).filter { !$0.isArchived }
+        let bots = allBots.filter { !filed.contains(FolderItemRef(kind: "bot", id: $0.id)) }
+        let botsByID = Dictionary(allBots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func collect(_ agent: AgentWire.Agent) {
             for child in agent.subtasks ?? [] {
                 if let workspaceId = child.workspaceId { descendants.insert(workspaceId) }
                 collect(child)
             }
         }
-        for owner in bots + tasks + groups.flatMap(\.1) { if let agent = owner.agent { collect(agent) } }
+        for owner in allBots + tasks + groups.flatMap(\.1) + inFolders.compactMap({ tasksByID[$0] }) { if let agent = owner.agent { collect(agent) } }
         // Every section is titled, on the phone too, and its "+"
         // makes what it holds where the phone can.
         func heading(_ id: String, _ title: String, add: SectionAdd?) {
@@ -71,7 +80,7 @@ public enum SidebarRows {
             // A subtask or a project's session has no mark, as on desktop.
             var row = Row(id: id, nodeId: id, kind: owner == nil ? .session : .space, depth: depth,
                 label: label ?? agent.title ?? "Untitled", mark: owner.map { ownerMark(kind: kind ?? "", $0, profile: desktop.profile, users: users) } ?? .none,
-                status: muted ? .none : status(agent), unread: !muted && agent.unread != nil,
+                status: muted ? .none : status(agent), unread: !muted && (agent.unread != nil || (kind == "task" && owner.map { unreadTasks.contains($0.id) } == true)),
                 isHappy: owner?.systemKey == "chief_of_staff", agentId: agent.id, workspaceId: agent.workspaceId, targetKind: kind)
             row.targetId = owner?.id
             // The Chief of Staff never, whatever an older server says.
@@ -83,6 +92,11 @@ public enum SidebarRows {
             if kind == "task" { row.isDraft = owner?.draft == true }
             rows.append(row)
             for child in children { agentRow(child, depth: depth + 1, muted: muted, subtask: true) }
+        }
+        // Mentions of the person in an agent conversation: "@N" at its row's end.
+        func mention(_ at: Int, _ count: Int) {
+            rows[at].mentions = count
+            if count > 0 { rows[at].badge = .mentions(count) }
         }
         func botRow(_ bot: DesktopSnapshot.Owner) {
             guard let agent = bot.agent else { return }
@@ -109,9 +123,69 @@ public enum SidebarRows {
             rows.append(Row(id: "direct:pipelines", nodeId: "direct:pipelines", kind: .space, label: "Pipelines", mark: .glyph("pipeline"), targetKind: "pipelines"))
         }
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
+        let reads = Dictionary((desktop.conversationReads ?? []).map { ($0.agentId, $0) }, uniquingKeysWith: { first, _ in first })
+        // A task's mentions are its conversations' together, subtasks' too.
+        var taskMentions: [String: Int] = [:]
+        for read in desktop.conversationReads ?? [] { if let taskId = read.taskId { taskMentions[taskId, default: 0] += read.mentions } }
+        // Folders under the places, over the messaging sections: each a
+        // heading over its card, folded as the person folded it.
+        var messaging = messaging
+        if let folders {
+            let channels = Dictionary(messaging.filter { $0.targetKind == MessagingRows.channelKind && $0.targetId != nil }.map { ($0.targetId!, $0) }, uniquingKeysWith: { first, _ in first })
+            messaging.removeAll { row in row.targetId.map { filed.contains(FolderItemRef(kind: "channel", id: $0)) } == true && row.targetKind == MessagingRows.channelKind }
+            heading("direct:folders", "Folders", add: .folder)
+            for folder in folders {
+                let headingAt = rows.count
+                var head = Row(id: "folder:\(folder.id)", nodeId: "folder:\(folder.id)", kind: .section, label: folder.name, mark: folderMark(folder),
+                               collapsed: folder.collapsed, targetKind: "folder")
+                head.targetId = folder.id
+                head.folderId = folder.id
+                head.add = .folderItems
+                head.shared = folder.audience.isShared
+                rows.append(head)
+                var unread = 0
+                var mentions = 0
+                for item in folder.items {
+                    let at = rows.count
+                    switch item.kind {
+                    case "task":
+                        guard let task = tasksByID[item.id], live(task), let agent = task.agent else { continue }
+                        agentRow(agent, depth: 0, label: task.name, owner: task, kind: "task")
+                        if rows.indices.contains(at) { mention(at, taskMentions[task.id] ?? 0) }
+                    case "bot":
+                        guard let bot = botsByID[item.id] else { continue }
+                        botRow(bot)
+                        if rows.indices.contains(at), let agentId = rows[at].agentId { mention(at, reads[agentId]?.mentions ?? 0) }
+                    case "channel":
+                        guard let channel = channels[item.id] else { continue }
+                        rows.append(channel)
+                    default:
+                        // Automata and Spaces aren't on the phone yet; they keep their place.
+                        continue
+                    }
+                    guard rows.indices.contains(at) else { continue }
+                    let itemRow = rows[at]
+                    if itemRow.unread || itemRow.badge != .none { unread += 1 }
+                    mentions += itemRow.mentions
+                    for index in at..<rows.count {
+                        // One item may be in several folders: each row its own.
+                        rows[index].id = "folder:\(folder.id):\(rows[index].id)"
+                        rows[index].folderId = folder.id
+                    }
+                }
+                rows[headingAt].mentions = mentions
+                // Folded, it says what is unread in it: its mentions of the
+                // person first, else how many of its items are unread.
+                if folder.collapsed { rows[headingAt].badge = mentions > 0 ? .mentions(mentions) : unread > 0 ? .count(unread, mentions: false) : .none }
+            }
+        }
         rows += messaging
         heading("direct:bots", "Bots", add: .bot)
-        for bot in bots { botRow(bot) }
+        for bot in bots {
+            let at = rows.count
+            botRow(bot)
+            if rows.indices.contains(at), let agentId = rows[at].agentId, let read = reads[agentId] { mention(at, read.mentions) }
+        }
         // After all bots (and their sessions), before any pinned tasks.
         if !openedSpaces.isEmpty {
             rows += Drawer.openedSection(openedSpaces.map(\.row))
@@ -137,7 +211,8 @@ public enum SidebarRows {
                 guard let agent = task.agent else { continue }
                 let at = rows.count
                 agentRow(agent, depth: 0, label: task.name, owner: task, kind: "task")
-                if pins != nil, rows.indices.contains(at) { rows[at].pinnable = true }
+                if pins != nil, folders == nil, rows.indices.contains(at) { rows[at].pinnable = true }
+                if folders != nil, rows.indices.contains(at) { mention(at, taskMentions[task.id] ?? 0) }
             }
         }
         if !DesktopSettingKeys.projectsHidden(settings) {
@@ -158,6 +233,18 @@ public enum SidebarRows {
             }
         }
         return rows
+    }
+
+    /// A folder's icon as its heading wears it: its picture, its glyph, or
+    /// the folder (people, when it is shared).
+    static func folderMark(_ folder: Folder) -> Row.Mark {
+        switch folder.icon {
+        // Shared, without an icon of its own: the people it is shared with.
+        case nil where folder.audience.isShared: .glyph("people-outline")
+        case .glyph(let name): .glyph(pinGlyphPrefix + name)
+        case .image(let digest, _, let thumbhash): .image(path: "/v0/folders/\(AgentClient.escape(folder.id))/image", thumbhash: thumbhash ?? digest)
+        case nil: .glyph(pinGlyphPrefix)
+        }
     }
 
     /// A group's icon as its heading wears it: its picture, its glyph, or

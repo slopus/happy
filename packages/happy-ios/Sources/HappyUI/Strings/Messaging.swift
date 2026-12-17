@@ -110,6 +110,10 @@ extension Strings {
             return mentions ? words + ", mentioning you" : words
         }
 
+        nonisolated static func mentionCount(_ count: Int) -> String {
+            count == 1 ? "1 mention of you" : "\(MessagingRules.countText(count)) mentions of you"
+        }
+
         static func memberCount(_ count: Int) -> String { count == 1 ? "1 member" : "\(count) members" }
 
         static let directMessage = "direct message"

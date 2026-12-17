@@ -22,10 +22,10 @@ final class HomeViewController: UIViewController {
     private let fixedAgentConnection: String?
     let sidebar = SidebarList()
     private let empty = EmptyView()
-    private var session: Session?
+    private(set) var session: Session?
     private var accountsObservation: AccountsObservation?
     private var snapshot = Snapshot()
-    private var agentHome = HomeSnapshot()
+    private(set) var agentHome = HomeSnapshot()
     /// The computer's last snapshot as it came, before this phone's
     /// subtask highlighting (`LocalSettings.highlightsSubtasks`) is laid on.
     private var connectionHome = HomeSnapshot()
@@ -98,7 +98,10 @@ final class HomeViewController: UIViewController {
     }
 
     /// The rows home's list draws.
-    private func listed(_ rows: [Row]) -> [Row] { placesInDrawer ? Drawer.home(rows) : rows }
+    private func listed(_ rows: [Row]) -> [Row] {
+        let rows = filing(rows)
+        return placesInDrawer ? Drawer.home(rows) : rows
+    }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
@@ -154,10 +157,15 @@ final class HomeViewController: UIViewController {
         }
         sidebar.preview = { [weak self] row in self?.preview(for: row) }
         sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
-        sidebar.menu = { [weak self] row in self?.messagingMenu(row) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onSwipe = { [weak self] row in self?.swiped(row) }
-        sidebar.menu = { [weak self] row in self?.pinMenu(for: row) }
+        sidebar.menu = { [weak self] row in
+            guard let self else { return nil }
+            // A channel's own actions over its folder ones.
+            let folder = folderMenu(for: row)
+            if let messaging = messagingMenu(row) { return messaging + (folder ?? []) }
+            return folder ?? pinMenu(for: row)
+        }
         sidebar.spaceRemoval = { [weak self] row in self?.spaceRemoval(row) }
         sidebar.onFold = { [weak self] row in self?.fold(row) }
         sidebar.onAdd = { [weak self] row in self?.add(row) }
@@ -261,6 +269,7 @@ final class HomeViewController: UIViewController {
         connectionHome = home
         agentHomeQuiets = session?.localSettings.highlightsSubtasks != true
         agentHome = home.quietingSubtasks(agentHomeQuiets)
+        sidebar.menusFirst = agentHome.folders != nil
         let previous = snapshot.rows
         snapshot = Snapshot()
         snapshot.availability = agentHome.loaded ? .available : .loading
@@ -848,7 +857,9 @@ final class HomeViewController: UIViewController {
             guard let host = parent ?? navigationController?.topViewController else { return }
             ChiefOfStaffAsk.open(.newBot, session: session, from: host)
         case .channel, .directMessage: openMessagingAction(add, row: row, session: session)
-        case .folder, .page: break
+        case .folder: newFolder(with: [])
+        case .folderItems: if let id = row.targetId { addItems(toFolder: id) }
+        case .page: break
         }
     }
 

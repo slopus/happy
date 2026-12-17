@@ -63,6 +63,7 @@ extension HomeViewController {
     // MARK: Changes
 
     func fold(_ row: Row) {
+        if row.targetKind == "folder" { return foldFolder(row) }
         guard row.targetKind == "pinGroup", let id = row.targetId, let collapsed = row.collapsed else { return }
         Haptics.play(.slot)
         change(.edit(groupId: id, name: nil, icon: nil, collapsed: !collapsed))

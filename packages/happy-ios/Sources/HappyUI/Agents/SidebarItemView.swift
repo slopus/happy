@@ -504,7 +504,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             return true
         }
         let button = SidebarHeadingElement(accessibilityContainer: self)
-        button.accessibilityLabel = Strings.SectionAdd.label(add)
+        button.accessibilityLabel = Strings.SectionAdd.label(add, in: row)
         button.accessibilityTraits = .button
         button.accessibilityIdentifier = "add:\(add.rawValue)"
         button.accessibilityFrameInContainerSpace = hit

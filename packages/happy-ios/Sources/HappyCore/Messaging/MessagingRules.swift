@@ -78,6 +78,17 @@ public enum MessagingRules {
         case none
         case dot
         case count(Int, mentions: Bool)
+        /// Unread mentions of the person, "@N" in the mention red: an
+        /// agent conversation's, or a folded folder's.
+        case mentions(Int)
+
+        /// A badge drawn as a capsule at the row's end.
+        public var isCapsule: Bool {
+            switch self {
+            case .count, .mentions: true
+            case .none, .dot: false
+            }
+        }
     }
 
     public static func badge(_ read: MessagingWire.ReadState) -> Badge {

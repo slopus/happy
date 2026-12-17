@@ -131,6 +131,25 @@ final class IntentOutboxTests: XCTestCase {
         XCTAssertEqual(IntentOutbox.backoff(9), 30000)
     }
 
+    /// Folder changes go in the order made: one waiting to be tried again
+    /// holds back those after it (a put after its folder's create).
+    func testFolderChangesWaitForTheOneBeforeThem() async throws {
+        let server = FakeIntentServer()
+        await server.answer("f1", [.transient, .transient])
+        let outbox = makeOutbox()
+        await outbox.setDeliver { try await server.deliver($0) }
+        let create = try await outbox.enqueue(.folder, target: "f1", value: .object(["op": "create", "name": "New"]))
+        try await outbox.enqueue(.folder, target: "f1", value: .object(["op": "put", "item": .object(["kind": "task", "id": "t1"])]))
+        try await outbox.enqueue(.read, target: "a1")
+        await outbox.setOnline(true)
+        try await eventually { await outbox.pending().isEmpty }
+        let heard = await server.heard.map { "\($0.target):\($0.value["op"]?.stringValue ?? "")" }
+        XCTAssertEqual(heard.filter { $0.hasPrefix("f1") }, ["f1:create", "f1:create", "f1:create", "f1:put"])
+        XCTAssertTrue(heard.firstIndex(of: "a1:")! < heard.firstIndex(of: "f1:put")!, "the rest went on meanwhile")
+        let taken = await outbox.outcome(create.id)
+        XCTAssertTrue(taken)
+    }
+
     func testARefusalDropsTheActionAndSaysWhy() async throws {
         let server = FakeIntentServer()
         await server.answer("t1", [.refuse("Only its owner may archive it.")])

@@ -28,6 +28,10 @@ public struct Intent: Codable, Equatable, Sendable {
         case pinGroupEdit = "pinGroup.edit"
         case pinGroupMove = "pinGroup.move"
         case pinGroupDelete = "pinGroup.delete"
+        /// The person's folders (`FolderChange`), the change whole in its
+        /// value. Each is kept as its own, and they reach the server one at
+        /// a time in the order made.
+        case folder
         /// A todo list's changes (`TodoOp`): one slot per todo for each.
         case todoCreate = "todo.create"
         case todoText = "todo.text"
@@ -44,6 +48,8 @@ public struct Intent: Codable, Equatable, Sendable {
         public var isFeed: Bool { self == .feedSeen || self == .feedReadAll }
         /// A pinned task's or group's (`PinChange`).
         public var isPin: Bool { [.pin, .unpin, .pinGroupEdit, .pinGroupMove, .pinGroupDelete].contains(self) }
+        /// A folder's (`FolderChange`).
+        public var isFolder: Bool { self == .folder }
 
         /// The kinds that set one thing share it: a later one replaces an
         /// earlier one still waiting.
@@ -82,7 +88,7 @@ public struct Intent: Codable, Equatable, Sendable {
 
     /// One row per slot. Every move has a slot of its own: a later move of
     /// the same row lands where the ones before it left the others.
-    public var slot: String { kind == .reorder || kind.isPin ? "\(kind.slot)|\(target)|\(id)" : "\(kind.slot)|\(target)" }
+    public var slot: String { kind == .reorder || kind.isPin || kind.isFolder ? "\(kind.slot)|\(target)|\(id)" : "\(kind.slot)|\(target)" }
 }
 
 /// What a delivery throws when the other side said no for good: the intent
@@ -296,7 +302,11 @@ public actor IntentOutbox {
             again = false
             let list = await pending()
             let time = now()
-            guard let next = list.first(where: { $0.nextAttemptAt <= time && !inFlight.contains($0.id) }) else {
+            // Folder changes go one at a time in the order made, a retry
+            // holding back what follows it: a put waits for its folder's
+            // create, a second rename for the first.
+            let firstFolder = list.first { $0.kind.isFolder }?.id
+            guard let next = list.first(where: { $0.nextAttemptAt <= time && !inFlight.contains($0.id) && (!$0.kind.isFolder || $0.id == firstFolder) }) else {
                 if again { continue }
                 // Back when the first one waiting is due.
                 if let due = list.map(\.nextAttemptAt).min() {
@@ -419,6 +429,13 @@ public struct IntentOverlay: Equatable, Sendable {
     public var moves: [SidebarReorder.Move] = []
     /// Pins changed here, in the order they were made, each with when.
     public var pinChanges: [PinStep] = []
+    /// Folders changed here, in the order they were made, each with when.
+    public var folderChanges: [FolderStep] = []
+
+    public struct FolderStep: Equatable, Sendable {
+        public var change: FolderChange
+        public var at: Double
+    }
 
     public struct PinStep: Equatable, Sendable {
         public var change: PinChange
@@ -444,6 +461,8 @@ public struct IntentOverlay: Equatable, Sendable {
                 moves.append(SidebarReorder.Move(kind: kind, id: intent.target, afterId: intent.value["afterId"]?.stringValue))
             case .pin, .unpin, .pinGroupEdit, .pinGroupMove, .pinGroupDelete:
                 if let change = PinChange(intent) { pinChanges.append(PinStep(change: change, at: Double(intent.createdAt))) }
+            case .folder:
+                if let change = FolderChange(intent) { folderChanges.append(FolderStep(change: change, at: Double(intent.createdAt))) }
             case .join: if intent.value["kind"]?.stringValue == "task" { brought[intent.target] = Double(intent.createdAt) }
             case .todoCreate, .todoText, .todoStatus, .todoMove, .feedSeen, .feedReadAll: break
             }
@@ -459,6 +478,14 @@ public struct IntentOverlay: Equatable, Sendable {
         guard var pins else { return nil }
         for step in pinChanges { pins = pins.applying(step.change, now: step.at, returned: &returned) }
         return pins
+    }
+
+    /// The person's folders as the changes made here leave them; nil on a
+    /// server without folders.
+    public func folders(_ folders: [Folder]?, me: String?) -> [Folder]? {
+        guard var folders else { return nil }
+        for step in folderChanges { folders = folders.applying(step.change, now: step.at, me: me) }
+        return folders
     }
 
     /// An agent account's home rows as this phone's pending actions leave

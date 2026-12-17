@@ -58,6 +58,8 @@ public struct Places: Equatable, Sendable {
 /// What a section heading's "+" makes (`Row.add`).
 public enum SectionAdd: String, Equatable, Sendable {
     case bot, task, channel, directMessage, folder, page
+    /// A folder's own: what goes in it.
+    case folderItems
 }
 
 /// One drawn row of the V2 sidebar, as `happyAgentSpacesItems` makes
@@ -170,6 +172,13 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var badge: MessagingRules.Badge = .none
     /// A section heading's "+": what it makes in its section; nil for none.
     public var add: SectionAdd?
+    /// The folder a row is in, and on a folder's heading its own ID.
+    public var folderId: String?
+    /// Unread mentions of the person: in a channel, a DM, an agent
+    /// conversation, or summed over a folder's items.
+    public var mentions = 0
+    /// A folder's heading: shared with others.
+    public var shared = false
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id

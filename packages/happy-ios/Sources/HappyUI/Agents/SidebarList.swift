@@ -711,7 +711,7 @@ final class SidebarList: UIView {
         let row = view.row
         // A pinned task or a group shows its menu first: moving the held
         // finger lifts it then.
-        if Self.holdCarries, carries(row), !Self.menuFirst(row) {
+        if Self.holdCarries, carries(row), !Self.menuFirst(row), !(menusFirst && !(menu?(row) ?? []).isEmpty) {
             lift(view, at: point ?? view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: self))
             return
         }
@@ -863,11 +863,15 @@ final class SidebarList: UIView {
     static let holdCarries = true
 
     /// Whether a hold on `row` shows its menu before it lifts: a pinned
-    /// task's or a group's, which have one.
+    /// task's, a group's or a folder's, or what is in one, which have one.
     static func menuFirst(_ row: Row) -> Bool {
         let kind = SidebarReorder.moveKind(row)
-        return kind == "pin" || kind == "pinGroup"
+        return kind == "pin" || kind == "pinGroup" || kind == "folder" || kind == "folderItem"
     }
+
+    /// Every row with a menu shows it before it lifts: on a server with
+    /// folders, where any task, bot or channel goes into one.
+    var menusFirst = false
 
     /// Whether `row` is carried: a bot or task, on a list that moves them.
     private func carries(_ row: Row) -> Bool {
