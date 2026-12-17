@@ -6,6 +6,11 @@ import HappyWire
 /// The daemon's housekeeping is never shown, and reasoning only with
 /// Settings › Appearance › Show thinking (`Conversation.showThinking`).
 public struct ChatItem: Equatable, Sendable, Identifiable {
+    /// The divider under a window read around one message, over the newer
+    /// messages still to read (desktop's words).
+    public static let newerDividerId = "window:newer"
+    public static let newerMessages = "Newer messages"
+
     public enum Role: Equatable, Sendable {
         case user, agent
         /// Another agent reporting to this one (a collaborator, a subtask),
@@ -2678,6 +2683,8 @@ public actor Conversation {
             items += made.items
             if run.id == activeRun?.id { produced = made.produces }
         }
+        // A window short of the newest ends on where the newer messages come (desktop's divider).
+        if detached { items.append(ChatItem(id: ChatItem.newerDividerId, role: .divider(ChatItem.newerMessages), pieces: [], delivery: .sent)) }
         // A question waiting on the person is pinned to the end, under the work.
         if let asking { items.append(ChatItem(id: asking.question.id, role: .question(asking), pieces: [], delivery: .sent)) }
         for id in transcript.pending {

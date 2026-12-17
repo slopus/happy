@@ -82,7 +82,13 @@ enum ChannelChat {
             items.append(item)
             previous = message
         }
-        callsUpTo(.infinity)
+        // A window short of the newest: the newer messages come under this.
+        if feed.hasNewer {
+            items.append(ChatItem(id: ChatItem.newerDividerId, role: .divider(ChatItem.newerMessages), pieces: [], delivery: .sent))
+            previous = nil
+        } else {
+            callsUpTo(.infinity)
+        }
         var lastAuthor = previous?.isService == true ? nil : previous?.authorUserId
         for pending in feed.pending {
             dayPill(pending.createdAt, before: pending.id)

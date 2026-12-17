@@ -20,6 +20,7 @@ final class ConversationWindowTests: XCTestCase {
         XCTAssertFalse(shown.items.contains { $0.id == "a299" }, "the newest runs aren't in a window far back")
         XCTAssertTrue(shown.hasNewer)
         XCTAssertTrue(shown.hasMore)
+        XCTAssertEqual(shown.items.last?.id, ChatItem.newerDividerId, "the window ends on the divider over the newer messages")
         let reads = await server.reads
         XCTAssertEqual(reads.filter { $0.contains("around=a110") }.count, 1, "one read, not page after page: \(reads)")
 
@@ -31,6 +32,7 @@ final class ConversationWindowTests: XCTestCase {
         for _ in 0..<20 where (await latest.snapshot?.hasNewer) == true { await conversation.loadNewer() }
         shown = try await settled(latest) { !$0.hasNewer && $0.windowAround == nil && $0.items.contains { $0.id == "a299" } }
         let ids = shown.items.map(\.id)
+        XCTAssertFalse(ids.contains(ChatItem.newerDividerId))
         XCTAssertEqual(ids.firstIndex(of: "a110").map { $0 < ids.firstIndex(of: "a299")! }, true)
         await conversation.stop()
     }
