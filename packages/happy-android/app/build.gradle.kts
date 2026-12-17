@@ -491,7 +491,9 @@ val buildCallsCore = tasks.register<Exec>("buildCallsCore") {
     inputs.dir(callsCore.resolve("src"))
     inputs.files(callsCore.resolve("Cargo.toml"), callsCore.resolve("Cargo.lock"), callsCore.resolve("build-android.sh"))
     outputs.dir(callsCore.resolve("dist/android/jniLibs"))
-    onlyIf { !callsCoreSkip }
+    // A local, so the configuration cache keeps no reference to the script.
+    val skip = callsCoreSkip
+    onlyIf { !skip }
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(buildCallsCore) }
 tasks.configureEach {
