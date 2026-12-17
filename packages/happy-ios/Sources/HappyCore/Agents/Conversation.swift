@@ -181,6 +181,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// The message the reactions are on (an agent's words after a tool
     /// call are a row of their own, `<id>/<n>`).
     public var reactionsOn: String? { didSet { revision = 0 } }
+    /// "Seen by Ann · 5 min ago" under the reader's newest message, which
+    /// the screen sets from the conversation's reads; nil elsewhere.
+    public var seenBy: String? { didSet { revision = 0 } }
 
     /// One emoji's chip: how many, and whether the reader is among them.
     public struct Reaction: Equatable, Sendable {
@@ -232,7 +235,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         if lhs.revision != 0, lhs.revision == rhs.revision { return true }
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
             && lhs.mentions == rhs.mentions && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun
-            && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn
+            && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.seenBy == rhs.seenBy
     }
 
     /// Stamps unique across the app, so items of two conversations are never

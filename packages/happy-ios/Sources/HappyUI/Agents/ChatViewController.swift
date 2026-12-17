@@ -276,6 +276,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The conversation's pinned messages, under the bar where the
     /// server keeps them.
     private var pinned: PinnedMessages?
+    /// Who has seen the reader's newest message, where the server says.
+    private var seen: SeenByFollower?
 
     init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false,
          focusing messageId: String? = nil) {
@@ -334,6 +336,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 if let self {
                     followViewers(id)
                     followPins()
+                    followSeen()
                     showHeader(animated: true)
                 }
                 self?.skillsFollow?.cancel()
@@ -367,6 +370,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if let viewers { view.addSubview(viewers.slot) }
         }
         followPins()
+        followSeen()
         // Back, the title, and Compose alone, a glass circle as Back is:
         // the permission mode is on the detail the title opens. New work
         // has Back alone until its first send.
@@ -693,6 +697,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             headerWatch?.invalidate()
             proposals.stop()
             pinned?.stop()
+            seen?.stop()
             // The list lets go of its rows, and of this screen with them.
             ultra.deactivate()
             // Read ahead, it stays read for a quick way back.
@@ -1211,6 +1216,27 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         pinned.start()
     }
 
+    /// Seen by, once the conversation exists on a server that keeps reads.
+    private func followSeen() {
+        guard seen == nil, !previewing, isViewLoaded, !media.agentId.isEmpty, session.home.serves("conversationReads") else { return }
+        let seen = SeenByFollower(session: session, conversation: .agent(media.agentId))
+        seen.changed = { [weak self] in self?.replan() }
+        self.seen = seen
+        seen.start()
+    }
+
+    /// Who has seen the reader's newest message the server holds, among `items`, and its row.
+    private func seenBy(_ items: [ChatItem]) -> (SeenBy, Int)? {
+        guard let seen, !seen.all.isEmpty else { return nil }
+        let me = session.home.userId
+        guard let index = items.lastIndex(where: { item in
+            guard case .user = item.role, item.author == nil || item.author == me, !AgentWire.Message.isLocal(item.id) else { return false }
+            return item.delivery == .sent || item.delivery == .pending
+        }) else { return nil }
+        let messageId = String(items[index].id.prefix { $0 != "/" })
+        return SeenBy.of(seen.all, me: me, messageId: messageId, writtenAt: items[index].time).map { ($0, index) }
+    }
+
     /// The faces fade in under the title while someone is here or was
     /// lately, and out with the header.
     private func updateViewers(animated: Bool) {
@@ -1300,6 +1326,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// this screen is up.
     private func follow(_ home: HomeSnapshot) {
         followPins()
+        followSeen()
         let busy = References.busy(in: home.allRows)
         if busy != homeBusy {
             let shown = subagentReferences
@@ -1663,7 +1690,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 items[index].role = .question(ask)
             }
         }
-        return TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
+        var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
+        if let seen, let (who, index) = seenBy(shown) { shown[index].seenBy = seen.words(who) }
+        return shown
     }
 
     /// The question waiting on the person, with what is ticked.
@@ -2251,6 +2280,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId))
     }
 
+    /// A person's profile, where the server has profiles.
+    private func openPerson(_ userId: String) {
+        guard UserProfileViewController.offered(session) else { return }
+        let user = session.viewerPeople.user(userId) ?? TeamUser(id: userId, name: "")
+        navigationController?.pushViewController(UserProfileViewController(session: session, user: user), animated: true)
+    }
+
     /// Pin or Unpin on a held message the server holds.
     private func pinItem(forPlan id: String) -> MenuItem? {
         guard let pinned, let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id) else { return nil }
@@ -2792,6 +2828,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         switch action {
         case .react(let messageId, let emoji):
             react(messageId, emoji: emoji)
+        case .openSeen:
+            guard let seen, let (who, _) = seenBy(shownItems) else { return }
+            seen.showList(who, from: self) { [weak self] userId in self?.openPerson(userId) }
         case .copyMessage(let id, let text):
             UIPasteboard.general.string = text
             showCopied(id)

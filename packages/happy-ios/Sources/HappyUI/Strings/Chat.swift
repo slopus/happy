@@ -61,6 +61,11 @@ extension Strings {
         /// The lift menu's quick reactions, and a chip's action (not in en.ts).
         public static func react(_ emoji: String) -> String { "React with \(emoji)" }
         public static let reactionFailed = "Couldn’t react"
+        /// Who has seen the reader's newest message (not in en.ts; Android's
+        /// conversation_seen_by_one and _many).
+        public static let seen = "Seen"
+        public static func seenBy(_ name: String, when: String?) -> String { when.map { "Seen by \(name) · \($0)" } ?? "Seen by \(name)" }
+        public static func seenByMany(_ name: String, others: Int) -> String { others == 1 ? "Seen by \(name) and 1 other" : "Seen by \(name) and \(others) others" }
         /// The pinned-message bar and its list (not in en.ts).
         public static let pinnedMessage = "Pinned message"
         public static func pinnedOf(_ index: Int, _ count: Int) -> String { "Pinned message \(index) of \(count)" }

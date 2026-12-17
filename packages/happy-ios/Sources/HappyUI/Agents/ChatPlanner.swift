@@ -227,9 +227,29 @@ actor ChatPlanner {
     /// `copied`: the id of the row's copy button copied a moment ago, the
     /// message's own or one of its blocks' (`ChatBlockCopies`).
     static func plan(_ item: ChatItem, key: Key, copied: String?, opened: Bool = false, syntax: CodeSyntaxService, proposals: [String: ProposalShown] = [:]) -> ChatRowPlan {
-        let made = body(item, key: key, copied: copied, opened: opened, syntax: syntax, proposals: proposals)
-        guard !item.reactions.isEmpty, let messageId = item.reactionsOn else { return made }
-        return reacted(made, chips: item.reactions, messageId: messageId, key: key)
+        var made = body(item, key: key, copied: copied, opened: opened, syntax: syntax, proposals: proposals)
+        if !item.reactions.isEmpty, let messageId = item.reactionsOn { made = reacted(made, chips: item.reactions, messageId: messageId, key: key) }
+        if let seen = item.seenBy { made = seenBy(made, words: seen, messageId: String(item.id.prefix { $0 != "/" }), key: key) }
+        return made
+    }
+
+    /// `plan` with "Seen by …" under it, against the message's edge as the
+    /// reactions are, in the secondary ink: a tap lists who has seen it.
+    static func seenBy(_ plan: ChatRowPlan, words: String, messageId: String, key: Key) -> ChatRowPlan {
+        typealias M = SeenLineLayout.Metrics
+        let text = MeasuredText(ChatTextStyle(.system(.regular), size: M.textSize).string(words, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: key.environment), maxLines: 1)
+        let message = plan.selection?.frame ?? CGRect(origin: .zero, size: plan.size)
+        let column = ChatColumn(rowWidth: key.width, maxContentWidth: key.maxContentWidth)
+        let trailing = plan.mine && MessageLiftLayout.side(of: message, in: key.width) == .trailing
+        let room = trailing ? message.maxX - column.x : column.x + column.width - message.minX
+        let line = SeenLineLayout(label: text.layout(width: room).size, edge: trailing ? message.maxX : message.minX, room: room, trailing: trailing, top: plan.size.height)
+        var items = plan.items
+        items.append(.text(text.layout(for: line.label), line.label))
+        let hits = [ChatHit(frame: line.label.insetBy(dx: -8, dy: -6), action: .openSeen(messageId: messageId))] + plan.hits
+        return ChatRowPlan(id: plan.id, size: CGSize(width: plan.size.width, height: plan.size.height + line.height), items: items, hits: hits,
+                           alpha: plan.alpha, accessibilityLabel: [plan.accessibilityLabel, words].compactMap { $0 }.joined(separator: ". "),
+                           proposals: plan.proposals, toggles: plan.toggles, flight: plan.flight, mine: plan.mine, fromAnotherPerson: plan.fromAnotherPerson,
+                           revealable: plan.revealable, selection: plan.selection)
     }
 
     /// `plan` with the message's reactions under it (`ReactionStripLayout`):

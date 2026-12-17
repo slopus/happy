@@ -25,7 +25,9 @@ enum ChannelChat {
     /// `calls`, the channel's Happy Calls the oldest first, each stand among
     /// the messages by when it started; those before the oldest message
     /// held wait until older history is read.
-    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: [HappyCallEntry] = [], now: Date = Date(),
+    /// `othersRead`: how far another member has read (the furthest
+    /// `readSeq`): the reader's own messages up to it have two checks.
+    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: [HappyCallEntry] = [], othersRead: Int? = nil, now: Date = Date(),
                                   calendar: Calendar = .current) -> [ChatItem] {
         var items: [ChatItem] = []
         var previous: MessagingWire.Message?
@@ -73,7 +75,8 @@ enum ChannelChat {
                 if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
                 pieces += files.filter { !$0.isVisual }.map { .file($0) }
             }
-            var item = ChatItem(id: message.id, role: .user, pieces: pieces, delivery: message.authorUserId == me ? .pending : .sent,
+            let read = othersRead.map { message.seq <= $0 } ?? false
+            var item = ChatItem(id: message.id, role: .user, pieces: pieces, delivery: message.authorUserId == me && !read ? .pending : .sent,
                                 time: message.createdAt, author: message.authorUserId)
             item.mentions = deleted ? [] : message.mentions
             item.edited = message.editedAt != nil && !deleted

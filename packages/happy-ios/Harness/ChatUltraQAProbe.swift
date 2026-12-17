@@ -1073,6 +1073,7 @@ final class ChatUltraQAProbe: NSObject {
         case .openPerson(let userId): "person:\(userId)"
         case .openCall(let callId): "call:\(callId)"
         case .react(let messageId, let emoji): "react:\(messageId):\(emoji)"
+        case .openSeen(let messageId): "seen:\(messageId)"
         case .openURL(let url): "url:\(url.prefix(60))"
         case .linkButton(let url, _): "linkButton:\(url.prefix(60))"
         case .copyMenu: "copyMenu"
