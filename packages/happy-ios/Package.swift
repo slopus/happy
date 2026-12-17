@@ -1,5 +1,6 @@
 // swift-tools-version: 6.2
 
+import Foundation
 import PackageDescription
 
 // One package serves three consumers:
@@ -22,6 +23,11 @@ let cryptoBackend: Target.Dependency = .product(
     // API-compatible implementation for Linux.
     condition: .when(platforms: [.linux])
 )
+
+// Happy Calls' media transport (packages/happy-calls-core): linked once
+// `build-ios.sh` there has built its xcframework, which isn't committed.
+// Without it the app builds with calls' media unavailable (`canImport`).
+let callsCore = FileManager.default.fileExists(atPath: Context.packageDirectory + "/../happy-calls-core/dist/HappyCallsCoreFFI.xcframework")
 
 let package = Package(
     name: "HappyIOS",
@@ -60,7 +66,7 @@ let package = Package(
         // Chat LaTeX: native TeX typesetting and bundled OpenType math fonts,
         // without a web view, remotely loaded resources or a JS bridge.
         .package(url: "https://github.com/erweixin/RaTeX.git", exact: "0.1.16"),
-    ],
+    ] + (callsCore ? [.package(path: "../happy-calls-core")] : []),
     targets: [
         .target(name: "HappyTestSupport", path: "Tests/HappyTestSupport"),
         .target(name: "HappyGuest", dependencies: [cryptoBackend]),
@@ -118,7 +124,7 @@ let package = Package(
                 .product(name: "Lottie", package: "lottie-spm", condition: .when(platforms: [.iOS])),
                 .product(name: "GoogleSignIn", package: "GoogleSignIn-iOS", condition: .when(platforms: [.iOS])),
                 .product(name: "RaTeX", package: "RaTeX", condition: .when(platforms: [.iOS])),
-            ],
+            ] + (callsCore ? [.product(name: "HappyCallsCore", package: "happy-calls-core", condition: .when(platforms: [.iOS]))] : []),
             // Fonts and images live with the code that draws them, so
             // `Bundle.module` resolves the same way under xtool and Xcode.
             resources: [.process("Resources")]
