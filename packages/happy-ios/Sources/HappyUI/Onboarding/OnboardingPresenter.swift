@@ -317,7 +317,7 @@ final class OnboardingPresenter {
                 if plan.stance == .update { await UIApplication.shared.open(Self.appStore(onboarding)); return }
                 screen?.say(nil)
                 do { try await driver.read() }
-                catch { screen?.say(Strings.CloudOnboarding.couldntCheck) }
+                catch { let words = await Strings.Connectivity.diagnosed(error); screen?.say(words) }
             }
             return screen
         }

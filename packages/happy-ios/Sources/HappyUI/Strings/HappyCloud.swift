@@ -23,7 +23,8 @@ extension Strings {
             let minutes = max(1, Int(((retryAfter ?? 60) / 60).rounded(.up)))
             return "Too many tries. Try again in \(minutes) min."
         }
-        static let unreachable = "Happy Cloud couldn’t be reached. Check your connection and try again."
+        /// Happy Cloud out of reach: the network's doing, as the last check found it.
+        static var unreachable: String { Connectivity.message(HappyCore.Connectivity.shared.latest ?? .unknown) }
 
         /// A name as typed, with the `@` people see in front of it dropped.
         static func bareName(_ text: String) -> String {
@@ -37,12 +38,24 @@ extension Strings {
             case CloudAccountError.locked(let retryAfter): return testLocked(retryAfter: retryAfter)
             case CloudAccountError.refused(_, "taken", _): return "That name is taken."
             case CloudAccountError.refused(_, "invalid", _): return CloudConnect.invalidName
+            // A gateway's answer (502, 503, 504) is never the server's fault
+            // to show: Happy couldn't connect.
+            case CloudAccountError.refused(let status, _, _) where Connectivity.gatewayStatuses.contains(status): return Connectivity.message(.unknown)
             case CloudAccountError.refused(_, _, let message?): return message
             case CloudAccountError.signInRequired: return "Your Happy Cloud sign-in has ended. Sign in again."
             case CloudAccountError.invalidResponse: return "Happy Cloud answered something unexpected. Try again, or update Happy."
-            case OAuthError.network, is URLError: return unreachable
+            case OAuthError.network: return unreachable
+            case is URLError: return Connectivity.message(for: error)
             default: return Strings.ServerSignIn.failure(error)
             }
+        }
+
+        /// `failure`, after the network was checked when it was the network
+        /// that failed.
+        @MainActor static func diagnosedFailure(_ error: any Error) async -> String {
+            if case OAuthError.network = error { return await Connectivity.diagnosed(nil, probing: true) }
+            guard ConnectivityDiagnosis.isTransport(error) else { return failure(error) }
+            return await Connectivity.diagnosed(error)
         }
     }
 }

@@ -431,7 +431,8 @@ enum CloudScreens {
         case let error as CloudAccountError: Strings.HappyCloud.failure(error)
         // Happy Cloud's API out of reach, or its session's refresh: the
         // account stays signed in, to try again.
-        case OAuthError.network, is URLError: Strings.HappyCloud.unreachable
+        case OAuthError.network: Strings.HappyCloud.unreachable
+        case is URLError: Strings.Connectivity.message(for: error)
         default: Strings.ServerSignIn.failure(error)
         }
     }
@@ -811,7 +812,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             }
         } catch {
             Analytics.shared.cloudSignInFailed(error, provider: provider.method)
-            warn(Strings.HappyCloud.failure(error))
+            warn(await Strings.HappyCloud.diagnosedFailure(error))
         }
         signingIn = nil
     }
@@ -1518,7 +1519,7 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
             await CloudScreens.signedIn(account, method: nil, context: context, from: self)
         } catch {
             Analytics.shared.cloudSignInFailed(error, provider: nil)
-            warn(Strings.HappyCloud.failure(error))
+            warn(await Strings.HappyCloud.diagnosedFailure(error))
         }
     }
 

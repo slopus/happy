@@ -14,7 +14,6 @@ extension Strings {
         static let continueAction = "Continue"
         static let checkAgain = "Check Again"
         static let couldntSkip = "Couldn’t skip this step. Try again."
-        static let couldntCheck = "Couldn’t reach the server. Try again."
         /// The server, where its name isn't known yet.
         static let yourServer = "your server"
         /// Each person's own Chief of Staff, where its row isn't read yet.

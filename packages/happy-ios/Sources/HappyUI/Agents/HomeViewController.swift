@@ -34,8 +34,10 @@ final class HomeViewController: UIViewController {
     private var connectionWatch: Task<Void, Never>?
     private var headerWatch: Watch?
     private var accessWatch: Watch?
-    /// No network at all: the header says so, so the list doesn't too.
-    private var waitingForNetwork = false
+    /// The network keeping the link away (`LinkState.isNetworkProblem`):
+    /// no network at all the header says, so the list doesn't too; a
+    /// Wi-Fi's sign-in or a network that blocks Happy the list explains.
+    private var networkProblem: LinkState?
     /// A new task on its way to the screen: a second tap meanwhile opens nothing more.
     private var opening = false
     /// Search, in the bar, while it is open.
@@ -224,7 +226,7 @@ final class HomeViewController: UIViewController {
         people = [:]
         peopleAsked = []
         connectionWatch?.cancel(); connectionWatch = nil
-        headerWatch = nil; waitingForNetwork = false
+        headerWatch = nil; networkProblem = nil
         accessWatch?.invalidate(); accessWatch = nil
         session = id.flatMap { Session.session(for: $0, context: context) }
         sidebar.images = session?.images
@@ -243,8 +245,8 @@ final class HomeViewController: UIViewController {
                 }
             }
             headerWatch = session.watchHeader { [weak self] state in
-                guard let self, waitingForNetwork != (state == .waitingForNetwork) else { return }
-                waitingForNetwork = state == .waitingForNetwork
+                guard let self, networkProblem != (state.isNetworkProblem ? state : nil) else { return }
+                networkProblem = state.isNetworkProblem ? state : nil
                 applyConnection(connectionHome)
             }
             // New work opens on the computer's models: read ahead of compose.
@@ -267,7 +269,10 @@ final class HomeViewController: UIViewController {
         snapshot.rows = agentHome.rows
         snapshot.allRows = agentHome.allRows
         // A refused action says why for a moment, as a pairing to redo does.
-        snapshot.error = (waitingForNetwork ? nil : agentHome.error) ?? agentHome.notice.map { $0.isEmpty ? Strings.refused : $0 }
+        // The network in the way (a Wi-Fi's sign-in, a network that
+        // blocks Happy) is said in place of whatever the link last failed with.
+        snapshot.error = (networkProblem == nil ? agentHome.error : networkProblem.flatMap(Strings.Connectivity.notice))
+            ?? agentHome.notice.map { $0.isEmpty ? Strings.refused : $0 }
         onSnapshot?(snapshot)
         if previous != snapshot.rows {
             sidebar.apply(listed(snapshot.rows))

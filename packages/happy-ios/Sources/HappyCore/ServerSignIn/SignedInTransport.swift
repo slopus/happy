@@ -63,9 +63,10 @@ public final class SignedInTransport: SelfMeteringTransport {
     static let profileRequired = HTTP1Response(status: 403, headers: ["content-type": "application/json"],
                                                body: Data(#"{"error":"This server needs your name before you can use it.","code":"profile_required"}"#.utf8))
     /// What callers see when Happy Cloud's edge kept answering in the
-    /// server's place: try again later.
+    /// server's place: try again later. Said as Happy not connecting,
+    /// never as the server being down.
     static let unavailable = HTTP1Response(status: 503, headers: ["content-type": "application/json"],
-                                           body: Data(#"{"error":"The server is unavailable. Try again shortly.","code":"unavailable"}"#.utf8))
+                                           body: Data(#"{"error":"Happy couldn’t connect. Check your internet connection and try again.","code":"unavailable"}"#.utf8))
 
     private enum Outcome { case token(String), signIn, profileRequired, unavailable }
 

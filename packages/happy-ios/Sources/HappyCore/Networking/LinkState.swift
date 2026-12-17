@@ -16,6 +16,11 @@ public enum LinkState: CaseIterable, Equatable, Sendable {
     case connecting
     /// No network path at all ("waiting for network…").
     case waitingForNetwork
+    /// The Wi-Fi wants its sign-in page first (`ConnectivityProblem.captivePortal`).
+    case captivePortal
+    /// The internet works but this network stops Happy Cloud
+    /// (`ConnectivityProblem.blocked`).
+    case networkBlocked
     /// The computer's daemon is draining to restart, for an update or by
     /// hand ("agent restarting…"): it answers reads, refuses writes, and a
     /// new process takes over. Until a hello says otherwise.
@@ -27,14 +32,28 @@ extension LinkState {
     /// until home's bootstrap verified the computer (`syncing`). No link is
     /// ever offline: one not connected is asked again with backoff for as
     /// long as it is there, so it is connecting, whatever kept it away.
-    public static func home(_ snapshot: HomeSnapshot, network: Bool = true) -> LinkState {
+    public static func home(_ snapshot: HomeSnapshot, network: Bool = true, problem: ConnectivityProblem? = nil) -> LinkState {
         if !network { return .waitingForNetwork }
         // Said through the reconnect too: the stream drops as the old
         // process goes, and the new one's hello clears it.
         if snapshot.draining { return .restarting }
-        guard snapshot.live else { return .connecting }
+        guard snapshot.live else { return away(problem) }
         return snapshot.loaded && !snapshot.syncing ? .online : .syncing
     }
+
+    /// A link not connected, by what the network check found on the way:
+    /// connecting unless the network is known to be in the way.
+    public static func away(_ problem: ConnectivityProblem?) -> LinkState {
+        switch problem {
+        case .offline?: .waitingForNetwork
+        case .captivePortal?: .captivePortal
+        case .blocked?: .networkBlocked
+        case .unknown?, nil: .connecting
+        }
+    }
+
+    /// The network is what keeps this link away, and it says so at once.
+    public var isNetworkProblem: Bool { self == .waitingForNetwork || self == .captivePortal || self == .networkBlocked }
 
     /// A chat's: home's until the stream's hello, then updating only until
     /// the chat's own history read lands (`historyRead`). Home's bootstrap
@@ -53,7 +72,8 @@ extension LinkState {
 /// parts one at a time (a socket connected a moment before its catch-up
 /// starts), and a status hands straight to the next without the title
 /// flashing between them. "Waiting for network…" is news: it shows
-/// straight away, over any hold.
+/// straight away, over any hold, as do a Wi-Fi's sign-in and a network
+/// in the way.
 ///
 /// Pure, with time passed in, so it is tested with a made-up clock: each
 /// call says when to call `settle` next, if anything is still to come.
@@ -107,7 +127,7 @@ public struct LinkStateDebounce: Equatable, Sendable {
 
     private func target(now: TimeInterval) -> (state: LinkState, due: TimeInterval?) {
         guard wanted != shown else { return (shown, nil) }
-        if wanted == .waitingForNetwork { return (wanted, nil) }
+        if wanted.isNetworkProblem { return (wanted, nil) }
         let held = shownSince + Self.holdFor
         if shown != .online, now < held { return (shown, held) }
         if wanted == .online {

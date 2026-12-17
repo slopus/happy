@@ -30,7 +30,7 @@ extension Strings {
         static let invalidEmail = "Enter a valid email address."
         static let invalidCode = "That code didn’t work."
         static let unsupported = "Email sign-in isn’t available yet. Sign in with Apple or GitHub."
-        static let unavailable = "Happy Cloud couldn’t send or check codes just now. Try again in a moment."
+        static let unavailable = "Couldn’t send or check codes just now. Try again in a moment."
         static let rateLimited = "Too many tries. Wait a moment and try again."
 
         /// Why sending or checking a code failed. Email sign-in not set up

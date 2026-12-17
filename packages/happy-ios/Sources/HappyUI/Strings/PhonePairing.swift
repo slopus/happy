@@ -22,7 +22,7 @@ extension Strings {
             case .claimed: "Another phone scanned this code first. Show a new QR code on your computer."
             case .forbidden: "Your computer is no longer signed in. Sign in there again, then scan its new code."
             case .notFound, .invalid: "This code can’t be used anymore. Show the QR code on your computer again and scan it."
-            case .retry, .offline: "Happy Cloud can’t be reached. Check your connection and scan the code again."
+            case .retry, .offline: "Happy couldn’t connect. Check your internet connection and scan the code again."
             }
         }
     }

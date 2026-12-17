@@ -417,7 +417,7 @@ import HappyLayout
             statusLabel.text = "Read only · You can view this conversation."
             updateComposer()
         default:
-            statusLabel.text = record?.pending == nil ? "Connection lost. Reconnecting…" : "Message not confirmed. Reconnect to retry."
+            statusLabel.text = record?.pending == nil ? "Can’t connect. Check your internet connection. Reconnecting…" : "Message not confirmed. Reconnect to retry."
             retryButton.isHidden = false
         }
         return false
