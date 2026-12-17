@@ -4,6 +4,18 @@ import HappyCore
 import os
 import PushKit
 
+// Package.swift links the calls core only when packages/happy-calls-core/build-ios.sh has built
+// its xcframework; without it calls' media is compiled out. A build that ships (Preview,
+// Release, an archive) must carry it. A build that ships nowhere says so with
+// HAPPY_WITHOUT_CALLS_CORE in SWIFT_ACTIVE_COMPILATION_CONDITIONS.
+#if !canImport(HappyCallsCore)
+#if DEBUG
+#warning("Happy Calls' media is left out: run packages/happy-calls-core/build-ios.sh, then resolve packages again (xcodegen, or File › Packages › Reset Package Caches).")
+#elseif !HAPPY_WITHOUT_CALLS_CORE
+#error("A non-Debug build needs Happy Calls' media: run packages/happy-calls-core/build-ios.sh, then resolve packages again. A build that ships nowhere may set HAPPY_WITHOUT_CALLS_CORE.")
+#endif
+#endif
+
 /// Happy Calls' place in the app's launch: every call's media, and PushKit,
 /// whose VoIP pushes ring calls while the app is closed.
 public enum HappyCallsApp {

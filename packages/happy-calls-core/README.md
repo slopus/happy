@@ -48,7 +48,9 @@ are copied from `hc-calls-recorder/tests/fixtures`:
 `dist/` is not committed. The generated Swift and Kotlin bindings are committed, so the apps
 compile against a known interface. Regenerate them whenever the exported API changes.
 happy-ios picks up the core through `Package.swift` here once the xcframework exists.
-Without it, iOS builds with calls' media unavailable. On a Mac whose home directory is
+Without it, a Debug iOS build leaves calls' media out with a warning, and a Preview, Release
+or archive build fails (`HAPPY_WITHOUT_CALLS_CORE` lets a build that ships nowhere through).
+On a Mac whose home directory is
 behind `/var`, set `CARGO_HOME` to its `/private/var` path, or uniffi-bindgen's templates
 fail to resolve.
 
