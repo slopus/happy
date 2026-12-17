@@ -228,8 +228,15 @@ final class WarmChats {
     /// started now, kept while the screen holds it. Hand it back with
     /// `release`. Rows being laid out ahead go on: the screen takes them
     /// from the same planner.
-    func hold(_ agentId: String) -> (chat: Chat, token: UUID) {
-        let chat = chats[agentId] ?? begin(agentId)
+    /// `display`: how much of it the screen shows (an automaton's chat
+    /// shows its replies alone), set before it is read when it is begun
+    /// here; nil leaves it as it is.
+    func hold(_ agentId: String, display: TranscriptDisplay? = nil) -> (chat: Chat, token: UUID) {
+        let chat = chats[agentId] ?? begin(agentId, display: display)
+        if let display, chats[agentId] === chat {
+            let conversation = chat.conversation
+            Task { await conversation.setDisplay(display) }
+        }
         let token = UUID()
         chat.watchers[token] = { _ in }
         return (chat, token)
@@ -306,7 +313,7 @@ final class WarmChats {
         }
     }
 
-    private func begin(_ agentId: String) -> Chat {
+    private func begin(_ agentId: String, display: TranscriptDisplay? = nil) -> Chat {
         let conversation = Conversation(client: client, store: store, agentId: agentId, persistence: persistence)
         let chat = Chat(agentId: agentId, conversation: conversation, planner: ChatPlanner(syntax: syntax))
         chats[agentId] = chat
@@ -326,6 +333,7 @@ final class WarmChats {
         chat.thinking = showsThinking()
         Task { [thinking = chat.thinking] in
             await conversation.showThinking(thinking)
+            if let display { await conversation.setDisplay(display) }
             await conversation.start()
         }
         return chat

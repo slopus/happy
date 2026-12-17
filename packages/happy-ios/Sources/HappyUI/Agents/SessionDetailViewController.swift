@@ -630,7 +630,9 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         case .clay(let slug): .clay(slug)
         default: nil
         }
-        navigationController?.pushViewController(ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: row.spaceId, intro: intro), animated: true)
+        let automatonId = row.targetKind == SidebarRows.automatonKind ? row.targetId : nil
+        navigationController?.pushViewController(ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: row.spaceId, intro: intro,
+                                                                    automatonId: automatonId), animated: true)
     }
 
     private func openChild(_ children: [SessionDetail.Child]?, _ index: Int) {

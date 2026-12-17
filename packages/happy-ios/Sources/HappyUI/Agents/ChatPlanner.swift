@@ -25,6 +25,13 @@ struct ChatPeople: Equatable, Sendable {
     }
 }
 
+/// Who an automaton's replies are signed by in its chat: its name and its
+/// face (`SidebarRows.profileMark` of its row), over each run's first reply.
+struct ChatAuthor: Equatable, Sendable {
+    var name: String
+    var mark: Row.Mark
+}
+
 /// Plans a V2 conversation's rows off the main thread, with the
 /// chat's own pieces: a person's message in its bubble on the right with
 /// its photos, the agent's markdown and the pictures and recordings it
@@ -57,6 +64,8 @@ actor ChatPlanner {
         /// A channel's people, or a team conversation's members other than
         /// the reader: nil where every person's message is the reader's own bubble.
         var people: ChatPeople?
+        /// An automaton's chat: its replies signed with its name and face.
+        var author: ChatAuthor?
         /// The screens' language as the key was made on the main thread:
         /// the planner's own words (a form's answer row) speak it.
         var language = AppLocalization.language
@@ -161,6 +170,7 @@ actor ChatPlanner {
             shownTimes[items[index].id] = items[index].time
         }
         if key.people?.messaging != true { items = Self.runs(items, me: key.people?.me) }
+        if key.author != nil { items = Self.replyRuns(items) }
         for item in items {
             // The message's copy button, or one of its blocks'.
             let isCopied = copied.flatMap { ChatBlockCopies.belongs($0, to: item.id) ? $0 : nil }
@@ -263,6 +273,15 @@ actor ChatPlanner {
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         switch item.role {
         case .agent:
+            if let author = key.author, !item.continues {
+                let name = MeasuredText(ChatTextStyles.personName.string(author.name, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+                let signature = AutomatonReplySignature(width: width, maxContentWidth: key.maxContentWidth, name: name.measurable)
+                let plan = Self.body(item, key: key, syntax: syntax, proposals: proposals, revealable: true, copied: copied) {
+                    MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0, top: signature.top)
+                }
+                return plan.signed([.face(ChatPersonFace(userId: author.name, mark: author.mark), frame: signature.face),
+                                    .text(name.layout(for: signature.name), signature.name)], by: author.name)
+            }
             return Self.body(item, key: key, syntax: syntax, proposals: proposals, revealable: true, copied: copied) {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
             }
@@ -1038,6 +1057,17 @@ actor ChatPlanner {
     /// a person's message goes on from the one just before it when that is
     /// the same person's, written within `groupWindow`, on the same day;
     /// anything between (the agent's reply, a tool) starts a new run.
+    /// An automaton's replies in runs: a reply straight after another
+    /// continues it, so only a run's first is signed.
+    static func replyRuns(_ items: [ChatItem]) -> [ChatItem] {
+        var items = items
+        for index in items.indices where items[index].role == .agent {
+            let continues = index > 0 && items[index - 1].role == .agent
+            if items[index].continues != continues { items[index].continues = continues }
+        }
+        return items
+    }
+
     static func runs(_ items: [ChatItem], me: String?, calendar: Calendar = .current) -> [ChatItem] {
         var items = items
         for index in items.indices {
@@ -1101,6 +1131,18 @@ private extension ChatItem {
         case .failure, .configuration: true
         default: false
         }
+    }
+}
+#endif
+
+#if canImport(UIKit)
+extension ChatRowPlan {
+    /// This plan with `marks` drawn first: an automaton reply's signature
+    /// over its words, its name read first.
+    fileprivate func signed(_ marks: [ChatDrawItem], by name: String) -> ChatRowPlan {
+        ChatRowPlan(id: id, size: size, items: marks + items, hits: hits, alpha: alpha,
+                    accessibilityLabel: [name, accessibilityLabel ?? ""].filter { !$0.isEmpty }.joined(separator: ", "),
+                    proposals: proposals, toggles: toggles, flight: flight, mine: mine, revealable: revealable, selection: selection)
     }
 }
 #endif

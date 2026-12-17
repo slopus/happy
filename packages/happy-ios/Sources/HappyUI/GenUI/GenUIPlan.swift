@@ -137,8 +137,9 @@ final class GenUIPlanner: @unchecked Sendable {
     /// `framed`: the whole document in one card, as a direct message draws
     /// it; a root that is a card already is that card, never a second one.
     /// A framed form has the line its state is told on under its card,
-    /// as tall whatever the state (FORMS.md, RENDER.md M2).
-    init(document: GenUIRenderDocument, traits: GenUITraits, framed: Bool = false) {
+    /// as tall whatever the state (FORMS.md, RENDER.md M2), `statusInset`
+    /// in from the card's edge where something else draws that edge too.
+    init(document: GenUIRenderDocument, traits: GenUITraits, framed: Bool = false, statusInset: CGFloat = 0) {
         self.traits = traits
         self.document = document
         let context = GenUIPlanContext(document: document, traits: traits)
@@ -147,7 +148,7 @@ final class GenUIPlanner: @unchecked Sendable {
         var tree = drawn ?? GenUINode(key: "fallback", kind: .text(GenUIText([GenUISpan(document.fallback)], role: .body)))
         if framed, !tree.isCard { tree = GenUINode(key: "#frame", kind: .box(GenUIBox(role: .card), [tree])) }
         let root = GenUIElements.make(tree, context: context, place: place)
-        self.root = framed && drawn != nil && document.isForm ? GenUIFormFrameElement(card: root, context: context) : root
+        self.root = framed && drawn != nil && document.isForm ? GenUIFormFrameElement(card: root, context: context, inset: statusInset) : root
     }
 
     func plan(width: CGFloat) -> GenUIPlan {

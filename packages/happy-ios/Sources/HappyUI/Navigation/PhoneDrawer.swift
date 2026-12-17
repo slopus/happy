@@ -348,7 +348,7 @@ final class PhoneDrawer: NSObject {
             let settings = SettingsViewController(context: context, computer: id)
             settings.navigationItem.leftBarButtonItem = menuItem()
             show(settings, rowId: row.id)
-        case _ where row.targetKind == "bot":
+        case _ where row.targetKind == "bot" || row.targetKind == SidebarRows.automatonKind:
             show(home, rowId: Drawer.homeId)
             agentHome?.open(row)
         case _ where row.targetKind == "surface":

@@ -815,6 +815,12 @@ final class HomeViewController: UIViewController {
             beginSearch()
         case .create:
             makeNewWork()
+        case .space where row.targetKind == SidebarRows.automatonKind:
+            // An automaton's chat: its root agent's conversation, its replies alone, its canvas a switch away.
+            guard let agentId = row.agentId, let automatonId = row.targetId else { return }
+            sidebar.selectedRowId = row.id
+            session.warm.tap(agentId)
+            show(ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: nil, intro: nil, automatonId: automatonId), for: row, animated: animated)
         case .space, .session:
             guard let agentId = row.agentId else { return }
             sidebar.selectedRowId = row.id
@@ -963,7 +969,8 @@ final class HomeViewController: UIViewController {
     private func preview(for row: Row) -> UIViewController? {
         guard let session, row.kind == .space || row.kind == .session, row.targetKind != "surface", let agentId = row.agentId else { return nil }
         let space = row.spaceId.flatMap { id in snapshotSpace(id) }
-        let chat = ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: row.spaceId, intro: space, previewing: true)
+        let chat = ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: row.spaceId, intro: space, previewing: true,
+                                      automatonId: row.targetKind == SidebarRows.automatonKind ? row.targetId : nil)
         let window = view.window
         let screen = window?.bounds.size ?? view.bounds.size
         let insets = window?.safeAreaInsets ?? view.safeAreaInsets

@@ -43,6 +43,8 @@ private struct ClusterNoSocket: WebSocketConnector {
 /// installations, as the server does a member without `mcp.manage`.
 actor ClusterServer: AgentTransport {
     private let servesMessaging = ProcessInfo.processInfo.arguments.contains("-messaging")
+    /// `-automata`: Release Captain and Market Scout (`ClusterAutomata`).
+    private let servesAutomata = ProcessInfo.processInfo.arguments.contains("-automata")
     /// What answers in the server's place first, when anything does: the
     /// waitlist harness's `403 server_waitlisted` while it is on.
     nonisolated(unsafe) static var gate: (@Sendable (String) async -> HTTP1Response?)?
@@ -475,7 +477,7 @@ actor ClusterServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[\#(bots)],
          "tasks":[{"id":"t1","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"t1-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"t1"}],"surfaces":[],"feedUnread":2,
-         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines)}}}
+         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"forms":\#(servesAutomata)}}}
         """#
     }
 
@@ -698,6 +700,7 @@ actor ClusterServer: AgentTransport {
             return ok(answer.body, status: answer.status)
         }
         if let answer = ClusterChat.answer(method, path) { return ok(answer) }
+        if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) { return answer }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"): return ok(botKinds ? botsBootstrap : Self.bootstrap)
         case ("GET", "/v0/bots/helper") where botKinds: return ok(helperJSON)
@@ -711,7 +714,7 @@ actor ClusterServer: AgentTransport {
             helperVersion += 1
             return ok(helperJSON)
         case ("GET", "/v0/health"):
-            let served = ["\"vaults\":true"] + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : [])
+            let served = ["\"vaults\":true"] + (botKinds ? ["\"feed\":true"] : []) + (servesAutomata ? ["\"forms\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -960,6 +963,15 @@ final class ClusterHarness {
     private var coordinator: AppCoordinator?
     private var tourSwitcher: AccountSwitcher?
 
+    /// Home's first row opening `targetKind`, once home lists it.
+    private static func row(session: Session, targetKind: String) async -> Row? {
+        for _ in 0..<40 {
+            if let row = session.home.allRows.first(where: { $0.targetKind == targetKind }) { return row }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return nil
+    }
+
     init(window: HarnessWindow, arguments: [String]) {
         Task { await open(window: window, arguments: arguments) }
     }
@@ -1083,6 +1095,48 @@ final class ClusterHarness {
                 if let row = value("-select", in: arguments) {
                     try? await Task.sleep(for: .seconds(2))
                     pipelines.list.onSelect?(row)
+                }
+            case "automaton":
+                // Release Captain's chat (`-automata`), as its home row opens it:
+                // `-canvas` switched to its canvas, `-toggleAfter S` switched after S seconds,
+                // `-focus <widget>` glided to a widget, `-zoom S` zoomed by S about the middle.
+                guard let row = await Self.row(session: session, targetKind: SidebarRows.automatonKind) else { print("AUTOMATA no row"); break }
+                // As a live link, so the header says what the chat is doing, not "connecting…".
+                session.link.want(.online)
+                home.open(row)
+                try? await Task.sleep(for: .seconds(1))
+                guard let chat = navigation.topViewController as? ChatViewController else { break }
+                try? await Task.sleep(for: .seconds(1.5))
+                // `-scrolled P`: the transcript P points up from its newest row.
+                if let distance = value("-scrolled", in: arguments).flatMap(Double.init) { chat.scrollTranscript(fromNewest: distance) }
+                if arguments.contains("-canvas") { chat.automatonScreen?.show(.canvas, animated: false) }
+                if let seconds = value("-toggleAfter", in: arguments).flatMap(Double.init) {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    chat.automatonScreen?.toggle()
+                }
+                try? await Task.sleep(for: .seconds(1))
+                if arguments.contains("-fit") { chat.automatonScreen?.canvasView?.fit(animated: true) }
+                if let widget = value("-focus", in: arguments) { chat.automatonScreen?.canvasView?.focus(widget, animated: true) }
+                if let zoom = value("-zoom", in: arguments).flatMap(Double.init) {
+                    try? await Task.sleep(for: .seconds(1))
+                    chat.automatonScreen?.canvasView?.zoom(by: zoom)
+                }
+                // `-answer <widget>`: the form there answered, as a tap on its last option and its button would.
+                if let widget = value("-answer", in: arguments), let id = chat.automatonScreen?.automatonId {
+                    try? await Task.sleep(for: .seconds(1))
+                    let form = GenUIForm.of(identity: "automaton/\(id)/\(widget)")
+                    form.pick("track", "production")
+                    form.set("notes", .text("Crash-free at 99.7%."))
+                    // Down to its button, as a person scrolls the widget to reach it.
+                    func contents(_ view: UIView) -> [AutomatonGenUIContent] {
+                        (view as? AutomatonGenUIContent).map { [$0] } ?? view.subviews.flatMap(contents)
+                    }
+                    if let canvas = chat.automatonScreen?.canvasView,
+                       let scroll = contents(canvas).first(where: { $0.block.form === form })?.subviews.compactMap({ $0 as? UIScrollView }).first {
+                        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: true)
+                    }
+                    try? await Task.sleep(for: .seconds(0.6))
+                    form.submit(element: "go")
                 }
             case "chat":
                 // Chief of Staff's conversation; `-toggle <message>` opens one, `-tap <run>` opens a result's run.

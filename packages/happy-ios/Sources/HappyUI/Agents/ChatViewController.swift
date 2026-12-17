@@ -28,6 +28,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private let session: Session
     private let conversation: Conversation
+    /// An automaton's chat: its replies alone, signed, and its canvas a
+    /// switch away in the header (`AutomatonScreen`).
+    private let automaton: AutomatonScreen?
+    /// Its replies alone (`TranscriptDisplay.automatonReplies`), a preview's too.
+    private let showsReplies: Bool
     /// A conversation read ahead (`WarmChats`), held while this
     /// screen shows it; nil for new work, which has its own.
     private let warm: (chat: WarmChats.Chat, token: UUID)?
@@ -253,7 +258,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Desktop's side panel as pages beside the chat (`ChatPage`), swiped
     /// between, the tab bar under the composer; none for a preview or new
     /// work, and only with Settings › Agents › Chat pages on.
-    private lazy var pagesOn = !previewing && newTask == nil && session.localSettings.chatPages
+    private lazy var pagesOn = !previewing && newTask == nil && automaton == nil && session.localSettings.chatPages
     /// With pages, the context ring in the composer's row, not the line under it.
     private lazy var ringOn = pagesOn && session.localSettings.contextRing
     private let pager = ChatPagerView()
@@ -274,8 +279,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// computer has made it.
     private var viewers: ViewersFloat?
 
-    init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false) {
+    init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false,
+         automatonId: String? = nil) {
         self.session = session
+        automaton = previewing || newTask != nil ? nil : automatonId.map { AutomatonScreen(session: session, automatonId: $0) }
+        showsReplies = newTask == nil && automatonId != nil
         self.saying = previewing ? nil : saying
         self.spaceId = spaceId
         unnamed = title.isEmpty
@@ -290,7 +298,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // they only have to finish the sentence.
         focusPending = newTask != nil || (prefill != nil && !previewing)
         if newTask == nil {
-            let held = session.warm.hold(agentId)
+            let held = session.warm.hold(agentId, display: automatonId == nil ? nil : .automatonReplies)
             warm = held
             conversation = held.chat.conversation
             // A preview lays out at its card's width: its own planner, so
@@ -535,6 +543,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             let drafts = session.drafts
             Task { await conversation.useDrafts(drafts) }
         }
+        followAutomaton()
         // A failure card names the models it offers from the catalog.
         modelsWatch = session.models.watch { [weak self] in self?.reconcileMode(); self?.updateChips(); self?.replan() }
         session.models.load()
@@ -679,6 +688,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             modelsWatch?.invalidate()
             headerWatch?.invalidate()
             proposals.stop()
+            automaton?.stop()
             // The list lets go of its rows, and of this screen with them.
             ultra.deactivate()
             // Read ahead, it stays read for a quick way back.
@@ -1167,7 +1177,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (`ConversationHeader`); every other conversation's has its name and
     /// Compose.
     private func showHeader(animated: Bool) {
-        ConversationHeader.show(headerShown, title: header, items: mayWrite == true ? composeItems : [], on: navigationItem, animated: animated)
+        let items = automaton.map { [$0.toggleItem] } ?? (mayWrite == true ? composeItems : [])
+        ConversationHeader.show(headerShown, title: header, items: items, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
     }
 
@@ -1387,6 +1398,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func settled(_ chat: ChatSnapshot) -> Bool { reading(chat) || !chat.items.isEmpty }
 
     private func apply(_ snapshot: ChatSnapshot) {
+        // An automaton's chat shows its replies alone, never the whole
+        // transcript a conversation read ahead held before.
+        if showsReplies, snapshot.display != .automatonReplies { return }
+        automaton?.showLog(snapshot.log)
         // A new measurement alone, as each turn streams: only the meter moves.
         var measured = chat
         measured.context = snapshot.context
@@ -1572,6 +1587,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             key.catalog = session.models.catalog
         }
         key.people = teammates
+        key.author = automaton?.author
         return key
     }
 
@@ -2031,6 +2047,86 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         layoutTranscript()
         updateHeaderEdge()
         ultraKeyboard?.refresh()
+        if let canvas = automaton?.canvasView { place(canvas) }
+    }
+
+    // MARK: Automaton
+
+    /// The automaton this chat is, when it is one.
+    var automatonScreen: AutomatonScreen? { automaton }
+
+    #if DEBUG || HAPPY_FIXTURES
+    /// The transcript scrolled `distance` up from its newest row, for a harness's screenshot.
+    func scrollTranscript(fromNewest distance: CGFloat) { ultra.scroll(toDistanceFromNewest: distance) }
+    #endif
+
+    /// An automaton's chat follows its automaton: "Thinking" while a reply
+    /// is pending, its name and face on its replies; and its switch shows
+    /// the canvas over the chat, or the chat again.
+    private func followAutomaton() {
+        guard let automaton else { return }
+        automaton.presenter = self
+        automaton.onAutomaton = { [weak self] automaton in
+            guard let self else { return }
+            let conversation = conversation
+            Task { await conversation.setReplyPending(automaton.replyPending) }
+            replan()
+        }
+        automaton.onMode = { [weak self] mode, animated in self?.showAutomaton(mode, animated: animated) }
+        automaton.start()
+    }
+
+    /// The canvas over the whole screen, by its bounds and centre: its
+    /// transform is the switch's while it animates.
+    private func place(_ canvas: AutomatonCanvasView) {
+        canvas.bounds = CGRect(origin: .zero, size: view.bounds.size)
+        canvas.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        canvas.safeArea = LayoutInsets(view.safeAreaInsets)
+    }
+
+    /// Canvas over the chat, full-bleed under the clear bar with no
+    /// composer, or the chat again: a cross-fade with the canvas settling
+    /// in from a little larger, as the switch's glyph turns over.
+    private func showAutomaton(_ mode: AutomatonScreen.Mode, animated: Bool) {
+        guard let automaton else { return }
+        let canvasShown = mode == .canvas
+        if canvasShown {
+            view.endEditing(true)
+            card.blur()
+        }
+        guard let canvas = automaton.canvas(in: view, below: nil) else { return }
+        place(canvas)
+        canvas.accessibilityViewIsModal = canvasShown
+        // The bar's soft edge is the transcript's; over the canvas, none.
+        if #available(iOS 26.0, *) {
+            func outermost(_ view: UIView) -> [UIScrollView] {
+                (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap(outermost)
+            }
+            for scroll in outermost(ultra) { scroll.topEdgeEffect.isHidden = canvasShown }
+        }
+        let hidden = CGAffineTransform(scaleX: 1.04, y: 1.04)
+        if canvasShown, canvas.isHidden {
+            canvas.isHidden = false
+            canvas.alpha = 0
+            canvas.transform = hidden
+        }
+        let change = {
+            canvas.alpha = canvasShown ? 1 : 0
+            canvas.transform = canvasShown ? .identity : hidden
+            self.transcriptHeaderScrim.alpha = canvasShown ? 0 : 1
+        }
+        let done = { (_: Bool) in
+            guard automaton.mode == mode else { return }
+            canvas.isHidden = !canvasShown
+            canvas.transform = .identity
+        }
+        if animated {
+            UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                           animations: change, completion: done)
+        } else {
+            change()
+            done(true)
+        }
     }
 
     // MARK: Role
@@ -2229,7 +2325,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updatePrimary() {
         let hasContent = !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.images.isEmpty
         card.configuration.primaryAction = AgentInputPrimaryAction.resolve(
-            hasComposerContent: hasContent, isSendBlocked: false, isSendDisabled: false, showAbortButton: chat.working, canAbort: true,
+            hasComposerContent: hasContent, isSendBlocked: false, isSendDisabled: false, showAbortButton: chat.working && chat.display != .automatonReplies, canAbort: true,
             canRecord: !previewing
         )
     }
