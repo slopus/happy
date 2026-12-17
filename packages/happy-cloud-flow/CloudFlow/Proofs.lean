@@ -28,7 +28,8 @@ def Screen.Listed : Screen → Prop
 
 /-- How many answers a screen is from letting the person act again. -/
 def Screen.busy : Screen → Nat
-  | .creating _ _ _ => 3
+  | .loadingFirst _ => 4
+  | .starting _ _ | .creating _ _ _ => 3
   | .connecting _ _ _ => 2
   | .loading _ | .entering _ _ _ | .keeping _ _ _ => 1
   | _ => 0
@@ -58,7 +59,7 @@ macro "flow_auto" : tactic =>
 macro "flow_cases" f:ident e:ident : tactic =>
   `(tactic| (
     obtain ⟨sc, n⟩ := $f
-    rcases $e:ident with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨t', r⟩
+    rcases $e:ident with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨t', r⟩
     rotate_right
     · by_cases hw : Screen.waits sc = some t'
       · rcases r with _ | _ | _ | ⟨a, p⟩ | _ | _ | _
@@ -158,7 +159,19 @@ theorem form_never_decides (h h' : Home) (name : Name) (t n : Ticket) (r : Resul
 
 /-! ## What is made, kept and opened -/
 
-/-- A server is made only by the name form's own button. Try again, Back, the list and the
+/-- A starter can be requested only by the first signed-in read, for an empty list with the
+waitlist off. A list reload (including recovery from a lost answer) can never issue it. -/
+theorem starter_only_on_first_empty_read (f : Flow) (e : Event) (t : Ticket) :
+    .starter t ∈ (step f e).2 →
+      ∃ t' h, f.screen = .loadingFirst t' ∧ e = .answer t' (.home h) ∧ h.servers = [] ∧ h.waitlist = false := by
+  flow_cases f e
+
+/-- A lost starter answer always leads to an ordinary read with a new ticket. -/
+theorem starter_recovers_by_read (h : Home) (t n : Ticket) :
+    step ⟨.starting h t, n⟩ (.answer t .failed) = (⟨.loading n, n + 1⟩, [.load n]) := by
+  simp [step, answered, issue, Screen.waits]
+
+/-- A named server is made only by the name form's own button. Try again, Back, the list and the
 waitlist never make one, so a server that exists is never made twice. -/
 theorem create_only_on_submit (f : Flow) (e : Event) (name : Name) (t : Ticket) :
     .create name t ∈ (step f e).2 → ∃ h p, f.screen = .naming h p ∧ e = .submitted name := by

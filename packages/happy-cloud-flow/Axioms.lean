@@ -15,6 +15,8 @@ open CloudFlow
 #print axioms same_form
 #print axioms same_form_reloaded
 #print axioms form_never_decides
+#print axioms starter_only_on_first_empty_read
+#print axioms starter_recovers_by_read
 #print axioms create_only_on_submit
 #print axioms keep_only_on_waitlisted_answer
 #print axioms open_only_when_ready

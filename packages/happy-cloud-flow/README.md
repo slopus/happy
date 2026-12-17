@@ -33,6 +33,8 @@ screen or an account that had moved on. Here that cannot be written.
 | --- | --- | --- |
 | `closed` | nothing: the flow is off screen | |
 | `signedOut` | the welcome, with its sign-in | |
+| `loadingFirst`, `firstLoadFailed` | the first list after a fresh sign-in, or Try again | the list while loading |
+| `starting` | still loading while the accounts service checks eligibility | the starter request |
 | `loading` | signed in, the list being read | the list |
 | `loadFailed` | the list couldn't be read: Try again | |
 | `list` | Your servers | the list read again, while it is |
@@ -58,7 +60,7 @@ Two things are never stored, so they can never disagree with the list:
 | Event | From |
 | --- | --- |
 | `opened(account)`, `openedKept(server)`, `dismissed` | the flow coming on screen (with a live session or not), a kept waitlisted server's row in the switcher, Close |
-| `signedIn`, `anotherAccount` | the sign-in finishing, Use another account |
+| `signedIn`, `signedInForStarter`, `anotherAccount` | a standard or fresh sign-in finishing, Use another account |
 | `sessionEnded` | the session found ended outside the flow's own effects: the name check as the person types |
 | `back`, `retry` | Back, Try again |
 | `serverTapped(server)`, `createTapped`, `submitted(name)` | a row, the list's +, the name form's button |
@@ -70,12 +72,21 @@ Two things are never stored, so they can never disagree with the list:
 | Effect | Does | Answers |
 | --- | --- | --- |
 | `load(ticket)` | `GET /v1/servers` | `home`, `failed`, `expired` |
+| `starter(ticket)` | `POST /v1/servers` with `{ "name": "@starter" }` | `created`, `rejected`, `failed`, `expired` |
 | `create(name, ticket)` | `POST /v1/servers` | `created`, `rejected`, `failed`, `expired` |
 | `ask(server, ticket)` | a token for the server, then the server's own answer | `admitted(access, pass)`, `failed`, `expired` |
 | `enter(server, pass, ticket)` | signs the device in with the pass, the profile if asked for, the connection saved | `ready`, `failed` |
 | `keep(server, pass, ticket)` | saves the server on the device, waitlisted, with the pass | `ready` once it is stored where a restart finds it, `failed` |
 | `open(server)` | opens the server and ends the flow | |
 | `signOut`, `close` | ends the account's session; takes the flow off screen | |
+
+Use `signedInForStarter` only for a fresh Cloud sign-in outside an invite or server switch.
+An existing session, a server link and a list refresh still use the ordinary read. Only an
+empty first list with the waitlist off asks the accounts service for `@starter`. That request
+is reserved and idempotent. A 201 with a usable generated server continues through admission.
+An explicit `starter_unavailable` refusal offers the ordinary name form without an error.
+If the outcome is uncertain, including a timeout, a fresh ordinary list shows any server that
+was made or offers naming if still empty. Retrying that read cannot repeat the request.
 
 ## What is proved
 
@@ -89,7 +100,8 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 | `back_leaves`, `dismissed_closes` | Back goes somewhere from every screen, and Close works from every screen, whether or not the network ever answers. There is no dead end. |
 | `same_form`, `same_form_reloaded` | An account with no server, a list that comes back empty and the list's + show the same name form for the same answer. |
 | `form_never_decides` | What the server answers decides what happens after the name is sent, never the form shown: a reserve that comes back active goes in, a plain create that comes back waitlisted is the waitlist. |
-| `create_only_on_submit` | Only the name form's button makes a server. Try again, Back and the waitlist never do. |
+| `starter_only_on_first_empty_read`, `starter_recovers_by_read` | Only the first empty list with the waitlist off can request a starter. An uncertain result always reloads the list. |
+| `create_only_on_submit` | Only the name form's button makes a named server. Try again, Back and the waitlist never do. |
 | `made_is_listed`, `back_to_the_list` | A server just made is in the list at once, and Back from any of its screens is that list: never the sign-in, never the form to make it again. |
 | `reserved_only_once_kept` | You're on the waitlist shows only after the awaited answer that the sign-in is stored on the device. A save that failed is Try again, never the waitlist. |
 | `keep_only_on_waitlisted_answer` | A server is saved as waitlisted only in the step that takes the server's awaited answer that it is: never by a late reply, never after it answered active. |
@@ -183,7 +195,7 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 `vectors/cloud_flow.json` holds traces from `Flow.start`, each step with its event, its effects
 and the flow after it.
 
-- `scenarios`: 30 named traces, one for each way the flow went wrong before it had a model or
+- `scenarios`: 38 named traces, one for each way the flow went wrong before it had a model or
   in the first clients built on it (a late list, a previous account's answer, a first server
   made but not connected, a plain create that comes back waitlisted, a save that fails, a
   waitlist left before it answers, a ban, a session ending).

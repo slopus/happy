@@ -67,6 +67,9 @@ def screenJson (s : Screen) : Json :=
   | .closed => Json.mkObj [("screen", "closed")]
   | .signedOut => Json.mkObj [("screen", "signedOut")]
   | .loading t => Json.mkObj [("screen", "loading"), ("ticket", natJson t)]
+  | .loadingFirst t => Json.mkObj [("screen", "loadingFirst"), ("ticket", natJson t)]
+  | .firstLoadFailed => Json.mkObj [("screen", "firstLoadFailed")]
+  | .starting h t => Json.mkObj [("screen", "starting"), ("home", homeJson h), ("ticket", natJson t)]
   | .loadFailed => Json.mkObj [("screen", "loadFailed")]
   | .list h r => Json.mkObj [("screen", "list"), ("home", homeJson h), ("reload", optJson natJson r)]
   | .naming h p =>
@@ -109,6 +112,7 @@ def eventJson : Event → Json
   | .opened account => Json.mkObj [("type", "opened"), ("account", Json.bool account)]
   | .openedKept s => Json.mkObj [("type", "openedKept"), ("server", natJson s)]
   | .dismissed => Json.mkObj [("type", "dismissed")]
+  | .signedInForStarter => Json.mkObj [("type", "signedInForStarter")]
   | .signedIn => Json.mkObj [("type", "signedIn")]
   | .back => Json.mkObj [("type", "back")]
   | .retry => Json.mkObj [("type", "retry")]
@@ -122,6 +126,7 @@ def eventJson : Event → Json
 
 def effectJson : Effect → Json
   | .load t => Json.mkObj [("type", "load"), ("ticket", natJson t)]
+  | .starter t => Json.mkObj [("type", "starter"), ("ticket", natJson t)]
   | .create n t => Json.mkObj [("type", "create"), ("name", natJson n), ("ticket", natJson t)]
   | .ask s t => Json.mkObj [("type", "ask"), ("server", natJson s), ("ticket", natJson t)]
   | .enter s p t =>
@@ -156,7 +161,38 @@ def two₁ : Home := ⟨true, [1, 2]⟩
 
 def signIn : List Event := [.opened false, .signedIn]
 
+def firstSignIn : List Event := [.opened false, .signedInForStarter]
+
 def scenarios : List (String × String × List Event) := [
+  ("starter_created",
+    "The first empty list requests a generated server once and opens the result.",
+    firstSignIn ++ [.answer 0 (.home none₀), .retry, .tick, .answer 1 (.created 17),
+      .answer 2 (.admitted .active 40), .answer 3 .ready]),
+  ("starter_unavailable",
+    "An explicit refusal presents ordinary naming, without a name error.",
+    firstSignIn ++ [.answer 0 (.home none₀), .answer 1 (.rejected .refused), .submitted 7,
+      .answer 2 (.created 17), .answer 3 (.admitted .active 40), .answer 4 .ready]),
+  ("starter_lost_success",
+    "An unanswered request recovers through the list, even if the first read fails.",
+    firstSignIn ++ [.answer 0 (.home none₀), .answer 1 .failed, .answer 2 .failed, .retry,
+      .answer 3 (.home ⟨false, [17]⟩), .serverTapped 17, .answer 4 (.admitted .active 40), .answer 5 .ready]),
+  ("starter_old_server",
+    "After an ambiguous response the still-empty list offers naming without another starter.",
+    firstSignIn ++ [.answer 0 (.home none₀), .answer 1 .failed, .answer 2 (.home none₀), .retry]),
+  ("starter_waitlist",
+    "A first read with the waitlist on always offers the reservation form.",
+    firstSignIn ++ [.answer 0 (.home none₁), .submitted 7, .answer 1 (.created 17)]),
+  ("starter_existing",
+    "A nonempty list keeps the list and its ordinary add-server flow.",
+    firstSignIn ++ [.answer 0 (.home two₀), .createTapped, .submitted 7]),
+  ("starter_stale",
+    "The first account's late starter cannot open or reload under the second.",
+    firstSignIn ++ [.answer 0 (.home none₀), .anotherAccount, .signedInForStarter,
+      .answer 1 (.created 17), .answer 2 (.home two₁)]),
+  ("starter_retry",
+    "Retry the initial list, then retry an admission without creating another server.",
+    firstSignIn ++ [.answer 0 .failed, .retry, .answer 1 (.home none₀), .answer 2 (.created 17),
+      .answer 3 .failed, .retry, .answer 4 (.admitted .active 40), .answer 5 .ready]),
   ("first_server_plain",
     "No server, waitlist off: Create your server, made, let in, opened.",
     signIn ++ [.answer 0 (.home none₀), .submitted 7, .answer 1 (.created 17),

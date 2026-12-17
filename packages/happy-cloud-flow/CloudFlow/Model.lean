@@ -66,6 +66,11 @@ inductive Screen where
   | signedOut
   /-- Signed in, the list being read. -/
   | loading (t : Ticket)
+  /-- Only a fresh, ordinary sign-in may ask for a first server. -/
+  | loadingFirst (t : Ticket)
+  | firstLoadFailed
+  /-- The reserved first-server request, still over the loading screen. -/
+  | starting (home : Home) (t : Ticket)
   /-- The list couldn't be read: Try again. -/
   | loadFailed
   /-- Your servers; `reload` while it is being read again. -/
@@ -113,6 +118,8 @@ inductive Event where
   /-- The flow is taken off screen without a choice made: Close, another flow in its place. -/
   | dismissed
   | signedIn
+  /-- A fresh sign-in outside an invite, re-authentication or server switch. -/
+  | signedInForStarter
   | back
   /-- Try again. -/
   | retry
@@ -135,6 +142,8 @@ inductive Effect where
   | load (t : Ticket)
   /-- `POST /v1/servers`; repeating it for a server the account made answers that server. -/
   | create (n : Name) (t : Ticket)
+  /-- `POST /v1/servers` with the reserved `@starter`, never a user-entered name. -/
+  | starter (t : Ticket)
   /-- A token for the server, then its answer: `admitted`, with the pass. -/
   | ask (s : Server) (t : Ticket)
   /-- Sign the device in with the pass and save the connection: `ready`. -/
@@ -151,7 +160,7 @@ inductive Effect where
 
 /-- The ticket an effect waits on. -/
 def Effect.ticket : Effect → Option Ticket
-  | .load t | .create _ t | .ask _ t | .enter _ _ t | .keep _ _ t => some t
+  | .load t | .starter t | .create _ t | .ask _ t | .enter _ _ t | .keep _ _ t => some t
   | _ => none
 
 structure Flow where
@@ -164,7 +173,7 @@ def Flow.start : Flow := ⟨.closed, 0⟩
 
 /-- The ticket a screen waits for. -/
 def Screen.waits : Screen → Option Ticket
-  | .loading t | .creating _ _ t | .connecting _ _ t | .entering _ _ t | .keeping _ _ t => some t
+  | .loading t | .loadingFirst t | .starting _ t | .creating _ _ t | .connecting _ _ t | .entering _ _ t | .keeping _ _ t => some t
   | .list _ r => r
   | .reserved _ _ a => a
   | _ => none
@@ -204,6 +213,13 @@ def answered (f : Flow) (r : Result) : Out :=
   | .expired => go f .signedOut [.signOut]
   | r =>
     match f.screen, r with
+    | .loadingFirst _, .home h =>
+      if h.servers = [] ∧ h.waitlist = false then issue f (.starting h) .starter else listed f h
+    | .loadingFirst _, _ => go f .firstLoadFailed
+    | .starting h _, .created s => issue f (.connecting (some (h.having s)) s) (.ask s)
+    | .starting h _, .rejected _ => go f (.naming h none)
+    -- A lost success can only be recovered by a read. Never send a second starter.
+    | .starting _ _, _ => issue f .loading .load
     | .loading _, .home h => listed f h
     | .loading _, _ => go f .loadFailed
     | .list _ _, .home h => listed f h
@@ -237,6 +253,10 @@ def step (f : Flow) : Event → Out
     | .closed | .entered _ => issue f (fun t => .reserved none s (some t)) (.ask s)
     | _ => (f, [])
   | .dismissed => go f .closed
+  | .signedInForStarter =>
+    match f.screen with
+    | .signedOut => issue f .loadingFirst .load
+    | _ => (f, [])
   | .signedIn =>
     match f.screen with
     | .signedOut => issue f .loading .load
@@ -245,7 +265,7 @@ def step (f : Flow) : Event → Out
     match f.screen with
     | .closed | .entered _ => (f, [])
     | .signedOut => go f .closed [.close]
-    | .loading _ | .loadFailed | .list _ _ => go f .signedOut [.signOut]
+    | .loadingFirst _ | .firstLoadFailed | .starting _ _ | .loading _ | .loadFailed | .list _ _ => go f .signedOut [.signOut]
     | .naming h _ => leave f (some h)
     -- The name is the person's again; what the create answers now changes nothing.
     | .creating h _ _ => go f (.naming h none)
@@ -253,6 +273,7 @@ def step (f : Flow) : Event → Out
     | .reserved home _ _ | .banned home _ => leave f home
   | .retry =>
     match f.screen with
+    | .firstLoadFailed => issue f .loadingFirst .load
     | .loadFailed => issue f .loading .load
     | .failed home s => issue f (.connecting home s) (.ask s)
     | _ => (f, [])
@@ -270,11 +291,11 @@ def step (f : Flow) : Event → Out
     | _ => (f, [])
   | .anotherAccount =>
     match f.screen with
-    | .loading _ | .loadFailed | .list _ _ => go f .signedOut [.signOut]
+    | .loadingFirst _ | .firstLoadFailed | .starting _ _ | .loading _ | .loadFailed | .list _ _ => go f .signedOut [.signOut]
     | _ => (f, [])
   | .sessionEnded =>
     match f.screen with
-    | .loading _ | .loadFailed | .list _ _ | .naming _ _ | .creating _ _ _ =>
+    | .loadingFirst _ | .firstLoadFailed | .starting _ _ | .loading _ | .loadFailed | .list _ _ | .naming _ _ | .creating _ _ _ =>
       go f .signedOut [.signOut]
     -- A kept server's own screen has no account under it.
     | .connecting (some _) _ _ | .entering (some _) _ _ | .keeping (some _) _ _
