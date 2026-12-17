@@ -8,6 +8,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -19,18 +20,47 @@ from verify_export import verify
 SIGNING_INPUTS = ('APPLE_TEAM_ID', 'APPLE_BUNDLE_ID', 'APPLE_DISTRIBUTION_P12_BASE64',
                   'APPLE_DISTRIBUTION_P12_PASSWORD', 'APPLE_PROVISIONING_PROFILE_BASE64')
 IOS = Path('packages/happy-ios')
+CALLS_CORE = Path('packages/happy-calls-core')
+RUST_TARGETS = ('aarch64-apple-ios', 'aarch64-apple-ios-sim')
+# rustup's own installs, and Homebrew's rustup, whose proxies stay off the default PATH.
+RUST_PATHS = (Path.home() / '.cargo/bin', Path('/opt/homebrew/opt/rustup/bin'))
+
+
+def rust_environment():
+    """The environment build-ios.sh needs, or exit naming what this Mac lacks."""
+    path = os.pathsep.join([os.environ.get('PATH', ''), *map(str, RUST_PATHS)])
+    if not (shutil.which('cargo', path=path) and shutil.which('rustc', path=path)):
+        raise SystemExit('Happy Calls\' core needs Rust: brew install rustup, then rustup default stable.')
+    # uniffi-bindgen's templates fail to resolve through /var's symlink to /private/var.
+    cargo_home = Path(os.environ.get('CARGO_HOME') or Path.home() / '.cargo').resolve()
+    env = dict(os.environ, PATH=path, CARGO_HOME=str(cargo_home))
+    sysroot = subprocess.check_output(['rustc', '--print', 'sysroot'], cwd=CALLS_CORE, env=env, text=True)
+    missing = [t for t in RUST_TARGETS if not (Path(sysroot.strip()) / 'lib/rustlib' / t).is_dir()]
+    if missing:
+        raise SystemExit(f'Happy Calls\' core needs the Rust targets {", ".join(missing)}: '
+                         f'rustup target add {" ".join(missing)}')
+    return env
 
 
 def preflight():
     def git(*args):
         return subprocess.check_output(['git', *args], text=True).strip()
 
+    rust = rust_environment()
     git('fetch', 'origin', 'main')
     if (git('branch', '--show-current') != 'main' or git('status', '--porcelain')
             or git('rev-parse', 'HEAD') != git('rev-parse', 'origin/main')
             or not Path('.git').is_dir()):
         raise SystemExit('Use clean main at origin/main in the primary checkout.')
     subprocess.run(['node', 'scripts/native-version.cjs', 'check', 'ios'], check=True)
+    # Release links the calls core only when its xcframework exists (Package.swift), and
+    # fails without it. Build it from this commit every time, so it is never stale.
+    subprocess.run([str((CALLS_CORE / 'build-ios.sh').resolve())], env=rust, check=True)
+    if not (CALLS_CORE / 'dist/HappyCallsCoreFFI.xcframework').is_dir():
+        raise SystemExit('build-ios.sh left no HappyCallsCoreFFI.xcframework.')
+    if git('status', '--porcelain'):
+        raise SystemExit('build-ios.sh regenerated calls-core bindings that differ from the committed ones: '
+                         'commit them to main first (git diff packages/happy-calls-core).')
     return git('rev-parse', 'HEAD')
 
 
