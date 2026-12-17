@@ -9,4 +9,25 @@
     <string name="sidebar_new_bot_ask">"Помоги мне создать нового бота. Спроси, что мне нужно, прежде чем настраивать его. Мне нужен бот, который "</string>
     <string name="sidebar_rename_bot">Переименовать бота</string>
     <string name="sidebar_bot_change_failed">Не удалось изменить бота. Попробуйте ещё раз.</string>
+    <string name="folders_title">Папки</string>
+    <string name="folders_new">Новая папка</string>
+    <string name="folders_new_item">Новая папка…</string>
+    <string name="folders_edit">Изменить папку</string>
+    <string name="folders_remove_icon">Убрать значок</string>
+    <string name="folders_share_everyone">Открыть всем</string>
+    <string name="folders_share_people">Открыть людям…</string>
+    <string name="folders_make_private">Сделать личной</string>
+    <string name="folders_delete">Удалить папку</string>
+    <string name="folders_delete_title">Удалить «%1$s»?</string>
+    <string name="folders_delete_message">Всё, что в ней, вернётся в свои разделы у всех, кто её видит.</string>
+    <string name="folders_add_to">Добавить в папку…</string>
+    <string name="folders_move_to">Переместить в папку…</string>
+    <string name="folders_remove_from">Убрать из «%1$s»</string>
+    <string name="folders_remove_all">Убрать из всех папок</string>
+    <string name="folders_add_title">Добавить в папку</string>
+    <string name="folders_move_title">Переместить в папку</string>
+    <string name="folders_share_title">Поделиться папкой</string>
+    <string name="folders_share">Открыть</string>
+    <string name="folders_shared">Общая</string>
+    <string name="folders_name">Название папки</string>
 </resources>

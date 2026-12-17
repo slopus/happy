@@ -9,4 +9,25 @@
     <string name="sidebar_new_bot_ask">"Help me create a new bot. Ask me what I need before you set it up. I’d like a bot that "</string>
     <string name="sidebar_rename_bot">Rename bot</string>
     <string name="sidebar_bot_change_failed">Couldn’t change the bot. Try again.</string>
+    <string name="folders_title">Folders</string>
+    <string name="folders_new">New folder</string>
+    <string name="folders_new_item">New folder…</string>
+    <string name="folders_edit">Edit folder</string>
+    <string name="folders_remove_icon">Remove icon</string>
+    <string name="folders_share_everyone">Share with everyone</string>
+    <string name="folders_share_people">Share with people…</string>
+    <string name="folders_make_private">Make private</string>
+    <string name="folders_delete">Delete folder</string>
+    <string name="folders_delete_title">Delete “%1$s”?</string>
+    <string name="folders_delete_message">What it holds goes back to its own section, for everyone who sees it.</string>
+    <string name="folders_add_to">Add to folder…</string>
+    <string name="folders_move_to">Move to folder…</string>
+    <string name="folders_remove_from">Remove from %1$s</string>
+    <string name="folders_remove_all">Remove from all folders</string>
+    <string name="folders_add_title">Add to folder</string>
+    <string name="folders_move_title">Move to folder</string>
+    <string name="folders_share_title">Share folder</string>
+    <string name="folders_share">Share</string>
+    <string name="folders_shared">Shared</string>
+    <string name="folders_name">Folder name</string>
 </resources>

@@ -51,6 +51,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -121,6 +122,8 @@ object PinGroupSpec {
 object PinGroupTags {
     fun header(id: String) = "pinGroup.header.$id"
     fun more(id: String) = "pinGroup.more.$id"
+    fun badge(id: String) = "pinGroup.badge.$id"
+    fun shared(id: String) = "pinGroup.shared.$id"
     const val SHEET = "pinGroup.sheet"
     fun sheetGroup(id: String) = "pinGroup.sheet.$id"
     const val SHEET_NEW = "pinGroup.sheet.new"
@@ -156,18 +159,27 @@ fun pinGlyph(name: String): Pair<FontFamily, Int> {
     } ?: folder
 }
 
+/** Where the server serves a folder's picture (§1.4). */
+fun folderImagePath(folderId: String) = "/v0/folders/${com.slopus.happy.agent.AgentClient.escape(folderId)}/image"
+
 /** Where the server serves a group's picture. */
 fun pinGroupImagePath(groupId: String) = "/v0/task-pin-groups/${com.slopus.happy.agent.AgentClient.escape(groupId)}/image"
 
-/** A group's icon at [size]: its glyph in [color], or its picture over its ThumbHash; nothing for none. */
+/** A group's icon at [size]: its glyph in [color], or its picture (at [imagePath]) over its ThumbHash; nothing for none. */
 @Composable
-fun PinGroupIconView(groupId: String, icon: PinIcon?, size: Dp, color: Color) {
+fun PinGroupIconView(groupId: String, icon: PinIcon?, size: Dp, color: Color, imagePath: String = pinGroupImagePath(groupId)) {
     when (icon) {
         is PinIcon.Glyph -> pinGlyph(icon.name).let { (family, codepoint) -> GlyphIcon(codepoint, family, size, color) }
         // A new picture comes with a new ThumbHash, so it is read anew.
-        is PinIcon.Image -> AgentPicture(pinGroupImagePath(groupId), icon.thumbhash, size, PinGroupSpec.iconRadius)
+        is PinIcon.Image -> AgentPicture(imagePath, icon.thumbhash, size, PinGroupSpec.iconRadius)
         null -> Unit
     }
+}
+
+/** What a group's title does: fold it, and its menu's items (a pin group's, or a folder's). */
+interface GroupHeaderControls {
+    fun toggle(row: AgentFeedRow.PinGroupHeader)
+    fun groupActions(row: AgentFeedRow.PinGroupHeader): List<HoldAction>
 }
 
 /** One thing a held row's or a group title's menu does. */
@@ -180,11 +192,18 @@ data class HoldAction(val title: String, val icon: Ionicon, val destructive: Boo
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PinGroupHeaderRow(row: AgentFeedRow.PinGroupHeader, modifier: Modifier, controls: PinControls?) {
+internal fun PinGroupHeaderRow(row: AgentFeedRow.PinGroupHeader, modifier: Modifier, controls: GroupHeaderControls?) {
     val colors = HappyTheme.colors
     var menu by remember { mutableStateOf(false) }
     val actions = controls?.groupActions(row).orEmpty()
-    val state = stringResource(if (row.collapsed) R.string.pins_collapsed else R.string.pins_expanded)
+    // Folded, a folder says what waits inside (§1.8): the mentions of the person, else how many are unread.
+    val waiting = when {
+        !row.collapsed -> null
+        row.mentions > 0 -> pluralStringResource(R.plurals.messaging_mention_count, row.mentions, row.mentions)
+        row.unread > 0 -> pluralStringResource(R.plurals.messaging_unread_count, row.unread, row.unread)
+        else -> null
+    }
+    val state = listOfNotNull(stringResource(if (row.collapsed) R.string.pins_collapsed else R.string.pins_expanded), waiting).joinToString(", ")
     val more = stringResource(R.string.pins_group_actions)
     Row(
         modifier
@@ -204,19 +223,33 @@ internal fun PinGroupHeaderRow(row: AgentFeedRow.PinGroupHeader, modifier: Modif
             .padding(start = PinGroupSpec.start, end = PinGroupSpec.end, bottom = PinGroupSpec.bottom),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (row.icon != null) {
+        // A folder with no icon wears desktop's folder; a pin group none.
+        val icon = row.icon ?: PinIcon.Glyph("folder-outline").takeIf { row.folder }
+        if (icon != null) {
             Box(Modifier.padding(end = PinGroupSpec.iconGap).size(PinGroupSpec.icon), contentAlignment = Alignment.Center) {
-                PinGroupIconView(row.id, row.icon, PinGroupSpec.icon, colors.textSecondary)
+                PinGroupIconView(row.id, icon, PinGroupSpec.icon, colors.textSecondary, if (row.folder) folderImagePath(row.id) else pinGroupImagePath(row.id))
             }
         }
-        Text(
-            row.name,
-            style = PinGroupSpec.title,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        // The name, and a shared folder's mark right after it; both give way to the controls at the end.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                row.name,
+                style = PinGroupSpec.title,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (row.shared) {
+                Icon(Ionicon.PeopleOutline, 16.dp, colors.textSecondary, contentDescription = stringResource(R.string.folders_shared), modifier = Modifier.padding(start = 6.dp).testTag(PinGroupTags.shared(row.id)))
+            }
+        }
+        if (row.collapsed && (row.mentions > 0 || row.unread > 0)) {
+            com.slopus.happy.ui.messaging.UnreadBadge(
+                if (row.mentions > 0) row.mentions else row.unread, mentioned = row.mentions > 0, at = row.mentions > 0,
+                modifier = Modifier.padding(horizontal = 4.dp).testTag(PinGroupTags.badge(row.id)),
+            )
+        }
         if (actions.isNotEmpty()) {
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(28.dp).testTag(PinGroupTags.more(row.id))) {
@@ -272,13 +305,13 @@ class PinControls internal constructor(
     private val words: PinWords,
     /** Archives a draft task; null offers no Discard draft. */
     private val discard: ((taskId: String) -> Unit)? = null,
-) {
+) : GroupHeaderControls {
     /** The feed's, set as home composes; read by the menus when they open and by [Dialogs] after it. */
     var pins: TaskPins = pins
         internal set
     private var dialog by mutableStateOf<PinDialog?>(null)
 
-    fun toggle(row: AgentFeedRow.PinGroupHeader) =
+    override fun toggle(row: AgentFeedRow.PinGroupHeader) =
         change(PinChange.Update(row.id, collapsed = !row.collapsed, mutationId = PinChange.newGroupId()))
 
     /**
@@ -305,7 +338,7 @@ class PinControls internal constructor(
     }
 
     /** A group title's: Edit, Remove image (one set), Move up and down among the groups, Delete group. */
-    fun groupActions(row: AgentFeedRow.PinGroupHeader): List<HoldAction> {
+    override fun groupActions(row: AgentFeedRow.PinGroupHeader): List<HoldAction> {
         val ids = pins.groups.map { it.id }
         val at = ids.indexOf(row.id)
         if (at < 0) return emptyList()
@@ -502,12 +535,15 @@ private fun PinToGroupSheet(pins: TaskPins, moving: Boolean, current: String?, o
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PinGroupEditor(
+internal fun PinGroupEditor(
     title: String,
     groupId: String?,
     name: String,
     icon: PinIcon?,
     onDismiss: () -> Unit,
+    /** Where the group's picture is served (a folder's own route). */
+    imagePath: String? = groupId?.let(::pinGroupImagePath),
+    namePlaceholder: String = stringResource(R.string.pins_group_name),
     onSave: (name: String, icon: IconChange, photo: ByteArray?) -> Unit,
 ) {
     val colors = HappyTheme.colors
@@ -552,7 +588,7 @@ private fun PinGroupEditor(
                     onValueChange = { value = it.take(PinChange.NAME_MAX) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
-                    placeholder = { Text(stringResource(R.string.pins_group_name), maxLines = 1) },
+                    placeholder = { Text(namePlaceholder, maxLines = 1) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save() }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(PinGroupTags.EDITOR_NAME),
@@ -589,7 +625,7 @@ private fun PinGroupEditor(
                     // The picture the group has, and one just picked.
                     if (icon is PinIcon.Image && groupId != null) {
                         Choice("image", stringResource(R.string.pins_current_image), photo == null && chosen == icon, { chosen = icon; photo = null }) {
-                            PinGroupIconView(groupId, icon, PinGroupSpec.choiceGlyph + 6.dp, colors.text)
+                            PinGroupIconView(groupId, icon, PinGroupSpec.choiceGlyph + 6.dp, colors.text, imagePath ?: pinGroupImagePath(groupId))
                         }
                     }
                     if (photo != null) {

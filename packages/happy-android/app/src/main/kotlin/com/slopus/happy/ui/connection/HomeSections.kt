@@ -40,13 +40,15 @@ object HomeSectionTags {
  * What a section title's + does, desktop's section actions: Bots asks the
  * Chief of Staff for a new bot (Happy Cloud makes bots through it), Recent
  * starts new work, Channels makes or browses channels, Direct messages
- * starts one. A null leaves the title without a +.
+ * starts one, Folders makes a folder. A null leaves the title without a +.
  */
 @Immutable
 class HomeSectionAdds(
     val onNewBot: (() -> Unit)? = null,
     val onNewThread: (() -> Unit)? = null,
     val messaging: MessagingRowActions? = null,
+    /** Folders' +: a new folder (docs/sidebar-folders-mentions-presence.md §1). */
+    val onNewFolder: (() -> Unit)? = null,
 )
 
 /**
@@ -65,6 +67,7 @@ internal fun HomeSectionTitle(section: AgentFeedSection, adds: HomeSectionAdds?,
         AgentFeedSection.Projects -> stringResource(R.string.sidebar_projects)
         AgentFeedSection.Channels -> stringResource(R.string.messaging_channels)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_direct_messages)
+        AgentFeedSection.Folders -> stringResource(R.string.folders_title)
         AgentFeedSection.Places, AgentFeedSection.Pinned -> return
     }
     val colors = HappyTheme.colors
@@ -95,6 +98,7 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
         AgentFeedSection.Bots -> stringResource(R.string.sidebar_new_bot) to (adds?.onNewBot ?: return)
         AgentFeedSection.Tasks -> stringResource(R.string.agent_search_new_task) to (adds?.onNewThread ?: return)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_new_dm) to (messaging?.onNewDm ?: return)
+        AgentFeedSection.Folders -> stringResource(R.string.folders_new) to (adds?.onNewFolder ?: return)
         // Where the person may only join, the + is Browse: its glyph and name say so.
         AgentFeedSection.Channels -> stringResource(if (messaging?.canCreate == false) R.string.messaging_browse_channels else R.string.messaging_add_channels) to (messaging?.let { { } } ?: return)
         else -> return

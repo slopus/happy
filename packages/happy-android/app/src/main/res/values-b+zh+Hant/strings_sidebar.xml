@@ -9,4 +9,25 @@
     <string name="sidebar_new_bot_ask">幫我建立一個新機器人。設定之前先問問我需要什麼。我想要一個能夠</string>
     <string name="sidebar_rename_bot">重新命名機器人</string>
     <string name="sidebar_bot_change_failed">無法變更機器人，請再試一次。</string>
+    <string name="folders_title">資料夾</string>
+    <string name="folders_new">新增資料夾</string>
+    <string name="folders_new_item">新增資料夾…</string>
+    <string name="folders_edit">編輯資料夾</string>
+    <string name="folders_remove_icon">移除圖示</string>
+    <string name="folders_share_everyone">與所有人共享</string>
+    <string name="folders_share_people">與成員共享…</string>
+    <string name="folders_make_private">設為私人</string>
+    <string name="folders_delete">刪除資料夾</string>
+    <string name="folders_delete_title">刪除「%1$s」?</string>
+    <string name="folders_delete_message">其中的內容會回到各自的區段,對所有看得到它的人都是如此。</string>
+    <string name="folders_add_to">加入資料夾…</string>
+    <string name="folders_move_to">移至資料夾…</string>
+    <string name="folders_remove_from">從「%1$s」移除</string>
+    <string name="folders_remove_all">從所有資料夾移除</string>
+    <string name="folders_add_title">加入資料夾</string>
+    <string name="folders_move_title">移至資料夾</string>
+    <string name="folders_share_title">共享資料夾</string>
+    <string name="folders_share">共享</string>
+    <string name="folders_shared">已共享</string>
+    <string name="folders_name">資料夾名稱</string>
 </resources>

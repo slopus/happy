@@ -130,6 +130,7 @@ object AgentHomeTags {
     const val ROW_COUNT = "agentHome.rowCount"
     const val ROW_DIVIDER = HomeCardTags.DIVIDER
     const val ROW_DOT = "agentHome.rowDot"
+    const val ROW_MENTIONS = "agentHome.rowMentions"
     /** The square at a row's end its status mark is centred in ([AgentHomeSpec.statusSlot]). */
     const val ROW_STATUS = "agentHome.rowStatus"
     const val ROW_CHANGES = "agentHome.rowChanges"
@@ -385,7 +386,9 @@ fun agentHomeItems(feed: AgentFeed): List<AgentHomeItem> {
     val out = ArrayList<AgentHomeItem>(feed.rows.size)
     for (row in feed.rows) {
         out += when (row) {
-            is AgentFeedRow.Section -> AgentHomeItem.Gap(row.section, first = out.isEmpty(), id = row.id)
+            // A folder's card right under the Folders title stands on the title's own room.
+            is AgentFeedRow.Section -> if (out.lastOrNull().let { it is AgentHomeItem.Gap && it.section == AgentFeedSection.Folders }) continue
+                else AgentHomeItem.Gap(row.section, first = out.isEmpty(), id = row.id)
             is AgentFeedRow.PinGroupHeader -> AgentHomeItem.Header(row)
             else -> AgentHomeItem.Row(row, first = out.lastOrNull() !is AgentHomeItem.Row, last = false)
         }
@@ -418,6 +421,8 @@ fun LazyListScope.agentHomeRows(
     messaging: MessagingRowActions? = null,
     /** What the sections' titles' + do; null offers none. */
     adds: HomeSectionAdds? = null,
+    /** The folders' controls; null where the server has none or the person may not change them. */
+    folders: FolderControls? = null,
 ) {
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: (it as? AgentHomeItem.Header)?.row?.let { row -> row::class } ?: it::class }) { item ->
         val motion = if (reduceMotion) Modifier else Modifier.animateItem(
@@ -439,11 +444,11 @@ fun LazyListScope.agentHomeRows(
                         .testTag(AgentHomeTags.row(item.key)),
                 )
             }
-            is AgentHomeItem.Header -> PinGroupHeaderRow(item.row as AgentFeedRow.PinGroupHeader, motion, pins)
+            is AgentHomeItem.Header -> (item.row as AgentFeedRow.PinGroupHeader).let { row -> PinGroupHeaderRow(row, motion, if (row.folder) folders else pins) }
             // Drawn from what its line shows: a change to nothing on it composes nothing.
             is AgentHomeItem.Row -> AgentHomeCardRow(
                 item.drawn(), motion, selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging,
+                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, folders,
             )
         }
     }
@@ -469,6 +474,7 @@ internal fun AgentHomeCardRow(
     onOpenPipelines: () -> Unit = {},
     onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     messaging: MessagingRowActions? = null,
+    folders: FolderControls? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -489,8 +495,8 @@ internal fun AgentHomeCardRow(
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)
             is AgentFeedRow.Feed -> FeedPlaceRow(row.unread, onOpenFeed)
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
-            is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
-            is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
+            is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging, folders?.itemActions(row).orEmpty())
+            is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging, folders?.itemActions(row).orEmpty())
             is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> Unit
         }
     }
@@ -647,8 +653,18 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
             )
         }
         WorkspaceCounts(row.lineChanges)
-        // A subtask's unread stands out only where the person asked for it: a task's and a bot's always.
-        Corner(row.blocked, row.unread && (row.kind != ConversationKind.Subtask || LocalSubtasksHighlighted.current))
+        // Mentions of the person (docs/sidebar-folders-mentions-presence.md §3.3): `@N` in red, as a channel's,
+        // in the unread dot's place; a question waiting still outranks them.
+        if (row.mentions > 0 && !row.blocked) {
+            val said = pluralStringResource(R.plurals.messaging_mention_count, row.mentions, row.mentions)
+            com.slopus.happy.ui.messaging.UnreadBadge(
+                row.mentions, mentioned = true, at = true,
+                modifier = Modifier.padding(start = AgentHomeSpec.statusGap).semantics { contentDescription = said }.testTag(AgentHomeTags.ROW_MENTIONS),
+            )
+        } else {
+            // A subtask's unread stands out only where the person asked for it: a task's and a bot's always.
+            Corner(row.blocked, row.unread && (row.kind != ConversationKind.Subtask || LocalSubtasksHighlighted.current))
+        }
     }
 }
 
@@ -817,6 +833,7 @@ fun AgentHomeList(
     pins: PinControls? = null,
     messaging: MessagingRowActions? = null,
     adds: HomeSectionAdds? = null,
+    folders: FolderControls? = null,
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     androidx.compose.runtime.LaunchedEffect(state.isScrollInProgress) {
@@ -840,7 +857,7 @@ fun AgentHomeList(
         contentPadding = contentPadding,
     ) {
         header?.invoke(this)
-        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds)
+        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds, folders = folders)
         item(key = "bottom", contentType = "bottom") { bottom() }
     }
 }
