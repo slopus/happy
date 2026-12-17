@@ -1947,12 +1947,14 @@ final class CloudServersViewController: CloudStageViewController {
             // Already on this phone (and not signed out there): listed first.
             let isHere = inApp.contains(server.id) || CloudScreens.connection(to: server, context: context) != nil
             let row = rows[server.id] ?? CloudServerRow()
-            row.title.string = server.title
-            row.subtitle.string = HappyCloud.handle(server.name)
+            // A temporary server whose chat is open has no real name yet.
+            let chatting = server.onboardingChatOpen == true
+            row.title.string = chatting ? Strings.CloudOnboardingChat.listedTitle : server.title
+            row.subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle : HappyCloud.handle(server.name)
             row.picture.image = picture(server)
             // Its id says whether it is here already; a tap opens it either way.
             row.accessibilityIdentifier = isHere ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
-            row.accessibilityLabel = "\(server.title), \(HappyCloud.handle(server.name))"
+            row.accessibilityLabel = "\(row.title.string), \(row.subtitle.string)"
             row.onTap = { [weak self] in
                 Analytics.shared.controlUsed(.serversOpen, on: .servers)
                 self?.warn(nil)
@@ -2465,6 +2467,41 @@ public enum CloudScreensPreview {
         }
         switch screen {
         case "test": navigation.pushViewController(CloudTestSignInViewController(context: context), animated: false)
+        // The onboarding chat, played on the phone (`OnboardingChatFake`):
+        // an account with no server and the chat on. `chat` is a whole
+        // conversation; the others hold one state (`chatError` sends a
+        // message that doesn't go through). Complete then connects, never
+        // answered.
+        // A list with a server and one whose chat is open, that chat tapped:
+        // Back shows, to the list.
+        case "chatFromList":
+            let fake = OnboardingChatFake(scene: .text)
+            driver.chats = fake
+            let temporary = CloudFlowServer(fake.temporary)
+            driver.loads = { (.home(.init(waitlist: false, servers: [CloudFlowServer(server), temporary], chat: true, chats: [temporary], account: me)), nil) }
+            navigation.setViewControllers([welcome, driver.begin()], animated: false)
+            listed(.serverTapped(temporary))
+        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatError":
+            let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
+            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme")
+            driver.limit = nil
+            driver.asks = { _ in
+                try? await Task.sleep(for: .seconds(3600))
+                return (.failed, nil)
+            }
+            driver.loads = { (.home(.init(waitlist: false, servers: [], chat: true, account: me)), nil) }
+            navigation.setViewControllers([welcome, driver.begin()], animated: false)
+            if scene == .error {
+                Task { @MainActor in
+                    for _ in 0..<100 {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, !chat.text.isHidden else { continue }
+                        chat.text.text = "Acme"
+                        _ = chat.textFieldShouldReturn(chat.text)
+                        return
+                    }
+                }
+            }
         case "servers": begin(list)
         case "serversMany":
             begin(["core", "test", "hello", "hello2", "globex-labs"].map { CloudServer(id: "preview-\($0)", name: $0, url: "", role: .member) })
