@@ -150,6 +150,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A bot whose name, picture and instructions the person may change
     /// (its `editable`).
     public var editable = false
+    /// A bot the person may rename and whose picture they may change or
+    /// remove (its `canRename`), even where its instructions are not theirs.
+    public var canRename = false
     /// A count at the row's end, as iOS's lists show one (the Feed's unread
     /// entries); nil for none.
     public var count: Int?

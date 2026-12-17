@@ -11,6 +11,10 @@ extension Strings {
         static let instructions = "Instructions"
         static let instructionsPlaceholder = "What this bot does, and how"
         static let changePhoto = "Change Photo"
+        static let choosePhoto = "Choose Photo"
+        static let removePhoto = "Remove Photo"
+        /// A bot the person may only rename: its name and picture (not in en.ts).
+        static let renameAbout = "Its name and picture change for everyone on the server."
         static let save = "Save"
         static let tryAgain = "Try Again"
         static let about = "Saved changes reach everyone’s conversation with this bot at its next turn."

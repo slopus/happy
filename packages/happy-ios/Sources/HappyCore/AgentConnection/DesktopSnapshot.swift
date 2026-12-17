@@ -78,6 +78,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// may change its name, picture and instructions; nil elsewhere.
         public var kind: String?
         public var editable: Bool?
+        /// A bot's: the reader may rename it and change or remove its picture.
+        public var canRename: Bool?
         /// A task's: a draft, private to the person until its first message
         /// publishes it; nil from a server without drafts.
         public var draft: Bool?
@@ -87,7 +89,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         public var archivingAt: Double?
 
         public init(id: String, name: String? = nil, status: String? = nil, systemKey: String? = nil, agent: AgentWire.Agent? = nil, avatar: AgentWire.Avatar? = nil,
-                    canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil, archivingAt: Double? = nil) {
+                    canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil, archivingAt: Double? = nil, canRename: Bool? = nil) {
             self.id = id
             self.name = name
             self.status = status
@@ -98,6 +100,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             self.ownerUserId = ownerUserId
             self.kind = kind
             self.editable = editable
+            self.canRename = canRename
             self.draft = draft
             self.archivingAt = archivingAt
         }
@@ -116,7 +119,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             status == "archiving" || archivingAt != nil || agent?.archivingAt != nil
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt }
+        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -131,6 +134,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             // Ones it can't read are none, never a lost bootstrap.
             kind = (try? container.decodeIfPresent(String.self, forKey: .kind)) ?? nil
             editable = (try? container.decodeIfPresent(Bool.self, forKey: .editable)) ?? nil
+            canRename = (try? container.decodeIfPresent(Bool.self, forKey: .canRename)) ?? nil
             draft = (try? container.decodeIfPresent(Bool.self, forKey: .draft)) ?? nil
             archivingAt = (try? container.decodeIfPresent(Double.self, forKey: .archivingAt)) ?? nil
         }

@@ -311,8 +311,12 @@ extension AgentWire {
         public var instructions: String?
         /// A personal bot's deployed definition, counting from 1.
         public var revision: Int?
+        /// The reader may rename it and change or remove its picture
+        /// (sidebar-folders-mentions-presence 7): an admin bot's too, while
+        /// its onboarding name isn't settled.
+        public var canRename: Bool?
 
-        enum CodingKeys: String, CodingKey { case id, name, systemKey, status, avatar, version, agent, kind, isAdmin, editable, instructions, revision }
+        enum CodingKeys: String, CodingKey { case id, name, systemKey, status, avatar, version, agent, kind, isAdmin, editable, instructions, revision, canRename }
     }
 
     public struct Task: Equatable, Sendable, Codable {

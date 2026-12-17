@@ -92,7 +92,10 @@ public enum SidebarRows {
             row.activityTime = agent.activityAt.map(Rows.minute)
             row.muted = muted
             row.isSubtask = subtask
-            if kind == "bot", let owner { row.editable = owner.editable == true }
+            if kind == "bot", let owner {
+                row.editable = owner.editable == true
+                row.canRename = owner.canRename == true
+            }
             if kind == "task" { row.isDraft = owner?.draft == true }
             rows.append(row)
             if !hidesSubtasks { for child in children { agentRow(child, depth: depth + 1, muted: muted, subtask: true) } }

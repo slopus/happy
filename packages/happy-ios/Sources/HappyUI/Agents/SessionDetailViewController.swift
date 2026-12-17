@@ -445,7 +445,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         var shownSections = permissionChoice?().map { [ProfileSection(id: "controls", rows: [Self.permissionRow($0) { [weak self] in self?.permissionChoice?() } relaid: { [weak self] in self?.view.setNeedsLayout() }])] } ?? []
         if let workspaceId = row?.workspaceId { shownSections.append(ProfileSection(id: "workspace", rows: [changesRow(workspaceId)])) }
         if row?.isHappy == true, session.isCloud { shownSections.append(ProfileSection(id: "providers", rows: [providersRow()])) }
-        if let row, row.targetKind == "bot", row.editable, let botId = row.targetId {
+        if let row, row.targetKind == "bot", row.editable || row.canRename, let botId = row.targetId {
             shownSections.append(ProfileSection(id: "bot", rows: [editBotRow(botId, mark: row.mark)]))
         }
         sections.show(shownSections)
