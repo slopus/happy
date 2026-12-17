@@ -15,6 +15,7 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportStream
+import com.slopus.happy.conversation.ConversationFeatures
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -300,6 +301,7 @@ class AgentClient private constructor(
         webSocketTunnels = capabilities?.get("webSocketTunnels") == JsonPrimitive(true)
         search = capabilities?.get("search") == JsonPrimitive(true)
         messagePartials = capabilities?.get("messagePartials") == JsonPrimitive(true)
+        features.value = ConversationFeatures.of(health)
     }
     private val blocked = MutableStateFlow(false)
 
@@ -316,6 +318,11 @@ class AgentClient private constructor(
     /** Health's `capabilities.messagePartials`: a streaming message's whole copy comes every 5 s. False until health is read. */
     @Volatile var messagePartials: Boolean = false
         private set
+
+    private val features = MutableStateFlow(ConversationFeatures())
+
+    /** What health says the server keeps of conversations' people side: reactions, pins, typing, reads; none until health is read. */
+    val conversationFeatures: StateFlow<ConversationFeatures> = features.asStateFlow()
 
     /** Health's `capabilities.search`, false until health is read. */
     @Volatile var search: Boolean = false

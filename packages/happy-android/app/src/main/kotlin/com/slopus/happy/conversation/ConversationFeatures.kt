@@ -1,0 +1,29 @@
+package com.slopus.happy.conversation
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * What health's `capabilities` say the server keeps of a conversation's people side
+ * (happy-cluster's docs/sidebar-folders-mentions-presence.md): each is shown only where it is true.
+ */
+data class ConversationFeatures(
+    /** `messageWindow`: the window around a message (§3.5), and so message links (§9). */
+    val messageWindow: Boolean = false,
+    val reactions: Boolean = false,
+    /** `messagePins`. */
+    val pins: Boolean = false,
+    val typing: Boolean = false,
+    /** `conversationReads`: who has seen how far (§5). */
+    val reads: Boolean = false,
+    /** `conversationMentions`: a send names whom it mentions (§3.1). */
+    val mentions: Boolean = false,
+) {
+    companion object {
+        fun of(health: JsonObject): ConversationFeatures {
+            val capabilities = health["capabilities"] as? JsonObject
+            fun flag(name: String) = capabilities?.get(name) == JsonPrimitive(true)
+            return ConversationFeatures(flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"))
+        }
+    }
+}

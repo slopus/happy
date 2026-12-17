@@ -20,6 +20,8 @@ fun Resources.problemText(problem: Problem): String = when (problem) {
     is Problem.CommandGone -> getString(R.string.conversation_command_gone, problem.name)
     is Problem.CommandBusy -> getString(R.string.conversation_command_busy, problem.name)
     Problem.Forbidden -> getString(R.string.problem_forbidden)
+    Problem.MessageUnavailable -> getString(R.string.conversation_message_unavailable)
+    Problem.TooManyPins -> getString(R.string.conversation_pins_too_many)
     Problem.Unknown -> getString(R.string.conversation_problem_unknown)
 }
 

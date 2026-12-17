@@ -44,8 +44,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-/** One channel or DM of a connection's Happy Messaging. */
-@Serializable data class ChannelRoute(val connectionId: String, val channelId: String)
+/** One channel or DM of a connection's Happy Messaging; with [messageId], opened at that message ([com.slopus.happy.ui.conversation.openMessage]). */
+@Serializable data class ChannelRoute(val connectionId: String, val channelId: String, val messageId: String? = null)
 
 /** A channel's or DM's details and settings. */
 @Serializable data class ChannelSettingsRoute(val connectionId: String, val channelId: String)
@@ -68,13 +68,13 @@ class MessagingHomeNavigation(
     val onNewDm: () -> Unit,
 )
 
-/** Opens [channelId] of [connectionId], one already on top replaced rather than piled behind. */
-fun NavHostController.openChannel(connectionId: String, channelId: String) {
+/** Opens [channelId] of [connectionId] (at [messageId]), one already on top replaced rather than piled behind. */
+fun NavHostController.openChannel(connectionId: String, channelId: String, messageId: String? = null) {
     val current = currentBackStackEntry
     if (current?.destination?.hasRoute<ChannelRoute>() == true) {
-        navigate(ChannelRoute(connectionId, channelId)) { popUpTo(current.destination.id) { inclusive = true } }
+        navigate(ChannelRoute(connectionId, channelId, messageId)) { popUpTo(current.destination.id) { inclusive = true } }
     } else {
-        navigate(ChannelRoute(connectionId, channelId))
+        navigate(ChannelRoute(connectionId, channelId, messageId))
     }
 }
 
@@ -146,7 +146,7 @@ fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
         val route = entry.toRoute<ChannelRoute>()
         MessagingPage(graph, route.connectionId) { session, source ->
             val settings by graph.settings.settings.collectAsStateWithLifecycle()
-            ChannelPage(session, source, route, nav, settings.userMessageBubbleColor)
+            ChannelPage(session, source, route, nav, settings.userMessageBubbleColor, entry)
         }
     }
     page<ChannelSettingsRoute> { entry ->
@@ -222,7 +222,7 @@ private fun me(session: AgentSession): String? {
 }
 
 @Composable
-private fun ChannelPage(session: AgentSession, source: MessagingSource, route: ChannelRoute, nav: NavHostController, bubbleColor: String?) {
+private fun ChannelPage(session: AgentSession, source: MessagingSource, route: ChannelRoute, nav: NavHostController, bubbleColor: String?, entry: androidx.navigation.NavBackStackEntry) {
     val holder = viewModel(key = "channel:${route.channelId}") { ChannelHolder(source, route.channelId) }
     val view by holder.feed.view.collectAsStateWithLifecycle()
     val resources = LocalResources.current
@@ -246,6 +246,24 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     LaunchedEffect(refused?.id, refused?.failed) {
         refused?.failed?.let { work.notice = resources.messagingRefusalText(it) }
     }
+    val goTo: suspend (String) -> Unit = { id ->
+        val found = try { feed.goTo(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+        if (!found) work.notice = resources.getString(R.string.conversation_message_unavailable)
+    }
+    com.slopus.happy.ui.conversation.FocusRequests(entry, route.messageId, goTo)
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    val pins = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelPins(session, route.channelId) }
+    if (features.pins) LaunchedEffect(pins) { pins.follow() }
+    val pinList by pins.pins.collectAsStateWithLifecycle()
+    val typing = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelTyping(session, route.channelId, holder.viewModelScope) }
+    if (features.typing) LaunchedEffect(typing) { typing.follow() }
+    val typers by typing.typing.collectAsStateWithLifecycle()
+    val reads = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelReads(session, route.channelId) }
+    if (features.reads) LaunchedEffect(reads) { reads.follow() }
+    val readList by reads.reads.collectAsStateWithLifecycle()
+    val self = me(session)
+    val mine = view.messages.lastOrNull { it.authorUserId == self && !it.deleted && !it.isService }
+    val seen = remember(readList, mine?.id, self) { com.slopus.happy.conversation.SeenBy.of(readList, self, mine?.id, mine?.createdAt ?: 0) }
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null
@@ -254,17 +272,37 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         if (listed) wasListed = true
         else if (wasListed && nav.currentBackStackEntry?.destination?.hasRoute<ChannelRoute>() == true) nav.popBackStack()
     }
-    val actions = remember(feed, work, resources) {
+    val actions = remember(feed, work, resources, features.reactions) {
         ChannelScreenActions(
             onBack = { nav.popBackStack() },
             onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
-            onSend = { text, mentions -> feed.send(text, mentions) },
+            onSend = { text, mentions ->
+                typing.stop()
+                feed.send(text, mentions)
+            },
             onEdit = { message, text, mentions -> work.run(resources) { feed.edit(message, text, mentions) } },
             onDelete = { message -> work.run(resources) { feed.delete(message) } },
             onMarkUnread = { message -> work.run(resources) { feed.markUnread(message) } },
             onRetry = feed::retry,
             onDiscard = feed::discard,
             onLoadOlder = feed::loadOlder,
+            onLoadNewer = feed::loadNewer,
+            onJumpToLatest = feed::jumpToLatest,
+            onSetPinned = { id, pinned ->
+                holder.viewModelScope.launch {
+                    try {
+                        pins.setPinned(id, pinned)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        work.notice = resources.getString(if (com.slopus.happy.conversation.PinBoard.tooMany(e)) R.string.conversation_pins_too_many else R.string.messaging_error_failed)
+                    }
+                }
+            },
+            reactions = if (!features.reactions) null else com.slopus.happy.ui.conversation.ReactionActions(
+                feed::toggleReaction,
+                com.slopus.happy.ui.conversation.reactorNames(session, resources.getString(R.string.messaging_you), resources.getString(R.string.messaging_someone)),
+            ),
             onAtEnd = feed::atEnd,
             onRetryOpen = feed::retryOpen,
             onNoticeClosed = { work.notice = null },
@@ -314,15 +352,20 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onJoin = callActions.onJoin,
         )
     }
-    com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) {
+    com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features) {
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, bubbleColor = bubbleColor, references = references,
         draftFiles = draftFiles, media = media,
-        draftText = drafts[route.channelId].orEmpty(), onDraftChange = { source.drafts.change(route.channelId, it) },
+        draftText = drafts[route.channelId].orEmpty(),
+        onDraftChange = {
+            source.drafts.change(route.channelId, it)
+            if (features.typing) typing.typed(it)
+        },
         onAddAttachments = draft?.let { queue -> { files -> queue.add(context, emptyList(), staged = files) } },
         onPasteAttachments = draft?.let { queue -> { uris -> queue.add(context, uris) } },
         onRemoveAttachment = { draft?.remove(it) }, onRetryAttachment = { draft?.retry(it) },
         onSendAttached = { text, mentions ->
+            typing.stop()
             val files = draft?.takeReady()
             if (files.isNullOrEmpty()) false else {
                 feed.send(text, mentions, files)
@@ -335,8 +378,16 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         callHistory = callHistory,
         callCards = callCards,
         joining = work.busy && view.joined == null,
+        viewers = { com.slopus.happy.ui.viewers.ViewersSlot(session, com.slopus.happy.viewers.ViewerTarget.channel(route.channelId)) },
+        pinned = {
+            val names = remember(resources) { com.slopus.happy.ui.conversation.pinAuthors(session, resources.getString(R.string.messaging_you), resources.getString(R.string.messaging_someone)) }
+            com.slopus.happy.ui.conversation.PinnedBar(pinList, remember(names) { com.slopus.happy.ui.conversation.PinActions({ id -> holder.viewModelScope.launch { goTo(id) } }, names) })
+        },
+        pins = pinList,
+        seen = seen,
+        typing = remember(typers, resources) { typers.map { session.team.users.value[it]?.name?.takeIf(String::isNotBlank) ?: resources.getString(R.string.messaging_someone) } },
     )
-    } }
+    } } }
 }
 
 /** A channel's calls for its transcript's cards, read while its page is open; null without calls here. */

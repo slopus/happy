@@ -5,6 +5,8 @@ import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.AgentHello
 import com.slopus.happy.chat.str
+import com.slopus.happy.conversation.Reactions
+import com.slopus.happy.conversation.Reactor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -49,6 +51,11 @@ data class ChannelView(
     val olderFailed: Boolean = false,
     /** A public channel the reader isn't in, opened from a folder to read: no read state, no posting, and Join. */
     val preview: Channel? = null,
+    /** The messages are a window around an older one ([ChannelFeed.goTo]): newer ones are read as the reader scrolls down. */
+    val hasNewer: Boolean = false,
+    val loadingNewer: Boolean = false,
+    /** A message to bring on screen and flash. */
+    val focus: com.slopus.happy.conversation.MessageFocus? = null,
 ) {
     val channel: Channel? get() = joined?.channel ?: preview
     fun member(userId: String): ChannelMember? = members.firstOrNull { it.userId == userId }
@@ -73,6 +80,9 @@ class ChannelFeed internal constructor(
 
     private val reading = Mutex()
     @Volatile private var beforeSeq: Long? = null
+    /** Where the next newer page starts while the messages are a window ([goTo]); null at the newest. */
+    @Volatile private var afterSeq: Long? = null
+    @Volatile private var focusSerial = 0
     @Volatile private var atEnd = false
     /** "Mark unread" was chosen here: nothing marks it read again while the page stays. */
     @Volatile private var holdRead = false
@@ -182,6 +192,71 @@ class ChannelFeed internal constructor(
         }
     }
 
+    /**
+     * Brings [messageId] on screen ([ChannelView.focus]): at once when it is held, else the page
+     * around it, joined to the messages held where the two meet and in their place where they
+     * don't. Null when it is no message of this channel; the screen says so.
+     */
+    suspend fun goTo(messageId: String): Boolean {
+        // The first page lays the newest down: the window goes over it, not under.
+        state.first { it.loaded || it.missing || it.failed }
+        return reading.withLock { place(messageId) }
+    }
+
+    private suspend fun place(messageId: String): Boolean {
+        if (state.value.messages.none { it.id == messageId }) {
+            val page = try {
+                backend.messagesAround(channelId, messageId)
+            } catch (e: MessagingException) {
+                if (e.refusal == MessagingRefusal.NotFound) return false
+                throw e
+            }
+            if (page.messages.none { it.id == messageId }) return false
+            val held = state.value.messages
+            val meets = held.isNotEmpty() && page.messages.last().seq + 1 >= held.first().seq && page.messages.first().seq <= (held.last().seq + 1)
+            if (meets) {
+                if (page.messages.first().seq < held.first().seq) beforeSeq = page.nextBeforeSeq
+                // A window that reaches past its newest end goes on from there.
+                if (afterSeq != null && page.messages.last().seq > held.last().seq) afterSeq = page.nextAfterSeq
+                state.update { it.copy(messages = merge(it.messages, page.messages), hasOlder = beforeSeq != null, hasNewer = afterSeq != null) }
+            } else {
+                beforeSeq = page.nextBeforeSeq
+                afterSeq = page.nextAfterSeq
+                state.update { it.copy(messages = page.messages, hasOlder = beforeSeq != null, hasNewer = afterSeq != null, olderFailed = false, loaded = true) }
+            }
+        }
+        state.update { it.copy(focus = com.slopus.happy.conversation.MessageFocus(messageId, ++focusSerial)) }
+        return true
+    }
+
+    /** The reader came down to a window's newest end: the page after it. Past the last, it is the newest again. */
+    fun loadNewer() {
+        val from = afterSeq ?: return
+        if (state.value.loadingNewer) return
+        state.update { it.copy(loadingNewer = true) }
+        scope.launch {
+            try {
+                val page = reading.withLock { backend.messages(channelId, afterSeq = from) }
+                if (afterSeq != from) return@launch
+                afterSeq = page.nextAfterSeq?.takeIf { it > from }
+                state.update { it.copy(messages = merge(it.messages, page.messages), hasNewer = afterSeq != null, loadingNewer = false) }
+                if (afterSeq == null) after()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.update { it.copy(loadingNewer = false) }
+            }
+        }
+    }
+
+    /** The way down from a window: the newest page, in its place. */
+    fun jumpToLatest() {
+        if (afterSeq == null) return
+        afterSeq = null
+        state.update { it.copy(messages = emptyList(), hasNewer = false, loadingNewer = false) }
+        scope.launch { latest(null) }
+    }
+
     fun retryOpen() {
         state.update { it.copy(failed = false) }
         scope.launch { open() }
@@ -191,6 +266,8 @@ class ChannelFeed internal constructor(
         val data = event.data
         when (event.type) {
             AgentEvent.HELLO -> scope.launch {
+                // A window catches up as the reader comes down it ([loadNewer]).
+                if (afterSeq != null) return@launch members()
                 if (state.value.loaded && !state.value.missing) {
                     val hello = AgentHello.of(event)
                     after(reconcileHistory = !hello.resumed || hello.gap)
@@ -203,6 +280,8 @@ class ChannelFeed internal constructor(
                 val message = ChannelMessage.parse(data["message"])?.takeIf { it.channelId == channelId } ?: return
                 val held = state.value.messages
                 val newest = held.lastOrNull()?.seq
+                // A window holds nothing new: only its own messages' changes come in.
+                if (afterSeq != null && held.none { it.id == message.id }) return
                 if (newest != null && message.seq > newest + 1) {
                     // A gap: what came between is read, this one with it.
                     scope.launch { after() }
@@ -212,6 +291,14 @@ class ChannelFeed internal constructor(
                 if (event.type == MessagingSource.MESSAGE_UPDATED && held.none { it.id == message.id }) return
                 state.update { it.copy(messages = merge(it.messages, listOf(message)), pending = it.pending.filter { p -> p.id != message.id }) }
                 if (event.type == MessagingSource.MESSAGE_CREATED) markReadIfDue()
+            }
+            MessagingSource.REACTIONS_UPDATED -> {
+                if (data["channelId"].str != channelId) return
+                val id = data["messageId"].str ?: return
+                val me = source.me()?.let { Reactor(false, it) }
+                state.update { view ->
+                    view.copy(messages = view.messages.map { m -> if (m.id != id) m else m.copy(reactions = (m.reactions ?: Reactions.NONE).updated(data, me) ?: return@map m) })
+                }
             }
             MessagingSource.MEMBER_UPDATED -> {
                 if (data["channelId"].str != channelId) return
@@ -262,6 +349,7 @@ class ChannelFeed internal constructor(
         val words = text.trim()
         if (words.isEmpty() && attachments.isEmpty()) return
         holdRead = false
+        jumpToLatest()
         val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments)
         state.update { it.copy(pending = it.pending + outgoing) }
         deliver(outgoing)
@@ -332,6 +420,33 @@ class ChannelFeed internal constructor(
         state.update { it.copy(messages = merge(it.messages, listOf(edited))) }
     }
 
+    /**
+     * The reader's [emoji] on [messageId] added or taken back: shown at once, then as the server
+     * answers. A change its events made meanwhile stands over the answer, and a refusal puts it back.
+     */
+    fun toggleReaction(messageId: String, emoji: String) {
+        val me = source.me()?.let { Reactor(false, it) } ?: return
+        val message = state.value.messages.firstOrNull { it.id == messageId }?.takeUnless { it.deleted } ?: return
+        val before = message.reactions ?: Reactions.NONE
+        val adding = emoji !in before.mine
+        setReactions(messageId, before.revision) { before.toggled(emoji, me) }
+        scope.launch {
+            val answer = try {
+                backend.react(channelId, messageId, emoji, adding)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            setReactions(messageId, before.revision) { answer?.let { Reactions.answer(it, before.revision) } ?: before }
+        }
+    }
+
+    /** [messageId]'s reactions as [to] says, unless an event moved them past [revision]. */
+    private fun setReactions(messageId: String, revision: Long, to: () -> Reactions) = state.update { view ->
+        view.copy(messages = view.messages.map { m -> if (m.id != messageId || (m.reactions?.revision ?: 0) != revision) m else m.copy(reactions = to()) })
+    }
+
     suspend fun delete(message: ChannelMessage) {
         val deleted = try {
             backend.delete(channelId, message.id, message.version)
@@ -361,7 +476,10 @@ class ChannelFeed internal constructor(
             held.forEach { byId[it.id] = it }
             incoming.forEach { message ->
                 val current = byId[message.id]
-                if (current == null || !current.deleted && (message.deleted || message.changedAt >= current.changedAt)) byId[message.id] = message
+                val newer = if (current == null || !current.deleted && (message.deleted || message.changedAt >= current.changedAt)) message else current
+                // An event's copy carries no reactions; of two lists the later revision's stands.
+                val reactions = listOfNotNull(current?.reactions, message.reactions).maxByOrNull { it.revision }
+                byId[message.id] = if (newer.reactions == reactions) newer else newer.copy(reactions = reactions)
             }
             return byId.values.sortedBy { it.seq }
         }

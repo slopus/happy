@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">Esta mensagem não está disponível</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d reação</item>
+        <item quantity="many">%2$s: %1$d reações</item>
+        <item quantity="other">%2$s: %1$d reações</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">e mais %d</item>
+        <item quantity="many">e mais %d</item>
+        <item quantity="other">e mais %d</item>
+    </plurals>
+    <string name="conversation_pinned">Fixado</string>
+    <string name="conversation_pinned_of">Fixado · %1$d de %2$d</string>
+    <string name="conversation_pins_title">Mensagens fixadas</string>
+    <string name="conversation_pins_too_many">Aqui podem ser fixadas até 50 mensagens</string>
+    <string name="conversation_typing_one">%1$s está escrevendo…</string>
+    <string name="conversation_typing_two">%1$s e %2$s estão escrevendo…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d pessoa está escrevendo…</item>
+        <item quantity="many">%d pessoas estão escrevendo…</item>
+        <item quantity="other">%d pessoas estão escrevendo…</item>
+    </plurals>
+    <string name="conversation_seen">Visto</string>
+    <string name="conversation_seen_by_one">Visto por %1$s · %2$s</string>
+    <plurals name="conversation_seen_by_many">
+        <item quantity="one">Visto por %1$s e mais %2$d pessoa</item>
+        <item quantity="many">Visto por %1$s e mais %2$d pessoas</item>
+        <item quantity="other">Visto por %1$s e mais %2$d pessoas</item>
+    </plurals>
+</resources>

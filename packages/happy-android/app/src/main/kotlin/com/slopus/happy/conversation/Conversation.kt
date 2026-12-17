@@ -142,6 +142,11 @@ data class ConversationState(
      * and those shown here before the computer's copy came ([Conversation.showActionResult]).
      */
     val actionResults: List<GenUiActionResult> = emptyList(),
+    /** A message to bring on screen and flash ([Conversation.goTo]); its rows are in [rows] by then. */
+    val focus: MessageFocus? = null,
+    /** The rows are a window around an older message: the newest aren't held, and are read as the reader scrolls down ([Conversation.loadNewer]). */
+    val newerHidden: Boolean = false,
+    val loadingNewer: Boolean = false,
 ) {
     val title: String? get() = agent?.title?.takeIf { it.isNotBlank() } ?: knownTitle?.takeIf { it.isNotBlank() }
     /** As the agent says ([AgentInfo.sendable]): an internal subagent, driven by its parent, or an archived chat takes no messages. */
@@ -201,7 +206,7 @@ class Conversation(
     /** Lays out the rows' text on [lane] before each publish, so the screen only draws it; null leaves it to the screen. */
     private val typesetter: RowTypesetter? = null,
     /** Reads the chat: the connection's outbox, kept until the computer hears ([com.slopus.happy.agent.AgentSession.markRead]); null asks [api] once. */
-    private val read: (suspend (String) -> Unit)? = null,
+    private val read: (suspend (agentId: String, messageId: String?) -> Unit)? = null,
     /** What the Happy references in its messages read as ([AgentSession.references][com.slopus.happy.agent.AgentSession.references]); null leaves the tags as written. */
     private val references: com.slopus.happy.references.ReferenceReader? = null,
     /** Which settings pages its connection has: a link to any other reads as its words. Null leaves every link. */
@@ -243,6 +248,8 @@ class Conversation(
     private val outbox: CloudOutbox? = null,
     private val cloudMetrics: CloudMetrics? = null,
     private val deliveryPhase: StateFlow<SyncPhase>? = null,
+    /** The reader's user ID, whose reactions are theirs ([Reactions.mine]); null where nobody is signed in by one. */
+    private val self: () -> String? = { null },
 ) {
     /**
      * A send on its way: the person's [text], its pictures and its [files].
@@ -315,6 +322,7 @@ class Conversation(
         shown = this@Conversation.references?.let { reader -> reader::readArtifacts }
         hasPage = hasSettingsPage
         here = this@Conversation.here
+        self = this@Conversation.self
     }
     private val runs = ArrayList<Pair<String, MutableList<String>>>()
     /** Each run's status, start and end as last read, so it is kept as it came. */
@@ -355,6 +363,15 @@ class Conversation(
     private var following: Job? = null
     private var reading: Job? = null
     private var olderReading: Job? = null
+    private var newerReading: Job? = null
+    private var readLater: Job? = null
+    private var readAsked: Long? = null
+    /**
+     * The runs held are a window around an older message ([goTo]), not the newest: what is new
+     * isn't followed into it, and nothing is kept on the phone until it reaches the newest again.
+     */
+    private var detached = false
+    private var focusSerial = 0
     private var questionReading: Job? = null
     /** Questions answered while this was open, as the computer took them: they settle in their turn before history says so. */
     private val answered = HashMap<String, Question>()
@@ -633,12 +650,13 @@ class Conversation(
                 reading = null
                 readRetry?.cancel()
                 olderReading?.cancel()
+                newerReading?.cancel()
                 questionReading?.cancel()
                 reconciling?.cancel()
                 skillsReading?.cancel()
                 held = null
                 // No longer following its events: not current until it reads again.
-                publish { it.copy(syncing = false, synced = false, loadingOlder = false) }
+                publish { it.copy(syncing = false, synced = false, loadingOlder = false, loadingNewer = false) }
             }
         }
     }
@@ -696,6 +714,11 @@ class Conversation(
      */
     private fun reload(retrying: Boolean = false) {
         if (!observing || closed) return
+        // A window is never caught up from: the newest page is read whole in its place.
+        if (detached) {
+            detached = false
+            rereadWhole = true
+        }
         if (!retrying) failedReads = 0
         readRetry?.cancel()
         reading?.cancel()
@@ -849,7 +872,8 @@ class Conversation(
         }
         val after = MessageStream.reduce(before, event, now())
         streams[id] = after
-        after.message?.let { messages[id] = it }
+        // An event's copy carries no reactions: the ones shown stay until their own event.
+        after.message?.let { messages[id] = if (it.reactions == null && shown?.reactions != null) it.copy(reactions = shown.reactions) else it }
         return after
     }
 
@@ -965,7 +989,7 @@ class Conversation(
 
     private suspend fun keepNow() {
         val keeper = keeper ?: return
-        if (!created || !snapshot.loaded || runs.isEmpty() && pending.isEmpty()) return
+        if (!created || !snapshot.loaded || detached || runs.isEmpty() && pending.isEmpty()) return
         val newest = runs.takeLast(KeptConversation.KEPT_RUNS)
         val kept = KeptConversation(
             runs = newest.map { (id, ids) ->
@@ -1017,6 +1041,141 @@ class Conversation(
         }
     }
 
+    /**
+     * Brings [messageId] on screen ([ConversationState.focus]): at once when it is held, else the
+     * window around it (`?around=`), joined to the runs held where the two meet and in their place
+     * where they don't ([detached]). One not in this conversation says so ([Problem.MessageUnavailable]).
+     */
+    fun goTo(messageId: String) {
+        scope.launch(lane) {
+            if (!created || closed) return@launch
+            // The first read lays the newest runs down: the window goes over them, not under.
+            reading?.join()
+            if (messageId !in messages) {
+                val window = try {
+                    api.messagesAround(agentId, messageId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val unavailable = e is ConversationApiException && e.status == 404
+                    return@launch publish { it.copy(alert = if (unavailable) Problem.MessageUnavailable else describe(e)) }
+                }
+                if (messageId !in messages) adoptWindow(window)
+                if (messageId !in messages) return@launch publish { it.copy(alert = Problem.MessageUnavailable) }
+            }
+            publish { it.copy(focus = MessageFocus(messageId, ++focusSerial)) }
+        }
+    }
+
+    /** [window] laid into the runs held: older and newer runs added where it meets them, else in their place. */
+    private fun adoptWindow(window: MessageWindow) {
+        val known = runs.mapTo(HashSet()) { it.first }
+        val first = window.runs.indexOfFirst { it.id in known }
+        if (first < 0) {
+            // Nothing in common: the window stands alone, the newest read again when the reader comes down to it.
+            runs.forEach { (_, ids) -> ids.forEach(messages::remove) }
+            runs.clear()
+            runInfo.clear()
+            streams.entries.removeAll { (id, stream) -> stream !is MessageStream.Deleted && id !in messages }
+            window.runs.forEach(::putRun)
+            detached = window.hasMoreAfter
+            followHistory(window.runs)
+            return publish { it.copy(hasMore = window.hasMoreBefore, olderFailed = false) }
+        }
+        val older = window.runs.subList(0, first)
+        runs.addAll(0, older.map { run -> run.id to run.messages.mapTo(ArrayList()) { it.id } })
+        older.forEach { run -> runInfo[run.id] = RunInfo.of(run); run.messages.forEach { messages[it.id] = it } }
+        val last = window.runs.indexOfLast { it.id in known }
+        val newer = window.runs.subList(last + 1, window.runs.size)
+        newer.forEach(::putRun)
+        followHistory(older + newer)
+        if (detached && newer.isNotEmpty() && !window.hasMoreAfter) attach()
+        publish { if (older.isEmpty()) it else it.copy(hasMore = window.hasMoreBefore) }
+    }
+
+    /** The window reaches the newest again: read whole, what came meanwhile with it. */
+    private fun attach() {
+        newerReading?.cancel()
+        reload()
+        publish { it.copy(loadingNewer = false) }
+    }
+
+    /** The reader came down to a window's newest end: the runs after it. Past the last of them, it is the newest again. */
+    fun loadNewer() {
+        scope.launch(lane) {
+            if (!detached || !observing || newerReading?.isActive == true) return@launch
+            val last = runs.asReversed().firstNotNullOfOrNull { run -> run.second.asReversed().firstNotNullOfOrNull { messages[it]?.serverId } }
+                ?: return@launch attach()
+            newerReading = launch {
+                publish { it.copy(loadingNewer = true) }
+                val page = try {
+                    api.messages(agentId, after = last)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return@launch publish { it.copy(loadingNewer = false) }
+                }
+                if (!detached) return@launch
+                for (run in page.runs) {
+                    val held = runs.firstOrNull { it.first == run.id }
+                    if (held == null) putRun(run) else {
+                        held.second += run.messages.map { it.id }.filter { it !in held.second }
+                        runInfo[run.id] = RunInfo.of(run)
+                        run.messages.forEach { messages[it.id] = it }
+                    }
+                }
+                followHistory(page.runs)
+                if (page.hasMore) publish { it.copy(loadingNewer = false) } else {
+                    // Caught up from the anchor, as any reopening is: what came while it was a window comes with it.
+                    detached = false
+                    publish { it.copy(loadingNewer = false) }
+                    reload()
+                }
+            }
+        }
+    }
+
+    /**
+     * The reader's [emoji] on [messageId] added or taken back: shown at once, then as the server
+     * answers. A change its events made meanwhile stands over the answer, and a refusal puts it back.
+     */
+    fun toggleReaction(messageId: String, emoji: String) {
+        scope.launch(lane) {
+            val me = self()?.let { Reactor(false, it) } ?: return@launch
+            val message = messages[messageId] ?: return@launch
+            val before = message.reactions ?: Reactions.NONE
+            val adding = emoji !in before.mine
+            messages[messageId] = message.copy(reactions = before.toggled(emoji, me))
+            publish()
+            val answer = try {
+                api.react(agentId, messageId, emoji, adding)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            val now = messages[messageId] ?: return@launch
+            // Its events, whole lists, came while it was asked: they are newer than the answer.
+            if ((now.reactions?.revision ?: 0) != before.revision) return@launch
+            messages[messageId] = now.copy(reactions = answer?.let { Reactions.answer(it, before.revision) } ?: before)
+            publish()
+        }
+    }
+
+    /** Says [problem] as the conversation's own failures are said. */
+    fun alert(problem: Problem) {
+        scope.launch(lane) { publish { it.copy(alert = problem) } }
+    }
+
+    /** [messageId]'s reactions as shown. */
+    fun reactionsOf(messageId: String): Reactions? =
+        state.value.rows.firstNotNullOfOrNull { row -> (row as? ConversationRow.ReactionBar)?.takeIf { it.messageId == messageId }?.reactions }
+
+    /** The way down from a window: the newest, read whole. */
+    fun jumpToLatest() {
+        scope.launch(lane) { if (detached) attach() }
+    }
+
     private fun readQuestion() {
         if (!observing || closed) return
         questionReading?.cancel()
@@ -1036,6 +1195,11 @@ class Conversation(
 
     private fun receive(event: ConversationSignal.Event) {
         val payload = event.payload
+        // A window around an older message holds nothing new: only what it holds, and whether the agent works, follow.
+        if (detached && event.type.startsWith("message.") && event.type != "message.deleted") {
+            val id = payload["messageId"].str ?: payload["message"].obj?.get("id").str
+            if (id == null || id !in messages) return
+        }
         when (event.type) {
             "message.created", "message.updated", "message.partial" -> {
                 // One that fails the protocol's check is its placeholder; one with no ID to place it by comes with history.
@@ -1083,10 +1247,15 @@ class Conversation(
                 follow(id, MessageStream.Event.Deleted)
                 forget(id)
             }
+            "message.reactions.updated" -> {
+                val id = payload["messageId"].str ?: return
+                val message = messages[id] ?: return
+                messages[id] = message.copy(reactions = (message.reactions ?: Reactions.NONE).updated(payload, self()?.let { Reactor(false, it) }) ?: return)
+            }
             "run.started" -> {
                 val run = payload["run"].obj ?: return
                 lastTurn()?.let { last -> runInfo[last]?.let { runInfo[last] = it.copy(status = "completed") } }
-                accept(payload["acceptedMessageIds"].strings(), run["id"].str ?: return)
+                if (!detached) accept(payload["acceptedMessageIds"].strings(), run["id"].str ?: return)
                 activeRunStartedAt = run["startedAt"].long
                 running = true
                 runInfo[run["id"].str!!] = RunInfo.of(run, "running")
@@ -1095,7 +1264,7 @@ class Conversation(
                 val run = payload["startedRun"].obj ?: return
                 // The steered run ended: when, and why.
                 finish(payload["finishedRun"].obj)?.let(::settle)
-                accept(payload["acceptedMessageIds"].strings(), run["id"].str ?: return)
+                if (!detached) accept(payload["acceptedMessageIds"].strings(), run["id"].str ?: return)
                 activeRunStartedAt = run["startedAt"].long
                 running = true
                 runInfo[run["id"].str!!] = RunInfo.of(run, "running")
@@ -1894,6 +2063,8 @@ class Conversation(
      * a retry. Steering: something before it is still running or on its way.
      */
     private fun queue(send: Outgoing) {
+        // Sending from a window goes down to the newest, where the message is.
+        if (detached) attach()
         val newWork = starting && outgoing.isEmpty()
         val steering = !newWork && (running || agent?.isWorking == true || outgoing.any { it.failure == null && it.action == null })
         outgoing += send
@@ -2123,17 +2294,30 @@ class Conversation(
         ToolCallReader(api, agentId).read(callId, located ?: toolCall(callId))
 
     private fun markRead() {
-        if (!created) return
-        scope.launch(lane) {
+        // The end of a window isn't the newest: nothing past it was read.
+        if (!created || detached) return
+        // At most every 2 s (happy-cluster's §5): one waiting reads the newest held when it goes.
+        if (readLater?.isActive == true) return
+        val wait = readAsked?.let { it + READ_EVERY - now() } ?: 0
+        readLater = scope.launch(lane) {
+            if (wait > 0) delay(wait)
+            readAsked = now()
+            val newest = newestHeld()
             try {
-                read?.invoke(agentId) ?: api.markRead(agentId)
+                read?.invoke(agentId, newest) ?: api.markRead(agentId, newest)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // Unread stays: the next read clears it.
             }
+            readLater = null
+            // Newer came while it was asked: read again, in its turn.
+            if (visible && newestHeld() != newest) markRead()
         }
     }
+
+    /** The newest message the server has that the rows show. */
+    private fun newestHeld(): String? = _state.value.rows.firstNotNullOfOrNull { row -> row.messageId?.takeIf { it in messages } }
 
     // Draft
 
@@ -2319,8 +2503,15 @@ class Conversation(
             val sections = ToolSections.group(rows, working, sectionsEnded, apart) { row -> messages[row.key.substringBeforeLast(':')]?.createdAt?.takeIf { it > 0 } }
             rows = ArrayList(sections)
         }
-        for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, parentAgentId, false)) }
-        for (send in outgoing) {
+        // Whose a person's message is, as the screen places it ([peopleRows]): no reader or no author is the reader's own.
+        val me = self()
+        rows = ArrayList(withReactionBars(rows, { id -> messages[id]?.reactions }) { row ->
+            val user = row as? ConversationRow.User ?: return@withReactionBars ReactionSide.Agent
+            val author = messages[user.messageId]?.userId
+            if (me == null || author == null || author == me) ReactionSide.Own else ReactionSide.Faced
+        })
+        if (!detached) for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, parentAgentId, false)) }
+        if (!detached) for (send in outgoing) {
             val action = send.action
             if (action != null) {
                 if (action.mark != null) rows += ConversationRow.SelfNote("${send.id}:action", send.id, null, "", null, action)
@@ -2357,6 +2548,7 @@ class Conversation(
             activity = activity,
             draft = draft,
             unsettledSends = outgoing.any { !it.accepted && it.action == null },
+            newerHidden = detached,
             actionResults = messages.values.mapNotNull { m -> m.genUiAction?.let(GenUiActionResult::parse) } + outgoing.mapNotNull { it.action },
         )
     }
@@ -2379,6 +2571,8 @@ class Conversation(
 
         /** Pages of catch-up read after the kept history before reading the newest page whole instead. */
         const val MAX_CATCH_UP_PAGES = 4
+        /** The least between two reads of the chat (happy-cluster's §5). */
+        const val READ_EVERY = 2_000L
 
         /** A failure worth trying again: the agent unreachable, or the daemon's own fault. */
         fun transient(e: Exception): Boolean = when (e) {

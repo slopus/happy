@@ -39,8 +39,10 @@ import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.ServiceMessage
 import com.slopus.happy.conversation.ServiceSaid
+import com.slopus.happy.conversation.withReactionBars
 import com.slopus.happy.ui.chat.BubblePalette
 import com.slopus.happy.ui.chat.CopyMenuAction
+import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
@@ -181,7 +183,8 @@ internal fun channelRows(
         val ends = (rows.getOrNull(index + 1) as? ConversationRow.User)?.person?.startsGroup != false
         if (ends != person.endsGroup) rows[index] = row.copy(person = person.copy(endsGroup = ends))
     }
-    return ChannelRows(rows.asReversed(), files)
+    val reacted = view.messages.filter { it.reactions?.isEmpty == false && !it.deleted && !it.isService }.associate { it.id to it.reactions }
+    return ChannelRows(withReactionBars(rows, reacted::get).asReversed(), files)
 }
 
 /**
@@ -257,6 +260,8 @@ internal fun ChannelTranscript(
     references: ChannelReferences? = null,
     calls: com.slopus.happy.calls.CallHistorySnapshot? = null,
     joinedCallId: String? = null,
+    pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
+    seen: com.slopus.happy.conversation.SeenBy? = null,
 ) {
     val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId) {
         channelRows(
@@ -266,7 +271,11 @@ internal fun ChannelTranscript(
     }
     val folded = remember(listState) { FoldHold(listState) }
     var opened by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val rows = remember(projected, opened) { projected.rows.map { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it } }
+    val someone = stringResource(R.string.messaging_someone)
+    val rows = remember(projected, opened, seen, people) {
+        val shown = projected.rows.map { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it }
+        com.slopus.happy.conversation.withSeen(shown, com.slopus.happy.ui.conversation.seenRow(seen, people.mapValues { it.value.name }, someone))
+    }
     var placed by rememberSaveable(view.channel?.id) { mutableStateOf(false) }
     val opening = remember(view.channel?.id) { BooleanArray(1) }
     if (!placed && !opening[0] && view.loaded && rows.isNotEmpty()) {
@@ -285,6 +294,9 @@ internal fun ChannelTranscript(
     }
     val resources = LocalResources.current
     val messages = remember(view.messages) { view.messages.associateBy { it.id } }
+    // What a lift reads when it opens, past the row's last composition.
+    val latest = rememberUpdatedState(messages)
+    val channelId = view.channel?.id.orEmpty()
     // A channel's files are read as the agent chat's media, and shown, played and opened by its own
     // tiles, viewer, player and file cards ([MessagingMediaAccess] is where one becomes the other).
     val files by rememberUpdatedState(projected.files)
@@ -316,6 +328,16 @@ internal fun ChannelTranscript(
         onOpenArtifact = actions.onOpenArtifact,
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
+        messageExtras = { messageId, _ ->
+            if (messages[messageId]?.deleted != false) null
+            else {
+                val link = if (com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow) com.slopus.happy.ui.conversation.copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_COPY_LINK) else null
+                val pin = com.slopus.happy.ui.conversation.pinAction(messageId, pins, ChannelTags.MENU_PIN, actions.onSetPinned)
+                val reactions = actions.reactions?.let { com.slopus.happy.ui.conversation.liftReactions(messageId, { id -> latest.value[id]?.reactions }, it.onToggle) }
+                if (link == null && pin == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, pin), reactions)
+            }
+        },
+        reactions = actions.reactions,
         exports = media?.let {
             com.slopus.happy.ui.conversation.MediaExports(
                 exporter,
@@ -359,6 +381,8 @@ internal fun ChannelTranscript(
             rows, view.hasOlder && placed, view.loadingOlder, view.olderFailed, listState, bubble, rowActions,
             { actions.onLoadOlder() }, bar, dock, glass, keyboard, flight, folded, place = null,
             modifier = modifier.testTag(ChannelTags.TRANSCRIPT),
+            focus = view.focus,
+            newer = if (view.hasNewer) com.slopus.happy.ui.conversation.NewerEnd(view.loadingNewer, actions.onLoadNewer) else null,
         )
     }
     StickyDay(days, rows, listState, bar - com.slopus.happy.ui.components.GlassSpec.feather, keyboard, modifier)
