@@ -1,12 +1,12 @@
 import Foundation
 import HappyWire
 
-// Settings › Billing on a Happy Agent server, read-only on the phone:
+// Read-only account information in Settings › Billing on a Happy Agent server:
 // the team's prepaid credit, its monthly spending cap and its ledger
 // (desktop's Settings › Payments reads the same, `happyAgentPaymentsStore`).
 // Every route needs `payments.manage`; anyone else gets 403 and sees no
-// Billing at all. Billing buys and manages nothing: it only reads
-// `GET /v0/payments` and the ledger. What the phone does is onboarding's
+// Billing at all. Renewal choices live in ServerSubscription. Adding funds
+// stays separate, in onboarding. What the phone does is onboarding's
 // Add a card (`paymentMethod`): Stripe's page to put a card on file
 // (`paymentsSetup`), and its Add credit (`payment`): Stripe's page paying a
 // top-up (`paymentsTopUp`); then `paymentsSync` once the person is back.

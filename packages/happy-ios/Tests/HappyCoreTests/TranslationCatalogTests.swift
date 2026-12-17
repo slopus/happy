@@ -67,6 +67,16 @@ final class TranslationCatalogTests: XCTestCase {
         }
     }
 
+    func testSubscriptionPricesAndDatesSurviveInEveryLanguage() {
+        for language in AppLanguage.supported.map(\.code) {
+            let catalog = TranslationCatalog.catalog(for: language)
+            for key in ["terms", "retryTerms", "monthly", "renew", "ends", "ended", "grace", "retryDate", "paid", "starts", "stop"] {
+                let output = catalog("native.subscriptions.\(key)", ["value": .text("<value>")])
+                XCTAssertEqual(output.components(separatedBy: "<value>").count, 2, "\(language) \(key)")
+            }
+        }
+    }
+
     func testStringsAreTheCatalogsOwn() {
         XCTAssertEqual(TranslationCatalog.english("common.cancel"), "Cancel")
         XCTAssertEqual(TranslationCatalog.catalog(for: "ru")("common.cancel"), "Отмена")

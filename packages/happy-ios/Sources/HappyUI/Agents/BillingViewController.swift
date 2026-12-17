@@ -4,17 +4,15 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Settings › Billing on a Happy Agent server, read-only: the team's
-/// credit (available, held, pending), its monthly spending cap and the
-/// ledger, as desktop's Settings › Payments shows them (`Payments`). On the
-/// phone nothing is bought or managed: no amounts, card, cap editor or
-/// Stripe page, and no words that point anywhere to do so (App Store
-/// guideline 3.1.1). Read whenever the page shows, again on
-/// `payments.updated`, and when the app comes back while it is open.
+/// Settings › Billing. The team's credit, monthly cap and ledger stay
+/// read-only. Existing numbers and inboxes renew from that server's credit
+/// even when Stripe is off. No card, top-up or payment link lives here.
 final class BillingViewController: SettingsPageViewController {
     override var analyticsScreen: AnalyticsEvent.Screen? { .settingsBilling }
 
     private let session: Session
+    private let subscriptions: BillingSubscriptions
+    private weak var detail: SubscriptionDetailViewController?
     private(set) var account: PaymentsAccount?
     private var readFailed = false
     /// Refused since the page opened: the reader no longer manages payments.
@@ -34,7 +32,17 @@ final class BillingViewController: SettingsPageViewController {
     init(session: Session, account: PaymentsAccount? = nil) {
         self.session = session
         self.account = account
+        subscriptions = BillingSubscriptions(client: session.client) { [weak session] in
+            guard let session, let context = session.context else { return false }
+            return context.account.agentConnections.syncEngine(for: session.accountID) === session.engine
+        }
         super.init(title: Strings.Billing.title)
+        subscriptions.onUpdate = { [weak self] in
+            guard let self else { return }
+            reload()
+            detail?.updated()
+        }
+        subscriptions.onChange = { [weak self] in self?.readAccount() }
     }
 
     /// Opens `session`'s Billing from `controller` (Gen UI's `billing`)
@@ -87,6 +95,7 @@ final class BillingViewController: SettingsPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "billing"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .refresh, primaryAction: UIAction { [weak self] _ in self?.read() })
         activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.cameBack() }
         }
@@ -108,6 +117,8 @@ final class BillingViewController: SettingsPageViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        // The pushed detail shares this page's payments event stream.
+        if let detail, navigationController?.topViewController === detail { return }
         visible = false
         events?.cancel(); events = nil
     }
@@ -117,21 +128,32 @@ final class BillingViewController: SettingsPageViewController {
     override func makeRows() -> [[SettingsRow]] {
         typealias Row = SettingsRow
         typealias Text = Strings.Billing
-        if refused { return [[Row(id: "billing-refused", title: Text.refused, accessory: .none, dimmed: true)]] }
+        if refused || subscriptions.state == .refused { return [[Row(id: "billing-refused", title: Text.refused, accessory: .none, dimmed: true)]] }
+        let plans = SubscriptionRows.list(subscriptions) { [weak self] id in self?.openSubscription(id) }
         guard let account else {
             let row = readFailed
                 ? Row(id: "billing-retry", title: Text.loadFailed, accessory: .none, action: { [weak self] in self?.retry() })
                 : Row(id: "billing-loading", title: Text.loading, accessory: .none, dimmed: true)
-            return [[row]]
+            return [[row]] + (readFailed ? plans : [])
         }
         var cards: [[Row]] = []
         if readFailed {
             cards.append([Row(id: "billing-retry", title: Text.loadFailed, accessory: .none, action: { [weak self] in self?.retry() }, footer: Text.stale)])
         }
         cards.append(creditRows(account))
+        cards += plans
         cards.append(capRows(account))
         cards.append(activityRows())
         return cards
+    }
+
+    private func openSubscription(_ id: String) {
+        guard navigationController?.topViewController === self, subscriptions.item(id) != nil else { return }
+        let page = SubscriptionDetailViewController(id: id, server: session.computerName, source: subscriptions,
+            account: { [weak self] in self?.readFailed == false ? self?.account : nil },
+            refresh: { [weak self] in self?.read() })
+        detail = page
+        navigationController?.pushViewController(page, animated: true)
     }
 
     private func creditRows(_ account: PaymentsAccount) -> [SettingsRow] {
@@ -224,9 +246,13 @@ final class BillingViewController: SettingsPageViewController {
         read()
     }
 
-    /// The account, then the ledger's newest page; overlapping asks become
-    /// one more read after this one.
     private func read() {
+        subscriptions.refresh()
+        readAccount()
+    }
+
+    /// A slow ledger or member lookup must not delay a renewal decision.
+    private func readAccount() {
         guard reading == nil else { readAgain = true; return }
         readAgain = false
         let client = session.client
@@ -239,12 +265,16 @@ final class BillingViewController: SettingsPageViewController {
                 apply(account, head: head)
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                if PaymentsRefusal.hides(error) { refused = true } else { readFailed = true }
+                if PaymentsRefusal.hides(error) || (error as? AgentClientError) == .revoked {
+                    refused = true
+                    subscriptions.refuse()
+                } else { readFailed = true }
                 reload()
+                detail?.updated()
             }
             guard let self else { return }
             reading = nil
-            if readAgain { read() }
+            if readAgain { readAccount() }
         }
     }
 
@@ -259,6 +289,7 @@ final class BillingViewController: SettingsPageViewController {
         ledger = continues ? head.entries + older : head.entries
         if !continues { nextCursor = head.nextCursor }
         reload()
+        detail?.updated()
     }
 
     /// Member names, read only while the ledger names one not known.
@@ -298,7 +329,7 @@ final class BillingViewController: SettingsPageViewController {
 
     /// Back in the app while the page is open: read again.
     private func cameBack() {
-        guard visible, viewIfLoaded?.window != nil, !refused else { return }
+        guard visible, viewIfLoaded?.window != nil || detail?.viewIfLoaded?.window != nil else { return }
         read()
     }
 }

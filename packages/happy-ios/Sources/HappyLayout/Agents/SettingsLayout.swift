@@ -138,6 +138,8 @@ public struct SettingsLayout: Equatable, Sendable {
         /// That line wrapped, measured at `titleWidth`: the row grows for it.
         /// Nil is one line.
         public var subtitleHeight: CGFloat?
+        /// A Dynamic Type title measured at `titleWidth`, including wrapped lines.
+        public var titleHeight: CGFloat?
         /// A row led by art: its title's and line's heights, measured at
         /// `SettingsLayout.artTextWidth`. The row grows to hold them; the
         /// art never changes size.
@@ -353,7 +355,8 @@ public struct SettingsLayout: Equatable, Sendable {
         }
         let textX = spec.hasIcon ? M.textX : M.plainTextX
         let subtitleHeight = max(M.subtitleHeight, spec.subtitleHeight ?? 0)
-        let height = spec.subtitle ? M.subtitledRow + subtitleHeight - M.subtitleHeight : M.row
+        let titleHeight = max(M.titleHeight, spec.titleHeight ?? 0)
+        let height = (spec.subtitle ? M.subtitledRow + subtitleHeight - M.subtitleHeight : M.row) + titleHeight - M.titleHeight
         var right = width - M.trailing
         var chevron: CGRect?
         var toggle: CGRect?
@@ -374,8 +377,8 @@ public struct SettingsLayout: Equatable, Sendable {
             right -= fitted + M.valueGap
         }
         // A subtitled row's title sits over its line; a plain one's in the middle.
-        let titleY = spec.subtitle ? y + M.subtitledTitleTop : y + (height - M.titleHeight) / 2
-        let title = CGRect(x: textX, y: titleY, width: max(0, right - textX), height: M.titleHeight)
+        let titleY = spec.subtitle ? y + M.subtitledTitleTop : y + (height - titleHeight) / 2
+        let title = CGRect(x: textX, y: titleY, width: max(0, right - textX), height: titleHeight)
         return Row(
             box: CGRect(x: 0, y: y, width: width, height: height),
             icon: spec.hasIcon ? CGRect(x: (M.textX - M.tile) / 2, y: y + (height - M.tile) / 2, width: M.tile, height: M.tile) : nil,

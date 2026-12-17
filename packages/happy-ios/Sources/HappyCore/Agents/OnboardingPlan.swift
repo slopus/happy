@@ -67,8 +67,8 @@ public struct OnboardingPlan: Equatable, Sendable {
     /// so (the `card-bonus` promotion), and on 2026-12-16 that it shows
     /// the top-up too (`payment`: Add credit, paid through Stripe's page,
     /// required while the team runs on Happy Inference with no credit),
-    /// accepting the review risk under 3.1.1 for both. Billing stays
-    /// read-only (`BillingViewController`).
+    /// accepting the review risk under 3.1.1 for both. Billing only manages
+    /// renewals from existing server credit (`BillingViewController`).
     public static func passesOver(_ gate: OnboardingGate) -> Bool {
         if case .computer = gate.kind { return true }
         return false

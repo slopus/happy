@@ -1,12 +1,11 @@
 import Foundation
 import HappyCore
 
-// Settings › Billing, read-only, in desktop's words (`HappyAgentPaymentsSettings`).
-// happy-app has no such page, so en.ts has none; they stay English in
-// every language, as a server's push words do (`Strings.CloudPush`).
+// The account and ledger retain desktop’s wording. The page title matches
+// the cancellation instructions in the native subscription translations.
 extension Strings {
     enum Billing {
-        static let title = "Billing"
+        static var title: String { Strings.ServerSubscriptions.billing }
         static let loading = "Reading billing…"
         static let loadFailed = "Couldn’t read billing. Tap to retry."
         static let stale = "Billing may be out of date."

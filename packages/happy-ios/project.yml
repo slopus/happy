@@ -188,6 +188,8 @@ targets:
       - path: Tests/HappyCoreTests/Fixtures/GenUI
         type: folder
         buildPhase: resources
+      - path: Tests/HappyCoreTests/Fixtures/subscriptions.json
+        buildPhase: resources
     dependencies:
       - package: HappyIOS
         product: HappyKit
