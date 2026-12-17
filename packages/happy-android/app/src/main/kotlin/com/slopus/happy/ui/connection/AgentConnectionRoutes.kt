@@ -39,6 +39,7 @@ import com.slopus.happy.connection.server
 import com.slopus.happy.ui.artifacts.artifactRoutes
 import com.slopus.happy.ui.spaces.spaceRoutes
 import com.slopus.happy.ui.feed.feedRoutes
+import com.slopus.happy.ui.inbox.inboxRoutes
 import com.slopus.happy.ui.monitor.systemMonitorRoutes
 import com.slopus.happy.ui.pipelines.pipelineRoutes
 import com.slopus.happy.ui.plugins.pluginRoutes
@@ -89,6 +90,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     messagingRoutes(graph, nav)
     cloudOnboardingRoutes(graph, nav)
     feedRoutes(graph, nav)
+    inboxRoutes(graph, nav)
     surfaceRoutes(graph, nav)
     vaultRoutes(graph, nav)
     systemMonitorRoutes(graph, nav)

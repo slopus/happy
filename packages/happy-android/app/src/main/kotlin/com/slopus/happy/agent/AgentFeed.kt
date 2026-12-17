@@ -67,6 +67,11 @@ sealed interface AgentFeedRow {
         override val key get() = "pipelines"
     }
 
+    /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
+    data class Inbox(val unread: Int) : AgentFeedRow {
+        override val key get() = "inbox"
+    }
+
     /** Desktop's Feed row (Activity), first on home, while the computer keeps a feed for the person: how many entries they haven't seen. */
     data class Feed(val unread: Int) : AgentFeedRow {
         override val key get() = "feed"
@@ -228,7 +233,7 @@ val AgentFeedRow.folderId: String?
 
 /** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Plugins or Pipelines. */
 val AgentFeedRow.homePage: Boolean
-    get() = this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this is AgentFeedRow.OpenSpace || this == AgentFeedRow.Plugins ||
+    get() = this is AgentFeedRow.Inbox || this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this is AgentFeedRow.OpenSpace || this == AgentFeedRow.Plugins ||
         this == AgentFeedRow.Pipelines
 
 enum class ConversationKind { Bot, Task, Project, Subtask }
@@ -365,6 +370,8 @@ data class AgentFeed(
             hideSubtasks: Boolean = false,
             /** The server's pages as home shows them, folded ones' pages left out; null where it keeps none. */
             pages: List<com.slopus.happy.pages.PageLine>? = null,
+            /** The inbox's unread (§12); null where the server keeps none, and home has no Inbox row. */
+            inboxUnread: Int? = null,
         ): AgentFeed {
             @Suppress("NAME_SHADOWING") val pins = if (folders != null) null else pins
             if (!catalog.loaded) return Empty
@@ -557,8 +564,9 @@ data class AgentFeed(
                 rows += AgentFeedRow.Section(AgentFeedSection.Pages)
                 pages.forEach { rows += AgentFeedRow.Page(it) }
             }
-            // The drawer's order (Steve): Activity, Artifacts, then Plugins and Pipelines.
+            // The drawer's order (Steve): the inbox, Activity, Artifacts, then Plugins and Pipelines.
             section(AgentFeedSection.Places) {
+                inboxUnread?.let { rows += AgentFeedRow.Inbox(it) }
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
                 rows += AgentFeedRow.Artifacts
                 if (plugins) rows += AgentFeedRow.Plugins

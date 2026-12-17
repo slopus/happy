@@ -216,6 +216,12 @@ class AgentHomeActions(
     val onFolderChange: ((com.slopus.happy.agent.FolderChange) -> Unit)? = null,
     /** The person, who is always among those a folder they share is shared with. */
     val me: String? = null,
+    /** Opens a conversation on one of its messages, lit (`searchV2` with `messageWindow`); null opens the conversation. */
+    val onOpenMessage: ((agentId: String, messageId: String) -> Unit)? = null,
+    /** Brings a folder into view on home, unfolded; null where folders aren't kept. */
+    val onRevealFolder: ((folderId: String) -> Unit)? = null,
+    /** Opens the person's inbox (§12). */
+    val onOpenInbox: () -> Unit = {},
 ) {
     /** The section titles' +, from what the person may do here. */
     val sectionAdds = HomeSectionAdds(onNewBot = onNewBot, onNewThread = onCompose.takeIf { canCompose }, messaging = messaging)
@@ -297,6 +303,8 @@ fun AgentHomeScreen(
     search: (suspend (String) -> SearchAnswer?)? = null,
     /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures search's People wear. */
     people: Map<String, TeamUser> = emptyMap(),
+    /** A folder to bring into view ([com.slopus.happy.agent.AgentSession.revealFolder]), let go once it is. */
+    folderReveal: kotlinx.coroutines.flow.MutableStateFlow<String?>? = null,
 ) {
     val colors = HappyTheme.colors
     val reduceMotion = rememberReduceMotion()
@@ -327,6 +335,21 @@ fun AgentHomeScreen(
     }
 
     val items = remember(shownFeed) { agentHomeItems(shownFeed) }
+    if (folderReveal != null) {
+        val revealing by folderReveal.collectAsStateWithLifecycle()
+        LaunchedEffect(revealing, items) {
+            val folderId = revealing ?: return@LaunchedEffect
+            if (searching) closeSearch()
+            if (!feed.loaded) return@LaunchedEffect
+            // Laid out first: the list may be coming back from search, or from the page that asked.
+            snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+            revealItem(listState, items, glides = !reduceMotion) { item ->
+                ((item as? AgentHomeItem.Header)?.row as? AgentFeedRow.PinGroupHeader)?.let { it.folder && it.id == folderId } == true
+            }
+            // Found or not there to find: asked once.
+            folderReveal.compareAndSet(folderId, null)
+        }
+    }
     // New work takes the screen, so the search gives it back first (iOS); everything else leaves it for coming back.
     val compose = {
         closeSearch()
@@ -336,6 +359,7 @@ fun AgentHomeScreen(
     val untitled = stringResource(R.string.session_new_chat)
     val artifacts = stringResource(R.string.artifacts_title)
     val feedTitle = stringResource(R.string.feed_title)
+    val inboxTitle = stringResource(R.string.tabs_inbox)
     val plugins = stringResource(R.string.plugins_title)
     val pipelines = stringResource(R.string.pipelines_title)
     val words = rememberAgentSearchWords()
@@ -374,6 +398,7 @@ fun AgentHomeScreen(
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
+                is AgentFeedRow.Inbox -> inboxTitle
                 is AgentFeedRow.Channel -> "#${row.name}"
                 is AgentFeedRow.DirectMessage -> row.people.joinToString(", ") { it.name }.ifBlank { null }
                 is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> null
@@ -485,6 +510,7 @@ fun AgentHomeScreen(
                             onOpenArtifacts = actions.onOpenArtifacts,
                             onOpenSpace = actions.onOpenSpace,
                             onOpenFeed = actions.onOpenFeed,
+                            onOpenInbox = actions.onOpenInbox,
                             onOpenPlugins = actions.onOpenPlugins,
                             onOpenPipelines = actions.onOpenPipelines,
                             messaging = actions.messaging,
@@ -566,6 +592,10 @@ fun AgentHomeScreen(
                             focus.clearFocus()
                             actions.onOpenFeed()
                         },
+                        onOpenInbox = {
+                            focus.clearFocus()
+                            actions.onOpenInbox()
+                        },
                         onOpenPlugins = {
                             focus.clearFocus()
                             actions.onOpenPlugins()
@@ -622,7 +652,14 @@ private const val SEARCH_DEBOUNCE_MS = 120L
  */
 private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = when (hit) {
     is SearchHit.Agent -> { { actions.onOpenConversation(hit.agentId) } }
-    is SearchHit.Message -> { { actions.onOpenConversation(hit.agentId) } }
+    // On a server with searchV2, on the message, lit (§4, §3.5).
+    is SearchHit.Message -> actions.onOpenMessage?.let { open -> { open(hit.agentId, hit.messageId) } } ?: { actions.onOpenConversation(hit.agentId) }
+    is SearchHit.Task -> { { actions.onOpenConversation(hit.agentId) } }
+    is SearchHit.Bot -> hit.agentId?.let { agentId -> { actions.onOpenConversation(agentId) } }
+    is SearchHit.Automaton -> hit.agentId?.let { agentId -> { actions.onOpenConversation(agentId) } }
+    // One the reader isn't in opens to read, with Join.
+    is SearchHit.Channel -> actions.messaging?.let { messaging -> { messaging.onOpen(hit.channelId) } }
+    is SearchHit.Folder -> actions.onRevealFolder?.let { reveal -> { reveal(hit.folderId) } }
     is SearchHit.Document -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.DOCUMENT, hit.name, followsLatest = true)) } }
     is SearchHit.Surface -> { { actions.onOpenSurface(AgentFeedRow.Surface(hit.surfaceId, hit.name, hit.surfaceType)) } }
     is SearchHit.Todo -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.TODO, "", followsLatest = true)) } }
@@ -657,6 +694,12 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             people = resources.getString(R.string.agent_search_people),
             notJoined = resources.getString(R.string.agent_search_not_joined),
             taskNotJoined = resources.getString(R.string.agent_search_task_not_joined),
+            automaton = resources.getString(R.string.search_kind_automaton),
+            channel = resources.getString(R.string.search_kind_channel),
+            directMessage = resources.getString(R.string.messaging_direct_message),
+            folder = resources.getString(R.string.vaults_folder),
+            archived = resources.getString(R.string.pipelines_archived),
+            draft = resources.getString(R.string.pins_draft),
         )
     }
 }
@@ -823,6 +866,9 @@ fun AgentHome(
     onOpenSurface: (AgentFeedRow.Surface) -> Unit = {},
     onOpenArtifact: (ArtifactRef) -> Unit = {},
     onOpenFeed: () -> Unit = {},
+    onOpenInbox: () -> Unit = {},
+    /** Opens a conversation of this connection on one of its messages ([com.slopus.happy.ui.conversation.openMessage]). */
+    onOpenMessage: (com.slopus.happy.agent.HappyLink.Message) -> Unit = {},
     /** Signs the team server at [server] in again ([AgentConnection.server]). */
     onSignIn: (server: String) -> Unit = {},
     onOpenPlugins: () -> Unit = {},
@@ -891,7 +937,7 @@ fun AgentHome(
             return
         }
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging, onAskChief)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging, onAskChief, onOpenInbox, onOpenMessage)
 }
 
 /**
@@ -1009,6 +1055,8 @@ private fun SignedInAgentHome(
     onOpenPerson: (userId: String) -> Unit,
     messagingNavigation: com.slopus.happy.ui.messaging.MessagingHomeNavigation?,
     onAskChief: ((prefix: String) -> Unit)?,
+    onOpenInbox: () -> Unit,
+    onOpenMessage: (com.slopus.happy.agent.HappyLink.Message) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val newBotAsk = stringResource(R.string.sidebar_new_bot_ask)
@@ -1068,7 +1116,7 @@ private fun SignedInAgentHome(
     }
     // Said a while, then gone: the tree already shows what the server holds.
     LaunchedEffect(pageFailure) { if (pageFailure != null) { kotlinx.coroutines.delay(5_000); session.pages?.dismiss() } }
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, pages) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, pages, onOpenInbox, onOpenMessage) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -1086,6 +1134,16 @@ private fun SignedInAgentHome(
             onOpenArtifact = onOpenArtifact,
             pages = pages,
             onOpenFeed = onOpenFeed,
+            onOpenInbox = onOpenInbox,
+            // On the message where the server reads a window around one; else the conversation, as it always opened.
+            onOpenMessage = { agentId: String, messageId: String ->
+                if (session.client.conversationFeatures.value.messageWindow) {
+                    onOpenMessage(com.slopus.happy.agent.HappyLink.Message(com.slopus.happy.agent.HappyLink.MessagePlace.Agent(agentId), messageId))
+                } else {
+                    onOpenConversation(agentId)
+                }
+            },
+            onRevealFolder = session::revealFolder,
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },
             onVoice = voice.takeIf { canCompose },
             onOpenVaultItem = onOpenVaultItem,
@@ -1127,6 +1185,7 @@ private fun SignedInAgentHome(
             },
             search = remember(session) { { query -> session.search(query) } },
             people = people,
+            folderReveal = session.folderReveal,
         )
     }
 }

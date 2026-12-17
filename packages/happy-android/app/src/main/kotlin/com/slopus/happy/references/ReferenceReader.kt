@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -45,6 +46,8 @@ class ReferenceReader(
     private val readArtifact: suspend (String) -> JsonObject,
     /** Names from the bootstrap team directory, by ID. */
     private val readUsers: suspend (List<String>) -> Map<String, String>,
+    /** The team directory's names as they load: a name read before it came fills in when it does. */
+    directory: Flow<Map<String, String>> = flowOf(emptyMap()),
     private val io: CoroutineContext = Dispatchers.IO,
     /** Where the readings are put together. */
     compute: CoroutineContext = Dispatchers.Default,
@@ -74,7 +77,7 @@ class ReferenceReader(
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(artifacts, summaries, ::Pair), users, missingUsers, wordState,
+        combine(artifacts, summaries, ::Pair), combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
     ) { entities, (artifacts, summaries), users, missing, words ->
         References(entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words, surfaces = entities.surfaces)
     }

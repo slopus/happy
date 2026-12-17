@@ -43,4 +43,23 @@
     <string name="pages_too_many">As páginas estão cheias: no máximo 2000.</string>
     <string name="pages_gone">Essa página já não existe.</string>
     <string name="pages_not_made">Não foi possível criar a página.</string>
+    <string name="search_kind_automaton">Autômato</string>
+    <string name="search_kind_channel">Canal</string>
+    <string name="inbox_new">Novos</string>
+    <string name="inbox_earlier">Anteriores</string>
+    <string name="inbox_loading">Carregando…</string>
+    <string name="inbox_failed">Não foi possível carregar sua caixa de entrada</string>
+    <string name="inbox_empty">Aqui aparecem menções a você, reações e fixações das suas mensagens e pastas compartilhadas com você.</string>
+    <string name="inbox_mark_all_read">Marcar tudo como lido</string>
+    <string name="inbox_unread">Não lido</string>
+    <string name="inbox_an_agent">Um agente</string>
+    <string name="inbox_mentioned">%1$s mencionou você</string>
+    <string name="inbox_mentioned_in">%1$s mencionou você em %2$s</string>
+    <string name="inbox_reacted">%1$s reagiu %2$s à sua mensagem</string>
+    <string name="inbox_reacted_in">%1$s reagiu %2$s à sua mensagem em %3$s</string>
+    <string name="inbox_pinned">%1$s fixou sua mensagem</string>
+    <string name="inbox_pinned_in">%1$s fixou sua mensagem em %2$s</string>
+    <string name="inbox_shared_folder">%1$s compartilhou a pasta %2$s com você</string>
+    <string name="inbox_shared_a_folder">%1$s compartilhou uma pasta com você</string>
+    <string name="inbox_more">Mostrar anteriores</string>
 </resources>

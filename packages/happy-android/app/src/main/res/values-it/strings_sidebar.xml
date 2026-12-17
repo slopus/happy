@@ -43,4 +43,23 @@
     <string name="pages_too_many">Le pagine sono piene: al massimo 2000.</string>
     <string name="pages_gone">Quella pagina non c’è più.</string>
     <string name="pages_not_made">Impossibile creare la pagina.</string>
+    <string name="search_kind_automaton">Automa</string>
+    <string name="search_kind_channel">Canale</string>
+    <string name="inbox_new">Nuovi</string>
+    <string name="inbox_earlier">Precedenti</string>
+    <string name="inbox_loading">Caricamento…</string>
+    <string name="inbox_failed">Impossibile caricare la posta in arrivo</string>
+    <string name="inbox_empty">Qui compaiono le menzioni, le reazioni e i fissaggi dei tuoi messaggi e le cartelle condivise con te.</string>
+    <string name="inbox_mark_all_read">Segna tutto come letto</string>
+    <string name="inbox_unread">Non letto</string>
+    <string name="inbox_an_agent">Un agente</string>
+    <string name="inbox_mentioned">%1$s ti ha menzionato</string>
+    <string name="inbox_mentioned_in">%1$s ti ha menzionato in %2$s</string>
+    <string name="inbox_reacted">%1$s ha reagito %2$s al tuo messaggio</string>
+    <string name="inbox_reacted_in">%1$s ha reagito %2$s al tuo messaggio in %3$s</string>
+    <string name="inbox_pinned">%1$s ha fissato il tuo messaggio</string>
+    <string name="inbox_pinned_in">%1$s ha fissato il tuo messaggio in %2$s</string>
+    <string name="inbox_shared_folder">%1$s ha condiviso con te la cartella %2$s</string>
+    <string name="inbox_shared_a_folder">%1$s ha condiviso una cartella con te</string>
+    <string name="inbox_more">Mostra precedenti</string>
 </resources>

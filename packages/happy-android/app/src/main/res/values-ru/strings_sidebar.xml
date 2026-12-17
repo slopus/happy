@@ -43,4 +43,23 @@
     <string name="pages_too_many">Страниц слишком много: не больше 2000.</string>
     <string name="pages_gone">Этой страницы больше нет.</string>
     <string name="pages_not_made">Не удалось создать страницу.</string>
+    <string name="search_kind_automaton">Автомат</string>
+    <string name="search_kind_channel">Канал</string>
+    <string name="inbox_new">Новые</string>
+    <string name="inbox_earlier">Ранее</string>
+    <string name="inbox_loading">Загрузка…</string>
+    <string name="inbox_failed">Не удалось загрузить входящие</string>
+    <string name="inbox_empty">Здесь появятся упоминания вас, реакции на ваши сообщения, их закрепления и папки, которыми с вами поделились.</string>
+    <string name="inbox_mark_all_read">Отметить все как прочитанные</string>
+    <string name="inbox_unread">Не прочитано</string>
+    <string name="inbox_an_agent">Агент</string>
+    <string name="inbox_mentioned">%1$s упомянул(а) вас</string>
+    <string name="inbox_mentioned_in">%1$s упомянул(а) вас в %2$s</string>
+    <string name="inbox_reacted">%1$s отреагировал(а) %2$s на ваше сообщение</string>
+    <string name="inbox_reacted_in">%1$s отреагировал(а) %2$s на ваше сообщение в %3$s</string>
+    <string name="inbox_pinned">%1$s закрепил(а) ваше сообщение</string>
+    <string name="inbox_pinned_in">%1$s закрепил(а) ваше сообщение в %2$s</string>
+    <string name="inbox_shared_folder">%1$s поделился(-ась) с вами папкой %2$s</string>
+    <string name="inbox_shared_a_folder">%1$s поделился(-ась) с вами папкой</string>
+    <string name="inbox_more">Показать более ранние</string>
 </resources>

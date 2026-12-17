@@ -43,4 +43,23 @@
     <string name="pages_too_many">Les pàgines són plenes: com a màxim 2.000.</string>
     <string name="pages_gone">Aquesta pàgina ja no hi és.</string>
     <string name="pages_not_made">No s’ha pogut crear la pàgina.</string>
+    <string name="search_kind_automaton">Autòmat</string>
+    <string name="search_kind_channel">Canal</string>
+    <string name="inbox_new">Nou</string>
+    <string name="inbox_earlier">Anteriors</string>
+    <string name="inbox_loading">S’està carregant…</string>
+    <string name="inbox_failed">No s’ha pogut carregar la safata d’entrada</string>
+    <string name="inbox_empty">Aquí apareixen les mencions, les reaccions i les fixacions dels teus missatges i les carpetes compartides amb tu.</string>
+    <string name="inbox_mark_all_read">Marca-ho tot com a llegit</string>
+    <string name="inbox_unread">No llegit</string>
+    <string name="inbox_an_agent">Un agent</string>
+    <string name="inbox_mentioned">%1$s t’ha mencionat</string>
+    <string name="inbox_mentioned_in">%1$s t’ha mencionat a %2$s</string>
+    <string name="inbox_reacted">%1$s ha reaccionat %2$s al teu missatge</string>
+    <string name="inbox_reacted_in">%1$s ha reaccionat %2$s al teu missatge a %3$s</string>
+    <string name="inbox_pinned">%1$s ha fixat el teu missatge</string>
+    <string name="inbox_pinned_in">%1$s ha fixat el teu missatge a %2$s</string>
+    <string name="inbox_shared_folder">%1$s ha compartit amb tu la carpeta %2$s</string>
+    <string name="inbox_shared_a_folder">%1$s ha compartit una carpeta amb tu</string>
+    <string name="inbox_more">Mostra’n de més antics</string>
 </resources>

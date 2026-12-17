@@ -112,6 +112,37 @@ sealed interface SearchHit {
     @Serializable
     data class User(override val key: String, override val rank: Int, val userId: String, val name: String = "") : SearchHit
 
+    /** A task the reader may read (`searchV2`): one they joined, left, or archived, or a draft of their own; it opens its conversation. */
+    @Serializable
+    data class Task(
+        override val key: String,
+        override val rank: Int,
+        val taskId: String,
+        val agentId: String,
+        val title: String = "",
+        val joined: Boolean = true,
+        val left: Boolean = false,
+        val archived: Boolean = false,
+        val draft: Boolean = false,
+        val inFolder: Boolean = false,
+    ) : SearchHit
+
+    /** A bot the reader sees (`searchV2`), in their sidebar or not; [agentId] their conversation with it, null while they have none. */
+    @Serializable
+    data class Bot(override val key: String, override val rank: Int, val botId: String, val name: String = "", val username: String? = null, val archived: Boolean = false, val agentId: String? = null) : SearchHit
+
+    /** An automaton the reader sees (`searchV2`), as a bot is found. */
+    @Serializable
+    data class Automaton(override val key: String, override val rank: Int, val automatonId: String, val name: String = "", val username: String? = null, val archived: Boolean = false, val agentId: String? = null) : SearchHit
+
+    /** A channel or DM (`searchV2`, [kind] `channel` or `dm`): a public one the reader isn't in too; a DM's [name] is the others'. */
+    @Serializable
+    data class Channel(override val key: String, override val rank: Int, val channelId: String, val kind: String = "channel", val name: String = "", val joined: Boolean = true, val archived: Boolean = false) : SearchHit
+
+    /** A folder listed to the reader (`searchV2`). */
+    @Serializable
+    data class Folder(override val key: String, override val rank: Int, val folderId: String, val name: String = "", val parentId: String? = null) : SearchHit
+
     @Serializable
     data class Project(override val key: String, override val rank: Int, val projectId: String, val name: String, val archived: Boolean = false) : SearchHit
 
@@ -121,6 +152,21 @@ sealed interface SearchHit {
     companion object {
         /** The types in the daemon's provider order, which the phone's own search ranks in too. */
         val TYPES = listOf("vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user")
+
+        /** The types a server with `capabilities.searchV2` adds (happy-cluster's §4); its pages are never asked for. */
+        val V2_TYPES = listOf("task", "bot", "automaton", "channel", "folder")
+
+        /**
+         * What [hit] fuses under: what it opens, so home's row for it and every result naming it are
+         * one. A task, a bot or an automaton is its conversation (`agent:<agentId>`, as the phone's own
+         * row is keyed); anything else is its own key.
+         */
+        fun fusionKey(hit: SearchHit): String = when (hit) {
+            is Task -> "agent:${hit.agentId}"
+            is Bot -> hit.agentId?.let { "agent:$it" } ?: hit.key
+            is Automaton -> hit.agentId?.let { "agent:$it" } ?: hit.key
+            else -> hit.key
+        }
 
         /**
          * [value] as the hit its `type` names, any field this phone doesn't
@@ -143,6 +189,11 @@ sealed interface SearchHit {
                 "project" -> Project.serializer()
                 "workspace" -> Workspace.serializer()
                 "user" -> User.serializer()
+                "task" -> Task.serializer()
+                "bot" -> Bot.serializer()
+                "automaton" -> Automaton.serializer()
+                "channel" -> Channel.serializer()
+                "folder" -> Folder.serializer()
                 else -> return null
             }
             return try {
@@ -162,13 +213,17 @@ data class SearchAnswer(val query: String, val hits: List<SearchHit>, val trunca
 
 /** `POST /v0/search`, a daemon's half of search. */
 class SearchClient(private val client: AgentClient) {
-    /** [query]'s results, at most [limit]; null where the daemon has no search (an older one's `404`). */
-    suspend fun search(query: String, limit: Int = DEFAULT_LIMIT): SearchAnswer? {
+    /**
+     * [query]'s results, at most [limit]; null where the daemon has no search (an older one's `404`).
+     * With [v2] (`capabilities.searchV2`) every type is named, as the contract asks, so a task comes
+     * as a `task` and not as its conversation.
+     */
+    suspend fun search(query: String, limit: Int = DEFAULT_LIMIT, v2: Boolean = false): SearchAnswer? {
         val q = query.trim().take(MAX_QUERY)
         if (q.isEmpty()) return SearchAnswer(q, emptyList())
         val response = try {
             // A query in the body, never in a URL; searching changes nothing.
-            client.send("POST", "/v0/search", JsonObject(mapOf("q" to JsonPrimitive(q), "limit" to JsonPrimitive(limit))))
+            client.send("POST", "/v0/search", request(q, limit, v2))
         } catch (e: AgentApiException) {
             if (e.status == 404) return null
             throw e
@@ -186,6 +241,12 @@ class SearchClient(private val client: AgentClient) {
     companion object {
         const val DEFAULT_LIMIT = 20
         const val MAX_QUERY = 256
+
+        fun request(query: String, limit: Int, v2: Boolean): JsonObject = JsonObject(buildMap {
+            put("q", JsonPrimitive(query))
+            put("limit", JsonPrimitive(limit))
+            if (v2) put("types", JsonArray((SearchHit.TYPES + SearchHit.V2_TYPES).map(::JsonPrimitive)))
+        })
     }
 }
 

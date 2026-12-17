@@ -85,7 +85,7 @@ data class AgentDrawerItems(val places: List<AgentFeedRow>) {
     companion object {
         const val HOME = "home"
 
-        private val order = listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES)
+        private val order = listOf(MainPanelKey.INBOX, MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES)
 
         fun of(feed: AgentFeed): AgentDrawerItems {
             val places = feed.places()
@@ -185,7 +185,7 @@ fun AgentDrawer(
                 for (row in items.places) {
                     if (row is AgentFeedRow.OpenSpace) continue
                     val key = row.panelKey() ?: continue
-                    DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = (row as? AgentFeedRow.Feed)?.unread?.takeIf { it > 0 })
+                    DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = ((row as? AgentFeedRow.Feed)?.unread ?: (row as? AgentFeedRow.Inbox)?.unread)?.takeIf { it > 0 })
                 }
                 val shortcuts = items.places.filterIsInstance<AgentFeedRow.OpenSpace>()
                 if (shortcuts.isNotEmpty()) {
@@ -292,6 +292,7 @@ private fun placeName(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)
+    is AgentFeedRow.Inbox -> stringResource(R.string.tabs_inbox)
     else -> ""
 }
 

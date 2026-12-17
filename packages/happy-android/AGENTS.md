@@ -695,6 +695,18 @@ win:
     (`AgentHomeActions.onOpenPerson`); each wears their face from the team
     directory (`TeamDirectory`, `GET /v0/users?ids=`, never a profile read
     per row) and opens their profile.
+  - Where health says `capabilities.searchV2` (happy-cluster's §4,
+    `ConversationFeatures.searchV2`), the ask names every `types` the phone
+    reads (`SearchHit.TYPES + V2_TYPES`, never `page`), so tasks come as
+    `task`. A task, a bot or an automaton fuses under its conversation
+    (`SearchHit.fusionKey`, `agent:<agentId>`), one row with home's; one
+    with no conversation, and an archived channel the reader isn't in, are
+    left out. Each opens where it lives: a task, bot or automaton its
+    conversation; a channel or DM its page (one not joined to read, with
+    Join); a folder on home, unfolded and brought into view
+    (`AgentSession.revealFolder`, `folderReveal`); a message its
+    conversation on the message, lit, where `messageWindow` reads a window
+    around one (`AgentHomeActions.onOpenMessage`).
   - Every found row is a title and desktop's meta under it (66 high): a
     conversation's kind (Bot, Task, Subtask) or, for a project's chat, its
     project and worktree; a Surface's kind; an artifact's type; a todo's
@@ -4103,6 +4115,23 @@ undoes a later read. Folds are per phone (`togglePage`). Every member opens a
 page; only `content.write` offers the + (`newPage`: an untitled document) and
 a page's hold (a page inside, Remove from Pages). Tests: `PagesTest`,
 `PagesLayoutTest`.
+
+### Inbox
+
+The person's Activity inbox (happy-cluster's §12, iOS `InboxViewController`),
+behind `capabilities.inbox` (`ConversationFeatures.inbox`) on Happy Cloud:
+the Inbox place first among home's (the drawer's on a phone), its unread
+beside it, and its page. `inbox/Inbox.kt` is the entry and `InboxStore`, read
+on every reconnect and on each `inbox.updated` (a count only, so the held
+pages are read again, at most 20); an `inbox.created` joins at once and
+stays across a read that started before it; the bootstrap's `inboxUnread`
+is the count until the first read. Marking read shows at once; the asks go
+in order, one mutation ID for an entry's tries (three), and a "read all" is
+never retried (it would read what came since). The page
+(`ui/inbox/`) is New (unread) and Earlier, each a card, older pages read at
+the list's end, ✓✓ for Mark all as read. A tap reads the entry and opens it:
+a channel's or conversation's message, lit where `messageWindow` says so; a
+shared folder back on home, brought into view. Tests: `InboxTest`.
 
 ### Pinned tasks and Recent
 

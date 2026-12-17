@@ -47,9 +47,14 @@ class ReferenceReaderTest {
         }
     }
 
-    private fun TestScope.reader(fake: Fake, catalog: MutableStateFlow<AgentCatalog> = MutableStateFlow(AgentCatalog(loaded = true)), events: MutableSharedFlow<AgentEvent> = MutableSharedFlow()) =
+    private fun TestScope.reader(
+        fake: Fake,
+        catalog: MutableStateFlow<AgentCatalog> = MutableStateFlow(AgentCatalog(loaded = true)),
+        events: MutableSharedFlow<AgentEvent> = MutableSharedFlow(),
+        directory: MutableStateFlow<Map<String, String>> = MutableStateFlow(emptyMap()),
+    ) =
         StandardTestDispatcher(testScheduler).let { dispatcher ->
-            ReferenceReader(backgroundScope, catalog, events, { fake.artifact(it) }, { fake.users(it) }, io = dispatcher, compute = dispatcher)
+            ReferenceReader(backgroundScope, catalog, events, { fake.artifact(it) }, { fake.users(it) }, directory, io = dispatcher, compute = dispatcher)
         }
 
     @Test
@@ -158,5 +163,19 @@ class ReferenceReaderTest {
         runCurrent()
         assertEquals(listOf(listOf("fwlq5qerpk1emw6qquhhifei")), fake.people)
         assertEquals("Alex", reader.references.value.users["fwlq5qerpk1emw6qquhhifei"])
+    }
+
+    @Test
+    fun aNameReadBeforeTheTeamCameFillsInWhenItDoes() = runTest {
+        val directory = MutableStateFlow<Map<String, String>>(emptyMap())
+        val reader = reader(Fake(), directory = directory)
+        runCurrent()
+        val text = HappyReferences.linkTags("[Alex](happy://users/u1) can you review the press kit?", null)
+        reader.read(text)
+        runCurrent()
+        assertEquals(References.View.Mention("@…", me = false), reader.references.value.view(HappyReferences.Reference("user", "u1")))
+        directory.value = mapOf("u1" to "Alex")
+        runCurrent()
+        assertEquals(References.View.Mention("@Alex", me = false), reader.references.value.view(HappyReferences.Reference("user", "u1")))
     }
 }

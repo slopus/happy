@@ -507,6 +507,27 @@ class AgentSession internal constructor(
     val pages: com.slopus.happy.pages.PageStore? =
         if (client.cloud) com.slopus.happy.pages.PageStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope) else null
 
+    /** The person's inbox (§12) on a Happy Cloud server, followed while health says `inbox`; null on any other. */
+    val inbox: com.slopus.happy.inbox.InboxStore? =
+        if (client.cloud) com.slopus.happy.inbox.InboxStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope, me = { catalogState.value.userId }) else null
+
+    /** The inbox's unread for home's row; null where the server keeps no inbox. */
+    private val inboxUnread: Flow<Int?> =
+        if (inbox == null) flowOf(null) else combine(client.conversationFeatures, inbox.state) { features, state -> if (features.inbox) state.unread else null }.distinctUntilChanged()
+
+    /**
+     * A folder home is asked to bring into view, unfolded (search's or the inbox's), until it has:
+     * home may not be on screen when it is asked.
+     */
+    val folderReveal = MutableStateFlow<String?>(null)
+
+    /** Unfolds [folderId] where it is folded, and asks home to bring its title into view. */
+    fun revealFolder(folderId: String) {
+        val header = feed.value.rows.firstOrNull { it is AgentFeedRow.PinGroupHeader && it.folder && it.id == folderId } as? AgentFeedRow.PinGroupHeader
+        if (header?.collapsed == true) changeFolder(FolderChange.Place(folderId, collapsed = false, mutationId = AgentClient.newId()))
+        folderReveal.value = folderId
+    }
+
     /** Pages whose pages are folded away on this phone. */
     private val pagesFolded = MutableStateFlow<Set<String>>(emptySet())
 
@@ -904,8 +925,8 @@ class AgentSession internal constructor(
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogWithIntents, pinChanges, folderChanges, foldersAvailable, subtasksHidden) { a, b, c, d, e -> HomeChanges(a, b, c, d, e) }, combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(team.users, pluginsAvailable, pipelinesAvailable, combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, ::Pair), pageLines) { users, plugins, pipelines, (channels, spaces), pages ->
-            FeedExtras(users, plugins, pipelines, channels, spaces, pages)
+        combine(team.users, pluginsAvailable, pipelinesAvailable, combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), pageLines) { users, plugins, pipelines, (channels, spaces, inbox), pages ->
+            FeedExtras(users, plugins, pipelines, channels, spaces, pages, inbox)
         },
     ) { (current, changes, folding, folders, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
@@ -914,6 +935,7 @@ class AgentSession internal constructor(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels, spaces = extras.spaces,
             folders = if (folders) shownFolders(catalog, folding) else null, reads = catalog.reads(), hideSubtasks = subtasksHidden, pages = extras.pages,
+            inboxUnread = extras.inbox,
         )
     }
         .distinctUntilChanged()
@@ -1111,6 +1133,7 @@ class AgentSession internal constructor(
             scope, catalog, events,
             readArtifact = { checkSessionAllowed(); ArtifactClient(client).artifact(it) },
             readUsers = { checkSessionAllowed(); team.names(it.toSet()) },
+            directory = team.users.map { users -> users.mapNotNull { (id, user) -> user.name.takeIf(String::isNotEmpty)?.let { id to it } }.toMap() },
         )
     }
     /**
@@ -1713,6 +1736,7 @@ class AgentSession internal constructor(
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
         artifacts.start(events, verified = flowOf(false))
         pages?.let { store -> scope.launch { pagesAvailable.collectLatest { if (it) store.follow() } } }
+        inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
                 if (rejection.intent.kind == SURFACE_JOIN) {
@@ -2038,6 +2062,7 @@ class AgentSession internal constructor(
             }
             scope.launch { completeSnapshot(bootstrap) }
             feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of))
+            inbox?.bootstrap(bootstrap.inboxUnread)
             span.end("send=${response.sent - span.startedAt} ${response.describe()} decode=${decoded - response.lastByte} apply=${Timing.now() - decoded}")
             cloudMetrics?.home?.fresh()
         } catch (e: CancellationException) {
@@ -2388,7 +2413,7 @@ class AgentSession internal constructor(
      * results stand alone.
      */
     suspend fun search(query: String): com.slopus.happy.search.SearchAnswer? =
-        if (client.search) com.slopus.happy.search.SearchClient(client).search(query) else null
+        if (client.search) com.slopus.happy.search.SearchClient(client).search(query, v2 = client.conversationFeatures.value.searchV2) else null
 
     /**
      * A resource kept beside the catalog for offline use (iOS's
@@ -2479,6 +2504,7 @@ private data class FeedExtras(
     val channels: com.slopus.happy.messaging.MessagingList?,
     val spaces: Boolean,
     val pages: List<com.slopus.happy.pages.PageLine>?,
+    val inbox: Int?,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

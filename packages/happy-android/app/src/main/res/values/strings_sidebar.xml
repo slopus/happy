@@ -43,4 +43,23 @@
     <string name="pages_too_many">The pages are full: at most 2,000.</string>
     <string name="pages_gone">That page is no longer there.</string>
     <string name="pages_not_made">The page couldn’t be made.</string>
+    <string name="search_kind_automaton">Automaton</string>
+    <string name="search_kind_channel">Channel</string>
+    <string name="inbox_new">New</string>
+    <string name="inbox_earlier">Earlier</string>
+    <string name="inbox_loading">Loading…</string>
+    <string name="inbox_failed">Couldn’t load your inbox</string>
+    <string name="inbox_empty">Mentions of you, reactions to and pins of your messages, and folders shared with you show here.</string>
+    <string name="inbox_mark_all_read">Mark all as read</string>
+    <string name="inbox_unread">Unread</string>
+    <string name="inbox_an_agent">An agent</string>
+    <string name="inbox_mentioned">%1$s mentioned you</string>
+    <string name="inbox_mentioned_in">%1$s mentioned you in %2$s</string>
+    <string name="inbox_reacted">%1$s reacted %2$s to your message</string>
+    <string name="inbox_reacted_in">%1$s reacted %2$s to your message in %3$s</string>
+    <string name="inbox_pinned">%1$s pinned your message</string>
+    <string name="inbox_pinned_in">%1$s pinned your message in %2$s</string>
+    <string name="inbox_shared_folder">%1$s shared the folder %2$s with you</string>
+    <string name="inbox_shared_a_folder">%1$s shared a folder with you</string>
+    <string name="inbox_more">Show older</string>
 </resources>

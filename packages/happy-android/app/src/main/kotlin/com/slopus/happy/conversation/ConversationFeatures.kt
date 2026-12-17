@@ -18,12 +18,19 @@ data class ConversationFeatures(
     val reads: Boolean = false,
     /** `conversationMentions`: a send names whom it mentions (§3.1). */
     val mentions: Boolean = false,
+    /** `searchV2`: search finds tasks, bots, automata, channels and folders, and a message opens on itself (§4). */
+    val searchV2: Boolean = false,
+    /** `inbox`: the reader's Activity inbox (§12). */
+    val inbox: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
             val capabilities = health["capabilities"] as? JsonObject
             fun flag(name: String) = capabilities?.get(name) == JsonPrimitive(true)
-            return ConversationFeatures(flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"))
+            return ConversationFeatures(
+                flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"),
+                searchV2 = flag("searchV2"), inbox = flag("inbox"),
+            )
         }
     }
 }

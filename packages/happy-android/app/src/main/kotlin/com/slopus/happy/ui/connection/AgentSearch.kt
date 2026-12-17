@@ -382,6 +382,12 @@ class AgentSearchWords(
     val taskNotJoined: String = "Task you have not joined",
     /** A day as a row's line says it, "Nov 8", with its time when [time]; an all-day event's ([utc]) is a date the same anywhere. */
     val day: (millis: Long, time: Boolean, utc: Boolean) -> String = ::searchDay,
+    val automaton: String = "Automaton",
+    val channel: String = "Channel",
+    val directMessage: String = "Direct message",
+    val folder: String = "Folder",
+    val archived: String = "Archived",
+    val draft: String = "Draft",
 )
 
 /** "Nov 8", or "Nov 8, 2:00 PM", in the person's language. */
@@ -527,6 +533,11 @@ internal fun searchHitOpens(hit: SearchHit, cloud: Boolean = false): Boolean = w
     is SearchHit.Surface -> SurfaceType.shown(hit.surfaceType)
     is SearchHit.Agent -> !hit.archived && (cloud || hit.workspaceId != null)
     is SearchHit.Message -> cloud || hit.workspaceId != null
+    // One the reader has no conversation with has nowhere to open.
+    is SearchHit.Bot -> hit.agentId != null
+    is SearchHit.Automaton -> hit.agentId != null
+    // An archived channel the reader isn't in can't be joined.
+    is SearchHit.Channel -> hit.joined || !hit.archived
     else -> true
 }
 
@@ -563,7 +574,7 @@ fun agentSearchResults(
     }
     val local = localSearch(feed, query, label, words, sources).take(AgentSearch.FOUND_LIMIT)
     val hits = remote?.hits.orEmpty().filter { searchHitOpens(it, cloud) }
-    val fused = SearchFusion.fuse(hits, local, { it.key }, { it.rank }, { it.key }).take(AgentSearch.FOUND_LIMIT)
+    val fused = SearchFusion.fuse(hits, local, SearchHit::fusionKey, { it.rank }, { it.key }).take(AgentSearch.FOUND_LIMIT)
     val names = SearchNames(feed, label, sources, words)
     val found = ArrayList<AgentSearchResult>()
     fused.forEachIndexed { index, one ->
@@ -646,6 +657,26 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
                 },
                 hit.projectId?.let(projects::get),
             )
+            is SearchHit.Task -> joined(
+                words.task,
+                when {
+                    hit.archived -> words.archived
+                    hit.draft -> words.draft
+                    !hit.joined -> words.notJoined
+                    else -> null
+                },
+            )
+            is SearchHit.Bot -> joined(words.bot, hit.username?.let { "@$it" }, words.archived.takeIf { hit.archived })
+            is SearchHit.Automaton -> joined(words.automaton, hit.username?.let { "@$it" }, words.archived.takeIf { hit.archived })
+            is SearchHit.Channel -> joined(
+                if (hit.kind == "dm") words.directMessage else words.channel,
+                when {
+                    hit.archived -> words.archived
+                    !hit.joined -> words.notJoined
+                    else -> null
+                },
+            )
+            is SearchHit.Folder -> words.folder
             is SearchHit.Project, is SearchHit.Workspace, is SearchHit.User -> null
         }
     }
@@ -730,6 +761,7 @@ fun AgentSearchResults(
     /** Room under the last result to scroll clear of what stands at the foot (the sidebar's settings and compose). */
     bottomClearance: Dp = 0.dp,
     onOpenFeed: () -> Unit = {},
+    onOpenInbox: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
     /** Opens what the daemon found that the phone draws no row of; null for what opens nothing (a project, as on home). */
@@ -785,6 +817,7 @@ fun AgentSearchResults(
                         onOpenPipelines = onOpenPipelines,
                         onOpenSurface = onOpenSurface,
                         onOpenFeed = onOpenFeed,
+                        onOpenInbox = onOpenInbox,
                     )
                     is AgentSearchResult.Entry -> AgentSearchEntryRow(
                         result.entry.title,
@@ -886,6 +919,12 @@ internal fun searchHitTitle(hit: SearchHit): String = when (hit) {
     is SearchHit.Project -> hit.name
     is SearchHit.Workspace -> hit.name
     is SearchHit.User -> hit.name
+    is SearchHit.Task -> hit.title
+    is SearchHit.Bot -> hit.name
+    is SearchHit.Automaton -> hit.name
+    // A channel's name after its hash, as home draws it; a DM's the others' names.
+    is SearchHit.Channel -> if (hit.kind == "dm") hit.name else "#${hit.name}"
+    is SearchHit.Folder -> hit.name
 }
 
 /**
@@ -918,6 +957,11 @@ private fun searchHitGlyph(hit: SearchHit): Ionicon = when (hit) {
     is SearchHit.Agent -> if (hit.kind == "bot") Ionicon.PersonCircleOutline else Ionicon.ChatbubbleEllipsesOutline
     is SearchHit.Project, is SearchHit.Workspace -> Ionicon.FolderOutline
     is SearchHit.User -> Ionicon.PersonCircleOutline
+    is SearchHit.Task -> Ionicon.ChatbubbleEllipsesOutline
+    is SearchHit.Bot -> Ionicon.PersonCircleOutline
+    is SearchHit.Automaton -> Ionicon.SparklesOutline
+    is SearchHit.Channel -> if (hit.kind == "dm") Ionicon.PeopleOutline else Ionicon.ChatbubblesOutline
+    is SearchHit.Folder -> Ionicon.FolderOutline
 }
 
 /** A team member's round face: their picture over its ThumbHash, else the placeholder their ID picks. */

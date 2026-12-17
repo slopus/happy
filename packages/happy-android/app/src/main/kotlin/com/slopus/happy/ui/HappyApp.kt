@@ -247,6 +247,20 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                                 onOpenPipelines = { go.open(MainPanelKey.PIPELINES) { nav.navigate(com.slopus.happy.ui.pipelines.PipelinesRoute(account.id)) } },
                                 onOpenArtifact = { go.open(null) { nav.openArtifact(account.id, it) } },
                                 onOpenFeed = { go.open(MainPanelKey.FEED) { nav.navigate(AgentFeedRoute(account.id)) } },
+                                onOpenInbox = { go.open(MainPanelKey.INBOX) { nav.navigate(com.slopus.happy.ui.inbox.InboxRoute(account.id)) } },
+                                onOpenMessage = { link ->
+                                    val key = when (val at = link.conversation) {
+                                        is com.slopus.happy.agent.HappyLink.MessagePlace.Agent -> MainPanelKey.conversation(at.agentId)
+                                        is com.slopus.happy.agent.HappyLink.MessagePlace.Channel -> MainPanelKey.channel(at.channelId)
+                                    }
+                                    // The conversation already the tablet's root isn't opened again: it is handed the message in place.
+                                    var navigated = false
+                                    go.open(key) {
+                                        navigated = true
+                                        nav.openMessage(account.id, link)
+                                    }
+                                    if (!navigated) nav.openMessage(account.id, link)
+                                },
                                 onOpenVaultItem = { surfaceId, itemId, folder, name ->
                                     // The vault opens on the item and takes its place in the list, as desktop's `onVaultItemOpen` opens it.
                                     graph.agentSessions.session(account.id)?.let { session -> if (session.surfaces.value.loaded) session.joinSurface(surfaceId) }
@@ -361,6 +375,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
 /** Where one of an agent connection's home places opens, as home's own rows open it; a Surface opens through `openSurface`. */
 private fun agentPlaceRoute(connectionId: String, row: AgentFeedRow): Any? = when (row) {
     is AgentFeedRow.Feed -> AgentFeedRoute(connectionId)
+    is AgentFeedRow.Inbox -> com.slopus.happy.ui.inbox.InboxRoute(connectionId)
     AgentFeedRow.Artifacts -> AgentArtifactsRoute(connectionId)
     is AgentFeedRow.OpenSpace -> com.slopus.happy.ui.spaces.SpaceRoute(connectionId, row.id, row.preview)
     AgentFeedRow.Plugins -> com.slopus.happy.ui.plugins.PluginsRoute(connectionId)

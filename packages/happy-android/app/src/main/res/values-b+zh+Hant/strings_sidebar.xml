@@ -43,4 +43,23 @@
     <string name="pages_too_many">頁面已滿:最多 2,000 個。</string>
     <string name="pages_gone">該頁面已不存在。</string>
     <string name="pages_not_made">無法建立頁面。</string>
+    <string name="search_kind_automaton">自動化</string>
+    <string name="search_kind_channel">頻道</string>
+    <string name="inbox_new">新的</string>
+    <string name="inbox_earlier">更早</string>
+    <string name="inbox_loading">正在載入…</string>
+    <string name="inbox_failed">無法載入收件匣</string>
+    <string name="inbox_empty">提及你的訊息、對你訊息的回應和釘選，以及與你共用的資料夾會顯示在這裡。</string>
+    <string name="inbox_mark_all_read">全部標為已讀</string>
+    <string name="inbox_unread">未讀</string>
+    <string name="inbox_an_agent">某個代理</string>
+    <string name="inbox_mentioned">%1$s 提及了你</string>
+    <string name="inbox_mentioned_in">%1$s 在 %2$s 中提及了你</string>
+    <string name="inbox_reacted">%1$s 用 %2$s 回應了你的訊息</string>
+    <string name="inbox_reacted_in">%1$s 在 %3$s 中用 %2$s 回應了你的訊息</string>
+    <string name="inbox_pinned">%1$s 釘選了你的訊息</string>
+    <string name="inbox_pinned_in">%1$s 在 %2$s 中釘選了你的訊息</string>
+    <string name="inbox_shared_folder">%1$s 與你共用了資料夾 %2$s</string>
+    <string name="inbox_shared_a_folder">%1$s 與你共用了一個資料夾</string>
+    <string name="inbox_more">顯示更早的</string>
 </resources>

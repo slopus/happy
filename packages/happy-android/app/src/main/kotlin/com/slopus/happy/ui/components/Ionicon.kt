@@ -26,6 +26,9 @@ enum class Ionicon(val codepoint: Int) {
     CloudUploadOutline(0xf260), // cloud-upload-outline
     Pin(0xf4ba), // pin
     PinOutline(0xf4bb), // pin-outline
+    AtOutline(0xf14f), // at-outline
+    FileTrayOutline(0xf2f9), // file-tray-outline
+    HappyOutline(0xf362), // happy-outline
     ShareOutline(0xf572), // share-outline
     OpenOutline(0xf488), // open-outline
     MoveOutline(0xf464), // move-outline

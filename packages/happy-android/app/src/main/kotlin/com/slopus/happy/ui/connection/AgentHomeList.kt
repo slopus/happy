@@ -246,6 +246,7 @@ enum class RowTile(private val light: Pair<Long, Long>, private val dark: Pair<L
 internal fun PlaceMark(row: AgentFeedRow) {
     when (row) {
         is AgentFeedRow.Feed -> TileMark(Octicon.Pulse, RowTile.Red)
+        is AgentFeedRow.Inbox -> TileMark(Ionicon.FileTrayOutline, RowTile.Blue)
         AgentFeedRow.Artifacts -> TileMark(Ionicon.DocumentTextOutline, RowTile.Purple)
         is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace -> TileMark(Ionicon.LayersOutline, RowTile.Blue)
         AgentFeedRow.Plugins -> TileMark(Ionicon.ExtensionPuzzleOutline, RowTile.Orange)
@@ -427,6 +428,7 @@ fun LazyListScope.agentHomeRows(
     folders: FolderControls? = null,
     /** What the pages do; null opens and folds nothing. */
     pages: PageControls? = null,
+    onOpenInbox: () -> Unit = {},
 ) {
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: (it as? AgentHomeItem.Header)?.row?.let { row -> row::class } ?: it::class }) { item ->
         val motion = if (reduceMotion) Modifier else Modifier.animateItem(
@@ -452,7 +454,7 @@ fun LazyListScope.agentHomeRows(
             // Drawn from what its line shows: a change to nothing on it composes nothing.
             is AgentHomeItem.Row -> AgentHomeCardRow(
                 item.drawn(), motion, selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, folders, pages,
+                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, folders, pages, onOpenInbox = onOpenInbox,
             )
         }
     }
@@ -480,6 +482,7 @@ internal fun AgentHomeCardRow(
     messaging: MessagingRowActions? = null,
     folders: FolderControls? = null,
     pages: PageControls? = null,
+    onOpenInbox: () -> Unit = {},
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -506,6 +509,7 @@ internal fun AgentHomeCardRow(
             AgentFeedRow.Plugins -> PlaceRow(stringResource(R.string.plugins_title), { PlaceMark(row) }, onOpenPlugins)
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)
             is AgentFeedRow.Feed -> FeedPlaceRow(row.unread, onOpenFeed)
+            is AgentFeedRow.Inbox -> InboxPlaceRow(row.unread, onOpenInbox)
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging, folders?.itemActions(row).orEmpty())
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging, folders?.itemActions(row).orEmpty())
@@ -580,6 +584,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     AgentFeedRow.Plugins -> MainPanelKey.PLUGINS
     AgentFeedRow.Pipelines -> MainPanelKey.PIPELINES
     is AgentFeedRow.Feed -> MainPanelKey.FEED
+    is AgentFeedRow.Inbox -> MainPanelKey.INBOX
     is AgentFeedRow.Channel -> MainPanelKey.channel(row.channelId)
     is AgentFeedRow.DirectMessage -> MainPanelKey.channel(row.channelId)
     else -> null
@@ -590,7 +595,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
     val (depth, marked) = when (row) {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
-        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Surface,
+        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
         is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage -> 0 to true
         // A page's level steps in by less than a mark's lane: 8 of them still leave its title room.
         is AgentFeedRow.Page -> return AgentHomeSpec.markInset + PageRowSpec.indent * row.line.depth + AgentHomeSpec.mark + AgentHomeSpec.markGap
@@ -700,6 +705,14 @@ private fun FeedPlaceRow(unread: Int, onClick: () -> Unit) {
     val count = unread.takeIf { it > 0 }
     val label = count?.let { pluralStringResource(R.plurals.feed_unread, it, it) }
     PlaceRow(stringResource(R.string.feed_title), { PlaceMark(AgentFeedRow.Feed(unread)) }, onClick, count = count, countLabel = label)
+}
+
+/** The person's inbox (§12, iOS `SidebarRows`): the tray on its blue tile, bold while something is unread, with how many beside it. */
+@Composable
+private fun InboxPlaceRow(unread: Int, onClick: () -> Unit) {
+    val count = unread.takeIf { it > 0 }
+    val label = count?.let { pluralStringResource(R.plurals.feed_unread, it, it) }
+    PlaceRow(stringResource(R.string.tabs_inbox), { PlaceMark(AgentFeedRow.Inbox(unread)) }, onClick, count = count, countLabel = label)
 }
 
 /** Artifacts, the Feed, or a Surface: its [mark] (a glyph on its tile), and its name, its end fading where it runs out of room ([com.slopus.happy.ui.components.TitleFade]); bold with a [count] after it while something in it is unread. */
@@ -851,6 +864,7 @@ fun AgentHomeList(
     adds: HomeSectionAdds? = null,
     folders: FolderControls? = null,
     pages: PageControls? = null,
+    onOpenInbox: () -> Unit = {},
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     androidx.compose.runtime.LaunchedEffect(state.isScrollInProgress) {
@@ -874,7 +888,7 @@ fun AgentHomeList(
         contentPadding = contentPadding,
     ) {
         header?.invoke(this)
-        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds, folders = folders, pages = pages)
+        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds, folders = folders, pages = pages, onOpenInbox = onOpenInbox)
         item(key = "bottom", contentType = "bottom") { bottom() }
     }
 }
@@ -885,20 +899,26 @@ fun AgentHomeList(
  * at once when [glides] is false. Returns once the list stands still.
  */
 private suspend fun revealRow(state: LazyListState, items: List<AgentHomeItem>, agentId: String, glides: Boolean) {
-    val at = items.indexOfFirst { item -> ((item as? AgentHomeItem.Row)?.row as? AgentFeedRow.Conversation)?.agentId == agentId }
-    if (at < 0) return
+    revealItem(state, items, glides) { item -> ((item as? AgentHomeItem.Row)?.row as? AgentFeedRow.Conversation)?.agentId == agentId }
+}
+
+/** [revealRow] for the first of [items] that is [wanted], a title too: false where none is. */
+internal suspend fun revealItem(state: LazyListState, items: List<AgentHomeItem>, glides: Boolean, wanted: (AgentHomeItem) -> Boolean): Boolean {
+    val at = items.indexOfFirst(wanted)
+    if (at < 0) return false
     val info = state.layoutInfo
     // The list's own rows come after its header (the search field, a banner) and before its bottom spacer.
     val index = info.totalItemsCount - 1 - items.size + at
-    if (index < 0) return
+    if (index < 0) return false
     // Item offsets start under the bar's padding; the compose button stands over the foot.
     val clearBottom = info.viewportEndOffset - bottomClearancePx(info.viewportSize.height)
     val shown = info.visibleItemsInfo.firstOrNull { it.index == index }
-    if (shown != null && shown.offset >= 0 && shown.offset + shown.size <= clearBottom) return
+    if (shown != null && shown.offset >= 0 && shown.offset + shown.size <= clearBottom) return true
     val size = shown?.size ?: info.visibleItemsInfo.firstOrNull { it.index > 0 }?.size ?: 0
     val middle = clearBottom / 2 - size / 2
     // A negative offset leaves the row that far down from the top.
     if (glides) state.animateScrollToItem(index, -middle) else state.scrollToItem(index, -middle)
+    return true
 }
 
 /** Room the compose button takes at the foot of the list's viewport: a rough eighth, at least. */

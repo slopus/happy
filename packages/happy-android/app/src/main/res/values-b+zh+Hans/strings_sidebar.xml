@@ -43,4 +43,23 @@
     <string name="pages_too_many">页面已满:最多 2000 个。</string>
     <string name="pages_gone">该页面已不存在。</string>
     <string name="pages_not_made">无法创建页面。</string>
+    <string name="search_kind_automaton">自动化</string>
+    <string name="search_kind_channel">频道</string>
+    <string name="inbox_new">新的</string>
+    <string name="inbox_earlier">更早</string>
+    <string name="inbox_loading">正在加载…</string>
+    <string name="inbox_failed">无法加载收件箱</string>
+    <string name="inbox_empty">提及你的消息、对你消息的回应和置顶，以及与你共享的文件夹会显示在这里。</string>
+    <string name="inbox_mark_all_read">全部标为已读</string>
+    <string name="inbox_unread">未读</string>
+    <string name="inbox_an_agent">某个智能体</string>
+    <string name="inbox_mentioned">%1$s 提及了你</string>
+    <string name="inbox_mentioned_in">%1$s 在 %2$s 中提及了你</string>
+    <string name="inbox_reacted">%1$s 用 %2$s 回应了你的消息</string>
+    <string name="inbox_reacted_in">%1$s 在 %3$s 中用 %2$s 回应了你的消息</string>
+    <string name="inbox_pinned">%1$s 置顶了你的消息</string>
+    <string name="inbox_pinned_in">%1$s 在 %2$s 中置顶了你的消息</string>
+    <string name="inbox_shared_folder">%1$s 与你共享了文件夹 %2$s</string>
+    <string name="inbox_shared_a_folder">%1$s 与你共享了一个文件夹</string>
+    <string name="inbox_more">显示更早的</string>
 </resources>

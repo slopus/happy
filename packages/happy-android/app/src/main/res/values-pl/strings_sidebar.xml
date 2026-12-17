@@ -43,4 +43,23 @@
     <string name="pages_too_many">Stron jest za dużo: najwyżej 2000.</string>
     <string name="pages_gone">Tej strony już nie ma.</string>
     <string name="pages_not_made">Nie udało się utworzyć strony.</string>
+    <string name="search_kind_automaton">Automat</string>
+    <string name="search_kind_channel">Kanał</string>
+    <string name="inbox_new">Nowe</string>
+    <string name="inbox_earlier">Wcześniej</string>
+    <string name="inbox_loading">Ładowanie…</string>
+    <string name="inbox_failed">Nie udało się wczytać skrzynki</string>
+    <string name="inbox_empty">Tu pojawią się wzmianki o Tobie, reakcje na Twoje wiadomości, ich przypięcia i foldery udostępnione Tobie.</string>
+    <string name="inbox_mark_all_read">Oznacz wszystkie jako przeczytane</string>
+    <string name="inbox_unread">Nieprzeczytane</string>
+    <string name="inbox_an_agent">Agent</string>
+    <string name="inbox_mentioned">%1$s wspomniał(a) o Tobie</string>
+    <string name="inbox_mentioned_in">%1$s wspomniał(a) o Tobie w %2$s</string>
+    <string name="inbox_reacted">%1$s zareagował(a) %2$s na Twoją wiadomość</string>
+    <string name="inbox_reacted_in">%1$s zareagował(a) %2$s na Twoją wiadomość w %3$s</string>
+    <string name="inbox_pinned">%1$s przypiął(ęła) Twoją wiadomość</string>
+    <string name="inbox_pinned_in">%1$s przypiął(ęła) Twoją wiadomość w %2$s</string>
+    <string name="inbox_shared_folder">%1$s udostępnił(a) Ci folder %2$s</string>
+    <string name="inbox_shared_a_folder">%1$s udostępnił(a) Ci folder</string>
+    <string name="inbox_more">Pokaż starsze</string>
 </resources>
