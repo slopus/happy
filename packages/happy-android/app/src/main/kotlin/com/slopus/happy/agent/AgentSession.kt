@@ -135,6 +135,8 @@ class AgentSession internal constructor(
      * phone or another device (`push.notification.cleared`).
      */
     internal val clearPushes: (agentId: String, notificationIds: List<String>) -> Unit = { _, _ -> },
+    /** The phone's microphone, encoder and speaker for Happy Calls; without it the session has no [calls]. */
+    private val callAudio: (() -> com.slopus.happy.calls.CallAudio)? = null,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Dispatchers.IO)
     private val linkLock = Mutex()
@@ -725,6 +727,66 @@ class AgentSession internal constructor(
         } else {
             null
         }
+
+    /** Whether the server offers calls: bootstrap health's `capabilities.calls`, never probed. */
+    private val callsAvailability = keptCapability(CALLS_AVAILABLE)
+
+    /**
+     * Happy Calls in a Happy Cloud server's channels and DMs (happy-cluster
+     * API.md, "Calls"), over the shared MoQ core; null on any other server.
+     * Offered only while health says `calls` and `GET /v0/config`'s
+     * `featureFlags` hold `voice_calls`, read again on every connect and
+     * `config.updated`: turned off, a call going on ends and every way in hides.
+     */
+    val calls: com.slopus.happy.calls.CallsStore? =
+        if (client.cloud && callAudio != null) {
+            com.slopus.happy.calls.CallsStore(
+                com.slopus.happy.calls.ClusterCalls(client), events, scope, me = { catalogState.value.userId },
+                mediaOpen = { session, handlers, scope ->
+                    com.slopus.happy.calls.CallMedia(session, com.slopus.happy.calls.CoreCallTransport.factory, callAudio(), handlers, scope)
+                },
+                isDm = { id -> messaging?.list?.value?.channels?.firstOrNull { it.channel.id == id }?.channel?.isDm },
+                offered = false,
+            )
+        } else {
+            null
+        }
+
+    /** The names Happy Calls' notifications say, from the team and the channels as last read. */
+    fun callWords(): com.slopus.happy.calls.CallWords = object : com.slopus.happy.calls.CallWords {
+        private fun channel(id: String) = messaging?.list?.value?.channels?.firstOrNull { it.channel.id == id }?.channel
+        override fun name(userId: String): String? = team.users.value[userId]?.name?.takeIf { it.isNotBlank() }
+        override fun title(channelId: String): String? {
+            val channel = channel(channelId) ?: return null
+            if (!channel.isDm) return channel.name?.let { "# $it" }
+            return channel.others(catalogState.value.userId).mapNotNull(::name).joinToString(", ").ifEmpty { null }
+        }
+        override fun othersBut(channelId: String, userId: String): List<String> =
+            channel(channelId)?.takeIf { it.isDm }?.others(catalogState.value.userId)?.filter { it != userId }.orEmpty()
+    }
+
+    init {
+        calls?.let { store ->
+            val config = MutableStateFlow<JsonObject?>(null)
+            scope.launch {
+                events.collect { event ->
+                    if (event.type != AgentEvent.HELLO && event.type != "config.updated") return@collect
+                    try {
+                        config.value = (AgentClient.json.parseToJsonElement(configuration().text) as? JsonObject)?.get("config") as? JsonObject ?: config.value
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        // A failed read keeps what was known.
+                    }
+                }
+            }
+            scope.launch {
+                combine(callsAvailability.available, config) { served, flags -> com.slopus.happy.calls.callsOffered(served, flags) }
+                    .distinctUntilChanged()
+                    .collect { store.availableUpdate(it) }
+            }
+        }
+    }
 
     /**
      * The catalog with the intents on their way, as one: a delivered intent
@@ -1450,6 +1512,7 @@ class AgentSession internal constructor(
         // Open documents keep what they hold and say goodbye, briefly: a lost link must not hold the close up.
         withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { documents.stop() } }
         messaging?.clearAttachmentDrafts()
+        withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { calls?.closeLeaving() } }
         scope.cancel()
         withContext(kotlinx.coroutines.NonCancellable) {
             media?.stop()
@@ -1574,6 +1637,7 @@ class AgentSession internal constructor(
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
+        callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
             val hasNode = bootstrap.config?.get("node") is JsonObject
@@ -1991,6 +2055,7 @@ class AgentSession internal constructor(
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
+        const val CALLS_AVAILABLE = "calls-available"
         /** The person wrote in a chat: its push alerts go (happy-cluster's private event). */
         const val PUSH_NOTIFICATION_CLEARED = "push.notification.cleared"
 

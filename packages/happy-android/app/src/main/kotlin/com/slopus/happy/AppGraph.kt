@@ -1,5 +1,6 @@
 package com.slopus.happy
 
+import com.slopus.happy.push.pushMember
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
@@ -923,6 +924,8 @@ class AppGraph(
         makeTransport = agentTransport ?: { startup?.take(it) ?: com.slopus.happy.connection.agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
         toolCallsGrouped = toolCallsGrouped.enabled,
         thinkingShown = thinkingShown.enabled,
+        callAudio = { com.slopus.happy.calls.AndroidCallAudio(appContext) },
+        sessionChanged = { connectionId, session -> callsFollow(connectionId, session) },
         onboardingCache = cloudOnboardingMarks,
         notificationsDecided = { com.slopus.happy.push.notificationsDecided(appContext) },
         // The server lands people only on their own Chief of Staff (`landOn: "chief"`).
@@ -933,6 +936,36 @@ class AppGraph(
             agentConnections.accounts.value.firstOrNull { it.id == connectionId }?.let { com.slopus.happy.push.clearCloudPushes(appContext, it, agentId, ids) }
         },
     ).also { startup?.follow(openAgentId, agentConnections.accounts) }
+
+    /** Happy Calls outside the app's screens: ringing, the ongoing call's notification, the system's call. */
+    val callSystem: com.slopus.happy.calls.CallSystem by lazy {
+        com.slopus.happy.calls.CallSystem(
+            appContext, scope,
+            storeOf = { agentSessions.session(it)?.calls },
+            open = { connectionId, channelId -> callOpen(connectionId, channelId) },
+        ).also { com.slopus.happy.calls.CallTelecom.system = it }
+    }
+
+    private fun callsFollow(connectionId: String, session: com.slopus.happy.agent.AgentSession?) {
+        val store = session?.calls
+        if (store == null) {
+            callSystem.unfollow(connectionId)
+            return
+        }
+        callSystem.follow(connectionId, store, session.callWords())
+    }
+
+    /** Shows a call's channel: the app comes to the front on it. */
+    private fun callOpen(connectionId: String, channelId: String) {
+        val connection = agentConnections.accounts.value.firstOrNull { it.id == connectionId } ?: return
+        val instanceId = connection.instanceId ?: return
+        com.slopus.happy.ui.connect.DeepLinks.offer(
+            com.slopus.happy.ui.connect.DeepLink.Instance(instanceId, com.slopus.happy.agent.HappyLink.Channel(channelId), connection.pushMember),
+        )
+        appContext.startActivity(
+            android.content.Intent(appContext, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+    }
 
     val cloudPush = com.slopus.happy.push.CloudPushRuntime(
         appContext, agentConnections, { agentSessions.session(it)?.client }, isForeground, scope,

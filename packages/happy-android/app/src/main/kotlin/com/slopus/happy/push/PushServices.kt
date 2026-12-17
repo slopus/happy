@@ -71,6 +71,13 @@ class HappyMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val push = RemotePush.from(message.data, message.messageId, message.notification?.title, message.notification?.body)
+        if (com.slopus.happy.calls.CallPush.owns(push.body)) {
+            kotlinx.coroutines.runBlocking {
+                val graph = (applicationContext as HappyApplication).graph
+                receiveCallPush(push, graph.agentConnections) { graph.callSystem }
+            }
+            return
+        }
         if (CloudLinkPush.owns(push.body)) {
             presentCloudLinkPush(this, push)
             return

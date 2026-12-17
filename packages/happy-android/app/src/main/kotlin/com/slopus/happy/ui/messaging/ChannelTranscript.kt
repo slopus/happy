@@ -79,6 +79,11 @@ internal fun channelRows(
     zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     knownName: (String) -> String? = { null },
     references: ChannelReferences? = null,
+    /** The channel's calls ([com.slopus.happy.calls.CallHistory]), each a card at its start among the messages. */
+    calls: List<com.slopus.happy.calls.Call> = emptyList(),
+    recordings: Map<String, com.slopus.happy.calls.RecordingState> = emptyMap(),
+    /** The call the phone is in. */
+    joinedCallId: String? = null,
 ): ChannelRows {
     val rows = ArrayList<ConversationRow>()
     val files = LinkedHashMap<MediaRef, MessagingFile>()
@@ -101,7 +106,19 @@ internal fun channelRows(
     val named = view.channel?.let { !it.isDm || it.others(me).size > 1 } ?: true
     var previous: ChannelMessage? = null
     var divided = false
+    // Oldest first; with older messages still to read, only calls since the oldest one held.
+    val since = if (view.hasOlder) view.messages.firstOrNull()?.createdAt ?: Long.MAX_VALUE else Long.MIN_VALUE
+    val waiting = ArrayDeque(calls.filter { it.startedAt >= since }.sortedBy { it.startedAt })
+    fun callsBefore(at: Long) {
+        while (waiting.isNotEmpty() && waiting.first().startedAt <= at) {
+            val call = waiting.removeFirst()
+            dayOf(call.startedAt, false)
+            rows += ConversationRow.Call("call:${call.id}", call, own = call.startedBy == me, recording = recordings[call.id], joined = call.id == joinedCallId)
+            previous = null
+        }
+    }
     for (message in view.messages) {
+        callsBefore(message.createdAt)
         val service = message.service
         if (service != null) {
             if (message.deleted) continue
@@ -126,7 +143,8 @@ internal fun channelRows(
             rows += ConversationRow.UnreadDivider
             divided = true
         }
-        val first = dawned || divider || previous == null || previous.authorUserId != message.authorUserId || message.createdAt - previous.createdAt > 300_000L
+        val before = previous
+        val first = dawned || divider || before == null || before.authorUserId != message.authorUserId || message.createdAt - before.createdAt > 300_000L
         val words = message.text.takeUnless { message.deleted }.orEmpty()
         val key = "message:${message.id}"
         rows += ConversationRow.User(
@@ -139,6 +157,7 @@ internal fun channelRows(
         )
         previous = message
     }
+    callsBefore(Long.MAX_VALUE)
     val received = view.messages.mapTo(HashSet()) { it.id }
     // What the reader is sending goes on under their own last, in its run.
     var mine = previous?.authorUserId == me
@@ -236,9 +255,14 @@ internal fun ChannelTranscript(
     bar: Dp, dock: Dp,
     onEdit: (ChannelMessage) -> Unit,
     references: ChannelReferences? = null,
+    calls: com.slopus.happy.calls.CallHistorySnapshot? = null,
+    joinedCallId: String? = null,
 ) {
-    val projected = remember(view, me, people, media, references) {
-        channelRows(view, me, nameOf, media?.namespace ?: view.channel?.id.orEmpty(), knownName = { id -> people[id]?.name?.takeIf { it.isNotBlank() } }, references = references)
+    val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId) {
+        channelRows(
+            view, me, nameOf, media?.namespace ?: view.channel?.id.orEmpty(), knownName = { id -> people[id]?.name?.takeIf { it.isNotBlank() } }, references = references,
+            calls = calls?.calls.orEmpty(), recordings = calls?.recordings.orEmpty(), joinedCallId = joinedCallId,
+        )
     }
     val folded = remember(listState) { FoldHold(listState) }
     var opened by rememberSaveable { mutableStateOf(arrayListOf<String>()) }

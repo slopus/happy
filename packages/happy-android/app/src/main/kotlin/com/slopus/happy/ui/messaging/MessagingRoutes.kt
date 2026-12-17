@@ -293,6 +293,25 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         outer?.let { com.slopus.happy.ui.browser.LinkOpener.within(it, app = opener::open, opens = opener::opens) }
             ?: com.slopus.happy.ui.browser.LinkOpener.legacy(context, androidx.compose.ui.platform.AndroidUriHandler(context), app = opener::open)
     }
+    val (call, callActions) = rememberChannelCall(session, route.channelId)
+    val callStore = session.calls
+    val historyHolder = if (callStore != null && call != null) {
+        viewModel(key = "channelCalls:${route.channelId}") { CallHistoryHolder(callStore, route.channelId, context.cacheDir) }
+    } else null
+    val callHistory = historyHolder?.history?.snapshot?.collectAsStateWithLifecycle()?.value
+    // What the page's own store hears first (a call it started) shows on its card at once.
+    LaunchedEffect(historyHolder, call?.live) { call?.live?.let { historyHolder?.history?.take(it) } }
+    val people = people(session)
+    val callCards = remember(historyHolder, callHistory?.playback, callHistory?.playbackFailed, people, callActions, call?.active == null) {
+        ChannelCallCards(
+            people = people,
+            playback = callHistory?.playback,
+            playbackFailed = callHistory?.playbackFailed,
+            onPlay = { historyHolder?.history?.play(it) },
+            onPause = { historyHolder?.history?.pause() },
+            onJoin = callActions.onJoin,
+        )
+    }
     com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) {
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, bubbleColor = bubbleColor, references = references,
@@ -309,8 +328,68 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             }
         },
         onAttachmentError = onAttachmentError,
+        call = call,
+        callActions = callActions,
+        callHistory = callHistory,
+        callCards = callCards,
     )
     } }
+}
+
+/** A channel's calls for its transcript's cards, read while its page is open; null without calls here. */
+private class CallHistoryHolder(store: com.slopus.happy.calls.CallsStore, channelId: String, cacheDir: java.io.File) : ViewModel() {
+    val player = com.slopus.happy.calls.MediaCallRecordingPlayer(store::recordingTrack, java.io.File(cacheDir, "call-recordings"))
+    val history = store.history(channelId, viewModelScope, player)
+    override fun onCleared() = history.close()
+}
+
+/**
+ * The channel's call for its page, from the session's calls
+ * ([AgentSession.calls]); null where calls aren't offered and no call of
+ * this channel's goes on here. Starting asks for the microphone first; a
+ * refusal leaves the phone in the call, listening.
+ */
+@Composable
+private fun rememberChannelCall(session: AgentSession, channelId: String): Pair<ChannelCall?, ChannelCallActions> {
+    val store = session.calls ?: return null to ChannelCallActions()
+    val snapshot by store.snapshot.collectAsStateWithLifecycle()
+    LaunchedEffect(store, channelId, snapshot.offered) { store.channelRead(channelId) }
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var pending by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    val microphone = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        // Granted or not, the call goes on; without the microphone it listens, and says so.
+        pending?.let { run -> scope.launch { run() } }
+        pending = null
+    }
+    fun withMicrophone(run: suspend () -> Unit) {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) scope.launch { run() } else {
+            pending = run
+            microphone.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val actions = remember(store, channelId) {
+        fun attempt(run: suspend () -> Unit): suspend () -> Unit = {
+            try { run() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: com.slopus.happy.calls.CallException) {
+                // The store says why ([com.slopus.happy.calls.CallsSnapshot.failure]).
+            }
+        }
+        ChannelCallActions(
+            onStart = { withMicrophone(attempt { store.start(channelId) }) },
+            onJoin = { callId -> withMicrophone(attempt { store.join(callId, channelId) }) },
+            onLeave = store::leave,
+            onMuted = store::muted,
+            onSpeaker = store::speaker,
+            onMicrophoneRetry = { withMicrophone { store.microphoneRetry() } },
+            onFailureClosed = store::failureDismiss,
+        )
+    }
+    val call = ChannelCall.of(snapshot, channelId).takeIf { snapshot.offered || it.active != null }
+    return call to actions
 }
 
 @Composable

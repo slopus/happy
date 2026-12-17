@@ -68,6 +68,10 @@ class AgentSessions(
     /** Takes away a connection's push alerts for a chat, and any named by their notification ids ([AgentSession.clearPushes]). */
     private val clearPushes: (connectionId: String, agentId: String, notificationIds: List<String>) -> Unit = { _, _, _ -> },
     private val onUserMessage: () -> Unit = {},
+    /** The phone's audio for Happy Calls ([AgentSession.calls]). */
+    private val callAudio: (() -> com.slopus.happy.calls.CallAudio)? = null,
+    /** A session started ([AgentSession.calls] is followed from here) or, with null, closed. */
+    private val sessionChanged: (connectionId: String, AgentSession?) -> Unit = { _, _ -> },
     private val makeTransport: (AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
 ) {
     private val sessions = HashMap<String, AgentSession>()
@@ -111,7 +115,7 @@ class AgentSessions(
                 // A team server whose session ended keeps its entry, for its Sign in, and nothing else: its session and caches go too.
                 val ended = list.filter { it.sessionEnded }.map { it.id }.toSet()
                 val gone = synchronized(sessions) { sessions.keys.filter { it !in ids || it in ended }.map { sessions.remove(it)!! } }
-                gone.forEach { it.close() }
+                gone.forEach { sessionChanged(it.connectionId, null); it.close() }
                 // Every connection that went, open or not (another member's replaced, one forgotten), every ended session,
                 // and at the start whatever a connection gone while the app wasn't running left behind.
                 val wiped = known?.let { it - ids }.orEmpty() + gone.map { it.connectionId } + ended
@@ -216,7 +220,8 @@ class AgentSessions(
                     onboardingCompleted = { onboardingCompleted(connectionId, it) },
                     notificationsDecided = notificationsDecided,
                     clearPushes = { agentId, ids -> clearPushes(connectionId, agentId, ids) },
-                )
+                    callAudio = callAudio,
+                ).also { sessionChanged(connectionId, it) }
             }
         }
     }
