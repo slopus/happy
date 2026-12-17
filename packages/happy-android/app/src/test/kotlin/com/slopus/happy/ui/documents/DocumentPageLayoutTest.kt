@@ -48,7 +48,8 @@ abstract class DocumentPageLayoutTest(private val width: Int, private val keylin
 
     @Test
     fun theTextSpansThePaneWithItsTextOnTheKeylines() {
-        show(DocumentHolder.Phase.Ready(DocumentEditor(YDoc(3))))
+        val editor = DocumentEditor(YDoc(3))
+        show(DocumentHolder.Phase.Ready(editor))
         rule.onNodeWithText("Meeting notes").assertExists()
         rule.node(PlaceTags.SUBTITLE).assertExists()
         val text = rule.node(DocumentScreenTags.TEXT).bounds
@@ -59,7 +60,10 @@ abstract class DocumentPageLayoutTest(private val width: Int, private val keylin
         assertDp("trailing keyline", keyline, (view.paddingRight / density).dp)
         assertDp("16 below the bar", 16.dp, (view.paddingTop / density).dp)
         assertDp("96 under the end", 96.dp, (view.paddingBottom / density).dp)
-        assertEquals("An empty document has a line to type in", "\n", view.text.toString())
+        // Compose can be idle while DocumentEditorView builds the text on Dispatchers.Default.
+        // The controller attaches its listener and installs the text in one main-thread turn.
+        rule.waitUntil { rule.runOnUiThread { editor.onLinesChange != null } }
+        assertEquals("An empty document has a line to type in", "\n", rule.runOnUiThread { view.text.toString() })
     }
 
     @Test
