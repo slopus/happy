@@ -99,8 +99,7 @@ final class HomeViewController: UIViewController {
 
     /// The rows home's list draws.
     private func listed(_ rows: [Row]) -> [Row] {
-        let rows = filing(rows)
-        return placesInDrawer ? Drawer.home(rows) : rows
+        placesInDrawer ? Drawer.home(rows) : rows
     }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
@@ -159,15 +158,8 @@ final class HomeViewController: UIViewController {
         sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onSwipe = { [weak self] row in self?.swiped(row) }
-        sidebar.menu = { [weak self] row in
-            guard let self else { return nil }
-            // A channel's own actions over its folder ones.
-            let folder = folderMenu(for: row)
-            if let messaging = messagingMenu(row) { return messaging + (folder ?? []) }
-            return folder ?? pinMenu(for: row)
-        }
+        sidebar.menu = { [weak self] row in self?.messagingMenu(row) }
         sidebar.spaceRemoval = { [weak self] row in self?.spaceRemoval(row) }
-        sidebar.onFold = { [weak self] row in self?.fold(row) }
         sidebar.onAdd = { [weak self] row in self?.add(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
         sidebar.onScroll = { [weak self] in self?.listDidScroll() }
@@ -269,8 +261,6 @@ final class HomeViewController: UIViewController {
         connectionHome = home
         agentHomeQuiets = session?.localSettings.highlightsSubtasks != true
         agentHome = home.quietingSubtasks(agentHomeQuiets)
-        sidebar.menusFirst = agentHome.folders != nil
-        sidebar.fixedKinds = agentHome.folders != nil && foldersEngine == nil ? ["folderItem"] : []
         let previous = snapshot.rows
         snapshot = Snapshot()
         snapshot.availability = agentHome.loaded ? .available : .loading
@@ -315,12 +305,6 @@ final class HomeViewController: UIViewController {
         } else { sidebar.notice = notice }
         view.setNeedsLayout()
     }
-
-    /// The engine pins go through, while home shows a server with pins.
-    var pinsEngine: SyncEngine? { agentHome.taskPins != nil ? session?.engine : nil }
-
-    /// The person's pins as home shows them now.
-    var taskPins: TaskPins? { agentHome.taskPins }
 
     // MARK: Moving and archiving
 
@@ -622,8 +606,6 @@ final class HomeViewController: UIViewController {
             show(ChatViewController(session: session, agentId: agentId, title: title, spaceId: nil, intro: nil, focusing: messageId), for: row)
         case .channel(let id, let title):
             show(ChannelViewController(session: session, channelId: id, title: title), for: row)
-        case .folder(let id):
-            revealFolder(id)
         case .surface(let id, let type, let name):
             openSurface(AgentWire.Surface(id: id, type: type, name: name), row: row)
         case .space(let id, let preview, let title):
@@ -665,24 +647,6 @@ final class HomeViewController: UIViewController {
     private func show(_ controller: UIViewController, for rowId: String) {
         openedRows.setObject(rowId as NSString, forKey: controller)
         navigationController?.pushViewController(controller, animated: true)
-    }
-
-    /// A folder search found: the search gives home back, the folder
-    /// opens if it was folded, and its heading glides into view.
-    private func revealFolder(_ id: String) {
-        endSearch()
-        let rowId = "folder:\(id)"
-        // A nested one's folders open with it, down from its root.
-        var opening = [id]
-        while opening.count < Folder.maxDepth, let parent = folders?.first(where: { $0.id == opening[0] })?.parentId { opening.insert(parent, at: 0) }
-        for id in opening {
-            if let row = snapshot.allRows.first(where: { $0.id == "folder:\(id)" }), row.collapsed == true { foldFolder(row) }
-        }
-        Task { [weak self] in
-            // Home fades back first, and an opened folder's items arrive.
-            try? await Task.sleep(for: .milliseconds(250))
-            await self?.sidebar.reveal(rowId: rowId, glides: !UIAccessibility.isReduceMotionEnabled)
-        }
     }
 
     /// The quick actions and the settings that answer `query`, at most six
@@ -843,9 +807,6 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
             show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row), focusing: row.mentionAt?.messageId), for: row, animated: animated)
-        case .space where row.targetKind == "folder":
-            // A nested folder (§1.11) opens nothing: a tap folds it.
-            foldFolder(row)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
@@ -855,10 +816,6 @@ final class HomeViewController: UIViewController {
                 guard let controller = await self?.surfaceScreen(row), let self else { return }
                 show(controller, for: row, animated: animated)
             }
-        case .space where row.targetKind == "space":
-            // A Space in a folder: its published edition.
-            guard let id = row.targetId, session.snapshot.references.servesSpaces else { return }
-            present(SpaceViewController(session: session, id: id, preview: false, title: row.label), animated: animated)
         case .space where row.openSpace != nil:
             guard let viewer = place(row) else { return }
             present(viewer, animated: animated)
@@ -897,8 +854,6 @@ final class HomeViewController: UIViewController {
             guard let host = parent ?? navigationController?.topViewController else { return }
             ChiefOfStaffAsk.open(.newBot, session: session, from: host)
         case .channel, .directMessage: openMessagingAction(add, row: row, session: session)
-        case .folder: newFolder(with: [])
-        case .folderItems: if let id = row.targetId { addItems(toFolder: id) }
         }
     }
 
@@ -1008,21 +963,7 @@ final class HomeViewController: UIViewController {
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)
-        case "inbox":
-            let inbox = InboxViewController(session: session)
-            inbox.openFolder = { [weak self, weak inbox] id in
-                guard let self else { return }
-                // Home again: the drawer's, where the inbox is the place it
-                // made the root, else under the inbox.
-                if let shell = inbox?.view.window?.rootViewController as? ShellViewController, !shell.isExpanded,
-                   let drawer = PhoneDrawer.of(shell.phone), shell.stack.first !== drawer.home {
-                    drawer.showHome()
-                } else {
-                    navigationController?.popToRootViewController(animated: true)
-                }
-                revealFolder(id)
-            }
-            return inbox
+        case "inbox": return InboxViewController(session: session)
         default: return nil
         }
     }

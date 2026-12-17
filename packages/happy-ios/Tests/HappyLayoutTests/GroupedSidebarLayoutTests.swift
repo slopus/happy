@@ -177,16 +177,6 @@ final class GroupedSidebarLayoutTests: XCTestCase {
         XCTAssertNil(frames[2].add)
     }
 
-    /// A folded folder's badge stands before its "+", on the title's line,
-    /// and the title ends short of it.
-    func testAFoldedFoldersBadgeStandsBeforeItsAdd() throws {
-        let frame = try XCTUnwrap(grouped([.init(kind: .section, hasFold: true, hasAdd: true, foldClosed: true, lineChangesWidth: 30)]).frames.first)
-        let add = try XCTUnwrap(frame.add)
-        let gap = Metrics.trailingGap
-        assertRect(frame.lineChanges, CGRect(x: add.minX - gap - 30, y: frame.label.minY, width: 30, height: 18))
-        XCTAssertEqual(frame.label.maxX, add.minX - gap - 30 - SidebarLayout.sectionFoldGap, accuracy: 0.001)
-    }
-
     /// Each row's ends mirror each other in its card, as in the plain list.
     func testEachEndsMarkIsAsFarFromItsCardsEdge() {
         typealias M = Metrics

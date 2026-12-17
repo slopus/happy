@@ -30,13 +30,6 @@ private actor FakeIntentServer {
     }
 }
 
-private final class Waits: @unchecked Sendable {
-    private let lock = NSLock()
-    private var list: [Duration] = []
-    var value: [Duration] { lock.lock(); defer { lock.unlock() }; return list }
-    func add(_ wait: Duration) { lock.lock(); list.append(wait); lock.unlock() }
-}
-
 final class IntentOutboxTests: XCTestCase {
     private func folder() -> URL { TestScratch.directory.appendingPathComponent("intents-\(UUID().uuidString)") }
 
@@ -136,43 +129,6 @@ final class IntentOutboxTests: XCTestCase {
         XCTAssertEqual(IntentOutbox.backoff(1), 1000)
         XCTAssertEqual(IntentOutbox.backoff(3), 4000)
         XCTAssertEqual(IntentOutbox.backoff(9), 30000)
-    }
-
-    /// Folder changes go in the order made: one waiting to be tried again
-    /// holds back those after it (a put after its folder's create).
-    func testFolderChangesWaitForTheOneBeforeThem() async throws {
-        let server = FakeIntentServer()
-        await server.answer("f1", [.transient, .transient])
-        let outbox = makeOutbox()
-        await outbox.setDeliver { try await server.deliver($0) }
-        let create = try await outbox.enqueue(.folder, target: "f1", value: .object(["op": "create", "name": "New"]))
-        try await outbox.enqueue(.folder, target: "f1", value: .object(["op": "put", "item": .object(["kind": "task", "id": "t1"])]))
-        try await outbox.enqueue(.read, target: "a1")
-        await outbox.setOnline(true)
-        try await eventually { await outbox.pending().isEmpty }
-        let heard = await server.heard.map { "\($0.target):\($0.value["op"]?.stringValue ?? "")" }
-        XCTAssertEqual(heard.filter { $0.hasPrefix("f1") }, ["f1:create", "f1:create", "f1:create", "f1:put"])
-        XCTAssertTrue(heard.firstIndex(of: "a1:")! < heard.firstIndex(of: "f1:put")!, "the rest went on meanwhile")
-        let taken = await outbox.outcome(create.id)
-        XCTAssertTrue(taken)
-    }
-
-    /// One held back behind a folder change waiting to be tried again
-    /// doesn't wake the outbox over and over meanwhile.
-    func testAHeldBackFolderChangeDoesntSpin() async throws {
-        let server = FakeIntentServer()
-        await server.answer("f1", [.transient])
-        let waits = Waits()
-        let outbox = IntentOutbox(storage: MemoryIntentStorage(), now: { 1_000_000 }, sleep: { wait in waits.add(wait); try await Task.sleep(for: .seconds(60)) })
-        await outbox.setDeliver { try await server.deliver($0) }
-        try await outbox.enqueue(.folder, target: "f1", value: .object(["op": "create", "name": "New"]))
-        try await outbox.enqueue(.folder, target: "f1", value: .object(["op": "remove", "item": .object(["kind": "task", "id": "t1"])]))
-        await outbox.setOnline(true)
-        try await Task.sleep(for: .milliseconds(200))
-        // Until the first is due again, not at once for the one behind it.
-        XCTAssertEqual(waits.value, [.milliseconds(1000)])
-        let heard = await server.heard.count
-        XCTAssertEqual(heard, 1)
     }
 
     func testARefusalDropsTheActionAndSaysWhy() async throws {

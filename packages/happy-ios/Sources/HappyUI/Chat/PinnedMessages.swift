@@ -81,9 +81,9 @@ final class PinnedMessages {
     /// Pin or Unpin, for a held message the server holds.
     func item(for messageId: String) -> MenuItem {
         if state.pinned(messageId) {
-            return MenuItem(title: Strings.Pins.unpin, icon: SidebarRows.pinGlyphPrefix + "pin-off") { [weak self] in self?.change(messageId, pin: false) }
+            return MenuItem(title: Strings.Pins.unpin, icon: "pin-off") { [weak self] in self?.change(messageId, pin: false) }
         }
-        return MenuItem(title: Strings.Pins.pin, icon: SidebarRows.pinGlyphPrefix + "pin") { [weak self] in self?.change(messageId, pin: true) }
+        return MenuItem(title: Strings.Pins.pin, icon: "pin") { [weak self] in self?.change(messageId, pin: true) }
     }
 
     private func change(_ messageId: String, pin: Bool) {

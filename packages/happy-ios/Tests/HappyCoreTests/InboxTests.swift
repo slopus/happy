@@ -13,6 +13,7 @@ final class InboxTests: XCTestCase {
         #"{"id":"\#(id)","kind":"\#(kind)","actor":{"kind":"user","id":"alex"},"conversation":{"kind":"channel","channelId":"c1"},"messageId":"m\#(id)","emoji":null,"folderId":null,"excerpt":"hi","createdAt":\#(at),"readAt":\#(read.map { "\($0)" } ?? "null")}"#
     }
 
+    /// A folder shared, from before folders went, is passed over too.
     func testAPageReadsEveryKindAndPassesOverOneItDoesntKnow() throws {
         let read = try page(#"""
         {"entries":[
@@ -22,13 +23,11 @@ final class InboxTests: XCTestCase {
           {"id":"e4","kind":"poke","actor":{"kind":"user","id":"alex"},"conversation":null,"createdAt":2,"readAt":null}
         ],"unread":2,"nextBefore":"e3","cursor":"x"}
         """#)
-        XCTAssertEqual(read.entries.map(\.id), ["e1", "e2", "e3"])
+        XCTAssertEqual(read.entries.map(\.id), ["e1", "e2"])
         XCTAssertEqual(read.entries[0].conversation, .agent(agentId: "a1", taskId: "t1"))
         XCTAssertEqual(read.entries[1].conversation, .channel(channelId: "c1"))
         XCTAssertEqual(read.entries[1].emoji, "👍")
         XCTAssertFalse(read.entries[1].unread)
-        XCTAssertEqual(read.entries[2].kind, .folderShared)
-        XCTAssertNil(read.entries[2].conversation)
         XCTAssertEqual(read.nextBefore, "e3")
     }
 

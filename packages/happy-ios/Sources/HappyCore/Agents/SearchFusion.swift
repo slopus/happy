@@ -20,8 +20,8 @@ extension Search {
 
     /// The types a server with `capabilities.searchV2` adds (sidebar-
     /// folders-mentions-presence 4): tasks, bots and automata as
-    /// themselves, channels and DMs, and folders.
-    public static let v2Types = ["task", "bot", "automaton", "channel", "folder"]
+    /// themselves, and channels and DMs.
+    public static let v2Types = ["task", "bot", "automaton", "channel"]
 
     /// `POST /v0/search`'s body for `query`, as desktop's palette sends it:
     /// no `types`, so every type is searched; with `v2`, every type named,

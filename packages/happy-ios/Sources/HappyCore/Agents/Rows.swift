@@ -57,9 +57,7 @@ public struct Places: Equatable, Sendable {
 
 /// What a section heading's "+" makes (`Row.add`).
 public enum SectionAdd: String, Equatable, Sendable {
-    case bot, task, channel, directMessage, folder
-    /// A folder's own: what goes in it.
-    case folderItems
+    case bot, task, channel, directMessage
 }
 
 /// One drawn row of the V2 sidebar, as `happyAgentSpacesItems` makes
@@ -92,8 +90,6 @@ public struct Row: Equatable, Sendable, Identifiable {
         /// A plain glyph: "search", "compose", "tasks", "agents", "doc",
         /// "calendar", "pulse" or "users".
         case glyph(String)
-        /// One emoji, drawn as it is: a folder's (folders §1.11).
-        case emoji(String)
     }
 
     public enum Status: Equatable, Sendable {
@@ -163,12 +159,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var isSubtask = false
     /// A line under the title: what a search found in the content.
     public var detail: String?
-    /// The pin group a task's row stands in, or a group's heading heads;
-    /// nil for anything else.
-    public var pinGroupId: String?
-    /// A task's own row on a server with pins: the person may pin it, and
-    /// Recent's order is the server's, not one a finger sets.
-    public var pinnable = false
+    /// A task's row on a server that orders tasks by activity (`Recent`):
+    /// the server's order, not one a finger sets.
+    public var inRecent = false
     /// A draft task, nobody else's to see until its first message: the row
     /// says "Draft" where a count would stand.
     public var isDraft = false
@@ -177,10 +170,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var badge: MessagingRules.Badge = .none
     /// A section heading's "+": what it makes in its section; nil for none.
     public var add: SectionAdd?
-    /// The folder a row is in, and on a folder's heading its own ID.
-    public var folderId: String?
-    /// Unread mentions of the person: in a channel, a DM, an agent
-    /// conversation, or summed over a folder's items.
+    /// Unread mentions of the person: in a channel, a DM or an agent
+    /// conversation.
     public var mentions = 0
     /// Where a tap opens while the person is mentioned: the oldest unread
     /// mention's conversation (a subtask's, for a task; none for a
@@ -194,13 +185,6 @@ public struct Row: Equatable, Sendable, Identifiable {
             self.messageId = messageId
         }
     }
-    /// A folder's heading: shared with others.
-    public var shared = false
-    /// A folder's row, or a row in one, on a server whose folders nest
-    /// (§1.11): one card of folders under disclosures, not headings.
-    public var inFolderTree = false
-    /// A nested folder's row: the folder it is in; nil for a root.
-    public var folderParentId: String?
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id

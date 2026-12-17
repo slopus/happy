@@ -6,7 +6,7 @@ import UIKit
 /// The person's inbox (sidebar-folders-mentions-presence 12): what
 /// concerns them directly, newest first, the unread under New and the
 /// rest under Earlier. A tap reads the entry and opens it: a message's
-/// conversation on the message, lit; a shared folder in home's list.
+/// conversation on the message, lit.
 /// Kept current by their `inbox.*` events while it is open. Only where
 /// health's inbox flag is on.
 final class InboxViewController: SettingsPageViewController {
@@ -15,8 +15,6 @@ final class InboxViewController: SettingsPageViewController {
     private var failed = false
     private var readingOn = false
     private var following: Task<Void, Never>?
-    /// A shared folder opens in home's list, which home does.
-    var openFolder: ((String) -> Void)?
 
     init(session: Session) {
         self.session = session
@@ -135,8 +133,7 @@ final class InboxViewController: SettingsPageViewController {
             session.warm.tap(agentId)
             navigationController?.pushViewController(ChatViewController(session: session, agentId: agentId, title: conversationTitle(agentId) ?? "", spaceId: nil, intro: nil,
                                                                         focusing: entry.messageId), animated: true)
-        case nil:
-            if let folderId = entry.folderId { openFolder?(folderId) }
+        case nil: break
         }
     }
 
@@ -174,24 +171,17 @@ final class InboxViewController: SettingsPageViewController {
         }
     }
 
-    private func folderName(_ id: String?) -> String? {
-        guard let id else { return nil }
-        return session.home.allRows.first { $0.id == "folder:\(id)" }?.label
-    }
-
     private func row(_ entry: InboxEntry, agents: [String: Row], now: Double) -> SettingsRow {
         let who = actorName(entry.actor, agents: agents)
         let title = switch entry.kind {
         case .mention: Strings.Inbox.mentioned(who, in: place(entry, agents: agents))
         case .reaction: Strings.Inbox.reacted(who, entry.emoji ?? "", in: place(entry, agents: agents))
         case .pin: Strings.Inbox.pinned(who, in: place(entry, agents: agents))
-        case .folderShared: Strings.Inbox.sharedFolder(who, folderName(entry.folderId))
         }
         let glyph = switch entry.kind {
         case .mention: "at"
         case .reaction: "happy-outline"
         case .pin: "pin-outline"
-        case .folderShared: "folder-outline"
         }
         // When at a glance, as a run's is: "now", "5m", "3h", a weekday, a date.
         let when = Strings.Pipelines.ago(Date(timeIntervalSince1970: entry.createdAt / 1000), now: Date(timeIntervalSince1970: now / 1000), calendar: .current)

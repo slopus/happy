@@ -47,9 +47,6 @@ final class FeedFaceView: UIView {
             picture.contentMode = .center
             picture.tintColor = UIColor(Palette.settingsSecondary)
             picture.image = Glyphs.image(name, size: side * 0.6)
-        case .emoji(let value):
-            picture.contentMode = .center
-            picture.image = .emoji(value, size: side * 0.8)
         case .placeholder(let seed):
             placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
         case .image(let path, let thumbhash):

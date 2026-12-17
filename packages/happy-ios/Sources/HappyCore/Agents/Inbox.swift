@@ -2,13 +2,13 @@ import Foundation
 import HappyWire
 
 /// One thing in the person's inbox (sidebar-folders-mentions-presence 12):
-/// a mention of them, someone's reaction to or pin of a message they
-/// wrote, a folder starting to be shared with them. Written for them
-/// alone; its `excerpt` is the message's first words, taken when written.
+/// a mention of them, or someone's reaction to or pin of a message they
+/// wrote. Written for them alone; its `excerpt` is the message's first
+/// words, taken when written. Any other kind (a folder shared, from
+/// before folders went) is left out.
 public struct InboxEntry: Decodable, Equatable, Sendable {
     public enum Kind: String, Decodable, Sendable {
         case mention, reaction, pin
-        case folderShared = "folder_shared"
     }
 
     /// Who did it: a person (`user`) or an agent.
@@ -17,7 +17,7 @@ public struct InboxEntry: Decodable, Equatable, Sendable {
         public var id: String
     }
 
-    /// Where the message is; nil for a shared folder.
+    /// Where the message is.
     public enum Conversation: Decodable, Equatable, Sendable {
         case agent(agentId: String, taskId: String?)
         case channel(channelId: String)
@@ -40,7 +40,6 @@ public struct InboxEntry: Decodable, Equatable, Sendable {
     public var conversation: Conversation?
     public var messageId: String?
     public var emoji: String?
-    public var folderId: String?
     public var excerpt: String?
     /// Epoch milliseconds.
     public var createdAt: Double

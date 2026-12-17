@@ -82,7 +82,6 @@ struct SidebarItemDrawing: Drawing, Equatable {
                 Self.drawGlyph(glyph("add", size: side), color: UIColor(Palette.settingsSecondary),
                                in: CGRect(x: add.midX - side / 2, y: add.midY - side / 2, width: side, height: side))
             }
-            if row.badge.isCapsule, let box = frame.lineChanges { MessagingBadge.draw(row.badge, in: box, scale: displayScale) }
             return
         default:
             break

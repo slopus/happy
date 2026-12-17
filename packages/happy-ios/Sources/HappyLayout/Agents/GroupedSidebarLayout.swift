@@ -169,12 +169,6 @@ extension SidebarLayout {
             frame.addHit = CGRect(x: start, y: box.minY, width: (row.hasFold ? lane.minX : box.maxX) - start, height: box.height)
             end = add.minX
         }
-        if row.lineChangesWidth > 0 {
-            // A folded folder's badge, before its "+".
-            let lane = CGRect(x: end - Metrics.trailingGap - row.lineChangesWidth, y: titleY, width: row.lineChangesWidth, height: G.headingLine)
-            frame.lineChanges = lane
-            end = lane.minX
-        }
         var x = cardX + G.markInset
         if row.hasMark {
             // A pin group's icon, on the title's line, the title after it.

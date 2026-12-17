@@ -117,8 +117,11 @@ enum Glyphs {
         if name == "cloud-outline", let cloud = UIImage(systemName: "cloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.75)) {
             return cloud.withRenderingMode(.alwaysTemplate)
         }
-        // A pin group's, by the name the server keeps.
-        if name.hasPrefix(SidebarRows.pinGlyphPrefix) { return PinGlyphs.image(String(name.dropFirst(SidebarRows.pinGlyphPrefix.count)), size: size) }
+        // A message's pin and unpin, which no icon font draws: SF Symbols'.
+        if let symbol = ["pin": "pin", "pin-off": "pin.slash"][name],
+           let pin = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.8)) {
+            return pin.withRenderingMode(.alwaysTemplate)
+        }
         // A public channel's mark: the "#" desktop puts before its name,
         // in the app's own face (no icon font has one).
         if name == "hash" { return .hashGlyph(size: size) }

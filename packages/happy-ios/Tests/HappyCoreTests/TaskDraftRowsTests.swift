@@ -4,33 +4,33 @@ import XCTest
 @testable import HappyCore
 
 /// Draft tasks on home: a task the server keeps as a draft says "Draft" on
-/// its row, in Recent or in a group, and its first message, heard as
+/// its row in Tasks, and its first message, heard as
 /// `task.updated` with `draft: false`, makes it an ordinary row.
 final class TaskDraftRowsTests: XCTestCase {
     private static let fixture = #"""
     {"cursor":"c","profile":{"userId":"me"},"userSettings":[],"projects":[],"bots":[],
      "tasks":[
        {"id":"d1","name":"Untitled","draft":true,"agent":{"id":"d1-agent","workspaceId":"d1-work","status":"idle","lastActivityAt":3000}},
-       {"id":"d2","name":"Pinned draft","draft":true,"agent":{"id":"d2-agent","workspaceId":"d2-work","status":"idle","lastActivityAt":2000}},
+       {"id":"d2","name":"Second draft","draft":true,"agent":{"id":"d2-agent","workspaceId":"d2-work","status":"idle","lastActivityAt":2000}},
        {"id":"t1","name":"Published","agent":{"id":"t1-agent","workspaceId":"t1-work","status":"idle","lastActivityAt":1000}}],
      "taskMemberships":[{"taskId":"d1","orderKey":"a"},{"taskId":"d2","orderKey":"b"},{"taskId":"t1","orderKey":"c"}],
-     "taskPins":{"revision":1,"groups":[{"id":"g","name":"Launch","collapsed":false,"createdAt":1,"updatedAt":1,
-        "tasks":[{"taskId":"d2","pinnedAt":5}]}]}}
+     "taskPins":{"revision":1,"groups":[]}}
     """#
 
     private func desktop() throws -> DesktopSnapshot {
         try JSONDecoder().decode(DesktopSnapshot.self, from: Data(Self.fixture.utf8))
     }
 
-    func testDraftRowsSayDraftInRecentAndInGroups() throws {
+    /// Tasks, the latest first: a server's `taskPins`, always empty now, is
+    /// read as nothing.
+    func testDraftRowsSayDraftInTasks() throws {
         let rows = SidebarRows.make(try desktop(), settings: [:])
         let byTarget = Dictionary(rows.compactMap { row in row.targetId.map { ($0, row) } }, uniquingKeysWith: { first, _ in first })
         XCTAssertEqual(byTarget["d1"]?.isDraft, true)
-        XCTAssertEqual(byTarget["d1"]?.pinGroupId, nil, "a draft not in a group stands in Recent")
-        XCTAssertEqual(byTarget["d1"]?.pinnable, true, "a draft can be moved into a group")
         XCTAssertEqual(byTarget["d2"]?.isDraft, true)
-        XCTAssertEqual(byTarget["d2"]?.pinGroupId, "g")
         XCTAssertEqual(byTarget["t1"]?.isDraft, false)
+        XCTAssertEqual(rows.filter { $0.targetKind == "task" }.map(\.targetId), ["d1", "d2", "t1"])
+        XCTAssertEqual(rows.filter { $0.kind == .section }.map(\.label), ["Bots", "Tasks"])
     }
 
     func testTheFirstMessagePublishesTheRow() throws {

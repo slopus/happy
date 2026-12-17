@@ -243,12 +243,10 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public var bots: [Owner]?
     public var tasks: [Owner]?
     public var taskMemberships: [Membership]?
-    /// The person's pinned tasks (`TaskPins`); nil from a server without
-    /// them, whose tasks keep the person's own order.
-    public var taskPins: TaskPins?
-    /// The person's folders (`Folder`), in their sidebar order; nil from a
-    /// server without them, which keeps pins.
-    public var folders: [Folder]?
+    /// Whether the server orders the person's tasks by activity
+    /// (`Recent`): a Happy Cloud server, which still carries `taskPins`
+    /// (empty since pins went). One without keeps the person's own order.
+    public var recentTasks = false
     /// The person's own read positions and unread mentions, per agent
     /// conversation; nil from a server without them.
     public var conversationReads: [ConversationRead]?
@@ -269,7 +267,9 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public var cursor: String
 
     enum CodingKeys: String, CodingKey {
-        case projects, workspaces, bots, tasks, taskMemberships, taskPins, folders, conversationReads, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, cursor
+        // Said by the key alone, whatever it holds.
+        case recentTasks = "taskPins"
+        case projects, workspaces, bots, tasks, taskMemberships, conversationReads, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, cursor
     }
 
     public init(from decoder: Decoder) throws {
@@ -280,10 +280,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         bots = try container.decodeIfPresent([Owner].self, forKey: .bots)
         tasks = try container.decodeIfPresent([Owner].self, forKey: .tasks)
         taskMemberships = try container.decodeIfPresent([Membership].self, forKey: .taskMemberships)
-        // Pins it can't read are none, never a lost bootstrap.
-        taskPins = (try? container.decodeIfPresent(TaskPins.self, forKey: .taskPins)) ?? nil
-        // Folders and reads it can't read are none, never a lost bootstrap.
-        folders = (try? container.decodeIfPresent([Lossy<Folder>].self, forKey: .folders))?.compactMap(\.value)
+        recentTasks = container.contains(.recentTasks) && (try? container.decodeNil(forKey: .recentTasks)) == false
+        // Reads it can't read are none, never a lost bootstrap.
         conversationReads = (try? container.decodeIfPresent([Lossy<ConversationRead>].self, forKey: .conversationReads))?.compactMap(\.value)
         health = (try? container.decodeIfPresent(ServerHealth.self, forKey: .health)) ?? nil
         surfaces = try container.decodeIfPresent([Surface].self, forKey: .surfaces)
@@ -297,11 +295,6 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
 }
 
 extension DesktopSnapshot {
-    /// Whether home shows folders in place of pin groups: the server says
-    /// it has them, and the bootstrap carried them.
-    public var foldersOn: Bool { folders != nil && health?.supports("folders") == true }
-    /// Whether folders nest, Notion-style, each tree with one audience (§1.11).
-    public var folderTreeOn: Bool { foldersOn && health?.supports("folderTree") == true }
     /// Whether home lists the person's inbox (§12).
     public var inboxOn: Bool { health?.supports("inbox") == true }
     /// Whether the server keeps "Hide subtasks" for the person (§11).

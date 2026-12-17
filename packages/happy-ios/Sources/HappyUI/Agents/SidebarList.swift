@@ -571,17 +571,7 @@ final class SidebarList: UIView {
     /// long the glide took. A row wholly on screen leaves the list where
     /// it is; nil for one the list doesn't have.
     func reveal(agentId: String, glides: Bool) async -> (view: SidebarItemView, scrolled: Double)? {
-        await reveal(glides: glides) { $0.agentId == agentId && $0.kind != .section }
-    }
-
-    /// The same for the row `rowId`, a heading too.
-    @discardableResult
-    func reveal(rowId: String, glides: Bool) async -> (view: SidebarItemView, scrolled: Double)? {
-        await reveal(glides: glides) { $0.id == rowId }
-    }
-
-    private func reveal(glides: Bool, where wanted: (Row) -> Bool) async -> (view: SidebarItemView, scrolled: Double)? {
-        guard let prepared, let row = prepared.entries.firstIndex(where: { wanted($0.row) }) else { return nil }
+        guard let prepared, let row = prepared.entries.firstIndex(where: { $0.row.agentId == agentId && $0.row.kind != .section }) else { return nil }
         let entry = prepared.entries[row]
         let box = entry.box.offsetBy(dx: 0, dy: entry.top)
         let offset = contentOffsetY
@@ -719,9 +709,7 @@ final class SidebarList: UIView {
         closeSwipe()
         guard hold == nil, carry == nil, !inactive(view.row), let window else { return }
         let row = view.row
-        // A pinned task or a group shows its menu first: moving the held
-        // finger lifts it then.
-        if Self.holdCarries, carries(row), !Self.menuFirst(row), !(menusFirst && !(menu?(row) ?? []).isEmpty) {
+        if Self.holdCarries, carries(row) {
             lift(view, at: point ?? view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: self))
             return
         }
@@ -872,24 +860,9 @@ final class SidebarList: UIView {
     /// lifts once the held finger moves (`SidebarCarryLayout.liftDistance`).
     static let holdCarries = true
 
-    /// Whether a hold on `row` shows its menu before it lifts: a pinned
-    /// task's, a group's or a folder's, or what is in one, which have one.
-    static func menuFirst(_ row: Row) -> Bool {
-        let kind = SidebarReorder.moveKind(row)
-        return kind == "pin" || kind == "pinGroup" || kind == "folder" || kind == "folderItem" || kind == "treeFolder" || kind == "treeItem"
-    }
-
-    /// Every row with a menu shows it before it lifts: on a server with
-    /// folders, where any task, bot or channel goes into one.
-    var menusFirst = false
-
-    /// Moves (`SidebarReorder.moveKind`) the list doesn't make: a folder's
-    /// items, for one who may not change them.
-    var fixedKinds: Set<String> = []
-
     /// Whether `row` is carried: a bot or task, on a list that moves them.
     private func carries(_ row: Row) -> Bool {
-        onReorder != nil && SidebarReorder.movable(row) && landing == nil && !fixedKinds.contains(SidebarReorder.moveKind(row) ?? "")
+        onReorder != nil && SidebarReorder.movable(row) && landing == nil
     }
 
     /// A held finger moved, from `start` to `point` in this view: far enough,

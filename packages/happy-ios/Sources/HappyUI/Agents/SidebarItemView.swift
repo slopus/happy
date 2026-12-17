@@ -251,10 +251,6 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             picture.isHidden = false
             picture.contentMode = .center
             picture.image = Glyphs.image(name, size: row.kind == .section ? GroupedSidebarMetrics.headingMarkGlyph : Metrics.glyph)
-        case .emoji(let value):
-            picture.isHidden = false
-            picture.contentMode = .center
-            picture.image = .emoji(value, size: row.kind == .section ? GroupedSidebarMetrics.headingMarkGlyph : Metrics.mark)
         case .placeholder(let seed):
             picture.isHidden = false
             picture.contentMode = .scaleAspectFill
@@ -508,7 +504,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             return true
         }
         let button = SidebarHeadingElement(accessibilityContainer: self)
-        button.accessibilityLabel = Strings.SectionAdd.label(add, in: row)
+        button.accessibilityLabel = Strings.SectionAdd.label(add)
         button.accessibilityTraits = .button
         button.accessibilityIdentifier = "add:\(add.rawValue)"
         button.accessibilityFrameInContainerSpace = hit

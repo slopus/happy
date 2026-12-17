@@ -184,10 +184,6 @@ final class RowView: UIView {
             picture.isHidden = false
             picture.contentMode = .center
             picture.image = Glyphs.image(name, size: Metrics.glyph)
-        case .emoji(let value):
-            picture.isHidden = false
-            picture.contentMode = .center
-            picture.image = .emoji(value, size: Metrics.mark)
         case .placeholder(let seed):
             // Drawn as a picture is, decoded at the size it is drawn.
             picture.isHidden = false

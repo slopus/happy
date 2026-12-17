@@ -47,7 +47,7 @@ final class CloudTaskArchivingTests: XCTestCase {
         let desktop = try decoded()
         XCTAssertEqual(taskRows(desktop), ["task_live"])
         XCTAssertEqual(SidebarRows.unjoinedTasks(desktop).map(\.targetId), [])
-        XCTAssertNil(SidebarRows.recentAgents(desktop, returned: [:])["agentgone"] ?? nil)
+        XCTAssertNil(SidebarRows.recentAgents(desktop, brought: [:])["agentgone"] ?? nil)
     }
 
     /// `task.updated` saying the archive began is applied where it lands,

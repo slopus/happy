@@ -23,8 +23,6 @@ extension Search {
         case message(agentId: String, messageId: String, title: String)
         /// A channel or DM; one the reader isn't in opens as its preview, to join.
         case channel(id: String, title: String)
-        /// A folder of the sidebar's, brought into view.
-        case folder(id: String)
     }
 
     /// One result of the computer's as its row shows it.
@@ -236,9 +234,6 @@ extension Search {
             // A channel's name under its hash, as the sidebar draws it.
             shown = Shown(title: name, detail: joined([dm ? "Direct message" : "Channel", state]), glyph: dm ? "people-outline" : "hash",
                           opens: .channel(id: channelId, title: dm ? name : "# " + name))
-        case "folder":
-            guard let folderId = result.folderId else { return nil }
-            shown = Shown(title: result.name ?? "", detail: "Folder", glyph: "folder-outline", opens: .folder(id: folderId))
         case "agent":
             guard let agentId = result.agentId, result.archived != true, result.workspaceId != nil || names.v2 else { return nil }
             let title = result.title ?? ""
