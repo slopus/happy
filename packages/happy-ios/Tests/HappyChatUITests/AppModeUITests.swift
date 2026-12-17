@@ -186,6 +186,14 @@ final class AppModeUITests: XCTestCase {
         let before = window.frame
         resize(window: before, to: CGPoint(x: screen.width * 0.72, y: screen.height * 0.78))
         print("APP_MODE window \(before) -> \(window.frame) on \(screen)")
+        XCTAssertLessThan(window.frame.width, before.width, "the app is still full screen")
+        // The chat stays at the latest message on resize. In a short
+        // window the notes can push the game's card above the visible chat.
+        let card = app.buttons["Open Dot Chase"]
+        if !card.isHittable {
+            swipe(from: CGVector(dx: 0.5, dy: 0.25), to: CGVector(dx: 0.5, dy: 0.75))
+        }
+        XCTAssertTrue(card.isHittable, "the game's card is out of reach after resizing")
         openFromCard(shot: "windowed-card-landscape")
         XCTAssertTrue(appScreen.waitForExistence(timeout: 15))
         // Before the page paints: black, never white.
