@@ -380,6 +380,13 @@ Require `verified.json` before upload. Never hand-package an IPA.
   Do not fabricate or upload a symbols zip containing stripped libraries. If
   first-party native code is added, the build must produce its symbols and the
   warning must go away.
+  The first-party calls core (`libhappy_calls_core.so`, every ABI the app
+  ships; `verifyReleaseCallsCoreAbis` fails the build otherwise) is built by
+  the NDK pinned in `libs.versions.toml` (`android-ndk`), which AGP also
+  strips it with: that NDK must be installed in the SDK or named by
+  `ANDROID_NDK_HOME`. `BUNDLE-METADATA` must then hold
+  `com.android.tools.build.debugsymbols` with the core's symbol table for each
+  ABI, and the packaged core must be stripped.
 - **iOS:** export uploads the app's own dSYM. "Upload Symbols Failed" for
   `LiveKitWebRTC.framework` or `RustLiveKitUniFFI.framework` is expected: those
   vendor frameworks ship without dSYMs. Any other missing dSYM blocks the
