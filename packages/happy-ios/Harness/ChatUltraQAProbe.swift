@@ -1071,6 +1071,7 @@ final class ChatUltraQAProbe: NSObject {
         case .openPipelineRun(let runId, _): "pipelineRun:\(runId)"
         case .toggleTurn(let turn): "turn:\(turn)"
         case .openPerson(let userId): "person:\(userId)"
+        case .openCall(let callId): "call:\(callId)"
         case .openURL(let url): "url:\(url.prefix(60))"
         case .linkButton(let url, _): "linkButton:\(url.prefix(60))"
         case .copyMenu: "copyMenu"
