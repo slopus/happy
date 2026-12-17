@@ -474,6 +474,9 @@ public final class AppCoordinator {
         if case .settings(let page) = target.link.target, let top = shell.topViewController {
             return SettingsLinks.open(page, options: target.link.providerOptions, session: session, from: top)
         }
+        if case .message(let message) = target.link.target, let top = shell.topViewController {
+            return top.openMessage(message, rows: session.snapshot.allRows, session: session)
+        }
         guard case .reference(let reference) = target.link.target, let navigation = shell.topViewController?.navigationController else { return }
         switch reference.kind {
         case .space:

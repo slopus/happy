@@ -40,6 +40,9 @@ final class LiveDriverUITests: XCTestCase {
             }
             if let name = step["toggle"] as? String { app.switches.matching(NSPredicate(format: "label == %@", name)).firstMatch.tap() }
             if let name = step["hold"] as? String { try find(app, name).press(forDuration: 1.0) }
+            if let point = step["holdAt"] as? [Double] {
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point[0], dy: point[1])).press(forDuration: 1.0)
+            }
             if let name = step["drag"] as? String, let onto = step["to"] as? String {
                 try find(app, name).press(forDuration: 0.8, thenDragTo: try find(app, onto), withVelocity: .slow, thenHoldForDuration: 0.6)
             }

@@ -31,6 +31,9 @@ extension UIViewController {
                 return true
             case .file(let linked):
                 if let file { file(linked); return true }
+            case .message(let message):
+                openMessage(message, rows: rows, session: session)
+                return true
             }
         case .mention, .words:
             return true
@@ -43,6 +46,25 @@ extension UIViewController {
         let instanceId = link.instanceId ?? session.instanceId
         openHappyLink(instanceId.flatMap { HappyLink(link.target, instanceId: $0).url } ?? text)
         return true
+    }
+
+    /// A link to one message: its conversation opens on it, the message in
+    /// the middle and lit; one this screen shows already moves to it. A
+    /// message that isn't there (deleted, or too far back) says so.
+    func openMessage(_ message: HappyLink.Message, rows: [Row], session: Session) {
+        if let here = self as? MessageFocusing, here.focus(message) { return }
+        switch message.conversation {
+        case .agent(let agentId):
+            let row = rows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == agentId }
+            let intro: ChatViewController.Intro? = switch row?.mark {
+            case .clay(let slug)?: .clay(slug)
+            default: nil
+            }
+            let chat = ChatViewController(session: session, agentId: agentId, title: row?.label ?? "", spaceId: row?.spaceId, intro: intro, focusing: message.messageId)
+            navigationController?.pushViewController(chat, animated: true)
+        case .channel(let channelId):
+            navigationController?.pushViewController(ChannelViewController(session: session, channelId: channelId, focusing: message.messageId), animated: true)
+        }
     }
 
     /// What a message or a document names, opened over this screen: an
@@ -82,6 +104,32 @@ extension UIViewController {
         let title = references.view(reference).label
         let chat = ChatViewController(session: session, agentId: entity.agentId, title: title, spaceId: row?.spaceId, intro: intro)
         navigationController?.pushViewController(chat, animated: true)
+    }
+}
+
+/// A conversation on screen, which a link to one of its own messages
+/// moves within instead of opening it again.
+@MainActor
+protocol MessageFocusing: AnyObject {
+    /// False when `message` is another conversation's.
+    func focus(_ message: HappyLink.Message) -> Bool
+}
+
+extension UIViewController {
+    /// "This message isn't available", over the top of this screen,
+    /// until it is closed or the screen goes (`hideUnavailable`).
+    func sayUnavailable(_ toast: WarningToastView) {
+        if toast.superview !== view { view.addSubview(toast) }
+        view.bringSubviewToFront(toast)
+        toast.place(in: view.bounds, safeArea: view.safeAreaInsets)
+        toast.show(Strings.Chat.messageUnavailable)
+    }
+
+    /// From the screen's layout: the toast keeps its place.
+    func placeUnavailable(_ toast: WarningToastView) {
+        guard toast.superview === view else { return }
+        view.bringSubviewToFront(toast)
+        toast.place(in: view.bounds, safeArea: view.safeAreaInsets)
     }
 }
 #endif

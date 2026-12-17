@@ -90,6 +90,26 @@ final class HappyLinkTests: XCTestCase {
         XCTAssertFalse(HappyLink.isInstanceID("oauth"))
     }
 
+    func testMessageLinksNameTheirConversation() {
+        let message = "m9q4w1e5t8y3"
+        let inAgent = HappyLink(.message(.init(conversation: .agent(agent), messageId: message)))
+        let inChannel = HappyLink(.message(.init(conversation: .channel(workspace), messageId: message)))
+        XCTAssertEqual(HappyLink("happy://agents/\(agent)/messages/\(message)"), inAgent)
+        XCTAssertEqual(HappyLink("happy://channels/\(workspace)/messages/\(message)"), inChannel)
+        XCTAssertEqual(inAgent.url, "happy://agents/\(agent)/messages/\(message)")
+        XCTAssertEqual(inChannel.url, "happy://channels/\(workspace)/messages/\(message)")
+        XCTAssertEqual(HappyLink("happy://\(instance)/channels/\(workspace)/messages/\(message)"),
+                       HappyLink(.message(.init(conversation: .channel(workspace), messageId: message)), instanceId: instance))
+        for url in [
+            "happy://channels/\(workspace)", "happy://agents/\(agent)/messages/", "happy://agents/\(agent)/messages/\(message)/",
+            "happy://agents/\(agent)/messages/a.b", "happy://workspaces/\(workspace)/messages/\(message)",
+            "happy://channels/\(workspace)/messages/\(message)?x=1",
+        ] {
+            XCTAssertNil(HappyLink(url), url)
+        }
+        XCTAssertNil(HappyLink(.message(.init(conversation: .agent("a/b"), messageId: message))).url)
+    }
+
     func testSettingsLinksAreAClosedListOfPages() {
         let instance = "k3x9q2m7p0a4b8c1d5e6f7g2"
         XCTAssertEqual(HappyLink.SettingsPage.allCases.map(\.rawValue), [

@@ -297,6 +297,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        unavailable.hide(animated: false)
         // Its calls are followed while the page is in the stack.
         if isMovingFromParent || navigationController?.isBeingDismissed == true { calls.stop() }
         keyboard?.deactivate()
@@ -561,6 +562,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var focusMessageId: String?
     private var focusPages = 0
     private static let maxFocusPages = 20
+    /// The message opened on isn't here: it says so over the transcript.
+    private let unavailable = WarningToastView()
 
     private func focusIfReady() {
         guard let id = focusMessageId, feedState.loaded, view.window != nil else { return }
@@ -571,7 +574,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         if shownItems.contains(where: { $0.id == id }) { return }
         guard feedState.hasOlder, focusPages < Self.maxFocusPages else {
             focusMessageId = nil
-            return
+            return sayUnavailable(unavailable)
         }
         guard !feedState.loadingOlder else { return }
         focusPages += 1
@@ -617,6 +620,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         keyboard?.refresh()
         replan()
         placeSticky()
+        placeUnavailable(unavailable)
     }
 
     /// The day pill held at the top: the day of the rows there, 8 under the
@@ -843,6 +847,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             ]
         }
         guard let message = feedState.messages.first(where: { $0.id == id }), message.status == .active else { return [] }
+        let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id), in: session)
+        return [link].compactMap { $0 } + ownActions(message)
+    }
+
+    private func ownActions(_ message: MessagingWire.Message) -> [MenuItem] {
         let me = session.home.userId
         let admin = joined?.membership.role == .admin && joined?.channel.kind == .channel
         let owner = session.permissions?.owner == true && joined?.channel.kind == .channel
@@ -944,6 +953,17 @@ extension ChannelViewController: ChatMediaProviding, ChatFaceProviding {
 
 /// The transcript asks the screen what a row shows and what a tap or a
 /// hold on one means, as an agent's conversation is asked.
+extension ChannelViewController: MessageFocusing {
+    func focus(_ message: HappyLink.Message) -> Bool {
+        guard case .channel(let id) = message.conversation, id == channelId else { return false }
+        unavailable.hide()
+        focusMessageId = message.messageId
+        focusPages = 0
+        focusIfReady()
+        return true
+    }
+}
+
 extension ChannelViewController: AgentChatTranscriptHost {
     func show(_ plan: ChatRowPlan, in view: ChatPlanView) {
         view.apply(plan)

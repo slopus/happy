@@ -18,5 +18,7 @@ extension Strings {
         /// Desktop's words: "Copy link to task", "… to artifact".
         static func copyLink(to noun: String) -> String { "Copy link to \(noun)" }
         static let copied = "Link copied"
+        /// A held message's, desktop's words.
+        static let copyMessageLink = "Copy link"
     }
 }
