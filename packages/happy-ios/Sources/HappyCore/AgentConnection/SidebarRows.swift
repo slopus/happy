@@ -130,7 +130,20 @@ public enum SidebarRows {
         let reads = Dictionary((desktop.conversationReads ?? []).map { ($0.agentId, $0) }, uniquingKeysWith: { first, _ in first })
         // A task's mentions are its conversations' together, subtasks' too.
         var taskMentions: [String: Int] = [:]
-        for read in desktop.conversationReads ?? [] { if let taskId = read.taskId { taskMentions[taskId, default: 0] += read.mentions } }
+        var taskMentionAt: [String: Row.MentionAt] = [:]
+        for read in (desktop.conversationReads ?? []).sorted(by: { $0.agentId < $1.agentId }) {
+            guard let taskId = read.taskId else { continue }
+            taskMentions[taskId, default: 0] += read.mentions
+            // The task's own conversation's first, else a subtask's.
+            if read.mentions > 0, let message = read.firstMentionId,
+               taskMentionAt[taskId] == nil || tasksByID[taskId]?.agent?.id == read.agentId {
+                taskMentionAt[taskId] = Row.MentionAt(agentId: read.agentId, messageId: message)
+            }
+        }
+        func readMentionAt(_ agentId: String?) -> Row.MentionAt? {
+            guard let agentId, let read = reads[agentId], read.mentions > 0, let message = read.firstMentionId else { return nil }
+            return Row.MentionAt(agentId: agentId, messageId: message)
+        }
         // Folders under the places, over the messaging sections: each a
         // heading over its card, folded as the person folded it.
         var messaging = messaging
@@ -155,11 +168,17 @@ public enum SidebarRows {
                     case "task":
                         guard let task = tasksByID[item.id], live(task), let agent = task.agent else { continue }
                         agentRow(agent, depth: 0, label: task.name, owner: task, kind: "task")
-                        if rows.indices.contains(at) { mention(at, taskMentions[task.id] ?? 0) }
+                        if rows.indices.contains(at) {
+                            mention(at, taskMentions[task.id] ?? 0)
+                            rows[at].mentionAt = taskMentionAt[task.id]
+                        }
                     case "bot":
                         guard let bot = botsByID[item.id] else { continue }
                         botRow(bot)
-                        if rows.indices.contains(at), let agentId = rows[at].agentId { mention(at, reads[agentId]?.mentions ?? 0) }
+                        if rows.indices.contains(at), let agentId = rows[at].agentId {
+                            mention(at, reads[agentId]?.mentions ?? 0)
+                            rows[at].mentionAt = readMentionAt(agentId)
+                        }
                     case "channel":
                         if let channel = channels[item.id] {
                             rows.append(channel)
@@ -179,7 +198,10 @@ public enum SidebarRows {
                                       agentId: automaton.agentId, targetKind: "automaton")
                         row.targetId = automaton.id
                         rows.append(row)
-                        if let read = reads[automaton.agentId], read.mentions > 0 { mention(at, read.mentions) }
+                        if let read = reads[automaton.agentId], read.mentions > 0 {
+                            mention(at, read.mentions)
+                            rows[at].mentionAt = readMentionAt(automaton.agentId)
+                        }
                     case "space":
                         guard let title = extras.spaces[item.id], !title.isEmpty else { continue }
                         // Opened as its published edition, as a shared link opens it.
@@ -217,7 +239,10 @@ public enum SidebarRows {
         for bot in bots {
             let at = rows.count
             botRow(bot)
-            if rows.indices.contains(at), let agentId = rows[at].agentId, let read = reads[agentId] { mention(at, read.mentions) }
+            if rows.indices.contains(at), let agentId = rows[at].agentId, let read = reads[agentId] {
+                mention(at, read.mentions)
+                rows[at].mentionAt = readMentionAt(agentId)
+            }
         }
         // After all bots (and their sessions), before any pinned tasks.
         if !openedSpaces.isEmpty {
@@ -245,7 +270,10 @@ public enum SidebarRows {
                 let at = rows.count
                 agentRow(agent, depth: 0, label: task.name, owner: task, kind: "task")
                 if pins != nil, folders == nil, rows.indices.contains(at) { rows[at].pinnable = true }
-                if folders != nil, rows.indices.contains(at) { mention(at, taskMentions[task.id] ?? 0) }
+                if folders != nil, rows.indices.contains(at) {
+                    mention(at, taskMentions[task.id] ?? 0)
+                    rows[at].mentionAt = taskMentionAt[task.id]
+                }
             }
         }
         if !DesktopSettingKeys.projectsHidden(settings) {

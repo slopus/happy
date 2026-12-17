@@ -841,11 +841,16 @@ final class HomeViewController: UIViewController {
         case .create:
             makeNewWork()
         case .space, .session:
-            guard let agentId = row.agentId else { return }
+            guard var agentId = row.agentId else { return }
             sidebar.selectedRowId = row.id
+            // Mentioned there: it opens on the mention, in whichever of the
+            // task's conversations it is.
+            let mention = row.mentionAt
+            if let mention { agentId = mention.agentId }
             session.warm.tap(agentId)
             let space = row.spaceId.flatMap { id in snapshotSpace(id) }
-            let chat = ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: row.spaceId, intro: space)
+            let chat = ChatViewController(session: session, agentId: agentId, title: agentId == row.agentId ? row.label : "", spaceId: row.spaceId, intro: space,
+                                          focusing: mention?.messageId)
             show(chat, for: row, animated: animated)
         default:
             break

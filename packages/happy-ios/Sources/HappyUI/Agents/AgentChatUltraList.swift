@@ -292,6 +292,39 @@ final class AgentChatUltraList: UIView {
         return arrival.delay
     }
 
+    /// The row a mention or a link opened on, and when its glow began.
+    private var glowing: (identity: String, at: CFTimeInterval)?
+
+    /// `identity`'s glow, once, with how far into it the row comes on screen.
+    func takeGlow(_ identity: String) -> CFTimeInterval? {
+        guard let glowing, glowing.identity == identity else { return nil }
+        self.glowing = nil
+        let elapsed = CACurrentMediaTime() - glowing.at
+        return elapsed < ChatFocus.glowDuration ? elapsed : nil
+    }
+
+    /// Brings `messageId`'s row to the middle of the screen and lights it
+    /// once (`ChatFocus`); false while no row here is it.
+    @discardableResult
+    func focus(_ messageId: String) -> Bool {
+        guard viewportHeight > 0 else { return false }
+        let identity = "chat:row:\(messageId)"
+        guard let index = list.items.firstIndex(where: { $0.identity == identity || $0.identity.hasPrefix(identity + ":") }),
+              let row = list.items[index] as? AgentChatRow else { return false }
+        followsNewest = false
+        opensAt = nil
+        glowing = (row.identity, CACurrentMediaTime())
+        let top = ChatFocus.top(rowHeight: row.height, visibleHeight: viewportHeight)
+        list.scrollTo(ListScrollTarget(index: index, identity: row.identity, pointOffset: Double(top)),
+                      transition: UIAccessibility.isReduceMotionEnabled ? .none : .uiKitScroll())
+        // On screen already: it lights where it is.
+        if let view = list.loadedItemViews.lazy.compactMap({ $0 as? AgentChatRowView }).first(where: { $0.row.identity == row.identity }),
+           let elapsed = takeGlow(row.identity) {
+            view.glow(elapsed: elapsed)
+        }
+        return true
+    }
+
     private func submit(_ plans: [ChatRowPlan], intro: (view: UIView, height: CGFloat)?, transition: ListTransition, followOnly: Bool) {
         let known = rows
         var items: [any ListRow] = []
@@ -726,6 +759,7 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
                 layer.removeAnimation(forKey: "arrival")
                 layer.removeAnimation(forKey: "arrival.fade")
             }
+            glowBand?.removeAnimation(forKey: "glow")
         }
         self.row = row
         plan = row.transcript?.inPlacePlan(for: row) ?? row.plan
@@ -738,6 +772,33 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         else if reveal.isActive { reveal.clear() }
         isLifted = row.transcript?.liftedId == row.plan.id
         if let delay = row.transcript?.takeArrival(row.identity) { arrive(after: delay) }
+        if let elapsed = row.transcript?.takeGlow(row.identity) { glow(elapsed: elapsed) }
+    }
+
+    /// A tint over the message a mention or a link opened on: it lights
+    /// and fades once, on Core Animation's clock.
+    private var glowBand: CALayer?
+
+    func glow(elapsed: CFTimeInterval = 0) {
+        let glowBand = self.glowBand ?? CALayer()
+        if self.glowBand == nil {
+            glowBand.opacity = 0
+            glowBand.cornerCurve = .continuous
+            layer.addSublayer(glowBand)
+            self.glowBand = glowBand
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glowBand.frame = ChatFocus.band(in: bounds)
+        glowBand.cornerRadius = ChatFocus.cornerRadius
+        glowBand.backgroundColor = UIColor.systemBlue.withAlphaComponent(ChatFocus.glowAlpha).cgColor
+        CATransaction.commit()
+        let light = CAKeyframeAnimation(keyPath: "opacity")
+        light.values = ChatFocus.glowValues
+        light.keyTimes = ChatFocus.glowKeyTimes.map { NSNumber(value: $0) }
+        light.duration = ChatFocus.glowDuration
+        light.timeOffset = elapsed
+        glowBand.add(light, forKey: "glow")
     }
 
     /// Someone else's new message, a person's or an agent's, grows in from
@@ -774,6 +835,12 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         layoutCanvas()
+        if let glowBand {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            glowBand.frame = ChatFocus.band(in: bounds)
+            CATransaction.commit()
+        }
     }
 
     /// The plan at its own size from the row's top: a row coming out is

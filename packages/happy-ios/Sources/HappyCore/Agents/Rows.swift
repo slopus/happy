@@ -177,6 +177,17 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// Unread mentions of the person: in a channel, a DM, an agent
     /// conversation, or summed over a folder's items.
     public var mentions = 0
+    /// Where a tap opens while the person is mentioned: the oldest unread
+    /// mention's conversation (a subtask's, for a task) and message.
+    public var mentionAt: MentionAt?
+    public struct MentionAt: Equatable, Sendable {
+        public var agentId: String
+        public var messageId: String
+        public init(agentId: String, messageId: String) {
+            self.agentId = agentId
+            self.messageId = messageId
+        }
+    }
     /// A folder's heading: shared with others.
     public var shared = false
 

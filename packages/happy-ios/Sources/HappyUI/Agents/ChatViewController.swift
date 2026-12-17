@@ -274,8 +274,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// computer has made it.
     private var viewers: ViewersFloat?
 
-    init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false) {
+    init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false,
+         focusing messageId: String? = nil) {
         self.session = session
+        focusMessageId = previewing ? nil : messageId
         self.saying = previewing ? nil : saying
         self.spaceId = spaceId
         unnamed = title.isEmpty
@@ -514,7 +516,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             updateHeaderStatus()
         }
         // Left scrolled up: it opens where the reader was.
-        if !previewing { ultra.opensAt = session.scrollPlaces[shownAgentId] }
+        if !previewing, focusMessageId == nil { ultra.opensAt = session.scrollPlaces[shownAgentId] }
         if let warm {
             // Read ahead: what it has shows on the first frame.
             session.warm.watch(warm.chat, token: warm.token) { [weak self] snapshot in self?.apply(snapshot) }
@@ -591,6 +593,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        focusIfReady()
         // The edge's swipe is always back's, on every page.
         if pagesOn, !popWaits, let pop = navigationController?.interactivePopGestureRecognizer {
             popWaits = true
@@ -2155,7 +2158,42 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         foldMoved = false
         ultra.apply(settled + waiting, intro: opening, animated: wasTaken, moves: folds, streaming: chat.working, queued: waiting.count)
         updateJump()
+        focusIfReady()
     }
+
+    /// A message to open on (a mention of the person, a link to it): the
+    /// history read is looked through, older pages read until it shows
+    /// (`maxFocusPages` at most), then it is brought to the middle and lit.
+    private var focusMessageId: String?
+    private var focusPages = 0
+    private var focusReading = false
+    private static let maxFocusPages = 20
+
+    private func focusIfReady() {
+        guard let id = focusMessageId, chat.loaded, !focusReading, view.window != nil else { return }
+        if ultra.focus(id) {
+            focusMessageId = nil
+            return
+        }
+        // Laid out but not handed to the list yet: the next pass finds it.
+        if chat.items.contains(where: { $0.id == id || $0.id.hasPrefix(id + ":") }) { return }
+        guard chat.hasMore, focusPages < Self.maxFocusPages else {
+            focusMessageId = nil
+            return focusMissed()
+        }
+        focusPages += 1
+        focusReading = true
+        let conversation = conversation
+        Task { [weak self] in
+            await conversation.loadOlder()
+            self?.focusReading = false
+            self?.focusIfReady()
+        }
+    }
+
+    /// The message opened on isn't here: a link to it says so.
+    var onFocusMissed: (() -> Void)?
+    private func focusMissed() { onFocusMissed?() }
 
     /// The transcript is up: history read and its rows, if any, laid out.
     private var drawn: Bool { chat.loaded && (chat.items.isEmpty || planShown) }
