@@ -55,7 +55,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private let problem = ProblemView()
     private let hint = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .right)
     private let complete = RoundButton(title: Strings.CloudOnboardingChat.complete)
-    private let footer = UIView()
+    private let footer = AnswerScroll()
     private let bar = UIView()
     private let field = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let text = UITextField()
@@ -145,6 +145,9 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         // Hidden by its alpha only: the field keeps the keyboard while an
         // answer is on its way, and `shows.bar` keeps it from taking anything.
         bar.alpha = 0
+        footer.contentInsetAdjustmentBehavior = .never
+        footer.scrollsToTop = false
+        footer.delaysContentTouches = false
         footer.addSubview(bar)
         view.addSubview(footer)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -352,6 +355,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let offered: [OnboardingChatInput.Option] = if case .options(let list) = input { list } else { [] }
         if offered != shownOptions {
             gone += options
+            if !offered.isEmpty { footer.contentOffset = .zero }
             options = offered.enumerated().map { index, option in
                 let button = RoundButton(title: option.label, size: .normal, display: .inverted)
                 button.glass = .regular
@@ -507,18 +511,21 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let barLayout = OnboardingChatLayout.textBar(column: column, field: OnboardingChatLayout.Metrics.field)
         var footerHeight = barLayout.height
         if !options.isEmpty {
-            let placed = OnboardingChatLayout.options(options.map { $0.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 50)) }, column: column)
+            let placed = OnboardingChatLayout.options(options.map { $0.label.measurable }, column: column)
             footerHeight = max(footerHeight, placed.height)
             for (button, frame) in zip(options, placed.frames) { put(button, frame) }
         }
-        let screen = OnboardingChatLayout.screen(size: size, safeArea: safe, keyboardTop: draggedTop ?? keyboardTop, footer: footerHeight)
+        let barBottom = navigationController.map { $0.navigationBar.frame.maxY } ?? safe.top
+        let screen = OnboardingChatLayout.screen(size: size, safeArea: safe, keyboardTop: draggedTop ?? keyboardTop,
+                                                 footer: footerHeight, barBottom: barBottom)
         footer.setLayoutFrame(screen.footer)
+        footer.contentSize = CGSize(width: size.width, height: footerHeight)
+        footer.isScrollEnabled = footerHeight > screen.footer.height
         bar.setLayoutFrame(CGRect(x: 0, y: 0, width: size.width, height: barLayout.height))
         field.setLayoutFrame(barLayout.field)
         send.setLayoutFrame(barLayout.send)
         text.setLayoutFrame(OnboardingChatLayout.typed(in: barLayout.field, send: barLayout.send))
 
-        let barBottom = navigationController.map { $0.navigationBar.frame.maxY } ?? safe.top
         let wasBottom = scroll.contentSize.height - scroll.bounds.height
         let pinned = scroll.contentOffset.y >= wasBottom - 4
         scroll.setLayoutFrame(screen.transcript)
@@ -599,6 +606,12 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         }
         motion.startAnimation()
     }
+}
+
+/// Long answers can fill the footer. A drag starting on one scrolls the
+/// options without choosing it.
+private final class AnswerScroll: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }
 
 extension CloudOnboardingChatViewController: UITextFieldDelegate {
