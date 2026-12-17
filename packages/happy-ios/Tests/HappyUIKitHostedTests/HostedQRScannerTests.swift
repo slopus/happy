@@ -174,7 +174,7 @@ final class HostedQRScannerTests: XCTestCase {
     /// The output reports the same code frame after frame until the
     /// scanner is gone: only the first counts.
     func testACodeReadOverAndOverFinishesOnce() async throws {
-        var reads: [String?] = []
+        var reads: [QRScannerViewController.Reading?] = []
         let (navigation, scanner) = try await openScanner { host in
             Task { reads.append(await HappyScan.read(from: host)) }
         }
@@ -182,7 +182,7 @@ final class HostedQRScannerTests: XCTestCase {
         deliver([ScannedQR.make("happy:///account?other")], to: scanner)
         try await wait { !reads.isEmpty && navigation.presentedViewController == nil }
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(reads, [cliCode])
+        XCTAssertEqual(reads, [.text(cliCode)])
     }
 
     /// A batch with nothing readable in it (a code whose bytes aren't text)
@@ -542,14 +542,14 @@ final class HostedQRScannerTests: XCTestCase {
         let sheet = UIViewController()
         navigation.present(sheet, animated: false)
         let host = try XCTUnwrap(navigation.topViewController)
-        var read: String??
+        var read: QRScannerViewController.Reading??
         Task { read = await HappyScan.read(from: host) }
         try await wait { sheet.presentedViewController is QRScannerViewController }
         let scanner = try XCTUnwrap(sheet.presentedViewController as? QRScannerViewController)
         try await wait { !scanner.isBeingPresented }
         deliver([ScannedQR.make(cliCode)], to: scanner)
         try await wait { read != nil }
-        XCTAssertEqual(read, .some(cliCode))
+        XCTAssertEqual(read, .some(.text(cliCode)))
     }
 }
 
