@@ -5,6 +5,7 @@ kotlin = "2.4.21"
 android-compileSdk = "37"
 android-targetSdk = "36"
 android-minSdk = "26"
+android-ndk = "28.2.13676358"
 java-toolchain = "21"
 
 compose-bom = "2026.09.00"

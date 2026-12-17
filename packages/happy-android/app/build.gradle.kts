@@ -141,6 +141,10 @@ val previewKey = signingKey("preview")
 android {
     namespace = "com.slopus.happy"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    ndkVersion = libs.versions.android.ndk.get()
+    externalNativeBuild {
+        ndkBuild { path = file("src/main/jni/Android.mk") }
+    }
 
     defaultConfig {
         applicationId = applicationIds.getValue("release")
