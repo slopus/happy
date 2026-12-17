@@ -159,9 +159,8 @@ class OnboardingChatModel(
     }
 
     /**
-     * Tries [call] until it answers or fails for good: a failure that can't be
-     * helped by trying again ([OnboardingChatException], a refused session) is
-     * thrown; anything else waits and tries again, saying so after a few.
+     * Tries [call] until it answers or fails for good: a [transient] failure
+     * waits and tries again, saying so after a few; anything else is thrown.
      */
     private suspend fun <T> persistently(call: suspend () -> T): T {
         var tries = 0
@@ -181,8 +180,11 @@ class OnboardingChatModel(
         }
     }
 
-    private fun transient(e: Exception) = e !is OnboardingChatException &&
-        !(e is CloudException && e.reason in setOf(CloudException.Reason.SignInRequired, CloudException.Reason.NotFound, CloudException.Reason.Failed, CloudException.Reason.Limit))
+    /**
+     * Only what the network did: offline, a timeout, a 5xx. Anything else, a body this client can't read
+     * included, is final and shows, as trying it again would fail the same way for ever.
+     */
+    private fun transient(e: Exception) = e is CloudException && e.reason == CloudException.Reason.Unreachable
 
     /** A read from the cursor, then long polls, until the chat has nothing more to say. */
     private fun poll() {

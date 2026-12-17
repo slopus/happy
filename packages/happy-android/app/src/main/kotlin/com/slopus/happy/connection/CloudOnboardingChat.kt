@@ -125,8 +125,8 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
         val outcome = when (answer.text("outcome")) {
             "accepted" -> ChatOutcome.Accepted((answer?.get("item") as? JsonObject)?.let(::item))
             "superseded" -> ChatOutcome.Superseded
-            // An answer with no outcome isn't one this client can read: tried again, as a failure would be.
-            else -> throw CloudException(CloudException.Reason.Unreachable)
+            // An answer with no outcome isn't one this client can read: final, as trying again gets the same.
+            else -> throw CloudException(CloudException.Reason.Failed)
         }
         return ChatAnswer(chat(root), outcome)
     }
@@ -135,7 +135,8 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
 
     private fun path(server: String) = "/v1/servers/${encode(server)}/onboarding-chat"
 
-    private fun encode(text: String) = java.net.URLEncoder.encode(text, "UTF-8")
+    /** [text] as one path segment or query value, any string the server gave: a space as %20, not a form's `+`. */
+    private fun encode(text: String) = java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
     /** The body of a 2xx, else why not. */
     private fun answer(answer: Pair<Int, JsonObject?>): JsonObject {
