@@ -1,0 +1,237 @@
+{
+  "asOf": 1797508800000,
+  "get": {
+    "subscriptions": [
+      {
+        "id": "plan-1",
+        "version": 2643812789101,
+        "kind": "phone",
+        "label": "+14155550100",
+        "status": "grace",
+        "autoRenew": true,
+        "price": {
+          "minor": 250,
+          "currency": "usd"
+        },
+        "authorizedPrice": {
+          "minor": 250,
+          "currency": "usd"
+        },
+        "period": "month",
+        "termsVersion": 1,
+        "paidThrough": 1797415200000,
+        "graceEndsAt": 1797674400000,
+        "nextAttemptAt": 1797509700000,
+        "endedAt": null,
+        "reason": "insufficient_credit",
+        "notice": "Add credit before 2026-12-19 10:00:00 UTC to keep this number. Happy will retry automatically.",
+        "canEnable": false,
+        "canCancel": true,
+        "canRetry": true
+      },
+      {
+        "id": "plan-2",
+        "version": 2643812789102,
+        "kind": "mail",
+        "label": "orders@example.org",
+        "status": "grace",
+        "autoRenew": true,
+        "price": {
+          "minor": 150,
+          "currency": "usd"
+        },
+        "authorizedPrice": {
+          "minor": 150,
+          "currency": "usd"
+        },
+        "period": "month",
+        "termsVersion": 1,
+        "paidThrough": 1797336000000,
+        "graceEndsAt": 1797595200000,
+        "nextAttemptAt": 1797510600000,
+        "endedAt": null,
+        "reason": "spending_cap",
+        "notice": "Raise the spending cap before 2026-12-18 12:00:00 UTC to keep this inbox. Happy will retry automatically.",
+        "canEnable": false,
+        "canCancel": true,
+        "canRetry": true
+      },
+      {
+        "id": "plan-3",
+        "version": 2643812789103,
+        "kind": "mail",
+        "label": "dispatch@example.org",
+        "status": "needs_consent",
+        "autoRenew": true,
+        "price": {
+          "minor": 150,
+          "currency": "usd"
+        },
+        "authorizedPrice": {
+          "minor": 125,
+          "currency": "usd"
+        },
+        "period": "month",
+        "termsVersion": 1,
+        "paidThrough": 1797436800000,
+        "graceEndsAt": 1797696000000,
+        "nextAttemptAt": null,
+        "endedAt": null,
+        "reason": "price_changed",
+        "notice": "Approve the new monthly price before 2026-12-19 16:00:00 UTC to keep this inbox.",
+        "canEnable": true,
+        "canCancel": true,
+        "canRetry": false
+      },
+      {
+        "id": "plan-4",
+        "version": 2643812789104,
+        "kind": "phone",
+        "label": "+14155550101",
+        "status": "active",
+        "autoRenew": true,
+        "price": {
+          "minor": 250,
+          "currency": "usd"
+        },
+        "authorizedPrice": {
+          "minor": 250,
+          "currency": "usd"
+        },
+        "period": "month",
+        "termsVersion": 1,
+        "paidThrough": 1798029000000,
+        "graceEndsAt": null,
+        "nextAttemptAt": 1798029000000,
+        "endedAt": null,
+        "reason": null,
+        "notice": null,
+        "canEnable": false,
+        "canCancel": true,
+        "canRetry": false
+      },
+      {
+        "id": "plan-5",
+        "version": 2643812789105,
+        "kind": "mail",
+        "label": "receipts@example.org",
+        "status": "non_renewing",
+        "autoRenew": false,
+        "price": {
+          "minor": 150,
+          "currency": "usd"
+        },
+        "authorizedPrice": {
+          "minor": 150,
+          "currency": "usd"
+        },
+        "period": "month",
+        "termsVersion": 1,
+        "paidThrough": 1798444800000,
+        "graceEndsAt": null,
+        "nextAttemptAt": null,
+        "endedAt": null,
+        "reason": "canceled",
+        "notice": "Automatic renewal is off. This inbox ends on 2026-12-28 08:00:00 UTC.",
+        "canEnable": true,
+        "canCancel": false,
+        "canRetry": false
+      },
+      {
+        "id": "plan-6",
+        "version": 2643812789106,
+        "kind": "phone",
+        "label": "+14155550102",
+        "status": "non_renewing",
+        "autoRenew": false,
+        "price": {
+          "minor": 250,
+          "currency": "usd"
+        },
+        "authorizedPrice": null,
+        "period": "month",
+        "termsVersion": 1,
+        "paidThrough": 1798761599000,
+        "graceEndsAt": null,
+        "nextAttemptAt": null,
+        "endedAt": null,
+        "reason": null,
+        "notice": "Automatic renewal is off. This number ends on 2026-12-31 23:59:59 UTC.",
+        "canEnable": true,
+        "canCancel": false,
+        "canRetry": false
+      },
+      {
+        "id": "plan-7",
+        "version": 2643812789107,
+        "kind": "mail",
+        "label": "archive@example.org",
+        "status": "ended",
+        "autoRenew": false,
+        "price": null,
+        "authorizedPrice": {
+          "minor": 150,
+          "currency": "usd"
+        },
+        "period": "month",
+        "termsVersion": 1,
+        "paidThrough": 1796892300000,
+        "graceEndsAt": null,
+        "nextAttemptAt": null,
+        "endedAt": 1797151500000,
+        "reason": "insufficient_credit",
+        "notice": "This inbox ended on 2026-12-13 08:45:00 UTC because there was not enough credit.",
+        "canEnable": false,
+        "canCancel": false,
+        "canRetry": false
+      }
+    ]
+  },
+  "put": [
+    {
+      "id": "plan-1",
+      "body": {
+        "version": 2643812789101,
+        "retry": true
+      }
+    },
+    {
+      "id": "plan-2",
+      "body": {
+        "version": 2643812789102,
+        "autoRenew": false
+      }
+    },
+    {
+      "id": "plan-3",
+      "body": {
+        "version": 2643812789103,
+        "autoRenew": true,
+        "price": {
+          "minor": 150,
+          "currency": "usd"
+        },
+        "termsVersion": 1
+      }
+    },
+    {
+      "id": "plan-4",
+      "body": {
+        "version": 2643812789104,
+        "autoRenew": false
+      }
+    },
+    {
+      "id": "plan-5",
+      "body": {
+        "version": 2643812789105,
+        "autoRenew": true,
+        "price": {
+          "minor": 150,
+          "currency": "usd"
+        },
+        "termsVersion": 1
+      }
+    }
+  ]
+}
