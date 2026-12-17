@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import HappyCore
+import HappyTestSupport
 import HappyWire
 
 /// A thumbhash decoded where a view asks for it, once, and kept.
