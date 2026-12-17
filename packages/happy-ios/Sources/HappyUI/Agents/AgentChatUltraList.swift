@@ -386,7 +386,9 @@ final class AgentChatUltraList: UIView {
             followOnly && !follows ? .none : transition
         }
         arrivals = [:]
-        if !eased.isImmediate, follows, !UIAccessibility.isReduceMotionEnabled {
+        // A pass may be immediate (a reply's first words come out on
+        // their own clock): the row's growth is its own, either way.
+        if follows, !UIAccessibility.isReduceMotionEnabled {
             let now = CACurrentMediaTime()
             let grown = ArrivalMotion.arrivals(plans.suffix(ArrivalMotion.maxRows + 1).map { plan in
                 let identity = "chat:row:\(plan.id)"
