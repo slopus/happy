@@ -42,6 +42,8 @@ final class CloudFlowDriver {
     var creates: ((String) async -> Answer)?
     /// The onboarding chat's API; nil: the account's.
     var chats: (any OnboardingChatAPI)?
+    /// Where an answer on its way is kept across launches.
+    var chatPending: OnboardingChatPendingStore = .standard
     var asks: ((CloudFlowServer) async -> Answer)?
     var availability: ((String) async throws -> CloudAccount.Availability)?
     var connected: (() -> Bool)?
@@ -289,7 +291,7 @@ final class CloudFlowDriver {
     /// is one server's.
     private func chatScreen(_ server: CloudFlowServer?) -> CloudOnboardingChatViewController {
         if let chat = shown.last as? CloudOnboardingChatViewController, chat.server == nil || chat.server?.id == server?.server.id { return chat }
-        return made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats))
+        return made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats, store: chatPending))
     }
 
     /// The API of a chat with no account: every call is the session ended.
@@ -569,7 +571,7 @@ private extension CloudFlowDriver.Model.Screen {
 private struct SignedOutChats: OnboardingChatAPI {
     func createOnboardingChat() async throws -> CloudServer { throw CloudAccountError.signInRequired }
     func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
-    func sendOnboardingChat(_ server: String, key: UUID, reply: OnboardingChatReply) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
+    func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
     func completeOnboardingChat(_ server: String) async throws -> CloudServer { throw CloudAccountError.signInRequired }
 }
 #endif

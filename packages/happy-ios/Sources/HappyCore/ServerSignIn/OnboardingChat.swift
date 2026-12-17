@@ -8,8 +8,8 @@ import Foundation
 // open and that it completed; everything here is the chat's own.
 
 /// One message of the transcript. It never changes once sent.
-public struct OnboardingChatItem: Decodable, Equatable, Sendable, Identifiable {
-    public enum Role: String, Decodable, Equatable, Sendable { case agent, user }
+public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
+    public enum Role: String, Codable, Equatable, Sendable { case agent, user }
 
     public var id: String
     public var role: Role
@@ -48,7 +48,7 @@ public enum OnboardingChatStatus: String, Decodable, Equatable, Sendable {
 
 /// How the person answers, exactly as the server says.
 public enum OnboardingChatInput: Decodable, Equatable, Sendable {
-    public struct Option: Decodable, Equatable, Sendable, Identifiable {
+    public struct Option: Codable, Equatable, Sendable, Identifiable {
         public var id: String
         public var label: String
         public init(id: String, label: String) { self.id = id; self.label = label }
@@ -72,40 +72,77 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
     }
 }
 
+/// What became of an answer (`POST …/messages`).
+public struct OnboardingChatAnswer: Decodable, Equatable, Sendable {
+    public enum Outcome: String, Decodable, Equatable, Sendable {
+        /// Taken: `item` is the person's message as the transcript has it.
+        case accepted
+        /// The agent moved past the message it answered: dropped.
+        case superseded
+    }
+
+    public var replyTo: String
+    public var outcome: Outcome
+    public var item: OnboardingChatItem?
+
+    public init(replyTo: String, outcome: Outcome, item: OnboardingChatItem? = nil) {
+        self.replyTo = replyTo; self.outcome = outcome; self.item = item
+    }
+
+    private enum CodingKeys: String, CodingKey { case replyTo = "reply_to", outcome, item }
+}
+
 /// One read of the chat (`GET …/onboarding-chat`), and the answer to a
-/// message sent.
+/// message sent, which also says what became of it (`answer`).
 public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public var status: OnboardingChatStatus
     /// Those after the cursor read after; all of them without one.
     public var items: [OnboardingChatItem]
     /// Matters only while `waiting`; otherwise `none`.
     public var input: OnboardingChatInput
+    /// The agent item the input answers: an answer's `reply_to`.
+    public var awaiting: String?
     public var server: CloudServer
     public var cursor: String
+    public var answer: OnboardingChatAnswer?
 
-    public init(status: OnboardingChatStatus, items: [OnboardingChatItem], input: OnboardingChatInput, server: CloudServer, cursor: String) {
-        self.status = status; self.items = items; self.input = input; self.server = server; self.cursor = cursor
+    public init(status: OnboardingChatStatus, items: [OnboardingChatItem], input: OnboardingChatInput, awaiting: String?, server: CloudServer,
+                cursor: String, answer: OnboardingChatAnswer? = nil) {
+        self.status = status; self.items = items; self.input = input; self.awaiting = awaiting; self.server = server; self.cursor = cursor
+        self.answer = answer
     }
 }
 
 /// What the person sends: their words, or an option picked.
-public enum OnboardingChatReply: Equatable, Sendable {
+public enum OnboardingChatReply: Codable, Equatable, Sendable {
     case text(String)
     case option(OnboardingChatInput.Option)
+
+    public var text: String {
+        switch self {
+        case .text(let text): text
+        case .option(let option): option.label
+        }
+    }
 }
 
-/// Why the chat's API said no, beyond `CloudAccountError`'s.
+/// Why the chat's API said no, beyond `CloudAccountError`'s. Each is final:
+/// sending the same again gets the same answer.
 public enum OnboardingChatError: Error, Equatable, Sendable {
     /// `409 unavailable`: the chat is off; make a server by name instead.
     case unavailable
     /// `409 limit`: the waitlist's one server per account.
     case limit
-    /// `409 not_waiting`: the agent isn't waiting on the person.
-    case notWaiting
+    /// `404 unknown_message`: the message answered isn't the chat's.
+    case unknownMessage
+    /// `422 invalid_answer`: not an answer the input takes.
+    case invalidAnswer(String?)
+    /// `413`: longer than a message may be (4 KB).
+    case tooLong
+    /// `429`: past the limits (200 messages).
+    case tooMany
     /// `409` on complete: the chat isn't completable.
     case notCompletable
-    /// `429`: past the limits (200 messages, 4 KB each).
-    case tooMany
 }
 
 /// The account API's additions for the chat. `CloudAccount` is the real
@@ -117,9 +154,9 @@ public protocol OnboardingChatAPI: Sendable {
     /// `GET /v1/servers/{id}/onboarding-chat?after&wait`: long-polls up to
     /// `wait` seconds (0…25). The first read starts the chat.
     func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead
-    /// `POST …/messages`. A retry sends the same `key`, so a message is
-    /// taken once however often it is sent.
-    func sendOnboardingChat(_ server: String, key: UUID, reply: OnboardingChatReply) async throws -> OnboardingChatRead
+    /// `POST …/messages`: the answer to the agent item `replyTo`, which is
+    /// also its idempotency key, so it is taken once however often it is sent.
+    func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead
     /// `POST …/complete`: the server under its real name; the same again
     /// when repeated.
     func completeOnboardingChat(_ server: String) async throws -> CloudServer
@@ -138,8 +175,8 @@ extension CloudAccount: OnboardingChatAPI {
         return try await chatCall("GET", Self.chatPath(server) + (parts.percentEncodedQuery.map { "?" + $0 } ?? ""), as: OnboardingChatRead.self)
     }
 
-    public func sendOnboardingChat(_ server: String, key: UUID, reply: OnboardingChatReply) async throws -> OnboardingChatRead {
-        var body = ["key": key.uuidString.lowercased()]
+    public func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead {
+        var body = ["reply_to": replyTo]
         switch reply {
         case .text(let text): body["text"] = text
         case .option(let option): body["option_id"] = option.id
@@ -164,67 +201,102 @@ extension CloudAccount: OnboardingChatAPI {
     /// The chat's refusals name themselves in `error` (or `code`); any
     /// other is the account's as usual, a 401 the session's.
     private static func chatRefusal(_ response: HTTPResponse) -> any Error {
-        struct Failure: Decodable { let code: String?; let error: String? }
+        struct Failure: Decodable { let code: String?; let error: String?; let message: String? }
         let failure = try? JSONDecoder().decode(Failure.self, from: response.body)
         let names = [failure?.error, failure?.code].compactMap { $0 }
-        if response.status == 429 { return OnboardingChatError.tooMany }
-        if response.status == 409 {
-            if names.contains("unavailable") { return OnboardingChatError.unavailable }
-            if names.contains("limit") { return OnboardingChatError.limit }
-            if names.contains("not_waiting") { return OnboardingChatError.notWaiting }
-            if names.contains("not_completable") { return OnboardingChatError.notCompletable }
+        switch response.status {
+        case 404 where names.contains("unknown_message"): return OnboardingChatError.unknownMessage
+        case 409 where names.contains("unavailable"): return OnboardingChatError.unavailable
+        case 409 where names.contains("limit"): return OnboardingChatError.limit
+        case 409 where names.contains("not_completable"): return OnboardingChatError.notCompletable
+        case 413: return OnboardingChatError.tooLong
+        case 422: return OnboardingChatError.invalidAnswer(failure?.message)
+        case 429: return OnboardingChatError.tooMany
+        default: return refusal(response)
         }
-        return refusal(response)
+    }
+}
+
+/// The answer on its way, kept on the phone until the server has said what
+/// became of it, so it is sent again after the app was killed. One per
+/// server at most. `standard` keeps it in UserDefaults; `memory` only for
+/// the process (previews).
+public struct OnboardingChatPendingStore: Sendable {
+    public struct Pending: Codable, Equatable, Sendable {
+        public var replyTo: String
+        public var reply: OnboardingChatReply
+        public init(replyTo: String, reply: OnboardingChatReply) { self.replyTo = replyTo; self.reply = reply }
+    }
+
+    public var load: @Sendable (String) -> Pending?
+    public var save: @Sendable (String, Pending?) -> Void
+
+    public init(load: @escaping @Sendable (String) -> Pending?, save: @escaping @Sendable (String, Pending?) -> Void) {
+        self.load = load
+        self.save = save
+    }
+
+    public static let standard: OnboardingChatPendingStore = {
+        let key: @Sendable (String) -> String = { "happy-ios:onboarding-chat-pending:" + $0 }
+        return OnboardingChatPendingStore(
+            load: { server in UserDefaults.standard.data(forKey: key(server)).flatMap { try? JSONDecoder().decode(Pending.self, from: $0) } },
+            save: { server, pending in
+                if let pending, let data = try? JSONEncoder().encode(pending) {
+                    UserDefaults.standard.set(data, forKey: key(server))
+                } else {
+                    UserDefaults.standard.removeObject(forKey: key(server))
+                }
+            })
+    }()
+
+    public static func memory() -> OnboardingChatPendingStore {
+        final class Box: @unchecked Sendable {
+            let lock = NSLock()
+            var kept: [String: Pending] = [:]
+        }
+        let box = Box()
+        return OnboardingChatPendingStore(
+            load: { server in box.lock.withLock { box.kept[server] } },
+            save: { server, pending in box.lock.withLock { box.kept[server] = pending } })
     }
 }
 
 /// What the chat's screen draws: the transcript, what the agent is doing,
-/// and the message on its way, if any.
+/// and the answer on its way, if any.
 public struct OnboardingChatState: Equatable, Sendable {
-    /// The person's message on its way, shown at once and sent until it is
-    /// taken, always under the same key.
-    public struct Sending: Equatable, Sendable {
-        public var key: UUID
-        public var reply: OnboardingChatReply
-        /// It didn't go through: shown with Try again.
-        public var failed: Bool
-
-        public var text: String {
-            switch reply {
-            case .text(let text): text
-            case .option(let option): option.label
-            }
-        }
-    }
-
     /// Why something didn't go through, for the screen to say.
     public enum Reason: Equatable, Sendable {
-        /// Offline, a timeout, a server error.
-        case unreachable
-        /// `429`: past the chat's limits.
+        /// The message answered isn't the chat's (`404`).
+        case unknownMessage
+        /// Not an answer the input takes (`422`), with the server's words.
+        case invalidAnswer(String?)
+        /// Longer than a message may be (`413`).
+        case tooLong
+        /// Past the chat's limits (`429`).
         case tooMany
         /// Complete before the chat was finished.
         case notCompletable
-        /// The API's own sentence.
-        case message(String)
+        /// Another refusal, with the API's sentence if it gave one.
+        case refused(String?)
 
         init(_ error: any Error) {
             switch error {
+            case OnboardingChatError.unknownMessage: self = .unknownMessage
+            case OnboardingChatError.invalidAnswer(let message): self = .invalidAnswer(message)
+            case OnboardingChatError.tooLong: self = .tooLong
             case OnboardingChatError.tooMany: self = .tooMany
             case OnboardingChatError.notCompletable: self = .notCompletable
-            case CloudAccountError.refused(_, _, let message?) where !message.isEmpty: self = .message(message)
-            default: self = .unreachable
+            case CloudAccountError.refused(_, _, let message): self = .refused(message.flatMap { $0.isEmpty ? nil : $0 })
+            default: self = .refused(nil)
             }
         }
     }
 
-    /// What went wrong, shown inline under the transcript with Try again.
+    /// What went wrong for good: said inline. Only a read offers Try again;
+    /// a send gives its input back, and Complete can be tapped again.
     public enum Problem: Equatable, Sendable {
-        /// The chat couldn't be read.
         case read(Reason)
-        /// The message on its way didn't go through.
         case send(Reason)
-        /// Complete didn't go through.
         case complete(Reason)
     }
 
@@ -232,26 +304,37 @@ public struct OnboardingChatState: Equatable, Sendable {
     /// nil until the first read answers.
     public var status: OnboardingChatStatus?
     public var input: OnboardingChatInput = .none
+    /// The agent item the input answers.
+    public var awaiting: String?
     public var server: CloudServer?
-    public var sending: Sending?
+    /// The answer on its way: shown as sending, the input hidden, until the
+    /// server says it was accepted or superseded.
+    public var sending: OnboardingChatPendingStore.Pending?
+    /// Several tries in a row haven't reached the server: a quiet hint.
+    public var reconnecting = false
     public var problem: Problem?
     /// Complete is on its way.
     public var completing = false
     /// The account's session ended under the chat: nothing more is read.
     public var signedOut = false
+    /// The words of a send refused for good, given back to the field.
+    public var returned: String?
 
     public init() {}
 
     /// The agent is writing: the typing indicator. Before the first read
     /// answers it is too, since the agent speaks first.
     public var typing: Bool {
-        problem == nil && (sending != nil || status == nil || status == .working)
+        guard sending == nil, !signedOut else { return false }
+        if case .read? = problem { return false }
+        return status == nil || status == .working
     }
 
     /// What goes under the transcript: exactly what `input` says, only
-    /// while the agent waits and nothing is on its way.
+    /// while the agent waits on an item and nothing is on its way.
     public var shownInput: OnboardingChatInput {
-        guard status == .waiting, sending == nil, problem == nil else { return .none }
+        guard status == .waiting, awaiting != nil, sending == nil else { return .none }
+        if case .read? = problem { return .none }
         return input
     }
 
@@ -262,122 +345,222 @@ public struct OnboardingChatState: Equatable, Sendable {
     mutating func apply(_ read: OnboardingChatRead) {
         var known = Set(items.map(\.id))
         for item in read.items where known.insert(item.id).inserted { items.append(item) }
+        if let item = read.answer?.item, known.insert(item.id).inserted { items.append(item) }
         status = read.status
         input = read.status == .waiting ? read.input : .none
+        let asking = read.status == .waiting ? read.awaiting : nil
+        // A send refused for good is said until the agent asks something else.
+        if case .send? = problem, asking != awaiting { problem = nil }
+        awaiting = asking
         server = read.server
     }
 }
 
 /// One onboarding chat, while its screen is up: reads it, long-polling
-/// while on screen (`resume`, `pause`), sends the person's message under
-/// one idempotency key until it is taken, and completes it. Off the main
-/// thread; every change goes to `changed`.
+/// while on screen (`resume`, `pause`), sends the person's answer until the
+/// server says what became of it, and completes it. A try that doesn't
+/// reach the server (offline, a timeout, a 5xx) is made again, the same,
+/// for as long as the chat is on screen: after 1 s, doubling to 30 s, with
+/// jitter. Off the main thread; every change goes to `changed`.
 public actor OnboardingChat {
     public nonisolated let server: String
     private let api: any OnboardingChatAPI
+    private let store: OnboardingChatPendingStore
     private let changed: @Sendable (OnboardingChatState) -> Void
+    private var completed: (@Sendable (CloudServer) -> Void)?
     private var state = OnboardingChatState() { didSet { if state != oldValue { changed(state) } } }
     private var cursor: String?
-    private var polling: Task<Void, Never>?
-    private var sending: Task<Void, Never>?
-    private var onScreen = false
-    /// Which reading loop is current: a cancelled one ending late leaves
-    /// the next alone.
+    /// Reading, sending or completing: one at a time, so an older read
+    /// never lands after a send's answer.
+    private var work: Task<Void, Never>?
+    /// Which `work` is current: a cancelled one ending late leaves the next alone.
     private var generation = 0
+    private var onScreen = false
+    private var wantsComplete = false
     /// How long one read waits for something new.
     static let wait = 25
+    /// Failed tries in a row before the hint shows.
+    static let hintAfter = 3
 
-    public init(server: String, api: any OnboardingChatAPI, changed: @escaping @Sendable (OnboardingChatState) -> Void) {
+    /// Seconds before try `n + 1` after `n + 1` failures: 1 s doubling to
+    /// 30 s, then ±20%.
+    public static func backoff(_ n: Int, jitter: Double = Double.random(in: 0.8...1.2)) -> Double {
+        min(30, pow(2, Double(min(n, 5)))) * jitter
+    }
+
+    public init(server: String, api: any OnboardingChatAPI, store: OnboardingChatPendingStore = .standard,
+                changed: @escaping @Sendable (OnboardingChatState) -> Void) {
         self.server = server
         self.api = api
+        self.store = store
         self.changed = changed
     }
 
-    /// On screen: read, then long-poll until `pause`.
+    /// Called with the named server once Complete went through.
+    public func onCompleted(_ completed: @escaping @Sendable (CloudServer) -> Void) { self.completed = completed }
+
+    /// On screen: send what is pending (kept from before a kill), complete
+    /// if asked, else read; then long-poll until `pause`.
     public func resume() {
+        if state.sending == nil, let kept = store.load(server) { state.sending = kept }
         onScreen = true
-        poll()
+        next()
     }
 
-    /// Off screen: no more reads.
+    /// Off screen: nothing more is sent or read until `resume`.
     public func pause() {
         onScreen = false
-        stopPolling()
+        stop()
     }
 
-    private func stopPolling() {
-        generation += 1
-        polling?.cancel()
-        polling = nil
-    }
-
-    /// The person's words, or an option: shown at once, then sent.
+    /// The person's words, or an option, answering the item the agent waits on.
     public func send(_ reply: OnboardingChatReply) {
-        guard state.sending == nil, state.status == .waiting else { return }
-        state.sending = .init(key: UUID(), reply: reply, failed: false)
-        deliver()
+        guard state.sending == nil, let awaiting = state.awaiting, state.status == .waiting else { return }
+        let pending = OnboardingChatPendingStore.Pending(replyTo: awaiting, reply: reply)
+        store.save(server, pending)
+        if case .send? = state.problem { state.problem = nil }
+        state.returned = nil
+        state.sending = pending
+        stop()
+        next()
     }
 
-    /// Try again: the message under its same key, the read, or nothing
-    /// (Complete retries through `complete`).
+    /// Try again after a read failed for good.
     public func retry() {
-        switch state.problem {
-        case .send?:
-            state.sending?.failed = false
-            state.problem = nil
-            deliver()
-        case .read?:
-            state.problem = nil
-            poll()
-        case .complete?:
-            state.problem = nil
-        case nil: break
-        }
-    }
-
-    /// Complete: the server under its real name, or nil when it didn't go
-    /// through (said inline).
-    public func complete() async -> CloudServer? {
-        guard state.completable, !state.completing else { return nil }
-        state.completing = true
+        guard case .read? = state.problem else { return }
         state.problem = nil
-        defer { state.completing = false }
-        do {
-            return try await api.completeOnboardingChat(server)
-        } catch {
-            if case CloudAccountError.signInRequired = error { ended() } else { state.problem = .complete(.init(error)) }
-            return nil
-        }
+        next()
     }
 
-    private func ended() {
-        state.signedOut = true
-        pause()
+    /// Complete: tried until it goes through (`onCompleted`) or is refused for good.
+    public func complete() {
+        guard state.completable, !wantsComplete else { return }
+        wantsComplete = true
+        state.completing = true
+        if case .complete? = state.problem { state.problem = nil }
+        stop()
+        next()
     }
 
-    private func poll() {
-        guard onScreen, polling == nil, sending == nil, state.problem == nil, !state.signedOut else { return }
+    private func stop() {
+        generation += 1
+        work?.cancel()
+        work = nil
+    }
+
+    /// Whatever comes first: the answer pending, Complete, or reading.
+    private func next() {
+        guard onScreen, work == nil, !state.signedOut else { return }
         generation += 1
         let current = generation
-        polling = Task { [weak self] in await self?.reads(current) }
+        var readFailed = false
+        if case .read? = state.problem { readFailed = true }
+        if let pending = state.sending {
+            work = Task { [weak self] in await self?.deliver(pending, current) }
+        } else if wantsComplete {
+            work = Task { [weak self] in await self?.completing(current) }
+        } else if !readFailed {
+            work = Task { [weak self] in await self?.reads(current) }
+        }
+    }
+
+    private func finished(_ current: Int) {
+        guard generation == current else { return }
+        work = nil
+        next()
+    }
+
+    /// Runs `call` until it answers or fails for good: a try that doesn't
+    /// reach the server waits out the backoff and goes again. nil: cancelled.
+    private func tried<T: Sendable>(_ current: Int, _ call: () async throws -> T) async -> Result<T, any Error>? {
+        var failures = 0
+        while generation == current, !Task.isCancelled {
+            do {
+                let value = try await call()
+                guard generation == current else { return nil }
+                state.reconnecting = false
+                return .success(value)
+            } catch {
+                guard generation == current, !Task.isCancelled, !(error is CancellationError) else { return nil }
+                guard Self.transient(error) else {
+                    state.reconnecting = false
+                    return .failure(error)
+                }
+                failures += 1
+                if failures >= Self.hintAfter { state.reconnecting = true }
+                try? await Task.sleep(for: .seconds(Self.backoff(failures - 1)))
+            }
+        }
+        return nil
+    }
+
+    /// A try that may go through if made again: no answer, or the server's
+    /// own trouble. A refusal (4xx) is final, and so is the session ending.
+    static func transient(_ error: any Error) -> Bool {
+        switch error {
+        case is OnboardingChatError, CloudAccountError.signInRequired: false
+        case CloudAccountError.refused(let status, _, _): status >= 500 || status == 408
+        default: true
+        }
     }
 
     private func reads(_ current: Int) async {
-        defer { if generation == current { polling = nil } }
         // The first read answers at once, so the screen fills; then each waits.
         var wait = cursor == nil ? 0 : Self.wait
-        while !Task.isCancelled, onScreen, generation == current {
-            do {
-                let read = try await api.onboardingChat(server, after: cursor, wait: wait)
-                guard !Task.isCancelled, generation == current else { return }
+        while generation == current, onScreen {
+            let after = cursor, seconds = wait
+            switch await tried(current, { try await api.onboardingChat(server, after: after, wait: seconds) }) {
+            case .success(let read)?:
                 take(read)
                 wait = Self.wait
-            } catch {
-                guard !Task.isCancelled, generation == current, !(error is CancellationError) else { return }
+            case .failure(let error)?:
                 if case CloudAccountError.signInRequired = error { return ended() }
                 state.problem = .read(.init(error))
-                return
+                return finished(current)
+            case nil: return
             }
+        }
+    }
+
+    private func deliver(_ pending: OnboardingChatPendingStore.Pending, _ current: Int) async {
+        switch await tried(current, { try await api.sendOnboardingChat(server, replyTo: pending.replyTo, reply: pending.reply) }) {
+        case .success(let read)?:
+            // Accepted or superseded, it is settled: the read says what is
+            // now, in the same change, so the answer sent becomes the
+            // transcript's item without a moment between.
+            store.save(server, nil)
+            var next = state
+            next.sending = nil
+            next.apply(read)
+            cursor = read.cursor
+            state = next
+        case .failure(let error)?:
+            if case CloudAccountError.signInRequired = error { return ended() }
+            store.save(server, nil)
+            var next = state
+            next.sending = nil
+            next.problem = .send(.init(error))
+            if case .text(let words) = pending.reply { next.returned = words }
+            state = next
+        case nil: return
+        }
+        finished(current)
+    }
+
+    private func completing(_ current: Int) async {
+        guard let result = await tried(current, { try await api.completeOnboardingChat(server) }) else { return }
+        wantsComplete = false
+        state.completing = false
+        switch result {
+        case .success(let named):
+            completed?(named)
+            // The flow connects; nothing more to read here.
+            onScreen = false
+            work = nil
+        case .failure(let error):
+            if case CloudAccountError.signInRequired = error { return ended() }
+            state.problem = .complete(.init(error))
+            finished(current)
         }
     }
 
@@ -386,30 +569,9 @@ public actor OnboardingChat {
         cursor = read.cursor
     }
 
-    /// Sends the message on its way; reading stops meanwhile, so an older
-    /// read never lands after the answer.
-    private func deliver() {
-        guard let message = state.sending, sending == nil else { return }
-        stopPolling()
-        sending = Task { [weak self] in await self?.deliver(message) }
-    }
-
-    private func deliver(_ message: OnboardingChatState.Sending) async {
-        defer {
-            sending = nil
-            poll()
-        }
-        do {
-            let read = try await api.sendOnboardingChat(server, key: message.key, reply: message.reply)
-            state.sending = nil
-            take(read)
-        } catch OnboardingChatError.notWaiting {
-            // Not taken: the agent moved on; the next read says where it is.
-            state.sending = nil
-        } catch {
-            if case CloudAccountError.signInRequired = error { return ended() }
-            state.sending?.failed = true
-            state.problem = .send(.init(error))
-        }
+    private func ended() {
+        state.signedOut = true
+        onScreen = false
+        stop()
     }
 }

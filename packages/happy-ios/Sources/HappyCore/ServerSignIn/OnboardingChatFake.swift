@@ -1,9 +1,9 @@
 #if DEBUG
 import Foundation
 
-/// The onboarding chat's API, played on the phone for previews and
-/// screenshots: no network. `talk` is a whole conversation (asks a name in
-/// text, a team size in options, then offers Complete); the other scenes
+/// The onboarding chat's API, played on the phone for previews, screenshots
+/// and recordings: no network. `talk` is a whole conversation (asks a name
+/// in text, a team size in options, then offers Complete); the other scenes
 /// hold one state for a screenshot.
 public actor OnboardingChatFake: OnboardingChatAPI {
     public enum Scene: String, Sendable, CaseIterable {
@@ -18,8 +18,11 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         case none
         /// Done: Complete.
         case completable
-        /// A message that didn't go through, with Try again.
-        case error
+        /// An answer that doesn't reach the server for a while: sending,
+        /// then the reconnecting hint, then taken.
+        case reconnecting
+        /// An answer refused for good (`422 invalid_answer`).
+        case invalid
     }
 
     public let scene: Scene
@@ -29,8 +32,10 @@ public actor OnboardingChatFake: OnboardingChatAPI {
     private var items: [OnboardingChatItem] = []
     private var status: OnboardingChatStatus = .working
     private var input: OnboardingChatInput = .none
-    private var keys: Set<UUID> = []
-    private var failedOnce = false
+    private var awaiting: String?
+    /// Each answer taken, by the item it answered.
+    private var answered: [String: OnboardingChatItem] = [:]
+    private var failures = 0
     private var started = false
     /// Wakes a long-poll when something changes.
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -62,22 +67,24 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         return read(after: after)
     }
 
-    public func sendOnboardingChat(_ server: String, key: UUID, reply: OnboardingChatReply) async throws -> OnboardingChatRead {
-        try await Task.sleep(for: .milliseconds(500))
-        if scene == .error, !failedOnce {
-            failedOnce = true
-            throw CloudAccountError.invalidResponse
+    public func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead {
+        try await Task.sleep(for: .milliseconds(450))
+        if scene == .reconnecting, failures < 4 {
+            failures += 1
+            throw URLError(.notConnectedToInternet)
         }
-        guard keys.insert(key).inserted else { return read(after: 0) }
-        guard status == .waiting else { throw OnboardingChatError.notWaiting }
+        if scene == .invalid { throw OnboardingChatError.invalidAnswer("Use letters and numbers only.") }
+        if let item = answered[replyTo] { return read(after: 0, answer: .init(replyTo: replyTo, outcome: .accepted, item: item)) }
+        guard status == .waiting, replyTo == awaiting else { return read(after: 0, answer: .init(replyTo: replyTo, outcome: .superseded)) }
+        let item: OnboardingChatItem
         switch reply {
-        case .text(let text): say(.user, text)
-        case .option(let option): say(.user, option.label, option: option.id)
+        case .text(let text): item = say(.user, text)
+        case .option(let option): item = say(.user, option.label, option: option.id)
         }
-        status = .working
-        input = .none
+        answered[replyTo] = item
+        set(.working)
         Task { await self.answer(reply) }
-        return read(after: 0)
+        return read(after: 0, answer: .init(replyTo: replyTo, outcome: .accepted, item: item))
     }
 
     public func completeOnboardingChat(_ server: String) async throws -> CloudServer {
@@ -87,13 +94,16 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         return CloudServer(id: temporary.id, name: named, url: "", role: .owner, displayName: named.capitalized)
     }
 
-    private func read(after: Int) -> OnboardingChatRead {
+    private func read(after: Int, answer: OnboardingChatAnswer? = nil) -> OnboardingChatRead {
         OnboardingChatRead(status: status, items: Array(items.dropFirst(after)), input: status == .waiting ? input : .none,
-                           server: temporary, cursor: String(items.count))
+                           awaiting: status == .waiting ? awaiting : nil, server: temporary, cursor: String(items.count), answer: answer)
     }
 
-    private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil) {
-        items.append(OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option))
+    @discardableResult
+    private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil) -> OnboardingChatItem {
+        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option)
+        items.append(item)
+        return item
     }
 
     private func wake() {
@@ -102,9 +112,11 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         waiting.forEach { $0.resume() }
     }
 
+    /// The agent waits on its last item, with `input`.
     private func set(_ status: OnboardingChatStatus, _ input: OnboardingChatInput = .none) {
         self.status = status
         self.input = input
+        awaiting = status == .waiting ? items.last(where: { $0.role == .agent })?.id : nil
         wake()
     }
 
@@ -112,15 +124,16 @@ public actor OnboardingChatFake: OnboardingChatAPI {
     private static let sizes = OnboardingChatInput.options([
         .init(id: "solo", label: "Just me"), .init(id: "small", label: "2–10 people"), .init(id: "large", label: "More than 10"),
     ])
+    private static let ask = OnboardingChatInput.text(placeholder: "Your team’s name")
 
     private func play() async {
-        try? await Task.sleep(for: .milliseconds(700))
+        try? await Task.sleep(for: .milliseconds(scene == .talk ? 1800 : 700))
         say(.agent, Self.greeting)
         switch scene {
         case .working:
             set(.working)
-        case .text, .talk, .error:
-            set(.waiting, .text(placeholder: "Your team’s name"))
+        case .text, .talk, .reconnecting, .invalid:
+            set(.waiting, Self.ask)
         case .options:
             say(.user, "Acme")
             say(.agent, "Nice to meet *Acme*. How many people will use it?")
@@ -143,7 +156,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
     }
 
     private func answer(_ reply: OnboardingChatReply) async {
-        try? await Task.sleep(for: .milliseconds(1200))
+        try? await Task.sleep(for: .milliseconds(1800))
         switch reply {
         case .text(let text):
             say(.agent, "Nice to meet *\(text)*. How many people will use it?")

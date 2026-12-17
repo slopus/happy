@@ -2477,13 +2477,15 @@ public enum CloudScreensPreview {
         case "chatFromList":
             let fake = OnboardingChatFake(scene: .text)
             driver.chats = fake
+            driver.chatPending = .memory()
             let temporary = CloudFlowServer(fake.temporary)
             driver.loads = { (.home(.init(waitlist: false, servers: [CloudFlowServer(server), temporary], chat: true, chats: [temporary], account: me)), nil) }
             navigation.setViewControllers([welcome, driver.begin()], animated: false)
             listed(.serverTapped(temporary))
-        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatError":
+        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid":
             let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
             driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme")
+            driver.chatPending = .memory()
             driver.limit = nil
             driver.asks = { _ in
                 try? await Task.sleep(for: .seconds(3600))
@@ -2491,12 +2493,14 @@ public enum CloudScreensPreview {
             }
             driver.loads = { (.home(.init(waitlist: false, servers: [], chat: true, account: me)), nil) }
             navigation.setViewControllers([welcome, driver.begin()], animated: false)
-            if scene == .error {
+            // An answer typed as soon as the field shows, for the scenes about sending.
+            if scene == .reconnecting || scene == .invalid {
                 Task { @MainActor in
                     for _ in 0..<100 {
                         try? await Task.sleep(for: .milliseconds(100))
-                        guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, !chat.text.isHidden else { continue }
-                        chat.text.text = "Acme"
+                        guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, chat.text.superview?.alpha == 1 else { continue }
+                        try? await Task.sleep(for: .milliseconds(600))
+                        chat.text.text = scene == .invalid ? "Acme!!" : "Acme"
                         _ = chat.textFieldShouldReturn(chat.text)
                         return
                     }
