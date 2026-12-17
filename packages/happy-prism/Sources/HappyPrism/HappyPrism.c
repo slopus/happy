@@ -54,7 +54,7 @@ static int colored(RGB c) {
 // Hue is invariant to uniform gain and an additive neutral reflection. Abstain
 // at color boundaries. The scanner doesn't use brightness to carry any bits.
 static int symbol(RGB c, int *score) {
-  static const int hues[8] = {350, 26, 69, 147, 185, 225, 266, 309};
+  static const int hues[8] = {347, 25, 49, 158, 191, 230, 264, 312};
   int max = high(c.r, high(c.g, c.b));
   int delta = max - low(c.r, low(c.g, c.b));
   if (!colored(c))
@@ -90,14 +90,18 @@ static int probe(const Frame *im, int x0, int y0, int x1, int y1,
   int w = (x1 - x0 + 1) * im->side / SIDE, h = (y1 - y0 + 1) * im->side / SIDE;
   int x = (x0 + x1 + 1) * im->side / (2 * SIDE),
       y = (y0 + y1 + 1) * im->side / (2 * SIDE);
+  // The tilted front plane is offset from the silhouette. Aim inside its
+  // colored caps while keeping the cutout probes centered through the depth.
   int best = 155, found = 0;
   for (int roll = -36; roll <= 36; roll += 9) {
-    int scale = 100 + magnitude(roll) * 3 / 4, score = magnitude(roll) / 4;
+    int scale = 112 + magnitude(roll) * 3 / 4, score = magnitude(roll) / 4;
     uint32_t v = 0;
     for (int k = 8; k >= 0; k--) {
-      int u = x + w * (100 * dx[k] - roll * dy[k]) / (3 * scale),
-          t = y + h * (100 * dy[k] + roll * dx[k]) / (3 * scale);
-      int rx = high(1, w / 23), ry = high(1, h / 23);
+      int u = x - (k > 6 ? 0 : w / 16) +
+              w * (100 * dx[k] - roll * dy[k]) / (3 * scale),
+          t = y + (k > 6 ? 0 : h / 18) +
+              h * (100 * dy[k] + roll * dx[k]) / (3 * scale);
+      int rx = high(1, w / 28), ry = high(1, h / 28);
       if (u < rx || u >= im->side - rx || t < ry || t >= im->side - ry)
         break;
       int count = 0;
@@ -113,9 +117,9 @@ static int probe(const Frame *im, int x0, int y0, int x1, int y1,
           }
         }
       if (k > 6) {
-        if (count > 4)
+        if (count > 6)
           break;
-        score += count * 7;
+        score += count * 4;
         continue;
       }
       if (count < 7)
