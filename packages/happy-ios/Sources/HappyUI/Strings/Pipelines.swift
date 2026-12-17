@@ -98,7 +98,7 @@ extension Strings {
         static let abortTitle = "Abort this run?"
         static let abortMessage = "Its waiting and working nodes stop, and child runs nothing else waits for are aborted with it. This can’t be undone."
         static let abortConfirm = "Abort Run"
-        nonisolated static func abortFailed(_ message: String?) -> String { "The run wasn’t aborted. " + (message ?? "The server couldn’t be reached.") }
+        nonisolated static func abortFailed(_ message: String?) -> String { "The run wasn’t aborted. " + (message ?? "Happy couldn’t connect. Check your internet connection.") }
         static let startedByLabel = "Started by"
         static let group = "Group"
         static let queuedAt = "Queued"

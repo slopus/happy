@@ -132,7 +132,13 @@ struct ConnectionPage: Equatable {
         }
         let copy = Card(id: "copy", rows: [Row(id: "copy", title: Text.copy, isAction: true)], footer: Text.copyFooter)
 
-        let cards = [Card(id: "status", header: Text.status, rows: status),
+        // The network in the way, said as home says it, with the Wi-Fi's
+        // sign-in a tap away.
+        let notice = Strings.Connectivity.notice(inputs.state)
+        let portal = inputs.state == .captivePortal
+            ? Card(id: "network-problem", rows: [Row(id: "open-portal", title: Strings.Connectivity.openPortal, isAction: true)], footer: notice)
+            : nil
+        let cards = [portal].compactMap { $0 } + [Card(id: "status", header: Text.status, rows: status, footer: portal == nil ? notice : nil),
                      Card(id: "window", header: Text.lastTenMinutes, rows: window, footer: windowFooter(snapshot, agent: agent))]
             + channels + [tailcat, copy].compactMap { $0 }
         return ConnectionPage(cards: cards, diagnostics: diagnostics(inputs, cards: cards))

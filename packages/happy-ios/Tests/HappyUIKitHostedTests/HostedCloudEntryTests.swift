@@ -182,7 +182,8 @@ final class HostedCloudEntryTests: XCTestCase {
         let first = try XCTUnwrap(shown())
         let asked = try await until { first.phase != .loading }
         XCTAssertTrue(asked, "the invite never asked what it offers")
-        XCTAssertEqual(first.phase, .failed(Strings.HappyCloud.unreachable), "shown at once, signed out, from the API (out of reach here)")
+        guard case .failed(let words) = first.phase else { return XCTFail("shown at once, signed out, from the API (out of reach here): \(first.phase)") }
+        XCTAssertTrue(ConnectivityProblem.allCases.map(Strings.Connectivity.message).contains(words), "the network blamed, never the server: \(words)")
         XCTAssertNil(CloudScreens.account)
         XCTAssertNil(CloudScreens.pendingJoin, "opening a link joins nothing and keeps nothing to join later")
 

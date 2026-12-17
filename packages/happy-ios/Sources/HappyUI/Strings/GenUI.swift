@@ -222,7 +222,7 @@ extension Strings {
         static var resaving: String { localized("native.genuiClusterSecret.resaving", "This form saved this secret before. Saving changes it again, with every value typed again.") }
         static var told: String { localized("native.genuiClusterSecret.told", "The agent can now use it. It was told in its conversation; the values stay in Happy Cloud.") }
         static var toldUngranted: String { localized("native.genuiClusterSecret.toldUngranted", "The secret is saved. The agent was told, but couldn’t be granted it; grant it from the secret’s page.") }
-        static var failed: String { localized("native.genuiClusterSecret.failed", "Couldn’t reach Happy Cloud. Your values are still in the form; try again.") }
+        static var failed: String { localized("native.genuiClusterSecret.failed", "Happy couldn’t connect. Your values are still in the form; check your internet connection and try again.") }
         static var noOrigin: String { localized("native.genuiClusterSecret.noOrigin", "The agent that asked for this secret is gone, so it can’t be granted. Ask again from its conversation.") }
         static var forbidden: String { localized("native.genuiClusterSecret.forbidden", "You can’t save this secret here.") }
         static var unavailable: String { localized("native.genuiClusterSecret.unavailable", "This artifact can’t save secrets anymore.") }

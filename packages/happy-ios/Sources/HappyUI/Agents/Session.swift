@@ -108,6 +108,10 @@ final class Session {
     private var networkPath = NetworkPath.shared.isSatisfied
     private var networkMoves = NetworkPath.shared.moves
     private var networkWatch: NetworkPathWatch?
+    /// What the network check found while the stream is down
+    /// (`Connectivity`); nil while it is up or nothing was found.
+    private(set) var connectivity: ConnectivityProblem?
+    private var diagnosing: Task<Void, Never>?
     /// The link as it is (`headerState(status:snapshot:network:)`), and as
     /// headers show it: home's title and every chat's subtitle watch
     /// `link` (`watchHeader`), so they change together, debounced.
@@ -178,6 +182,8 @@ final class Session {
         }
         cloudFollowing?.cancel()
         cloudFollowing = nil
+        diagnosing?.cancel()
+        diagnosing = nil
         if isCloud { onboarding.stop() }
         connectionFollowing?.cancel()
         connectionFollowing = nil
@@ -239,6 +245,9 @@ final class Session {
                 // A move heard while there is no way out waits for one: gone
                 // and back on cellular before this ran is a move still.
                 if satisfied { self.networkMoves = moves }
+                // Another way out is checked afresh on the next try.
+                self.connectivity = nil
+                self.diagnosing?.cancel(); self.diagnosing = nil
                 self.updateHeaderState()
                 // Off Wi-Fi onto cellular: the stream says live over a way
                 // that may be gone, so it is opened again now.
@@ -420,12 +429,37 @@ final class Session {
     /// Home's header (`LinkState.home`): what is not the network's to fix
     /// (a pairing to redo, a sign-in that ended) home's notice says, in its
     /// own words.
-    static func headerState(snapshot: HomeSnapshot, network: Bool = true) -> Strings.HeaderStatus.State {
-        .home(snapshot, network: network)
+    static func headerState(snapshot: HomeSnapshot, network: Bool = true, problem: ConnectivityProblem? = nil) -> Strings.HeaderStatus.State {
+        .home(snapshot, network: network, problem: problem)
+    }
+
+    /// The stream down after a try: the network is checked, again on
+    /// each retry once the last check has aged (`Connectivity.freshFor`).
+    /// A computer reached directly that doesn't answer may just be asleep,
+    /// so only a Happy Cloud server's link says the network blocks it.
+    private func diagnose(_ snapshot: HomeSnapshot) {
+        guard !snapshot.live else {
+            diagnosing?.cancel(); diagnosing = nil
+            HappyCore.Connectivity.shared.connected()
+            connectivity = nil
+            return
+        }
+        guard snapshot.reconnecting, networkPath, diagnosing == nil else { return }
+        let cloud = isCloud
+        diagnosing = Task { [weak self] in
+            let found = await HappyCore.Connectivity.shared.diagnose()
+            guard let self, !Task.isCancelled else { return }
+            diagnosing = nil
+            guard !home.live else { return }
+            let shown: ConnectivityProblem? = found == .blocked && !cloud ? nil : found
+            guard shown != connectivity else { return }
+            connectivity = shown
+            updateHeaderState()
+        }
     }
 
     private func updateHeaderState() {
-        let next = Self.headerState(snapshot: home, network: networkPath)
+        let next = Self.headerState(snapshot: home, network: networkPath, problem: connectivity)
         guard next != headerState else { return }
         headerState = next
         link.want(next)
@@ -451,6 +485,7 @@ final class Session {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
         home = snapshot
         madeProfile?.placeholderSeed = personSeed
+        diagnose(snapshot)
         updateHeaderState()
         for watch in homeWatchers.values { watch(snapshot) }
     }

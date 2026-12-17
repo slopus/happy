@@ -34,7 +34,7 @@ extension Strings {
         static func failure(_ error: any Error) -> String {
             switch error {
             case ServerSignInError.invalidURL: return "This server’s address isn’t a valid https:// address."
-            case ServerSignInError.unreachable: return "The server couldn’t be reached. Check your connection."
+            case ServerSignInError.unreachable: return "Happy couldn’t connect to this server. Check your internet connection and the server’s address."
             case ServerSignInError.discoveryUnavailable: return "This server doesn’t offer sign-in. It may need a newer version of Happy."
             case ServerSignInError.discoveryBlocked: return "Something in front of this server answered instead of Happy. Ask your administrator to let /v0/authentication through without signing in."
             case ServerSignInError.noSupportedMethod: return "This server can’t be added from a phone: it doesn’t offer a sign-in this app supports."
@@ -44,11 +44,13 @@ extension Strings {
             case OAuthError.wrongAudience: return "This sign-in is for a different server."
             case OAuthError.cancelled: return "Sign-in was cancelled."
             case OAuthError.stateMismatch: return "The sign-in result didn’t match this attempt. Try again."
-            case OAuthError.network: return "The sign-in server couldn’t be reached."
+            case OAuthError.network: return "Happy couldn’t connect to sign in. Check your internet connection and try again."
             case OAuthError.insecureURL: return "The server named a sign-in address that isn’t secure."
             case OAuthError.server(let code, let description): return description ?? "The sign-in server refused: \(code)."
             case OAuthError.invalidResponse, OAuthError.refreshUnavailable: return "The sign-in server answered something unexpected."
+            case AgentClientError.status(let status, _, _) where Connectivity.gatewayStatuses.contains(status): return Connectivity.message(.unknown)
             case AgentClientError.status(_, _, let message?): return message
+            case let error where ConnectivityDiagnosis.isTransport(error): return Connectivity.message(for: error)
             default: return error.localizedDescription
             }
         }
