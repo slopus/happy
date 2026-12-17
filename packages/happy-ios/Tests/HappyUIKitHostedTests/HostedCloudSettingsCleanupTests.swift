@@ -104,7 +104,8 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             _ = try await host(settings)
             XCTAssertEqual(settings.shownRow("server") != nil, shown, "\(server): \(settings.shownRowIDs)")
             XCTAssertEqual(settings.shownRow("server-sign-in") != nil, shown, "\(server): \(settings.shownRowIDs)")
-            XCTAssertNotNil(settings.shownRow("disconnect"), "\(server) can't be signed out of")
+            XCTAssertEqual(settings.shownRow("sign-out")?.title, Strings.ServerSignIn.signOut, "\(server) can't be signed out of")
+            XCTAssertNil(settings.shownRow("disconnect"), "only a paired computer disconnects")
         }
     }
 
@@ -168,7 +169,12 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
                 XCTAssertEqual(cards[first + 3], [SettingsIndex.members.id, SettingsIndex.teams.id])
             }
             XCTAssertEqual(cards[first + (agentsGroup ? 4 : 3)], [SettingsIndex.privacySettings.id])
-            XCTAssertEqual(cards.last, ["disconnect"])
+            if server == nil {
+                XCTAssertEqual(cards.last, ["disconnect"])
+                XCTAssertNil(settings.shownRow("sign-out"))
+            } else {
+                XCTAssertEqual(cards.last, ["sign-out"])
+            }
         }
     }
 
