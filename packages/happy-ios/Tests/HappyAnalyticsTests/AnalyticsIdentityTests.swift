@@ -365,6 +365,25 @@ final class AnalyticsIdentityTests: XCTestCase {
         XCTAssertEqual(events[0]["properties"]?["account_kind"], .string("happy_cloud"), "the server being onboarded")
     }
 
+    func testDirectCompletionRecordsOnlyTheConsentedAssignment() async throws {
+        let http = http()
+        let analytics = started(http, settled: false)
+        accounts(analytics)
+        let assignment = Onboarding.ChatFirst(model: .deepseek, prompt: .show, version: 3)
+        analytics.onboardingCompleted(connection: "cloud", landing: "chief", chatFirst: assignment)
+        consent.settle([:], since: consent.revisions)
+        analytics.onboardingCompleted(connection: "cloud", landing: "chief", chatFirst: assignment)
+        analytics.onboardingCompleted(connection: "cloud", landing: "chief")
+        let completed = try await sent(analytics, http).filter { $0["event"] == .string("onboarding_completed") }
+        XCTAssertEqual(completed.count, 2)
+        XCTAssertEqual(completed.first?["properties"]?["chat_first_model"], .string("deepseek"))
+        XCTAssertEqual(completed.first?["properties"]?["chat_first_prompt"], .string("show"))
+        XCTAssertEqual(completed.first?["properties"]?["chat_first_version"], .number(3))
+        XCTAssertNil(completed.last?["properties"]?["chat_first_model"])
+        XCTAssertNil(completed.last?["properties"]?["chat_first_prompt"])
+        XCTAssertNil(completed.last?["properties"]?["chat_first_version"])
+    }
+
     /// Add a card is walked like every other step: viewed, then completed
     /// once the card is on file, or skipped.
     func testAddACardIsViewedThenCompletedOrSkipped() async throws {

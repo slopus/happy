@@ -3,6 +3,7 @@ package com.slopus.happy.analytics
 import com.slopus.happy.agent.AgentCatalog
 import com.slopus.happy.agent.ServerPermissions
 import com.slopus.happy.connection.AgentConnection
+import com.slopus.happy.onboarding.ChatFirst
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.OnboardingPlan
 import kotlinx.serialization.json.Json
@@ -192,6 +193,24 @@ class AnalyticsAccountsTest {
         walks.viewed("c", inference, now = 0)
         walks.changed("c", inference.copy(status = OnboardingGate.Status.Done), now = 1_000)
         assertEquals(AnalyticsEvent.OnboardingGateCompleted(OnboardingGateId.Inference, OnboardingPart.Person, skipped = false, DurationBucket.Under10s, null), told.last())
+    }
+
+    @Test
+    fun aDirectCompletionOnlyRecordsTheServerAssignmentWithConsent() {
+        val told = mutableListOf<AnalyticsEvent>()
+        var generation: Long? = null
+        val walks = OnboardingWalks({ generation }) { event, _ -> told += event }
+        val assignment = requireNotNull(ChatFirst.parse(json("""{"version":3,"model":"deepseek","prompt":"show"}""")))
+        walks.completed("c", LandsOn.ChiefOfStaff, now = 1, chatFirst = assignment)
+        assertEquals(0, told.size)
+        generation = 1L
+        walks.completed("c", LandsOn.ChiefOfStaff, now = 2, chatFirst = assignment)
+        walks.completed("d", LandsOn.ChiefOfStaff, now = 3)
+        assertEquals(listOf(
+            AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.ChiefOfStaff, null,
+                ChatFirstAssignment(ChatFirstModel.DeepSeek, ChatFirstPrompt.Show, 3)),
+            AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.ChiefOfStaff, null),
+        ), told)
     }
 
     /** Nothing of a walk is kept while analytics is off or unsettled, and a walk from before it went off is gone. */
