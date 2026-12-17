@@ -4009,11 +4009,17 @@ groups' metrics (15 semibold, 36 high) with a 28 + at its end where it has
 one (`HomeSectionAdds`): Bots asks the Chief of Staff for a new bot (desktop's
 Cloud `botCreate` words in its composer, wherever a Chief of Staff is listed
 and the person has `bots.manage`), Recent is New thread, Channels makes or
-browses channels, Direct messages starts one. Projects and Spaces have none.
+browses channels (a search glyph named Browse where the person may only
+join), Direct messages starts one. Projects and Spaces have none. Channels
+and Direct messages are listed empty too, so a home with nothing else is
+no empty page: their + is the way in.
 A held bot row whose bot says `canRename` (docs/sidebar-folders-mentions-presence.md
 §7) offers Rename bot, Change picture and Remove picture
-(`ui/bots/BotRowActions`); Bot Settings takes its name and picture from
-`canRename` and its instructions from `editable`.
+(`ui/bots/BotRowActions`); a name that can't be saved keeps the prompt open
+saying why, and a picked picture goes to the bot it was picked for
+(`rememberPhotoPickerFor` keeps the target across recreation). Bot Settings
+takes its name and picture from `canRename` and its instructions from
+`editable`.
 
 ### Pinned tasks and Recent
 
@@ -4129,15 +4135,17 @@ words are `strings_plugins.xml` in every locale.
 Every Happy Cloud bot is personal (happy-cluster's `kind` is always
 `personal`, and nothing here reads it): the team's definition, which each
 member talks to in a conversation of their own, the Chief of Staff's too.
-`agent/Bots.kt` reads what may be changed (`botEditable`) and edits one
+`agent/Bots.kt` reads what may be changed (`botCanRename` for the name
+and picture, `botEditable` for the instructions) and edits one
 (`BotEditForm`, `BotEditor`).
 
 - **Where:** every bot, the Chief of Staff among them, is in the Bots
   section in catalog order, each `agent` the caller's own conversation;
   the places card holds only places (Activity, Artifacts, Plugins,
-  Pipelines). Editing follows `editable` alone, never `isAdmin` or
-  `systemKey`: the server says no for an admin bot, and for a member
-  without `bots.manage`.
+  Pipelines). Editing follows the bot's own `canRename` (name, picture)
+  and `editable` (instructions), never `isAdmin` or `systemKey`, and no
+  field stands in for an absent one: the server says no for an admin bot,
+  and for a member without `bots.manage`.
 - **No making bots, anywhere, for now** (Kirill): every agent connection,
   local Happy Agent and Happy Cloud alike (`AgentSession.makesBots` is
   false), makes new work a task: no Task | Bot choice, and a kept or
@@ -4146,14 +4154,16 @@ member talks to in a conversation of their own, the Chief of Staff's too.
   account's empty chat offers Session | Task and `/new` no Session | Bot.
   The bot-making code under them (`/v0/bots`, the spawn's bot target,
   `BotKindHeader`, `NewWorkPanel`'s choice) stays for when it comes back.
-- **Settings:** an `editable` bot's agent page has a Bot Settings row
+- **Settings:** a bot that is `editable` or `canRename` has a Bot Settings
+  row on its agent page, Save in the bar for either; a field the bot doesn't
+  allow is read only
   (`ui/bots/BotSettingsRoute`): its picture (`PUT`/`DELETE
   /v0/bots/:id/avatar`, at once), name and multiline instructions, Save in
   the bar (`PATCH /v0/bots/:id` with only what changed, `If-Match`, once
   more over a `409`'s newer version). The page waits for `GET /v0/bots/:id`,
   whose instructions the catalog's copy may lack; a field not touched
   follows `bot.updated`, one being typed keeps what was typed. Back with
-  unsaved changes asks first. A bot that isn't editable (the Chief of
+  unsaved changes asks first. A bot that allows neither (the Chief of
   Staff) has no row and no edit affordances.
 - **Fixture:** debug builds have `ui.bots.BotsFixturesActivity`
   (`--es bots.scene owner|member|page|edit`).

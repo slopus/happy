@@ -95,7 +95,8 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
         AgentFeedSection.Bots -> stringResource(R.string.sidebar_new_bot) to (adds?.onNewBot ?: return)
         AgentFeedSection.Tasks -> stringResource(R.string.agent_search_new_task) to (adds?.onNewThread ?: return)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_new_dm) to (messaging?.onNewDm ?: return)
-        AgentFeedSection.Channels -> stringResource(R.string.messaging_add_channels) to (messaging?.let { { } } ?: return)
+        // Where the person may only join, the + is Browse: its glyph and name say so.
+        AgentFeedSection.Channels -> stringResource(if (messaging?.canCreate == false) R.string.messaging_browse_channels else R.string.messaging_add_channels) to (messaging?.let { { } } ?: return)
         else -> return
     }
     var menu by remember { mutableStateOf(false) }
@@ -111,7 +112,8 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
             },
             modifier = Modifier.size(28.dp).testTag(HomeSectionTags.add(section.key)),
         ) {
-            Icon(Ionicon.Add, 20.dp, colors.textSecondary, contentDescription = label)
+            val browseOnly = section == AgentFeedSection.Channels && !messaging!!.canCreate
+            Icon(if (browseOnly) Ionicon.SearchOutline else Ionicon.Add, 20.dp, colors.textSecondary, contentDescription = label)
         }
         if (section == AgentFeedSection.Channels && messaging != null) {
             HappyDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

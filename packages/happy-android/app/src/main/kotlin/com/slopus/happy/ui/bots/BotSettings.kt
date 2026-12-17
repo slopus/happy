@@ -250,7 +250,7 @@ fun BotSettingsScreen(
     Screen(
         header = {
             StackHeader(stringResource(R.string.bot_settings_title), { if (dirty) asking = true else onBack() }) {
-                if (form != null && state.renamable) {
+                if (form != null && (state.renamable || state.editable)) {
                     TextButton(onClick = onSave, enabled = form.canSave && !state.saving, modifier = Modifier.testTag(BotSettingsTags.SAVE)) {
                         Text(stringResource(R.string.common_save))
                     }
@@ -300,7 +300,7 @@ fun BotSettingsScreen(
                 }
             }
             val problem = form.problem.takeIf { form.changed }
-            ItemGroup(footer = nameProblem(problem)) {
+            ItemGroup(footer = botNameProblem(problem)) {
                 FormField(
                     value = form.name,
                     onValueChange = { name -> onEdit { it.copy(name = name) } },
@@ -360,7 +360,7 @@ fun BotSettingsScreen(
 
 /** What keeps the name from saving, as its card's footer; null for nothing. */
 @Composable
-private fun nameProblem(problem: BotEditForm.Problem?): String? = when (problem) {
+internal fun botNameProblem(problem: BotEditForm.Problem?): String? = when (problem) {
     BotEditForm.Problem.NameBlank -> stringResource(R.string.bot_settings_name_blank)
     BotEditForm.Problem.NameTooLong -> stringResource(R.string.bot_settings_name_too_long, BotEditForm.NAME_MAX)
     BotEditForm.Problem.NameControl -> stringResource(R.string.bot_settings_name_control)

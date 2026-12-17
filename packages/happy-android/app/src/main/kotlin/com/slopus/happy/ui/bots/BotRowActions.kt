@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.bots
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +23,7 @@ import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Prompt
 import com.slopus.happy.ui.components.PromptModal
 import com.slopus.happy.ui.connection.HoldAction
-import com.slopus.happy.ui.connection.rememberProfilePhotoPicker
+import com.slopus.happy.ui.connection.rememberPhotoPickerFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -40,28 +41,32 @@ class BotRowActions internal constructor(
     private val session: AgentSession,
     private val scope: CoroutineScope,
     private val words: Words,
-    private val pickPhoto: (String) -> Unit,
 ) {
     internal class Words(val rename: String, val changePicture: String, val removePicture: String)
 
     internal var renaming by mutableStateOf<AgentFeedRow.Conversation?>(null)
+    /** Why the name last typed in the rename prompt can't be saved; the prompt stays open saying so. */
+    internal var renameProblem by mutableStateOf<BotEditForm.Problem?>(null)
+    /** The bot whose picture the photo picker is to be opened for. */
+    internal var photoFor by mutableStateOf<String?>(null)
     internal var failed by mutableStateOf(false)
 
     fun actions(row: AgentFeedRow.Conversation): List<HoldAction> {
         val botId = row.botId?.takeIf { row.kind == ConversationKind.Bot && row.canRename } ?: return emptyList()
         return listOfNotNull(
-            HoldAction(words.rename, Ionicon.CreateOutline) { renaming = row },
-            HoldAction(words.changePicture, Ionicon.ImageOutline) { pickPhoto(botId) },
+            HoldAction(words.rename, Ionicon.CreateOutline) { renameProblem = null; renaming = row },
+            HoldAction(words.changePicture, Ionicon.ImageOutline) { photoFor = botId },
             row.picture?.let { HoldAction(words.removePicture, Ionicon.TrashOutline, destructive = true) { change(botId) { editor, version -> editor.removeAvatar(version) } } },
         )
     }
 
-    internal fun rename(botId: String, name: String) {
-        val bot = session.catalog.value.bots[botId] ?: return
-        val saved = bot.string("name").orEmpty()
-        val form = BotEditForm(name, "", saved, "")
-        if (!form.canSave) return
-        change(botId) { editor, version -> editor.save(form, version) }
+    /** Saves [name] as [botId]'s; its problem, when it can't be saved, and nothing is sent. */
+    internal fun rename(botId: String, name: String): BotEditForm.Problem? {
+        val bot = session.catalog.value.bots[botId] ?: return null
+        val form = BotEditForm(name, "", bot.string("name").orEmpty(), "")
+        form.problem?.let { return it }
+        if (form.canSave) change(botId) { editor, version -> editor.save(form, version) }
+        return null
     }
 
     internal fun setPhoto(botId: String, jpeg: ByteArray) = change(botId) { editor, version -> editor.setAvatar(jpeg, version) }
@@ -89,23 +94,28 @@ fun rememberBotRowActions(session: AgentSession): BotRowActions {
         stringResource(R.string.settings_change_photo),
         stringResource(R.string.settings_remove_photo),
     )
-    var picking by remember { mutableStateOf<String?>(null) }
-    var holder by remember { mutableStateOf<BotRowActions?>(null) }
-    val choose = rememberProfilePhotoPicker(
-        onPicked = { jpeg -> picking?.let { holder?.setPhoto(it, jpeg) } },
-        onFailed = { holder?.failed = true },
-    )
-    val actions = remember(session) { BotRowActions(session, scope, words) { botId -> picking = botId; choose() } }
-    holder = actions
+    val actions = remember(session) { BotRowActions(session, scope, words) }
+    val choose = rememberPhotoPickerFor(onPicked = actions::setPhoto, onFailed = { actions.failed = true })
+    LaunchedEffect(actions.photoFor) {
+        val botId = actions.photoFor ?: return@LaunchedEffect
+        actions.photoFor = null
+        choose(botId)
+    }
     actions.renaming?.let { row ->
         PromptModal(
             Prompt(
                 title = stringResource(R.string.sidebar_rename_bot),
+                message = botNameProblem(actions.renameProblem),
                 placeholder = stringResource(R.string.settings_account_name),
                 defaultValue = row.title,
                 confirmText = stringResource(R.string.common_save),
                 allowBlank = false,
-                onResult = { text -> text?.trim()?.takeIf { it.isNotEmpty() }?.let { actions.rename(row.botId!!, it) } },
+                onResult = { text ->
+                    // Confirming closes the prompt; a name that can't be saved opens it again, as typed, saying why.
+                    val problem = text?.let { actions.rename(row.botId!!, it) }
+                    actions.renameProblem = problem
+                    if (problem != null) actions.renaming = row
+                },
             ),
         ) { actions.renaming = null }
     }

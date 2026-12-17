@@ -259,6 +259,15 @@ class MessagingLayoutTest {
     }
 
     @Test
+    fun withNothingYetChannelsAndDirectMessagesStillOfferTheirPlus() {
+        val bootstrap = JsonObject(Wire.bootstrap() + ("profile" to buildJsonObject { put("userId", MessagingFixtures.ME) }))
+        showHome(AgentFeed.derive(AgentHomeLayoutTest.catalog(bootstrap), users = MessagingFixtures.people, messaging = MessagingList(available = true, loaded = true)))
+        rule.node(com.slopus.happy.ui.connection.AgentHomeTags.EMPTY).assertDoesNotExist()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("channels")).assertExists()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("dms")).assertExists()
+    }
+
+    @Test
     fun aServerWithoutMessagingHasNoSections() {
         val rows = feed(MessagingList(available = false, loaded = true)).rows
         assertTrue(rows.none { it is AgentFeedRow.Channel || it is AgentFeedRow.DirectMessage })

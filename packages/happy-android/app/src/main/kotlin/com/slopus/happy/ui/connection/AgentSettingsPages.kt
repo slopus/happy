@@ -584,12 +584,27 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
  */
 @Composable
 internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed: (Exception) -> Unit): () -> Unit {
+    val pick = rememberPhotoPickerFor({ _, jpeg -> onPicked(jpeg) }, onFailed)
+    return { pick("") }
+}
+
+/**
+ * [rememberProfilePhotoPicker] for one of many (a bot by its ID): what it
+ * was opened for is kept across the activity's recreation and taken as the
+ * pick comes back, before it is prepared, so a picture goes only where it
+ * was picked for, however long preparing it takes.
+ */
+@Composable
+internal fun rememberPhotoPickerFor(onPicked: (target: String, ByteArray) -> Unit, onFailed: (Exception) -> Unit): (target: String) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picked by rememberUpdatedState(onPicked)
     val failed by rememberUpdatedState(onFailed)
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
+        val forTarget = target
+        target = null
+        if (uri == null || forTarget == null) return@rememberLauncherForActivityResult
         scope.launch {
             val jpeg = try {
                 withContext(Dispatchers.IO) { ProfilePhoto.prepare { context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable") } }
@@ -599,8 +614,11 @@ internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed:
                 failed(e)
                 return@launch
             }
-            picked(jpeg)
+            picked(forTarget, jpeg)
         }
     }
-    return { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    return { forTarget ->
+        target = forTarget
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
 }

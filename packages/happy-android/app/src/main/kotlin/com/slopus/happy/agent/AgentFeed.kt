@@ -208,6 +208,9 @@ enum class AgentFeedSection(val key: String) {
      * has none, and a pin group, which has its own ([AgentFeedRow.PinGroupHeader]).
      */
     val titled: Boolean get() = this != Places && this != Pinned
+
+    /** Happy Messaging's: listed whenever messaging is, empty or not, as the way to a first channel or DM. */
+    val messaging: Boolean get() = this == Channels || this == DirectMessages
 }
 
 /** What home shows for an agent connection. [loaded] is false until a snapshot (cached or read) is in. */
