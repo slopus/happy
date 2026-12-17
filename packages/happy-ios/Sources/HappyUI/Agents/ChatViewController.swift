@@ -278,6 +278,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var pinned: PinnedMessages?
     /// Who has seen the reader's newest message, where the server says.
     private var seen: SeenByFollower?
+    private var typing: TypingFollower?
 
     init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false,
          focusing messageId: String? = nil) {
@@ -337,6 +338,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                     followViewers(id)
                     followPins()
                     followSeen()
+                    followTyping()
                     showHeader(animated: true)
                 }
                 self?.skillsFollow?.cancel()
@@ -371,6 +373,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         followPins()
         followSeen()
+        followTyping()
         // Back, the title, and Compose alone, a glass circle as Back is:
         // the permission mode is on the detail the title opens. New work
         // has Back alone until its first send.
@@ -640,6 +643,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             ReviewRequests.shared.leaving(self)
         }
         MessageLiftOverlay.putBack(from: self)
+        typing?.stopped()
         #if DEBUG
         probe?.observePop()
         composeTrace?.event("willDisappear interactive=\(transitionCoordinator?.isInteractive == true)")
@@ -698,6 +702,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             proposals.stop()
             pinned?.stop()
             seen?.stop()
+            typing?.stop()
             // The list lets go of its rows, and of this screen with them.
             ultra.deactivate()
             // Read ahead, it stays read for a quick way back.
@@ -1225,6 +1230,16 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         seen.start()
     }
 
+    /// Who else is typing, in the header, once the conversation exists
+    /// on a server that relays it.
+    private func followTyping() {
+        guard typing == nil, !previewing, isViewLoaded, !media.agentId.isEmpty, session.home.serves("typing") else { return }
+        let typing = TypingFollower(session: session, conversation: .agent(media.agentId))
+        typing.changed = { [weak self] in self?.updateHeaderStatus() }
+        self.typing = typing
+        typing.start()
+    }
+
     /// Who has seen the reader's newest message the server holds, among `items`, and its row.
     private func seenBy(_ items: [ChatItem]) -> (SeenBy, Int)? {
         guard let seen, !seen.all.isEmpty else { return nil }
@@ -1327,6 +1342,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func follow(_ home: HomeSnapshot) {
         followPins()
         followSeen()
+        followTyping()
         let busy = References.busy(in: home.allRows)
         if busy != homeBusy {
             let shown = subagentReferences
@@ -2008,7 +2024,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updateHeaderStatus() {
         // Updating only until this chat's history read lands, whatever home is at.
         let state = LinkState.chat(home: headerState, historyRead: chat.synced || chat.notFound || (!session.isCloud && chat.error != nil))
-        header.status = Strings.HeaderStatus.text(state, activity: chat.activity, loaded: chat.loaded)
+        // Another person typing is said while the agent is at nothing.
+        let typers = state == .online && chat.loaded && chat.activity == nil ? typing?.words : nil
+        header.status = typers ?? Strings.HeaderStatus.text(state, activity: chat.activity, loaded: chat.loaded)
         // The link on its way, or the chat still catching up: said with
         // the spinner, as home's title says it.
         header.statusSpins = Strings.HeaderStatus.spins(state) || (state == .online && !chat.loaded)
@@ -2461,6 +2479,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func send() {
         guard !acceptingSend, !awaitingOriginals else { return }
+        typing?.stopped()
         let typed = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The mentions shown as "@Name" go as their links.
         let text = Mentions.markdown(typed, links: mentionLinks)
@@ -2956,6 +2975,7 @@ extension ChatViewController: AgentInputCardDelegate {
         updateMentions()
         guard !showingDraft else { return }
         draftEdited(card.text)
+        typing?.edited(card.text)
     }
 
     /// The draft, as typed here or full screen: kept and saved once the

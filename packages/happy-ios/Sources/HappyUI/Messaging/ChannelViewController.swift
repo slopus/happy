@@ -182,6 +182,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         view.addSubview(calls.strip)
         followPins()
         followSeen()
+        followTyping()
         calls.host = self
         calls.title = { [weak self] in self?.header.titleView.text ?? "" }
         calls.onHeader = { [weak self] in self?.showHeader(animated: true) }
@@ -298,6 +299,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         super.viewWillDisappear(animated)
         visible = false
         if MessageSound.shared.onScreen == channelId { MessageSound.shared.onScreen = nil }
+        typing?.stopped()
         if keyboard?.isDriving == true { keyboard?.dismissImmediately() }
     }
 
@@ -309,6 +311,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             calls.stop()
             pinned?.stop()
             seen?.stop()
+            typing?.stop()
             // A window read far back is let go: the channel opens on its newest next time.
             Task { [feed] in await feed.returnToNewest() }
         }
@@ -469,7 +472,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func updateHeaderStatus() {
         let state = LinkState.chat(home: linkState, historyRead: feedState.loaded || feedState.failed)
         let spins = Strings.HeaderStatus.spins(state)
-        header.status = spins ? Strings.HeaderStatus.text(state) : joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
+        header.status = spins ? Strings.HeaderStatus.text(state) : typing?.words ?? joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
         header.statusSpins = spins
     }
 
@@ -620,6 +623,16 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     /// The channel's pinned messages, under the bar where the server keeps them.
     private var pinned: PinnedMessages?
     private var seen: SeenByFollower?
+    private var typing: TypingFollower?
+
+    /// Who else is typing, in the header, where the server relays it.
+    private func followTyping() {
+        guard typing == nil, session.home.serves("typing") else { return }
+        let typing = TypingFollower(session: session, conversation: .channel(channelId))
+        typing.changed = { [weak self] in self?.updateHeaderStatus() }
+        self.typing = typing
+        typing.start()
+    }
 
     /// Seen by, where the server keeps reads.
     private func followSeen() {
@@ -773,7 +786,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
         updatePrimary()
         mentions.update(units: card.textUnits, selection: card.selectedRange)
-        if !restoringDraft { draftEdited(card.text) }
+        if !restoringDraft {
+            draftEdited(card.text)
+            typing?.edited(card.text)
+        }
     }
 
     func agentInputCardDidChangeSelection(_ card: AgentInputCardView) {
@@ -869,6 +885,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard !committing, !text.isEmpty || !pictures.images.isEmpty || pictures.isPreparing else { return }
         committing = true
         updatePrimary()
+        typing?.stopped()
         let mentioned = MessagingRules.mentions(in: text, picked: picked)
         let original = pictures.images.map(\.id)
         let directory = library.attachmentDirectory
