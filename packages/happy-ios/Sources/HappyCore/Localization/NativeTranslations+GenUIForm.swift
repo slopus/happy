@@ -28,7 +28,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "Pick at most ${count}",
             "native.genuiForm.choose": "Choose…",
             "native.genuiForm.clear": "Clear",
-            "native.genuiForm.done": "Done",
             "native.genuiForm.formAnswered": "Form answered",
         ],
         "ru": [
@@ -58,7 +57,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "Выберите не больше ${count}",
             "native.genuiForm.choose": "Выбрать…",
             "native.genuiForm.clear": "Очистить",
-            "native.genuiForm.done": "Готово",
             "native.genuiForm.formAnswered": "Ответ на форму",
         ],
         "pl": [
@@ -88,7 +86,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "Wybierz najwyżej ${count}",
             "native.genuiForm.choose": "Wybierz…",
             "native.genuiForm.clear": "Wyczyść",
-            "native.genuiForm.done": "Gotowe",
             "native.genuiForm.formAnswered": "Odpowiedź na formularz",
         ],
         "es": [
@@ -118,7 +115,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "Elige como máximo ${count}",
             "native.genuiForm.choose": "Elegir…",
             "native.genuiForm.clear": "Borrar",
-            "native.genuiForm.done": "Listo",
             "native.genuiForm.formAnswered": "Formulario respondido",
         ],
         "it": [
@@ -148,7 +144,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "Scegline al massimo ${count}",
             "native.genuiForm.choose": "Scegli…",
             "native.genuiForm.clear": "Cancella",
-            "native.genuiForm.done": "Fine",
             "native.genuiForm.formAnswered": "Modulo compilato",
         ],
         "pt": [
@@ -178,7 +173,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "Escolha no máximo ${count}",
             "native.genuiForm.choose": "Escolher…",
             "native.genuiForm.clear": "Limpar",
-            "native.genuiForm.done": "OK",
             "native.genuiForm.formAnswered": "Formulário respondido",
         ],
         "ca": [
@@ -208,7 +202,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "Tria’n com a màxim ${count}",
             "native.genuiForm.choose": "Tria…",
             "native.genuiForm.clear": "Esborra",
-            "native.genuiForm.done": "Fet",
             "native.genuiForm.formAnswered": "Formulari respost",
         ],
         "zh-Hans": [
@@ -238,7 +231,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "最多选择 ${count} 项",
             "native.genuiForm.choose": "选择…",
             "native.genuiForm.clear": "清除",
-            "native.genuiForm.done": "完成",
             "native.genuiForm.formAnswered": "已回答表单",
         ],
         "zh-Hant": [
@@ -268,7 +260,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "最多選擇 ${count} 項",
             "native.genuiForm.choose": "選擇…",
             "native.genuiForm.clear": "清除",
-            "native.genuiForm.done": "完成",
             "native.genuiForm.formAnswered": "已回答表單",
         ],
         "ja": [
@@ -298,7 +289,6 @@ extension TranslationCatalog {
             "native.genuiForm.tooMany": "${count} 個以内で選んでください",
             "native.genuiForm.choose": "選択…",
             "native.genuiForm.clear": "クリア",
-            "native.genuiForm.done": "完了",
             "native.genuiForm.formAnswered": "フォームに回答しました",
         ],
     ]

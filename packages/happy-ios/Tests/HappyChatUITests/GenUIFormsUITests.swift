@@ -76,6 +76,29 @@ final class GenUIFormsUITests: XCTestCase {
         return frame.minY > bar.maxY && frame.maxY < app.frame.height * 0.8
     }
 
+    /// Opens the start date's calendar, picks a day in it, and closes it
+    /// with a tap away.
+    private func pickDay(shot: Bool = true) {
+        let start = field("genui-form-start")
+        reach(start)
+        start.tap()
+        let calendar = app.descendants(matching: .any).matching(identifier: "genui-form-calendar").firstMatch
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5), "no calendar")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "a keyboard with the calendar")
+        sleep(1)
+        if shot { shoot("ios-form-date-picker") }
+        // A day in the calendar's last row but one, never today.
+        let days = calendar.buttons.allElementsBoundByIndex.filter { Int($0.label.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()) != nil && $0.isHittable }
+        let day = days[max(0, days.count - 8)]
+        day.tap()
+        sleep(1)
+        // Away from the calendar, high on the screen.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        XCTAssertTrue(calendar.waitForNonExistence(timeout: 5), "the calendar stayed")
+        XCTAssertNotNil(start.value as? String, "no day picked")
+        XCTAssertNotEqual(start.value as? String, "", "no day picked")
+    }
+
     private func keyboardShows() {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
         sleep(1)
@@ -98,7 +121,8 @@ final class GenUIFormsUITests: XCTestCase {
         sleep(1)
         shoot("ios-form-invalid")
 
-        // "Other" takes the keyboard in its own box; return moves on.
+        // "Other" takes the keyboard in its own box; return moves on to
+        // the next typed field, the number, past the date.
         let other = element("Other")
         reach(other)
         other.tap()
@@ -106,27 +130,29 @@ final class GenUIFormsUITests: XCTestCase {
         keyboardShows()
         city.typeText("Porto")
         shoot("ios-form-other-keyboard")
+        XCTAssertFalse(app.toolbars.buttons["Done"].exists, "a Done bar sits on the keyboard")
         city.typeText("\n")
-        // The date's wheels, over the composer, the field in view.
-        XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5), "no date wheels")
-        sleep(1)
-        shoot("ios-form-date-picker")
-        app.toolbars.buttons["Done"].tap()
-        // The number pad, its field above the keyboard.
+        // The number's keyboard, its field above it.
         keyboardShows()
         let people = field("genui-form-people")
         XCTAssertTrue(people.isHittable, "the focused field is hidden under the keyboard")
         people.typeText("\u{8}\u{8}14")
         shoot("ios-form-number-keyboard")
-        app.toolbars.buttons["Done"].tap()
+        XCTAssertFalse(app.toolbars.buttons["Done"].exists, "a Done bar sits on the number's keyboard")
+        people.typeText("\n")
         let notes = field("genui-form-notes")
         keyboardShows()
         XCTAssertTrue(notes.isHittable, "the notes are hidden under the keyboard")
-        notes.typeText("Step-free rooms, please.")
+        // Return writes a new line here.
+        notes.typeText("Step-free rooms,\nplease.")
+        XCTAssertEqual(notes.value as? String, "Step-free rooms,\nplease.")
         shoot("ios-form-multiline-keyboard")
-        // The last field: its bar's Done lets the keyboard go.
-        app.toolbars.buttons["Done"].tap()
+        XCTAssertFalse(app.toolbars.buttons["Done"].exists, "a Done bar sits on the notes' keyboard")
+        // A tap away, on the help under it, lets the keyboard go.
+        element("Only the organisers see this.").tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard stayed")
+        // The date: the system's calendar over its field; a day picked is the answer.
+        pickDay()
         let vegetarian = element("Vegetarian")
         reach(vegetarian, up: false)
         vegetarian.tap()
@@ -183,18 +209,54 @@ final class GenUIFormsUITests: XCTestCase {
         shoot("ios-form-approve-submitted")
     }
 
+    /// A field's keyboard goes as the composer's does: a finger dragging
+    /// the chat down carries it away.
+    func testDraggingTheChatTakesAFieldsKeyboardAway() {
+        launch("form-approve")
+        let note = field("genui-form-note")
+        reach(note)
+        note.tap()
+        keyboardShows()
+        shoot("ios-form-field-keyboard")
+        // From the chat above the card's field, down past the screen's foot.
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        let from = top.withOffset(CGVector(dx: 0, dy: app.navigationBars.firstMatch.frame.maxY + 24))
+        from.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: app.frame.height - 4)), withVelocity: 250, thenHoldForDuration: 0.3)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "a drag down the chat left the field's keyboard up")
+        sleep(1)
+        shoot("ios-form-field-keyboard-dragged-away")
+    }
+
+    /// No bar of ours sits on a field's keyboard. A tap away from the
+    /// field, on the card's words under it, lets the keyboard go; what was
+    /// typed stays.
+    func testATapAwayFromAFieldLetsItsKeyboardGo() {
+        launch("form-approve")
+        let note = field("genui-form-note")
+        reach(note)
+        note.tap()
+        keyboardShows()
+        note.typeText("Damaged")
+        shoot("ios-form-typed")
+        XCTAssertFalse(app.toolbars.buttons["Done"].exists, "a Done bar sits on the field's keyboard")
+        element("Or settle it another way").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "a tap away left the field's keyboard up")
+        XCTAssertEqual(note.value as? String, "Damaged", "what was typed went")
+        // Another field takes the keyboard from this one.
+        note.tap()
+        keyboardShows()
+    }
+
     func testTheServersCheckMarksItsField() {
         launch("form-mixed")
-        let start = field("genui-form-start")
-        reach(start)
-        start.tap()
-        XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
-        app.toolbars.buttons["Done"].tap()
-        app.toolbars.buttons["Done"].tap()
+        pickDay(shot: false)
         let notes = field("genui-form-notes")
+        reach(notes)
+        notes.tap()
         keyboardShows()
         notes.typeText("422")
-        app.toolbars.buttons["Done"].tap()
+        element("Only the organisers see this.").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard stayed")
         reach(element("I can't come"), up: false)
         send.tap()
         XCTAssertTrue(element("The organisers can’t read “422”.").waitForExistence(timeout: 10), "the server's words aren't shown")

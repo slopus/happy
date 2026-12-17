@@ -329,6 +329,8 @@ final class GenUIFormBinding: NSObject {
     private let nodes: GenUIFormNodes
     let controls: GenUIFormControls
     private let dark: () -> Bool
+    /// The appearance the drawn parts were last drawn for.
+    private var drawnDark: Bool?
 
     init(form: GenUIForm, nodes: GenUIFormNodes, plan: GenUIPlan, dark: @escaping () -> Bool) {
         self.form = form
@@ -341,17 +343,20 @@ final class GenUIFormBinding: NSObject {
         refresh()
     }
 
-    /// Draws everything the form decides again.
+    /// Draws again what the form decides that changed: a keystroke that
+    /// changes no look redraws nothing.
     func refresh() {
         let editable = form.editable
         let state = form.state
         let sent = state?.state == .submitted ? state?.submission?.element : nil
+        var changed = false
         for option in nodes.options {
             let value = form.value(option.mark.name)
             let picked = option.mark.value.map { value.selected.contains($0) } ?? (value.other != nil)
             let look = GenUIFormLook(picked: picked, enabled: editable)
             guard option.cell.look != look else { continue }
             option.cell.look = look
+            changed = true
             option.node.updateStyle { style in
                 style.opacity = editable || picked ? 1 : 0.45
                 if option.mark.look == .chip || option.mark.look == .card {
@@ -370,12 +375,17 @@ final class GenUIFormBinding: NSObject {
             let look = GenUIFormLook(text: text, tone: text == nil ? nil : .danger)
             guard note.cell.look != look else { continue }
             note.cell.look = look
+            changed = true
             note.node.accessibility.label = text ?? note.help ?? ""
         }
         if let status = nodes.status {
             let (text, tone) = form.status
-            status.cell.look = GenUIFormLook(text: text, tone: tone)
-            status.node.accessibility.label = text
+            let look = GenUIFormLook(text: text, tone: tone)
+            if status.cell.look != look {
+                status.cell.look = look
+                status.node.accessibility.label = text
+                changed = true
+            }
         }
         for (key, submit) in nodes.submits {
             let chosen = sent == key
@@ -393,7 +403,10 @@ final class GenUIFormBinding: NSObject {
             submit.node.accessibility.hint = chosen ? Strings.GenUI.selected : editable ? nil : Strings.GenUI.unavailable
         }
         let dark = dark()
-        for (node, make) in nodes.drawn { node.drawing = make(dark) }
+        if changed || drawnDark != dark {
+            drawnDark = dark
+            for (node, make) in nodes.drawn { node.drawing = make(dark) }
+        }
         controls.refresh()
     }
 
@@ -403,17 +416,24 @@ final class GenUIFormBinding: NSObject {
     }
 }
 
-/// Where a form's field is brought into view when it takes the keyboard:
-/// the conversation it is in, found up the responder chain.
+/// The conversation a form is in, found up the responder chain: where a
+/// field is brought into view, and what lets its keyboard go as the
+/// composer's goes, by a drag down the chat or a tap away.
 @MainActor
 protocol GenUIFieldRevealing: AnyObject {
     /// `above`: how much over the view to show with it, its label's room.
     func genUIReveal(_ view: UIView, above: CGFloat)
+    /// `field` took the keyboard: shown now, and again once the keyboard
+    /// has carried the composer up.
+    func genUIFieldBeganEditing(_ field: UIView, above: CGFloat)
 }
 
 /// The native controls of a form, laid over the plan's boxes: text fields,
-/// a text view, a date picker's field, a dropdown's menu, switches. Only
-/// the controls take touches; the drawn form under them takes the rest.
+/// a text view, a date's button and its calendar, a dropdown's menu,
+/// switches. Only the controls take touches; the drawn form under them
+/// takes the rest. No bar rides a field's keyboard: return moves to the
+/// next field (a multiline one takes a new line), and the keyboard goes
+/// as the composer's does (`GenUIFieldRevealing`).
 @MainActor
 final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
     weak var form: GenUIForm?
@@ -424,9 +444,11 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
     }
 
     private var controls: [Control] = []
-    /// The fields return moves through, in the document's order.
+    /// The typed fields return moves through, in the document's order.
     private var chain: [UIView] = []
     private var placeholders: [ObjectIdentifier: UILabel] = [:]
+    /// A date's clear button, by its field's name: an optional date's, once picked.
+    private var clears: [String: UIButton] = [:]
 
     init(plan: GenUIPlan) {
         super.init(frame: CGRect(origin: .zero, size: plan.size))
@@ -470,8 +492,6 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
             text.textContainerInset = UIEdgeInsets(top: GenUIFormMetrics.fieldPaddingV - 4, left: 0, bottom: GenUIFormMetrics.fieldPaddingV - 4, right: 0)
             text.delegate = self
             text.accessibilityLabel = field.input.label
-            // Return writes a new line here: the bar moves on.
-            text.inputAccessoryView = accessory(clear: false)
             let placeholder = UILabel(frame: CGRect(x: 4, y: GenUIFormMetrics.fieldPaddingV - 4, width: text.bounds.width - 8, height: font.lineHeight))
             placeholder.font = font
             placeholder.textColor = UIColor(Palette.genuiTertiary)
@@ -480,6 +500,8 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
             placeholders[ObjectIdentifier(text)] = placeholder
             chain.append(text)
             view = text
+        case .typed(.date):
+            view = dateButton(field, frame: frame)
         case .dropdown:
             let button = UIButton(type: .system)
             button.frame = frame
@@ -513,22 +535,9 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
                 text.autocapitalizationType = .none
                 text.autocorrectionType = .no
             case .typed(.number):
-                text.keyboardType = .decimalPad
-                text.inputAccessoryView = accessory(clear: false)
-            case .typed(.date):
-                if field.placeholder == nil {
-                    text.attributedPlaceholder = NSAttributedString(string: Strings.GenUIForm.pickDate, attributes: [.font: font, .foregroundColor: UIColor(Palette.genuiTertiary)])
-                }
-                let picker = UIDatePicker()
-                picker.datePickerMode = .date
-                picker.preferredDatePickerStyle = .wheels
-                picker.addAction(UIAction { [weak self, weak picker] _ in
-                    guard let picker else { return }
-                    self?.form?.set(name, .text(Self.iso(picker.date)))
-                }, for: .valueChanged)
-                text.inputView = picker
-                text.inputAccessoryView = accessory(clear: true)
-                text.tintColor = .clear
+                // Digits with a return key, which moves on, and a minus.
+                text.keyboardType = .numbersAndPunctuation
+                text.autocorrectionType = .no
             default:
                 break
             }
@@ -541,40 +550,64 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
         }
         view.accessibilityIdentifier = field.kind == .other ? "genui-form-\(name)-other" : "genui-form-\(name)"
         addSubview(view)
+        if let clear = clears[name] { addSubview(clear) }
         controls.append(Control(name: name, field: field, view: view))
     }
 
-    /// The bar over a number pad, a date picker or a multiline field: Clear (a date), and the
-    /// next field or Done.
-    private func accessory(clear: Bool) -> UIToolbar {
-        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        var items: [UIBarButtonItem] = []
-        if clear {
-            items.append(UIBarButtonItem(title: Strings.GenUIForm.clear, primaryAction: UIAction { [weak self] _ in self?.clearFocused() }))
+    /// A date's field: a button with the day picked, or what to do, that
+    /// opens the system's calendar over it, as a compact date picker does.
+    /// An optional date, once picked, has a clear button at its end.
+    private func dateButton(_ field: GenUIFieldMark, frame: CGRect) -> UIButton {
+        let name = field.input.name
+        let button = UIButton(type: .system)
+        button.frame = frame
+        button.contentHorizontalAlignment = .fill
+        var configuration = UIButton.Configuration.plain()
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: GenUIFormMetrics.fieldPaddingH, bottom: 0, trailing: GenUIFormMetrics.fieldPaddingH)
+        configuration.image = Glyphs.image("calendar", size: 16)
+        configuration.imagePlacement = .trailing
+        configuration.imagePadding = 8
+        button.configuration = configuration
+        button.accessibilityLabel = field.input.label
+        button.addAction(UIAction { [weak self, weak button] _ in
+            guard let self, let button else { return }
+            pickDate(name, from: button)
+        }, for: .primaryActionTriggered)
+        guard !field.input.required else { return button }
+        let clear = UIButton(type: .system)
+        var look = UIButton.Configuration.plain()
+        look.image = Glyphs.image("close", size: 18)
+        look.baseForegroundColor = UIColor(Palette.genuiTertiary)
+        look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: GenUIFormMetrics.fieldPaddingH, bottom: 0, trailing: GenUIFormMetrics.fieldPaddingH)
+        clear.configuration = look
+        clear.accessibilityLabel = Strings.GenUIForm.clear
+        clear.accessibilityIdentifier = "genui-form-\(name)-clear"
+        // Over the calendar glyph, a field tall and as wide as it needs.
+        let size = CGSize(width: clear.intrinsicContentSize.width, height: frame.height)
+        clear.frame = CGRect(origin: CGPoint(x: frame.maxX - size.width, y: frame.minY), size: size)
+        clear.addAction(UIAction { [weak self] _ in self?.form?.set(name, .text("")) }, for: .primaryActionTriggered)
+        clears[name] = clear
+        return button
+    }
+
+    /// The calendar of `name`'s date over its field. A field's keyboard
+    /// goes first; the day picked is the answer at once.
+    private func pickDate(_ name: String, from button: UIButton) {
+        guard form?.editable == true, let host = button.closestViewController, host.presentedViewController == nil else { return }
+        window?.endEditing(true)
+        let calendar = GenUIDateCalendar(date: form.flatMap { Self.date($0.value(name).text ?? "") }) { [weak self] date in
+            self?.form?.set(name, .text(Self.iso(date)))
         }
-        items.append(.flexibleSpace())
-        items.append(UIBarButtonItem(title: Strings.GenUIForm.done, primaryAction: UIAction { [weak self] _ in self?.advance() }))
-        bar.items = items
-        bar.sizeToFit()
-        return bar
+        calendar.popoverPresentationController?.sourceView = button
+        host.present(calendar, animated: true)
+        // Opened on today with nothing picked: today is the answer, as the
+        // system's compact picker shows it.
+        if form?.value(name).text?.isEmpty != false { form?.set(name, .text(Self.iso(calendar.picker.date))) }
     }
 
-    private var editing: Control? { controls.first { $0.view.isFirstResponder } }
-
-    private func clearFocused() {
-        guard let control = editing else { return }
-        form?.set(control.name, .text(""))
-        control.view.resignFirstResponder()
-    }
-
-    /// The next field takes the keyboard, or the last one lets it go.
+    /// The next typed field takes the keyboard, or the last one lets it go.
     private func advance() {
         guard let current = chain.firstIndex(where: \.isFirstResponder) else { return }
-        // A date opened without turning its wheels takes the day they show.
-        if let control = editing, case .typed(.date)? = control.field?.kind, let text = control.view as? UITextField,
-           let picker = text.inputView as? UIDatePicker, form?.value(control.name).text?.isEmpty != false {
-            form?.set(control.name, .text(Self.iso(picker.date)))
-        }
         let next = chain[(current + 1)...].first { ($0 as? UITextField)?.isEnabled ?? ($0 as? UITextView)?.isEditable ?? false }
         if let next { next.becomeFirstResponder() } else { chain[current].resignFirstResponder() }
     }
@@ -599,11 +632,8 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
                     text.isEnabled = editable && value.other != nil
                     if value.other == nil, text.isFirstResponder { text.resignFirstResponder() }
                 } else {
-                    let raw = value.text ?? ""
-                    shown = control.field?.kind == .typed(.date) ? Self.display(raw) : raw
+                    shown = value.text ?? ""
                     text.isEnabled = editable
-                    if case .typed(.date)? = control.field?.kind, let picker = text.inputView as? UIDatePicker,
-                       let date = Self.date(raw), picker.date != date { picker.date = date }
                 }
                 if text.text != shown { text.text = shown }
                 text.textColor = UIColor(editable ? Palette.cardTitle : Palette.cardDetail)
@@ -615,6 +645,22 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
                 text.isEditable = editable
                 text.textColor = UIColor(editable ? Palette.cardTitle : Palette.cardDetail)
                 placeholders[ObjectIdentifier(text)]?.isHidden = !shown.isEmpty
+            case let button as UIButton where control.field?.kind == .typed(.date):
+                let raw = value.text ?? ""
+                let picked = raw.isEmpty ? nil : Self.display(raw)
+                var configuration = button.configuration ?? .plain()
+                var title = AttributedString(picked ?? control.field?.placeholder ?? Strings.GenUIForm.pickDate)
+                title.font = GenUIFormText.field.font(in: nil)
+                title.foregroundColor = UIColor(picked == nil || !editable ? Palette.genuiTertiary : Palette.cardTitle)
+                configuration.attributedTitle = title
+                configuration.baseForegroundColor = UIColor(Palette.genuiTertiary)
+                // The clear button stands where the glyph is.
+                let clear = clears[control.name]
+                clear?.isHidden = picked == nil || !editable
+                configuration.image = clear?.isHidden == false ? nil : Glyphs.image("calendar", size: 16)
+                button.configuration = configuration
+                button.isEnabled = editable
+                button.accessibilityValue = picked
             case let button as UIButton:
                 guard let input = form.input(control.name) else { continue }
                 let picked = value.selected.first.map { input.label(of: $0) } ?? (value.other != nil ? input.other?.label : nil)
@@ -661,7 +707,7 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
             (self.superview).map { revealing?.genUIReveal($0, above: 0) }
             return
         }
-        if control.view is UITextField || control.view is UITextView, form?.editable == true, form?.input(name)?.kind != .date {
+        if control.view is UITextField || control.view is UITextView, form?.editable == true {
             control.view.becomeFirstResponder()
         } else {
             revealing?.genUIReveal(control.view, above: Self.labelRoom)
@@ -683,11 +729,11 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
     static let labelRoom: CGFloat = 32
 
     func textFieldDidBeginEditing(_ textField: UITextField) {
-        revealing?.genUIReveal(textField, above: Self.labelRoom)
+        revealing?.genUIFieldBeganEditing(textField, above: Self.labelRoom)
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) {
-        revealing?.genUIReveal(textView, above: Self.labelRoom)
+        revealing?.genUIFieldBeganEditing(textView, above: Self.labelRoom)
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -723,6 +769,52 @@ final class GenUIFormControls: UIView, UITextFieldDelegate, UITextViewDelegate {
     static func display(_ text: String) -> String {
         guard let date = date(text) else { return text }
         return DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none)
+    }
+}
+
+/// A date field's calendar: the system's inline date picker in a popover
+/// over the field, as a compact date picker opens it, on a phone too. A
+/// tap away closes it; each day picked is the field's at once.
+@MainActor
+final class GenUIDateCalendar: UIViewController, UIPopoverPresentationControllerDelegate {
+    let picker = UIDatePicker()
+
+    init(date: Date?, picked: @escaping (Date) -> Void) {
+        super.init(nibName: nil, bundle: nil)
+        picker.datePickerMode = .date
+        picker.preferredDatePickerStyle = .inline
+        if let date { picker.date = date }
+        picker.addAction(UIAction { [weak picker] _ in
+            guard let picker else { return }
+            picked(picker.date)
+        }, for: .valueChanged)
+        picker.accessibilityIdentifier = "genui-form-calendar"
+        modalPresentationStyle = .popover
+        popoverPresentationController?.delegate = self
+        popoverPresentationController?.permittedArrowDirections = [.up, .down]
+        preferredContentSize = picker.sizeThatFits(UIView.layoutFittingCompressedSize)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func loadView() {
+        view = picker
+    }
+
+    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle {
+        .none
+    }
+}
+
+private extension UIView {
+    /// The view controller this view is in, which presents over it.
+    var closestViewController: UIViewController? {
+        var responder: UIResponder? = next
+        while let current = responder {
+            if let controller = current as? UIViewController { return controller }
+            responder = current.next
+        }
+        return nil
     }
 }
 #endif

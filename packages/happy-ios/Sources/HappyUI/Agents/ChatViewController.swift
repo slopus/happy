@@ -457,13 +457,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidShow), name: UIResponder.keyboardDidShowNotification, object: nil)
         // Made after the screen's own observer, so a notification has set
         // where the keyboard rests before the list's keyboard moves.
         if !previewing {
             ultraKeyboard = ChatUltraKeyboard(
                 list: ultra.list, view: view,
                 accessoryHeight: { [weak self] in self?.heightAboveKeyboard ?? 0 },
-                hasInput: { [weak self] in self?.ownsKeyboard ?? false },
+                hasInput: { [weak self] in self?.hasKeyboard ?? false },
                 changed: { [weak self] change in self?.followUltraKeyboard(change) }
             )
         }
@@ -473,6 +474,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         tap.cancelsTouchesInView = false
         ultra.addGestureRecognizer(tap)
+        // A tap away from a form's field lets its keyboard go, heard beside
+        // the rows' own taps.
+        formTap.addTarget(self, action: #selector(tappedAwayFromField(_:)))
+        formTap.cancelsTouchesInView = false
+        formTap.delegate = self
+        ultra.addGestureRecognizer(formTap)
 
         if previewing { setUpPreview() }
         #if DEBUG
@@ -544,7 +551,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // What the keyboard did while another screen was over this one
         // went unheard: down, unless it is still this composer's.
         fingerOnKeyboard = false
-        if !ownsKeyboard { keyboardTop = .greatestFiniteMagnitude }
+        if !hasKeyboard { keyboardTop = .greatestFiniteMagnitude }
         // Group tool calls turned on or off on a screen over this one.
         if session.localSettings.groupsToolCalls != groupsToolCalls {
             groupsToolCalls = session.localSettings.groupsToolCalls
@@ -903,7 +910,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func endKeyboardDrag() {
         // A drag that never moved the keyboard receives no frame notification.
-        if !ownsKeyboard || abs(keyboardTracker.frame.minY - min(keyboardTop, view.bounds.maxY)) < 1 {
+        if !hasKeyboard || abs(keyboardTracker.frame.minY - min(keyboardTop, view.bounds.maxY)) < 1 {
             fingerOnKeyboard = false
         }
     }
@@ -923,6 +930,17 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         fingerOnKeyboard = false
         updateBar(animated: false)
         view.setNeedsLayout()
+    }
+
+    /// The keyboard a form's field brought up has landed: the field is
+    /// shown clear of the composer it carried up, unless a finger holds
+    /// the transcript.
+    @objc private func keyboardDidShow() {
+        guard revealsFormField else { return }
+        revealsFormField = false
+        guard let formField, formField.isFirstResponder, ultraKeyboard?.isDriving != true,
+              !ultra.list.isTracking, !ultra.list.isDragging else { return }
+        ultra.reveal(formField, above: formFieldAbove)
     }
 
     /// The composer goes with the keyboard: to the same place, in the same
@@ -1101,6 +1119,21 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var ownsKeyboard: Bool {
         card.textView.isFirstResponder || newWorkPanel?.name.isFirstResponder == true
     }
+
+    /// The keyboard is this screen's or a form's field in its transcript
+    /// has it: a drag down the transcript carries it away all the same.
+    private var hasKeyboard: Bool {
+        ownsKeyboard || formField?.isFirstResponder == true
+    }
+
+    /// The form's field that last took the keyboard (`genUIFieldBeganEditing`),
+    /// and the room over it its label takes.
+    private weak var formField: UIView?
+    private var formFieldAbove: CGFloat = 0
+    /// The field is shown again once the keyboard it brought up has
+    /// carried the composer up (`keyboardDidShow`).
+    private var revealsFormField = false
+    private let formTap = UITapGestureRecognizer()
 
     /// The panel centred between the bar's foot and the card's top, so it
     /// moves with the card, in the same animation, as the keyboard comes
@@ -2535,6 +2568,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
     }
 
+    @objc private func tappedAwayFromField(_ recognizer: UITapGestureRecognizer) {
+        formField?.resignFirstResponder()
+    }
+
     /// Opens or closes another agent's message, or the person's long one,
     /// where it is, as the conversation grows anywhere: read at the newest,
     /// it stays there.
@@ -2878,15 +2915,38 @@ extension ChatViewController: ChatMediaProviding, ChatFaceProviding {
     var faceImages: Images? { session.images }
 }
 
-extension ChatViewController: GenUIFieldRevealing {
-    /// A form's field took the keyboard: it is brought clear of the
-    /// composer now, and again once the keyboard has carried the composer up.
-    func genUIReveal(_ field: UIView, above: CGFloat) {
-        ultra.reveal(field, above: above)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak field] in
-            guard let field, field.window != nil else { return }
-            self?.ultra.reveal(field, above: above)
+extension ChatViewController: UIGestureRecognizerDelegate {
+    /// Only while a form's field has the keyboard, and never for a touch on
+    /// a control (another field, a switch, a menu), which is the control's.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer === formTap, formField?.isFirstResponder == true else { return false }
+        var view = touch.view
+        while let current = view, current !== ultra {
+            if current is UIControl || current is UITextView { return false }
+            view = current.superview
         }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === formTap
+    }
+}
+
+extension ChatViewController: GenUIFieldRevealing {
+    func genUIReveal(_ view: UIView, above: CGFloat) {
+        ultra.reveal(view, above: above)
+    }
+
+    /// A form's field took the keyboard: it is brought clear of the
+    /// composer now and, when the keyboard is on its way up, again once it
+    /// has carried the composer up. From then on the keyboard is the
+    /// screen's to carry away (`hasKeyboard`), as the composer's is.
+    func genUIFieldBeganEditing(_ field: UIView, above: CGFloat) {
+        formField = field
+        formFieldAbove = above
+        revealsFormField = keyboardTop >= view.bounds.maxY
+        ultra.reveal(field, above: above)
     }
 }
 

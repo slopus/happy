@@ -23,7 +23,6 @@ extension Strings {
         /// An empty date field's placeholder.
         static var pickDate: String { localized("native.genuiForm.date", "Pick a date") }
         static var clear: String { localized("native.genuiForm.clear", "Clear") }
-        static var done: String { localized("native.genuiForm.done", "Done") }
         /// The row a non-blocking form's answer is drawn as.
         /// Off the main thread, in the planner's `language`.
         static func formAnswered(language: String) -> String {
