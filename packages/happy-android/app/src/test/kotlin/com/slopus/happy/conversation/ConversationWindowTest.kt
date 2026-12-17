@@ -93,10 +93,22 @@ class ConversationWindowTest {
         assertTrue("the newest wasn't on screen: ${requests}", requests.none { it.startsWith("POST") && it.endsWith("/read") })
     }
 
-    @Test fun `opened at a message among the newest, it is read once that is on screen`() = runTest {
+    @Test fun `opened at a held message below which more wait, nothing is read until the newest is in sight`() = runTest {
         val chat = conversation()
         chat.setVisible(true)
         chat.goTo("m95")
+        advanceUntilIdle()
+        assertEquals("m95", chat.state.value.focus?.messageId)
+        assertEquals(0, requests.count { it.startsWith("POST") && it.endsWith("/read") })
+        chat.setVisible(true)
+        advanceUntilIdle()
+        assertEquals(1, requests.count { it.startsWith("POST") && it.endsWith("/read") })
+    }
+
+    @Test fun `opened at the newest message, it is read`() = runTest {
+        val chat = conversation()
+        chat.setVisible(true)
+        chat.goTo("m100")
         advanceUntilIdle()
         assertEquals(1, requests.count { it.startsWith("POST") && it.endsWith("/read") })
     }

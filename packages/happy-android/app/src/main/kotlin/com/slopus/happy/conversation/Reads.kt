@@ -22,14 +22,20 @@ import kotlinx.serialization.json.JsonObject
  */
 @Immutable
 data class ConversationRead(val userId: String, val readMessageId: String?, val readAt: Long?, val seenAt: Long?, val readSeq: Long? = null) {
-    /** Whether this read is at least as far as [other]: by place where both have one, else by the read message's time. */
-    fun reaches(other: ConversationRead): Boolean =
-        if (readSeq != null && other.readSeq != null) readSeq >= other.readSeq else (readAt ?: 0) >= (other.readAt ?: 0)
+    /**
+     * Whether this read is past [other]: by place where both have one, else by the read message's time.
+     * Two messages may share a millisecond, so an equal time is no proof of either: it isn't past.
+     */
+    fun passes(other: ConversationRead): Boolean =
+        if (readSeq != null && other.readSeq != null) readSeq > other.readSeq else (readAt ?: 0) > (other.readAt ?: 0)
 
-    /** [next] over this one: its position only when it is no older (a late or replayed one doesn't undo a newer), the latest look kept. */
+    /**
+     * [next] over this one: its position only when it is past this one's (a late or replayed one
+     * doesn't undo a newer, and a tie keeps what is held), the latest look kept.
+     */
     fun then(next: ConversationRead): ConversationRead {
         val seen = maxOf(seenAt ?: 0, next.seenAt ?: 0).takeIf { seenAt != null || next.seenAt != null }
-        return (if (next.reaches(this)) next else this).copy(seenAt = seen)
+        return (if (next.passes(this)) next else this).copy(seenAt = seen)
     }
 
     companion object {

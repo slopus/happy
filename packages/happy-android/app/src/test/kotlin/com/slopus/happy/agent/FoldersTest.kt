@@ -50,11 +50,13 @@ class FoldersTest {
         fun read(agentId: String, taskId: String?, mentions: Int, first: String?) = buildJsonObject {
             put("agentId", agentId); put("taskId", taskId); put("userId", Wire.USER); put("mentions", mentions); put("firstMentionId", first)
         }
-        val base = catalog(reads = listOf(read("a1", "t1", 0, null), read("as1", "t1", 1, "sm1"), read("ab1", null, 1, "bm1")))
+        val base = catalog(reads = listOf(read("a1", "t1", 0, null), read("as1", "t1", 1, "sm1"), read("as2", "t1", 1, "sm2"), read("ab1", null, 1, "bm1")))
         // The task's membership names the subtask's conversation and message: its row opens there.
         val task = base.copy(memberships = base.memberships + ("t1" to base.memberships.getValue("t1").with("unread", buildJsonObject { put("agentId", "as1"); put("messageId", "sm1"); put("since", 5L) })))
         assertEquals(HappyLink.Message(HappyLink.MessagePlace.Agent("as1"), "sm1"), task.waitingMention("a1"))
         assertEquals(HappyLink.Message(HappyLink.MessagePlace.Agent("ab1"), "bm1"), task.waitingMention("ab1"))
+        // A subtask opened by itself goes to its own oldest, not the task's.
+        assertEquals(HappyLink.Message(HappyLink.MessagePlace.Agent("as2"), "sm2"), task.waitingMention("as2"))
         assertNull(task.waitingMention("a2"))
     }
 

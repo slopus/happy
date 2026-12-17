@@ -1051,15 +1051,20 @@ class Conversation(
     fun goTo(messageId: String) {
         focusing.incrementAndGet()
         scope.launch(lane) {
-            try { focus(messageId) } finally {
-                // Resolved: the screen holds what it ends on, read as any open is (none past a window's end).
-                if (focusing.decrementAndGet() == 0 && visible && created && snapshot.loaded) markRead()
+            var moved = false
+            try { moved = focus(messageId) } finally {
+                if (focusing.decrementAndGet() == 0 && visible && created && snapshot.loaded) {
+                    // On the newest, or left where it was, it is read; on an older one what is below it hasn't
+                    // been seen: nothing is read until the screen says the newest is in sight again ([setVisible]).
+                    if (!moved || messageId == newestHeld()) markRead() else visible = false
+                }
             }
         }
     }
 
-    private suspend fun focus(messageId: String) {
-        if (!created || closed) return
+    /** Whether [messageId] was brought on screen. */
+    private suspend fun focus(messageId: String): Boolean {
+        if (!created || closed) return false
         // The first read lays the newest runs down: the window goes over them, not under.
         reading?.join()
         if (messageId !in messages) {
@@ -1069,12 +1074,17 @@ class Conversation(
                 throw e
             } catch (e: Exception) {
                 val unavailable = e is ConversationApiException && e.status == 404
-                return publish { it.copy(alert = if (unavailable) Problem.MessageUnavailable else describe(e)) }
+                publish { it.copy(alert = if (unavailable) Problem.MessageUnavailable else describe(e)) }
+                return false
             }
             if (messageId !in messages) adoptWindow(window)
-            if (messageId !in messages) return publish { it.copy(alert = Problem.MessageUnavailable) }
+            if (messageId !in messages) {
+                publish { it.copy(alert = Problem.MessageUnavailable) }
+                return false
+            }
         }
         publish { it.copy(focus = MessageFocus(messageId, ++focusSerial)) }
+        return true
     }
 
     /** [window] laid into the runs held: older and newer runs added where it meets them, else in their place. */

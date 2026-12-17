@@ -66,6 +66,16 @@ class ReadBoardTest {
         following.cancel()
     }
 
+    @Test fun aReplayInTheSameMillisecondKeepsWhatIsHeld() {
+        val held = ConversationRead("ann", "m3", 30, 300)
+        // An earlier message written in the same millisecond, replayed late: the position stays.
+        assertEquals(ConversationRead("ann", "m3", 30, 300), held.then(ConversationRead("ann", "m2", 30, 200)))
+        // A channel's place tells them apart: the later place wins, the earlier never.
+        val channel = ConversationRead("ann", "c3", 30, 300, readSeq = 3)
+        assertEquals("c4", channel.then(ConversationRead("ann", "c4", 30, 400, readSeq = 4)).readMessageId)
+        assertEquals("c3", channel.then(ConversationRead("ann", "c2", 30, 400, readSeq = 2)).readMessageId)
+    }
+
     @Test fun twoMessagesInOneMillisecondAreToldApart() {
         // A channel goes by place: Ann stopped at the first of two written at once.
         val channel = listOf(ConversationRead("ann", "c1", 20, 100, readSeq = 4))
