@@ -35,4 +35,6 @@
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.** { *; }
 -keep class uniffi.happy_calls_core.** { *; }
+# Rustls resolves these certificate verifier classes through JNI during the call handshake.
+-keep,includedescriptorclasses class org.rustls.platformverifier.** { *; }
 -dontwarn java.awt.**

@@ -63,3 +63,18 @@ HAPPY_MOQ_RELAY=… cargo test      # and two participants through moq-relay 0.2
 
 `cargo install moq-relay --version =0.22.2 --locked` provides the relay, as the recorder's
 tests use it. The relay tests are skipped without it.
+
+### Mobile relay handshake smoke tests
+
+These opt-in tests dial the public draft-18 relay with no credentials or media.
+An unauthorized response confirms TLS completed. They do not test two-way audio.
+
+- iOS uses Apple's Security framework. With a dedicated booted simulator, build
+  `cargo build --locked --release --example relay_handshake --target aarch64-apple-ios-sim`
+  here, then run `xcrun simctl spawn <simulator> "$PWD/target/aarch64-apple-ios-sim/release/examples/relay_handshake"`.
+- Android loads the Rustls verifier companion through JNI. Its source and MIT license
+  live in `happy-android/app/src/main/kotlin/org/rustls/platformverifier/`.
+  For relay certificates without OCSP, the companion supplies the issuer's signed
+  revocation list to Android PKIX. Keep the JNI contract in sync with Cargo.lock.
+  Run `RelayHandshakeTest` on a dedicated device with instrumentation argument
+  `relaySmoke=true`. The debug build needs the native calls core.

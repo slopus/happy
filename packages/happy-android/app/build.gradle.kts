@@ -627,6 +627,7 @@ dependencies {
     implementation(libs.tailcat)
     // The calls core's UniFFI bindings (packages/happy-calls-core/kotlin).
     implementation(libs.jna) { artifact { type = "aar" } }
+    implementation(libs.bouncycastle.prov)
 
 
     // Push (AGENTS.md "Push"): FCM, configured from google-services.json when it is there.
