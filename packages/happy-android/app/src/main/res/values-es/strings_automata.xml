@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_kind">Autómata</string>
+    <string name="automaton_chat">Chat</string>
+    <string name="automaton_canvas">Lienzo</string>
+    <string name="automaton_show_canvas">Mostrar lienzo</string>
+    <string name="automaton_show_chat">Mostrar chat</string>
+    <string name="automaton_needs_input">Esperando tu respuesta</string>
+    <string name="automaton_thinking_for">Pensando · %1$s</string>
+    <string name="automaton_recenter">Centrar</string>
+    <string name="automaton_fit">Mostrar todo</string>
+    <string name="automaton_status_ongoing">Trabajando</string>
+    <string name="automaton_status_paused">En pausa</string>
+    <string name="automaton_status_blocked">Bloqueado</string>
+    <string name="automaton_status_completed">Hecho</string>
+    <string name="automaton_status_failed">Falló</string>
+    <string name="automaton_status_canceled">Cancelado</string>
+    <string name="automaton_canvas_empty">Todavía no hay nada en el lienzo.</string>
+    <string name="automaton_canvas_failed">No se pudo cargar el lienzo.</string>
+    <string name="automaton_widget_unavailable">Esto aún no se puede mostrar aquí.</string>
+    <string name="automaton_open_file">Abrir</string>
+    <string name="automaton_log">Registro</string>
+</resources>

@@ -620,6 +620,7 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             task = resources.getString(R.string.new_work_task),
             subtask = resources.getString(R.string.agent_page_subtask),
             bot = resources.getString(R.string.new_work_bot),
+            automaton = resources.getString(R.string.automaton_kind),
             chat = resources.getString(R.string.agent_search_kind_chat),
             shared = resources.getString(R.string.agent_search_kind_shared),
             done = resources.getString(R.string.todo_done),

@@ -206,7 +206,7 @@ object AgentHomeSpec {
      * (SidebarRows.swift): a bot or a task does, a subtask or a project's
      * conversation doesn't, its title starting where a mark would.
      */
-    fun hasMark(kind: ConversationKind): Boolean = kind == ConversationKind.Bot || kind == ConversationKind.Task
+    fun hasMark(kind: ConversationKind): Boolean = kind == ConversationKind.Bot || kind == ConversationKind.Task || kind == ConversationKind.Automaton
 
 }
 

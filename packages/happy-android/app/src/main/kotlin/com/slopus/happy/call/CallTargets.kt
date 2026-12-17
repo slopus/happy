@@ -102,7 +102,7 @@ data class CallTarget(
                     agentId = row.agentId,
                     title = clean(row.title ?: "Untitled"),
                     kind = when (row.kind) {
-                        ConversationKind.Bot -> Kind.Bot
+                        ConversationKind.Bot, ConversationKind.Automaton -> Kind.Bot
                         ConversationKind.Task -> Kind.Task
                         ConversationKind.Subtask -> Kind.Subtask
                         // A conversation under another's is its subtask.

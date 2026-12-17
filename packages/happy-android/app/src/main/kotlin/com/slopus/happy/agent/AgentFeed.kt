@@ -143,6 +143,8 @@ sealed interface AgentFeedRow {
         val pinGroupId: String? = null,
         /** A draft task (`draft: true`): the person's alone, its agent unstarted, until its first message. */
         val draft: Boolean = false,
+        /** An automaton's row: the automaton's ID; its chat is [agentId]'s, shown as its replies. */
+        val automatonId: String? = null,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -169,7 +171,11 @@ val AgentFeedRow.homePage: Boolean
     get() = this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this is AgentFeedRow.OpenSpace || this == AgentFeedRow.Plugins ||
         this == AgentFeedRow.Pipelines
 
-enum class ConversationKind { Bot, Task, Project, Subtask }
+enum class ConversationKind {
+    Bot, Task, Project, Subtask,
+    /** An automaton's chat, its root agent's ([AgentFeedRow.Conversation.automatonId]). */
+    Automaton,
+}
 
 /** What a project's folder wears (API.md "Projects", `avatar`). */
 @Immutable
@@ -278,6 +284,8 @@ data class AgentFeed(
             /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
             messaging: com.slopus.happy.messaging.MessagingList? = null,
             spaces: Boolean = false,
+            /** The server's automata, listed under the bots. */
+            automata: List<com.slopus.happy.automata.Automaton> = emptyList(),
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -407,7 +415,30 @@ data class AgentFeed(
                 }
                 rows += AgentFeedRow.MessagingAdd(AgentFeedSection.DirectMessages)
             }
-            section(AgentFeedSection.Bots) { bots.forEach(::botRows) }
+            /** An automaton's row: its chat is its root agent's, which home lists nowhere else. */
+            fun automatonRow(automaton: com.slopus.happy.automata.Automaton) {
+                if (!shown.add(automaton.agentId)) return
+                val wire = catalog.agents[automaton.agentId]?.let(AgentCatalog::decodeAgent)
+                rows += AgentFeedRow.Conversation(
+                    agentId = automaton.agentId,
+                    title = automaton.name,
+                    kind = ConversationKind.Automaton,
+                    depth = 0,
+                    picture = automaton.picture,
+                    thumbhash = automaton.avatarThumbhash,
+                    seed = automaton.id,
+                    // Working while a reply is pending, never from its run (desktop's automaton list).
+                    working = automaton.replyPendingSince != null,
+                    unread = wire?.unread != null && automaton.agentId !in intents.read,
+                    blocked = automaton.status.state == "blocked",
+                    activityAt = wire?.unread?.since ?: maxOf(automaton.status.updatedAt, automaton.createdAt),
+                    automatonId = automaton.id,
+                )
+            }
+            section(AgentFeedSection.Bots) {
+                bots.forEach(::botRows)
+                automata.forEach(::automatonRow)
+            }
             /** A task's row and its subtasks', in Recent or its pin group. */
             fun taskRows(task: JsonObject, pinGroupId: String?) {
                 val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return

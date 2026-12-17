@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_kind">自動體</string>
+    <string name="automaton_chat">聊天</string>
+    <string name="automaton_canvas">畫布</string>
+    <string name="automaton_show_canvas">顯示畫布</string>
+    <string name="automaton_show_chat">顯示聊天</string>
+    <string name="automaton_needs_input">等待你的回答</string>
+    <string name="automaton_thinking_for">思考中 · %1$s</string>
+    <string name="automaton_recenter">回到中心</string>
+    <string name="automaton_fit">顯示全部</string>
+    <string name="automaton_status_ongoing">工作中</string>
+    <string name="automaton_status_paused">已暫停</string>
+    <string name="automaton_status_blocked">受阻</string>
+    <string name="automaton_status_completed">已完成</string>
+    <string name="automaton_status_failed">失敗</string>
+    <string name="automaton_status_canceled">已取消</string>
+    <string name="automaton_canvas_empty">畫布上還沒有內容。</string>
+    <string name="automaton_canvas_failed">無法載入畫布。</string>
+    <string name="automaton_widget_unavailable">這裡暫時無法顯示此內容。</string>
+    <string name="automaton_open_file">開啟</string>
+    <string name="automaton_log">日誌</string>
+</resources>

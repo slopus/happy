@@ -727,6 +727,13 @@ class AgentSession internal constructor(
         }
 
     /**
+     * The server's automata (happy-cluster `/v0/automata`), read on every
+     * connect and kept by their events; null on any server but Happy Cloud's.
+     */
+    val automata: com.slopus.happy.automata.AutomataSource? =
+        if (client.cloud) com.slopus.happy.automata.AutomataSource(com.slopus.happy.automata.ClusterAutomata(client), events, scope) else null
+
+    /**
      * The catalog with the intents on their way, as one: a delivered intent
      * leaves the catalog before the outbox, so the outbox is read first and
      * never meets an older catalog. Combined as they come, a collector could
@@ -742,8 +749,11 @@ class AgentSession internal constructor(
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogWithIntents, pinChanges, ::Pair), combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null), spacesAvailable) { users, plugins, pipelines, channels, spaces ->
-            FeedExtras(users, plugins, pipelines, channels, spaces)
+        combine(
+            team.users, pluginsAvailable, pipelinesAvailable,
+            combine(messaging?.list ?: MutableStateFlow(null), automata?.list ?: MutableStateFlow(null), ::Pair), spacesAvailable,
+        ) { users, plugins, pipelines, (channels, automata), spaces ->
+            FeedExtras(users, plugins, pipelines, channels, spaces, automata?.live.orEmpty())
         },
     ) { (current, changes), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
@@ -751,6 +761,7 @@ class AgentSession internal constructor(
         AgentFeed.derive(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels, spaces = extras.spaces,
+            automata = extras.automata,
         )
     }
         .distinctUntilChanged()
@@ -2012,6 +2023,7 @@ private data class FeedExtras(
     val pipelines: Boolean,
     val channels: com.slopus.happy.messaging.MessagingList?,
     val spaces: Boolean,
+    val automata: List<com.slopus.happy.automata.Automaton>,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

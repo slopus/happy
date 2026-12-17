@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_kind">Automat</string>
+    <string name="automaton_chat">Czat</string>
+    <string name="automaton_canvas">Kanwa</string>
+    <string name="automaton_show_canvas">Pokaż kanwę</string>
+    <string name="automaton_show_chat">Pokaż czat</string>
+    <string name="automaton_needs_input">Czeka na Twoją odpowiedź</string>
+    <string name="automaton_thinking_for">Myśli · %1$s</string>
+    <string name="automaton_recenter">Wyśrodkuj</string>
+    <string name="automaton_fit">Pokaż wszystko</string>
+    <string name="automaton_status_ongoing">Pracuje</string>
+    <string name="automaton_status_paused">Wstrzymany</string>
+    <string name="automaton_status_blocked">Zablokowany</string>
+    <string name="automaton_status_completed">Gotowe</string>
+    <string name="automaton_status_failed">Niepowodzenie</string>
+    <string name="automaton_status_canceled">Anulowano</string>
+    <string name="automaton_canvas_empty">Na kanwie jeszcze nic nie ma.</string>
+    <string name="automaton_canvas_failed">Nie udało się wczytać kanwy.</string>
+    <string name="automaton_widget_unavailable">Tego nie da się tu jeszcze pokazać.</string>
+    <string name="automaton_open_file">Otwórz</string>
+    <string name="automaton_log">Dziennik</string>
+</resources>

@@ -53,6 +53,7 @@ import com.slopus.happy.agent.string
 import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.chat.obj
 import com.slopus.happy.connection.RequestCategory
+import com.slopus.happy.conversation.TranscriptDisplay
 import com.slopus.happy.conversation.AgentRequest
 import com.slopus.happy.conversation.Conversation
 import com.slopus.happy.conversation.ConversationApi
@@ -321,6 +322,8 @@ internal fun AgentSession.makeConversation(
         onUserMessage()
         clearPushes(agentId, emptyList())
     },
+    // An automaton's root agent's chat shows its replies alone; one found later is switched by its screen.
+    initialDisplay = if (automata?.list?.value?.byAgent(agentId) != null) TranscriptDisplay.AutomatonReplies else TranscriptDisplay.Full,
 )
 
 /** Which settings pages this connection has ([com.slopus.happy.ui.connection.SettingsLinks]): a link to any other reads as its words. */
@@ -568,6 +571,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     // Each is asked for once, so one the server refuses isn't asked again whenever the catalog moves.
     val task by remember(session, conversation) { session.taskAccess(conversation.agentId) }.collectAsStateWithLifecycle(null)
     LaunchedEffect(holder, task) { task?.let(holder::followTask) }
+    val automaton = rememberAutomatonPane(session, conversation, nav, route.connectionId)
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
@@ -585,6 +589,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             usage = usage,
             onRefreshUsage = session.usage::refresh,
             bubbleColor = settings.userMessageBubbleColor,
+            automaton = automaton,
             actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable) {
                 ConversationScreenActions(
                     onBack = { nav.popBackStack() },
@@ -658,6 +663,35 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         val title = stringResource(R.string.common_error)
         val ok = stringResource(R.string.common_ok)
         HappyAlert(Alert(title, it, listOf(AlertButton(ok))), onDismiss = conversation::dismissAlert)
+    }
+}
+
+/**
+ * The automaton whose root agent's chat [conversation] is, as its screen
+ * shows it ([com.slopus.happy.ui.automata.AutomatonPane]): the chat shown as
+ * its replies, Thinking while a reply is pending, and its canvas a toggle
+ * away. Null for any other chat, and on a server without automata.
+ */
+@Composable
+private fun rememberAutomatonPane(session: AgentSession, conversation: Conversation, nav: NavHostController, connectionId: String): com.slopus.happy.ui.automata.AutomatonPane? {
+    val automata = session.automata ?: return null
+    val list by automata.list.collectAsStateWithLifecycle()
+    LaunchedEffect(automata) { if (!automata.list.value.loaded) automata.refresh() }
+    val automaton = list.byAgent(conversation.agentId) ?: return null
+    LaunchedEffect(conversation) { conversation.setDisplay(TranscriptDisplay.AutomatonReplies) }
+    LaunchedEffect(conversation, automaton.replyPendingSince) { conversation.setReplyPending(automaton.replyPendingSince) }
+    val source = remember(automata, automaton.id) { automata.canvas(automaton.id) }
+    LaunchedEffect(source) { if (!source.canvas.value.loaded) source.refresh() }
+    val view = remember(automaton.id) { com.slopus.happy.ui.automata.CanvasView() }
+    var canvasShown by rememberSaveable(automaton.id) { mutableStateOf(false) }
+    val actions = remember(conversation, nav, connectionId) {
+        com.slopus.happy.ui.automata.CanvasActions(
+            onMessage = { words -> conversation.send(words) },
+            onOpenWeb = { url -> nav.openBrowser(connectionId, url, conversation.agentId) },
+        )
+    }
+    return remember(automaton, source, view, canvasShown, actions) {
+        com.slopus.happy.ui.automata.AutomatonPane(automaton, source, view, canvasShown, { canvasShown = it }, actions)
     }
 }
 

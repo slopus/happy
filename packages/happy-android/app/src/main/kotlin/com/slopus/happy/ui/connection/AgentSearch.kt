@@ -369,6 +369,7 @@ class AgentSearchWords(
     val task: String = "Task",
     val subtask: String = "Subtask",
     val bot: String = "Bot",
+    val automaton: String = "Automaton",
     val chat: String = "Chat",
     val shared: String = "Shared",
     val done: String = "Done",
@@ -463,6 +464,7 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
         val flat = row.copy(depth = 0)
         val kind = when (row.kind) {
             ConversationKind.Bot -> words.bot
+            ConversationKind.Automaton -> words.automaton
             ConversationKind.Task -> words.task
             ConversationKind.Subtask -> words.subtask
             ConversationKind.Project -> folders[row.agentId] ?: words.chat

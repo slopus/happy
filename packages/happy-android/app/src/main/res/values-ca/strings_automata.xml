@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_kind">Autòmat</string>
+    <string name="automaton_chat">Xat</string>
+    <string name="automaton_canvas">Llenç</string>
+    <string name="automaton_show_canvas">Mostra el llenç</string>
+    <string name="automaton_show_chat">Mostra el xat</string>
+    <string name="automaton_needs_input">Esperant la teva resposta</string>
+    <string name="automaton_thinking_for">Pensant · %1$s</string>
+    <string name="automaton_recenter">Centra</string>
+    <string name="automaton_fit">Mostra-ho tot</string>
+    <string name="automaton_status_ongoing">Treballant</string>
+    <string name="automaton_status_paused">En pausa</string>
+    <string name="automaton_status_blocked">Bloquejat</string>
+    <string name="automaton_status_completed">Fet</string>
+    <string name="automaton_status_failed">Ha fallat</string>
+    <string name="automaton_status_canceled">Cancel·lat</string>
+    <string name="automaton_canvas_empty">Encara no hi ha res al llenç.</string>
+    <string name="automaton_canvas_failed">No s’ha pogut carregar el llenç.</string>
+    <string name="automaton_widget_unavailable">Això encara no es pot mostrar aquí.</string>
+    <string name="automaton_open_file">Obre</string>
+    <string name="automaton_log">Registre</string>
+</resources>

@@ -253,6 +253,38 @@ fun ConversationScreen(
      * own agent is still archived. Null for no task's.
      */
     task: com.slopus.happy.agent.TaskAccess? = null,
+    /**
+     * An automaton's chat ([com.slopus.happy.ui.automata.AutomatonPane]): its replies signed with its
+     * name and face, its Chat and Canvas toggle at the bar's end, and its canvas in the transcript's
+     * place while shown. Null for every other chat.
+     */
+    automaton: com.slopus.happy.ui.automata.AutomatonPane? = null,
+) {
+    CompositionLocalProvider(com.slopus.happy.ui.automata.LocalAutomatonSign provides automaton?.sign) {
+        ConversationScreenBody(
+            state, actions, modifier, link, usage, onRefreshUsage, opensAttach, roleCanSend, roleCanCompose, place, viewers, people, self, draft, task, automaton,
+        )
+    }
+}
+
+@Composable
+private fun ConversationScreenBody(
+    state: ConversationState,
+    actions: ConversationScreenActions,
+    modifier: Modifier,
+    link: LinkState,
+    usage: Map<String, com.slopus.happy.conversation.AccountUsage>,
+    onRefreshUsage: (List<String>) -> Unit,
+    opensAttach: Boolean,
+    roleCanSend: Boolean,
+    roleCanCompose: Boolean,
+    place: TranscriptPlace?,
+    viewers: @Composable () -> Unit,
+    people: List<com.slopus.happy.agent.TeamUser>,
+    self: String?,
+    draft: Boolean,
+    task: com.slopus.happy.agent.TaskAccess?,
+    automaton: com.slopus.happy.ui.automata.AutomatonPane?,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -395,6 +427,16 @@ fun ConversationScreen(
     // A held message lifts over the chat, blurred and veiled behind it above the composer (iOS 8c2a92172).
     val lift = remember { MessageLift() }
     val blur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
+    // An automaton's canvas grows in over the chat, which recedes under it, and the composer goes with the chat.
+    val canvasShown = automaton?.canvasShown == true
+    val reveal by androidx.compose.animation.core.animateFloatAsState(
+        if (canvasShown) 1f else 0f,
+        androidx.compose.animation.core.tween(com.slopus.happy.ui.automata.AutomatonPaneSpec.REVEAL_MILLIS, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "automaton.reveal",
+    )
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(canvasShown) { if (canvasShown) keyboardController?.hide() }
+    val chatShown = reveal < 1f
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalMessageLift provides lift) {
             GlassBarLayout(
@@ -403,14 +445,14 @@ fun ConversationScreen(
                     .then(if (editorAt != null) Modifier.clearAndSetSemantics {} else Modifier),
                 ground = colors.surface,
                 source = glass,
-                // Only the transcript runs under the bar; the other states are held below the bar's foot.
-                feathered = phase == TranscriptPhase.Rows,
+                // Only the transcript runs under the bar, or a canvas; the other states are held below the bar's foot.
+                feathered = phase == TranscriptPhase.Rows || canvasShown,
                 bar = {
                     // One status line, under the title and nowhere else: the
                     // link while it isn't live, otherwise what the agent
                     // is doing. Its room is always kept, so neither the title nor
                     // the transcript moves when the link or the work changes.
-                    val working = activityLabel(state.activity)
+                    val working = state.thinkingSince?.let { com.slopus.happy.ui.automata.thinkingLabel(it) } ?: activityLabel(state.activity)
                     val syncing = state.syncing || (state.created && !state.loaded)
                     // The link on its way, or the chat still catching up: said with the spinner, as home's title says it.
                     val linkWords = linkStatusWords(if (link == LinkState.Online && syncing) LinkState.Syncing else link)
@@ -425,7 +467,7 @@ fun ConversationScreen(
                     val running = activityShimmers(state.activity)
                     ConversationBar(
                         // An existing chat is never "New chat", not even before it's read: blank until then.
-                        title = state.title ?: when {
+                        title = automaton?.automaton?.name ?: state.title ?: when {
                             !state.created -> stringResource(R.string.session_new_chat)
                             state.loaded -> stringResource(R.string.conversation_untitled)
                             else -> ""
@@ -445,7 +487,8 @@ fun ConversationScreen(
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
                         if (state.created) viewers()
-                        ConversationHeaderActions(state, actions, composes = roleCanCompose)
+                        if (automaton != null) com.slopus.happy.ui.automata.AutomatonToggle(automaton)
+                        else ConversationHeaderActions(state, actions, composes = roleCanCompose)
                     }
                 },
             ) { top ->
@@ -453,7 +496,15 @@ fun ConversationScreen(
                     val barFoot = top - GlassSpec.feather
                     // The loader fades into the transcript, and every state into the next.
                     // The chat blurs behind a held message; the composer stays sharp ([liftClear]).
-                    Crossfade(phase, Modifier.liftBackdrop(lift, blur), label = "transcript") { shown ->
+                    if (chatShown) Crossfade(
+                        phase,
+                        Modifier.liftBackdrop(lift, blur).graphicsLayer {
+                            alpha = 1f - reveal
+                            scaleX = 1f - com.slopus.happy.ui.automata.AutomatonPaneSpec.CHAT_RECEDE * reveal
+                            scaleY = scaleX
+                        },
+                        label = "transcript",
+                    ) { shown ->
                         when (shown) {
                             TranscriptPhase.Loading -> LoadingIndicator(
                                 Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight).testTag(ConversationScreenTags.LOADING),
@@ -481,6 +532,16 @@ fun ConversationScreen(
                             TranscriptPhase.Rows -> ConversationTranscript(shownRows, state.hasMore, state.loadingOlder, state.olderFailed, listState, bubble, rowActions, actions.onLoadOlder, top, dockHeight, glass, keyboard, flight, folds, place)
                         }
                     }
+                    // The canvas records into the bar's glass while it shows, as the transcript does under it.
+                    if (automaton != null && reveal > 0f) com.slopus.happy.ui.automata.AutomatonCanvasPane(
+                        automaton, state.log, top,
+                        Modifier.graphicsLayer {
+                            alpha = reveal
+                            val grown = 1f - com.slopus.happy.ui.automata.AutomatonPaneSpec.CANVAS_GROW * (1f - reveal)
+                            scaleX = grown
+                            scaleY = grown
+                        }.glassSource(glass),
+                    )
                     // New work: Task or Bot and a name under the kind's picture, centred between the bar and the
                     // composer, riding the keyboard with it; it fades once the work is made.
                     // As last chosen, for the fade after it is made.
@@ -493,19 +554,24 @@ fun ConversationScreen(
                     // What scrolls under the dock goes soft and pale over the dock's top 48, full width. The fade
                     // starts at the dock's top, as Telegram's lies inside its input zone (ChatActivityFadeView),
                     // so the newest message, which rests above the dock, is never under it.
-                    Box(
+                    if (chatShown) Box(
                         Modifier
                             .align(Alignment.BottomCenter)
                             .aboveKeyboard(keyboard)
                             .fillMaxWidth()
                             .height(dockHeight)
+                            .graphicsLayer { alpha = 1f - reveal }
                             .glassFade(glass, colors.surface, blurs)
                             .testTag(ConversationScreenTags.FADE),
                     )
-                    if (phase == TranscriptPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) { ConversationJump(listState, state.activity, dockHeight) }
-                    Column(
+                    if (phase == TranscriptPhase.Rows && chatShown) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) { ConversationJump(listState, state.activity, dockHeight) }
+                    if (chatShown) Column(
                         Modifier
                             .align(Alignment.BottomCenter)
+                            .graphicsLayer {
+                                alpha = 1f - reveal
+                                translationY = reveal * dock
+                            }
                             .riding(keyboard)
                             .fillMaxWidth()
                             .keyboardPadding(keyboard)

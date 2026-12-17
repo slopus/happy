@@ -241,6 +241,13 @@ sealed interface ConversationRow {
     data class Collaborator(override val key: String, val senderAgentId: String, val text: String, val blocks: List<MarkdownBlock>) : ConversationRow
 
     /**
+     * An automaton's name and face over the replies and cards under it
+     * ([TranscriptDisplay.AutomatonReplies]), where its words begin after a
+     * person's; the screen knows whose they are.
+     */
+    data class Signature(override val key: String) : ConversationRow
+
+    /**
      * A turn that failed, with Retry while it can help and nobody acted on it yet.
      * [kind] is the typed failure's (null from an older daemon), [providerType]
      * its account's family, [pool] whether a routing pool ran out, [createdAt]
@@ -404,6 +411,9 @@ class ConversationRowBuilder(
     /** Told the artifacts calls show whose artifact isn't read yet, so each card's preview is read. */
     var shown: ((List<String>) -> Unit)? = null
 
+    /** How much of the transcript its rows show; set before the first message is built. */
+    var display: TranscriptDisplay = TranscriptDisplay.Full
+
     /**
      * [names]: the message's words may hold a reference, or it shows an artifact's card, so its rows follow [references];
      * a configuration record's follow [catalog].
@@ -422,7 +432,7 @@ class ConversationRowBuilder(
         val here = here
         // Rows that can't be built are the message's placeholder, never a broken chat.
         val rows = try {
-            build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog)
+            build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog, display)
         } catch (e: Exception) {
             listOf(undisplayable(message.id, "rows: ${e.javaClass.simpleName}"))
         }
@@ -498,8 +508,18 @@ class ConversationRowBuilder(
             here: ((com.slopus.happy.agent.HappyUrl) -> Boolean)? = null,
             /** [ConversationRowBuilder.catalog]. */
             catalog: ModeCatalog? = null,
+            /** [ConversationRowBuilder.display]. */
+            display: TranscriptDisplay = TranscriptDisplay.Full,
         ): List<ConversationRow> {
             val id = message.id
+            // An automaton's chat: people's messages, and the agent's replies and cards; nothing else of it.
+            if (display == TranscriptDisplay.AutomatonReplies) {
+                val sender = message.senderAgentId
+                if (message.role == "agent" && (sender == null || sender == agentId)) {
+                    return AutomatonTranscript.rows(message, { key, call -> toolRows(key, call, references, agentId) }, hasPage)
+                }
+                if (message.role != "user" || sender != null) return emptyList()
+            }
             message.undisplayable?.let { return listOf(undisplayable(id, it)) }
             if (message.role == "service") {
                 failureOf(message)?.let { return listOf(it) }

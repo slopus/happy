@@ -1137,7 +1137,7 @@ internal fun agentKind(row: AgentFeedRow.Conversation?, subtask: Boolean?, paren
     ConversationKind.Bot -> AgentKind.Bot
     ConversationKind.Task -> AgentKind.Task
     ConversationKind.Subtask -> AgentKind.Subtask
-    ConversationKind.Project -> AgentKind.Conversation
+    ConversationKind.Project, ConversationKind.Automaton -> AgentKind.Conversation
     null -> when {
         subtask == true -> AgentKind.Subtask
         parentAgentId != null -> AgentKind.Subagent

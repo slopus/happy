@@ -352,6 +352,7 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
             // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
             is ConversationRow.Artifact -> ArtifactCard(row, actions, content)
             is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)
+            is ConversationRow.Signature -> com.slopus.happy.ui.automata.AutomatonSignature(content)
             is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
             is ConversationRow.Failure -> FailureRow(row, actions, content)
             is ConversationRow.Undisplayable -> UndisplayableRow(row, actions, content)

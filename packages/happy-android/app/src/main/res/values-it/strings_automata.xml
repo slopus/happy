@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_kind">Automa</string>
+    <string name="automaton_chat">Chat</string>
+    <string name="automaton_canvas">Tela</string>
+    <string name="automaton_show_canvas">Mostra la tela</string>
+    <string name="automaton_show_chat">Mostra la chat</string>
+    <string name="automaton_needs_input">In attesa della tua risposta</string>
+    <string name="automaton_thinking_for">Sta pensando · %1$s</string>
+    <string name="automaton_recenter">Centra</string>
+    <string name="automaton_fit">Mostra tutto</string>
+    <string name="automaton_status_ongoing">Al lavoro</string>
+    <string name="automaton_status_paused">In pausa</string>
+    <string name="automaton_status_blocked">Bloccato</string>
+    <string name="automaton_status_completed">Fatto</string>
+    <string name="automaton_status_failed">Non riuscito</string>
+    <string name="automaton_status_canceled">Annullato</string>
+    <string name="automaton_canvas_empty">Ancora niente sulla tela.</string>
+    <string name="automaton_canvas_failed">Impossibile caricare la tela.</string>
+    <string name="automaton_widget_unavailable">Questo non si può ancora mostrare qui.</string>
+    <string name="automaton_open_file">Apri</string>
+    <string name="automaton_log">Registro</string>
+</resources>

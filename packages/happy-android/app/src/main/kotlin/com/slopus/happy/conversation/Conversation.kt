@@ -135,6 +135,12 @@ data class ConversationState(
      * and those shown here before the computer's copy came ([Conversation.showActionResult]).
      */
     val actionResults: List<GenUiActionResult> = emptyList(),
+    /** How much of the transcript [rows] show. */
+    val display: TranscriptDisplay = TranscriptDisplay.Full,
+    /** An automaton's log as its messages hold it, oldest first ([TranscriptDisplay.AutomatonReplies] only). */
+    val log: List<AutomatonLogLine> = emptyList(),
+    /** Since when an automaton's reply has been pending (ms since 1970): its Thinking line counts from here. */
+    val thinkingSince: Long? = null,
 ) {
     val title: String? get() = agent?.title?.takeIf { it.isNotBlank() } ?: knownTitle?.takeIf { it.isNotBlank() }
     /** As the agent says ([AgentInfo.sendable]): an internal subagent, driven by its parent, or an archived chat takes no messages. */
@@ -233,7 +239,12 @@ class Conversation(
     private val partials: () -> Boolean = { false },
     /** The person sent a message here (the composer's, a voice call's or a skill's): the chat's push alerts can go. */
     private val sent: () -> Unit = {},
+    /** How much of the transcript shows at first: an automaton's root agent's chat shows its replies only ([setDisplay]). */
+    initialDisplay: TranscriptDisplay = TranscriptDisplay.Full,
 ) {
+    /** [setDisplay]'s. */
+    private var display: TranscriptDisplay = initialDisplay
+
     /**
      * A send on its way: the person's [text], its pictures and its [files].
      * To a computer that takes attachments every one goes as one
@@ -292,6 +303,7 @@ class Conversation(
             newWork = newTask?.let { NewWork(initialChoice.takeIf { makesBots || it.kind != WorkKind.Bot } ?: WorkChoice(), bots = makesBots) },
             // New work opens with the keyboard up, in its composer (iOS's focus with the push).
             composerFocus = newTask?.let { ComposerFocus(1, initialDraft.length) },
+            display = initialDisplay,
         ),
     )
     val state: StateFlow<ConversationState> = _state.asStateFlow()
@@ -303,6 +315,7 @@ class Conversation(
         shown = this@Conversation.references?.let { reader -> reader::readArtifacts }
         hasPage = hasSettingsPage
         here = this@Conversation.here
+        display = this@Conversation.display
     }
     private val runs = ArrayList<Pair<String, MutableList<String>>>()
     /** Each run's status, start and end as last read, so it is kept as it came. */
@@ -336,6 +349,8 @@ class Conversation(
     private var activeRunStartedAt: Long? = null
     /** A run is going: from `run.started` until it finishes or the agent goes idle. */
     private var running = false
+    /** [setReplyPending]'s. */
+    private var replyPendingSince: Long? = null
     private var visible = false
     private var observing = true
     private var closed = false
@@ -451,6 +466,32 @@ class Conversation(
                 // No longer following its events: not current until it reads again.
                 publish { it.copy(syncing = false, synced = false, loadingOlder = false) }
             }
+        }
+    }
+
+    /**
+     * Shows the transcript as [display] says: the chat found to be an
+     * automaton's after it opened is built again as its replies.
+     */
+    fun setDisplay(display: TranscriptDisplay) {
+        scope.launch(lane) {
+            if (this@Conversation.display == display) return@launch
+            this@Conversation.display = display
+            builder.display = display
+            builder.forget(emptySet())
+            publish { it.copy(display = display) }
+        }
+    }
+
+    /**
+     * An automaton's reply is pending since [since] (ms since 1970), or none
+     * is (null): the one thing its chat's Thinking line follows.
+     */
+    fun setReplyPending(since: Long?) {
+        scope.launch(lane) {
+            if (replyPendingSince == since) return@launch
+            replyPendingSince = since
+            publish()
         }
     }
 
@@ -1954,6 +1995,7 @@ class Conversation(
     }
 
     private fun derive(base: ConversationState): ConversationState {
+        if (display == TranscriptDisplay.AutomatonReplies) return deriveReplies(base)
         val agent = agent
         val working = running || agent?.isWorking == true || outgoing.any { it.accepted }
         val parentAgentId = agent?.parentAgentId
@@ -2064,6 +2106,53 @@ class Conversation(
             draft = draft,
             unsettledSends = outgoing.any { !it.accepted && it.action == null },
             actionResults = messages.values.mapNotNull { m -> m.genUiAction?.let(GenUiActionResult::parse) } + outgoing.mapNotNull { it.action },
+        )
+    }
+
+    /**
+     * [derive] for an automaton's chat ([TranscriptDisplay.AutomatonReplies]):
+     * its rows as they come, signed where the agent's words begin after a
+     * person's, with no turn ends, folds or sections; Thinking only while a
+     * reply is pending; never working, so the composer offers no Stop.
+     */
+    private fun deriveReplies(base: ConversationState): ConversationState {
+        builder.catalog = catalog
+        val rows = ArrayList<ConversationRow>()
+        val ordered = ArrayList<Message>()
+        for ((_, ids) in runs) for (id in ids) messages[id]?.let { message ->
+            ordered += message
+            rows += sentAt(builder.rows(message, agentId, agent?.parentAgentId, false))
+        }
+        for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, agent?.parentAgentId, false)) }
+        for (send in outgoing) {
+            val action = send.action
+            if (action != null) {
+                if (action.mark != null) rows += ConversationRow.SelfNote("${send.id}:action", send.id, null, "", null, action)
+                continue
+            }
+            val delivery = send.failure?.let(Delivery::Failed) ?: if (send.accepted) Delivery.Pending else Delivery.Sending
+            val text = shown(send)
+            rows += ConversationRow.User("${send.id}:user", send.id, text, com.slopus.happy.chat.markdown.parseMessageMarkdown(text, hasSettingsPage), send.images + send.thumbnails, delivery, shownAt.getOrPut(send.id) { send.sentAt })
+        }
+        if (opened.isNotEmpty()) rows.replaceAll { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it }
+        builder.forget(messages.keys)
+        val newestFirst = AutomatonTranscript.signed(rows).asReversed().toList()
+        typesetter?.prepare(newestFirst)
+        val since = replyPendingSince
+        return base.copy(
+            created = created,
+            newWork = null,
+            rows = newestFirst,
+            agent = agent,
+            mode = mode,
+            catalog = catalog,
+            working = false,
+            activity = if (since != null) Activity.Thinking else null,
+            draft = draft,
+            unsettledSends = outgoing.any { !it.accepted && it.action == null },
+            actionResults = messages.values.mapNotNull { m -> m.genUiAction?.let(GenUiActionResult::parse) } + outgoing.mapNotNull { it.action },
+            log = AutomatonTranscript.log(ordered),
+            thinkingSince = since,
         )
     }
 

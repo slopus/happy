@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_kind">オートマトン</string>
+    <string name="automaton_chat">チャット</string>
+    <string name="automaton_canvas">キャンバス</string>
+    <string name="automaton_show_canvas">キャンバスを表示</string>
+    <string name="automaton_show_chat">チャットを表示</string>
+    <string name="automaton_needs_input">あなたの回答を待っています</string>
+    <string name="automaton_thinking_for">考え中 · %1$s</string>
+    <string name="automaton_recenter">中央に戻す</string>
+    <string name="automaton_fit">すべて表示</string>
+    <string name="automaton_status_ongoing">作業中</string>
+    <string name="automaton_status_paused">一時停止</string>
+    <string name="automaton_status_blocked">ブロック中</string>
+    <string name="automaton_status_completed">完了</string>
+    <string name="automaton_status_failed">失敗</string>
+    <string name="automaton_status_canceled">キャンセル</string>
+    <string name="automaton_canvas_empty">キャンバスにはまだ何もありません。</string>
+    <string name="automaton_canvas_failed">キャンバスを読み込めませんでした。</string>
+    <string name="automaton_widget_unavailable">これはまだここに表示できません。</string>
+    <string name="automaton_open_file">開く</string>
+    <string name="automaton_log">ログ</string>
+</resources>
