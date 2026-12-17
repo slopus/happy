@@ -40,13 +40,16 @@ public enum OnboardingChatLayout {
         public static let dotGap: CGFloat = 6
         /// Complete, under the last agent bubble.
         public static let completeGap: CGFloat = 18
+        public static let noteGap: CGFloat = 4
+        /// How far the dots hop.
+        public static let dotHop: CGFloat = 5
         /// The footer's own room around what it holds.
         public static let footerPadding = LayoutInsets(top: 8, left: 0, bottom: 12, right: 0)
         /// The text bar: the field's least height, the send button in it.
         public static let field: CGFloat = 50
         public static let send: CGFloat = 38
         public static let sendInset: CGFloat = 6
-        /// Options wrap in right-aligned rows, as a reply would sit.
+        /// Options wrap in left-aligned rows, under the agent's question (Steve, 2026-12-17).
         public static let optionGap: CGFloat = 8
         public static let optionHeight: CGFloat = 44
         public static let optionPadding: CGFloat = RoundButtonMetrics.of(.normal).paddingHorizontal + 2
@@ -63,11 +66,13 @@ public enum OnboardingChatLayout {
         case problem(CGSize)
         /// Complete: its pill's size.
         case complete(CGSize)
+        /// A quiet line under the person's answer on its way (reconnecting).
+        case note(CGSize)
 
         var side: Int {
             switch self {
             case .agent, .typing: 0
-            case .user: 1
+            case .user, .note: 1
             case .problem, .complete: 2
             }
         }
@@ -106,6 +111,7 @@ public enum OnboardingChatLayout {
             if let previous {
                 switch row {
                 case .complete: y += Metrics.completeGap
+                case .note: y += Metrics.noteGap
                 default: y += previous.side == row.side && row.side != 2 ? Metrics.sameGap : Metrics.turnGap
                 }
             }
@@ -120,6 +126,10 @@ public enum OnboardingChatLayout {
                 let frame = CGRect(origin: CGPoint(x: column.minX, y: y), size: Metrics.typing)
                 placed.append(Placed(frame: frame, text: frame))
                 y += frame.height
+            case .note(let size):
+                let frame = CGRect(x: column.maxX - min(column.width, size.width), y: y, width: min(column.width, size.width), height: size.height)
+                placed.append(Placed(frame: frame, text: frame))
+                y += size.height
             case .problem(let size), .complete(let size):
                 let w = min(column.width, size.width)
                 let frame = CGRect(x: (column.midX - w / 2).rounded(), y: y, width: w, height: size.height)
@@ -160,7 +170,7 @@ public enum OnboardingChatLayout {
     }
 
     /// The options in the footer, each its label's width plus padding (as
-    /// wide as the column at most), in rows that wrap, right-aligned.
+    /// wide as the column at most), in rows that wrap, left-aligned.
     public static func options(_ labels: [CGSize], column: CGRect) -> (height: CGFloat, frames: [CGRect]) {
         let widths = labels.map { min(column.width, ceil($0.width) + 2 * Metrics.optionPadding) }
         var rows: [[Int]] = []
@@ -178,24 +188,36 @@ public enum OnboardingChatLayout {
         var y = Metrics.footerPadding.top
         for (r, row) in rows.enumerated() {
             if r > 0 { y += Metrics.optionGap }
-            var x = column.maxX
-            for index in row.reversed() {
-                x -= widths[index]
+            var x = column.minX
+            for index in row {
                 frames[index] = CGRect(x: x, y: y, width: widths[index], height: Metrics.optionHeight)
-                x -= Metrics.optionGap
+                x += widths[index] + Metrics.optionGap
             }
             y += Metrics.optionHeight
         }
         return (rows.isEmpty ? 0 : y + Metrics.footerPadding.bottom, frames)
     }
 
+    /// The text bar's whole room in the footer: what the transcript always
+    /// leaves under it, so an input coming or going never moves it.
+    public static var restingFooter: CGFloat { Metrics.footerPadding.top + Metrics.field + Metrics.footerPadding.bottom }
+
     /// The screen: the transcript from the top to the footer, the footer
     /// on the keyboard or the safe area's bottom, whichever is higher.
     /// `keyboardTop` is the keyboard's top in the view; nil while it is
-    /// down. A footer of no height leaves the transcript to the bottom.
+    /// down. The transcript ends `restingFooter` over that line however
+    /// little the footer holds, and higher only for a taller one (options
+    /// in two rows).
     public static func screen(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat?, footer: CGFloat) -> (transcript: CGRect, footer: CGRect) {
         let floor = min(size.height - safeArea.bottom, keyboardTop ?? size.height)
         let footerFrame = CGRect(x: 0, y: floor - footer, width: size.width, height: footer)
-        return (CGRect(x: 0, y: 0, width: size.width, height: max(0, footerFrame.minY)), footerFrame)
+        return (CGRect(x: 0, y: 0, width: size.width, height: max(0, floor - max(footer, restingFooter))), footerFrame)
     }
+
+    /// The dots' hop: each rises `dotHop` and lands, a beat after the one
+    /// before. Offsets in y, over one cycle, for a keyframe animation.
+    public static let hop: [CGFloat] = [0, -Metrics.dotHop, 0, 0]
+    public static let hopTimes: [Double] = [0, 0.25, 0.5, 1]
+    public static let hopCycle: Double = 1.1
+    public static let hopStagger: Double = 0.16
 }

@@ -15,19 +15,26 @@ extension Strings {
         static let listedTitle = "New server"
         static let listedSubtitle = "Finish setting it up"
 
+        /// Under an answer that hasn't reached the server after a few tries.
+        static let reconnecting = "Reconnecting…"
+
         static func problem(_ problem: OnboardingChatState.Problem) -> String {
             let reason: OnboardingChatState.Reason
             let what: String
             switch problem {
             case .read(let r): (reason, what) = (r, "The chat couldn’t be loaded.")
-            case .send(let r): (reason, what) = (r, "Your message wasn’t sent.")
+            case .send(let r): (reason, what) = (r, "Your answer wasn’t taken.")
             case .complete(let r): (reason, what) = (r, "Your server couldn’t be set up.")
             }
             switch reason {
-            case .unreachable: return "\(what) \(HappyCloud.unreachable)"
+            case .unknownMessage: return "\(what) The chat moved on; answer its latest message."
+            case .invalidAnswer(let message?): return "\(what) \(message)"
+            case .invalidAnswer(nil): return "\(what) Try a different answer."
+            case .tooLong: return "That’s too long for one message. Try something shorter."
             case .tooMany: return "This chat has taken all the messages it can."
             case .notCompletable: return "The chat isn’t finished yet."
-            case .message(let message): return "\(what) \(message)"
+            case .refused(let message?): return "\(what) \(message)"
+            case .refused(nil): return what
             }
         }
     }
