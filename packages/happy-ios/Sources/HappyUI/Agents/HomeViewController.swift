@@ -160,6 +160,7 @@ final class HomeViewController: UIViewController {
         sidebar.menu = { [weak self] row in self?.pinMenu(for: row) }
         sidebar.spaceRemoval = { [weak self] row in self?.spaceRemoval(row) }
         sidebar.onFold = { [weak self] row in self?.fold(row) }
+        sidebar.onAdd = { [weak self] row in self?.add(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
         sidebar.onScroll = { [weak self] in self?.listDidScroll() }
         sidebar.onMove = { [weak self] in self?.onListScroll?() }
@@ -805,8 +806,6 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
             show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row)), for: row, animated: animated)
-        case .space where row.targetKind == MessagingRows.actionKind:
-            openMessagingAction(row, session: session)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
@@ -839,10 +838,24 @@ final class HomeViewController: UIViewController {
         }
     }
 
-    private func openMessagingAction(_ row: Row, session: Session) {
+    /// A heading's "+": new work of its kind, or Happy Messaging's own.
+    func add(_ row: Row) {
+        guard let session, let add = row.add else { return }
+        switch add {
+        case .task: makeNewWork()
+        case .bot:
+            // People don't make bots here: the Chief of Staff does, asked in its conversation.
+            guard let host = parent ?? navigationController?.topViewController else { return }
+            ChiefOfStaffAsk.open(.newBot, session: session, from: host)
+        case .channel, .directMessage: openMessagingAction(add, row: row, session: session)
+        case .folder, .page: break
+        }
+    }
+
+    private func openMessagingAction(_ add: SectionAdd, row: Row, session: Session) {
         guard let host = parent ?? navigationController?.topViewController else { return }
-        switch row.id {
-        case MessagingRows.addChannel:
+        switch add {
+        case .channel:
             let browse = { [weak self] in self?.show(BrowseChannelsViewController(session: session), for: row, animated: true) }
             if session.gate.allows(.messagingChannelsCreate) {
                 let sheet = UIAlertController(title: Strings.Messaging.addChannels, message: nil, preferredStyle: .actionSheet)
@@ -854,7 +867,7 @@ final class HomeViewController: UIViewController {
             } else {
                 browse()
             }
-        case MessagingRows.newMessage:
+        case .directMessage:
             let picker = PeoplePickerViewController(session: session, title: Strings.Messaging.pickPeople, action: Strings.Messaging.start,
                                                     maximum: 8) { _ in }
             picker.openChannel = { ids in

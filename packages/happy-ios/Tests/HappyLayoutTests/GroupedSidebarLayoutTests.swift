@@ -144,6 +144,39 @@ final class GroupedSidebarLayoutTests: XCTestCase {
         XCTAssertEqual(result.contentHeight, 456 + 24)
     }
 
+    private func assertRect(_ actual: CGRect?, _ expected: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+        guard let actual else { return XCTFail("no frame", file: file, line: line) }
+        for (a, e) in zip([actual.minX, actual.minY, actual.width, actual.height], [expected.minX, expected.minY, expected.width, expected.height]) {
+            XCTAssertEqual(a, e, accuracy: 0.001, file: file, line: line)
+        }
+    }
+
+    /// A heading's "+" stands on the rows' column where it has no fold, and
+    /// one square before the fold where it has; the title ends short of it.
+    func testAHeadingsAddStandsBeforeItsFold() {
+        let frames = grouped([
+            .init(kind: .row),
+            .init(kind: .section, hasMark: false, hasFold: true, hasAdd: true),
+            .init(kind: .row),
+            .init(kind: .section, hasMark: false, hasAdd: true),
+            .init(kind: .row),
+        ]).frames
+        XCTAssertEqual(frames[1].box, CGRect(x: 16, y: 70, width: 358, height: 36))
+        XCTAssertEqual(frames[1].chevron, CGRect(x: 329 + 2 * third, y: 76 + 2 * third, width: 27, height: 27))
+        XCTAssertEqual(frames[1].add, CGRect(x: 290 + 2 * third, y: 76 + 2 * third, width: 27, height: 27))
+        assertRect(frames[1].label, CGRect(x: 32, y: 81, width: 252 + 2 * third, height: 18))
+        // A touch on the "+" makes; one on the fold folds.
+        XCTAssertEqual(frames[1].addHit, CGRect(x: 278 + 2 * third, y: 70, width: 51, height: 36))
+        XCTAssertFalse(frames[1].addHit!.contains(CGPoint(x: frames[1].chevron!.midX, y: frames[1].chevron!.midY)))
+
+        XCTAssertEqual(frames[3].box, CGRect(x: 16, y: 168, width: 358, height: 36))
+        XCTAssertEqual(frames[3].add, CGRect(x: 329 + 2 * third, y: 174 + 2 * third, width: 27, height: 27))
+        assertRect(frames[3].addHit, CGRect(x: 317 + 2 * third, y: 168, width: 56 + third, height: 36))
+        XCTAssertEqual(frames[3].label, CGRect(x: 32, y: 179, width: 291 + 2 * third, height: 18))
+        XCTAssertNil(frames[0].add)
+        XCTAssertNil(frames[2].add)
+    }
+
     /// Each row's ends mirror each other in its card, as in the plain list.
     func testEachEndsMarkIsAsFarFromItsCardsEdge() {
         typealias M = Metrics

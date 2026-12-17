@@ -120,16 +120,15 @@ final class PinnedTasksTests: XCTestCase {
     // MARK: Home's rows
 
     /// Each group a heading over its tasks after the bots, a folded one's
-    /// tasks hidden, then Recent under its own heading.
+    /// tasks hidden, then the rest under Tasks.
     func testHomeShowsGroupsThenRecent() throws {
         let all = SidebarRows.make(try desktop(), settings: [:])
         XCTAssertEqual(labels(Rows.visible(all)), [
             "Artifacts",
-            "—", "Happy",
+            "# Bots", "Happy",
             "# Launch", "Two", "Two's helper", "One",
             "# Someday",
-            "—", "# Recent", "Three",
-            "—",
+            "# Tasks", "Three",
         ])
         // Folded, not gone: search still finds it.
         XCTAssertTrue(all.contains { $0.id == "task:t4" })
@@ -142,25 +141,25 @@ final class PinnedTasksTests: XCTestCase {
         XCTAssertEqual(all.first { $0.id == "task:t3" }?.pinGroupId, nil)
         XCTAssertTrue(all.filter { $0.targetKind == "task" && $0.depth == 0 }.allSatisfy(\.pinnable))
         // The phone's home keeps the groups with the bots and tasks.
-        XCTAssertEqual(labels(Drawer.home(Rows.visible(all))), ["Happy", "# Launch", "Two", "Two's helper", "One", "# Someday", "—", "# Recent", "Three"])
+        XCTAssertEqual(labels(Drawer.home(Rows.visible(all))), ["# Bots", "Happy", "# Launch", "Two", "Two's helper", "One", "# Someday", "# Tasks", "Three"])
     }
 
-    /// Without pins, the tasks stand in the person's own order, untitled, as before.
+    /// Without pins, the tasks stand in the person's own order under Tasks.
     func testWithoutPinsTasksKeepTheirOrder() throws {
         let without = Self.fixture.replacingOccurrences(of: #""taskPins":{"#, with: #""ignored":{"#)
         let rows = Rows.visible(SidebarRows.make(try desktop(without), settings: [:]))
-        XCTAssertEqual(labels(rows), ["Artifacts", "—", "Happy", "—", "One", "Two", "Two's helper", "Three", "Four", "—"])
+        XCTAssertEqual(labels(rows), ["Artifacts", "# Bots", "Happy", "# Tasks", "One", "Two", "Two's helper", "Three", "Four"])
         XCTAssertFalse(rows.contains { $0.pinnable })
     }
 
-    /// Every task pinned: no Recent heading over nothing. A group of tasks
-    /// the person isn't in shows nothing.
-    func testNothingInRecentHasNoHeading() throws {
+    /// Every task pinned: Tasks stays, its "+" over nothing. A group of
+    /// tasks the person isn't in shows nothing.
+    func testNothingLeftUnpinnedKeepsTheTasksHeading() throws {
         var desktop = try desktop()
         desktop.taskPins?.groups[1].tasks.append(PinnedTask(taskId: "t3", pinnedAt: 1))
         desktop.taskPins?.groups.append(PinGroup(id: "gnot", name: "Not mine", tasks: [PinnedTask(taskId: "t5", pinnedAt: 1)]))
         let rows = Rows.visible(SidebarRows.make(desktop, settings: [:]))
-        XCTAssertEqual(labels(rows), ["Artifacts", "—", "Happy", "# Launch", "Two", "Two's helper", "One", "# Someday", "—", "—"])
+        XCTAssertEqual(labels(rows), ["Artifacts", "# Bots", "Happy", "# Launch", "Two", "Two's helper", "One", "# Someday", "# Tasks"])
     }
 
     // MARK: Changes

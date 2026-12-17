@@ -73,6 +73,11 @@ public enum GroupedSidebarMetrics {
     public static let headingSize: CGFloat = 13
     /// The heading's fold, smaller than a row's, on the rows' trailing column.
     public static let headingGlyph: CGFloat = 14
+    /// A heading's "+", a little larger than its fold: the one thing on the
+    /// heading a finger is meant to find.
+    public static let headingAddGlyph: CGFloat = 18
+    /// How far before its "+" a touch still makes something.
+    public static let headingAddSlop: CGFloat = 12
     /// From a card down to the next heading.
     public static let headingGap: CGFloat = 14
     /// Between two cards with no heading between them: Settings'.

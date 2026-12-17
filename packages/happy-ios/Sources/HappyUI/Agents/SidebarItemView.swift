@@ -337,6 +337,13 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         item.owner?.tap(self, at: gesture.location(in: self))
     }
 
+    /// Whether `point`, in the slot, is on the heading's "+": the heading's
+    /// whole height and from a little before the glyph to the card's end,
+    /// so a finger finds it though the glyph is small.
+    func isOnAdd(_ point: CGPoint) -> Bool {
+        frames.addHit?.contains(point) == true
+    }
+
     // MARK: Swipe
 
     /// Whether `point`, in the slot, is on the action the swipe uncovered.
@@ -462,7 +469,8 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
 
     private func applyAccessibility() {
         let row = row
-        isAccessibilityElement = row.kind != .separator
+        applyAddAccessibility(row)
+        isAccessibilityElement = row.kind != .separator && row.add == nil
         accessibilityLabel = row.kind == .separator ? nil : row.label
         accessibilityIdentifier = "row:\(row.kind):\(row.label)"
         var traits: UIAccessibilityTraits = row.kind == .section ? .header : row.kind == .separator ? .none : .button
@@ -476,6 +484,36 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         let folded = row.kind == .section ? row.collapsed.map { $0 ? Strings.Pins.collapsed : Strings.Pins.expanded } : nil
         let value = [folded, row.isNew ? Strings.newRow : nil, row.isDraft ? Strings.TaskDrafts.marker : nil, wears, item.entry.drawing.shimmers ? Strings.workingRow : nil, SidebarLineChanges.accessibility(row.lineChanges), row.count.map(Strings.Feed.unreadCount), MessagingBadge.spoken(row.badge)].compactMap { $0 }
         accessibilityValue = value.isEmpty ? nil : value.joined(separator: ", ")
+    }
+
+    /// A heading with a "+" is two elements: its title, a heading that
+    /// folds where it folds, and the "+", a button of its own.
+    private func applyAddAccessibility(_ row: Row) {
+        guard row.kind == .section, let add = row.add, let frame = frames.add, let hit = frames.addHit else {
+            accessibilityElements = nil
+            return
+        }
+        let title = SidebarHeadingElement(accessibilityContainer: self)
+        title.accessibilityLabel = row.label
+        title.accessibilityTraits = .header
+        title.accessibilityValue = row.collapsed.map { $0 ? Strings.Pins.collapsed : Strings.Pins.expanded }
+        title.accessibilityFrameInContainerSpace = CGRect(x: box.minX, y: box.minY, width: max(0, hit.minX - box.minX), height: box.height)
+        title.activate = { [weak self] in
+            guard let self, row.collapsed != nil, let owner = item.owner else { return false }
+            owner.tap(self, at: CGPoint(x: frames.label.midX, y: box.midY))
+            return true
+        }
+        let button = SidebarHeadingElement(accessibilityContainer: self)
+        button.accessibilityLabel = Strings.SectionAdd.label(add)
+        button.accessibilityTraits = .button
+        button.accessibilityIdentifier = "add:\(add.rawValue)"
+        button.accessibilityFrameInContainerSpace = hit
+        button.activate = { [weak self] in
+            guard let self, let owner = item.owner else { return false }
+            owner.tap(self, at: CGPoint(x: frame.midX, y: frame.midY))
+            return true
+        }
+        accessibilityElements = [title, button]
     }
 
     override var accessibilityFrame: CGRect {
@@ -563,5 +601,11 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         }
         return "drawingView \(drawingView.frame) ready \(drawingView.isDisplayReady) window \(window != nil) [" + hosts.joined(separator: ", ") + "]"
     }
+}
+/// One of a heading's two VoiceOver elements (`SidebarItemView.applyAddAccessibility`).
+@MainActor
+final class SidebarHeadingElement: UIAccessibilityElement {
+    var activate: (() -> Bool)?
+    override func accessibilityActivate() -> Bool { activate?() ?? false }
 }
 #endif

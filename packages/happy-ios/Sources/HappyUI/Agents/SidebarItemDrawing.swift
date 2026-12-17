@@ -77,6 +77,11 @@ struct SidebarItemDrawing: Drawing, Equatable {
             if row.collapsed != nil, let glyph = frame.chevronGlyph {
                 Self.drawGlyph(chevron(GroupedSidebarMetrics.headingGlyph), color: UIColor(Palette.settingsSecondary), in: glyph)
             }
+            if let add = frame.add {
+                let side = GroupedSidebarMetrics.headingAddGlyph
+                Self.drawGlyph(glyph("add", size: side), color: UIColor(Palette.settingsSecondary),
+                               in: CGRect(x: add.midX - side / 2, y: add.midY - side / 2, width: side, height: side))
+            }
             return
         default:
             break

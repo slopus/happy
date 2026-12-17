@@ -3,32 +3,26 @@ import HappyWire
 
 /// Home's two Happy Messaging sections, as desktop's sidebar lists them:
 /// "Channels", a "# name" row each (its "#" in the mark's lane, a lock
-/// there for a private one) and Add
-/// channels at its foot; "Direct messages", a row each with the other
-/// people's names and the first one's face, and New message at its foot.
+/// there for a private one); "Direct messages", a row each with the other
+/// people's names and the first one's face. Each heading's "+" adds
+/// channels or starts a message (`Row.add`), as every section's heading
+/// makes what it holds.
 /// A row with unread messages is bold with their count, emphasised when
 /// one mentions the person; one only marked unread wears a dot in the
 /// mention badge's red.
 public enum MessagingRows {
     public static let channelsSection = "messaging:channels"
     public static let directSection = "messaging:dms"
-    public static let addChannel = "messaging:add-channel"
-    public static let newMessage = "messaging:new-dm"
-    /// The row kinds home opens a channel or DM for, and the two actions.
+    /// The row kind home opens a channel or DM for.
     public static let channelKind = "channel"
-    public static let actionKind = "messaging"
 
     public struct Labels: Equatable, Sendable {
         public var channels: String
         public var directMessages: String
-        public var addChannel: String
-        public var newMessage: String
 
-        public init(channels: String = "Channels", directMessages: String = "Direct messages", addChannel: String = "Add channels", newMessage: String = "New message") {
+        public init(channels: String = "Channels", directMessages: String = "Direct messages") {
             self.channels = channels
             self.directMessages = directMessages
-            self.addChannel = addChannel
-            self.newMessage = newMessage
         }
     }
 
@@ -41,23 +35,19 @@ public enum MessagingRows {
                             labels: Labels = Labels()) -> [Row] {
         var rows: [Row] = []
         let list = MessagingRules.sorted(channels)
-        rows.append(Row(id: channelsSection, nodeId: channelsSection, kind: .section, label: labels.channels))
+        var channelsHeading = Row(id: channelsSection, nodeId: channelsSection, kind: .section, label: labels.channels)
+        channelsHeading.add = .channel
+        rows.append(channelsHeading)
         for joined in list where joined.channel.kind == .channel {
             rows.append(row(joined, me: me, names: names, photos: photos))
         }
-        rows.append(action(addChannel, labels.addChannel))
-        rows.append(Row(id: directSection, nodeId: directSection, kind: .section, label: labels.directMessages))
+        var directHeading = Row(id: directSection, nodeId: directSection, kind: .section, label: labels.directMessages)
+        directHeading.add = .directMessage
+        rows.append(directHeading)
         for joined in list where joined.channel.kind == .dm {
             rows.append(row(joined, me: me, names: names, photos: photos))
         }
-        rows.append(action(newMessage, labels.newMessage))
         return rows
-    }
-
-    static func action(_ id: String, _ label: String) -> Row {
-        var row = Row(id: id, nodeId: id, kind: .space, label: label, mark: .glyph("add"), targetKind: actionKind)
-        row.targetId = id
-        return row
     }
 
     /// What the screen `row` opens is called, before the screen has read

@@ -3,8 +3,8 @@ import HappyWire
 
 /// Desktop's happyAgentSidebarTree and happyAgentSections, projected once
 /// off-main for Home and search. A subtask-owned worktree is never listed twice.
-/// Sections have no titles and nothing folds: each section is parted from
-/// the one before by a separator, and every nested row is shown.
+/// Every section has its title, with a "+" where the phone makes what it
+/// holds (`Row.add`); only folders fold, and every nested row is shown.
 public enum SidebarRows {
     /// Desktop's fixed Feed row (Activity), first of all, shown while the
     /// computer keeps a feed for the person: how many entries they haven't seen.
@@ -51,8 +51,12 @@ public enum SidebarRows {
             }
         }
         for owner in bots + tasks + groups.flatMap(\.1) { if let agent = owner.agent { collect(agent) } }
-        func separator(_ id: String) {
-            rows.append(Row(id: id, nodeId: id, kind: .separator, label: ""))
+        // Every section is titled, on the phone too, and its "+"
+        // makes what it holds where the phone can.
+        func heading(_ id: String, _ title: String, add: SectionAdd?) {
+            var row = Row(id: id, nodeId: id, kind: .section, label: title)
+            row.add = add
+            rows.append(row)
         }
         // As desktop draws them: a repo wears its own picture when it has one
         // (a cloned repo), and a project without one or a worktree nothing.
@@ -106,11 +110,10 @@ public enum SidebarRows {
         }
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
         rows += messaging
-        separator("direct:bots")
+        heading("direct:bots", "Bots", add: .bot)
         for bot in bots { botRow(bot) }
         // After all bots (and their sessions), before any pinned tasks.
         if !openedSpaces.isEmpty {
-            if rows.last?.id == "direct:bots" { rows.removeLast() }
             rows += Drawer.openedSection(openedSpaces.map(\.row))
         }
         if desktop.tasks != nil {
@@ -129,11 +132,7 @@ public enum SidebarRows {
                     if rows.indices.contains(at) { rows[at].pinnable = true }
                 }
             }
-            separator("direct:tasks")
-            // Named once there are pins to tell it from.
-            if pins != nil, !tasks.isEmpty {
-                rows.append(Row(id: "direct:recent", nodeId: "direct:recent", kind: .section, label: "Recent", targetKind: "recent"))
-            }
+            heading("direct:tasks", "Tasks", add: .task)
             for task in tasks {
                 guard let agent = task.agent else { continue }
                 let at = rows.count
@@ -142,8 +141,10 @@ public enum SidebarRows {
             }
         }
         if !DesktopSettingKeys.projectsHidden(settings) {
-            separator("direct:projects")
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
+            // The phone makes no projects: a title over them, no "+", and
+            // nothing at all while there are none.
+            if !projects.isEmpty { heading("direct:projects", "Projects", add: nil) }
             for project in projects {
                 folder("project:\(project.id)", project.name, workspaceId: project.id, depth: 0, kind: "project", mark: projectMark(project))
                 for agent in project.agents where agent.parentAgentId == nil { agentRow(agent, depth: 1) }

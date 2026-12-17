@@ -47,7 +47,7 @@ final class DrawerTests: XCTestCase {
 
     func testHomeIsTheBotsTasksAndProjects() throws {
         let home = Drawer.home(try rows())
-        XCTAssertEqual(home.map(\.id), ["bot:cos", "session:cos-sub", "bot:helper", "direct:tasks", "task:t1", "direct:projects", "project:p1", "session:root"])
+        XCTAssertEqual(home.map(\.id), ["direct:bots", "bot:cos", "session:cos-sub", "bot:helper", "direct:tasks", "task:t1", "direct:projects", "project:p1", "session:root"])
     }
 
     /// A group with nothing in it leaves no divider of its own.

@@ -100,7 +100,7 @@ final class SpaceAppTests: XCTestCase {
             let rows = SidebarRows.make(desktop, settings: [:], openedSpaces: account.items, plugins: true)
             XCTAssertEqual(rows.first?.label, "Artifacts")
             XCTAssertEqual(rows.compactMap(\.openSpace), account.items)
-            if !account.items.isEmpty { XCTAssertEqual(rows[2].label, "Spaces") }
+            if !account.items.isEmpty { XCTAssertEqual(rows[2...3].map(\.label), ["Bots", "Spaces"]) }
             XCTAssertFalse(Drawer.home(rows).contains { $0.id.hasPrefix("open-spaces:") })
             XCTAssertFalse(Drawer.home(rows).contains { $0.openSpace != nil })
             return Drawer.items(rows, home: Drawer.homeRow(label: "Home"))

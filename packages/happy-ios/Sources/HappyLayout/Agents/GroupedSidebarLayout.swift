@@ -160,13 +160,22 @@ extension SidebarLayout {
         let shrink = G.headingGlyph / M.chevronGlyph
         frame.chevron = lane
         frame.chevronGlyph = CGRect(x: pixel(cardRight - G.endCenter - G.headingGlyph / 2 - ink.dx * shrink), y: pixel(midY - G.headingGlyph / 2 - ink.dy * shrink), width: G.headingGlyph, height: G.headingGlyph)
+        var end = lane.minX
+        if row.hasAdd {
+            // The "+" takes the fold's square, or the one before it.
+            let add = row.hasFold ? lane.offsetBy(dx: -(M.trailing + M.trailingGap), dy: 0) : lane
+            frame.add = add
+            let start = add.minX - G.headingAddSlop
+            frame.addHit = CGRect(x: start, y: box.minY, width: (row.hasFold ? lane.minX : box.maxX) - start, height: box.height)
+            end = add.minX
+        }
         var x = cardX + G.markInset
         if row.hasMark {
             // A pin group's icon, on the title's line, the title after it.
             frame.mark = CGRect(x: x, y: pixel(midY - G.headingMark / 2), width: G.headingMark, height: G.headingMark)
             x += G.headingMark + G.headingMarkGap
         }
-        frame.label = CGRect(x: x, y: titleY, width: max(0, lane.minX - sectionFoldGap - x), height: G.headingLine)
+        frame.label = CGRect(x: x, y: titleY, width: max(0, end - sectionFoldGap - x), height: G.headingLine)
         return frame
     }
 }

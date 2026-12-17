@@ -77,7 +77,7 @@ final class PinnedTasksEngineTests: XCTestCase {
     }
 
     private static func recent(_ snapshot: HomeSnapshot) -> [String] {
-        guard let start = snapshot.rows.firstIndex(where: { $0.id == "direct:recent" }) else { return [] }
+        guard let start = snapshot.rows.firstIndex(where: { $0.id == "direct:tasks" }) else { return [] }
         return snapshot.rows[(start + 1)...].prefix { $0.kind != .separator }.filter { $0.depth == 0 }.map(\.label)
     }
 

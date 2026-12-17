@@ -55,6 +55,11 @@ public struct Places: Equatable, Sendable {
     }
 }
 
+/// What a section heading's "+" makes (`Row.add`).
+public enum SectionAdd: String, Equatable, Sendable {
+    case bot, task, channel, directMessage, folder, page
+}
+
 /// One drawn row of the V2 sidebar, as `happyAgentSpacesItems` makes
 /// it: everything a cell renders, and nothing it does not, so two equal rows
 /// draw the same.
@@ -163,6 +168,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A channel's or DM's unread messages (`MessagingRules.badge`): a count
     /// at the row's end, or a dot in its trailing square.
     public var badge: MessagingRules.Badge = .none
+    /// A section heading's "+": what it makes in its section; nil for none.
+    public var add: SectionAdd?
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id

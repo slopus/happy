@@ -22,8 +22,9 @@ public enum SidebarLayout {
         /// Rows nested under it fold: its chevron takes the trailing square,
         /// and a status or dot stands just before it.
         public var hasFold: Bool
-        /// A section heading's "+", which makes new work in it: one square
-        /// before its fold, always shown.
+        /// A section heading's "+", which makes something new in it: in
+        /// the trailing square, or one square before its fold.
+        public var hasAdd: Bool
         /// The fold points right ("›"), not down ("⌄"): its ink weighs elsewhere.
         public var foldClosed: Bool
         public var lineChangesWidth: CGFloat
@@ -32,8 +33,9 @@ public enum SidebarLayout {
         /// grouped list, the row is `detailRowHeight` tall.
         public var hasDetail: Bool
 
-        public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false) {
+        public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, hasAdd: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false) {
             self.kind = kind
+            self.hasAdd = hasAdd
             self.depth = depth
             self.hasMark = hasMark
             self.hasTrailing = hasTrailing
@@ -61,7 +63,12 @@ public enum SidebarLayout {
         /// optical centre is the fold's: `trailingCenter` from the right,
         /// on the row's middle. On whole pixels at `scale`.
         public var chevronGlyph: CGRect?
-        /// A section's "+", one square before its fold.
+        /// A section's "+" (`hasAdd`): its glyph's square.
+        public var add: CGRect?
+        /// Where a touch on the heading is the "+": the heading's height,
+        /// from a little before the "+" to the fold's square or the end,
+        /// never on the fold's.
+        public var addHit: CGRect?
         /// A separator's hairline, across the row box's whole width.
         public var rule: CGRect?
         /// The working signal, the braille loader, in the trailing square's place.

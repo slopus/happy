@@ -69,6 +69,8 @@ final class SidebarList: UIView {
     var onSwipe: ((Row) -> Void)?
     /// A heading that folds was tapped (a pin group's); nil: home folds nothing.
     var onFold: ((Row) -> Void)?
+    /// A heading's "+" was tapped (`Row.add`).
+    var onAdd: ((Row) -> Void)?
     var images: Images?
 
     /// The list moved: a finger, a glide or a jump.
@@ -686,8 +688,10 @@ final class SidebarList: UIView {
         let row = view.row
         switch row.kind {
         case .section:
-            // Only a pin group's heading folds, and the server keeps it.
-            if row.collapsed != nil { onFold?(row) }
+            // Its "+" makes something new in the section; anywhere else, only
+            // a folder's heading folds, and the server keeps it.
+            if row.add != nil, view.isOnAdd(point) { onAdd?(row) }
+            else if row.collapsed != nil { onFold?(row) }
         case .separator:
             break
         default:
