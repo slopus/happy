@@ -25,7 +25,9 @@
     <string name="scan_close">閉じる</string>
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">閉じる</string>
-    <string name="scan_hint">カメラを QR コードに向けてください</string>
+    <string name="scan_hint">カラフルな H または QR コードをスキャンしてください</string>
+    <string name="scan_hold_steady">カメラを動かさないでください</string>
+    <string name="scan_h_failed">H を確認できませんでした。新しいコードを試すか、QR コードをスキャンしてください。</string>
     <string name="scan_open_settings">設定を開く</string>
     <string name="scan_torch_on">ライトをオン</string>
     <string name="scan_torch_off">ライトをオフ</string>

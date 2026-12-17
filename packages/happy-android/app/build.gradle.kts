@@ -151,6 +151,9 @@ android {
     // be that version.
     ndkVersion = libs.versions.android.ndk.get()
     providers.environmentVariable("ANDROID_NDK_HOME").orNull?.let { ndkPath = it }
+    externalNativeBuild {
+        ndkBuild { path = file("src/main/jni/Android.mk") }
+    }
 
     defaultConfig {
         applicationId = applicationIds.getValue("release")

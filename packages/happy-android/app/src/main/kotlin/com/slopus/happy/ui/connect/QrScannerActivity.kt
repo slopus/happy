@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -50,10 +51,10 @@ import com.slopus.happy.analytics.PermissionSurface
 import com.slopus.happy.camera.CameraBinding
 import com.slopus.happy.camera.CameraFailure
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.slopus.happy.HappyApplication
+import com.slopus.happy.connection.ComputerSignInApi
 import com.slopus.happy.ui.call.CallFrame
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -65,9 +66,9 @@ import com.slopus.happy.ui.theme.ThemePreference
 import java.util.concurrent.Executors
 
 /**
- * The QR scanner ([CameraQrScanner]): [QrScannerScreen] over the back
- * camera, dark whatever the app's theme. It finishes with the first code it
- * reads; close or system back is a cancel.
+ * The QR and H scanner ([CameraQrScanner]): [QrScannerScreen] over the back
+ * camera, dark whatever the app's theme. It finishes with the first QR or
+ * verified H. Close or system back is a cancel.
  */
 class QrScannerActivity : ComponentActivity() {
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -95,7 +96,7 @@ class QrScannerActivity : ComponentActivity() {
                 ProvideWindowLayout {
                     val scan = Contract.request(intent)
                     if (graph != null) {
-                        CallFrame(graph.calls) { QrScannerRoute(scan = scan, onResult = ::finishWith) }
+                        CallFrame(graph.calls) { QrScannerRoute(scan = scan, computerSignIn = graph.computerSignIn, onResult = ::finishWith) }
                     } else {
                         QrScannerRoute(scan = scan, onResult = ::finishWith)
                     }
@@ -160,7 +161,7 @@ class QrScannerActivity : ComponentActivity() {
  * the camera.
  */
 @Composable
-internal fun QrScannerRoute(scan: ScanRequest = ScanRequest(), onResult: (ScanResult) -> Unit) {
+internal fun QrScannerRoute(scan: ScanRequest = ScanRequest(), computerSignIn: ComputerSignInApi? = null, onResult: (ScanResult) -> Unit) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val granted = { ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }
@@ -180,9 +181,13 @@ internal fun QrScannerRoute(scan: ScanRequest = ScanRequest(), onResult: (ScanRe
     var surfaceRequest by remember { mutableStateOf<SurfaceRequest?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torchOn by remember { mutableStateOf(false) }
+    var prismPages by remember { mutableStateOf(0) }
+    var prismFailed by remember { mutableStateOf(false) }
     if (access == CameraAccess.Granted) {
         val window = LocalWindowLayout.current
         QrCameraBinding(
+            computerSignIn = computerSignIn,
+            onProgress = { pages, failed -> prismPages = pages; prismFailed = failed },
             fill = ScanFocus.fill(viewfinderSide(window.width, window.height).value, window.width.value, window.height.value),
             onSurfaceRequest = { surfaceRequest = it },
             onCamera = { camera = it },
@@ -195,6 +200,8 @@ internal fun QrScannerRoute(scan: ScanRequest = ScanRequest(), onResult: (ScanRe
     }
     QrScannerScreen(
         access = access,
+        prismPages = prismPages,
+        prismFailed = prismFailed,
         torchOn = camera?.takeIf { it.cameraInfo.hasFlashUnit() }?.let { torchOn },
         onTorch = {
             com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairTorch)
@@ -239,6 +246,8 @@ internal fun QrScannerRoute(scan: ScanRequest = ScanRequest(), onResult: (ScanRe
  */
 @Composable
 private fun QrCameraBinding(
+    computerSignIn: ComputerSignInApi?,
+    onProgress: (Int, Boolean) -> Unit,
     fill: Float,
     onSurfaceRequest: (SurfaceRequest?) -> Unit,
     onCamera: (Camera?) -> Unit,
@@ -247,9 +256,11 @@ private fun QrCameraBinding(
 ) {
     val context = LocalContext.current
     val currentOnDecoded by rememberUpdatedState(onDecoded)
+    val currentOnProgress by rememberUpdatedState(onProgress)
     val currentOnFailed by rememberUpdatedState(onFailed)
     val analysis = remember {
         ImageAnalysis.Builder()
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
             .setResolutionSelector(
                 ResolutionSelector.Builder()
                     .setResolutionStrategy(
@@ -262,11 +273,24 @@ private fun QrCameraBinding(
     }
     val executor = remember { Executors.newSingleThreadExecutor() }
     val main = remember(context) { ContextCompat.getMainExecutor(context) }
-    DisposableEffect(analysis) {
-        analysis.setAnalyzer(executor, QrAnalyzer { text -> main.execute { currentOnDecoded(text) } })
-        onDispose {
+    val scope = rememberCoroutineScope()
+    val wake = remember(computerSignIn) { computerSignIn?.let { PrismWake(it::wakePrism) } }
+    DisposableEffect(executor) { onDispose { executor.shutdown() } }
+    LifecycleResumeEffect(analysis, computerSignIn) {
+        val session = ScanSession(
+            scope, resolve = { computerSignIn?.resolvePrism(it) },
+            wake = wake,
+            onProgress = { pages, failed -> currentOnProgress(pages, failed) },
+            onDecoded = { currentOnDecoded(it) },
+        )
+        analysis.setAnalyzer(executor, QrAnalyzer(
+            onPrism = if (computerSignIn == null) null else { reading -> main.execute { session.prism(reading) } },
+            onDecoded = { text -> main.execute { session.decoded(text) } },
+        ))
+        onPauseOrDispose {
+            session.close()
             analysis.clearAnalyzer()
-            executor.shutdown()
+            currentOnProgress(0, false)
         }
     }
     CameraBinding(

@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -15,13 +16,18 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /**
  * Happy on a computer asking to be signed in from this phone:
@@ -43,6 +49,22 @@ class ComputerCode private constructor(internal val key: String, internal val ra
             val raw = CanonicalBase64Url.decode(key)?.takeIf { it.size == 32 } ?: return null
             return ComputerCode(key, raw)
         }
+    }
+}
+
+/** A complete H carries 60 bits of a domain-separated digest, never a host or an approval. */
+internal class PrismPrefix private constructor(val value: String) {
+    override fun toString() = "PrismPrefix(…)"
+
+    fun verify(key: String): ComputerCode? {
+        val code = ComputerCode.parse(ComputerCode.PREFIX + key) ?: return null
+        val digest = MessageDigest.getInstance("SHA-256").apply { update("happy-prism:v1\n".encodeToByteArray()) }
+        return code.takeIf { CanonicalBase64Url.encode(digest.digest(it.raw)).take(10) == value }
+    }
+
+    companion object {
+        private val format = Regex("[A-Za-z0-9_-]{10}")
+        fun parse(text: String): PrismPrefix? = if (format.matches(text)) PrismPrefix(text) else null
     }
 }
 
@@ -164,6 +186,50 @@ internal class ComputerSignInApi(
     private val wait: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val client = http.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+
+    private fun prismCall(body: JsonObject, wake: Boolean): Call {
+        val path = if (wake) "prism/wake" else "prism"
+        val request = Request.Builder().url("${relay.value}/v2/auth/sign-in-request/$path")
+            .header("Accept", "application/json")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        return client.newCall(request).apply { timeout().timeout(if (wake) 3 else 8, TimeUnit.SECONDS) }
+    }
+
+    /** Only a hint to start Desktop's motion. Discard any response, even if it contains a key. */
+    fun wakePrism(face: Int): Call? {
+        if (face !in 0..0x7ffff) return null
+        val call = prismCall(buildJsonObject { put("face", face) }, wake = true)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = Unit
+            override fun onResponse(call: Call, response: Response) = response.close()
+        })
+        return call
+    }
+
+    /** One read-only lookup at the build's relay. QR or leaving the scanner cancels even a pending body read. */
+    suspend fun resolvePrism(prefix: PrismPrefix): ComputerCode? = suspendCancellableCoroutine { continuation ->
+        val call = prismCall(buildJsonObject { put("prefix", prefix.value) }, wake = false)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = continuation.resume(null)
+            override fun onResponse(call: Call, response: Response) {
+                val code = response.use {
+                    if (it.code != 200 || it.priorResponse != null) return@use null
+                    try {
+                        val source = it.body.source()
+                        if (source.request(1025)) return@use null
+                        val json = Json.parseToJsonElement(source.readUtf8()) as? JsonObject
+                        json?.text("publicKey")?.let(prefix::verify)
+                    } catch (_: IOException) {
+                        null
+                    } catch (_: IllegalArgumentException) {
+                        null
+                    }
+                }
+                continuation.resume(code)
+            }
+        })
+    }
 
     /** Claims [code] with [secret]'s hash and checks what comes back; a request that doesn't check out is cancelled. */
     suspend fun claim(code: ComputerCode, secret: ClaimSecret): ComputerRequest {
