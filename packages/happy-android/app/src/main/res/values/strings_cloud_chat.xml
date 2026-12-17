@@ -9,7 +9,10 @@
     <string name="cloud_chat_complete">Complete</string>
     <string name="cloud_chat_typing">Typing…</string>
     <string name="cloud_chat_read_failed">Couldn\'t load the conversation.</string>
-    <string name="cloud_chat_send_failed">Your message wasn\'t sent.</string>
     <string name="cloud_chat_complete_failed">Couldn\'t finish setting up your server.</string>
     <string name="cloud_chat_limited">This conversation has reached its limit.</string>
+    <string name="cloud_chat_invalid">That answer wasn\'t accepted.</string>
+    <string name="cloud_chat_gone">The conversation moved on from that question.</string>
+    <string name="cloud_chat_too_long">That message is too long.</string>
+    <string name="cloud_chat_reconnecting">Reconnecting…</string>
 </resources>

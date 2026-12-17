@@ -9,7 +9,10 @@
     <string name="cloud_chat_complete">Готово</string>
     <string name="cloud_chat_typing">Печатает…</string>
     <string name="cloud_chat_read_failed">Не удалось загрузить разговор.</string>
-    <string name="cloud_chat_send_failed">Сообщение не отправлено.</string>
     <string name="cloud_chat_complete_failed">Не удалось завершить настройку сервера.</string>
     <string name="cloud_chat_limited">Этот разговор достиг своего предела.</string>
+    <string name="cloud_chat_invalid">Этот ответ не принят.</string>
+    <string name="cloud_chat_gone">Разговор уже ушёл дальше этого вопроса.</string>
+    <string name="cloud_chat_too_long">Сообщение слишком длинное.</string>
+    <string name="cloud_chat_reconnecting">Переподключение…</string>
 </resources>

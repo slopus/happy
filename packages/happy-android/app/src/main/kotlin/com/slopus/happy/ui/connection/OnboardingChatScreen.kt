@@ -1,7 +1,39 @@
 package com.slopus.happy.ui.connection
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -46,6 +78,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import com.slopus.happy.ui.components.hairline
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -111,6 +146,8 @@ internal object OnboardingChatSpec {
     val text = happyTextStyle(fontSize = 16, lineHeight = 23)
     val option_ = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
     val caption = happyTextStyle(fontSize = 14, lineHeight = 19)
+    /** The agent bubble's surface: nearly opaque, so it stands out on the gradient's palest part. */
+    const val BUBBLE_ALPHA = 0.96f
     /** How far the transcript fades at its top edge, under the bar. */
     val fade = 24.dp
     /** The gradient's frames a second under the transcript's glass, as a list step's. */
@@ -129,12 +166,16 @@ object OnboardingChatTags {
 
 /**
  * The onboarding chat of [server] (`chatting`): its model ([OnboardingChatModel])
- * reads it while the page is resumed, and Complete hands the server, under
- * its real name, to [onCompleted]. Back is [onBack], as system back.
+ * reads it while the page is resumed, keeps the answer on its way in prefs
+ * ([PrefsPendingAnswers]), and Complete hands the server, under its real
+ * name, to [onCompleted]. Back is [onBack], as system back.
  */
 @Composable
 internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onCompleted: (CloudServer) -> Unit, onBack: () -> Unit, canGoBack: Boolean) {
-    val model = viewModel(key = "onboarding-chat-${server.id}") { OnboardingChatModel(api, server.id) }
+    val context = LocalContext.current.applicationContext
+    val model = viewModel(key = "onboarding-chat-${server.id}") {
+        OnboardingChatModel(api, server.id, PrefsPendingAnswers(context.getSharedPreferences(PrefsPendingAnswers.PREFS, android.content.Context.MODE_PRIVATE)))
+    }
     LifecycleResumeEffect(model) {
         model.show()
         onPauseOrDispose { model.hide() }
@@ -146,7 +187,6 @@ internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onC
         onPick = { model.pick(it.id, it.label) },
         onComplete = { model.complete(onCompleted) },
         onRetry = { model.retry(onCompleted) },
-        onReturnedTaken = model::returnedTaken,
         onBack = onBack,
         canGoBack = canGoBack,
     )
@@ -156,27 +196,43 @@ internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onC
  * The onboarding chat, full screen, as the next step of Happy Cloud's
  * sign-up: the first screen's Grain Gradient behind everything and one
  * column, Happy Cloud's (at most 440, 20 in), growing from the bottom over
- * the input (a short transcript sits on its foot) and fading 24 at its top. No title and no ⋮ (Steve); back, the Cloud steps'
- * round glass control, only where the account has other servers
- * ([canGoBack]), and otherwise system back stays on the chat.
+ * the input (a short transcript sits on its foot) and fading 24 at its top.
+ * No title and no ⋮ (Steve); back, the Cloud steps' round glass control,
+ * only where the account has other servers ([canGoBack]), and otherwise
+ * system back stays on the chat.
  *
- * Spec: the agent's messages are
- * frosted glass (the bar's: the surface at 72% with a light hairline) at
- * the start, its Markdown (paragraphs, bold, italic, links, lists) in
- * 16/23; the person's at the end, filled with the gradient's ink (#14112E,
- * white in the dark) and its words in the other colour. Bubbles are radius
- * 22, padded 16 by 11, at most 86% of the column; 4 apart in a run, 14
- * between turns. While the agent works, a glass bubble of three 7 dots
- * pulses where its next message will be. A message being sent is at 60%.
+ * Spec: the agent's messages are bubbles at the start, the surface at 96%
+ * with a soft shadow and a light hairline ([agentBubble]), its Markdown (paragraphs, bold,
+ * italic, links, lists) in 16/23; the person's at the end, filled with the
+ * gradient's ink (#14112E, white in the dark) and its words in the other
+ * colour. Bubbles are radius 22, padded 16 by 11, at most 86% of the
+ * column; 4 apart in a run, 14 between turns.
  *
- * Under the transcript is exactly what the chat's input says: none,
- * nothing; text, a 52 glass capsule with its placeholder and a 40 ink
- * circle with ↑ inside its end; options, stacked 56 glass rows (radius 20,
- * the Cloud steps' rows) 10 apart, each its label in 17 semibold with a
- * chevron, sending its id. Completable has no input: the steps' primary
- * pill, Complete, at least 280 wide and centred, under the last agent
- * message. A problem is a glass capsule under it: what didn't go through,
- * then Try again, the whole capsule one target.
+ * Under the transcript, floating over its foot, is exactly what the chat's
+ * input says: none, nothing; text, a 52 glass capsule with its placeholder
+ * and a 40 ink circle with ↑ inside its end; options, stacked 56 glass rows
+ * (radius 20) 10 apart, each its label in 17 semibold with a chevron.
+ * Completable has no input: the steps' primary pill, Complete, at least 280
+ * wide and centred, under the last agent message. A problem that needs the
+ * person is a glass capsule under it. The answer on its way shows at 70%
+ * with the input hidden, and "Reconnecting…" under it after a few failed
+ * tries; it goes on by itself.
+ *
+ * Motion (Steve), all on the system's animator duration scale:
+ * - While the agent works its next bubble is there already, three dots
+ *   bouncing in turn; its message grows out of that bubble in place (a
+ *   spring on the bubble's size), the words fading in.
+ * - The person's bubble springs up from the input (from 48 lower and 85%,
+ *   its bottom end the origin).
+ * - Options and Complete fade and slide in a beat after the message.
+ * - The list is laid out from the bottom (reverse), so a growing message or
+ *   a new row pushes the older ones up, each sliding to its place
+ *   ([animateItem]); the input's own height is the transcript's bottom
+ *   padding, animated with it, so the input coming and going slides the
+ *   transcript rather than jumping it.
+ * - Everything sits over the keyboard's inset frame by frame
+ *   ([WindowInsets.ime]).
+ * - A downward drag on the transcript, or a tap on it, puts the keyboard away.
  */
 @Composable
 internal fun OnboardingChatScreen(
@@ -185,7 +241,6 @@ internal fun OnboardingChatScreen(
     onPick: (ChatOption) -> Unit,
     onComplete: () -> Unit,
     onRetry: () -> Unit,
-    onReturnedTaken: () -> Unit,
     onBack: () -> Unit,
     /** The account has other servers to go back to: a round glass back at the top. Without, there is no way back (Steve). */
     canGoBack: Boolean = false,
@@ -198,14 +253,36 @@ internal fun OnboardingChatScreen(
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
     val list = rememberLazyListState()
     var draft by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(state.returned) {
-        val returned = state.returned ?: return@LaunchedEffect
-        if (draft.isBlank()) draft = returned
-        onReturnedTaken()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val dismiss = {
+        keyboard?.hide()
+        focus.clearFocus()
+    }
+    // A finger moving down over the transcript puts the keyboard away as the drag starts.
+    val dragDismiss = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) dismiss()
+                return Offset.Zero
+            }
+        }
     }
     val rows = chatRows(state)
-    // The newest at the foot, kept in view as the chat grows.
-    LaunchedEffect(rows.size, rows.lastOrNull()) { if (rows.isNotEmpty()) list.animateScrollToItem(rows.lastIndex) }
+    // Newest first, for the list laid out from the bottom.
+    val newestFirst = rows.asReversed()
+    // Rows there when the transcript first had any don't enter: only what comes while it is watched does.
+    val seen = remember { HashSet<String>() }
+    if (seen.isEmpty() && rows.isNotEmpty()) rows.mapTo(seen) { it.key }
+    // A new row at the foot while the foot is in view: it stays in view, the older rows sliding up for it.
+    val newest = newestFirst.firstOrNull()?.key
+    var lastNewest by remember { mutableStateOf(newest) }
+    if (newest != lastNewest) {
+        if (list.firstVisibleItemIndex == 0) list.requestScrollToItem(0)
+        lastNewest = newest
+    }
+    val density = LocalDensity.current
+    var inputHeight by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
@@ -213,23 +290,39 @@ internal fun OnboardingChatScreen(
             maxRate = OnboardingChatSpec.SKY_RATE,
             held = { list.isScrollInProgress },
         )
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
                 val bubbleMax = (minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2) * OnboardingChatSpec.WIDTH
                 LazyColumn(
                     state = list,
+                    reverseLayout = true,
                     // Under the bar, never behind it: the transcript fades out at its top edge, as a Cloud step's words do.
-                    modifier = Modifier.fillMaxSize().padding(top = if (canGoBack) CloudSpec.barHeight else 0.dp).topFade(OnboardingChatSpec.fade).testTag(OnboardingChatTags.LIST),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-                    // Grows from the bottom, by the input, as a chat does (Steve): a short transcript sits on the foot.
-                    verticalArrangement = Arrangement.Bottom,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = if (canGoBack) CloudSpec.barHeight else 0.dp)
+                        .topFade(OnboardingChatSpec.fade)
+                        .nestedScroll(dragDismiss)
+                        .pointerInput(Unit) { detectTapGestures { dismiss() } }
+                        .testTag(OnboardingChatTags.LIST),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = with(density) { inputHeight.toDp() } + 12.dp),
                 ) {
-                    items(rows, key = { it.key }) { row ->
-                        Column_(Modifier.padding(top = row.gap)) {
+                    items(newestFirst, key = { it.key }) { row ->
+                        val entering = row.key !in seen
+                        SideEffect { seen += row.key }
+                        Column_(
+                            Modifier
+                                .animateItem(
+                                    // The bubbles bring their own entrances; the rest fade in a beat after the message.
+                                    fadeInSpec = if (row is ChatRow.User || row is ChatRow.Agent) null else tween(260, delayMillis = 180),
+                                    placementSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
+                                    fadeOutSpec = tween(160),
+                                )
+                                .padding(top = row.gap),
+                        ) {
                             when (row) {
-                                is ChatRow.Message -> Bubble(row.role, row.text, bubbleMax, ink, sending = row.sending)
-                                ChatRow.Typing -> Typing(ink)
-                                ChatRow.Complete -> Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                                is ChatRow.Agent -> AgentBubble(row.text, bubbleMax, ink)
+                                is ChatRow.User -> UserBubble(row.text, bubbleMax, ink, sending = row.sending, entering = entering)
+                                ChatRow.Complete -> Box(Modifier.fillMaxWidth().padding(top = 6.dp).rising(entering, delayMillis = 180), contentAlignment = Alignment.Center) {
                                     RoundButton(
                                         title = stringResource(R.string.cloud_chat_complete),
                                         onClick = onComplete,
@@ -238,30 +331,53 @@ internal fun OnboardingChatScreen(
                                     )
                                 }
                                 is ChatRow.Problem -> ProblemCapsule(row.problem, ink, onRetry)
+                                ChatRow.Reconnecting -> Text(
+                                    stringResource(R.string.cloud_chat_reconnecting),
+                                    style = OnboardingChatSpec.caption,
+                                    color = ink.copy(alpha = 0.6f),
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     }
                 }
             }
-            when (val input = state.shownInput) {
-                is ChatInput.Text -> Column_(Modifier.padding(bottom = 12.dp)) {
-                    TextInput(
-                        draft = draft,
-                        placeholder = input.placeholder ?: stringResource(R.string.cloud_chat_placeholder),
-                        ink = ink,
-                        onDraft = { draft = it },
-                        onSend = {
-                            onSend(draft)
-                            draft = ""
-                        },
-                    )
-                }
-                is ChatInput.Options -> Column_(Modifier.padding(bottom = 12.dp)) {
-                    Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap)) {
-                        input.options.forEach { option -> OptionRow(option.label, ink) { onPick(option) } }
+            // The input floats over the transcript's foot; its height, as it animates, is the transcript's bottom padding.
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { inputHeight = it.height }) {
+                AnimatedContent(
+                    targetState = state.shownInput,
+                    transitionSpec = {
+                        val enter = if (targetState == ChatInput.None) EnterTransition.None else {
+                            fadeIn(tween(240, delayMillis = 200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it / 3 }
+                        }
+                        val exit = if (initialState == ChatInput.None) ExitTransition.None else fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 4 }
+                        (enter togetherWith exit) using SizeTransform(clip = false) { _, _ -> spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) }
+                    },
+                    contentAlignment = Alignment.BottomCenter,
+                    label = "input",
+                ) { input ->
+                    when (input) {
+                        is ChatInput.Text -> Column_(Modifier.padding(bottom = 12.dp)) {
+                            TextInput(
+                                draft = draft,
+                                placeholder = input.placeholder ?: stringResource(R.string.cloud_chat_placeholder),
+                                ink = ink,
+                                onDraft = { draft = it },
+                                onSend = {
+                                    onSend(draft)
+                                    draft = ""
+                                },
+                            )
+                        }
+                        is ChatInput.Options -> Column_(Modifier.padding(bottom = 12.dp)) {
+                            Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap)) {
+                                input.options.forEach { option -> OptionRow(option.label, ink) { onPick(option) } }
+                            }
+                        }
+                        ChatInput.None -> Spacer(Modifier.fillMaxWidth())
                     }
                 }
-                ChatInput.None -> Unit
             }
         }
         // No title and no ⋮ (Steve): only back, and only with somewhere to go back to.
@@ -277,6 +393,17 @@ private fun Modifier.topFade(height: Dp): Modifier = graphicsLayer { compositing
     drawRect(Brush.verticalGradient(0f to Color.Transparent, height.toPx() / size.height to Color.Black), blendMode = BlendMode.DstIn)
 }
 
+/** Rises 16 into place and fades in after [delayMillis], when [entering]. */
+@Composable
+private fun Modifier.rising(entering: Boolean, delayMillis: Int = 0): Modifier {
+    val shown = remember { Animatable(if (entering) 0f else 1f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(320, delayMillis = delayMillis, easing = FastOutSlowInEasing)) }
+    return graphicsLayer {
+        alpha = shown.value
+        translationY = (1f - shown.value) * 16.dp.toPx()
+    }
+}
+
 /** One centred stretch of Happy Cloud's column. */
 @Composable
 private fun Column_(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -285,21 +412,29 @@ private fun Column_(modifier: Modifier = Modifier, content: @Composable () -> Un
     }
 }
 
-/** One row of the transcript, with the room over it. */
+/**
+ * One row of the transcript, with the room over it. The agent's rows are
+ * keyed by their turn ("agent-n"), so the bubble that types is the one its
+ * message grows in; the person's too ("user-n"), so the answer on its way
+ * and the item the server makes of it are one bubble.
+ */
 private sealed interface ChatRow {
     val key: String
     val gap: Dp
 
-    data class Message(override val key: String, val role: ChatRole, val text: String, val sending: Boolean, override val gap: Dp) : ChatRow
+    /** The agent's [text], or its dots while it works on it. */
+    data class Agent(override val key: String, val text: String?, override val gap: Dp) : ChatRow
 
-    data object Typing : ChatRow {
-        override val key = "typing"
-        override val gap = OnboardingChatSpec.gapTurn
-    }
+    data class User(override val key: String, val text: String, val sending: Boolean, override val gap: Dp) : ChatRow
 
     data object Complete : ChatRow {
         override val key = "complete"
         override val gap = OnboardingChatSpec.gapTurn
+    }
+
+    data object Reconnecting : ChatRow {
+        override val key = "reconnecting"
+        override val gap = 6.dp
     }
 
     data class Problem(val problem: ChatProblem) : ChatRow {
@@ -311,44 +446,109 @@ private sealed interface ChatRow {
 private fun chatRows(state: OnboardingChatState): List<ChatRow> {
     val rows = ArrayList<ChatRow>()
     var last: ChatRole? = null
+    var agents = 0
+    var users = 0
     fun gap(role: ChatRole) = when (last) {
         null -> 0.dp
         role -> OnboardingChatSpec.gapRun
         else -> OnboardingChatSpec.gapTurn
-    }
+    }.also { last = role }
     for (item in state.items) {
-        rows += ChatRow.Message(item.id, item.role, item.text, sending = false, gap = gap(item.role))
-        last = item.role
+        rows += when (item.role) {
+            ChatRole.Agent -> ChatRow.Agent("agent-${agents++}", item.text, gap(ChatRole.Agent))
+            ChatRole.User -> ChatRow.User("user-${users++}", item.text, sending = false, gap = gap(ChatRole.User))
+        }
     }
     state.pending?.let { pending ->
-        rows += ChatRow.Message("pending-${pending.key}", ChatRole.User, pending.label, sending = state.problem == null, gap = gap(ChatRole.User))
-        last = ChatRole.User
+        rows += ChatRow.User("user-$users", pending.label, sending = true, gap = gap(ChatRole.User))
+        if (state.reconnecting) rows += ChatRow.Reconnecting
     }
-    if (state.status == ChatStatus.Working && state.problem != ChatProblem.Read) rows += ChatRow.Typing
-    if (state.status == ChatStatus.Completable && state.pending == null) rows += ChatRow.Complete
+    if (state.status == ChatStatus.Working && state.problem != ChatProblem.Read) rows += ChatRow.Agent("agent-$agents", null, gap(ChatRole.Agent))
+    if (state.status == ChatStatus.Completable && state.pending == null) {
+        rows += ChatRow.Complete
+        if (state.completing && state.reconnecting) rows += ChatRow.Reconnecting
+    }
     state.problem?.let { rows += ChatRow.Problem(it) }
     return rows
 }
 
-/** A message: the agent's frosted at the start, the person's filled with the ink at the end. */
+/**
+ * The agent's bubble: frosted, at the start. With no [text] yet it holds
+ * three bouncing dots; when the text comes the bubble springs to its size
+ * in place and the words fade in.
+ */
 @Composable
-private fun Bubble(role: ChatRole, text: String, max: Dp, ink: Color, sending: Boolean) {
-    val agent = role == ChatRole.Agent
+private fun AgentBubble(text: String?, max: Dp, ink: Color) {
     val shape = RoundedCornerShape(OnboardingChatSpec.radius)
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (agent) Alignment.CenterStart else Alignment.CenterEnd) {
+    val typing = stringResource(R.string.cloud_chat_typing)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        // The ground on a box of its own around the content, which follows the content's animated size.
         Box(
             Modifier
                 .widthIn(max = max)
-                .alpha(if (sending) 0.6f else 1f)
-                .then(if (agent) Modifier.glass(shape) else Modifier.clip(shape).background(ink))
+                .agentBubble(shape, ink)
+                .then(if (text == null) Modifier.testTag(OnboardingChatTags.TYPING).semantics { contentDescription = typing } else Modifier),
+        ) {
+        AnimatedContent(
+            targetState = text,
+            transitionSpec = {
+                (fadeIn(tween(280, delayMillis = 120)) togetherWith fadeOut(tween(90))) using
+                    SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow) }
+            },
+            contentAlignment = Alignment.TopStart,
+            label = "agent",
+        ) { words ->
+            if (words == null) {
+                Dots(ink)
+            } else {
+                Box(Modifier.padding(horizontal = OnboardingChatSpec.paddingHorizontal, vertical = OnboardingChatSpec.paddingVertical)) {
+                    // The gradient's ink, as every Cloud step's words.
+                    WithHappyColors(HappyTheme.colors.copy(text = ink)) { MarkdownView(chatMarkdown(words)) }
+                }
+            }
+        }
+        }
+    }
+}
+
+/**
+ * The agent's bubble ground: the surface nearly opaque with a soft shadow and a
+ * light hairline, so it reads as a bubble on the gradient's palest part too
+ * (Steve: glass at 72% vanished there).
+ */
+@Composable
+private fun Modifier.agentBubble(shape: androidx.compose.ui.graphics.Shape, ink: Color): Modifier {
+    val colors = HappyTheme.colors
+    return shadow(10.dp, shape, clip = false, ambientColor = ink.copy(alpha = 0.10f), spotColor = ink.copy(alpha = 0.16f))
+        .clip(shape)
+        .background(colors.surface.copy(alpha = OnboardingChatSpec.BUBBLE_ALPHA))
+        .border(hairline(), Color.White.copy(alpha = if (colors.dark) 0.10f else 0.8f), shape)
+}
+
+/** The person's bubble, filled with the ink at the end; [entering], it springs up from the input. */
+@Composable
+private fun UserBubble(text: String, max: Dp, ink: Color, sending: Boolean, entering: Boolean) {
+    val shape = RoundedCornerShape(OnboardingChatSpec.radius)
+    val appear = remember { Animatable(if (entering) 0f else 1f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)) }
+    val sent by animateFloatAsState(if (sending) 0.7f else 1f, tween(200), label = "sent")
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Box(
+            Modifier
+                .widthIn(max = max)
+                .graphicsLayer {
+                    val p = appear.value
+                    translationY = (1f - p) * 48.dp.toPx()
+                    scaleX = 0.85f + 0.15f * p
+                    scaleY = 0.85f + 0.15f * p
+                    alpha = (p * 1.5f).coerceIn(0f, 1f) * sent
+                    transformOrigin = TransformOrigin(1f, 1f)
+                }
+                .clip(shape)
+                .background(ink)
                 .padding(horizontal = OnboardingChatSpec.paddingHorizontal, vertical = OnboardingChatSpec.paddingVertical),
         ) {
-            if (agent) {
-                // The gradient's ink, as every Cloud step's words.
-                WithHappyColors(HappyTheme.colors.copy(text = ink)) { MarkdownView(chatMarkdown(text)) }
-            } else {
-                Text(text, style = OnboardingChatSpec.text, color = inverse(ink))
-            }
+            Text(text, style = OnboardingChatSpec.text, color = inverse(ink))
         }
     }
 }
@@ -374,28 +574,35 @@ private fun chatBlocks(block: MarkdownBlock): List<MarkdownBlock> = when (block)
     is MarkdownBlock.Table, is MarkdownBlock.Mermaid, MarkdownBlock.HorizontalRule -> emptyList()
 }
 
-/** The agent at work: three dots pulsing in turn in a glass bubble. */
+/** The agent at work: three dots bouncing in turn (still, faded, with reduced motion). */
 @Composable
-private fun Typing(ink: Color) {
+private fun Dots(ink: Color) {
     val still = rememberReduceMotion()
     val transition = rememberInfiniteTransition(label = "typing")
-    val label = stringResource(R.string.cloud_chat_typing)
-    Row(
-        Modifier
-            .testTag(OnboardingChatTags.TYPING)
-            .semantics { contentDescription = label }
-            .glass(RoundedCornerShape(OnboardingChatSpec.radius))
-            .padding(horizontal = 18.dp, vertical = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    Row(Modifier.padding(horizontal = 18.dp, vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(3) { index ->
-            val pulse by transition.animateFloat(
-                initialValue = 0.25f,
-                targetValue = 0.9f,
-                animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse, StartOffset(index * 170)),
+            val lift by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    keyframes {
+                        durationMillis = 1200
+                        0f at 0
+                        -5f at 200 using FastOutSlowInEasing
+                        0f at 420 using FastOutSlowInEasing
+                        0f at 1200
+                    },
+                    initialStartOffset = StartOffset(index * 150),
+                ),
                 label = "dot$index",
             )
-            Box(Modifier.size(OnboardingChatSpec.dot).clip(CircleShape).background(ink.copy(alpha = if (still) 0.5f else pulse)))
+            Box(
+                Modifier
+                    .size(OnboardingChatSpec.dot)
+                    .graphicsLayer { translationY = if (still) 0f else lift.dp.toPx() }
+                    .clip(CircleShape)
+                    .background(ink.copy(alpha = if (still) 0.5f else 0.35f + 0.5f * (-lift / 5f))),
+            )
         }
     }
 }
@@ -457,22 +664,21 @@ private fun OptionRow(label: String, ink: Color, onClick: () -> Unit) {
     }
 }
 
-/** What didn't go through, in a glass capsule; with Try again, the whole capsule tries again. */
+/** What went wrong for good, in a glass capsule; where trying again can help, the whole capsule tries again. */
 @Composable
 private fun ProblemCapsule(problem: ChatProblem, ink: Color, onRetry: () -> Unit) {
     val words = stringResource(
         when (problem) {
             ChatProblem.Read -> R.string.cloud_chat_read_failed
-            ChatProblem.Send -> R.string.cloud_chat_send_failed
             ChatProblem.Complete -> R.string.cloud_chat_complete_failed
             ChatProblem.Limited -> R.string.cloud_chat_limited
+            ChatProblem.Invalid -> R.string.cloud_chat_invalid
+            ChatProblem.Gone -> R.string.cloud_chat_gone
+            ChatProblem.TooLong -> R.string.cloud_chat_too_long
         },
     )
-    val retries = problem != ChatProblem.Limited
-    Box(
-        Modifier.fillMaxWidth().testTag(OnboardingChatTags.PROBLEM),
-        contentAlignment = if (problem == ChatProblem.Send) Alignment.CenterEnd else Alignment.Center,
-    ) {
+    val retries = problem == ChatProblem.Read || problem == ChatProblem.Complete
+    Box(Modifier.fillMaxWidth().testTag(OnboardingChatTags.PROBLEM), contentAlignment = Alignment.Center) {
         Row(
             Modifier
                 .glass(RoundedCornerShape(percent = 50))

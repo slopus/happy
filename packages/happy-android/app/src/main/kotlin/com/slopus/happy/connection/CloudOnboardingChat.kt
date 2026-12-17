@@ -33,14 +33,28 @@ sealed interface ChatInput {
     data class Options(val options: List<ChatOption>) : ChatInput
 }
 
-/** One read of the chat: [items] after the cursor asked from, [cursor] to ask from next. */
+/**
+ * One read of the chat: [items] after the cursor asked from, [cursor] to ask from next, and
+ * [awaiting], the agent item the input answers (null when nothing is asked).
+ */
 data class OnboardingChat(
     val status: ChatStatus,
     val items: List<ChatItem>,
     val input: ChatInput,
     val server: CloudServer,
     val cursor: String?,
+    val awaiting: String? = null,
 )
+
+/** What became of an answer: [Accepted] as [item], or [Superseded], the agent having moved past what it answered. */
+sealed interface ChatOutcome {
+    data class Accepted(val item: ChatItem?) : ChatOutcome
+
+    data object Superseded : ChatOutcome
+}
+
+/** An answer's response: the read's body, and what became of the answer. */
+data class ChatAnswer(val chat: OnboardingChat, val outcome: ChatOutcome)
 
 /** What the person sends: words, or an option's id. */
 sealed interface ChatMessage {
@@ -50,18 +64,25 @@ sealed interface ChatMessage {
 }
 
 /**
- * Why a chat call didn't go through, beyond the account's own failures
- * ([CloudException]).
+ * A chat call's final refusal: trying it again gets the same answer. Anything
+ * else (offline, a timeout, a 5xx: [CloudException.Reason.Unreachable]) is
+ * tried again with the same body.
  */
 class OnboardingChatException(val reason: Reason) : Exception(reason.name) {
     enum class Reason {
         /** `409 unavailable`: the operator has the chat off. */
         Unavailable,
 
-        /** `409 not_waiting`: a message sent while the agent isn't waiting for one. */
-        NotWaiting,
+        /** `404 unknown_message`: the agent message answered isn't the chat's. */
+        UnknownMessage,
 
-        /** `429`: past the chat's limits (200 messages, 4 KB each). */
+        /** `422 invalid_answer`: not an answer the message takes (an option it doesn't offer). */
+        InvalidAnswer,
+
+        /** `413`: the words are over 4 KB. */
+        TooLarge,
+
+        /** `429`: past the chat's limits (200 messages). */
         Limited,
     }
 }
@@ -74,8 +95,11 @@ interface OnboardingChatApi {
     /** `GET /v1/servers/{id}/onboarding-chat?after&wait`: waits up to [wait] seconds for something after [after]. The first read starts the chat. */
     suspend fun read(server: String, after: String?, wait: Int): OnboardingChat
 
-    /** `POST …/messages`: [key] names the message, so a retry with the same key sends it once. Answers as a read does. */
-    suspend fun send(server: String, key: String, message: ChatMessage): OnboardingChat
+    /**
+     * `POST …/messages`: [message] answers the agent item [replyTo], which is also the answer's
+     * idempotency key, so the same body sent again is taken once.
+     */
+    suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer
 
     /** `POST …/complete`, only while [ChatStatus.Completable]: the server under its real name and URL. The same again when repeated. */
     suspend fun complete(server: String): CloudServer
@@ -91,12 +115,20 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
         return chat(answer(account.request("GET", "${path(server)}?$query")))
     }
 
-    override suspend fun send(server: String, key: String, message: ChatMessage): OnboardingChat {
+    override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
         val body = when (message) {
-            is ChatMessage.Text -> mapOf("key" to JsonPrimitive(key), "text" to JsonPrimitive(message.text))
-            is ChatMessage.Option -> mapOf("key" to JsonPrimitive(key), "option_id" to JsonPrimitive(message.id))
+            is ChatMessage.Text -> mapOf("reply_to" to JsonPrimitive(replyTo), "text" to JsonPrimitive(message.text))
+            is ChatMessage.Option -> mapOf("reply_to" to JsonPrimitive(replyTo), "option_id" to JsonPrimitive(message.id))
         }
-        return chat(answer(account.request("POST", "${path(server)}/messages", JsonObject(body))))
+        val root = answer(account.request("POST", "${path(server)}/messages", JsonObject(body)))
+        val answer = root["answer"] as? JsonObject
+        val outcome = when (answer.text("outcome")) {
+            "accepted" -> ChatOutcome.Accepted((answer?.get("item") as? JsonObject)?.let(::item))
+            "superseded" -> ChatOutcome.Superseded
+            // An answer with no outcome isn't one this client can read: tried again, as a failure would be.
+            else -> throw CloudException(CloudException.Reason.Unreachable)
+        }
+        return ChatAnswer(chat(root), outcome)
     }
 
     override suspend fun complete(server: String): CloudServer = server(answer(account.request("POST", "${path(server)}/complete")))
@@ -113,8 +145,10 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
         val code = body.text("code") ?: body.text("error")
         when {
             status == 429 -> throw OnboardingChatException(OnboardingChatException.Reason.Limited)
+            status == 413 -> throw OnboardingChatException(OnboardingChatException.Reason.TooLarge)
+            status == 422 -> throw OnboardingChatException(OnboardingChatException.Reason.InvalidAnswer)
+            code == "unknown_message" -> throw OnboardingChatException(OnboardingChatException.Reason.UnknownMessage)
             code == "unavailable" -> throw OnboardingChatException(OnboardingChatException.Reason.Unavailable)
-            code == "not_waiting" -> throw OnboardingChatException(OnboardingChatException.Reason.NotWaiting)
         }
         throw CloudException(
             when {
@@ -138,20 +172,7 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
             "completed" -> ChatStatus.Completed
             else -> throw CloudException(CloudException.Reason.Failed)
         }
-        val items = (body["items"] as? JsonArray).orEmpty().mapNotNull { element ->
-            val item = element as? JsonObject ?: return@mapNotNull null
-            ChatItem(
-                id = item.text("id") ?: return@mapNotNull null,
-                role = when (item.text("role")) {
-                    "agent" -> ChatRole.Agent
-                    "user" -> ChatRole.User
-                    else -> return@mapNotNull null
-                },
-                text = item.text("text").orEmpty(),
-                optionId = item.text("option_id"),
-                createdAt = item.text("created_at").orEmpty(),
-            )
-        }
+        val items = (body["items"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::item) }
         val input = (body["input"] as? JsonObject).let { input ->
             when (input.text("kind")) {
                 "text" -> ChatInput.Text(input.text("placeholder")?.takeIf { it.isNotBlank() })
@@ -165,8 +186,21 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
             }
         }
         // Input matters only while waiting.
-        return OnboardingChat(status, items, if (status == ChatStatus.Waiting) input else ChatInput.None, server(body), body.text("cursor"))
+        val waiting = status == ChatStatus.Waiting
+        return OnboardingChat(status, items, if (waiting) input else ChatInput.None, server(body), body.text("cursor"), body.text("awaiting").takeIf { waiting })
     }
+
+    private fun item(item: JsonObject): ChatItem? = ChatItem(
+        id = item.text("id") ?: return null,
+        role = when (item.text("role")) {
+            "agent" -> ChatRole.Agent
+            "user" -> ChatRole.User
+            else -> return null
+        },
+        text = item.text("text").orEmpty(),
+        optionId = item.text("option_id"),
+        createdAt = item.text("created_at").orEmpty(),
+    )
 
     private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 

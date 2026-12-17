@@ -1,11 +1,15 @@
 package com.slopus.happy.ui.connection
 
+import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
+import com.slopus.happy.connection.ChatOutcome
+import com.slopus.happy.connection.ChatRole
 import com.slopus.happy.connection.ChatStatus
+import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudOnboardingChat
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.OnboardingChat
@@ -20,23 +24,34 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlin.random.Random
 
-/** A message on its way, or not delivered: [key] goes with every try, so the server takes it once. [label] is what its bubble says. */
-data class PendingChatMessage(val key: String, val message: ChatMessage, val label: String)
+/** The one answer on its way: to the agent item [replyTo] (its idempotency key too), shown as [label] while it goes. */
+data class PendingChatMessage(val replyTo: String, val message: ChatMessage, val label: String)
 
-/** What didn't go through, said inline under the transcript. */
+/** What went wrong for good, said inline under the transcript. */
 enum class ChatProblem {
-    /** The transcript couldn't be read: Try again reads it again. */
+    /** The transcript couldn't be read and trying again won't help (the session, the server gone): Try again reads it again. */
     Read,
 
-    /** The pending message wasn't delivered: Try again sends it again, with the same key. */
-    Send,
-
-    /** Complete didn't go through: Try again completes again. */
+    /** Complete was refused: Try again completes again. */
     Complete,
 
-    /** Past the chat's limits: nothing to try again. */
+    /** `429`: past the chat's limits. */
     Limited,
+
+    /** `422`: not an answer the message takes. */
+    Invalid,
+
+    /** `404`: the message answered is no longer the chat's. */
+    Gone,
+
+    /** `413`: the words are too long. */
+    TooLong,
 }
 
 /** The chat as the screen draws it. */
@@ -45,43 +60,129 @@ data class OnboardingChatState(
     /** Until the first read, working: the agent speaks first. */
     val status: ChatStatus = ChatStatus.Working,
     val input: ChatInput = ChatInput.None,
+    /** The agent item the input answers. */
+    val awaiting: String? = null,
     val pending: PendingChatMessage? = null,
     val problem: ChatProblem? = null,
     val completing: Boolean = false,
-    /** Words the agent wasn't waiting for (`409 not_waiting`), given back to the field once. */
-    val returned: String? = null,
+    /** Several tries in a row didn't reach the server: a quiet "Reconnecting…". */
+    val reconnecting: Boolean = false,
 )
 
-/** What goes under the transcript now: no input while a message is on its way, or something went wrong, or the chat is completing. */
+/** What goes under the transcript now: nothing while an answer is on its way, the chat is completing, or something failed for good that isn't the answer's. */
 val OnboardingChatState.shownInput: ChatInput
-    get() = if (pending != null || problem != null || completing || status != ChatStatus.Waiting) ChatInput.None else input
+    get() = when {
+        pending != null || completing || status != ChatStatus.Waiting || awaiting == null -> ChatInput.None
+        problem == ChatProblem.Read || problem == ChatProblem.Limited -> ChatInput.None
+        else -> input
+    }
+
+/** Where the answer on its way is kept, so it outlives the process and goes on when the chat opens again. */
+interface PendingAnswers {
+    fun load(server: String): PendingChatMessage?
+
+    fun save(server: String, pending: PendingChatMessage)
+
+    fun clear(server: String)
+}
+
+/** [PendingAnswers] in prefs, one JSON object per server. */
+class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers {
+    override fun load(server: String): PendingChatMessage? {
+        val kept = prefs.getString(server, null) ?: return null
+        val json = runCatching { Json.parseToJsonElement(kept) as? JsonObject }.getOrNull() ?: return null
+        fun text(key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        val replyTo = text("reply_to") ?: return null
+        val message = text("option_id")?.let { ChatMessage.Option(it) } ?: text("text")?.let { ChatMessage.Text(it) } ?: return null
+        return PendingChatMessage(replyTo, message, text("label") ?: (message as? ChatMessage.Text)?.text.orEmpty())
+    }
+
+    override fun save(server: String, pending: PendingChatMessage) {
+        val fields = mutableMapOf("reply_to" to JsonPrimitive(pending.replyTo), "label" to JsonPrimitive(pending.label))
+        when (val message = pending.message) {
+            is ChatMessage.Text -> fields["text"] = JsonPrimitive(message.text)
+            is ChatMessage.Option -> fields["option_id"] = JsonPrimitive(message.id)
+        }
+        prefs.edit().putString(server, JsonObject(fields).toString()).apply()
+    }
+
+    override fun clear(server: String) {
+        prefs.edit().remove(server).apply()
+    }
+
+    companion object {
+        const val PREFS = "happy-onboarding-chat"
+    }
+}
 
 /**
  * One server's onboarding chat: reads it, long-polling while [show]n and
- * never otherwise, and sends what the person writes or picks. Outlives a
- * rotation (it is the chat page's ViewModel).
+ * never otherwise, and sends what the person writes or picks. An answer and
+ * Complete are tried again with the same body, without end while shown
+ * (1 s, doubling to 30 s, with jitter), until the server answers for good.
+ * Outlives a rotation (it is the chat page's ViewModel); the answer on its
+ * way outlives the process too ([answers]).
  */
-class OnboardingChatModel(private val api: OnboardingChatApi, private val server: String) : ViewModel() {
-    private val mutableState = MutableStateFlow(OnboardingChatState())
+class OnboardingChatModel(
+    private val api: OnboardingChatApi,
+    private val server: String,
+    private val answers: PendingAnswers,
+    private val random: Random = Random.Default,
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(OnboardingChatState(pending = answers.load(server)))
     val state: StateFlow<OnboardingChatState> = mutableState.asStateFlow()
 
     private var cursor: String? = null
     private var read = false
     private var shown = false
     private var polling: Job? = null
+    private var delivering: Job? = null
+    private var completing: Job? = null
+    private var done: ((CloudServer) -> Unit)? = null
 
-    /** On screen: reading starts, waiting on the server between answers. */
+    /** On screen: reading starts, and an answer or Complete under way goes on. */
     fun show() {
         shown = true
         poll()
+        deliver()
+        if (state.value.completing) completing = finish()
     }
 
-    /** Off screen: nothing is read until it shows again. */
+    /** Off screen: nothing is read or sent until it shows again. */
     fun hide() {
         shown = false
-        polling?.cancel()
+        listOf(polling, delivering, completing).forEach { it?.cancel() }
         polling = null
+        delivering = null
+        completing = null
+        mutableState.update { it.copy(reconnecting = false) }
     }
+
+    /**
+     * Tries [call] until it answers or fails for good: a failure that can't be
+     * helped by trying again ([OnboardingChatException], a refused session) is
+     * thrown; anything else waits and tries again, saying so after a few.
+     */
+    private suspend fun <T> persistently(call: suspend () -> T): T {
+        var tries = 0
+        while (true) {
+            try {
+                return call().also { mutableState.update { s -> s.copy(reconnecting = false) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!transient(e)) throw e
+                tries++
+                if (tries >= RECONNECTING_AFTER) mutableState.update { it.copy(reconnecting = true) }
+                val ceiling = (FIRST_RETRY_MS shl (tries - 1).coerceAtMost(5)).coerceAtMost(MAX_RETRY_MS)
+                // Full jitter over the upper half, so many phones don't come back at once.
+                delay(ceiling / 2 + random.nextLong(ceiling / 2 + 1))
+            }
+        }
+    }
+
+    private fun transient(e: Exception) = e !is OnboardingChatException &&
+        !(e is CloudException && e.reason in setOf(CloudException.Reason.SignInRequired, CloudException.Reason.NotFound, CloudException.Reason.Failed, CloudException.Reason.Limit))
 
     /** A read from the cursor, then long polls, until the chat has nothing more to say. */
     private fun poll() {
@@ -92,7 +193,7 @@ class OnboardingChatModel(private val api: OnboardingChatApi, private val server
                 val before = state.value
                 val answer = try {
                     // The first read answers at once, so the transcript shows; then each waits for what comes next.
-                    api.read(server, cursor, if (read) CloudOnboardingChat.MAX_WAIT else 0)
+                    persistently { api.read(server, cursor, if (read) CloudOnboardingChat.MAX_WAIT else 0) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -107,12 +208,22 @@ class OnboardingChatModel(private val api: OnboardingChatApi, private val server
         }
     }
 
-    private fun apply(answer: OnboardingChat) {
+    private fun apply(answer: OnboardingChat, accepted: ChatItem? = null) {
         cursor = answer.cursor ?: cursor
         mutableState.update { state ->
             val known = state.items.mapTo(HashSet()) { it.id }
-            state.copy(items = state.items + answer.items.filter { it.id !in known }, status = answer.status, input = answer.input)
+            val items = state.items + (answer.items + listOfNotNull(accepted)).distinctBy { it.id }.filter { it.id !in known }
+            // The answer on its way is in the transcript already (a read saw it before its response came): it is done.
+            val pending = state.pending?.takeUnless { p -> answered(items, p.replyTo) }
+            state.copy(items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending)
         }
+        if (state.value.pending == null) answers.clear(server)
+    }
+
+    /** Whether a person's item follows the agent item [replyTo]. */
+    private fun answered(items: List<ChatItem>, replyTo: String): Boolean {
+        val at = items.indexOfFirst { it.id == replyTo }
+        return at >= 0 && items.drop(at + 1).any { it.role == ChatRole.User }
     }
 
     /** Sends [text] typed in the field. */
@@ -125,69 +236,83 @@ class OnboardingChatModel(private val api: OnboardingChatApi, private val server
     fun pick(id: String, label: String) = send(ChatMessage.Option(id), label)
 
     private fun send(message: ChatMessage, label: String) {
-        if (state.value.pending != null) return
-        mutableState.update { it.copy(pending = PendingChatMessage(java.util.UUID.randomUUID().toString(), message, label), problem = null) }
+        val current = state.value
+        val replyTo = current.awaiting ?: return
+        if (current.pending != null) return
+        val pending = PendingChatMessage(replyTo, message, label)
+        answers.save(server, pending)
+        mutableState.update { it.copy(pending = pending, problem = it.problem.takeIf { p -> p == ChatProblem.Read }) }
         deliver()
     }
 
+    /** The answer on its way, tried until the server takes it, moves past it or refuses it for good. */
     private fun deliver() {
+        if (!shown || delivering?.isActive == true) return
         val pending = state.value.pending ?: return
-        mutableState.update { it.copy(problem = null) }
-        viewModelScope.launch {
-            try {
-                val answer = api.send(server, pending.key, pending.message)
-                mutableState.update { it.copy(pending = null) }
-                apply(answer)
+        delivering = viewModelScope.launch {
+            val answer = try {
+                persistently { api.send(server, pending.replyTo, pending.message) }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: OnboardingChatException) {
-                when (e.reason) {
-                    // Not taken: the words go back to the field, and the transcript says what the agent is doing.
-                    OnboardingChatException.Reason.NotWaiting -> mutableState.update {
-                        it.copy(pending = null, returned = (pending.message as? ChatMessage.Text)?.text)
-                    }
-                    OnboardingChatException.Reason.Limited -> mutableState.update { it.copy(problem = ChatProblem.Limited) }
-                    else -> mutableState.update { it.copy(problem = ChatProblem.Send) }
+            } catch (e: Exception) {
+                // Final: the answer goes, and the page says why; the input comes back where it can help.
+                answers.clear(server)
+                val problem = when ((e as? OnboardingChatException)?.reason) {
+                    OnboardingChatException.Reason.Limited -> ChatProblem.Limited
+                    OnboardingChatException.Reason.InvalidAnswer -> ChatProblem.Invalid
+                    OnboardingChatException.Reason.TooLarge -> ChatProblem.TooLong
+                    else -> ChatProblem.Gone
                 }
-            } catch (_: Exception) {
-                mutableState.update { it.copy(problem = ChatProblem.Send) }
+                mutableState.update { it.copy(pending = null, problem = problem) }
                 return@launch
             }
-            // What comes after the message is read from here.
+            when (val outcome = answer.outcome) {
+                // Its bubble becomes the server's item, in the same place.
+                is ChatOutcome.Accepted -> {
+                    mutableState.update { it.copy(pending = null) }
+                    apply(answer.chat, outcome.item)
+                }
+                // The agent moved on: the answer goes, and what is asked now shows.
+                ChatOutcome.Superseded -> {
+                    mutableState.update { it.copy(pending = null) }
+                    apply(answer.chat)
+                }
+            }
+            answers.clear(server)
+            // What comes after the answer is read from here.
             poll()
         }
     }
 
-    /** The field took the words given back. */
-    fun returnedTaken() = mutableState.update { it.copy(returned = null) }
-
-    /** Complete: [done] with the server under its real name, once. */
+    /** Complete: [done] with the server under its real name, tried until the server answers. */
     fun complete(done: (CloudServer) -> Unit) {
+        this.done = done
         if (state.value.completing) return
         mutableState.update { it.copy(completing = true, problem = null) }
-        viewModelScope.launch {
-            val named = try {
-                api.complete(server)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                mutableState.update { it.copy(completing = false, problem = ChatProblem.Complete) }
-                return@launch
-            }
-            done(named)
-        }
+        if (shown) completing = finish()
     }
 
-    /** Try again, for what [OnboardingChatState.problem] says didn't go through. */
+    private fun finish() = viewModelScope.launch {
+        val named = try {
+            persistently { api.complete(server) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            mutableState.update { it.copy(completing = false, problem = ChatProblem.Complete) }
+            return@launch
+        }
+        done?.invoke(named)
+    }
+
+    /** Try again, for a problem trying again can help. */
     fun retry(done: (CloudServer) -> Unit) {
         when (state.value.problem) {
             ChatProblem.Read -> {
                 mutableState.update { it.copy(problem = null) }
                 poll()
             }
-            ChatProblem.Send -> deliver()
             ChatProblem.Complete -> complete(done)
-            ChatProblem.Limited, null -> Unit
+            else -> Unit
         }
     }
 
@@ -195,5 +320,9 @@ class OnboardingChatModel(private val api: OnboardingChatApi, private val server
 
     companion object {
         private const val EMPTY_READ_PAUSE_MS = 1_000L
+        private const val FIRST_RETRY_MS = 1_000L
+        private const val MAX_RETRY_MS = 30_000L
+        /** Failed tries in a row before "Reconnecting…" shows. */
+        private const val RECONNECTING_AFTER = 3
     }
 }

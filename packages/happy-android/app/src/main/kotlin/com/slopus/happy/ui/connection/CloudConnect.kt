@@ -897,7 +897,7 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     when {
         profile != null && screen is Screen.Entering -> CloudProfile(graph, driver.entry.value, profile, back)
         // The temporary server on its way: the chat's page already, the agent about to speak.
-        screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onReturnedTaken = {}, onBack = back)
+        screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = back, canGoBack = !screen.home.onlyChats)
         screen is Screen.Chatting -> OnboardingChatPage(
             api = network.second?.chat ?: CloudOnboardingChat(account),
             server = screen.server,
