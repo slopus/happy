@@ -39,6 +39,8 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
         case "POST /token":
             let name = String(decoding: request.body ?? Data(), as: UTF8.self).contains("globex") ? "globex" : "acme"
             return HTTPResponse(status: 200, body: Data(#"{"token_type":"Bearer","access_token":"\#(Self.token(for: name))","expires_in":3600}"#.utf8))
+        case "POST /v2/auth/sign-in-request/prism":
+            return HTTPResponse(status: 200, body: try JSONEncoder().encode(["publicKey": CanonicalBase64URL.encode(requester.keys.publicKey)]))
         case "POST /v2/auth/sign-in-request/claim": return HTTPResponse(status: 200, body: Data(requester.claimed.utf8))
         case "POST /v1/device-grants":
             try await issuingGrant?()
@@ -640,6 +642,38 @@ final class HostedComputerSignInTests: XCTestCase {
         try await shot(app, "computer-sign-in-ineligible")
         XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/result"))
         XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme))
+    }
+
+    func testAnimatedHReachesSignedRequestAndWaitsForTheSameEmojiApproval() async throws {
+        let network = CloudNetwork()
+        let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("acme's home") { self.home(app) != nil && self.home(app)?.presentedViewController == nil }
+        let home = try XCTUnwrap(home(app))
+        let original = CameraEnvironment.engine
+        defer { CameraEnvironment.engine = original }
+        let camera = FixtureCamera()
+        CameraEnvironment.engine = { camera }
+        let scan = Task { await HappyScan.scan(intent: .connect, context: app.context, on: home) }
+        try await until("the scanner") { camera.state.running && home.presentedViewController?.isBeingPresented == false }
+        let scanner = try XCTUnwrap(home.presentedViewController as? QRScannerViewController)
+        scanner.resolve = { await $0.resolve(http: network) }
+        for count in 1...3 { camera.onPrism?(.progress(count)) }
+        XCTAssertTrue(network.paths().isEmpty)
+        let digest = Hashing.sha256(Data("happy-prism:v1\n".utf8) + network.requester.keys.publicKey)
+        let prefix = try XCTUnwrap(PrismPrefix(String(CanonicalBase64URL.encode(digest).prefix(10))))
+        camera.onPrism?(.complete(prefix))
+        try await until("signed request") { self.approval(over: home).map(self.confirming) == true }
+        let result = await scan.value
+        XCTAssertEqual(result, .signingComputerIn)
+        let approval = try XCTUnwrap(approval(over: home))
+        XCTAssertEqual((approval.view.firstDescendant { $0.accessibilityIdentifier == "computer-sign-in-emoji" } as? PairingEmojiLabel)?.string,
+                       network.requester.emoji.joined(separator: " "))
+        XCTAssertEqual(network.paths(), ["/v2/auth/sign-in-request/prism", "/v2/auth/sign-in-request/claim"])
+        approval.secondary?.tapped()
+        try await until("cancelled") { network.paths().last == "/v2/auth/sign-in-request/cancel" }
+        XCTAssertFalse(network.paths().contains("/v1/device-grants"))
     }
 
     /// Entered or scanned anywhere else, the code goes to the server on

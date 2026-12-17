@@ -740,6 +740,18 @@ split contract (v1, frozen 2026-11-15).
   `desktop-cloud-qr-signin` flag gates Desktop only: the phone always
   takes the code. Tests: `ComputerSignInTests`, `ScanRouteTests`,
   `HostedComputerSignInTests`.
+- **Animated H in the same scanner** (`PrismPrefix`, `PrismFace`). A
+  stable page zero can wake Desktop's animation with an anonymous
+  `POST /v2/auth/sign-in-request/prism/wake` carrying the integer `face`,
+  at most once every four seconds. Its response is ignored. After all four
+  pages and their checksum pass, `POST /v2/auth/sign-in-request/prism`
+  carries the ten-character `prefix`. Both use `HappyCloud.accounts`
+  without redirects, cookies, cache or credentials. The scanner accepts a
+  200 with a canonical 32-byte `publicKey` only if the first ten base64url
+  characters of SHA-256 over `happy-prism:v1\n` (one LF) followed by the
+  raw key match the scanned prefix. This gives `SignInRequestLink` directly
+  to the same approval flow described above. Any lookup failure leaves QR
+  available. Neither a wake nor a lookup claims a request or gives a grant.
 - **Continue on your computer** (`Onboarding.computerStep`,
   `OnboardingComputerViewController`), a step of a Cloud server's
   onboarding made on the phone, right after its AI and Tools steps:
