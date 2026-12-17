@@ -1,0 +1,51 @@
+[package]
+name = "happy-calls-core"
+description = "Happy Calls' media transport for the native apps: the call's MoQ relay connection, its hang broadcast and its peers', over UniFFI"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+publish = false
+
+[lib]
+name = "happy_calls_core"
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[features]
+# The bindings generator, for build-ios.sh and build-android.sh; never in the app.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[dependencies]
+# moq-dev/moq, pinned exactly as happy-cluster's recorder pins them: the crates release together,
+# their APIs change between minor versions, and these speak moq-transport draft 18 to
+# Cloudflare's relay (verified by the recorder).
+moq-net = { version = "=0.22.3", features = ["async"] }
+hang = { version = "=0.22.3", features = ["async"] }
+moq-json = { version = "=0.22.3", features = ["async"] }
+moq-tokio = { version = "=0.22.3", default-features = false }
+uniffi = "=0.32.2"
+bytes = "1"
+# Key order kept: a catalog goes out as the app wrote it.
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+tokio = { version = "1.48", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tracing = "0.1"
+url = "2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# JNI_OnLoad finds the app Context for moq-tokio's platform TLS verifier.
+jni = "0.22"
+
+[dev-dependencies]
+tokio = { version = "1.48", features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = "debuginfo"
