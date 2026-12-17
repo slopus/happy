@@ -714,6 +714,18 @@ public actor HappyCallsStore {
         }
     }
 
+    // MARK: Playback
+
+    /// A call's recording as the server has it now, for its player.
+    public func recording(_ callId: String) async throws -> HappyCallWire.Recording {
+        try await routes.callRecording(callId)
+    }
+
+    /// One participant's track of a recording: a fragmented MP4 of their voice.
+    public func recordingTrack(_ callId: String, participantId: String, track: String) async throws -> Data {
+        try await routes.callRecordingTrack(callId, participantId: participantId, track: track)
+    }
+
     // MARK: Words
 
     /// What a call route's refusal says to the person.

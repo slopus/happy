@@ -82,7 +82,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var following: [Task<Void, Never>] = []
     /// The latest planning pass: only its rows are shown.
     private var planning: Task<Void, Never>?
-    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>)?
+    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>, calls: [HappyCallEntry])?
+    /// Happy Calls here: the header's call button, the strip under the
+    /// header, and the channel's calls among its messages.
+    private lazy var calls = HappyCallChannel(store: session.engine.calls, channelId: channelId, me: { [weak self] in self?.session.home.userId })
     /// Long messages opened in full.
     private var opened: Set<String> = []
     /// The first message unread when the channel opened, kept while it shows.
@@ -169,6 +172,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         view.addSubview(sticky)
         headerScrim.presence = 0
         view.addSubview(headerScrim)
+        view.addSubview(calls.strip)
+        calls.host = self
+        calls.title = { [weak self] in self?.header.titleView.text ?? "" }
+        calls.onHeader = { [weak self] in self?.showHeader(animated: true) }
+        calls.onEntries = { [weak self] in self?.replan() }
+        calls.onStrip = { [weak self] in self?.view.setNeedsLayout() }
+        calls.start()
         empty.text = Strings.Messaging.empty
         empty.textColor = UIColor(Palette.textSecondary)
         empty.font = UIFont.preferredFont(forTextStyle: .subheadline)
@@ -257,6 +267,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        calls.start()
         if !card.textView.isFirstResponder { keyboardTop = nil }
         keyboard?.activate()
         view.setNeedsLayout()
@@ -271,6 +282,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        // Its calls are followed while the page is in the stack.
+        if isMovingFromParent || navigationController?.isBeingDismissed == true { calls.stop() }
         keyboard?.deactivate()
         ChatComposerMotion.land(list: transcript.list, riders: keyboardRiders, scrim: composerScrim)
     }
@@ -379,7 +392,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     ])
 
     private func showHeader(animated: Bool) {
-        ConversationHeader.show(true, title: header, items: mayWrite ? composeItems : [], on: navigationItem, animated: animated)
+        var items = mayWrite ? composeItems : []
+        // The call button, as an agent conversation's: outermost but for compose.
+        if let call = calls.headerItem() { items = HeaderBar.trailing([.call: call]) + items }
+        ConversationHeader.show(true, title: header, items: items, on: navigationItem, animated: animated)
     }
 
     /// The header's grey line, where an agent conversation says what its
@@ -432,8 +448,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func replan() {
         guard isViewLoaded, feedState.loaded, dividerDecided, transcriptWidth > 0 else { return }
         let key = planKey
-        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened { return }
-        planned = (feedState, key, opened)
+        let callEntries = calls.entries
+        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened, planned.calls == callEntries { return }
+        planned = (feedState, key, opened, callEntries)
         var files: [String: MessagingWire.File] = [:]
         for message in feedState.messages { for file in message.attachments { files[file.digest] = file } }
         channelMedia.files = files
@@ -441,7 +458,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let (feed, me, first, opened, planner) = (feedState, session.home.userId, firstUnread, opened, planner)
         planning?.cancel()
         planning = Task { [weak self] in
-            let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first) }.value
+            let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first, calls: callEntries) }.value
             let plans = await planner.plans(items, key: key, copied: nil, opened: opened)
             guard !Task.isCancelled, let self else { return }
             shownItems = items
@@ -507,7 +524,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         if wallpaper.frame != view.bounds { wallpaper.frame = view.bounds }
         if transcript.frame != view.bounds { transcript.frame = view.bounds }
         transcript.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
-        transcript.setViewport(frame: layout.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
+        // The call strip stands under the header; the transcript starts under it.
+        var listTop = view.safeAreaInsets.top
+        if !calls.strip.isHidden {
+            let strip = calls.strip.layout(width: transcriptWidth, maxWidth: maxWidth, top: 4)
+            calls.strip.setLayoutFrame(CGRect(x: safe.left, y: view.safeAreaInsets.top, width: transcriptWidth, height: strip.size.height))
+            calls.strip.apply(strip)
+            listTop += strip.size.height
+        }
+        transcript.setViewport(frame: layout.list, insets: UIEdgeInsets(top: listTop, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
         mentions.place(card: card.frame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
         keyboard?.refresh()
         replan()
@@ -887,6 +912,8 @@ extension ChannelViewController: AgentChatTranscriptHost {
             transcriptOpened(url)
         case .openPerson(let userId):
             openProfile(userId)
+        case .openCall(let callId):
+            calls.open(callId)
         case .openArtifact(let artifact):
             openArtifact(artifact, session: session)
         default:

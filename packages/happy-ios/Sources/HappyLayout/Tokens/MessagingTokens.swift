@@ -89,4 +89,19 @@ extension Palette {
     public static let badgeFill = ColorToken("#8e8e93", "#636366")
     public static let badgeMentionFill = ColorToken("#ff3b30", "#ff453a")
     public static let badgeText = ColorToken("#ffffff", "#ffffff")
+
+    /// Happy Calls: a call's glyph on its tone's wash (going on green,
+    /// missed or declined red, ended grey), the Recording badge's red dot
+    /// and word on a red wash, and the hang-up's red.
+    public static let callLive = ColorToken("#1f9d55", "#4ade80")
+    public static let callLiveWash = ColorToken(light: RGBA(red: 0.12, green: 0.62, blue: 0.33, alpha: 0.14), dark: RGBA(red: 0.29, green: 0.87, blue: 0.5, alpha: 0.18))
+    public static let callFailed = ColorToken("#d92d20", "#ff6b5f")
+    public static let callFailedWash = ColorToken(light: RGBA(red: 0.85, green: 0.18, blue: 0.13, alpha: 0.12), dark: RGBA(red: 1, green: 0.42, blue: 0.37, alpha: 0.18))
+    public static let callEnded = ColorToken("#6b7280", "#a1a1aa")
+    public static let callEndedWash = ColorToken(light: RGBA(red: 0.42, green: 0.45, blue: 0.5, alpha: 0.12), dark: RGBA(red: 0.63, green: 0.63, blue: 0.67, alpha: 0.18))
+    public static let callRecording = ColorToken("#d92d20", "#ff6b5f")
+    public static let callRecordingWash = ColorToken(light: RGBA(red: 0.85, green: 0.18, blue: 0.13, alpha: 0.1), dark: RGBA(red: 1, green: 0.42, blue: 0.37, alpha: 0.16))
+    public static let callHangUp = ColorToken("#ff3b30", "#ff453a")
+    public static let callCard = ColorToken("#ffffff", "#2c2c2e")
+    public static let callHairline = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.1))
 }
