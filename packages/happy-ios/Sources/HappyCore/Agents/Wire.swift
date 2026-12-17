@@ -501,9 +501,13 @@ extension AgentWire {
         /// its presentation (`Block`'s decoder moves it here); kept here so
         /// a stored copy holds it too.
         public var form: GenUIFormState?
+        /// The settled `user_input` card survives omission of tool arguments and result.
+        public var context: String?
+        public var questions: [Question.Prompt]?
+        public var answers: [String: [String]]?
         private enum CodingKeys: String, CodingKey {
             case type, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
-            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form
+            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, context, questions, answers
         }
 
         /// One `exploration` step: `list` a `target`, `read` a `name`, or
@@ -1023,7 +1027,7 @@ extension AgentWire {
     /// `question.*` events): one or more prompts answered together, each
     /// by option labels or free text.
     public struct Question: Equatable, Sendable, Codable {
-        /// The tool that asks it, whose call ID is the question's.
+        /// A legacy tool also stores questions in its arguments.
         public static let toolName = "request_user_input"
 
         public struct Option: Equatable, Sendable, Codable {
@@ -1053,10 +1057,17 @@ extension AgentWire {
         /// `pending`, `answered` or `canceled`.
         public var status: String
         public var questions: [Prompt]
+        public var context: String?
+        public var toolCallId: String?
+        /// Answers use `id`. The transcript joins the question to the call separately.
+        public var callId: String { toolCallId ?? id }
+        public var requiresReview: Bool { questions.contains { $0.id == "contact_happy" } }
         /// Each prompt's values by its ID, once answered.
         public var answers: [String: [String]]?
 
-        public init(id: String, agentId: String? = nil, runId: String? = nil, status: String = "pending", questions: [Prompt], answers: [String: [String]]? = nil) {
+        public init(id: String, agentId: String? = nil, runId: String? = nil, status: String = "pending", questions: [Prompt], answers: [String: [String]]? = nil,
+                    context: String? = nil, toolCallId: String? = nil) {
+            self.context = context; self.toolCallId = toolCallId
             self.id = id; self.agentId = agentId; self.runId = runId; self.status = status; self.questions = questions; self.answers = answers
         }
     }

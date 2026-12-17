@@ -1651,7 +1651,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The waiting question when one tap answers it: one prompt, one tick,
     /// a few options. It shows on the composer's card instead of the transcript.
     private var dockedQuestion: (ask: ChatItem.Ask, kind: QuestionDockLayout.Buttons)? {
-        guard !previewing, mayWrite != false, let ask = waitingQuestion, let prompt = ask.question.questions.first,
+        guard !previewing, mayWrite != false, let ask = waitingQuestion, ask.question.allowsQuickAnswer, let prompt = ask.question.questions.first,
               let kind = QuestionDockLayout.buttons(prompts: ask.question.questions.count, multiSelect: prompt.multiSelect ?? false, options: prompt.options?.count ?? 0)
         else { return nil }
         return (ask, kind)
@@ -2305,7 +2305,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // A question waiting takes what is typed as its answer, as on
         // desktop: each prompt its ticked options, else the words. Words
         // no prompt needed still go as a message.
-        if let ask = waitingQuestion, ask.phase != .submitting, !text.isEmpty {
+        if let ask = waitingQuestion, !ask.question.requiresReview, ask.phase != .submitting, !text.isEmpty {
             let (answers, textUsed) = ask.answers(typed: text)
             let conversation = conversation
             Task { await conversation.answer(answers) }

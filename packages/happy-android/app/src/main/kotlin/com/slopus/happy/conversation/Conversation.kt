@@ -928,7 +928,7 @@ class Conversation(
                 val current = snapshot.question
                 if (current?.id == id && status != null && status != "pending") {
                     // Answered here or elsewhere: it settles in its turn, as answered.
-                    if (status == "answered") answered[id] = current.copy(status = status, answers = changes?.get("answers").obj?.let(Question::answersOf) ?: current.answers)
+                    if (status == "answered") answered[current.callId] = current.copy(status = status, answers = changes?.get("answers").obj?.let(Question::answersOf) ?: current.answers)
                     publish { it.copy(question = null) }
                 }
             }
@@ -1790,7 +1790,7 @@ class Conversation(
             publish { it.copy(answering = true, answerFailure = null) }
             try {
                 api.answer(agentId, questionId, answers)
-                asked?.let { answered[questionId] = it.copy(status = "answered", answers = answers) }
+                asked?.let { answered[it.callId] = it.copy(status = "answered", answers = answers) }
                 publish { it.copy(answering = false, question = it.question?.takeIf { q -> q.id != questionId }) }
             } catch (e: CancellationException) {
                 publish { it.copy(answering = false) }
@@ -1935,14 +1935,16 @@ class Conversation(
      * to show yet is left out. Others are tool rows.
      */
     private fun settled(rows: List<ConversationRow>, waiting: Question?): List<ConversationRow> {
-        if (rows.none { it is ConversationRow.Ask || (it is ConversationRow.Tool && it.name == Question.TOOL_NAME) }) return rows
+        fun ConversationRow.Tool.isQuestion() = name == Question.TOOL_NAME || name == "contact_happy" ||
+            callId != null && (callId == waiting?.callId || callId in answered)
+        if (rows.none { it is ConversationRow.Ask || (it is ConversationRow.Tool && it.isQuestion()) }) return rows
         return rows.mapNotNull { row ->
             when {
-                row is ConversationRow.Ask -> row.takeIf { it.question.id != waiting?.id }
-                row is ConversationRow.Tool && row.name == Question.TOOL_NAME && row.callId != null -> {
+                row is ConversationRow.Ask -> row.takeIf { it.question.callId != waiting?.callId }
+                row is ConversationRow.Tool && row.isQuestion() && row.callId != null -> {
                     val settles = answered[row.callId]
                     when {
-                        row.callId == waiting?.id -> null
+                        row.callId == waiting?.callId -> null
                         settles != null -> ConversationRow.Ask(ConversationRowBuilder.askKey(row.callId), settles, AskPhase.Answered)
                         row.status == "running" -> null
                         else -> row

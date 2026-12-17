@@ -585,12 +585,12 @@ class ConversationRowBuilder(
         }
 
         private fun toolRows(key: String, call: Block.ToolCall, references: References?, agentId: String): List<ConversationRow> {
-            if (call.name == Question.TOOL_NAME && call.id != null) {
+            if ((call.name == Question.TOOL_NAME || call.presentation is Presentation.UserInput) && call.id != null) {
                 // Answered, as the card the call keeps says, or else its result: it settles here.
                 // Otherwise the conversation decides (Conversation.derive).
                 val shown = call.presentation as? Presentation.UserInput
                 val answered = if (shown != null) {
-                    Question(call.id, "answered", Question.asked(call.id, call.arguments, null)?.context, shown.prompts, null, false, shown.answers)
+                    Question(call.id, "answered", shown.context ?: Question.asked(call.id, call.arguments, null)?.context, shown.prompts, null, false, shown.answers)
                 } else {
                     Question.asked(call.id, call.arguments, call.output)?.takeIf { it.status == "answered" }
                 }

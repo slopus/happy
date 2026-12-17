@@ -131,6 +131,7 @@ class AskActions(private val scope: CoroutineScope, private val onAnswer: suspen
 
     /** [typed] answers [question] where nothing is ticked; true when it did, so the words are no message. */
     fun typed(question: Question, typed: String): Boolean {
+        if (question.requiresReview) return false
         val answer = question.answers(picked(question.id), typed)
         send(question, answer.answers)
         return answer.textUsed

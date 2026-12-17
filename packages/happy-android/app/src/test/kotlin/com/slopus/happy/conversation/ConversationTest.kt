@@ -1257,6 +1257,37 @@ class ConversationTest {
         assertEquals(Json.parseToJsonElement("""{"p1":["Postgres"]}"""), answer.third!!["answers"])
     }
 
+    @Test fun `contact review uses the question id for answers and the call id for its settled card`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        val prompts = """[{"id":"contact_happy","header":"Contact Happy","question":"Send?","multiSelect":false,"options":[{"label":"Send to Happy","description":"Send it"},{"label":"Edit first","description":"Change it"},{"label":"Don't send","description":"Cancel"}]}]"""
+        val preview = "To: Happy\nSubject: Review\n```\nA draft in full\n```"
+        val context = Json.encodeToString(kotlinx.serialization.json.JsonPrimitive(preview))
+        signals.emit(event("run.started", """{"agentId":"a1","run":{"id":"r1","status":"running","startedAt":5},"acceptedMessageIds":[]}"""))
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":{"id":"m","role":"agent","createdAt":5,"content":[{"type":"tool_call","id":"call","name":"contact_happy","status":"running","arguments":{"message":"draft"}}],"metadata":{}}}"""))
+        signals.emit(event("question.created", """{"question":{"id":"opaque","toolCallId":"call","agentId":"a1","status":"pending","autoResolveAt":null,"context":$context,"questions":$prompts}}"""))
+        advanceUntilIdle()
+        val pending = chat.state.value.rows.filterIsInstance<ConversationRow.Ask>().single()
+        assertEquals(AskPhase.Pending, pending.phase)
+        assertEquals(preview, pending.question.context)
+        assertEquals("call", pending.question.callId)
+        assertTrue(pending.question.requiresReview)
+        assertTrue(agent.requests.none { it.second.endsWith("/answer") })
+        chat.answer("opaque", mapOf("contact_happy" to listOf("Edit first")))
+        advanceUntilIdle()
+        val answer = agent.requests.single { it.second.endsWith("/answer") }
+        assertEquals("/v0/agents/a1/question/opaque/answer", answer.second)
+        assertEquals(Json.parseToJsonElement("""{"contact_happy":["Edit first"]}"""), answer.third!!["answers"])
+        assertEquals(AskPhase.Answered, chat.state.value.rows.filterIsInstance<ConversationRow.Ask>().single().phase)
+        signals.emit(event("message.updated", """{"agentId":"a1","runId":"r1","message":{"id":"m","role":"agent","createdAt":5,"content":[{"type":"tool_call","id":"call","name":"contact_happy","status":"completed","arguments":{"message":"draft"},"presentation":{"type":"user_input","context":$context,"questions":$prompts,"answers":{"contact_happy":["Edit first"]}}}],"metadata":{}}}"""))
+        advanceUntilIdle()
+        val settled = chat.state.value.rows.filterIsInstance<ConversationRow.Ask>().single()
+        assertEquals(AskPhase.Answered, settled.phase)
+        assertEquals(preview, settled.question.context)
+        assertEquals(listOf("Edit first"), settled.question.answers?.get("contact_happy"))
+    }
+
     @Test fun `a question waits at the end and settles answered in its turn`() = runTest {
         val agent = FakeAgent()
         val chat = conversation(agent)

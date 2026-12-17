@@ -414,6 +414,23 @@ public enum MediaRuns {
 }
 
 extension AgentWire.Question {
+    /// The server renders a settled question as `user_input`, including tools
+    /// whose arguments are unrelated to the review form (such as contact_happy).
+    public static func settled(id: String, presentation: AgentWire.Presentation?) -> AgentWire.Question? {
+        guard let presentation, presentation.type == "user_input", let questions = presentation.questions,
+              !questions.isEmpty, let answers = presentation.answers, !answers.isEmpty else { return nil }
+        return .init(id: id, status: "answered", questions: questions, answers: answers, context: presentation.context)
+    }
+
+    /// The compact, one-tap composer cannot show a review or its full context.
+    public var allowsQuickAnswer: Bool { !requiresReview && context?.isEmpty != false }
+
+    public func promptText(at index: Int) -> String {
+        let question = questions[index].question
+        guard index == 0, let context, !context.isEmpty else { return question }
+        return context + "\n\n" + question
+    }
+
     /// A question as its call asked it (`request_user_input` arguments)
     /// and, from the result the agent was given (`formatUserInputForModel`),
     /// how it was answered; nil when the call says neither.

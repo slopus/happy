@@ -214,6 +214,7 @@ data class KeptConversation(
             }
             is Presentation.UserInput -> buildJsonObject {
                 put("type", "user_input")
+                presentation.context?.let { put("context", it) }
                 put(
                     "questions",
                     buildJsonArray {

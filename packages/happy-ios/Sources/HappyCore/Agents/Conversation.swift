@@ -2123,7 +2123,7 @@ public actor Conversation {
     }
 
     private func ask(_ question: AgentWire.Question) {
-        guard question.agentId == nil || question.agentId == agentId, answered[question.id] == nil else { return }
+        guard question.agentId == nil || question.agentId == agentId, answered[question.callId] == nil else { return }
         if asking?.question.id == question.id { return }
         asking = ChatItem.Ask(question: question, phase: .pending)
         publish()
@@ -2158,7 +2158,7 @@ public actor Conversation {
 
     /// Someone answered it, here or elsewhere, or the run stopped needing it.
     private func settle(question: AgentWire.Question) {
-        if question.status == "answered" { answered[question.id] = question }
+        if question.status == "answered" { answered[question.callId] = question }
         if asking?.question.id == question.id { asking = nil }
         publish()
     }
@@ -2775,11 +2775,12 @@ public actor Conversation {
                 }
                 guard agentRole else { continue }
                 let item = row(&call, showing: []) {
-                    guard name == AgentWire.Question.toolName else { return .tool(tool()) }
                     // Pending, it waits at the transcript's end; answered,
                     // it settles here, as what was asked and answered.
-                    if asking?.question.id == id { return nil }
-                    let question = answered[id] ?? AgentWire.Question.asked(id: id, arguments: arguments, output: output)
+                    if asking?.question.callId == id { return nil }
+                    let settled = AgentWire.Question.settled(id: id, presentation: presentation) ?? answered[id]
+                    guard settled != nil || name == AgentWire.Question.toolName || name == "contact_happy" else { return .tool(tool()) }
+                    let question = settled ?? AgentWire.Question.asked(id: id, arguments: arguments, output: output)
                     if let question, question.status == "answered" { return .question(ChatItem.Ask(question: question, phase: .answered)) }
                     return status == "running" ? nil : .tool(tool())
                 }

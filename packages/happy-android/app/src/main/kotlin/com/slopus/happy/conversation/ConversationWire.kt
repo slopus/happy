@@ -115,7 +115,7 @@ sealed interface Presentation {
     /** A compiled render document carried by this tool call, without an artifact, and the pictures it showed (`images`), by file. */
     data class GenUi(val document: JsonElement?, val pictures: Map<String, com.slopus.happy.genui.GenUiPicture> = emptyMap()) : Presentation
     /** An answered question as the person was shown it, and the values they gave (`user_input`). */
-    data class UserInput(val prompts: List<Question.Prompt>, val answers: Map<String, List<String>>) : Presentation
+    data class UserInput(val prompts: List<Question.Prompt>, val answers: Map<String, List<String>>, val context: String? = null) : Presentation
     /**
      * Files a call changed (`file_diff`): `kind` is `add`, `delete` or
      * `update`, [File.added] and [File.deleted] the whole file's totals, and
@@ -189,6 +189,7 @@ sealed interface Presentation {
                         )
                     }.takeIf { it.isNotEmpty() } ?: return null,
                     o["answers"].obj?.let(Question::answersOf).orEmpty(),
+                    o["context"].str,
                 )
                 "file_diff" -> FileDiff(
                     o["files"].arr.orEmpty().mapNotNull { value ->
@@ -737,7 +738,11 @@ data class Question(
     val isPermission: Boolean,
     /** Each prompt's values by its ID, once answered. */
     val answers: Map<String, List<String>>? = null,
+    val toolCallId: String? = null,
 ) {
+    /** Answers are posted by question id. The transcript joins to the call separately. */
+    val callId: String get() = toolCallId ?: id
+    val requiresReview: Boolean get() = prompts.any { it.id == "contact_happy" }
     data class Option(val label: String, val description: String?)
 
     /** One variable a secret request needs: its name, and what the agent says it is. */
@@ -860,6 +865,7 @@ data class Question(
             return Question(
                 id = o["id"].str ?: return null,
                 status = o["status"].str ?: "pending",
+                toolCallId = o["toolCallId"].str,
                 context = o["context"].str,
                 prompts = o["questions"].arr.orEmpty().mapNotNull { prompt ->
                     val p = prompt.obj ?: return@mapNotNull null

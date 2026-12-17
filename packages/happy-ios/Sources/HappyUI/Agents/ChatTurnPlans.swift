@@ -464,21 +464,22 @@ extension ChatPlanner {
         }
         var drafted: [Drafted] = []
         var spoken: [String] = []
-        for prompt in ask.question.questions {
+        for (index, prompt) in ask.question.questions.enumerated() {
             let options = prompt.options ?? []
             let header = text(prompt.header ?? "", ChatTextStyles.questionHeader, Palette.textSecondary, lines: 1)
             let values = answered ? (ask.question.answers?[prompt.id] ?? []) : (ask.picked[prompt.id] ?? [])
             // Answered, the rule stays as it was: the form keeps its words and its size.
             let ruleText = prompt.multiSelect ?? false ? Strings.Turns.chooseAny : Strings.Turns.chooseOne
             let rule = text(ruleText, ChatTextStyles.questionRule, Palette.textSecondary, lines: 1)
-            let question = text(prompt.question, ChatTextStyles.questionPrompt, Palette.text)
+            let body = ask.question.promptText(at: index)
+            let question = text(body, ChatTextStyles.questionPrompt, Palette.text)
             var choices: [(label: MeasuredText, description: MeasuredText?, picked: Bool)] = []
             for option in options {
                 let description = option.description.flatMap { $0.isEmpty ? nil : $0 }
                 choices.append((text(option.label, ChatTextStyles.questionOption, Palette.text), description.map { text($0, ChatTextStyles.questionDescription, Palette.textSecondary) }, values.contains(option.label)))
             }
             drafted.append(Drafted(header: header, rule: rule, question: question, choices: choices))
-            spoken.append([prompt.header, ruleText, prompt.question].compactMap { $0 }.joined(separator: ", "))
+            spoken.append([prompt.header, ruleText, body].compactMap { $0 }.joined(separator: ", "))
             spoken += options.map(\.label)
         }
         let button = text(Strings.Turns.submit, ChatTextStyles.questionButton, Palette.text, lines: 1)

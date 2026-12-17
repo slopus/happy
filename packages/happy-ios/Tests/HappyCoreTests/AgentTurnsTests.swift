@@ -80,6 +80,28 @@ final class AgentTurnsTests: XCTestCase {
 
     // MARK: Questions
 
+    func testContactReviewPreservesContextAndNeedsAnExplicitSelection() throws {
+        let prompts = #"[{"id":"contact_happy","header":"Contact Happy","question":"Send?","multiSelect":false,"options":[{"label":"Send to Happy"},{"label":"Edit first"},{"label":"Don't send"}]}]"#
+        let preview = #"To: Happy\nSubject: Feedback\n```\nFull message\n```"#
+        let pending = #"{"id":"opaque","toolCallId":"call","agentId":"agent","status":"pending","context":"\#(preview)","questions":\#(prompts)}"#
+        let question = try JSONDecoder().decode(AgentWire.Question.self, from: Data(pending.utf8))
+        XCTAssertEqual(question.callId, "call")
+        XCTAssertEqual(question.id, "opaque")
+        XCTAssertFalse(question.allowsQuickAnswer)
+        XCTAssertTrue(question.promptText(at: 0).contains("Full message"))
+        var ask = ChatItem.Ask(question: question, phase: .pending)
+        XCTAssertFalse(ask.complete)
+        XCTAssertTrue(ask.picked.isEmpty)
+        ask.picked = ask.picking("Edit first", in: "contact_happy")
+        XCTAssertEqual(ask.picked, ["contact_happy": ["Edit first"]])
+        let block = #"{"type":"tool_call","name":"contact_happy","id":"call","status":"completed","arguments":{"message":"draft"},"presentation":{"type":"user_input","context":"\#(preview)","questions":\#(prompts),"answers":{"contact_happy":["Edit first"]}}}"#
+        let decoded = try JSONDecoder().decode(AgentWire.Block.self, from: Data(block.utf8))
+        guard case .toolCall(let id, _, _, let presentation, _, _, _, _) = decoded else { return XCTFail() }
+        let settled = try XCTUnwrap(AgentWire.Question.settled(id: id, presentation: presentation))
+        XCTAssertEqual(settled.context, question.context)
+        XCTAssertEqual(settled.answers, ask.picked)
+    }
+
     func testAQuestionIsReadFromItsCallAndItsResult() throws {
         let arguments: JSONValue = .object(["context": .string("c"), "questions": .array([
             .object(["header": .string("DB"), "question": .string("Which database?"), "multiSelect": .bool(false), "options": .array([
@@ -182,6 +204,33 @@ final class AgentTurnsTests: XCTestCase {
         await conversation.stop()
     }
 
+    func testAContactReviewFromBootstrapAnswersByQuestionIdAndSettlesAtTheCall() async throws {
+        let pending = #"{"id":"opaque","toolCallId":"call","agentId":"a","status":"pending","context":"Full email preview","questions":[{"id":"contact_happy","question":"Send?","options":[{"label":"Send to Happy"},{"label":"Edit first"}]}]}"#
+        let review = try JSONDecoder().decode(JSONValue.self, from: Data(pending.utf8))
+        let server = TurnServer(runs: [TurnServer.run("r", ended: false, content: [
+            TurnServer.call("call", "contact_happy", status: "running", arguments: .object(["message": .string("draft")])),
+        ])], pendingQuestion: "opaque", review: review)
+        var (conversation, engine, updates) = await open(server)
+        let snapshot = try await next(&updates) { $0.items.last?.id == "opaque" }
+        guard case .question(let ask) = snapshot.items.last?.role else { return XCTFail("no contact review") }
+        XCTAssertEqual(ask.question.context, "Full email preview")
+        XCTAssertFalse(snapshot.items.contains { $0.id == "call" })
+        await engine.spaces.externalEvent(TurnServer.event("question.created", ["question": review]))
+        let before = await server.answers
+        XCTAssertTrue(before.isEmpty)
+        await conversation.answer(["contact_happy": ["Edit first"]])
+        let answers = await server.answers
+        let path = await server.answerPath
+        XCTAssertEqual(answers.count, 1)
+        XCTAssertEqual(answers.first?["answers"], .object(["contact_happy": .array([.string("Edit first")])]))
+        XCTAssertTrue(path?.contains("/question/opaque") == true)
+        let settled = try await next(&updates) { $0.items.contains { $0.id == "call" } }
+        guard case .question(let answer) = settled.items.first(where: { $0.id == "call" })?.role else { return XCTFail("no settled review") }
+        XCTAssertEqual(answer.phase, .answered)
+        XCTAssertEqual(answer.question.answers, ["contact_happy": ["Edit first"]])
+        await conversation.stop()
+    }
+
     /// A question the agent waits on is read, pinned to the end, answered
     /// once, and after a reload stands answered where it was asked.
     func testAQuestionIsAnsweredOnceAndStaysAnsweredAfterAReload() async throws {
@@ -219,10 +268,13 @@ actor TurnServer: AgentTransport {
     private var runs: [JSONValue]
     private var pendingQuestion: String?
     private(set) var answers: [JSONValue] = []
+    private(set) var answerPath: String?
+    private let review: JSONValue?
 
-    init(runs: [JSONValue], pendingQuestion: String? = nil) {
+    init(runs: [JSONValue], pendingQuestion: String? = nil, review: JSONValue? = nil) {
         self.runs = runs
         self.pendingQuestion = pendingQuestion
+        self.review = review
     }
 
     static let questionArguments: JSONValue = .object(["context": .string("c"), "questions": .array([
@@ -288,7 +340,7 @@ actor TurnServer: AgentTransport {
             value = .object(["agent": .object(agent), "pending": .array([])])
         } else if path.hasSuffix("/question"), method == "GET" {
             value = .object(["question": pendingQuestion.map { id in
-                .object(["id": .string(id), "agentId": .string("a"), "runId": .string("r"), "status": .string("pending"), "questions": .array([
+                review ?? .object(["id": .string(id), "agentId": .string("a"), "runId": .string("r"), "status": .string("pending"), "questions": .array([
                     .object(["id": .string("question_1"), "header": .string("Database"), "question": .string("Which database?"), "multiSelect": .bool(false), "options": .array([
                         .object(["label": .string("Postgres"), "description": .string("Relational")]), .object(["label": .string("SQLite"), "description": .string("Local file")]),
                     ])]),
@@ -298,6 +350,7 @@ actor TurnServer: AgentTransport {
             guard pendingQuestion != nil, let body, let sent = try? JSONDecoder().decode(JSONValue.self, from: body) else {
                 return .init(status: 409, body: Data(#"{"error":"conflict","code":"conflict"}"#.utf8))
             }
+            answerPath = path
             answers.append(sent)
             pendingQuestion = nil
             value = .object(["question": .object(["id": .string("q"), "agentId": .string("a"), "status": .string("answered"), "questions": .array([]),
