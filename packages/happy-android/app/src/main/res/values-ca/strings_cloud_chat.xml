@@ -9,7 +9,10 @@
     <string name="cloud_chat_complete">Completa</string>
     <string name="cloud_chat_typing">Escrivint…</string>
     <string name="cloud_chat_read_failed">No s\'ha pogut carregar la conversa.</string>
-    <string name="cloud_chat_send_failed">El missatge no s\'ha enviat.</string>
     <string name="cloud_chat_complete_failed">No s\'ha pogut acabar de configurar el servidor.</string>
     <string name="cloud_chat_limited">Aquesta conversa ha arribat al límit.</string>
+    <string name="cloud_chat_invalid">Aquesta resposta no s\'ha acceptat.</string>
+    <string name="cloud_chat_gone">La conversa ja ha passat d\'aquesta pregunta.</string>
+    <string name="cloud_chat_too_long">Aquest missatge és massa llarg.</string>
+    <string name="cloud_chat_reconnecting">Reconnectant…</string>
 </resources>

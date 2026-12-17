@@ -10,10 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.slopus.happy.connection.ChatAnswer
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
 import com.slopus.happy.connection.ChatOption
+import com.slopus.happy.connection.ChatOutcome
 import com.slopus.happy.connection.ChatRole
 import com.slopus.happy.connection.ChatStatus
 import com.slopus.happy.connection.CloudException
@@ -26,20 +28,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Debug builds only: Happy Cloud's onboarding chat over an in-memory chat
  * ([FakeOnboardingChat], the contract's answers), through the real model
- * and screen. `--es chat <state>`: `walk` (the default: the agent asks the
- * server's name, then what it is for, then offers Complete), `working`,
- * `text`, `options`, `none` (waiting, no input), `completable`, `error`
- * (a message that didn't go through, Try again sending it with the same
- * key) and `readerror` (the transcript unreadable until Try again). `--ez back true`: the
- * account has other servers, so the chat has its back. Start it with
+ * and screen. `--es chat <state>`: `walk` (the default: the agent types,
+ * then asks the server's name, then what it is for, then offers Complete),
+ * `text`, `working`, `options`, `none` (waiting, no input), `completable`,
+ * `error` (an answer that fails to reach the server four times, retried by
+ * itself, "Reconnecting…" from the third), `invalid` (an answer refused
+ * for good, `422`) and `readerror` (the transcript refused once, Try again
+ * reading it). `--ez back true`: the account has other servers, so the chat
+ * has its back. The answer on its way is kept in its own prefs, cleared at
+ * each start. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.OnboardingChatFixturesActivity --es chat text`.
  */
 class OnboardingChatFixturesActivity : ComponentActivity() {
@@ -47,17 +52,19 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val scene = intent.getStringExtra("chat") ?: "walk"
+        val prefs = getSharedPreferences("happy-onboarding-chat-fixture", MODE_PRIVATE)
+        if (savedInstanceState == null) prefs.edit().clear().apply()
         setContent {
             HappyTheme {
-                val model = viewModel { OnboardingChatModel(FakeOnboardingChat(scene), FakeOnboardingChat.SERVER.id) }
+                val model = viewModel { OnboardingChatModel(FakeOnboardingChat(scene), FakeOnboardingChat.SERVER.id, PrefsPendingAnswers(prefs)) }
                 LifecycleResumeEffect(model) {
                     model.show()
                     onPauseOrDispose { model.hide() }
                 }
                 val state by model.state.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) {
-                    if (scene == "error") {
-                        model.state.first { it.status == ChatStatus.Waiting }
+                    if (scene == "error" || scene == "invalid") {
+                        model.state.first { it.awaiting != null }
                         model.send("Let's call it acme")
                     }
                 }
@@ -68,7 +75,6 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
                     onPick = { model.pick(it.id, it.label) },
                     onComplete = { model.complete(done) },
                     onRetry = { model.retry(done) },
-                    onReturnedTaken = model::returnedTaken,
                     onBack = ::finish,
                     canGoBack = intent.getBooleanExtra("back", false),
                 )
@@ -78,47 +84,62 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
 }
 
 /** The onboarding chat's API in memory, opening on [scene]: each read waits (up to its `wait`) for the next change, as the server's does. */
-internal class FakeOnboardingChat(scene: String) : OnboardingChatApi {
-    private data class Chat(val status: ChatStatus, val items: List<ChatItem>, val input: ChatInput)
+internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi {
+    private data class Chat(val status: ChatStatus, val items: List<ChatItem>, val input: ChatInput) {
+        /** The agent item the input answers: the last one, while waiting. */
+        val awaiting: String? get() = items.lastOrNull { it.role == ChatRole.Agent }?.id?.takeIf { status == ChatStatus.Waiting }
+    }
 
     private val chat = MutableStateFlow(start(scene))
-    private var sendFailures = if (scene == "error") 1 else 0
-    private var readFailures = if (scene == "readerror") 1 else 0
-    private val keys = mutableSetOf<String>()
+    private var sendFailures = if (scene == "error") 4 else 0
+    private var readRefusals = if (scene == "readerror") 1 else 0
+    /** Answers taken, by the item they answered: the same body again gets the same item. */
+    private val taken = mutableMapOf<String, ChatItem>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    init {
+        // The opening: the agent types, then speaks first.
+        if (scene == "walk") scope.launch {
+            delay(1600)
+            chat.value = Chat(ChatStatus.Waiting, listOf(item(ChatRole.Agent, HELLO, null, 0)), ChatInput.Text("e.g. acme"))
+        }
+    }
 
     override suspend fun create(): CloudServer = SERVER
 
     override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
-        delay(300)
-        if (readFailures > 0) {
-            readFailures--
-            throw CloudException(CloudException.Reason.Unreachable)
+        delay(250)
+        if (readRefusals > 0) {
+            readRefusals--
+            throw CloudException(CloudException.Reason.Failed)
         }
-        val seen = after?.toIntOrNull() ?: 0
-        val now = withTimeoutOrNull(wait * 1000L) { chat.first { it.items.size > seen || seen == 0 } } ?: chat.value
+        val seen = after?.substringBefore('/')?.toIntOrNull() ?: 0
+        val status = after?.substringAfter('/', "")
+        val now = withTimeoutOrNull(wait * 1000L) { chat.first { after == null || it.items.size > seen || it.status.name != status } } ?: chat.value
         return answer(now, seen)
     }
 
-    override suspend fun send(server: String, key: String, message: ChatMessage): OnboardingChat {
-        delay(600)
+    override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
+        delay(500)
         if (sendFailures > 0) {
             sendFailures--
             throw CloudException(CloudException.Reason.Unreachable)
         }
+        if (scene == "invalid") throw OnboardingChatException(OnboardingChatException.Reason.InvalidAnswer)
+        taken[replyTo]?.let { return ChatAnswer(answer(chat.value, 0), ChatOutcome.Accepted(it)) }
         val current = chat.value
-        // The same key again: the message was taken already.
-        if (key in keys) return answer(current, 0)
-        if (current.status != ChatStatus.Waiting) throw OnboardingChatException(OnboardingChatException.Reason.NotWaiting)
-        keys += key
+        if (current.items.none { it.id == replyTo }) throw OnboardingChatException(OnboardingChatException.Reason.UnknownMessage)
+        if (current.awaiting != replyTo) return ChatAnswer(answer(current, 0), ChatOutcome.Superseded)
         val text = when (message) {
             is ChatMessage.Text -> message.text
-            is ChatMessage.Option -> (current.input as? ChatInput.Options)?.options?.firstOrNull { it.id == message.id }?.label ?: message.id
+            is ChatMessage.Option -> (current.input as? ChatInput.Options)?.options?.firstOrNull { it.id == message.id }?.label
+                ?: throw OnboardingChatException(OnboardingChatException.Reason.InvalidAnswer)
         }
         val user = item(ChatRole.User, text, (message as? ChatMessage.Option)?.id, current.items.size)
+        taken[replyTo] = user
         chat.value = Chat(ChatStatus.Working, current.items + user, ChatInput.None)
         reply(current.items.size + 1)
-        return answer(chat.value, 0)
+        return ChatAnswer(answer(chat.value, 0), ChatOutcome.Accepted(user))
     }
 
     override suspend fun complete(server: String): CloudServer {
@@ -131,7 +152,7 @@ internal class FakeOnboardingChat(scene: String) : OnboardingChatApi {
     /** The agent's next turn, a moment after the person's [count]th item: what the server is for after its name, then Complete. */
     private fun reply(count: Int) {
         scope.launch {
-            delay(1800)
+            delay(2200)
             val current = chat.value
             chat.value = if (count <= 2) {
                 Chat(ChatStatus.Waiting, current.items + item(ChatRole.Agent, PURPOSE, null, current.items.size), ChatInput.Options(OPTIONS))
@@ -146,7 +167,8 @@ internal class FakeOnboardingChat(scene: String) : OnboardingChatApi {
         items = chat.items.drop(seen),
         input = if (chat.status == ChatStatus.Waiting) chat.input else ChatInput.None,
         server = SERVER,
-        cursor = chat.items.size.toString(),
+        cursor = "${chat.items.size}/${chat.status.name}",
+        awaiting = chat.awaiting,
     )
 
     companion object {
@@ -167,6 +189,7 @@ internal class FakeOnboardingChat(scene: String) : OnboardingChatApi {
             val purposed = named + item(ChatRole.Agent, PURPOSE, null, 2)
             val picked = purposed + item(ChatRole.User, "Building software", "code", 3)
             return when (scene) {
+                "walk" -> Chat(ChatStatus.Working, emptyList(), ChatInput.None)
                 "working" -> Chat(ChatStatus.Working, named, ChatInput.None)
                 "options" -> Chat(ChatStatus.Waiting, purposed, ChatInput.Options(OPTIONS))
                 "none" -> Chat(ChatStatus.Waiting, purposed, ChatInput.None)
