@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -664,7 +665,7 @@ private fun OptionRow(label: String, ink: Color, onClick: () -> Unit) {
     }
 }
 
-/** What went wrong for good, in a glass capsule; where trying again can help, the whole capsule tries again. */
+/** When the capsule retries, keep the action beside the explanation if it fits, otherwise on its own line. */
 @Composable
 private fun ProblemCapsule(problem: ChatProblem, ink: Color, onRetry: () -> Unit) {
     val words = stringResource(
@@ -681,16 +682,18 @@ private fun ProblemCapsule(problem: ChatProblem, ink: Color, onRetry: () -> Unit
     Box(Modifier.fillMaxWidth().testTag(OnboardingChatTags.PROBLEM), contentAlignment = Alignment.Center) {
         Row(
             Modifier
-                .glass(RoundedCornerShape(percent = 50))
+                .glass(if (retries) RoundedCornerShape(CloudSpec.rowRadius) else RoundedCornerShape(percent = 50))
                 .then(if (retries) Modifier.clickable(role = Role.Button, onClick = onRetry) else Modifier)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Ionicon.AlertCircleOutline, 18.dp, HappyTheme.colors.textDestructive)
-            Text(words, style = OnboardingChatSpec.caption, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA))
-            if (retries) {
-                Text(stringResource(R.string.team_server_try_again), style = OnboardingChatSpec.caption.copy(fontWeight = FontWeight.SemiBold), color = ink)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(words, style = OnboardingChatSpec.caption, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA))
+                if (retries) {
+                    Text(stringResource(R.string.team_server_try_again), style = OnboardingChatSpec.caption.copy(fontWeight = FontWeight.SemiBold), color = ink)
+                }
             }
         }
     }
