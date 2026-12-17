@@ -20,7 +20,7 @@ impl Relay {
         let binary = std::env::var("HAPPY_MOQ_RELAY").unwrap_or_else(|_| "moq-relay".into());
         let port = free_port();
         let listen = format!("127.0.0.1:{port}");
-        let child = Command::new(&binary)
+        let mut child = Command::new(&binary)
             .args(["--listen", &listen, "--web-http-listen", &listen])
             .args(["--listen-tls-generate", "localhost", "--auth-public", "", "--log-level", "warn"])
             .stdout(Stdio::null())
@@ -33,6 +33,9 @@ impl Relay {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+        // Not held by a Relay yet, so nothing else stops it.
+        let _ = child.kill();
+        let _ = child.wait();
         panic!("the relay never listened");
     }
 
