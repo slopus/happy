@@ -288,6 +288,7 @@ internal fun OnboardingChatScreen(
     val seen = remember { HashSet<String>() }
     if (seen.isEmpty() && rows.isNotEmpty()) rows.mapTo(seen) { it.key }
     val density = LocalDensity.current
+    val shownInput = state.shownInput
     var inputHeight by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize()) {
         GrainGradient(
@@ -309,7 +310,8 @@ internal fun OnboardingChatScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .topFade(OnboardingChatSpec.fade)
-                        .imeNestedScroll()
+                        // IME nested scroll can also raise the keyboard on an upward drag. Only a text answer has an editor.
+                        .then(if (shownInput is ChatInput.Text) Modifier.imeNestedScroll() else Modifier)
                         .nestedScroll(dragDismiss)
                         .pointerInput(Unit) { detectTapGestures { dismiss() } }
                         .testTag(OnboardingChatTags.LIST),
@@ -358,7 +360,7 @@ internal fun OnboardingChatScreen(
             // The transcript follows the input's height through the transition.
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { inputHeight = it.height }) {
                 AnimatedContent(
-                    targetState = state.shownInput,
+                    targetState = shownInput,
                     transitionSpec = {
                         val enter = if (targetState == ChatInput.None) EnterTransition.None else {
                             fadeIn(tween(240, delayMillis = 200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it / 3 }
