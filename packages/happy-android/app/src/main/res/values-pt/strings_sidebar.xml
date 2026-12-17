@@ -42,4 +42,5 @@
     <string name="pages_too_deep">As páginas aninham-se no máximo 8 níveis.</string>
     <string name="pages_too_many">As páginas estão cheias: no máximo 2000.</string>
     <string name="pages_gone">Essa página já não existe.</string>
+    <string name="pages_not_made">Não foi possível criar a página.</string>
 </resources>

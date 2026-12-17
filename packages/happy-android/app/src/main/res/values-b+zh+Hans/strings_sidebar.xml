@@ -42,4 +42,5 @@
     <string name="pages_too_deep">页面最多嵌套 8 层。</string>
     <string name="pages_too_many">页面已满:最多 2000 个。</string>
     <string name="pages_gone">该页面已不存在。</string>
+    <string name="pages_not_made">无法创建页面。</string>
 </resources>

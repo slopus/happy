@@ -42,4 +42,5 @@
     <string name="pages_too_deep">Strony można zagnieżdżać najwyżej na 8 poziomów.</string>
     <string name="pages_too_many">Stron jest za dużo: najwyżej 2000.</string>
     <string name="pages_gone">Tej strony już nie ma.</string>
+    <string name="pages_not_made">Nie udało się utworzyć strony.</string>
 </resources>

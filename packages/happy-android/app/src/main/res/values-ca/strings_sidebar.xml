@@ -42,4 +42,5 @@
     <string name="pages_too_deep">Les pàgines s’imbriquen com a màxim 8 nivells.</string>
     <string name="pages_too_many">Les pàgines són plenes: com a màxim 2.000.</string>
     <string name="pages_gone">Aquesta pàgina ja no hi és.</string>
+    <string name="pages_not_made">No s’ha pogut crear la pàgina.</string>
 </resources>

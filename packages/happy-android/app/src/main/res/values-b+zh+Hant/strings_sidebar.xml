@@ -42,4 +42,5 @@
     <string name="pages_too_deep">頁面最多巢狀 8 層。</string>
     <string name="pages_too_many">頁面已滿:最多 2,000 個。</string>
     <string name="pages_gone">該頁面已不存在。</string>
+    <string name="pages_not_made">無法建立頁面。</string>
 </resources>

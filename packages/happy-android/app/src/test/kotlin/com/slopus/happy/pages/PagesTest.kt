@@ -8,6 +8,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -121,6 +122,37 @@ class PagesTest {
         assertEquals(listOf("c", "a"), store.state.value.nodes.map { it.artifactId })
         store.dismiss()
         assertNull(store.state.value.failure)
+        following.cancel()
+        storesJob.cancel()
+    }
+
+    @Test fun aReadSentWhileAChangeIsOutNeverUndoesIt() = runTest {
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
+        val posted = CompletableDeferred<Unit>()
+        val slowRead = CompletableDeferred<Unit>()
+        var reads = 0
+        var placed = false
+        val call: suspend (String, String, JsonElement?) -> JsonObject = { method, _, _ ->
+            when {
+                method == "POST" -> { posted.await(); placed = true; pages(2, "c", "a") }
+                // The second read starts after the change is sent and answers after it, with the tree before it.
+                ++reads == 2 -> { slowRead.await(); pages(1, "a") }
+                else -> if (placed) pages(2, "c", "a") else pages(1, "a")
+            }
+        }
+        val store = PageStore(call, events, stores)
+        val following = launch { store.follow() }
+        advanceUntilIdle()
+        store.put("c", null, null)
+        runCurrent()
+        events.emit(AgentEvent(null, PageStore.UPDATED, Json.parseToJsonElement("""{"revision":7}""").jsonObject))
+        runCurrent()
+        posted.complete(Unit)
+        advanceUntilIdle()
+        slowRead.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("c", "a"), store.state.value.nodes.map { it.artifactId })
+        assertEquals("read again after the change", 3, reads)
         following.cancel()
         storesJob.cancel()
     }

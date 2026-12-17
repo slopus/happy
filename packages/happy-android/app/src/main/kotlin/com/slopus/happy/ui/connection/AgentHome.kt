@@ -1063,6 +1063,7 @@ private fun SignedInAgentHome(
             com.slopus.happy.pages.PageStore.Failure.TooMany -> R.string.pages_too_many
             com.slopus.happy.pages.PageStore.Failure.Gone -> R.string.pages_gone
             com.slopus.happy.pages.PageStore.Failure.Failed -> R.string.pages_failed
+            com.slopus.happy.pages.PageStore.Failure.NotMade -> R.string.pages_not_made
         })
     }
     // Said a while, then gone: the tree already shows what the server holds.

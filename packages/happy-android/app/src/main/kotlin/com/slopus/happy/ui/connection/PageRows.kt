@@ -64,9 +64,10 @@ internal fun PageRow(line: PageLine, controls: PageControls?) {
     var menu by remember { mutableStateOf(false) }
     val inside = stringResource(R.string.pages_new_inside)
     val remove = stringResource(R.string.pages_remove)
-    val actions = remember(controls, line.artifactId, inside, remove) {
+    val actions = remember(controls, line.artifactId, line.depth, inside, remove) {
         buildList {
-            controls?.onNew?.let { run -> add(HoldAction(inside, Ionicon.Add) { run(line.artifactId) }) }
+            // Only where a page still fits under it (§2.1's 8 levels).
+            if (line.depth + 1 < com.slopus.happy.pages.Pages.DEPTH) controls?.onNew?.let { run -> add(HoldAction(inside, Ionicon.Add) { run(line.artifactId) }) }
             controls?.onRemove?.let { run -> add(HoldAction(remove, Ionicon.RemoveCircleOutline, destructive = true) { run(line.artifactId) }) }
         }
     }

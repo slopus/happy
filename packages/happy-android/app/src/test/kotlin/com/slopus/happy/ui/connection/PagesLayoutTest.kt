@@ -99,6 +99,15 @@ class PagesLayoutTest {
     }
 
     @Test
+    fun aPageEightLevelsDownOffersNoPageInside() {
+        show(listOf(PageLine("deep", "p", "Deep", "document", 7, hasPages = false, folded = false)))
+        rule.node(AgentHomeTags.row("page-deep")).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onAllNodesWithText(rule.activity.getString(R.string.pages_new_inside), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText(rule.activity.getString(R.string.pages_remove), useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
     fun aReaderOpensButNeitherAddsNorHolds() {
         show(lines, writes = false)
         rule.onAllNodesWithTag(HomeSectionTags.add("pages")).assertCountEquals(0)

@@ -4089,6 +4089,21 @@ On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows anywhere;
 a parent with one at work still shows as delegating. Settings › Appearance
 has the switch (`AgentPagesTags.HIDE_SUBTASKS`), written with `setSetting`.
 
+### Pages
+
+The server's one shared tree of artifacts (§2), behind `capabilities.pages`
+(`AgentSession.pagesAvailable`), stands above everything on home: the Pages
+section and an `AgentFeedRow.Page` per visible `PageLine`. `pages/Pages.kt` is
+the tree's pure arithmetic (desktop's pagesStore); `pages/PageStore.kt` reads
+on every reconnect and on a `pages.updated` whose revision is any other than
+the one held (equality only: the sequence may commit out of order), shows a
+change at once, sends changes one at a time in order under one mutation ID,
+and takes only an answer sent after the one held, so a change's answer never
+undoes a later read. Folds are per phone (`togglePage`). Every member opens a
+page; only `content.write` offers the + (`newPage`: an untitled document) and
+a page's hold (a page inside, Remove from Pages). Tests: `PagesTest`,
+`PagesLayoutTest`.
+
 ### Pinned tasks and Recent
 
 A Happy Cloud server's pins (happy-cluster docs/pinned-tasks.md), private to

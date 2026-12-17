@@ -42,4 +42,5 @@
     <string name="pages_too_deep">Pages nest at most 8 levels deep.</string>
     <string name="pages_too_many">The pages are full: at most 2,000.</string>
     <string name="pages_gone">That page is no longer there.</string>
+    <string name="pages_not_made">The page couldn’t be made.</string>
 </resources>

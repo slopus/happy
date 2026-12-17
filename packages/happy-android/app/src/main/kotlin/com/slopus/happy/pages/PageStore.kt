@@ -45,7 +45,11 @@ class PageStore(
     private val retryAfter: Long = 1_000,
 ) {
     /** Why the server didn't take a change made here, said until [dismiss]ed. */
-    enum class Failure { TooDeep, TooMany, Gone, Failed }
+    enum class Failure {
+        TooDeep, TooMany, Gone, Failed,
+        /** A new page's document wasn't made: nothing was added. */
+        NotMade,
+    }
 
     @Immutable
     data class State(
@@ -135,11 +139,21 @@ class PageStore(
                         is PageChange.Remove -> call("DELETE", "$PATH/${AgentClient.escape(change.artifactId)}", buildJsonObject { put("mutationId", next.mutationId) })
                     }
                     val tree = PageTree.parse(answer)
-                    val lost = synchronized(lock) {
-                        // Lost to a read sent after it, which may not hold it: laid over until a later read is held.
-                        (tree == null || !adoptLocked(tree, sent)).also { if (it) settling += Settling(next.change, stamp) }
+                    val reread = synchronized(lock) {
+                        if (tree == null || !adoptLocked(tree, sent)) {
+                            // Lost to a read sent after it, which may not hold it: laid over until a later read is held.
+                            settling += Settling(next.change, stamp)
+                            true
+                        } else if (stamp > sent) {
+                            // Reads sent while it was out may have read the tree before it: none of them is taken,
+                            // and one sent now reads what came meanwhile.
+                            adopted = stamp
+                            true
+                        } else {
+                            false
+                        }
                     }
-                    if (lost) reads.trySend(Unit)
+                    if (reread) reads.trySend(Unit)
                     break
                 } catch (e: CancellationException) {
                     throw e
@@ -194,17 +208,23 @@ class PageStore(
         return true
     }
 
+    /** Says [failure] as a change refused would: a new page's document that couldn't be made. */
+    fun report(failure: Failure) {
+        synchronized(lock) { this.failure = failure }
+        publish()
+    }
+
+    /** Put together and set under the lock, so a slower thread never sets an older state over a newer. */
     private fun publish() {
-        val next = synchronized(lock) {
+        synchronized(lock) {
             var nodes = held?.nodes.orEmpty()
             for (id in deleted) nodes = Pages.without(nodes, id)
             val at = now()
             for (change in settling.map { it.change } + queue.map { it.change }) {
                 if (change.artifactId !in deleted) nodes = Pages.apply(nodes, change, at)
             }
-            State(loaded = held != null, nodes = nodes, failure = failure)
+            stateFlow.value = State(loaded = held != null, nodes = nodes, failure = failure)
         }
-        stateFlow.value = next
     }
 
     companion object {

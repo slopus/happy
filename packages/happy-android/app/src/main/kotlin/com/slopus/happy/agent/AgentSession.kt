@@ -525,15 +525,22 @@ class AgentSession internal constructor(
 
     /**
      * A new untitled document made a page under [parentId] (null: the top level), last among its
-     * pages, read into the artifacts so it opens at once; null where it couldn't be made.
+     * pages, read into the artifacts so it opens at once. Null, said on home, where no page fits
+     * there (too deep) or the document couldn't be made; once made, its placing is the store's,
+     * which says if the server refuses it, so the document stays, in Artifacts, without a page.
      */
     suspend fun newPage(parentId: String?, title: String): com.slopus.happy.artifacts.ArtifactSummary? {
         val store = pages ?: return null
+        if (!com.slopus.happy.pages.Pages.roomUnder(store.state.value.nodes, parentId)) {
+            store.report(com.slopus.happy.pages.PageStore.Failure.TooDeep)
+            return null
+        }
         val artifact = try {
             ArtifactClient(client).create(com.slopus.happy.artifacts.CollaborativeType.DOCUMENT, title)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            store.report(com.slopus.happy.pages.PageStore.Failure.NotMade)
             return null
         }
         artifacts.known(artifact)

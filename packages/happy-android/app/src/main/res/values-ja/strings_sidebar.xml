@@ -42,4 +42,5 @@
     <string name="pages_too_deep">ページは最大 8 階層までです。</string>
     <string name="pages_too_many">ページが上限に達しました(最大 2,000)。</string>
     <string name="pages_gone">そのページはもうありません。</string>
+    <string name="pages_not_made">ページを作成できませんでした。</string>
 </resources>

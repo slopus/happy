@@ -42,4 +42,5 @@
     <string name="pages_too_deep">Le pagine si annidano al massimo per 8 livelli.</string>
     <string name="pages_too_many">Le pagine sono piene: al massimo 2000.</string>
     <string name="pages_gone">Quella pagina non c’è più.</string>
+    <string name="pages_not_made">Impossibile creare la pagina.</string>
 </resources>

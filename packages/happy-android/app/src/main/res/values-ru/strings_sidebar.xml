@@ -42,4 +42,5 @@
     <string name="pages_too_deep">Страницы вкладываются не глубже 8 уровней.</string>
     <string name="pages_too_many">Страниц слишком много: не больше 2000.</string>
     <string name="pages_gone">Этой страницы больше нет.</string>
+    <string name="pages_not_made">Не удалось создать страницу.</string>
 </resources>
