@@ -9,6 +9,20 @@ const project = 'happy-previews-test';
 const deployment = { id: 'deploy-1', url: `https://abc.${project}.pages.dev`, environment: 'preview', latest_stage: { status: 'success' }, deployment_trigger: { metadata: { branch: 'attempt', commit_message: '{}' } } };
 
 describe('Cloudflare Pages client', () => {
+    it('does not poll an accepted submission or treat a completed build as a deployment', async () => {
+        const fetchImpl = vi.fn(async () => ok({ ...deployment, latest_stage: { name: 'build', status: 'success' } }));
+        const client = createCloudflareClient({ token: 'test', teamId: account, fetchImpl });
+        const result = await client.createDeployment({ name: project, projectId: project, files: [], meta: { happyPublicationAttemptId: 'attempt' } });
+        expect(result.readyState).toBe('BUILDING');
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves rate-limited lookups to a later action', async () => {
+        const fetchImpl = vi.fn(async () => new Response('{}', { status: 429 }));
+        await expect(createCloudflareClient({ token: 'test', teamId: account, fetchImpl }).verifyConnection()).rejects.toThrow('http_429');
+        expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
     it('rejects read-only credentials even when their managed project already exists', async () => {
         const digest = createHash('sha256').update('configuration').digest('hex');
         const owned = { name: `happy-previews-${digest.slice(0, 20)}`, production_branch: `paws-reserved-${digest.slice(0, 32)}` };
@@ -58,6 +72,15 @@ describe('Cloudflare Pages client', () => {
         const fetchImpl = vi.fn().mockResolvedValue(ok({ name: 'happy-previews-unrelated', production_branch: 'main' }));
         await expect(createCloudflareClient({ token: 'token', teamId: account, fetchImpl }).ensurePreviewProject({ configurationId: 'config' })).rejects.toThrow('ownership');
         expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses a supported Pages page size and checks the next page for a matching attempt', async () => {
+        const matching = { ...deployment, deployment_trigger: { metadata: { branch: 'p-attempt', commit_message: JSON.stringify({ happyPreviewId: 'preview', happyPublicationAttemptId: 'attempt' }) } } };
+        const fetchImpl = vi.fn().mockResolvedValueOnce(ok(Array(10).fill(deployment))).mockResolvedValueOnce(ok([matching]));
+        const client = createCloudflareClient({ token: 'token', teamId: account, fetchImpl });
+        expect((await client.lookupDeploymentByMetadata({ projectId: project, happyPreviewId: 'preview', publicationAttemptId: 'attempt' })).visibility).toBe('ready');
+        expect(fetchImpl.mock.calls[0][0]).toContain('per_page=10&page=1');
+        expect(fetchImpl.mock.calls[1][0]).toContain('per_page=10&page=2');
     });
 
     it('reconciles only a matching branch and metadata', async () => {

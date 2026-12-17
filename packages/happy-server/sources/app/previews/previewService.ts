@@ -1,3 +1,4 @@
+import { previewCleanupRequested, setPreviewDeadline } from './previewDeadlines';
 import { createHash, randomUUID } from 'node:crypto';
 import { type InteractivePreviewEvent, type InteractivePreviewManifest, validateInteractivePreviewManifest } from '@slopus/happy-wire';
 import { db } from '@/storage/db';
@@ -212,6 +213,7 @@ export function createPreviewService(dependencies: {
                     await requireActiveConnection(accountId);
                     return createWithinFence({ ...database, session: database.session, account: undefined });
                 })();
+            setPreviewDeadline(created.id, created.expiresAt);
             return describeUploads(created);
         } catch (error) {
             if (!uniqueViolation(error)) throw error;
@@ -232,6 +234,14 @@ export function createPreviewService(dependencies: {
         const current = await database.interactivePreview.findFirst({ where: { stagingGeneration: { startsWith: 'cf-' }, id: previewId, accountId, sessionId }, include: { assets: true } }) as PreviewRow | null;
         if (!current) throw previewNotFound();
         const activeEpoch = await requireActiveConnection(accountId);
+        if (current.status === 'publishing' && current.publicationAttemptId && current.publicationCreateStartedAt
+            && (current.cloudflareDeploymentId || current.errorCode === 'PUBLISH_RECONCILIATION_PENDING')) {
+            // Only an explicit publish action can recheck this exact pending submission.
+            await this.recoverStalePublications(now(), { id: previewId, sessionId, accountId, publicationAttemptId: current.publicationAttemptId });
+            const refreshed = await database.interactivePreview.findFirst({ where: { stagingGeneration: { startsWith: 'cf-' }, id: previewId, accountId, sessionId } });
+            if (!refreshed) throw previewNotFound();
+            return previewRowToEvent(refreshed);
+        }
         if (current.status === 'ready' || current.status === 'publishing') return previewRowToEvent(current);
         if (current.status === 'failed' && current.publicationAttemptId && current.publicationCreateStartedAt) return previewRowToEvent(current);
         return publishGate.run(async () => {
@@ -360,10 +370,6 @@ export function createPreviewService(dependencies: {
                     } });
                     throw new Error('Cloudflare deployment reached a terminal state');
                 }
-                if (lookup.visibility === 'in_progress' && deployment) {
-                    publicationInconclusive = true;
-                    deployment = await client.waitForDeploymentReady?.(deployment) ?? deployment;
-                }
                 const files = [];
                 if (!deployment) {
                     for (const asset of row.assets) {
@@ -396,6 +402,13 @@ export function createPreviewService(dependencies: {
                 }
                 if (!deployment) throw new Error('Cloudflare deployment reconciliation returned no deployment');
                 createdDeploymentId = deployment.id;
+                if (deployment.readyState === 'ERROR' || deployment.readyState === 'CANCELED') {
+                    await database.interactivePreview.updateMany({ where: { ...publicationWhere, cloudflareDeploymentId: deployment.id },
+                        data: { status: 'deleting', url: null, errorCode: 'PUBLISH_TERMINAL', cleanupClaimedAt: null } });
+                    previewCleanupRequested();
+                    throw new Error('Cloudflare deployment reached a terminal state');
+                }
+                if (deployment.readyState !== 'READY') return previewRowToEvent({ ...row, status: 'publishing' });
                 if (!await connectionIsCurrent(accountId, connectionGeneration)) throw new Error('Cloudflare connection changed before preview readiness');
                 const publishedAt = now(); const expiresAt = new Date(publishedAt.getTime() + PUBLISHED_TTL_MS);
                 const readied = await database.interactivePreview.updateMany({
@@ -409,6 +422,7 @@ export function createPreviewService(dependencies: {
                     await deleteUnclaimedDeployment(client, deployment.id);
                     throw new Error('Preview publication was fenced before becoming ready');
                 }
+                setPreviewDeadline(previewId, expiresAt);
                 const updated = await database.interactivePreview.findFirst({ where: { stagingGeneration: { startsWith: 'cf-' }, id: previewId, accountId, sessionId } }) as PreviewRow | null;
                 if (!updated) throw previewNotFound();
                 try {
@@ -430,11 +444,12 @@ export function createPreviewService(dependencies: {
             }
         });
     },
-    async recoverStalePublications(time = now()): Promise<void> {
+    async recoverStalePublications(time = now(), requested?: { id: string; sessionId: string; accountId: string; publicationAttemptId: string }): Promise<void> {
         const staleBefore = new Date(time.getTime() - PUBLICATION_STALE_MS);
         const handledIds: string[] = [];
         while (true) {
             const candidates = await database.interactivePreview.findMany({ where: { stagingGeneration: { startsWith: 'cf-' },
+                ...(requested ? { ...requested, status: 'publishing' } : {
                 publicationAttemptId: { not: null },
                 ...(handledIds.length ? { id: { notIn: handledIds } } : {}),
                 OR: [
@@ -453,6 +468,7 @@ export function createPreviewService(dependencies: {
                         { expiresAt: { lte: time } },
                     ] },
                 ],
+                }),
                 AND: [
                     { OR: [{ cleanupClaimedAt: null }, { cleanupClaimedAt: { lte: staleBefore } }] },
                 ],
@@ -614,7 +630,11 @@ export function createPreviewService(dependencies: {
                     } });
                     return;
                 }
-                const deployment = lookup.visibility === 'ready' ? lookup.deployment : await client.waitForDeploymentReady(lookup.deployment);
+                if (lookup.visibility !== 'ready' || candidate.expiresAt <= time) {
+                    await schedule('PUBLISH_RECONCILIATION_PENDING');
+                    return;
+                }
+                const deployment = lookup.deployment;
                 const publishedAt = time;
                 const expiresAt = new Date(publishedAt.getTime() + PUBLISHED_TTL_MS);
                 const readied = await database.interactivePreview.updateMany({ where: { stagingGeneration: { startsWith: 'cf-' },
@@ -628,6 +648,7 @@ export function createPreviewService(dependencies: {
                     await markRecoveredDeploymentObsolete(deployment.id);
                     return;
                 }
+                setPreviewDeadline(candidate.id, expiresAt);
                 try {
                     await deletePersistedPreviewStaging(storage, candidate);
                     await database.interactivePreview.updateMany({ where: { stagingGeneration: { startsWith: 'cf-' }, id: candidate.id, status: 'ready', cloudflareDeploymentId: deployment.id, stagingCleanupPending: true }, data: { stagingCleanupPending: false } });
@@ -636,7 +657,7 @@ export function createPreviewService(dependencies: {
                 await schedule('PUBLISH_RECONCILIATION_PENDING');
             }
             });
-            if (candidates.length < 50) return;
+            if (requested || candidates.length < 50) return;
         }
     },
     async list(accountId: string, sessionId: string): Promise<InteractivePreviewEvent[]> {
@@ -653,6 +674,7 @@ export function createPreviewService(dependencies: {
                 publicationReconcileNextAttemptAt: now(),
             },
         });
+        previewCleanupRequested();
     },
     async disconnectCloudflare(accountId: string): Promise<{ warning?: 'CLOUDFLARE_DEPLOYMENT_CLEANUP_PENDING' }> {
         const disconnectId = randomUUID();

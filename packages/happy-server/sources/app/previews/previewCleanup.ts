@@ -6,7 +6,7 @@ import { cloudflareCredentialStore } from '@/app/previews/cloudflareCredentialSt
 import { createCloudflareClient } from '@/app/previews/cloudflareClient';
 import { previewService } from '@/app/previews/previewService';
 
-const CLEANUP_INTERVAL_MS = 60 * 1000;
+import { subscribeToPreviewDeadlines, setPreviewDeadline } from './previewDeadlines';
 const CLAIM_TTL_MS = 15 * 60 * 1000;
 const RETRY_BASE_MS = 60 * 1000;
 const RETRY_MAX_MS = 60 * 60 * 1000;
@@ -215,16 +215,20 @@ export async function cleanupExpiredInteractivePreviews(now = new Date()): Promi
 }
 
 export function startInteractivePreviewCleanup(): void {
-    let running = false;
-    const run = async () => {
-        if (running) return;
-        running = true;
-        try { await cleanupExpiredInteractivePreviews(); }
-        catch { log({ module: 'interactive-preview-cleanup', level: 'error' }, 'Preview cleanup pass failed; it will be retried'); }
-        finally { running = false; }
+    let queued = Promise.resolve();
+    let stopped = false;
+    const request = () => {
+        queued = queued.then(async () => {
+            if (!stopped) await cleanupExpiredInteractivePreviews();
+        }).catch(() => { log({ module: 'interactive-preview-cleanup', level: 'error' }, 'Preview cleanup pending until the next lifecycle event'); });
     };
-    const timer = setInterval(() => void run(), CLEANUP_INTERVAL_MS);
-    (timer as unknown as { unref?: () => void }).unref?.();
-    onShutdown('interactive-preview-cleanup', async () => clearInterval(timer));
-    void run();
+    const unsubscribe = subscribeToPreviewDeadlines(request);
+    onShutdown('interactive-preview-cleanup', async () => { stopped = true; unsubscribe(); await queued; });
+    void db.interactivePreview.findMany({
+        where: { stagingGeneration: { startsWith: 'cf-' }, status: { in: ['draft', 'publishing', 'failed', 'ready'] }, expiresAt: { gt: new Date() } },
+        select: { id: true, expiresAt: true },
+    }).then(rows => {
+        if (!stopped) for (const row of rows) setPreviewDeadline(row.id, row.expiresAt, true);
+    }).catch(() => { log({ module: 'interactive-preview-cleanup', level: 'error' }, 'Could not restore preview deadlines'); });
+    request();
 }

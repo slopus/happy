@@ -1,3 +1,4 @@
+import { previewCleanupRequested } from '@/app/previews/previewDeadlines';
 import { Context } from "@/context";
 import { inTx, afterTx } from "@/storage/inTx";
 import { eventRouter, buildDeleteSessionUpdate } from "@/app/events/eventRouter";
@@ -115,6 +116,7 @@ export async function sessionDelete(ctx: Context, sessionId: string): Promise<bo
 
         // Send notification and clean up storage after transaction commits
         afterTx(tx, async () => {
+            previewCleanupRequested();
             const updSeq = await allocateUserSeq(ctx.uid);
             const updatePayload = buildDeleteSessionUpdate(sessionId, updSeq, randomKeyNaked(12));
 

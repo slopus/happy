@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { Client } from 'minio';
 import { PGlite } from '@electric-sql/pglite';
 import { PrismaClient } from '@prisma/client';
-import { PrismaPGlite } from 'pglite-prisma-adapter';
+import { Prisma6PGlite } from '../../storage/pgliteAdapter';
 import fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -336,7 +336,6 @@ class CloudflareLifecycleDouble {
                 if (!deployment) return { visibility: 'not_found' as const };
                 return { visibility: deployment.readyState === 'READY' ? 'ready' as const : 'in_progress' as const, deployment };
             },
-            waitForDeploymentReady: async (deployment: Deployment) => { record(); deployment.readyState = 'READY'; return deployment; },
             resolveDeploymentScope: async (id: string) => {
                 record();
                 const row = this.deployments.get(id);
@@ -481,7 +480,7 @@ class PreviewHarness {
 
     private async openDatabase(): Promise<void> {
         this.pglite = createPGlite(this.directory);
-        this.database = new PrismaClient({ adapter: new PrismaPGlite(this.pglite) } as never);
+        this.database = new PrismaClient({ adapter: new Prisma6PGlite(this.pglite) } as never);
         await this.database.$connect();
     }
 
@@ -972,7 +971,7 @@ describe('interactive preview persisted integration', () => {
         expect(await harness.service.getActiveCloudflareCredential(accountA)).toMatchObject({ accessToken: 'token-after-delayed-disconnect' });
     }, 30_000);
 
-    it('restarts over PGlite and lets the scheduler alone recover a delayed visible deployment without a second create', async () => {
+    it('restarts over PGlite and lets an explicit action reconcile a delayed deployment without a second create', async () => {
         const harness = await setup();
         const assets = [{ id: 'index', path: 'index.html', mimeType: 'text/html', bytes: Buffer.from('<h1>recovery</h1>') }];
         await harness.createAndUpload(ids.restart, assets);
@@ -986,6 +985,12 @@ describe('interactive preview persisted integration', () => {
         await harness.restart();
         await harness.cleanup().cleanupExpired(recoveryTime);
         await harness.cleanup().cleanupExpired(after(recoveryTime, 60_000));
+        const pending = await harness.database.interactivePreview.findUnique({ where: { id: ids.restart } });
+        expect(pending).toMatchObject({ status: 'publishing', url: null, cloudflareDeploymentId: 'dpl_delayed' });
+        harness.cloudflare.deployments.get('dpl_delayed')!.readyState = 'READY';
+        const before = harness.cloudflare.metadataLookups;
+        expect((await harness.service.publish(accountA, sessionA, ids.restart)).state).toBe('ready');
+        expect(harness.cloudflare.metadataLookups).toBe(before + 1);
         const recovered = await harness.database.interactivePreview.findUnique({ where: { id: ids.restart } });
         expect(recovered).toMatchObject({ status: 'ready', cloudflareDeploymentId: 'dpl_delayed', url: 'https://dpl_delayed.preview.local' });
         expect(harness.cloudflare.metadataLookups).toBeGreaterThan(0);
