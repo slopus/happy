@@ -145,8 +145,11 @@ public enum MessagingWire {
         public var mentions: Int
         public var markedUnread: Bool
         public var updatedAt: Double
+        /// The oldest unread message mentioning the caller, to open on.
+        public var firstMentionId: String?
 
-        public init(readSeq: Int, lastSeq: Int, unread: Int = 0, mentions: Int = 0, markedUnread: Bool = false, updatedAt: Double = 0) {
+        public init(readSeq: Int, lastSeq: Int, unread: Int = 0, mentions: Int = 0, markedUnread: Bool = false, updatedAt: Double = 0, firstMentionId: String? = nil) {
+            self.firstMentionId = firstMentionId
             self.readSeq = readSeq
             self.lastSeq = lastSeq
             self.unread = unread
@@ -155,7 +158,7 @@ public enum MessagingWire {
             self.updatedAt = updatedAt
         }
 
-        enum CodingKeys: String, CodingKey { case readSeq, lastSeq, unread, mentions, markedUnread, updatedAt }
+        enum CodingKeys: String, CodingKey { case readSeq, lastSeq, unread, mentions, markedUnread, updatedAt, firstMentionId }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -165,6 +168,7 @@ public enum MessagingWire {
             mentions = (try? c.decodeIfPresent(Int.self, forKey: .mentions)) ?? 0
             markedUnread = (try? c.decodeIfPresent(Bool.self, forKey: .markedUnread)) ?? false
             updatedAt = (try? c.decodeIfPresent(Double.self, forKey: .updatedAt)) ?? 0
+            firstMentionId = (try? c.decodeIfPresent(String.self, forKey: .firstMentionId)) ?? nil
         }
 
         public var isUnread: Bool { unread > 0 || markedUnread }

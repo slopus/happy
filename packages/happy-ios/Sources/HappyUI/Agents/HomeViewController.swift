@@ -815,7 +815,7 @@ final class HomeViewController: UIViewController {
         switch row.kind {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
-            show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row)), for: row, animated: animated)
+            show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row), focusing: row.mentionAt?.messageId), for: row, animated: animated)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
@@ -846,7 +846,7 @@ final class HomeViewController: UIViewController {
             // Mentioned there: it opens on the mention, in whichever of the
             // task's conversations it is.
             let mention = row.mentionAt
-            if let mention { agentId = mention.agentId }
+            if let mentioned = mention?.agentId { agentId = mentioned }
             session.warm.tap(agentId)
             let space = row.spaceId.flatMap { id in snapshotSpace(id) }
             let chat = ChatViewController(session: session, agentId: agentId, title: agentId == row.agentId ? row.label : "", spaceId: row.spaceId, intro: space,

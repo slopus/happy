@@ -78,6 +78,7 @@ public enum MessagingRows {
         var row = Row(id: id, nodeId: id, kind: .space, label: label, mark: mark, unread: badge != .none, targetKind: channelKind)
         row.targetId = channel.id
         row.badge = badge
+        if joined.read.mentions > 0, let message = joined.read.firstMentionId { row.mentionAt = Row.MentionAt(agentId: nil, messageId: message) }
         row.mentions = joined.read.mentions
         row.activityTime = channel.lastMessageAt
         return row

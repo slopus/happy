@@ -123,8 +123,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     /// The messages' words already looked through for references to read, by ID.
     private var scannedTexts: [String: String] = [:]
 
-    init(session: Session, channelId: String, title: String? = nil) {
+    init(session: Session, channelId: String, title: String? = nil, focusing messageId: String? = nil) {
         self.session = session
+        focusMessageId = messageId
         self.channelId = channelId
         library = session.engine.messaging
         feed = session.engine.messaging.feed(for: channelId)
@@ -274,6 +275,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         visible = true
+        focusIfReady()
         MessageSound.shared.onScreen = channelId
         markReadIfAtFoot()
     }
@@ -518,8 +520,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     }
 
     private func show(_ plans: [ChatRowPlan]) {
-        // Opened on the first unread when there is one, else at the foot.
-        if firstApply, plans.contains(where: { $0.id == ChannelChat.dividerId }) {
+        // Opened on the first unread when there is one, else at the foot;
+        // on a message, there (`focusIfReady`).
+        if firstApply, focusMessageId == nil, plans.contains(where: { $0.id == ChannelChat.dividerId }) {
             transcript.opensAt = AgentChatUltraList.Place(rowId: ChannelChat.dividerId, top: 0)
         }
         var intro: (view: UIView, height: CGFloat)?
@@ -530,6 +533,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
         transcript.apply(plans, intro: intro, animated: !firstApply)
         firstApply = false
+        focusIfReady()
         placeSticky()
         DispatchQueue.main.async { [weak self] in self?.markReadIfAtFoot() }
     }
@@ -549,6 +553,28 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     private func loadOlder() {
         guard feedState.hasOlder, !feedState.loadingOlder else { return }
+        Task { [feed] in await feed.older() }
+    }
+
+    /// A message to open on (a mention, a link): older pages read until it
+    /// shows, then it stands in the middle and lights up (`ChatFocus`).
+    private var focusMessageId: String?
+    private var focusPages = 0
+    private static let maxFocusPages = 20
+
+    private func focusIfReady() {
+        guard let id = focusMessageId, feedState.loaded, view.window != nil else { return }
+        if transcript.focus(id) {
+            focusMessageId = nil
+            return
+        }
+        if shownItems.contains(where: { $0.id == id }) { return }
+        guard feedState.hasOlder, focusPages < Self.maxFocusPages else {
+            focusMessageId = nil
+            return
+        }
+        guard !feedState.loadingOlder else { return }
+        focusPages += 1
         Task { [feed] in await feed.older() }
     }
 
