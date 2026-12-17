@@ -33,4 +33,13 @@
     <string name="messaging_join_channel">Вступить в #%1$s</string>
     <string name="settings_hide_subtasks">Скрывать подзадачи</string>
     <string name="settings_hide_subtasks_footer">Подзадачи не показываются в боковой панели и её папках. Открывайте их из разговора, который их запустил, через поиск или по ссылке. Действует на всех ваших устройствах.</string>
+    <string name="pages_title">Страницы</string>
+    <string name="pages_new">Новая страница</string>
+    <string name="pages_new_inside">Добавить страницу внутрь</string>
+    <string name="pages_remove">Убрать из страниц</string>
+    <string name="pages_toggle">Показать или скрыть вложенные страницы</string>
+    <string name="pages_failed">Не удалось изменить страницы.</string>
+    <string name="pages_too_deep">Страницы вкладываются не глубже 8 уровней.</string>
+    <string name="pages_too_many">Страниц слишком много: не больше 2000.</string>
+    <string name="pages_gone">Этой страницы больше нет.</string>
 </resources>

@@ -33,4 +33,13 @@
     <string name="messaging_join_channel">Unisciti a #%1$s</string>
     <string name="settings_hide_subtasks">Nascondi sottoattività</string>
     <string name="settings_hide_subtasks_footer">Le sottoattività non compaiono nella barra laterale né nelle sue cartelle. Aprile dalla conversazione che le ha avviate, dalla ricerca o da un link. Vale su tutti i tuoi dispositivi.</string>
+    <string name="pages_title">Pagine</string>
+    <string name="pages_new">Nuova pagina</string>
+    <string name="pages_new_inside">Aggiungi una pagina dentro</string>
+    <string name="pages_remove">Rimuovi dalle pagine</string>
+    <string name="pages_toggle">Mostra o nascondi le sue pagine</string>
+    <string name="pages_failed">Impossibile modificare le pagine.</string>
+    <string name="pages_too_deep">Le pagine si annidano al massimo per 8 livelli.</string>
+    <string name="pages_too_many">Le pagine sono piene: al massimo 2000.</string>
+    <string name="pages_gone">Quella pagina non c’è più.</string>
 </resources>

@@ -491,6 +491,59 @@ class AgentSession internal constructor(
     private val foldersAvailability = keptCapability(FOLDERS_AVAILABLE)
     val foldersAvailable: StateFlow<Boolean> get() = foldersAvailability.available
 
+    /** The connection's artifacts, kept on the phone and read on every connect. */
+    val artifacts = com.slopus.happy.artifacts.ArtifactCatalogFeed(
+        scope, fetch = { cursor -> ArtifactClient(client).catalog(cursor) },
+        fetchOne = { id -> ArtifactClient(client).artifact(id) },
+        kept = { cachedResource(com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE) },
+        keep = { keepResource(com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE, it) },
+    )
+
+    /** Whether the server keeps a tree of pages at the top of home (§2): bootstrap health's `capabilities.pages`. */
+    private val pagesAvailability = keptCapability(PAGES_AVAILABLE)
+    val pagesAvailable: StateFlow<Boolean> get() = pagesAvailability.available
+
+    /** The server's pages (§2) on a Happy Cloud server, followed while it keeps them; null on any other. */
+    val pages: com.slopus.happy.pages.PageStore? =
+        if (client.cloud) com.slopus.happy.pages.PageStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope) else null
+
+    /** Pages whose pages are folded away on this phone. */
+    private val pagesFolded = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Folds [artifactId]'s pages away, or unfolds them. */
+    fun togglePage(artifactId: String) = pagesFolded.update { if (artifactId in it) it - artifactId else it + artifactId }
+
+    /**
+     * Home's pages, each joined with its artifact; null where the server keeps none, until the
+     * tree is read, and where it is empty for someone who may not add one (they'd see a title over nothing).
+     */
+    private val pageLines: Flow<List<com.slopus.happy.pages.PageLine>?> =
+        if (pages == null) flowOf(null) else combine(pagesAvailable, pages.state, artifacts.state, pagesFolded, permissions) { available, tree, listed, folded, may ->
+            if (!available || !tree.loaded || tree.nodes.isEmpty() && !may.canWrite) null
+            else com.slopus.happy.pages.Pages.lines(tree.nodes, listed.items.associateBy { it.id }, folded)
+        }.distinctUntilChanged()
+
+    /**
+     * A new untitled document made a page under [parentId] (null: the top level), last among its
+     * pages, read into the artifacts so it opens at once; null where it couldn't be made.
+     */
+    suspend fun newPage(parentId: String?, title: String): com.slopus.happy.artifacts.ArtifactSummary? {
+        val store = pages ?: return null
+        val artifact = try {
+            ArtifactClient(client).create(com.slopus.happy.artifacts.CollaborativeType.DOCUMENT, title)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        artifacts.known(artifact)
+        val summary = com.slopus.happy.artifacts.ArtifactSummary.parse(artifact) ?: return null
+        val last = store.state.value.nodes.lastOrNull { it.parentId == parentId }?.artifactId
+        store.put(summary.id, parentId, last)
+        if (parentId != null) pagesFolded.update { it - parentId }
+        return summary
+    }
+
     /** Whether the server keeps Hide subtasks (§11): bootstrap health's `capabilities.hideSubtasksSetting`. */
     private val hideSubtasksAvailability = keptCapability(HIDE_SUBTASKS_AVAILABLE)
     val hideSubtasksAvailable: StateFlow<Boolean> get() = hideSubtasksAvailability.available
@@ -844,8 +897,8 @@ class AgentSession internal constructor(
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogWithIntents, pinChanges, folderChanges, foldersAvailable, subtasksHidden) { a, b, c, d, e -> HomeChanges(a, b, c, d, e) }, combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null), spacesAvailable) { users, plugins, pipelines, channels, spaces ->
-            FeedExtras(users, plugins, pipelines, channels, spaces)
+        combine(team.users, pluginsAvailable, pipelinesAvailable, combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, ::Pair), pageLines) { users, plugins, pipelines, (channels, spaces), pages ->
+            FeedExtras(users, plugins, pipelines, channels, spaces, pages)
         },
     ) { (current, changes, folding, folders, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
@@ -853,7 +906,7 @@ class AgentSession internal constructor(
         AgentFeed.derive(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels, spaces = extras.spaces,
-            folders = if (folders) shownFolders(catalog, folding) else null, reads = catalog.reads(), hideSubtasks = subtasksHidden,
+            folders = if (folders) shownFolders(catalog, folding) else null, reads = catalog.reads(), hideSubtasks = subtasksHidden, pages = extras.pages,
         )
     }
         .distinctUntilChanged()
@@ -1085,13 +1138,6 @@ class AgentSession internal constructor(
 
     /** Who else is on the conversations and Surfaces this phone shows. */
     val viewers = Viewers(scope, AgentViewersBackend(client))
-
-    val artifacts = com.slopus.happy.artifacts.ArtifactCatalogFeed(
-        scope, fetch = { cursor -> ArtifactClient(client).catalog(cursor) },
-        fetchOne = { id -> ArtifactClient(client).artifact(id) },
-        kept = { cachedResource(com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE) },
-        keep = { keepResource(com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE, it) },
-    )
 
     val pictures = AgentPictures(connectionId, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".pictures") }) { path -> client.send("GET", path, category = RequestCategory.File).body }
 
@@ -1659,6 +1705,7 @@ class AgentSession internal constructor(
         feedLibrary.start()
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
         artifacts.start(events, verified = flowOf(false))
+        pages?.let { store -> scope.launch { pagesAvailable.collectLatest { if (it) store.follow() } } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
                 if (rejection.intent.kind == SURFACE_JOIN) {
@@ -1938,6 +1985,7 @@ class AgentSession internal constructor(
         val capabilities = bootstrap.health?.get("capabilities") as? JsonObject
         foldersAvailability.noteHealth(capabilities?.get("folders") == JsonPrimitive(true))
         hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
+        pagesAvailability.noteHealth(capabilities?.get("pages") == JsonPrimitive(true))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
@@ -2399,6 +2447,7 @@ class AgentSession internal constructor(
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
         const val FOLDERS_AVAILABLE = "folders-available"
+        const val PAGES_AVAILABLE = "pages-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val CALLS_AVAILABLE = "calls-available"
         /** The person wrote in a chat: its push alerts go (happy-cluster's private event). */
@@ -2422,6 +2471,7 @@ private data class FeedExtras(
     val pipelines: Boolean,
     val channels: com.slopus.happy.messaging.MessagingList?,
     val spaces: Boolean,
+    val pages: List<com.slopus.happy.pages.PageLine>?,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

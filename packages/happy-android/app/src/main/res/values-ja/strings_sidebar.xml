@@ -33,4 +33,13 @@
     <string name="messaging_join_channel">#%1$s に参加</string>
     <string name="settings_hide_subtasks">サブタスクを隠す</string>
     <string name="settings_hide_subtasks_footer">サブタスクはサイドバーとそのフォルダに表示されません。開始した会話、検索、リンクから開けます。すべてのデバイスに適用されます。</string>
+    <string name="pages_title">ページ</string>
+    <string name="pages_new">新しいページ</string>
+    <string name="pages_new_inside">中にページを追加</string>
+    <string name="pages_remove">ページから削除</string>
+    <string name="pages_toggle">中のページを表示または非表示</string>
+    <string name="pages_failed">ページを変更できませんでした。</string>
+    <string name="pages_too_deep">ページは最大 8 階層までです。</string>
+    <string name="pages_too_many">ページが上限に達しました(最大 2,000)。</string>
+    <string name="pages_gone">そのページはもうありません。</string>
 </resources>

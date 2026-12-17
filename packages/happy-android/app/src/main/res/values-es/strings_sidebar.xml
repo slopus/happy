@@ -33,4 +33,13 @@
     <string name="messaging_join_channel">Unirse a #%1$s</string>
     <string name="settings_hide_subtasks">Ocultar subtareas</string>
     <string name="settings_hide_subtasks_footer">Las subtareas no aparecen en la barra lateral ni en sus carpetas. Ábrelas desde la conversación que las inició, desde la búsqueda o desde un enlace. Se aplica en todos tus dispositivos.</string>
+    <string name="pages_title">Páginas</string>
+    <string name="pages_new">Nueva página</string>
+    <string name="pages_new_inside">Añadir una página dentro</string>
+    <string name="pages_remove">Quitar de Páginas</string>
+    <string name="pages_toggle">Mostrar u ocultar sus páginas</string>
+    <string name="pages_failed">No se pudieron cambiar las páginas.</string>
+    <string name="pages_too_deep">Las páginas se anidan como máximo 8 niveles.</string>
+    <string name="pages_too_many">Las páginas están llenas: como máximo 2000.</string>
+    <string name="pages_gone">Esa página ya no está.</string>
 </resources>

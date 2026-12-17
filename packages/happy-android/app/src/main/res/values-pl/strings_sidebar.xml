@@ -33,4 +33,13 @@
     <string name="messaging_join_channel">Dołącz do #%1$s</string>
     <string name="settings_hide_subtasks">Ukrywaj podzadania</string>
     <string name="settings_hide_subtasks_footer">Podzadania nie pojawiają się na pasku bocznym ani w jego folderach. Otwieraj je z rozmowy, która je uruchomiła, z wyszukiwania lub z linku. Dotyczy wszystkich Twoich urządzeń.</string>
+    <string name="pages_title">Strony</string>
+    <string name="pages_new">Nowa strona</string>
+    <string name="pages_new_inside">Dodaj stronę wewnątrz</string>
+    <string name="pages_remove">Usuń ze stron</string>
+    <string name="pages_toggle">Pokaż lub ukryj jej strony</string>
+    <string name="pages_failed">Nie udało się zmienić stron.</string>
+    <string name="pages_too_deep">Strony można zagnieżdżać najwyżej na 8 poziomów.</string>
+    <string name="pages_too_many">Stron jest za dużo: najwyżej 2000.</string>
+    <string name="pages_gone">Tej strony już nie ma.</string>
 </resources>

@@ -52,6 +52,11 @@ sealed interface AgentFeedRow {
         override val key get() = "folder-space-$id" + inFolder(folderId)
     }
 
+    /** A page of the server's tree (§2), [PageLine.depth] levels in: opens its artifact. */
+    data class Page(val line: com.slopus.happy.pages.PageLine) : AgentFeedRow {
+        override val key get() = "page-${line.artifactId}"
+    }
+
     /** Desktop's Plugins row under Artifacts, where the connection has plugins: those installed and the rest it offers. */
     data object Plugins : AgentFeedRow {
         override val key get() = "plugins"
@@ -261,6 +266,8 @@ sealed interface FolderMark {
 
 /** Home's sections; [Tasks] is Recent, and each pin group is a [Pinned] section of its own. */
 enum class AgentFeedSection(val key: String) {
+    /** The server's tree of pages (§2), above everything else. */
+    Pages("pages"),
     Spaces("spaces"), Places("places"), Bots("bots"), Pinned("pinned"), Tasks("tasks"), Projects("projects"),
     /** The person's folders (docs/sidebar-folders-mentions-presence.md §1), each a [Pinned] card of its own under this title. */
     Folders("folders"),
@@ -279,7 +286,7 @@ enum class AgentFeedSection(val key: String) {
      * (Channels, Direct messages, Folders; Bots, listed empty only while
      * folders may hold every bot).
      */
-    val actionable: Boolean get() = this == Channels || this == DirectMessages || this == Folders || this == Bots
+    val actionable: Boolean get() = this == Channels || this == DirectMessages || this == Folders || this == Bots || this == Pages
 }
 
 /** What home shows for an agent connection. [loaded] is false until a snapshot (cached or read) is in. */
@@ -356,6 +363,8 @@ data class AgentFeed(
             reads: Map<String, ConversationRead> = emptyMap(),
             /** Subtasks left out of every section and folder (§11, `sidebar.hideSubtasks`); reached from their parent, search and links. */
             hideSubtasks: Boolean = false,
+            /** The server's pages as home shows them, folded ones' pages left out; null where it keeps none. */
+            pages: List<com.slopus.happy.pages.PageLine>? = null,
         ): AgentFeed {
             @Suppress("NAME_SHADOWING") val pins = if (folders != null) null else pins
             if (!catalog.loaded) return Empty
@@ -543,6 +552,11 @@ data class AgentFeed(
                 }
             }
 
+            // The pages above everything else (§2), listed empty too where the person may add the first.
+            if (pages != null) {
+                rows += AgentFeedRow.Section(AgentFeedSection.Pages)
+                pages.forEach { rows += AgentFeedRow.Page(it) }
+            }
             // The drawer's order (Steve): Activity, Artifacts, then Plugins and Pipelines.
             section(AgentFeedSection.Places) {
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
