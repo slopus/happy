@@ -376,6 +376,7 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
             )
             is ConversationRow.Change -> ChangeRow(row.change, content)
             is ConversationRow.Service -> ServiceRow(row, actions, content)
+            is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
         }
     }
 }

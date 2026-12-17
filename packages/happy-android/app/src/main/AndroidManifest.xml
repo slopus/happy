@@ -23,9 +23,16 @@
     <!-- Saving a picture or file to the gallery or Downloads before Android 10 (MediaExporter); MediaStore needs nothing after. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Removal markers are absent from the merged manifest; lint still inspects them. -->
-    <!-- Android calls end in the background. The one foreground service is ChatGPT's sign-in
-         listener (agent/LoopbackService.kt), a short service, which needs no permission of its type. -->
+    <!-- The agent's voice call ends in the background. Foreground services: ChatGPT's sign-in
+         listener (agent/LoopbackService.kt), a short service, which needs no permission of its type,
+         and a Happy Call going on (calls/CallNotifications.kt CallService), a phone call with the microphone. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Happy Calls as the system's own calls (calls/CallTelecom.kt), and their ringing over the lock screen. -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-feature android:name="android.software.telecom" android:required="false" />
     <!-- ElevenLabs uses audio only; remove LiveKit's unused screen capture. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
 
@@ -176,6 +183,31 @@
             android:name=".agent.LoopbackService"
             android:exported="false"
             android:foregroundServiceType="shortService" />
+        <!-- Happy Calls (calls/): the call going on, the system's way in, the notifications' actions, the ringing screen. -->
+        <service
+            android:name=".calls.CallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone" />
+        <service
+            android:name=".calls.CallConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".calls.CallActionReceiver"
+            android:exported="false" />
+        <activity
+            android:name=".calls.IncomingCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.slopus.happy.calls"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Happy" />
         <!-- sync.ts's scheduled "Message not sent" (push/BackgroundSendNotifications.kt). -->
         <receiver
             android:name=".push.BackgroundSendReceiver"

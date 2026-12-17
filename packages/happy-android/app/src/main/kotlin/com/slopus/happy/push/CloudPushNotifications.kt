@@ -264,3 +264,21 @@ fun clearCloudPushes(context: Context, connection: AgentConnection, agentId: Str
     val member = connection.pushMember ?: return
     clearCloudPushes(context, instanceId, member, agentId, notificationIds)
 }
+
+/**
+ * A Happy Calls push ([com.slopus.happy.calls.CallPush]) for an account on
+ * this phone, checked as [presentCloudPush] checks a notice's: it rings, or
+ * stops ringing, through [com.slopus.happy.calls.CallSystem].
+ */
+suspend fun receiveCallPush(push: RemotePush, connections: AgentConnections, calls: () -> com.slopus.happy.calls.CallSystem) {
+    val call = com.slopus.happy.calls.CallPush.parse(push.body) ?: return
+    val account = cloudPushConnection(connections.accounts.value, call.instanceId, call.userId) ?: return
+    val credentials = try {
+        connections.credentials(account.id) ?: return
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) { return }
+    if (account.server != null && credentials.oauth?.userId != call.userId) return
+    if (cloudPushConnection(connections.accounts.value, call.instanceId, call.userId)?.id != account.id) return
+    calls().pushed(call, account.id)
+}
