@@ -92,6 +92,8 @@ public actor SyncEngine {
     /// Happy Messaging: the channels and DMs the person is in (cloud only),
     /// followed for as long as the account is; home lists them.
     public nonisolated let messaging: MessagingLibrary
+    /// Happy Calls in the account's channels and DMs (`HappyCallsStore`).
+    public nonisolated let calls: HappyCallsStore
     /// The messaging list as last heard, and who it was told the person is.
     private var messagingState = MessagingLibrary.State()
     private var messagingFollowing: Task<Void, Never>?
@@ -316,6 +318,7 @@ public actor SyncEngine {
         )
         lookups = FeedLookups(routes: client, keep: keep)
         messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
+        calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
         forward.engine = self
         pinDelivery.engine = self
         keep.engine = self
@@ -549,6 +552,7 @@ public actor SyncEngine {
         await feed.stop()
         await artifacts.stop()
         await messaging.finish()
+        await calls.finish()
         messagingFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
@@ -732,6 +736,7 @@ public actor SyncEngine {
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
                         if cloud { await messaging.resync() }
+                        if cloud { await calls.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
                         // A later hello is a race candidate's, opened from the cursor.
@@ -768,6 +773,9 @@ public actor SyncEngine {
                     }
                     if cloud, event["type"]?.stringValue?.hasPrefix(MessagingRules.eventPrefix) == true {
                         await messaging.receive(event, cursor: frame.id)
+                    }
+                    if cloud, event["type"]?.stringValue?.hasPrefix(HappyCallWire.eventPrefix) == true {
+                        await calls.receive(event)
                     }
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
@@ -1534,6 +1542,10 @@ public actor SyncEngine {
     private func messagingChanged(_ state: MessagingLibrary.State) {
         let me = desktop?.profile?.userId
         let before = messagingRows(me: me)
+        if state.channels.map(\.id) != messagingState.channels.map(\.id) || me != messagingTold?.me {
+            let (calls, dms) = (calls, Set(state.channels.filter { $0.channel.kind == .dm }.map(\.id)))
+            Task { await calls.identify(me, dms: dms) }
+        }
         messagingState = state
         guard desktop != nil, messagingRows(me: me) != before else { return }
         derive()
@@ -1552,6 +1564,8 @@ public actor SyncEngine {
         messagingTold = (me, users)
         let (messaging, users) = (messaging, users)
         Task { await messaging.identify(me, people: users) }
+        let (calls, dms) = (calls, Set(messagingState.channels.filter { $0.channel.kind == .dm }.map(\.id)))
+        Task { await calls.identify(me, dms: dms) }
     }
 
     // MARK: Feed

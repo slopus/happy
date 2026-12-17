@@ -1,0 +1,339 @@
+import Foundation
+import XCTest
+@testable import HappyCore
+import HappyWire
+
+/// The calls store against a fake server and fake media: joining, presence,
+/// renewed credentials, ringing, declining, the flag, and every way a call
+/// ends here, as the desktop's `callsStore.ts` behaves.
+final class HappyCallsStoreTests: XCTestCase {
+    final class Server: HappyCallRoutes, @unchecked Sendable {
+        let lock = NSLock()
+        var offered = true
+        var calls: [String: HappyCallWire.Call] = [:]
+        var sent: [String] = []
+        var heartbeatError: (any Error)?
+        var tokenCount = 0
+        var startError: (any Error)?
+
+        func record(_ line: String) { lock.withLock { sent.append(line) } }
+        var log: [String] { lock.withLock { sent } }
+
+        static func session(_ participant: String, expiresAt: Double = 4_000_000_000_000, url: String = "https://relay/one") -> HappyCallWire.Session {
+            HappyCallWire.Session(relay: .init(url: url, token: nil, protocols: ["moq-transport-18"], expiresAt: expiresAt), namespace: "calls/c1",
+                                  publish: "calls/c1/\(participant)", participantId: participant, preferredCodec: "mp4a.40.2", fallbackCodec: "opus",
+                                  key: Data(repeating: 7, count: 32))
+        }
+
+        func callsOffered() async throws -> Bool { lock.withLock { offered } }
+        func callStart(channelId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+            record("start \(channelId)")
+            if let startError = lock.withLock({ startError }) { throw startError }
+            let call = HappyCallWire.Call(id: "c1", channelId: channelId, status: .active, startedBy: "me", startedAt: 1_000,
+                                          participants: [.init(participantId: "pme", userId: "me", broadcast: "calls/c1/pme", joinedAt: 1_000),
+                                                         .init(participantId: "pyou", userId: "you", broadcast: "calls/c1/pyou", joinedAt: 1_000)])
+            lock.withLock { calls["c1"] = call }
+            return (call, Self.session("pme"))
+        }
+        func callJoin(_ callId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+            record("join \(callId)")
+            var call = try await self.call(callId)
+            call.status = .active
+            call.participants.append(.init(participantId: "pme", userId: "me", broadcast: "calls/\(callId)/pme", joinedAt: 2_000))
+            lock.withLock { calls[callId] = call }
+            return (call, Self.session("pme"))
+        }
+        func callToken(_ callId: String) async throws -> HappyCallWire.Session {
+            record("token \(callId)")
+            let count = lock.withLock { tokenCount += 1; return tokenCount }
+            return Self.session("pme", url: "https://relay/\(count + 1)")
+        }
+        func callHeartbeat(_ callId: String) async throws {
+            record("heartbeat \(callId)")
+            if let error = lock.withLock({ heartbeatError }) { throw error }
+        }
+        func callLeave(_ callId: String) async throws -> HappyCallWire.Call? { record("leave \(callId)"); return nil }
+        func callDecline(_ callId: String) async throws -> HappyCallWire.Call? { record("decline \(callId)"); return nil }
+        func call(_ callId: String) async throws -> HappyCallWire.Call {
+            guard let call = lock.withLock({ calls[callId] }) else { throw AgentClientError.status(404, code: nil, message: nil) }
+            return call
+        }
+        func channelCalls(_ channelId: String, before: String?, limit: Int) async throws -> (calls: [HappyCallWire.Call], next: String?) {
+            (lock.withLock { calls.values.filter { $0.channelId == channelId } }, nil)
+        }
+        func callRecording(_ callId: String) async throws -> HappyCallWire.Recording { .init(callId: callId, status: .ready, durationMs: 1000) }
+        func callRecordingTrack(_ callId: String, participantId: String, track: String) async throws -> Data { Data() }
+    }
+
+    final class Media: HappyCallMedia, @unchecked Sendable {
+        let lock = NSLock()
+        var events: HappyCallMediaEvents?
+        var relays: [String] = []
+        var peers: [[String: String]] = []
+        var muted: [Bool] = []
+        var retries = 0
+        var closed = false
+        func relayUpdate(_ relay: HappyCallWire.Relay) { lock.withLock { relays.append(relay.url) } }
+        func participantsUpdate(_ peers: [String: String]) { lock.withLock { self.peers.append(peers) } }
+        func mutedUpdate(_ muted: Bool) { lock.withLock { self.muted.append(muted) } }
+        func microphoneRetry() { lock.withLock { retries += 1 } }
+        func level(_ participantId: String?) -> Float { 0 }
+        func stats() -> HappyCallsStore.MediaStats { .init() }
+        func close() { lock.withLock { closed = true } }
+    }
+
+    private func make(offered: Bool = true) async -> (HappyCallsStore, Server, Media) {
+        let server = Server()
+        server.offered = offered
+        let media = Media()
+        let store = HappyCallsStore(routes: server, mediaOpen: { _, events in
+            media.lock.withLock { media.events = events }
+            return media
+        }, now: { 10_000 })
+        await store.identify("me", dms: ["dm1"])
+        await store.resync()
+        try? await eventually { await store.current.available == offered }
+        return (store, server, media)
+    }
+
+    private func eventually(_ what: String = "", _ condition: @escaping @Sendable () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<200 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("never: \(what)", file: file, line: line)
+    }
+
+    func testStartsAConnectsAndLeaves() async throws {
+        let (store, server, media) = await make()
+        try await store.start(channelId: "ch1")
+        let now1 = await store.current
+        var active = try XCTUnwrap(now1.active)
+        XCTAssertEqual(active.callId, "c1")
+        XCTAssertEqual(active.selfParticipantId, "pme")
+        XCTAssertEqual(active.phase, .connecting)
+        try await eventually("the media opens") { media.lock.withLock { media.events != nil } }
+        // Only the others, by their broadcasts.
+        try await eventually("peers") { media.lock.withLock { media.peers.last == ["pyou": "calls/c1/pyou"] } }
+        media.events?.connection(.connected)
+        try await eventually("live") { await store.current.active?.phase == .live }
+        let now2 = await store.current
+        active = try XCTUnwrap(now2.active)
+        XCTAssertEqual(active.since, 10_000)
+        try await eventually("a heartbeat at once") { server.log.contains("heartbeat c1") }
+        await store.leave()
+        let now3 = await store.current
+        XCTAssertNil(now3.active)
+        XCTAssertTrue(media.lock.withLock { media.closed })
+        try await eventually("leave sent") { server.log.contains("leave c1") }
+    }
+
+    func testARelayDropReconnectsInPlaceAndNeverEndsTheCall() async throws {
+        let (store, _, media) = await make()
+        try await store.start(channelId: "ch1")
+        try await eventually { media.lock.withLock { media.events != nil } }
+        media.events?.connection(.connected)
+        try await eventually { await store.current.active?.phase == .live }
+        media.events?.connection(.reconnecting)
+        try await eventually("reconnecting") { await store.current.active?.phase == .reconnecting }
+        media.events?.connection(.connected)
+        try await eventually("live again") { await store.current.active?.phase == .live }
+        let now4 = await store.current
+        XCTAssertNotNil(now4.active)
+    }
+
+    func testARefusedRelayAsksForAFreshSessionAndRedials() async throws {
+        let (store, server, media) = await make()
+        try await store.start(channelId: "ch1")
+        try await eventually { media.lock.withLock { media.events != nil } }
+        media.events?.relayRefused("unauthorized")
+        try await eventually("a token") { server.log.contains("token c1") }
+        try await eventually("handed to the media") { media.lock.withLock { media.relays == ["https://relay/2"] } }
+        let now5 = await store.current
+        XCTAssertNotNil(now5.active)
+    }
+
+    func testRenewsTwoMinutesBeforeExpiry() async throws {
+        let server = Server()
+        let media = Media()
+        let store = HappyCallsStore(routes: ExpiringSoon(server: server), mediaOpen: { _, events in
+            media.lock.withLock { media.events = events }
+            return media
+        }, now: { 10_000 })
+        await store.availableUpdate(true)
+        try await store.start(channelId: "ch1")
+        // Expiring 125 s on: asked for at 5 s, the soonest.
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(server.log.contains("token c1"))
+    }
+
+    struct ExpiringSoon: HappyCallRoutes {
+        let server: Server
+        func callsOffered() async throws -> Bool { true }
+        func callStart(channelId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+            let (call, _) = try await server.callStart(channelId: channelId)
+            return (call, Server.session("pme", expiresAt: 10_000 + 125_000))
+        }
+        func callJoin(_ callId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session) { try await server.callJoin(callId) }
+        func callToken(_ callId: String) async throws -> HappyCallWire.Session { try await server.callToken(callId) }
+        func callHeartbeat(_ callId: String) async throws { try await server.callHeartbeat(callId) }
+        func callLeave(_ callId: String) async throws -> HappyCallWire.Call? { try await server.callLeave(callId) }
+        func callDecline(_ callId: String) async throws -> HappyCallWire.Call? { try await server.callDecline(callId) }
+        func call(_ callId: String) async throws -> HappyCallWire.Call { try await server.call(callId) }
+        func channelCalls(_ channelId: String, before: String?, limit: Int) async throws -> (calls: [HappyCallWire.Call], next: String?) { ([], nil) }
+        func callRecording(_ callId: String) async throws -> HappyCallWire.Recording { try await server.callRecording(callId) }
+        func callRecordingTrack(_ callId: String, participantId: String, track: String) async throws -> Data { Data() }
+    }
+
+    func testAMicrophoneFailureNeverEndsTheCall() async throws {
+        let (store, _, media) = await make()
+        try await store.start(channelId: "ch1")
+        try await eventually { media.lock.withLock { media.events != nil } }
+        media.events?.microphone(.unavailable("No microphone is connected."))
+        try await eventually { await store.current.active?.microphone == .unavailable("No microphone is connected.") }
+        await store.microphoneRetry()
+        let now6 = await store.current
+        XCTAssertEqual(now6.active?.microphone, .opening)
+        XCTAssertEqual(media.lock.withLock { media.retries }, 1)
+        media.events?.microphone(.on)
+        try await eventually { await store.current.active?.microphone == .on }
+    }
+
+    func testAHeartbeatTheServerRefusesEndsTheCallHere() async throws {
+        let (store, server, media) = await make()
+        server.lock.withLock { server.heartbeatError = AgentClientError.status(409, code: "not_in_call", message: nil) }
+        try await store.start(channelId: "ch1")
+        try await eventually { media.lock.withLock { media.events != nil } }
+        media.events?.connection(.connected)
+        try await eventually("ended") { await store.current.active == nil }
+        let now7 = await store.current
+        XCTAssertEqual(now7.failure, "You're no longer in this call.")
+        XCTAssertTrue(media.lock.withLock { media.closed })
+    }
+
+    func testTheServersEndEndsItHere() async throws {
+        let (store, server, media) = await make()
+        try await store.start(channelId: "ch1")
+        try await eventually { media.lock.withLock { media.events != nil } }
+        server.lock.withLock { server.calls["c1"]?.status = .ended; server.calls["c1"]?.endReason = .hangup }
+        await store.receive(.object(["type": .string("calls.call.updated"), "payload": .object(["call": .object(["id": .string("c1")])])]))
+        try await eventually("ended") { await store.current.active == nil }
+        let now8 = await store.current
+        XCTAssertNil(now8.failure)
+    }
+
+    func testADMCallRingsUntilDeclined() async throws {
+        let (store, server, _) = await make()
+        server.lock.withLock {
+            server.calls["c9"] = HappyCallWire.Call(id: "c9", channelId: "dm1", status: .ringing, startedBy: "you", startedAt: 9_000,
+                                                    participants: [.init(participantId: "pyou", userId: "you", broadcast: "calls/c9/pyou", joinedAt: 9_000)])
+        }
+        await store.receive(.object(["type": .string("calls.call.updated"), "payload": .object(["call": .object(["id": .string("c9")])])]))
+        try await eventually("rings") { await store.current.incoming.map(\.id) == ["c9"] }
+        await store.decline("c9")
+        let now9 = await store.current
+        XCTAssertEqual(now9.incoming, [])
+        try await eventually { server.log.contains("decline c9") }
+    }
+
+    func testAnsweringJoinsTheRingingCall() async throws {
+        let (store, server, media) = await make()
+        server.lock.withLock {
+            server.calls["c9"] = HappyCallWire.Call(id: "c9", channelId: "dm1", status: .ringing, startedBy: "you", startedAt: 9_000,
+                                                    participants: [.init(participantId: "pyou", userId: "you", broadcast: "calls/c9/pyou", joinedAt: 9_000)])
+        }
+        await store.rang(callId: "c9")
+        try await eventually { await store.current.incoming.count == 1 }
+        try await store.join(callId: "c9")
+        let now10 = await store.current
+        XCTAssertEqual(now10.incoming, [])
+        let now11 = await store.current
+        XCTAssertEqual(now11.active?.outgoing, false)
+        try await eventually { media.lock.withLock { media.peers.last == ["pyou": "calls/c9/pyou"] } }
+    }
+
+    func testAnAnsweredDMIsOverOnceEveryoneElseHungUp() async throws {
+        let (store, server, media) = await make()
+        server.lock.withLock {
+            server.calls["c9"] = HappyCallWire.Call(id: "c9", channelId: "dm1", status: .ringing, startedBy: "you", startedAt: 9_000,
+                                                    participants: [.init(participantId: "pyou", userId: "you", broadcast: "calls/c9/pyou", joinedAt: 9_000)])
+        }
+        await store.rang(callId: "c9")
+        try await eventually { await store.current.incoming.count == 1 }
+        try await store.join(callId: "c9")
+        try await eventually { media.lock.withLock { media.events != nil } }
+        server.lock.withLock {
+            server.calls["c9"]?.answeredAt = 9_500
+            server.calls["c9"]?.participants[0].leftAt = 9_900
+        }
+        await store.receive(.object(["type": .string("calls.call.updated"), "payload": .object(["call": .object(["id": .string("c9")])])]))
+        try await eventually("over") { await store.current.active == nil }
+        try await eventually("left") { server.log.contains("leave c9") }
+    }
+
+    func testOffNothingStartsButACallGoingOnFinishes() async throws {
+        let (store, server, media) = await make()
+        try await store.start(channelId: "ch1")
+        try await eventually { media.lock.withLock { media.events != nil } }
+        await store.availableUpdate(false)
+        let now12 = await store.current
+        XCTAssertNotNil(now12.active)
+        // It still hears its own end.
+        server.lock.withLock { server.calls["c1"]?.status = .ended }
+        await store.receive(.object(["type": .string("calls.call.updated"), "payload": .object(["call": .object(["id": .string("c1")])])]))
+        try await eventually { await store.current.active == nil }
+        do {
+            try await store.start(channelId: "ch1")
+            XCTFail("started while off")
+        } catch {
+            XCTAssertEqual(error as? HappyCallsError, .off)
+        }
+    }
+
+    func testARefusedStartSaysWhy() async throws {
+        let (store, server, _) = await make()
+        server.lock.withLock { server.startError = AgentClientError.status(409, code: "archived", message: nil) }
+        do {
+            try await store.start(channelId: "ch1")
+            XCTFail("started")
+        } catch {}
+        let now13 = await store.current
+        XCTAssertNil(now13.active)
+        let now14 = await store.current
+        XCTAssertEqual(now14.failure, "This channel is archived, so it can't have calls.")
+    }
+
+    func testTheFlagIsReadFromTheConfigAnswer() {
+        XCTAssertTrue(HappyCallWire.flagOn(config: .object(["config": .object(["featureFlags": .array([.string("voice_calls")])])])))
+        XCTAssertTrue(HappyCallWire.flagOn(config: .object(["featureFlags": .array([.string("x"), .string("voice_calls")])])))
+        XCTAssertFalse(HappyCallWire.flagOn(config: .object(["config": .object(["featureFlags": .array([.string("gen_ui_forms")])])])))
+        XCTAssertFalse(HappyCallWire.flagOn(config: nil))
+    }
+
+    func testReadsTheWire() throws {
+        let call = try XCTUnwrap(HappyCallWire.call(try JSONValue.decode(Data("""
+        {"id":"c1","channelId":"ch1","status":"ended","endReason":"hangup","startedBy":"u1","startedAt":1765900000000,
+         "answeredAt":"2025-12-16T16:00:01Z","endedAt":1765900060000,"declinedBy":[],"recording":true,
+         "participants":[{"participantId":"0123456789abcdef0123456789abcdef","userId":"u1","broadcast":"calls/c1/0123456789abcdef0123456789abcdef",
+                          "joinedAt":1765900000000,"leftAt":null,"connected":true},{"participantId":"x"}]}
+        """.utf8))))
+        XCTAssertEqual(call.status, .ended)
+        XCTAssertEqual(call.endReason, .hangup)
+        XCTAssertEqual(call.answeredAt, 1_765_900_801_000)
+        XCTAssertEqual(call.participants.count, 1)
+        XCTAssertEqual(call.participants[0].broadcast, "calls/c1/0123456789abcdef0123456789abcdef")
+        let session = try XCTUnwrap(HappyCallWire.session(try JSONValue.decode(Data("""
+        {"relay":{"url":"https://draft-18.cloudflare.mediaoverquic.com/tok","protocols":["moq-transport-18"],"expiresAt":1765900000000},
+         "namespace":"calls/c1","publish":"calls/c1/p1","participantId":"p1","codecs":{"preferred":"mp4a.40.2","fallback":"opus"},
+         "media":{"scheme":"happy-calls-frame-v1","key":"\(Data(repeating: 7, count: 32).base64EncodedString())"}}
+        """.utf8))))
+        XCTAssertNil(session.relay.token)
+        XCTAssertEqual(session.relay.url, "https://draft-18.cloudflare.mediaoverquic.com/tok")
+        XCTAssertFalse(session.description.contains("tok"))
+        // Another scheme can't be joined.
+        XCTAssertNil(HappyCallWire.session(try JSONValue.decode(Data("""
+        {"relay":{"url":"u","protocols":["p"],"expiresAt":1},"namespace":"n","participantId":"p","codecs":{"preferred":"a","fallback":"b"},
+         "media":{"scheme":"other","key":"\(Data(repeating: 7, count: 32).base64EncodedString())"}}
+        """.utf8))))
+    }
+}
