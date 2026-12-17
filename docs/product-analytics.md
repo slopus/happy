@@ -148,6 +148,19 @@ Errors and results:
 - `chat_failure_action_clicked`: the person taps an action on a failure card.
 - `agent_connection_lost`: the connection to the agent or relay was down
   for 10 seconds or more in the foreground. Sent once, when it ends.
+- `cloud_delivery_changed` follows one Happy Cloud agent message from the
+  original send. `pending` means delivery first had to wait for connectivity
+  or retry. `failed` means the person needs to act. `confirmed` means the
+  server has the message, even if the agent has yet to start work. A normal
+  send produces just `confirmed`. Further attempts and repeated receipts
+  do not count again. Each transition carries a `duration` bucket.
+- `cloud_recovery_completed` measures from connection loss until the client
+  has applied the required catch-up. It includes short interruptions and
+  excludes the initial connection. Use `agent_connection_lost` separately to
+  look at foreground outages of 10 seconds or longer.
+- `cloud_sync_failed` counts episodes where a failed refresh leaves cached
+  content stale. The surface is `home` or `chat`. Repeated failures on that
+  surface count once until it catches up.
 - `error_shown`: any other error a person saw. At most one per area and
   code every 10 minutes per device; the ones in between are dropped, not
   counted. A failed create is not one: it is its `*_created` event
@@ -996,6 +1009,29 @@ can stay or go:
   `settings_analytics_not_turned_on` and `settings_privacy_analytics_*`
   strings in every language.
 - `AgentSessions.running` and `AgentSession.connection`.
+
+## Happy Cloud recovery
+
+Compare the same platforms and app versions over time. Count `pending` to
+see how often messages had to wait. It is a count of transitions, so it
+cannot tell us how many messages are still waiting. The same send can appear
+in several outcome rows. A client that stays offline or closes can miss
+reporting the outcome. On mobile the timer lives in memory. The client can
+still deliver the saved message after restarting, but it will skip any
+duration it can no longer measure. A missing row does not establish zero
+failures.
+
+```sql
+SELECT properties.os AS platform, properties.app_version AS version,
+       event, properties.outcome AS outcome, properties.duration AS duration,
+       properties.surface AS surface, count() AS observations
+FROM events
+WHERE event IN ('cloud_delivery_changed', 'cloud_recovery_completed', 'cloud_sync_failed')
+  AND properties.account_kind = 'happy_cloud'
+  AND timestamp >= now() - INTERVAL 7 DAY
+GROUP BY platform, version, event, outcome, duration, surface
+ORDER BY platform, version, event, outcome, duration, surface
+```
 
 ## Mobile rating click-through rate
 

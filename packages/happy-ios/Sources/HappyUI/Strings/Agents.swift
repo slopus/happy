@@ -149,6 +149,7 @@ extension Strings {
         }
     }
     public static let sending = "Sending…"
+    public static let queuedMessage = "Message queued. Retrying automatically…"
     public static let sendFailed = "Not sent. Tap to retry."
     /// A failed turn's card (happyAgentConversationProject.ts, conversationFailureText.ts).
     public static let failure = "Failure"

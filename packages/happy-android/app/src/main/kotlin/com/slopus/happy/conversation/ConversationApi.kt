@@ -37,6 +37,7 @@ typealias AgentFileRequest = suspend (method: String, path: String, body: ByteAr
  * The client-chosen ids of new work made on first send (`POST /v0/tasks` or
  * `/v0/bots`); the same ids again are the same task or bot.
  */
+@kotlinx.serialization.Serializable
 data class NewTask(val taskId: String, val workspaceId: String, val agentId: String, val mutationId: String) {
     companion object {
         fun make() = NewTask(ConversationApi.clientId(), ConversationApi.clientId(), ConversationApi.clientId(), ConversationApi.clientId())
@@ -44,6 +45,7 @@ data class NewTask(val taskId: String, val workspaceId: String, val agentId: Str
 }
 
 /** A tool the agent runs before it reads the message that asks for it (`tool_call_request`). */
+@kotlinx.serialization.Serializable
 data class ToolRequest(val name: String, val arguments: Map<String, String>)
 
 /** What a slash command's invocation answered: the agent, and its commands as they now are. */
@@ -57,6 +59,7 @@ enum class WorkKind { Task, Bot }
  * unless a bot was picked, and the name given, blank for the computer to
  * name it from its first message.
  */
+@kotlinx.serialization.Serializable
 data class WorkChoice(val kind: WorkKind = WorkKind.Task, val name: String = "")
 
 /**

@@ -315,6 +315,23 @@ sealed interface AnalyticsEvent {
         }
     }
 
+    data class CloudDeliveryChanged(val outcome: Outcome, val duration: DurationBucket) : AnalyticsEvent {
+        enum class Outcome(override val wire: String) : Wire { Pending("pending"), Confirmed("confirmed"), Failed("failed") }
+        override val name get() = "cloud_delivery_changed"
+        override val properties get() = mapOf("outcome" to outcome.wire, "duration" to duration.wire)
+    }
+
+    data class CloudRecoveryCompleted(val duration: DurationBucket) : AnalyticsEvent {
+        override val name get() = "cloud_recovery_completed"
+        override val properties get() = mapOf("duration" to duration.wire)
+    }
+
+    data class CloudSyncFailed(val surface: Surface) : AnalyticsEvent {
+        enum class Surface(override val wire: String) : Wire { Home("home"), Chat("chat") }
+        override val name get() = "cloud_sync_failed"
+        override val properties get() = mapOf("surface" to surface.wire)
+    }
+
     /** Making a Happy Cloud server ended; [duration] from the request to its answer. */
     data class CloudServerCreated(val errorCode: CreateError?, val duration: DurationBucket) : AnalyticsEvent {
         override val name get() = "cloud_server_created"

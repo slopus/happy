@@ -5,6 +5,7 @@ import HappyWire
 public enum AgentClientError: Error, Equatable, Sendable {
     /// The daemon answered with an error status; `code` is its error code.
     case status(Int, code: String?, message: String?)
+    case retryAfter(Int, until: Date)
     /// The device was unpaired.
     case revoked
     /// An answer that could not be read.
@@ -12,6 +13,7 @@ public enum AgentClientError: Error, Equatable, Sendable {
 
     public var status: Int? {
         if case .status(let status, _, _) = self { return status }
+        if case .retryAfter(let status, _) = self { return status }
         return nil
     }
 
@@ -112,8 +114,24 @@ public final class AgentClient: Sendable {
         return try Self.checked(response)
     }
 
+    static func retryDeadline(_ header: String, now: Date = Date()) -> Date? {
+        let value = header.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let seconds = UInt(value) { return now.addingTimeInterval(Double(min(seconds, 86_400))) }
+        let date = DateFormatter()
+        date.locale = Locale(identifier: "en_US_POSIX")
+        date.timeZone = TimeZone(secondsFromGMT: 0)
+        date.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        guard let deadline = date.date(from: value), deadline > now else { return nil }
+        return min(deadline, now.addingTimeInterval(86_400))
+    }
+
     static func checked(_ response: HTTP1Response) throws -> HTTP1Response {
         guard (200..<300).contains(response.status) || response.status == 304 || response.status == 206 else {
+            if response.status == 408 || response.status == 429,
+               let value = response.headers.first(where: { $0.key.lowercased() == "retry-after" })?.value,
+               let deadline = retryDeadline(value) {
+                throw AgentClientError.retryAfter(response.status, until: deadline)
+            }
             // Flat (`{error, code}`) or nested (`{error: {code, message}}`).
             let failure = try? JSONValue.decode(response.body)
             let nested = failure?["error"]?.objectValue
@@ -792,11 +810,12 @@ public final class AgentClient: Sendable {
         guard response.status == 200 else { throw AgentClientError.status(response.status, code: nil, message: nil) }
         let body = response.body
         let transport = transport
+        let silence = (transport as? SignedInTransport)?.cloud == true ? Self.cloudSilence : Self.silence
         return AsyncThrowingStream { continuation in
             let reader = Task {
                 var parser = ServerSentEventParser()
                 let heard = Heard()
-                let watchdog = Self.watch(continuation, transport: transport, heard: heard, resetOnSilence: resetOnSilence)
+                let watchdog = Self.watch(continuation, transport: transport, heard: heard, resetOnSilence: resetOnSilence, silence: silence)
                 defer { watchdog.cancel() }
                 do {
                     for try await bytes in body {
@@ -815,6 +834,8 @@ public final class AgentClient: Sendable {
     /// daemon restarted or went to sleep never closes the tunnel's stream,
     /// so this long without a byte means it is gone, and so is the tunnel.
     static let silence: Duration = .seconds(40)
+    // Cloud sends a comment every 15s. Allow two beats plus scheduling jitter.
+    static let cloudSilence: Duration = .seconds(32)
 
     /// When the stream last brought bytes.
     private final class Heard: @unchecked Sendable {
@@ -827,7 +848,7 @@ public final class AgentClient: Sendable {
     /// One sleeper for the stream's life, woken at the silence deadline and
     /// put back to sleep if bytes came meanwhile: not a task made and
     /// cancelled for every chunk.
-    private static func watch(_ continuation: AsyncThrowingStream<ServerSentEvent, Error>.Continuation, transport: any AgentTransport, heard: Heard, resetOnSilence: Bool) -> Task<Void, Never> {
+    private static func watch(_ continuation: AsyncThrowingStream<ServerSentEvent, Error>.Continuation, transport: any AgentTransport, heard: Heard, resetOnSilence: Bool, silence: Duration) -> Task<Void, Never> {
         Task {
             while true {
                 let due = heard.lastHeard + silence
@@ -845,7 +866,7 @@ public final class AgentClient: Sendable {
 }
 
 /// The task, workspace and conversation a client names for a new task.
-public struct Identity: Equatable, Sendable {
+public struct Identity: Codable, Equatable, Sendable {
     public let taskId: String
     public let workspaceId: String
     public let agentId: String

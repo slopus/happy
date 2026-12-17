@@ -189,6 +189,10 @@ class AgentSessions(
         synchronized(sessions) { sessions.values.toList() }.forEach { it.backgrounded() }
     }
 
+    fun foregrounded() {
+        synchronized(sessions) { sessions.values.toList() }.forEach { it.foregrounded() }
+    }
+
     /** [connectionId]'s session if one is running, never starting one. */
     fun running(connectionId: String): AgentSession? = synchronized(sessions) { sessions[connectionId] }
 

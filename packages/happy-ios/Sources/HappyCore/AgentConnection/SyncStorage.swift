@@ -197,12 +197,14 @@ public actor SyncStorage {
             """, arguments: [key, data, version])
     }
 
-    public func enqueueMessage(_ message: QueuedMessage) throws {
+    @discardableResult
+    public func enqueueMessage(_ message: QueuedMessage) throws -> Bool {
         try checkOpen()
         let data = try JSONEncoder().encode(message)
-        try database.write { db in
+        return try database.write { db in
             // A duplicate enqueue never changes an already accepted payload.
             try db.execute(sql: "INSERT OR IGNORE INTO outbox(id, value) VALUES (?, ?)", arguments: [message.id, data])
+            return db.changesCount == 1
         }
     }
 
@@ -211,6 +213,56 @@ public actor SyncStorage {
         return try database.read { db in
             try GRDB.Row.fetchAll(db, sql: "SELECT value FROM outbox ORDER BY rowid").map {
                 try JSONDecoder().decode(QueuedMessage.self, from: $0["value"] as Data)
+            }
+        }
+    }
+
+    // Scheduling must not materialize every queued photo just to choose the
+    // next few conversations. The row itself remains the source of truth.
+    struct Head: Decodable, Sendable {
+        let id: String
+        let agentID: String
+        let failure: String?
+        let retryAfter: Date?
+        let creation: NewTask.Creation?
+    }
+
+    func messageHeads() throws -> [Head] {
+        try checkOpen()
+        return try database.read { db in
+            var seen = Set<String>()
+            var heads: [Head] = []
+            let rows = try Data.fetchCursor(db, sql: "SELECT value FROM outbox ORDER BY rowid")
+            while let data = try rows.next() {
+                let head = try JSONDecoder().decode(Head.self, from: data)
+                if seen.insert(head.agentID).inserted { heads.append(head) }
+            }
+            return heads
+        }
+    }
+
+    func queuedMessage(_ id: String) throws -> QueuedMessage? {
+        try checkOpen()
+        return try database.read { db in
+            try Data.fetchOne(db, sql: "SELECT value FROM outbox WHERE id = ?", arguments: [id]).map {
+                try JSONDecoder().decode(QueuedMessage.self, from: $0)
+            }
+        }
+    }
+
+    /// Every message admitted while creation was pending carries its identity
+    /// (the first may be withdrawn). Resolve all of them in one transaction.
+    func created(_ creation: NewTask.Creation, agentID: String) throws {
+        try checkOpen()
+        try database.write { db in
+            let rows = try GRDB.Row.fetchAll(db, sql: "SELECT value FROM outbox WHERE json_extract(CAST(value AS TEXT), '$.creation.mutationId') = ?", arguments: [creation.mutationId])
+            for row in rows {
+                var message = try JSONDecoder().decode(QueuedMessage.self, from: row["value"] as Data)
+                guard message.creation == creation else { continue }
+                message.creation = nil
+                message.agentID = agentID
+                let value = try JSONEncoder().encode(message)
+                try db.execute(sql: "UPDATE outbox SET value = ? WHERE id = ?", arguments: [value, message.id])
             }
         }
     }

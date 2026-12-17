@@ -242,7 +242,7 @@ final class Session {
                 self.updateHeaderState()
                 // Off Wi-Fi onto cellular: the stream says live over a way
                 // that may be gone, so it is opened again now.
-                if moved { Task { await engine.moved() } }
+                if moved || (back && self.isCloud) { Task { await engine.moved() } }
                 // Back from airplane mode: reconnect, and send what waited, now.
                 else if back { Task { await engine.reconnect() } }
             }

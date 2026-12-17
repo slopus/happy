@@ -42,6 +42,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case signInStarted(method: SignInStartMethod, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case permissionResult(permission: Permission, result: PermissionResult, surface: PermissionSurface)
+    case cloudDeliveryChanged(outcome: Happening.CloudDelivery, duration: DurationBucket)
+    case cloudRecoveryCompleted(duration: DurationBucket)
+    case cloudSyncFailed(surface: Happening.CloudSurface)
     case cloudServerCreated(result: CreateResult, errorCode: CreateErrorCode?, duration: DurationBucket)
     case cloudServerJoined(via: JoinVia)
     /// Home's notice that a kept waitlisted Happy Cloud server was let in.
@@ -92,6 +95,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .signInCompleted: "sign_in_completed"
         case .signInStarted: "sign_in_started"
         case .permissionResult: "permission_result"
+        case .cloudDeliveryChanged: "cloud_delivery_changed"
+        case .cloudRecoveryCompleted: "cloud_recovery_completed"
+        case .cloudSyncFailed: "cloud_sync_failed"
         case .cloudServerCreated: "cloud_server_created"
         case .cloudServerJoined: "cloud_server_joined"
         case .cloudWaitlistNoticeShown: "cloud_waitlist_notice_shown"
@@ -168,6 +174,12 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .signInCompleted(let method, let isNewAccount, let surface, let provider):
             ["method": .word(method), "surface": .word(surface)].merging(isNewAccount.map { ["is_new_account": .bool($0)] } ?? [:]) { $1 }
                 .merging(Self.provider(provider, happyCloud: method == .happyCloud)) { $1 }
+        case .cloudDeliveryChanged(let outcome, let duration):
+            ["outcome": .word(outcome), "duration": .word(duration)]
+        case .cloudRecoveryCompleted(let duration):
+            ["duration": .word(duration)]
+        case .cloudSyncFailed(let surface):
+            ["surface": .word(surface)]
         case .cloudServerCreated(let result, let errorCode, let duration):
             Self.created(result, errorCode).merging(["duration": .word(duration)]) { $1 }
         case .cloudServerJoined(let via):
@@ -230,6 +242,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
 
 /// A closed word of the catalog.
 public protocol AnalyticsWord: RawRepresentable<String>, CaseIterable, Sendable {}
+
+extension Happening.CloudDelivery: AnalyticsWord {}
+extension Happening.CloudSurface: AnalyticsWord {}
 
 extension JSONValue {
     static func word(_ value: some AnalyticsWord) -> JSONValue { .string(value.rawValue) }

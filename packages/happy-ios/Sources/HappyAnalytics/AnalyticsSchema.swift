@@ -139,6 +139,9 @@ public enum AnalyticsSchema {
             "permission_result": [
                 "permission": .words(E.Permission.self), "result": .words(E.PermissionResult.self), "surface": .words(E.PermissionSurface.self),
             ],
+            "cloud_delivery_changed": ["outcome": .words(Happening.CloudDelivery.self), "duration": .words(E.DurationBucket.self)],
+            "cloud_recovery_completed": ["duration": .words(E.DurationBucket.self)],
+            "cloud_sync_failed": ["surface": .words(Happening.CloudSurface.self)],
             "cloud_server_created": created.merging(["duration": .words(E.DurationBucket.self)]) { $1 },
             "cloud_server_joined": ["via": .words(E.JoinVia.self)],
             "cloud_waitlist_notice_shown": [:],

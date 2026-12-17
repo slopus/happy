@@ -66,7 +66,7 @@ class AnalyticsCatalogTest {
 
     @Test
     fun everyAndroidEventAndOnlyThoseHaveTheCatalogsProperties() {
-        assertEquals(11, catalog.getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(12, catalog.getValue("version").jsonPrimitive.content.toInt())
         val events = catalog.getValue("events").jsonObject.filterValues { it.jsonObject.forAndroid() }
         assertEquals(events.keys, AnalyticsSchema.events.keys)
         for ((name, event) in events) {
@@ -239,7 +239,12 @@ class AnalyticsCatalogTest {
             add(AnalyticsEvent.SignInCancelled(SignInFlow.TeamServer, OnboardingSurface.SignInAgain))
             add(AnalyticsEvent.PermissionResult(PermissionKind.Camera, granted = false, PermissionSurface.QrScan))
             add(AnalyticsEvent.CloudServerJoinFailed(JoinFailedVia.InviteLink, JoinError.UsedUp))
-            DurationBucket.entries.forEach { add(AnalyticsEvent.CloudServerCreated(null, it)) }
+            DurationBucket.entries.forEach { duration ->
+                add(AnalyticsEvent.CloudServerCreated(null, duration))
+                add(AnalyticsEvent.CloudRecoveryCompleted(duration))
+                AnalyticsEvent.CloudDeliveryChanged.Outcome.entries.forEach { add(AnalyticsEvent.CloudDeliveryChanged(it, duration)) }
+            }
+            AnalyticsEvent.CloudSyncFailed.Surface.entries.forEach { add(AnalyticsEvent.CloudSyncFailed(it)) }
             CloudJoinVia.entries.forEach { add(AnalyticsEvent.CloudServerJoined(it)) }
             add(AnalyticsEvent.RatingLinkShown)
             add(AnalyticsEvent.RatingLinkClicked)

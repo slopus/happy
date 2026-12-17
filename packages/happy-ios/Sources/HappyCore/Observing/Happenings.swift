@@ -51,6 +51,12 @@ public enum Happening: Sendable, Equatable {
         }
     }
 
+    public enum CloudDelivery: String, CaseIterable, Sendable { case pending, confirmed, failed }
+    public enum CloudSurface: String, CaseIterable, Sendable { case home, chat }
+    // The local connection is for account selection only, never an event field.
+    case cloudDelivery(String, CloudDelivery, Duration)
+    case cloudRecovery(String, Duration)
+    case cloudSyncFailed(String, CloudSurface)
     case errorShown(ErrorPlace, Problem)
     /// A message went into a Happy CLI session's outbox.
     case relayMessageQueued(source: OutgoingMessage.Source, attachments: Int)
@@ -104,7 +110,7 @@ public enum Problem: Sendable, Equatable {
             }
         case let error as AgentClientError:
             self = switch error {
-            case .status(let status, _, _): .status(status)
+            case .status(let status, _, _), .retryAfter(let status, _): .status(status)
             case .revoked: .revoked
             case .invalidResponse: .invalidResponse
             }
@@ -160,9 +166,28 @@ public enum Happenings {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var observer: (@Sendable (Happening) -> Void)?
 
+    nonisolated(unsafe) private static var observation = 0
+
+    /// An interval may only finish during the consent period it started in.
+    struct Interval: Sendable {
+        private let generation: Int
+        private let start = ContinuousClock.now
+        init?() {
+            guard let generation = lock.withLock({ observer == nil ? nil : observation }) else { return nil }
+            self.generation = generation
+        }
+        func finish(_ event: (Duration) -> Happening) {
+            let send = lock.withLock { generation == observation ? observer : nil }
+            send?(event(.now - start))
+        }
+    }
+
     /// The one observer, set while analytics may listen.
     public static func observe(_ next: (@Sendable (Happening) -> Void)?) {
-        lock.withLock { observer = next }
+        lock.withLock {
+            if next == nil { observation += 1 }
+            observer = next
+        }
     }
 
     public static func post(_ happening: Happening) {

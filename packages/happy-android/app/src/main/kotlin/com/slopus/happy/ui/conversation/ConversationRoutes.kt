@@ -286,7 +286,10 @@ internal fun AgentSession.makeConversation(
     signals = events.signalsFor(agentId, { event -> chatNeedsResync(agentId, event.data.string("cursor")) }),
     initialRead = { takeChatRead(agentId) },
     // No screen's or call's: a send or draft save in flight finishes after they go.
-    scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    scope = if (cloudOutbox != null) conversationScope else CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    outbox = cloudOutbox,
+    cloudMetrics = cloudMetrics,
+    deliveryPhase = phase.takeIf { cloudOutbox != null },
     agentId = agentId,
     newTask = newTask,
     initialDraft = initialDraft,
@@ -379,20 +382,27 @@ internal class ConversationHolder(
     init {
         // A new chat that is not this entry's own yet takes the work left unsent, if any.
         val unsent = if (route.agentId == null && saved.get<String>(TASK) == null) session.unsentWork?.also { session.unsentWork = null } else null
-        val drafts = session.taskDraftsAvailable.value
+        // A failed first creation has no row in the server catalog. Compose reopens it
+        // with the same ids even after process death, so Retry/Discard stay reachable.
+        val paused = if (route.agentId == null && saved.get<String>(TASK) == null && unsent == null) {
+            session.cloudOutbox?.pending?.value?.firstOrNull { row ->
+                row.task != null && session.feed.value.conversations.none { it.agentId == row.agentId }
+            }
+        } else null
+        val drafts = paused?.draftTask ?: session.taskDraftsAvailable.value
         // Else, where new work is a draft task, the empty draft already in Recent: one, not one per compose.
-        val reused = saved.get<String>(REUSED) ?: if (unsent == null && drafts && route.agentId == null && saved.get<String>(TASK) == null) {
+        val reused = saved.get<String>(REUSED) ?: if (unsent == null && paused == null && drafts && route.agentId == null && saved.get<String>(TASK) == null) {
             session.catalog.value.emptyDraftAgent()?.also { saved[REUSED] = it }
         } else {
             null
         }
         task = if (route.agentId != null || reused != null) null else NewTask(
-            saved.get<String>(TASK) ?: (unsent?.task?.taskId ?: ConversationApi.clientId()).also { saved[TASK] = it },
-            saved.get<String>(WORKSPACE) ?: (unsent?.task?.workspaceId ?: ConversationApi.clientId()).also { saved[WORKSPACE] = it },
-            saved.get<String>(AGENT) ?: (unsent?.task?.agentId ?: ConversationApi.clientId()).also { saved[AGENT] = it },
-            saved.get<String>(MUTATION) ?: (unsent?.task?.mutationId ?: ConversationApi.clientId()).also { saved[MUTATION] = it },
+            saved.get<String>(TASK) ?: (unsent?.task?.taskId ?: paused?.task?.taskId ?: ConversationApi.clientId()).also { saved[TASK] = it },
+            saved.get<String>(WORKSPACE) ?: (unsent?.task?.workspaceId ?: paused?.task?.workspaceId ?: ConversationApi.clientId()).also { saved[WORKSPACE] = it },
+            saved.get<String>(AGENT) ?: (unsent?.task?.agentId ?: paused?.task?.agentId ?: ConversationApi.clientId()).also { saved[AGENT] = it },
+            saved.get<String>(MUTATION) ?: (unsent?.task?.mutationId ?: paused?.task?.mutationId ?: ConversationApi.clientId()).also { saved[MUTATION] = it },
         )
-        val choice = unsent?.choice ?: WorkChoice(
+        val choice = unsent?.choice ?: paused?.choice ?: WorkChoice(
             if (saved.get<String>(KIND) == WorkKind.Bot.name) WorkKind.Bot else WorkKind.Task,
             saved.get<String>(NAME).orEmpty(),
         )
@@ -490,7 +500,7 @@ internal fun AgentLinkStatus?.linkState(syncing: Boolean, network: Boolean, drai
 
 /** A chat finishes P0 when its own history lands, independently of home's bootstrap or P2. */
 internal fun AgentLinkStatus?.conversationLinkState(state: ConversationState, network: Boolean, draining: Boolean = false): LinkState =
-    linkState(syncing = state.syncing || (state.created && !state.loaded), network = network, draining = draining)
+    linkState(syncing = state.syncing || (state.created && (!state.loaded || state.error != null)), network = network, draining = draining)
 
 @Composable
 private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: ConversationRoute) {
@@ -591,6 +601,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onCompose = { nav.composeConversation(route.connectionId) },
                     onDetails = { nav.navigate(ConversationDetailsRoute(route.connectionId, conversation.agentId)) },
                     onDraftChange = conversation::setDraft,
+                    onSubmit = if (session.cloudOutbox == null) null else conversation::submit,
                     onSend = { words, attachments -> conversation.send(words, attachments) },
                     onSendPending = { words, attachments, pending -> conversation.send(words, attachments, pending) },
                     onModeChange = conversation::setMode,

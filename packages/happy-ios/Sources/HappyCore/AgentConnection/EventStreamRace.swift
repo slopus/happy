@@ -26,7 +26,11 @@ actor EventStreamRace {
         (stream, output) = AsyncThrowingStream.makeStream()
     }
 
-    func start(after cursor: String?) { add(after: cursor) }
+    func start(after cursor: String?, openingLimit: Duration? = nil) {
+        guard !closed, readers.isEmpty else { return }
+        add(after: cursor)
+        if let openingLimit { expireAfter(openingLimit) }
+    }
 
     func race(after cursor: String?) {
         guard !closed else { return }
@@ -34,7 +38,12 @@ actor EventStreamRace {
         guard readers.count == 1 else { return }
         winner = nil
         add(after: cursor)
-        deadline = Task { [weak self, limit] in
+        expireAfter(limit)
+    }
+
+    private func expireAfter(_ limit: Duration) {
+        deadline?.cancel()
+        deadline = Task { [weak self] in
             guard (try? await Task.sleep(for: limit)) != nil else { return }
             await self?.expire()
         }

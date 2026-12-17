@@ -151,20 +151,37 @@ public final class SignedInTransport: SelfMeteringTransport {
         try await signed { try await base.request(method: method, path: path, credential: $0, body: body, headers: headers, category: category) }
     }
 
+    private func sending(file: Bool, sent: @escaping @Sendable (Int) -> Void,
+                         call: @escaping @Sendable (String, @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response) async throws -> HTTP1Response {
+        guard cloud, file else { return try await signed { try await call($0, sent) } }
+        let progress = CloudProgress()
+        return try await progress.watch { [self] in
+            try await signed { token in
+                try await call(token) { count in progress.wrote(count); sent(count) }
+            }
+        }
+    }
+
     public func upload(path: String, credential: String, body: Data) async throws -> HTTP1Response {
         try await signed { try await base.upload(path: path, credential: $0, body: body) }
     }
 
     public func send(method: String, path: String, credential: String, body: Data, upload: Bool, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
-        try await signed { try await base.send(method: method, path: path, credential: $0, body: body, upload: upload, sent: sent) }
+        try await sending(file: upload, sent: sent) { [base] token, report in
+            try await base.send(method: method, path: path, credential: token, body: body, upload: upload, sent: report)
+        }
     }
 
     public func send(method: String, path: String, credential: String, body: Data, category: RequestCategory, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
-        try await signed { try await base.send(method: method, path: path, credential: $0, body: body, category: category, sent: sent) }
+        try await sending(file: category == .file, sent: sent) { [base] token, report in
+            try await base.send(method: method, path: path, credential: token, body: body, category: category, sent: report)
+        }
     }
 
     public func send(method: String, path: String, credential: String, body: Data, headers: [String: String], category: RequestCategory, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
-        try await signed { try await base.send(method: method, path: path, credential: $0, body: body, headers: headers, category: category, sent: sent) }
+        try await sending(file: category == .file, sent: sent) { [base] token, report in
+            try await base.send(method: method, path: path, credential: token, body: body, headers: headers, category: category, sent: report)
+        }
     }
 
     /// The event stream. A refused head is read whole so its body can be

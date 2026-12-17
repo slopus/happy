@@ -554,6 +554,7 @@ public actor Conversation {
     /// while a read was on its way: a read that began before the stream is
     /// read again, once.
     private var readCursor: String?
+    private var staleReported = false
     private var streamFrom: String?
     /// Opened before its engine asked for the stream: home's read waits
     /// until this chat's has gone (`ChatsFirst`).
@@ -719,6 +720,7 @@ public actor Conversation {
             // what was sent into it while it was being made (left and opened
             // again meanwhile), and followed once it has been made.
             await restoreConversation()
+            if persistence?.cloud == true { await watchDelivery() }
             snapshot.loaded = true
             publish()
             defaultMode = readDefaultMode()
@@ -815,10 +817,36 @@ public actor Conversation {
         await follow()
     }
 
-    private func follow() async {
+    private func watchDelivery() async {
         if let persistence {
             let deliveryEvents = await persistence.deliveryEvents(for: agentId)
             deliveryWatch?.cancel()
+            // Subscribe first, then load the outbox, then drain events. An
+            // acknowledgement during the read must win over the older row.
+            if let messages = try? await persistence.queuedMessages(for: agentId) {
+                if persistence.cloud {
+                    let queued = Set(messages.map(\.id))
+                    for index in outgoing.indices {
+                        let id = outgoing[index].id
+                        if !queued.contains(id), !admitting.contains(id) {
+                            // An older checkpoint can predate the POST response.
+                            // Only a durable outbox row authorizes another send.
+                            outgoing[index].accepted = true
+                            outgoing[index].failure = nil
+                        }
+                    }
+                }
+                for queued in messages {
+                    let copy = (queued.id, queued.text, queued.pictures.map { (mimeType: $0.mimeType, data: $0.data) }, false, queued.failure)
+                    if let index = outgoing.firstIndex(where: { $0.id == queued.id }) { outgoing[index] = copy }
+                    else { outgoing.append(copy) }
+                    outgoingModes[queued.id] = queued.mode
+                    outgoingFiles[queued.id] = queued.files
+                    outgoingTools[queued.id] = queued.toolRequest
+                    if outgoingTimes[queued.id] == nil { outgoingTimes[queued.id] = Date().timeIntervalSince1970 * 1000 }
+                }
+                if !outgoing.isEmpty { publish() }
+            }
             deliveryWatch = Task {
                 for await event in deliveryEvents {
                     guard !Task.isCancelled else { return }
@@ -827,20 +855,20 @@ public actor Conversation {
                     case .failed(let id, let reason):
                         failed(id, reason)
                         Happenings.errorShown(.messageSend, nil)
+                    case .retrying(let id):
+                        if let index = outgoing.firstIndex(where: { $0.id == id }), outgoing[index].failure != nil {
+                            outgoing[index].failure = nil
+                            publish()
+                        }
                     case .allowed: deliverWaiting()
                     }
                 }
             }
-            for queued in (try? await persistence.queuedMessages(for: agentId)) ?? [] {
-                let copy = (queued.id, queued.text, queued.pictures.map { (mimeType: $0.mimeType, data: $0.data) }, false, queued.failure)
-                if let index = outgoing.firstIndex(where: { $0.id == queued.id }) { outgoing[index] = copy }
-                else { outgoing.append(copy) }
-                outgoingModes[queued.id] = queued.mode
-                outgoingFiles[queued.id] = queued.files
-                outgoingTools[queued.id] = queued.toolRequest
-                if outgoingTimes[queued.id] == nil { outgoingTimes[queued.id] = Date().timeIntervalSince1970 * 1000 }
-            }
         }
+    }
+
+    private func follow() async {
+        await watchDelivery()
         let events = await store.conversationEvents(agentId)
         // Only a retitling of an agent's: every warm conversation follows
         // these, and a working agent's update comes with every word.
@@ -890,6 +918,7 @@ public actor Conversation {
                 } else if from.map(covered) != true {
                     // Some may be lost: not current again until the read below is in.
                     snapshot.synced = false
+                    if persistence?.cloud == true { publish() }
                     reload()
                 }
                 if from == nil { openings += 1; readAtOpening = nil }
@@ -903,6 +932,7 @@ public actor Conversation {
     // MARK: Reads
 
     private func deliverWaiting() {
+        guard persistence?.cloud != true else { return }
         for send in outgoing where !send.accepted && send.failure == nil { deliver(send.id) }
     }
 
@@ -962,6 +992,10 @@ public actor Conversation {
         snapshot.synced = false
         snapshot.error = Store.describe(error)
         snapshot.notFound = (error as? AgentClientError)?.status == 404
+        if let account = persistence?.cloudConnection, !snapshot.notFound, !staleReported, !(error is CancellationError) {
+            Happenings.post(.cloudSyncFailed(account, .chat))
+            staleReported = true
+        }
         snapshot.loaded = true
         let held = heldEvents ?? []
         heldEvents = nil
@@ -1022,6 +1056,13 @@ public actor Conversation {
         adoptStreams(history, pending: start.pending ?? [], readAt: readAt)
         forgetUnheld()
         let echoed = Set(messages.keys)
+        if let persistence, persistence.cloud {
+            let confirmed = outgoing.map(\.id).filter { messages[$0]?.role == "user" }
+            if !confirmed.isEmpty {
+                let agentId = agentId
+                Task { for id in confirmed { await persistence.confirmMessage(id, for: agentId) } }
+            }
+        }
         attachmentCleanup.formUnion(echoed)
         outgoing.removeAll { echoed.contains($0.id) }
         notices.removeAll { echoed.contains($0.id) }
@@ -1043,8 +1084,14 @@ public actor Conversation {
             snapshot.subagentTitles = Dictionary(subagents.map { ($0.id, $0.title ?? "") }, uniquingKeysWith: { first, _ in first })
         }
         snapshot.loaded = true
-        snapshot.synced = true
-        snapshot.syncedAt = Date().timeIntervalSince1970 * 1000
+        let needsCoverage = streamFrom.map { from in readAt.map { $0 < from } ?? true } ?? false
+        streamFrom = nil
+        snapshot.synced = !needsCoverage
+        if snapshot.synced {
+            staleReported = false
+            readCursor = readAt
+            snapshot.syncedAt = Date().timeIntervalSince1970 * 1000
+        }
         snapshot.error = nil
         snapshot.notFound = false
         let held = heldEvents ?? []
@@ -1056,11 +1103,7 @@ public actor Conversation {
         for (id, _) in streams.dirty { streamChanged(id) }
         publish()
         if visible { markRead() }
-        readCursor = readAt
-        if let from = streamFrom {
-            streamFrom = nil
-            if !covered(from) { reload() }
-        }
+        if needsCoverage { reload() }
     }
 
     /// A read's messages are whole copies without a `seq`; a finished run's
@@ -1189,6 +1232,7 @@ public actor Conversation {
         } else {
             behind[id] = reads
         }
+        if persistence?.cloud == true, snapshot.synced { snapshot.synced = false; publish() }
         reconcile()
     }
 
@@ -1394,6 +1438,8 @@ public actor Conversation {
     @discardableResult
     public func send(id: String = ClientID.make(), text: String, pictures: [(mimeType: String, data: Data)] = [], attachments: [OutgoingAttachment] = [],
                      previews: [PreviewAttachment] = [], toolRequest: AgentWire.ToolCallRequest? = nil) async -> Bool {
+        // A Cloud message is accepted only with all of its owned bytes.
+        guard persistence?.cloud != true || previews.isEmpty else { return false }
         guard !outgoing.contains(where: { $0.id == id }), transcript[message: id] == nil else { return false }
         admitting.insert(id)
         defer { admitting.remove(id) }
@@ -1413,7 +1459,29 @@ public actor Conversation {
         outgoing.append((id, text, inline, false, nil))
         outgoingModes[id] = mode
         outgoingTimes[id] = Date().timeIntervalSince1970 * 1000
-        guard await saveConversationNow() else {
+        if let persistence, persistence.cloud {
+            do {
+                try await checkpointClaim(for: "conversation:\(agentId)").value
+                var message = queuedMessage(id: id, text: text, pictures: inline)
+                message.checkSkill = skillChecks[id]
+                let task = creation
+                try await persistence.enqueueMessage(message, making: task)
+                if let task, !task.isDraft { await task.sent() }
+                skillChecks[id] = nil
+            } catch {
+                // The composer still owns the text and originals. There must
+                // be no second, retryable copy if the SQLite write failed.
+                outgoing.removeAll { $0.id == id }
+                outgoingFiles[id] = nil
+                outgoingModes[id] = nil
+                outgoingTimes[id] = nil
+                outgoingTools[id] = nil
+                attachmentCleanup.insert(id)
+                snapshot.error = "Could not save this message on this device. Retry when storage is available."
+                publish()
+                return false
+            }
+        } else if !(await saveConversationNow()) {
             held[id] = nil
             failed(id, "Could not save this message on this device. Retry when storage is available.")
             return false
@@ -1432,7 +1500,10 @@ public actor Conversation {
             }
         }
         // Drawn now; it goes once the task is made and its pictures are read.
-        if creation != nil || held[id] != nil {
+        if persistence?.cloud == true {
+            admitting.remove(id)
+            publish()
+        } else if creation != nil || held[id] != nil {
             admitting.remove(id)
             publish()
             deliver(id)
@@ -1530,6 +1601,14 @@ public actor Conversation {
         outgoing[index].failure = nil
         if let mode { outgoingModes[id] = mode }
         publish()
+        if let persistence, persistence.cloud {
+            let mode = outgoingModes[id]
+            Task {
+                do { try await persistence.retryMessage(id, mode: mode) }
+                catch { failed(id, "Could not save this message on this device.") }
+            }
+            return
+        }
         // Not made yet: the task is asked for again, under the same names.
         if creation != nil {
             deliver(id)
@@ -1762,7 +1841,7 @@ public actor Conversation {
         guard let persistence, snapshot.loaded || !outgoing.isEmpty else { return true }
         let window = Self.kept(runs: transcript.runs.map { ($0.id, $0.messageIds) }, messages: transcript.messages, pending: transcript.pending)
         let kept = KeptConversation(runs: window.runs.map { .init(id: $0.id, messageIds: $0.messageIds, time: transcript.times[$0.id]) }, messages: window.messages, pending: transcript.pending,
-            outgoing: outgoing.filter({ held[$0.id] == nil }).map { .init(id: $0.id, text: $0.text, pictures: $0.pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, accepted: $0.accepted, failure: $0.failure, mode: outgoingModes[$0.id], files: outgoingFiles[$0.id], at: outgoingTimes[$0.id],
+            outgoing: outgoing.filter({ held[$0.id] == nil && (!persistence.cloud || !admitting.contains($0.id)) }).map { .init(id: $0.id, text: $0.text, pictures: $0.pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, accepted: $0.accepted, failure: $0.failure, mode: outgoingModes[$0.id], files: outgoingFiles[$0.id], at: outgoingTimes[$0.id],
                 toolRequest: outgoingTools[$0.id]) }, mode: mode, hasMore: snapshot.hasMore || window.trimmed, slashCommands: snapshot.slashCommands, syncedAt: snapshot.syncedAt,
             schema: KeptConversation.schema)
         // When it was last read rides along with what changed, never a write of its own.

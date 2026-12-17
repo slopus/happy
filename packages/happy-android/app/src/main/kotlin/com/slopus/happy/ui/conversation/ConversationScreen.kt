@@ -147,6 +147,8 @@ class ConversationScreenActions(
     val onDraftChange: (String) -> Unit = {},
     /** The words and the attached pictures' files; true when the message was taken (the composer then clears). */
     val onSend: (String, List<com.slopus.happy.attachments.AttachmentPreview>) -> Boolean = { _, _ -> false },
+    /** A Cloud composer waits for its durable local receipt. */
+    val onSubmit: (suspend (String, List<com.slopus.happy.attachments.AttachmentPreview>, List<com.slopus.happy.attachments.PendingPicture>, com.slopus.happy.conversation.ToolRequest?) -> Boolean)? = null,
     /** [onSend] with gallery photos still being read: drawn from their thumbnails, they go once read. */
     val onSendPending: (String, List<com.slopus.happy.attachments.AttachmentPreview>, List<com.slopus.happy.attachments.PendingPicture>) -> Boolean =
         { words, attachments, _ -> onSend(words, attachments) },
@@ -411,7 +413,7 @@ fun ConversationScreen(
                     // is doing. Its room is always kept, so neither the title nor
                     // the transcript moves when the link or the work changes.
                     val working = activityLabel(state.activity)
-                    val syncing = state.syncing || (state.created && !state.loaded)
+                    val syncing = state.syncing || (state.created && (!state.loaded || state.error != null))
                     // The link on its way, or the chat still catching up: said with the spinner, as home's title says it.
                     val linkWords = linkStatusWords(if (link == LinkState.Online && syncing) LinkState.Syncing else link)
                     val dot = when {
@@ -514,6 +516,14 @@ fun ConversationScreen(
                             .windowInsetsPadding(WindowInsets.navigationBars),
                     ) {
                         RecomposeProbe.mark(ConversationScreenTags.PROBE_DOCK)
+                        if (phase == TranscriptPhase.Rows && state.error != null && !state.syncing) {
+                            Row(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.conversation_load_failed), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                TextButton(onClick = actions.onRetryLoad, modifier = Modifier.testTag(ConversationScreenTags.ERROR)) {
+                                    Text(stringResource(R.string.common_retry))
+                                }
+                            }
+                        }
                         // A secret's form stays over the composer; any other question waits in the transcript.
                         state.question?.takeIf { it.secret != null }?.let { question ->
                             ConversationQuestionCard(
@@ -559,6 +569,13 @@ fun ConversationScreen(
                                     val invoked = if (attachments.isEmpty() && state.created) SlashCommands.invocation(words.trim(), state.commands) else null
                                     if (invoked != null) {
                                         flight.grounded = true
+                                        if (invoked.command.isSkill && actions.onSubmit != null) {
+                                            val name = invoked.command.name
+                                            return@ConversationComposer actions.onSubmit(
+                                                com.slopus.happy.conversation.Conversation.skillText(name, invoked.arguments), attachments, emptyList(),
+                                                com.slopus.happy.conversation.Conversation.skillRequest(name),
+                                            )
+                                        }
                                         return@ConversationComposer actions.onCommand(invoked.command.name, invoked.arguments)
                                     }
                                     // A question waiting takes what is typed as its answer, as on desktop: each
@@ -568,12 +585,12 @@ fun ConversationScreen(
                                     flight.grounded = answered
                                     // The words went as the answer: the draft they were goes with them, as a send's does.
                                     if (answered) actions.onDraftChange("")
-                                    answered || actions.onSend(words, attachments)
+                                    answered || (actions.onSubmit?.invoke(words, attachments, emptyList(), null) ?: actions.onSend(words, attachments))
                                 },
                                 onSendPending = { words, attachments, pending ->
                                     place?.cancel()
                                     flight.grounded = false
-                                    actions.onSendPending(words, attachments, pending)
+                                    actions.onSubmit?.invoke(words, attachments, pending, null) ?: actions.onSendPending(words, attachments, pending)
                                 },
                                 onSent = { text = "" },
                                 onStop = actions.onStop,

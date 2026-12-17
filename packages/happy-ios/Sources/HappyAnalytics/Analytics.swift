@@ -269,8 +269,12 @@ public final class Analytics {
         }
         guard consent.isSettled else { return }
         chain(engine) { await $0.resume() }
+        let generation = generation
         Happenings.observe { [weak self] happening in
-            Task { @MainActor in self?.receive(happening) }
+            Task { @MainActor in
+                guard let self, self.isCurrent(generation) else { return }
+                self.receive(happening)
+            }
         }
         if let cold = waitingOpen {
             waitingOpen = nil

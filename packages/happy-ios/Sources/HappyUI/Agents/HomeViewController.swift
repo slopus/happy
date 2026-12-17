@@ -289,7 +289,19 @@ final class HomeViewController: UIViewController {
         // redo): a link on its way back says so in the title alone.
         let notice = snapshot.error.map { $0.isEmpty ? Strings.refused : $0 }
         // Prioritizing being off is Settings' business: home says nothing of it.
-        sidebar.notice = notice
+        // The server has no row to open yet when creation itself failed.
+        // The same account outbox can retry it even after an app restart.
+        sidebar.onRetryNotice = nil
+        if notice == nil, let session, session.isCloud, let pending = connectionHome.pendingSend {
+            sidebar.notice = pending.failed ? Strings.sendFailed : Strings.queuedMessage
+            if pending.failed {
+                sidebar.onRetryNotice = { [weak self, weak session] in
+                    guard let self, let session, self.session === session,
+                          self.connectionHome.pendingSend == pending else { return }
+                    Task { try? await session.engine.retryMessage(pending.id) }
+                }
+            }
+        } else { sidebar.notice = notice }
         view.setNeedsLayout()
     }
 

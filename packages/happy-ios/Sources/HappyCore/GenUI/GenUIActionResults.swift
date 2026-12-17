@@ -233,6 +233,7 @@ public enum GenUIActionAnswer: Equatable, Sendable {
         switch error {
         case .status(409, let code?, _) where code == "not_set_up": return .notSetUp
         case .status(let status, _, _) where status >= 500: return .failed
+        case .retryAfter(let status, _): return .refused(code: "http_\(status)", message: nil)
         case .status(let status, let code, let message): return .refused(code: code ?? "http_\(status)", message: message)
         case .revoked: return .refused(code: "revoked", message: nil)
         // A success whose body couldn't be read: it was taken.

@@ -1016,7 +1016,7 @@ public actor Store {
     /// (`NewTask`), so leaving it leaves nothing behind.
     public func newTask(drafts: Drafts? = nil) async -> NewTask {
         if let unsent {
-            if !unsent.isDraft, !(await unsent.isMade) { return unsent }
+            if !unsent.isDraft, !(await unsent.isMade), !(await unsent.isSent) { return unsent }
             if unsent.isDraft, !(await unsent.isSent), !settled(unsent), await drafts?.draft(await unsent.madeAgentId ?? unsent.agentId)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
                 return unsent
             }

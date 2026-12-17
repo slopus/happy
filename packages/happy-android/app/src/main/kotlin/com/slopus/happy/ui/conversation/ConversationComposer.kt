@@ -55,6 +55,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -204,13 +206,13 @@ internal fun ConversationComposer(
     state: ConversationState?,
     text: String,
     onTextChange: (String) -> Unit,
-    onSend: (String, List<AttachmentPreview>) -> Boolean,
+    onSend: suspend (String, List<AttachmentPreview>) -> Boolean,
     onSent: () -> Unit,
     onStop: () -> Unit = {},
     onModeChange: (Mode) -> Unit = {},
     modifier: Modifier = Modifier,
     /** [onSend] with gallery photos still being read; null reads them before they go. */
-    onSendPending: ((String, List<AttachmentPreview>, List<PendingPicture>) -> Boolean)? = null,
+    onSendPending: (suspend (String, List<AttachmentPreview>, List<PendingPicture>) -> Boolean)? = null,
     backdrop: GlassSource? = null,
     pictures: ImagePicker? = rememberComposerImages(enabled = true),
     /** "+"'s sheet is up as the composer first shows. */
@@ -330,20 +332,30 @@ internal fun ConversationComposer(
     }
 
     // The draft and what waits go together; new work keeps them until it is made.
+    val submissionScope = androidx.compose.runtime.rememberCoroutineScope()
+    var committing by remember { mutableStateOf(false) }
+    val latestText by rememberUpdatedState(text)
     fun submit(extra: List<AttachmentPreview> = emptyList(), pending: List<PendingPicture> = emptyList()) {
+        if (committing) return
         val sent = text
         val alone = attached.isEmpty() && extra.isEmpty() && pending.isEmpty()
         if (attachments != null && extra.isNotEmpty()) {
             attachments.onAdd(extra, true)
             return
         }
-        val went = if (pending.isEmpty() || onSendPending == null) onSend(text, attached + extra) else onSendPending(text, attached + extra, pending)
-        if (went) {
-            if (alone && !reduceMotion) fly(sent)
-            pictures?.clear()
-            onSent()
-        } else if (extra.isNotEmpty()) {
-            pictures?.state?.images?.addAll(extra)
+        val selected = attached.toList()
+        submissionScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            committing = true
+            try {
+                val went = if (pending.isEmpty() || onSendPending == null) onSend(sent, selected + extra) else onSendPending(sent, selected + extra, pending)
+                if (went) {
+                    if (alone && !reduceMotion) fly(sent)
+                    pictures?.state?.images?.removeAll(selected.toSet())
+                    if (latestText == sent) onSent()
+                } else if (extra.isNotEmpty()) {
+                    pictures?.state?.images?.addAll(extra)
+                }
+            } finally { committing = false }
         }
     }
 
@@ -452,7 +464,7 @@ internal fun ConversationComposer(
                         modifier = Modifier.layoutId(Slot.LABEL),
                     )
                 }
-                val live = primary == PrimaryAction.Send || primary == PrimaryAction.Stop
+                val live = !committing && (primary == PrimaryAction.Send || primary == PrimaryAction.Stop)
                 Box(Modifier.layoutId(Slot.PRIMARY).padding(end = 6.dp).shake(stopShake)) {
                     FilledIconButton(
                         onClick = {

@@ -20,6 +20,7 @@ import kotlinx.serialization.json.putJsonObject
 // anything this build doesn't know is skipped, never an error.
 
 /** The model, account and permission mode a message runs with. */
+@kotlinx.serialization.Serializable
 data class Mode(
     val providerId: String,
     val modelId: String,

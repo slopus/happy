@@ -7,6 +7,7 @@ import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.connection.SignInRule
 import com.slopus.happy.connection.TransportSocket
 import com.slopus.happy.connection.UpgradeRefused
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -125,7 +126,10 @@ class AgentClient private constructor(
         return check(link, authorized(link) { token ->
             observeAsk?.invoke(method, path)
             onAsked()
-            link.transport.request(method, path, token, bytes, messageHeaders(path, headers), category)
+            suspend fun request() = link.transport.request(method, path, token, bytes, messageHeaders(path, headers), category)
+            if (cloud && category == RequestCategory.Query && (method == "GET" || path.endsWith("/send"))) {
+                withTimeoutOrNull(20_000) { request() } ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+            } else request()
         }, method)
     }
 
@@ -210,13 +214,34 @@ class AgentClient private constructor(
     @Volatile internal var observeAsk: ((method: String, path: String) -> Unit)? = null
 
     /** `GET /v0/events/stream` from [after]; the stream's status is checked. */
-    suspend fun events(after: String?, onAsked: () -> Unit = {}): TransportStream {
+    suspend fun events(after: String?, onAsked: () -> Unit = {}): TransportStream =
+        eventsWithDeadline(after, 15_000, onAsked)
+
+    internal suspend fun eventsWithDeadline(after: String?, deadlineMillis: Long, onAsked: () -> Unit = {}): TransportStream {
+        if (!cloud) return openEvents(after, onAsked)
+        // One deadline through DNS, TLS and response headers. Per-read timeouts alone let a
+        // trickle of incomplete headers keep the session waiting forever. Close even if the
+        // deadline wins the race to hand a fully opened stream back to the session.
+        var opened: TransportStream? = null
+        return try {
+            withTimeoutOrNull(deadlineMillis) { openEvents(after, onAsked).also { opened = it } }
+                ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+        } catch (e: Throwable) {
+            opened?.close()
+            throw e
+        }
+    }
+
+    private suspend fun openEvents(after: String?, onAsked: () -> Unit): TransportStream {
         val link = link()
         val path = "/v0/events/stream"
         val headers = messageHeaders(path, after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap())
         observeAsk?.invoke("STREAM", path)
         onAsked()
-        var stream = link.transport.stream(path, link.token, headers)
+        // Cloud sends a comment every 15 seconds. Leave ten seconds of jitter.
+        suspend fun open(token: String) = if (cloud) link.transport.stream(path, token, headers, silenceMillis = 25_000)
+            else link.transport.stream(path, token, headers)
+        var stream = open(link.token)
         if (stream.status == 401 && link.renew != null) {
             val refused = try {
                 TransportResponse(stream.status, stream.headers, stream.readAll())
@@ -226,7 +251,7 @@ class AgentClient private constructor(
                 stream.close()
             }
             val retry = recover(link, refused) ?: signInRequired(link)
-            stream = link.transport.stream(path, retry, headers)
+            stream = open(retry)
         }
         if (stream.status != 200) {
             val body = try {

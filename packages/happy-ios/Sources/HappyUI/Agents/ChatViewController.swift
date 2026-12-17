@@ -1950,7 +1950,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The header's grey line: what the agent is at, in a word, while it is.
     private func updateHeaderStatus() {
         // Updating only until this chat's history read lands, whatever home is at.
-        let state = LinkState.chat(home: headerState, historyRead: chat.synced || chat.error != nil)
+        let state = LinkState.chat(home: headerState, historyRead: chat.synced || chat.notFound || (!session.isCloud && chat.error != nil))
         header.status = Strings.HeaderStatus.text(state, activity: chat.activity, loaded: chat.loaded)
         // The link on its way, or the chat still catching up: said with
         // the spinner, as home's title says it.
@@ -2229,7 +2229,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updatePrimary() {
         let hasContent = !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.images.isEmpty
         card.configuration.primaryAction = AgentInputPrimaryAction.resolve(
-            hasComposerContent: hasContent, isSendBlocked: false, isSendDisabled: false, showAbortButton: chat.working, canAbort: true,
+            hasComposerContent: hasContent, isSendBlocked: awaitingOriginals, isSendDisabled: false, showAbortButton: chat.working, canAbort: true,
             canRecord: !previewing
         )
     }
@@ -2279,8 +2279,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// A send now would fly in from the composer (`SendFollow`).
     var sendFlies: Bool { ChatSendFlight.flies(distance: ultra.distanceFromNewest) }
 
+    // A thumbnail cannot restore a Cloud upload after a restart. Keep the
+    // caption and selection in compose until every original can be staged.
+    private var awaitingOriginals: Bool { session.isCloud && pictures.images.contains(where: \.preparing) }
+
     private func send() {
-        guard !acceptingSend else { return }
+        guard !acceptingSend, !awaitingOriginals else { return }
         let typed = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The mentions shown as "@Name" go as their links.
         let text = Mentions.markdown(typed, links: mentionLinks)

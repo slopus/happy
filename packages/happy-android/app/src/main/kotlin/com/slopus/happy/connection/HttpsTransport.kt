@@ -32,6 +32,7 @@ class HttpsTransport internal constructor(
     private val requestTimeoutMillis: Long = 35_000,
     private val fileTimeoutMillis: Long = 15 * 60_000,
     private val webSockets: okhttp3.OkHttpClient = WebSocketTunnel.client,
+    private val attachmentIdleMillis: Long = 30_000,
 ) : Transport {
     private val lock = Any()
     private val sockets = mutableSetOf<TlsSocket>()
@@ -105,19 +106,33 @@ class HttpsTransport internal constructor(
         val head = TailcatHttp.requestHead(method, path, origin.port, credential, body, headers, origin.authority, gzip = true)
         try {
             return withTimeout(if (category == RequestCategory.File) fileTimeoutMillis else requestTimeoutMillis) {
+                // Retain the long overall file deadline. On an attachment request, a single
+                // stalled operation must not keep the queue stuck for all fifteen minutes.
+                val attachment = category == RequestCategory.File && path.startsWith("/v0/agents/") && "/attachments" in path
+                suspend fun <T> progressDeadline(block: suspend () -> T): T =
+                    if (attachment) withTimeout(attachmentIdleMillis) { block() } else block()
                 val stream = socket(category)
                 try {
-                    stream.write(head)
+                    progressDeadline { stream.write(head) }
                     val progress = currentCoroutineContext()[BodyProgress]
                     if (body != null) {
-                        if (progress == null) stream.write(body)
-                        else progress.write(body) { stream.write(it) }
+                        if (progress == null) progressDeadline { stream.write(body) }
+                        else progress.write(body) { progressDeadline { stream.write(it) } }
                     }
                     val parser = HttpResponseParser()
                     var response: TransportResponse? = null
                     while (response == null) {
-                        val bytes = stream.read()
-                        response = parser.append(bytes, eof = bytes.isEmpty())
+                        val bytes = progressDeadline { stream.read() }
+                        try {
+                            response = parser.append(bytes, eof = bytes.isEmpty())
+                        } catch (e: AgentConnectionException) {
+                            // The parser also accepts EOF-delimited responses. A premature close
+                            // before the promised headers/body is a lost reply, safe to retry by id.
+                            if (bytes.isEmpty() && e.reason == AgentConnectionException.Reason.InvalidResponse) {
+                                throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+                            }
+                            throw e
+                        }
                     }
                     response
                 } finally { stream.close() }

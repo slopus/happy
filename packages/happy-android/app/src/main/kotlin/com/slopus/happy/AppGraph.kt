@@ -901,7 +901,10 @@ class AppGraph(
         started = (started + if (value) 1 else -1).coerceAtLeast(0)
         val was = foreground.value
         foreground.value = started > 0
-        if (!was && foreground.value) Timing.foreground()
+        if (!was && foreground.value) {
+            Timing.foreground()
+            agentSessions.foregrounded()
+        }
         if (was && !foreground.value) {
             Timing.mark("background")
             agentSessions.backgrounded()

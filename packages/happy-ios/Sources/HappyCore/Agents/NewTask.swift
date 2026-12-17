@@ -15,14 +15,14 @@ import Foundation
 /// takes those names, and the same task ID asked for again answers the
 /// same task, so a retry never makes a second one.
 public actor NewTask {
-    public enum Kind: String, Equatable, Sendable {
+    public enum Kind: String, Codable, Equatable, Sendable {
         case task
         case bot
     }
 
     /// What it will be made as: a task unless a bot was chosen, and the
     /// name given, blank for the computer to name it from its first message.
-    public struct Choice: Equatable, Sendable {
+    public struct Choice: Codable, Equatable, Sendable {
         public var kind: Kind
         public var name: String
 
@@ -43,6 +43,31 @@ public actor NewTask {
 
     private let client: AgentClient
     private let mutationId = ClientID.make()
+    /// The exact request the outbox can finish even after compose is gone.
+    /// A draft may already have reached the server without an answer.
+    struct Creation: Codable, Equatable, Sendable {
+        let identity: Identity
+        let mutationId: String
+        let choice: Choice
+        let draft: Bool
+
+        func make(on client: AgentClient) async throws -> String {
+            switch choice.kind {
+            case .task: try await client.createTask(identity, mutationId: mutationId, name: choice.name, draft: draft)
+            case .bot: try await client.createBot(identity, mutationId: mutationId, name: choice.name)
+            }
+        }
+    }
+
+    private var request: Creation?
+
+    func creation(on client: AgentClient) throws -> Creation {
+        guard self.client === client else { throw CancellationError() }
+        if let request { return request }
+        let request = Creation(identity: identity, mutationId: mutationId, choice: choice, draft: isDraft)
+        self.request = request
+        return request
+    }
     private var making: Task<String, Error>?
     /// The conversation's ID once the computer has made the task.
     public private(set) var madeAgentId: String?
@@ -80,35 +105,37 @@ public actor NewTask {
     /// A failure is thrown to the ask that made it, and the next ask tries
     /// again under the same names.
     public func make() async throws -> String {
+        try await make(retrying: true)
+    }
+
+    func make(retrying: Bool) async throws -> String {
         if let madeAgentId { return madeAgentId }
         if let making { return try await making.value }
         let client = client
         let identity = identity
-        let mutationId = mutationId
-        let choice = choice
+        let request = try creation(on: client)
+        let choice = request.choice
         let byVoice = byVoice
-        let draft = isDraft
         Happenings.post(.newWorkStarted(agentId: identity.agentId))
         let attempt = Task<String, Error> {
             var tries = 0
             while true {
-                do {
-                    switch choice.kind {
-                    case .task: return try await client.createTask(identity, mutationId: mutationId, name: choice.name, draft: draft)
-                    case .bot: return try await client.createBot(identity, mutationId: mutationId, name: choice.name)
-                    }
-                }
+                do { return try await request.make(on: client) }
                 catch let error as AgentClientError where (error.status ?? 500) < 500 { throw error }
                 catch {
                     tries += 1
-                    if tries == 3 { throw error }
+                    if !retrying || tries == 3 || error is CancellationError { throw error }
                     try await Task.sleep(for: .milliseconds(500 * tries))
                 }
             }
         }
         making = attempt
         do {
-            let agentId = try await attempt.value
+            let agentId = try await withTaskCancellationHandler {
+                try await attempt.value
+            } onCancel: {
+                if !retrying { attempt.cancel() }
+            }
             // Only the first answer gets here; later sends read `madeAgentId`.
             Happenings.post(.newWorkMade(choice.kind, agentId: identity.agentId, byVoice: byVoice, .made))
             made(agentId)

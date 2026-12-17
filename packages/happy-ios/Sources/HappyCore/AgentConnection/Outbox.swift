@@ -18,6 +18,11 @@ public struct QueuedMessage: Codable, Equatable, Sendable {
     public var workspaceID: String?
     public var mode: AgentWire.Mode?
     public var failure: String?
+    /// Stored in the same SQLite row as the first message. A lost creation
+    /// response reuses the original task, agent and mutation identifiers.
+    var creation: NewTask.Creation?
+    var checkSkill: String?
+    var retryAfter: Date?
     /// A skill command's `read_skill` request; absent from every other send.
     public var toolRequest: AgentWire.ToolCallRequest?
     public init(id: String, agentID: String, text: String, pictures: [Picture], mode: AgentWire.Mode?, files: [QueuedFile]? = nil, workspaceID: String? = nil,
@@ -30,6 +35,7 @@ public struct QueuedMessage: Codable, Equatable, Sendable {
 public enum DeliveryEvent: Sendable {
     case accepted(String)
     case failed(String, String)
+    case retrying(String)
     /// The account may deliver again: its computer's owner was checked.
     case allowed
 }

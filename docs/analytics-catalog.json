@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -1025,6 +1025,58 @@
         },
         "is_recovery_screen_shown": {
           "type": "bool"
+        }
+      }
+    },
+    "cloud_delivery_changed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "For an ordinary Happy Cloud agent message, once when first deferred for connectivity or retry (pending), once when delivery needs user action (failed) and once when the server confirms receipt (confirmed). Only report transitions that occur. Measure from the original send. Retries and duplicate confirmations do not repeat a transition. Never report the size of the queue.",
+      "properties": {
+        "outcome": {
+          "enum": [
+            "pending",
+            "confirmed",
+            "failed"
+          ]
+        },
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "cloud_recovery_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Once when a previously connected Happy Cloud account has reconnected and applied the required catch-up. Measure from the detected interruption. Exclude initial connections and intentional disconnects.",
+      "properties": {
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "cloud_sync_failed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Once when a failed refresh leaves cached Happy Cloud content stale on home or in an agent chat. A successful refresh ends the episode. Further failed attempts in the same episode send nothing.",
+      "properties": {
+        "surface": {
+          "enum": [
+            "home",
+            "chat"
+          ]
         }
       }
     },

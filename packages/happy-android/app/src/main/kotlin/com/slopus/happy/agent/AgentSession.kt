@@ -14,6 +14,11 @@ import com.slopus.happy.connection.agentTransport
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.conversation.AccountUsage
 import com.slopus.happy.conversation.HeldConversations
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsAccounts
+import com.slopus.happy.analytics.CloudMetrics
+import com.slopus.happy.conversation.CloudOutbox
+import com.slopus.happy.ui.conversation.makeConversation
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModelPreferences
 import com.slopus.happy.conversation.NewSessionStart
@@ -203,7 +208,7 @@ class AgentSession internal constructor(
         .stateIn(scope, SharingStarted.Eagerly, false)
     private var avatarHash: String? = null
     @Volatile private var lastHeard: Long? = null
-    private var resumeAllowed = false
+    @Volatile private var resumeAllowed = false
     private var bootstrapConfig: JsonObject? = null
     private val configLock = Mutex()
     private class ChatRead(val agentId: String, val result: Deferred<Result<Pair<com.slopus.happy.conversation.Bootstrap, com.slopus.happy.conversation.MessagesPage>>>, val asked: List<Deferred<Unit>>, var taken: Boolean = false) {
@@ -1360,6 +1365,29 @@ class AgentSession internal constructor(
 
     /** Each agent's one conversation, for whoever shows or follows it ([HeldConversations]). */
     val conversations = HeldConversations(scope)
+    internal val cloudMetrics = if (client.cloud) CloudMetrics(clock) {
+        val account = AnalyticsAccounts.of(this)
+        val span = Analytics.span()
+        return@CloudMetrics { event -> span.record(event, account) }
+    } else null
+    internal val cloudOutbox = cacheFile?.takeIf { client.cloud }?.let { CloudOutbox(File(it.parentFile, "${it.nameWithoutExtension}.outbox")) }
+    // The session owns Cloud writes. Removal cancels them and waits for disk work before wiping.
+    private val conversationJob = SupervisorJob(scope.coroutineContext[Job])
+    internal val conversationScope = CoroutineScope(conversationJob + Dispatchers.Default)
+
+    private suspend fun recoverCloudSends(box: CloudOutbox) {
+        try { box.load() } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
+        phase.first { it == SyncPhase.Verified }
+        for (send in box.pending.value.distinctBy { it.agentId }) conversationScope.launch {
+            val task = send.task?.takeUnless { feed.value.conversations.any { row -> row.agentId == send.agentId } }
+            val hold = conversations.hold(send.agentId) {
+                makeConversation(send.agentId, null, newTask = task, initialChoice = send.choice, draftTask = send.draftTask)
+            }
+            try {
+                hold.conversation.restoreSends()
+            } finally { hold.release() }
+        }
+    }
 
     /** Where the reader left each agent's conversation, to open on again; read and kept on the main thread. */
     val scrollPlaces = HashMap<String, ScrollPlace>()
@@ -1374,6 +1402,7 @@ class AgentSession internal constructor(
     init {
         scope.coroutineContext[Job]!!.invokeOnCompletion { stopHealth(closing = true) }
         scope.coroutineContext[Job]?.invokeOnCompletion { chatStarting.value = false }
+        cloudOutbox?.let { box -> conversationScope.launch { recoverCloudSends(box) } }
         intents.handle(setOf(Intent.READ, Intent.ARCHIVE, Intent.LEAVE, Intent.RENAME, SURFACE_JOIN, TASK_JOIN, Intent.UNARCHIVE), ::deliver)
         feedLibrary.start()
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
@@ -1407,6 +1436,7 @@ class AgentSession internal constructor(
             combine(active.distinctUntilChanged(), signedIn, redials, ::Triple).collectLatest { (on, signedIn) ->
                 linking = on && signedIn
                 if (!linking) {
+                    cloudMetrics?.paused()
                     chatStarting.value = false
                     if (signedIn) finishHealth(false) else stopHealth()
                     restoreCache()
@@ -1462,6 +1492,9 @@ class AgentSession internal constructor(
      * made without a network is dropped.
      */
     fun networkReturned() {
+        // Android can report the very same network after an outage. Its old sockets may
+        // still appear connected locally although the server has forgotten them.
+        if (client.cloud) return networkMoved()
         Timing.mark("net.returned")
         // Every tunnel kept checks its relay and every path first, replacing only what doesn't answer.
         scope.launch {
@@ -1488,6 +1521,7 @@ class AgentSession internal constructor(
             val transport = linkLock.withLock { route?.second }
             val status = statusState.value
             if (linking && (status == AgentLinkStatus.Connected || status == AgentLinkStatus.Connecting)) {
+                cloudMetrics?.interrupted()
                 statusState.value = AgentLinkStatus.Connecting
                 // Before the redial, so it asks new tunnels, not ones that went out the old way.
                 transport?.reset(RequestCategory.Realtime)
@@ -1503,11 +1537,22 @@ class AgentSession internal constructor(
      * the next time the link runs, open now or later, its tunnels are
      * resumed first ([Transport.resumed]). Not on a cold start.
      */
-    fun backgrounded() = suspended.set(true)
+    fun backgrounded() {
+        suspended.set(true)
+        cloudMetrics?.paused()
+        if (client.cloud && statusState.value == AgentLinkStatus.Connected) statusState.value = AgentLinkStatus.Connecting
+    }
+
+    /** A fast background/foreground pair can be conflated by the active state flow. */
+    fun foregrounded() {
+        if (client.cloud && suspended.get() && linking) redials.update { it + 1 }
+    }
 
     /** Stops the link and lets go of the tunnel. */
     suspend fun close() {
         stopHealth(closing = true)
+        conversationJob.cancel()
+        withContext(kotlinx.coroutines.NonCancellable) { conversationJob.join() }
         chatStarting.value = false
         // Open documents keep what they hold and say goodbye, briefly: a lost link must not hold the close up.
         withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { documents.stop() } }
@@ -1609,6 +1654,7 @@ class AgentSession internal constructor(
      * ever offline: its headers say connecting.
      */
     private fun reconnecting() {
+        cloudMetrics?.interrupted()
         finishHealth(false)
         statusState.value = AgentLinkStatus.Connecting
     }
@@ -1654,6 +1700,7 @@ class AgentSession internal constructor(
 
     private suspend fun readSnapshot() {
         reads.update { it + 1 }
+        val failed = cloudMetrics?.home?.attempt()
         val span = Timing.begin("link.snapshot")
         val response = com.slopus.happy.connection.ResponseTiming()
         val window = ArrayList<AgentEvent>()
@@ -1681,6 +1728,12 @@ class AgentSession internal constructor(
             }
             feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of))
             span.end("send=${response.sent - span.startedAt} ${response.describe()} decode=${decoded - response.lastByte} apply=${Timing.now() - decoded}")
+            cloudMetrics?.home?.fresh()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (catalogState.value.loaded) failed?.invoke()
+            throw e
         } finally {
             withContext(kotlinx.coroutines.NonCancellable) { catalogLock.withLock { snapshotWindows.removeAll { it === window } } }
             reads.update { it - 1 }
@@ -1690,6 +1743,11 @@ class AgentSession internal constructor(
     /** The journal from the catalog's cursor until the stream ends or fails. */
     private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
         var secondary: Job? = null
+        // A proxy can keep the socket busy with comments but never deliver the hello.
+        val greeting = if (client.cloud) launch {
+            delay(15_000)
+            throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+        } else null
         try {
             val parser = ServerSentEventParser()
             while (true) {
@@ -1707,22 +1765,28 @@ class AgentSession internal constructor(
                     }
                     val event = frame.toAgentEvent() ?: continue
                     if (event.type == AgentEvent.HELLO) {
+                        greeting?.cancel()
                         Timing.mark("link.hello")
                         documents.streams.opened(event.data)
                         val hello = AgentHello.of(event)
                         feedLibrary.hello(continues = hello.resumed && !hello.gap)
                         val wasVerified = phaseState.value == SyncPhase.Verified
-                        // A fresh stream or a gap lives from the hello's cursor, lower or not.
+                        val replace = (resumed || wasVerified) && (hello.gap || (client.cloud && !hello.resumed))
+                        // An interrupted replacement must fetch a whole snapshot next time. A
+                        // heartbeat here does not make the new cursor safe to resume from.
+                        if (replace) resumeAllowed = false
+                        phaseState.value = SyncPhase.P0Live
                         catalogLock.withLock { catalogState.update { it.withHello(hello) } }
                         helloDaemon = hello.daemonId
                         drainingState.value = hello.draining
-                        statusState.value = AgentLinkStatus.Connected
-                        phaseState.value = SyncPhase.P0Live
+                        if (!client.cloud) statusState.value = AgentLinkStatus.Connected
                         viewers.opened(event.data.string("streamId"))
                         snapshot.await()
-                        if (hello.gap && (resumed || wasVerified)) readSnapshot()
+                        if (replace) readSnapshot()
                         resumeAllowed = true
                         phaseState.value = SyncPhase.Verified
+                        statusState.value = AgentLinkStatus.Connected
+                        cloudMetrics?.verified()
                         Timing.mark("link.verified", "resumed=$resumed")
                         finishHealth(true)
                         intents.setOnline(true)
@@ -1764,6 +1828,7 @@ class AgentSession internal constructor(
                 }
             }
         } finally {
+            greeting?.cancel()
             secondary?.cancel()
             documents.closed()
             viewers.closed()
@@ -1894,6 +1959,17 @@ class AgentSession internal constructor(
         for (resource in stale) scope.launch { reread(resource) }
     }
 
+    /** A failed read of a changed resource leaves a hole even though SSE is still
+     * delivering events. Use the link's bounded backoff and require a full snapshot. */
+    private fun missedRefresh() {
+        if (!client.cloud) return
+        resumeAllowed = false
+        if (linking && phaseState.value == SyncPhase.Verified) {
+            statusState.value = AgentLinkStatus.Connecting
+            redials.update { it + 1 }
+        }
+    }
+
     /** Reads again one resource whose version chain broke, or the snapshot (once for a burst of Surface events). */
     private suspend fun reread(stale: AgentCatalog.Stale) {
         if (stale.kind == AgentCatalog.Stale.SNAPSHOT) {
@@ -1909,7 +1985,7 @@ class AgentSession internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // The next snapshot (a reconnect after a gap) catches it up.
+                missedRefresh()
             }
             return
         }
@@ -1934,7 +2010,7 @@ class AgentSession internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // The next snapshot (a reconnect after a gap) catches it up.
+            missedRefresh()
         } finally {
             reads.update { it - 1 }
         }

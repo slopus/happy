@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -97,13 +98,13 @@ class HeldConversations(private val scope: CoroutineScope) {
             if (entry.holds.isNotEmpty()) return follow(entry)
             held.remove(conversation.agentId)
             loaded.value = loaded.value - conversation.agentId
-            conversation.state.value.holdsSends.also { keep ->
+            (conversation.state.value.holdsSends || conversation.submitting.value > 0).also { keep ->
                 if (keep) parked.put(conversation.agentId, conversation)?.takeIf { it !== conversation }?.close()
             }
         }
         if (!keep) return conversation.close()
         scope.launch {
-            conversation.state.first { !it.holdsSends }
+            combine(conversation.state, conversation.submitting) { state, writes -> !state.holdsSends && writes == 0 }.first { it }
             if (synchronized(this@HeldConversations) { parked.remove(conversation.agentId, conversation) }) conversation.close()
         }
     }
