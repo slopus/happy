@@ -68,10 +68,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -148,6 +150,7 @@ internal object OnboardingChatSpec {
     val send = 40.dp
     val option = 56.dp
     val optionGap = 10.dp
+    val inputGap = 12.dp
     val text = happyTextStyle(fontSize = 16, lineHeight = 23)
     val option_ = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
     val caption = happyTextStyle(fontSize = 14, lineHeight = 19)
@@ -216,7 +219,9 @@ internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onC
  * Under the transcript, floating over its foot, is exactly what the chat's
  * input says: none, nothing; text, a 52 glass capsule with its placeholder
  * and a 40 ink circle with ↑ inside its end; options, stacked 56 glass rows
- * (radius 20) 10 apart, each its label in 17 semibold with a chevron.
+ * (radius 20) 10 apart, each its label in 17 semibold with a chevron. Long
+ * runs of options scroll independently, keeping 160 for the transcript
+ * plus its fade and gap, or half the available room on a short window.
  * Completable has no input: the steps' primary pill, Complete, at least 280
  * wide and centred, under the last agent message. A problem that needs the
  * person is a glass capsule under it. The answer on its way shows at 70%
@@ -232,9 +237,8 @@ internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onC
  * - Options and Complete fade and slide in a beat after the message.
  * - The list is laid out from the bottom (reverse), so a growing message or
  *   a new row pushes the older ones up, each sliding to its place
- *   ([animateItem]); the input's own height is the transcript's bottom
- *   padding, animated with it, so the input coming and going slides the
- *   transcript rather than jumping it.
+ *   ([animateItem]); the transcript ends at the animated input, sliding
+ *   with it and never drawing words behind the controls.
  * - Everything sits over the keyboard's inset frame by frame
  *   ([WindowInsets.ime]).
  * - A downward drag on the transcript takes the keyboard down under the
@@ -292,22 +296,24 @@ internal fun OnboardingChatScreen(
             maxRate = OnboardingChatSpec.SKY_RATE,
             held = { list.isScrollInProgress },
         )
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val bubbleMax = (minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2) * OnboardingChatSpec.WIDTH
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
+            val bar = if (canGoBack) CloudSpec.barHeight else 0.dp
+            val room = (maxHeight - bar).coerceAtLeast(0.dp)
+            val transcriptRoom = minOf(room / 2, CloudSpec.raisedListRoom + OnboardingChatSpec.fade + OnboardingChatSpec.inputGap)
+            val bubbleMax = (minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2) * OnboardingChatSpec.WIDTH
+            Box(Modifier.fillMaxSize().padding(top = bar, bottom = with(density) { inputHeight.toDp() })) {
                 LazyColumn(
                     state = list,
                     reverseLayout = true,
                     // Under the bar, never behind it: the transcript fades out at its top edge, as a Cloud step's words do.
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = if (canGoBack) CloudSpec.barHeight else 0.dp)
                         .topFade(OnboardingChatSpec.fade)
                         .imeNestedScroll()
                         .nestedScroll(dragDismiss)
                         .pointerInput(Unit) { detectTapGestures { dismiss() } }
                         .testTag(OnboardingChatTags.LIST),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = with(density) { inputHeight.toDp() } + 12.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = OnboardingChatSpec.inputGap),
                 ) {
                     // The foot: always the first item, so a new row goes in above it, in view, the older ones sliding up for
                     // it, while a reader scrolled up stays where they are. No scroll call moves the list for a new row.
@@ -349,7 +355,7 @@ internal fun OnboardingChatScreen(
                     }
                 }
             }
-            // The input floats over the transcript's foot; its height, as it animates, is the transcript's bottom padding.
+            // The transcript follows the input's height through the transition.
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { inputHeight = it.height }) {
                 AnimatedContent(
                     targetState = state.shownInput,
@@ -376,8 +382,11 @@ internal fun OnboardingChatScreen(
                                 },
                             )
                         }
-                        is ChatInput.Options -> Column_(Modifier.padding(bottom = 12.dp)) {
-                            Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap)) {
+                        is ChatInput.Options -> Column_(Modifier.heightIn(max = room - transcriptRoom).padding(bottom = 12.dp)) {
+                            Column(
+                                Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap),
+                            ) {
                                 input.options.forEach { option -> OptionRow(option.label, ink) { onPick(option) } }
                             }
                         }
