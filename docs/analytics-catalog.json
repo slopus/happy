@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -1825,7 +1825,7 @@
         "ios",
         "android"
       ],
-      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this device showed an organization gate (scope server in GET /v0/onboarding) during this walk, else person. lands_on: read from that 200 response alone, whatever the app then shows: chief_of_staff when it names a landingAgentId, home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
+      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this device showed an organization gate (scope server in GET /v0/onboarding) during this walk, else person. lands_on: read from that 200 response alone, whatever the app then shows: chief_of_staff when it names a landingAgentId, home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Send chat_first_model, chat_first_prompt and chat_first_version together only when that 200 response includes a recognized chatFirst assignment. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
       "properties": {
         "part": {
           "enum": "onboarding_part",
@@ -1836,6 +1836,25 @@
             "chief_of_staff",
             "home"
           ],
+          "optional": true
+        },
+        "chat_first_model": {
+          "enum": [
+            "fable",
+            "deepseek",
+            "astra_6_3"
+          ],
+          "optional": true
+        },
+        "chat_first_prompt": {
+          "enum": [
+            "ask",
+            "show"
+          ],
+          "optional": true
+        },
+        "chat_first_version": {
+          "type": "count",
           "optional": true
         },
         "duration": {
