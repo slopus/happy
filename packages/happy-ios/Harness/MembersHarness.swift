@@ -128,10 +128,21 @@ private actor MembersServer: AgentTransport {
         return ["team": team, "members": rows]
     }
 
+    /// An older server by default. With `-subscriptions`, the contract
+    /// examples on a server that doesn't accept payments through Stripe.
+    private var subscriptions: [[String: Any]]? = {
+        guard ProcessInfo.processInfo.arguments.contains("-subscriptions"),
+              let url = Bundle.main.url(forResource: "subscriptions", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let example = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let get = example["get"] as? [String: Any] else { return nil }
+        return get["subscriptions"] as? [[String: Any]]
+    }()
+
     private var payments: String {
         let cap = #"{"limit":{"minor":20000,"currency":"usd"},"period":"month","remaining":{"minor":18450,"currency":"usd"},"resetsAt":1767225600000}"#
         return #"""
-        {"enabled":true,"mode":"test","currency":"usd","paymentMethod":null,
+        {"enabled":\#(subscriptions == nil),"mode":"test","currency":"usd","paymentMethod":null,
          "balance":{"minor":4880,"currency":"usd"},"held":{"minor":350,"currency":"usd"},"available":{"minor":4530,"currency":"usd"},
          "spentThisPeriod":{"minor":1200,"currency":"usd"},"period":{"startsAt":1764547200000,"endsAt":1767225600000},"cap":\#(cap),
          "standing":{"hasPaymentMethod":false,"paidUp":true,"hasCredit":true},
@@ -178,6 +189,28 @@ private actor MembersServer: AgentTransport {
         case _ where parts.first == "v0" && parts.dropFirst().first == "payments":
             guard manager else { return refuse(403, "forbidden", "This needs the payments.manage permission.") }
             if route("GET v0/payments/ledger") != nil { return text(Self.ledger) }
+            if route("GET v0/payments/subscriptions") != nil {
+                guard let subscriptions else { return refuse(404, "not_found", "Older server") }
+                return ok(["subscriptions": subscriptions])
+            }
+            if let id = route("PUT v0/payments/subscriptions/*")?.first {
+                // A single accepted cancellation. Only the exact current
+                // version can change it, and the next GET reflects it.
+                guard var items = subscriptions, let index = items.firstIndex(where: { $0["id"] as? String == id }),
+                      items[index]["status"] as? String == "active", let version = items[index]["version"] as? Int,
+                      input["version"] as? Int == version, input["autoRenew"] as? Bool == false else {
+                    return refuse(409, "stale", "Refresh the subscription")
+                }
+                items[index]["version"] = version + 1
+                items[index]["status"] = "non_renewing"
+                items[index]["reason"] = "canceled"
+                items[index]["autoRenew"] = false
+                items[index]["canEnable"] = true
+                items[index]["canCancel"] = false
+                items[index]["nextAttemptAt"] = NSNull()
+                subscriptions = items
+                return ok(["subscription": items[index]])
+            }
             return text(payments)
         case _ where route("GET v0/permissions") != nil:
             return manager
