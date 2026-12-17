@@ -372,6 +372,8 @@ class Conversation(
      */
     private var detached = false
     private var focusSerial = 0
+    /** Focus requests not yet resolved ([goTo]): what the screen ends on isn't known, so nothing is read meanwhile. */
+    private val focusing = java.util.concurrent.atomic.AtomicInteger()
     private var questionReading: Job? = null
     /** Questions answered while this was open, as the computer took them: they settle in their turn before history says so. */
     private val answered = HashMap<String, Question>()
@@ -1047,24 +1049,32 @@ class Conversation(
      * where they don't ([detached]). One not in this conversation says so ([Problem.MessageUnavailable]).
      */
     fun goTo(messageId: String) {
+        focusing.incrementAndGet()
         scope.launch(lane) {
-            if (!created || closed) return@launch
-            // The first read lays the newest runs down: the window goes over them, not under.
-            reading?.join()
-            if (messageId !in messages) {
-                val window = try {
-                    api.messagesAround(agentId, messageId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val unavailable = e is ConversationApiException && e.status == 404
-                    return@launch publish { it.copy(alert = if (unavailable) Problem.MessageUnavailable else describe(e)) }
-                }
-                if (messageId !in messages) adoptWindow(window)
-                if (messageId !in messages) return@launch publish { it.copy(alert = Problem.MessageUnavailable) }
+            try { focus(messageId) } finally {
+                // Resolved: the screen holds what it ends on, read as any open is (none past a window's end).
+                if (focusing.decrementAndGet() == 0 && visible && created && snapshot.loaded) markRead()
             }
-            publish { it.copy(focus = MessageFocus(messageId, ++focusSerial)) }
         }
+    }
+
+    private suspend fun focus(messageId: String) {
+        if (!created || closed) return
+        // The first read lays the newest runs down: the window goes over them, not under.
+        reading?.join()
+        if (messageId !in messages) {
+            val window = try {
+                api.messagesAround(agentId, messageId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val unavailable = e is ConversationApiException && e.status == 404
+                return publish { it.copy(alert = if (unavailable) Problem.MessageUnavailable else describe(e)) }
+            }
+            if (messageId !in messages) adoptWindow(window)
+            if (messageId !in messages) return publish { it.copy(alert = Problem.MessageUnavailable) }
+        }
+        publish { it.copy(focus = MessageFocus(messageId, ++focusSerial)) }
     }
 
     /** [window] laid into the runs held: older and newer runs added where it meets them, else in their place. */
@@ -2295,12 +2305,14 @@ class Conversation(
 
     private fun markRead() {
         // The end of a window isn't the newest: nothing past it was read.
-        if (!created || detached) return
+        if (!created || detached || focusing.get() > 0) return
         // At most every 2 s (happy-cluster's §5): one waiting reads the newest held when it goes.
         if (readLater?.isActive == true) return
         val wait = readAsked?.let { it + READ_EVERY - now() } ?: 0
         readLater = scope.launch(lane) {
             if (wait > 0) delay(wait)
+            // Gone meanwhile, into a window or off screen: nothing new was seen.
+            if (detached || !visible || focusing.get() > 0) return@launch run { readLater = null }
             readAsked = now()
             val newest = newestHeld()
             try {

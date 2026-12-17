@@ -46,6 +46,19 @@ class FoldersTest {
     private fun derive(catalog: AgentCatalog) = AgentFeed.derive(catalog, folders = catalog.folderList(), reads = catalog.reads())
 
     @Test
+    fun aMentionWaitingOpensWhereItIsASubtasksAmongThem() {
+        fun read(agentId: String, taskId: String?, mentions: Int, first: String?) = buildJsonObject {
+            put("agentId", agentId); put("taskId", taskId); put("userId", Wire.USER); put("mentions", mentions); put("firstMentionId", first)
+        }
+        val base = catalog(reads = listOf(read("a1", "t1", 0, null), read("as1", "t1", 1, "sm1"), read("ab1", null, 1, "bm1")))
+        // The task's membership names the subtask's conversation and message: its row opens there.
+        val task = base.copy(memberships = base.memberships + ("t1" to base.memberships.getValue("t1").with("unread", buildJsonObject { put("agentId", "as1"); put("messageId", "sm1"); put("since", 5L) })))
+        assertEquals(HappyLink.Message(HappyLink.MessagePlace.Agent("as1"), "sm1"), task.waitingMention("a1"))
+        assertEquals(HappyLink.Message(HappyLink.MessagePlace.Agent("ab1"), "bm1"), task.waitingMention("ab1"))
+        assertNull(task.waitingMention("a2"))
+    }
+
+    @Test
     fun readsTheWire() {
         val read = Folder.of(folder("f1", "Work", item("task", "t1"), item("space", "s1"), item("nonsense", "x"), audience = "everyone"))!!
         assertEquals(listOf(FolderItemRef(FolderItemKind.Task, "t1"), FolderItemRef(FolderItemKind.Space, "s1")), read.items)

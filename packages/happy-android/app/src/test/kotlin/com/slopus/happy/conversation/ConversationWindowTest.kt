@@ -84,6 +84,23 @@ class ConversationWindowTest {
         assertFalse(chat.state.value.newerHidden)
     }
 
+    @Test fun `opened at an older message, nothing newer is read meanwhile`() = runTest {
+        val chat = conversation()
+        chat.setVisible(true)
+        chat.goTo("m10")
+        advanceUntilIdle()
+        assertEquals("m10", chat.state.value.focus?.messageId)
+        assertTrue("the newest wasn't on screen: ${requests}", requests.none { it.startsWith("POST") && it.endsWith("/read") })
+    }
+
+    @Test fun `opened at a message among the newest, it is read once that is on screen`() = runTest {
+        val chat = conversation()
+        chat.setVisible(true)
+        chat.goTo("m95")
+        advanceUntilIdle()
+        assertEquals(1, requests.count { it.startsWith("POST") && it.endsWith("/read") })
+    }
+
     @Test fun `a message further back is read as its window, joined to what is held where they meet`() = runTest {
         val chat = conversation()
         advanceUntilIdle()

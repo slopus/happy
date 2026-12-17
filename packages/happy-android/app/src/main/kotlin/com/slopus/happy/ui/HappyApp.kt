@@ -233,8 +233,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                                     // With a mention of the person waiting, it opens on the oldest, lit (§3).
                                     val mention = graph.agentSessions.session(account.id)?.mentionIn(agentId)
                                     go.open(MainPanelKey.conversation(agentId)) {
-                                        if (mention != null) nav.openMessage(account.id, com.slopus.happy.agent.HappyLink.Message(com.slopus.happy.agent.HappyLink.MessagePlace.Agent(agentId), mention))
-                                        else nav.openConversation(account.id, agentId)
+                                        if (mention != null) nav.openMessage(account.id, mention) else nav.openConversation(account.id, agentId)
                                     }
                                 },
                                 onCompose = { go.open(null) { nav.composeConversation(account.id) } },
@@ -263,7 +262,8 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                                 onAskChief = { prefix -> go.open(null) { nav.openChiefOfStaff(account.id, prefix) } },
                                 messaging = com.slopus.happy.ui.messaging.MessagingHomeNavigation(
                                     onOpen = { channelId ->
-                                        val mention = graph.agentSessions.session(account.id)?.messaging?.list?.value?.get(channelId)?.read?.takeIf { it.mentions > 0 }?.firstMentionId
+                                        val mention = graph.agentSessions.session(account.id)?.takeIf { it.client.conversationFeatures.value.messageWindow }
+                                            ?.messaging?.list?.value?.get(channelId)?.read?.takeIf { it.mentions > 0 }?.firstMentionId
                                         go.open(MainPanelKey.channel(channelId)) { nav.openChannel(account.id, channelId, mention) }
                                     },
                                     onCreate = { go.open(null) { nav.navigate(com.slopus.happy.ui.messaging.CreateChannelRoute(account.id)) } },

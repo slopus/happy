@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.conversation
 
+import com.slopus.happy.conversation.messageId
 import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.analytics.Analytics
@@ -584,8 +585,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     // Each is asked for once, so one the server refuses isn't asked again whenever the catalog moves.
     val task by remember(session, conversation) { session.taskAccess(conversation.agentId) }.collectAsStateWithLifecycle(null)
     LaunchedEffect(holder, task) { task?.let(holder::followTask) }
-    FocusRequests(entry, route.messageId) { id -> conversation.goTo(id) }
     val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    FocusRequests(entry, route.messageId, features.messageWindow) { id -> conversation.goTo(id) }
     val you = stringResource(R.string.messaging_you)
     val someone = stringResource(R.string.messaging_someone)
     val pins = remember(session, conversation) { agentPins(session, conversation.agentId) }
@@ -609,7 +610,13 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     if (features.reads) LaunchedEffect(reads) { reads.follow() }
     val readList by reads.reads.collectAsStateWithLifecycle()
     val mine = newestOwn(state.rows, self)
-    val seen = remember(readList, mine?.messageId, self) { com.slopus.happy.conversation.SeenBy.of(readList, self, mine?.messageId, mine?.createdAt ?: 0) }
+    val seen = remember(readList, mine?.messageId, self, state.rows) {
+        // Where each message stands among those held, newer larger: the rows are newest first.
+        val rows = state.rows
+        val place = HashMap<String, Int>()
+        rows.forEachIndexed { index, row -> row.messageId?.let { id -> place.putIfAbsent(id, rows.size - index) } }
+        com.slopus.happy.conversation.SeenBy.of(readList, self, mine?.messageId, mine?.createdAt ?: 0, order = place::get)
+    }
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
@@ -622,7 +629,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             viewers = { ViewersSlot(session, ViewerTarget.agent(conversation.agentId)) },
             seen = seen,
             typing = remember(typers, you, someone) { typers.map { reactorNames(session, you, someone)(com.slopus.happy.conversation.Reactor(false, it)) } },
-            pinned = { PinnedBar(pinList, remember(conversation, you, someone) { PinActions(conversation::goTo, pinAuthors(session, you, someone)) }) },
+            pinned = { PinnedBar(pinList, remember(conversation, you, someone) { PinActions({ id -> if (features.messageWindow) conversation.goTo(id) }, pinAuthors(session, you, someone)) }) },
             people = people,
             self = self,
             draft = draft,

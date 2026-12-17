@@ -500,8 +500,9 @@ class AgentSession internal constructor(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, false)
 
-    /** The person's oldest unread mention in [agentId]'s conversation (§3.3), where it opens; null when none waits. */
-    fun mentionIn(agentId: String): String? = catalogState.value.reads()[agentId]?.takeIf { it.mentions > 0 }?.firstMentionId
+    /** Where [agentId]'s row opens with a mention of the person waiting ([AgentCatalog.waitingMention]); null without the server's window around a message. */
+    fun mentionIn(agentId: String): HappyLink.Message? =
+        if (client.conversationFeatures.value.messageWindow) catalogState.value.waitingMention(agentId) else null
 
     /** Hides or shows subtasks on home, here and on every device. */
     fun setSubtasksHidden(hidden: Boolean) {

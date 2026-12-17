@@ -297,3 +297,23 @@ data class ConversationRead(
         )
     }
 }
+
+/**
+ * Where [agentId]'s row opens with a mention of the person waiting (§3.3), as the conversation and
+ * the message: on a task's agent the task's oldest in any of its conversations (its membership's
+ * `unread`, which names both, a subtask's among them), else the conversation's own oldest. Null
+ * when none waits.
+ */
+fun AgentCatalog.waitingMention(agentId: String): HappyLink.Message? {
+    val reads = reads()
+    val taskId = reads[agentId]?.taskId
+        ?: tasks.entries.firstOrNull { (_, task) -> (task["agent"] as? JsonObject)?.string("id") == agentId }?.key
+    if (taskId != null && reads.values.any { it.taskId == taskId && it.mentions > 0 }) {
+        val unread = memberships[taskId]?.get("unread") as? JsonObject
+        val at = unread?.string("agentId")
+        val message = unread?.string("messageId")
+        if (at != null && message != null) return HappyLink.Message(HappyLink.MessagePlace.Agent(at), message)
+    }
+    val own = reads[agentId]?.takeIf { it.mentions > 0 }?.firstMentionId ?: return null
+    return HappyLink.Message(HappyLink.MessagePlace.Agent(agentId), own)
+}

@@ -46,12 +46,15 @@ fun NavHostController.openMessage(connectionId: String, link: HappyLink.Message)
 
 /**
  * The messages [entry]'s conversation is asked to show: its route's [routed] once (not again after
- * a rotation), then each one [openMessage] hands the conversation on top.
+ * a rotation), then each one [openMessage] hands the conversation on top. Only while the server
+ * reads a window around a message ([enabled], `messageWindow`): without it the conversation opens
+ * as it always does, and nothing is asked that the server doesn't answer.
  */
 @Composable
-internal fun FocusRequests(entry: NavBackStackEntry, routed: String?, onFocus: suspend (String) -> Unit) {
+internal fun FocusRequests(entry: NavBackStackEntry, routed: String?, enabled: Boolean, onFocus: suspend (String) -> Unit) {
     val focus by rememberUpdatedState(onFocus)
-    LaunchedEffect(entry) {
+    LaunchedEffect(entry, enabled) {
+        if (!enabled) return@LaunchedEffect
         val handle = entry.savedStateHandle
         if (routed != null && handle.get<Boolean>(ROUTED) != true) {
             handle[ROUTED] = true

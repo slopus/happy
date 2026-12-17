@@ -56,6 +56,19 @@ class TypingBoardTest {
         )
     }
 
+    @Test fun aSlowStartNeverLandsAfterTheStop() = runTest {
+        val landed = ArrayList<String>()
+        val board = TypingBoard(
+            "/v0/agents/a1",
+            { _, _, body -> if (body.toString().contains("true")) kotlinx.coroutines.delay(1_000); landed += body.toString() },
+            events, { true }, { "me" }, this, now = { currentTime },
+        )
+        board.typed("H")
+        board.stop()
+        advanceTimeBy(2_000)
+        assertEquals(listOf("""{"typing":true}""", """{"typing":false}"""), landed)
+    }
+
     @Test fun anothersTypingShowsUntilItExpiresOrStops() = runTest {
         val board = board()
         val following = launch { board.follow() }

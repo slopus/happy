@@ -92,8 +92,13 @@ class TypingBoard(
         state.value = until.keys.toList()
     }
 
+    private var telling: Job? = null
+
+    /** One at a time, in order: a slow `true` never lands after the `false` that followed it. */
     private fun tell(typing: Boolean) {
-        scope.launch {
+        val before = telling
+        telling = scope.launch {
+            before?.join()
             try {
                 call("POST", "$path/typing", buildJsonObject { put("typing", typing) })
             } catch (e: CancellationException) {

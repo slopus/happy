@@ -250,8 +250,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         val found = try { feed.goTo(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         if (!found) work.notice = resources.getString(R.string.conversation_message_unavailable)
     }
-    com.slopus.happy.ui.conversation.FocusRequests(entry, route.messageId, goTo)
     val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    com.slopus.happy.ui.conversation.FocusRequests(entry, route.messageId, features.messageWindow, goTo)
     val pins = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelPins(session, route.channelId) }
     if (features.pins) LaunchedEffect(pins) { pins.follow() }
     val pinList by pins.pins.collectAsStateWithLifecycle()
@@ -263,7 +263,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val readList by reads.reads.collectAsStateWithLifecycle()
     val self = me(session)
     val mine = view.messages.lastOrNull { it.authorUserId == self && !it.deleted && !it.isService }
-    val seen = remember(readList, mine?.id, self) { com.slopus.happy.conversation.SeenBy.of(readList, self, mine?.id, mine?.createdAt ?: 0) }
+    val seen = remember(readList, mine?.id, self) { com.slopus.happy.conversation.SeenBy.of(readList, self, mine?.id, mine?.createdAt ?: 0, seq = mine?.seq) }
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null
@@ -381,7 +381,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         viewers = { com.slopus.happy.ui.viewers.ViewersSlot(session, com.slopus.happy.viewers.ViewerTarget.channel(route.channelId)) },
         pinned = {
             val names = remember(resources) { com.slopus.happy.ui.conversation.pinAuthors(session, resources.getString(R.string.messaging_you), resources.getString(R.string.messaging_someone)) }
-            com.slopus.happy.ui.conversation.PinnedBar(pinList, remember(names) { com.slopus.happy.ui.conversation.PinActions({ id -> holder.viewModelScope.launch { goTo(id) } }, names) })
+            com.slopus.happy.ui.conversation.PinnedBar(pinList, remember(names) { com.slopus.happy.ui.conversation.PinActions({ id -> if (features.messageWindow) holder.viewModelScope.launch { goTo(id) } }, names) })
         },
         pins = pinList,
         seen = seen,
