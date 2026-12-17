@@ -1426,7 +1426,7 @@ public interface CallRelayInterface {
      * Withdraws the broadcast and closes the connection. Idempotent; the listener hears nothing
      * more.
      */
-    fun `close`()
+    fun `shutdown`()
     
     /**
      * Everyone else in the call now, by participant ID and their broadcast's full path, as the
@@ -1624,7 +1624,7 @@ open class CallRelay: Disposable, AutoCloseable, CallRelayInterface
     /**
      * Withdraws the broadcast and closes the connection. Idempotent; the listener hears nothing
      * more.
-     */override fun `close`()
+     */override fun `shutdown`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->

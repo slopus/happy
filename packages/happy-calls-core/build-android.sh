@@ -7,6 +7,7 @@
 #   ./build-android.sh            # release
 #   ./build-android.sh --debug
 #   ABIS="arm64-v8a" ./build-android.sh
+#   BINDINGS=0 ./build-android.sh  # the libraries alone (the app's Gradle build runs it so)
 #
 # Needs cargo-ndk (cargo install cargo-ndk), ANDROID_NDK_HOME (or the NDK in the SDK) and
 # rustup's aarch64-linux-android and x86_64-linux-android targets. API 26, as the app's floor.
@@ -28,7 +29,13 @@ for abi in "${abis[@]}"; do targets+=(-t "$abi"); done
 rm -rf dist/android/jniLibs
 cargo ndk "${targets[@]}" --platform 26 -o dist/android/jniLibs build $flag --lib
 
-# Bindings come from the host build's metadata: the same crate, the same interface.
+if [[ "${BINDINGS:-1}" == "0" ]]; then
+    echo "Built dist/android/jniLibs (${abis[*]}, $profile)"
+    exit 0
+fi
+
+# Bindings come from the host build's metadata: the same crate, the same interface. uniffi.toml
+# renames what Kotlin can't take as it is.
 cargo build $flag --lib
 case "$(uname -s)" in Darwin) ext=dylib ;; *) ext=so ;; esac
 rm -rf kotlin
