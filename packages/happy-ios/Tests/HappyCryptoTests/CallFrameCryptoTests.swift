@@ -111,6 +111,15 @@ final class CallFrameCryptoTests: XCTestCase {
         XCTAssertEqual(opener.highest, 1)
     }
 
+    func testCountersGoOnPerParticipantAndTrack() {
+        let participant = "counters-" + UUID().uuidString
+        XCTAssertEqual(CallFrameCounters.next(participantId: participant, track: "audio"), 0)
+        XCTAssertEqual(CallFrameCounters.next(participantId: participant, track: "audio"), 1)
+        XCTAssertEqual(CallFrameCounters.next(participantId: participant, track: "video"), 0)
+        XCTAssertEqual(CallFrameCounters.next(participantId: participant + "x", track: "audio"), 0)
+        XCTAssertEqual(CallFrameCounters.next(participantId: participant, track: "audio"), 2)
+    }
+
     /// The desktop's own AAC broadcast (the recorder's `desktop-aac` fixture): participant `p1`,
     /// call key 32 bytes of 0x07, each frame hang's legacy container around a sealed frame.
     func testOpensTheDesktopsFrames() throws {

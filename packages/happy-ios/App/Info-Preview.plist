@@ -63,7 +63,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Allow Happy (preview) to access your camera to scan QR codes and share photos with AI.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Allow Happy to use your microphone to talk with your coding agents and to dictate messages.</string>
+	<string>Allow Happy to use your microphone for calls, to talk with your coding agents and to dictate messages.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Allow Happy to turn what you say into text on this iPhone, so you can dictate messages to your agents.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -75,7 +75,9 @@
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
+		<string>voip</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

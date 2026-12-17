@@ -5,7 +5,8 @@ import XCTest
 /// What the RN app's expo-notifications config plugin adds to every variant
 /// (`withNotificationsIOS`, `enableBackgroundRemoteNotifications: true`):
 /// `aps-environment` "development" in the entitlements and the
-/// `remote-notification` background mode.
+/// `remote-notification` background mode. Happy Calls adds `voip`, for
+/// PushKit's ringing, and `audio`, so a call keeps its voice in the background.
 final class PushConfigurationTests: XCTestCase {
     let packageDirectory = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -17,9 +18,9 @@ final class PushConfigurationTests: XCTestCase {
         return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
     }
 
-    func testEveryVariantHasTheRemoteNotificationBackgroundMode() throws {
+    func testEveryVariantHasTheRemoteNotificationAndCallBackgroundModes() throws {
         for name in ["Info-Development", "Info-Preview", "Info-Production"] {
-            XCTAssertEqual(try plist("App/\(name).plist")["UIBackgroundModes"] as? [String], ["remote-notification"], name)
+            XCTAssertEqual(try plist("App/\(name).plist")["UIBackgroundModes"] as? [String], ["audio", "remote-notification", "voip"], name)
         }
     }
 

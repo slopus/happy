@@ -113,6 +113,25 @@ public struct CallFrameSealer: Sendable {
     }
 }
 
+/// The app's sender counters, one per participant and track, from 0 and
+/// kept for the process: a call's media opened again for the same
+/// participant (a renewed join, a reopened microphone) goes on from where the
+/// last one stopped, as the desktop's `callFrameCounterNext`.
+public enum CallFrameCounters {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var counters: [String: UInt64] = [:]
+
+    /// The counter the next frame on this track is sealed with, taken.
+    public static func next(participantId: String, track: String) -> UInt64 {
+        let slot = participantId + "/" + track
+        return lock.withLock {
+            let counter = counters[slot, default: 0]
+            counters[slot] = counter + 1
+            return counter
+        }
+    }
+}
+
 /// One peer's track, opened: a frame that does not open, or whose counter
 /// is not past the highest one opened (a replay), is dropped.
 public struct CallFrameOpener: Sendable {
