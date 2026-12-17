@@ -68,6 +68,19 @@ data class ToolUse(
     val isResult: Boolean get() = preview != null || space != null || presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
 }
 
+/** The message a row draws a piece of; null for rows of no message (a day, a turn's end). */
+val ConversationRow.messageId: String?
+    get() = when (this) {
+        is ConversationRow.User -> messageId
+        is ConversationRow.Service -> messageId
+        is ConversationRow.SelfNote -> messageId
+        is ConversationRow.Failure -> messageId
+        is ConversationRow.Undisplayable -> messageId
+        is ConversationRow.Text, is ConversationRow.Reasoning, is ConversationRow.Picture, is ConversationRow.Media,
+        is ConversationRow.Tool, is ConversationRow.GenUi, is ConversationRow.Collaborator -> key.substringBefore(':')
+        else -> null
+    }
+
 /**
  * One row of a conversation as the phone draws it. A message becomes one
  * row per block it shows, keyed by message and block, so a streaming block

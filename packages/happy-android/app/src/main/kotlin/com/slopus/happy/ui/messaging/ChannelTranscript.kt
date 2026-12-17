@@ -41,6 +41,7 @@ import com.slopus.happy.messaging.ServiceMessage
 import com.slopus.happy.conversation.ServiceSaid
 import com.slopus.happy.ui.chat.BubblePalette
 import com.slopus.happy.ui.chat.CopyMenuAction
+import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
@@ -285,6 +286,7 @@ internal fun ChannelTranscript(
     }
     val resources = LocalResources.current
     val messages = remember(view.messages) { view.messages.associateBy { it.id } }
+    val channelId = view.channel?.id.orEmpty()
     // A channel's files are read as the agent chat's media, and shown, played and opened by its own
     // tiles, viewer, player and file cards ([MessagingMediaAccess] is where one becomes the other).
     val files by rememberUpdatedState(projected.files)
@@ -316,6 +318,10 @@ internal fun ChannelTranscript(
         onOpenArtifact = actions.onOpenArtifact,
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
+        messageExtras = { messageId, _ ->
+            if (!com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow || messages[messageId]?.deleted != false) null
+            else com.slopus.happy.ui.chat.LiftExtras(listOf(com.slopus.happy.ui.conversation.copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_COPY_LINK)))
+        },
         exports = media?.let {
             com.slopus.happy.ui.conversation.MediaExports(
                 exporter,
@@ -359,6 +365,8 @@ internal fun ChannelTranscript(
             rows, view.hasOlder && placed, view.loadingOlder, view.olderFailed, listState, bubble, rowActions,
             { actions.onLoadOlder() }, bar, dock, glass, keyboard, flight, folded, place = null,
             modifier = modifier.testTag(ChannelTags.TRANSCRIPT),
+            focus = view.focus,
+            newer = if (view.hasNewer) com.slopus.happy.ui.conversation.NewerEnd(view.loadingNewer, actions.onLoadNewer) else null,
         )
     }
     StickyDay(days, rows, listState, bar - com.slopus.happy.ui.components.GlassSpec.feather, keyboard, modifier)

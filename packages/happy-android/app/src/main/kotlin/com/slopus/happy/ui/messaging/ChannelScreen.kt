@@ -87,6 +87,7 @@ object ChannelTags {
     const val MENU_EDIT = "channel.menu.edit"
     const val MENU_DELETE = "channel.menu.delete"
     const val MENU_UNREAD = "channel.menu.unread"
+    const val MENU_COPY_LINK = "channel.menu.copyLink"
     const val START = "channel.start"
     const val WALLPAPER = "channel.wallpaper"
 }
@@ -108,6 +109,10 @@ class ChannelScreenActions(
     val onRetry: (id: String) -> Unit = {},
     val onDiscard: (id: String) -> Unit = {},
     val onLoadOlder: () -> Unit = {},
+    /** A window's newest end came on screen ([com.slopus.happy.messaging.ChannelFeed.loadNewer]). */
+    val onLoadNewer: () -> Unit = {},
+    /** The way down from a window ([com.slopus.happy.messaging.ChannelFeed.jumpToLatest]). */
+    val onJumpToLatest: () -> Unit = {},
     val onAtEnd: (Boolean) -> Unit = {},
     val onRetryOpen: () -> Unit = {},
     val onNoticeClosed: () -> Unit = {},
@@ -300,7 +305,7 @@ internal fun ChannelScreen(
                                 .glassFade(glass, ground, blurs)
                                 .testTag(ConversationScreenTags.FADE),
                         )
-                        if (phase == ChannelPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) { ConversationJump(listState, activity = null, dock = dockHeight) }
+                        if (phase == ChannelPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) { ConversationJump(listState, activity = null, dock = dockHeight, away = view.hasNewer, onJump = actions.onJumpToLatest) }
                         Column(
                             Modifier
                                 .align(Alignment.BottomCenter)

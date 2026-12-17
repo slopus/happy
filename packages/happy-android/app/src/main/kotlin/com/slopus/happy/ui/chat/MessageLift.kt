@@ -235,10 +235,19 @@ class MessageLift {
 
 val LocalMessageLift = staticCompositionLocalOf<MessageLift?> { null }
 
+/**
+ * What a held message offers besides Copy and Select, provided around its row ([LocalLiftExtras]):
+ * the row's message's own [actions] (Copy link) after the row's.
+ */
+class LiftExtras(val actions: List<CopyMenuAction> = emptyList())
+
+val LocalLiftExtras = androidx.compose.runtime.compositionLocalOf<LiftExtras?> { null }
+
 /** A row that can lift: where it is, and its drawing ([liftSource]). */
 @Stable
 class LiftSource internal constructor(private val key: String, private val lift: MessageLift, internal val layer: GraphicsLayer) {
     internal var coordinates: LayoutCoordinates? = null
+    internal var extras: LiftExtras? = null
 
     internal fun hides(): Boolean = lift.hides(key)
 
@@ -248,7 +257,8 @@ class LiftSource internal constructor(private val key: String, private val lift:
      */
     fun lift(text: String, actions: List<CopyMenuAction> = emptyList(), card: Boolean = false, select: LiftSelection? = null, selectable: @Composable () -> Unit) {
         val at = coordinates?.takeIf { it.isAttached } ?: return
-        lift.open(MessageLift.Lifted(key, layer, Rect(at.positionInRoot(), at.size.toSize()), text, actions, card, selectable, select))
+        val extras = extras
+        lift.open(MessageLift.Lifted(key, layer, Rect(at.positionInRoot(), at.size.toSize()), text, actions + extras?.actions.orEmpty(), card, selectable, select))
     }
 }
 
@@ -263,7 +273,8 @@ class LiftSelection(val text: String, val occurrence: Int, val range: TextRange)
 fun rememberLiftSource(key: String): LiftSource? {
     val lift = LocalMessageLift.current ?: return null
     val layer = rememberGraphicsLayer()
-    return remember(key, lift, layer) { LiftSource(key, lift, layer) }
+    val extras = LocalLiftExtras.current
+    return remember(key, lift, layer) { LiftSource(key, lift, layer) }.also { it.extras = extras }
 }
 
 /**

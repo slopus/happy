@@ -224,6 +224,8 @@ class ConversationRowActions(
     val wallpaper: Boolean = false,
     /** What a held picture or recording offers as a file; null where a hold offers nothing. */
     val exports: MediaExports? = null,
+    /** What a held message offers besides Copy and Select ([com.slopus.happy.ui.chat.LiftExtras]), by its ID and whether it is the reader's own. */
+    val messageExtras: @Composable (messageId: String, own: Boolean) -> com.slopus.happy.ui.chat.LiftExtras? = { _, _ -> null },
 )
 
 /** A held tile's menu ([MediaExportMenu]): what does the actions, and how the file behind a viewer key is staged. */
@@ -310,6 +312,17 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
 fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, modifier: Modifier = Modifier) {
     if (RecomposeProbe.counts != null) RecomposeProbe.mark(ConversationScreenTags.probeRow(row.key))
     val content = Modifier.contentMaxWidth(LocalWindowLayout.current)
+    // A message the server holds offers its own actions when held: never one still on its way.
+    val extras = when (row) {
+        is ConversationRow.User -> if (row.delivery is Delivery.Sending || row.delivery is Delivery.Failed) null else actions.messageExtras(row.messageId, row.person?.own ?: true)
+        is ConversationRow.Text -> actions.messageExtras(row.key.substringBefore(':'), false)
+        else -> null
+    }
+    androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.chat.LocalLiftExtras provides extras) { RowBody(row, bubble, actions, content, modifier) }
+}
+
+@Composable
+private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, modifier: Modifier) {
     Box(modifier.fillMaxWidth().testTag(ConversationRowTags.ROW)) {
         when (row) {
             is ConversationRow.User -> UserRow(row, bubble, actions, content)

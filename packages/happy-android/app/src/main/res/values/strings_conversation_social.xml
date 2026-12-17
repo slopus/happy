@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Conversation social features (happy-cluster docs/sidebar-folders-mentions-presence.md): message links,
+  reactions, pins, typing and seen by, in agent chats and channels. Translated in values-*/
+  (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="conversation_message_unavailable">This message isn\'t available</string>
+</resources>
