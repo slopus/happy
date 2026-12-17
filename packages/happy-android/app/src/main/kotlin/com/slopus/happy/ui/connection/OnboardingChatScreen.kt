@@ -150,6 +150,8 @@ internal object OnboardingChatSpec {
     val send = 40.dp
     val option = 56.dp
     val optionGap = 10.dp
+    /** A shorter Cloud edge fade for the glass rows, leaving the choice labels clear. */
+    val optionFade = 20.dp
     val inputGap = 12.dp
     val text = happyTextStyle(fontSize = 16, lineHeight = 23)
     val option_ = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
@@ -222,6 +224,7 @@ internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onC
  * (radius 20) 10 apart, each its label in 17 semibold with a chevron. Long
  * runs of options scroll independently, keeping 160 for the transcript
  * plus its fade and gap, or half the available room on a short window.
+ * An edge with choices beyond it fades over 20.
  * Completable has no input: the steps' primary pill, Complete, at least 280
  * wide and centred, under the last agent message. A problem that needs the
  * person is a glass capsule under it. The answer on its way shows at 70%
@@ -385,8 +388,11 @@ internal fun OnboardingChatScreen(
                             )
                         }
                         is ChatInput.Options -> Column_(Modifier.heightIn(max = room - transcriptRoom).padding(bottom = 12.dp)) {
+                            val scroll = rememberScrollState()
                             Column(
-                                Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS).verticalScroll(rememberScrollState()),
+                                Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS)
+                                    .fadedEdges(scroll, height = OnboardingChatSpec.optionFade)
+                                    .verticalScroll(scroll),
                                 verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap),
                             ) {
                                 input.options.forEach { option -> OptionRow(option.label, ink) { onPick(option) } }
