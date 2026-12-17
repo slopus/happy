@@ -203,7 +203,10 @@ public actor CloudPush {
         public var apnsToken: @Sendable () async throws -> Data
         /// This install's PushKit token, for Happy Calls' ringing; nil where
         /// there is none (yet). Only Happy Cloud servers are given it.
-        public var voipToken: @Sendable () async -> Data? = { nil }
+        public var voipToken: @Sendable () async -> Data? = Source.noVoipToken
+        /// No VoIP token, the default: a stored closure rather than a
+        /// literal default argument (`AsyncDefaultArgumentTests`).
+        public static let noVoipToken: @Sendable () async -> Data? = { nil }
         /// Registrations still to be taken off computers since unpaired.
         public var leaving: any CloudPushUnregisterStore
         /// A way to a computer by a pairing's credentials alone, for
@@ -215,7 +218,7 @@ public actor CloudPush {
         public init(device: CloudPushDevice, ids: CloudPushIDs, transport: any HTTPTransport,
                     permission: @escaping @Sendable () async -> PushPermission, requestPermission: @escaping @Sendable () async -> PushPermission,
                     apnsToken: @escaping @Sendable () async throws -> Data,
-                    voipToken: @escaping @Sendable () async -> Data? = { nil },
+                    voipToken: @escaping @Sendable () async -> Data? = Source.noVoipToken,
                     leaving: any CloudPushUnregisterStore = InMemoryCloudPushUnregisterStore()) {
             self.voipToken = voipToken
             self.leaving = leaving
