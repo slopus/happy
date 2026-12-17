@@ -104,6 +104,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var prioritizing: Bool?
     private var connectionSettingsWatch: Task<Void, Never>?
     private var projectsHidden = false
+    /// "Hide subtasks", where the server keeps it: nil where it doesn't.
+    private var subtasksHidden: Bool?
     /// Whether the shown computer serves provider sign-in; read from its
     /// health each time it is shown.
     private var providerSignIn = false
@@ -414,6 +416,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         watchProfile()
         connectionSettingsWatch?.cancel(); connectionSettingsWatch = nil
         projectsHidden = false
+        subtasksHidden = nil
         pluginsServed = false
         devicesServed = false
         devicesServedRead?.cancel(); devicesServedRead = nil
@@ -452,8 +455,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 let hidden = DesktopSettingKeys.projectsHidden(snapshot.settings)
                 let preferences = ModelPreferences(snapshot.settings)
                 let plugins = snapshot.allRows.contains { $0.targetKind == "plugins" }
-                guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed else { continue }
+                let subtasks = snapshot.hidesSubtasksServed ? DesktopSettingKeys.subtasksHidden(snapshot.settings) : nil
+                guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed || subtasks != subtasksHidden else { continue }
                 projectsHidden = hidden
+                subtasksHidden = subtasks
                 modelPreferences = preferences
                 pluginsServed = plugins
                 rebuild()
@@ -798,6 +803,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 projectsHidden = on
                 Task { try? await engine.setProjectsHidden(on) }
             })],
+            subtasksHidden.map { hidden in
+                [Row(SettingsIndex.hideSubtasks, accessory: .toggle, isOn: hidden, toggled: { [weak self] on in
+                    guard let self, shown?.id == id, let engine = context.account.agentConnections.syncEngine(for: id) else { return }
+                    subtasksHidden = on
+                    Task { try? await engine.setSubtasksHidden(on) }
+                })].withFooter(Strings.SubtasksHidden.description)
+            } ?? [],
             [Row(SettingsIndex.shimmerInLowPower, accessory: .toggle, isOn: ShimmerClock.shared.shimmersInLowPower, toggled: { on in
                 ShimmerClock.shared.shimmersInLowPower = on
             })].withFooter(Strings.LowPowerShimmer.description),

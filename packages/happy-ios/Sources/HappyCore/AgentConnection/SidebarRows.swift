@@ -27,6 +27,8 @@ public enum SidebarRows {
                             returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:], extras: FolderExtras = FolderExtras()) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
+        // Subtasks stay out, as the person asked (§11): reached from their parent instead.
+        let hidesSubtasks = desktop.hidesSubtasksServed && DesktopSettingKeys.subtasksHidden(settings)
         let tasksByID = Dictionary((desktop.tasks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var memberships = desktop.taskMemberships ?? []
         let held = Set(memberships.map(\.taskId))
@@ -93,7 +95,7 @@ public enum SidebarRows {
             if kind == "bot", let owner { row.editable = owner.editable == true }
             if kind == "task" { row.isDraft = owner?.draft == true }
             rows.append(row)
-            for child in children { agentRow(child, depth: depth + 1, muted: muted, subtask: true) }
+            if !hidesSubtasks { for child in children { agentRow(child, depth: depth + 1, muted: muted, subtask: true) } }
         }
         // Mentions of the person in an agent conversation: "@N" at its row's end.
         func mention(_ at: Int, _ count: Int) {

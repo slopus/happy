@@ -302,4 +302,18 @@ final class FoldersTests: XCTestCase {
         XCTAssertEqual(someday.first { $0.label == "Board" }?.targetKind, "space")
         XCTAssertEqual(someday.last?.targetKind, MessagingRows.channelKind)
     }
+
+    /// "Hide subtasks" (§11): on unless set to false, where the server keeps it.
+    func testSubtasksHideUnlessTheyreAskedFor() throws {
+        let text = Self.fixture.replacingOccurrences(of: #"{"id":"t1-agent","workspaceId":"w","status":"idle","lastActivityAt":1000}"#,
+                                                     with: #"{"id":"t1-agent","workspaceId":"w","status":"idle","lastActivityAt":1000,"subtasks":[{"id":"t1-sub","workspaceId":"w","status":"idle","title":"Sub"}]}"#)
+        func subtasks(_ text: String, _ settings: [String: JSONValue]) throws -> Int {
+            SidebarRows.make(try desktop(text), settings: settings).filter(\.isSubtask).count
+        }
+        XCTAssertEqual(try subtasks(text, [:]), 1, "a server without the setting shows them")
+        let served = text.replacingOccurrences(of: #""folders":true"#, with: #""folders":true,"hideSubtasksSetting":true"#)
+        XCTAssertEqual(try subtasks(served, [:]), 0)
+        XCTAssertEqual(try subtasks(served, [DesktopSettingKeys.hideSubtasks: .null]), 0)
+        XCTAssertEqual(try subtasks(served, [DesktopSettingKeys.hideSubtasks: .bool(false)]), 1)
+    }
 }

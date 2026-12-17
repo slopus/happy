@@ -292,6 +292,8 @@ extension DesktopSnapshot {
     /// Whether home shows folders in place of pin groups: the server says
     /// it has them, and the bootstrap carried them.
     public var foldersOn: Bool { folders != nil && health?.supports("folders") == true }
+    /// Whether the server keeps "Hide subtasks" for the person (§11).
+    public var hidesSubtasksServed: Bool { health?.supports("hideSubtasksSetting") == true }
 }
 
 public enum DesktopSettingKeys {
@@ -299,5 +301,12 @@ public enum DesktopSettingKeys {
 
     public static func projectsHidden(_ values: [String: JSONValue]) -> Bool {
         values[projectsVisibility]?["projectsHidden"] == .bool(true)
+    }
+
+    /// Whether home leaves subtasks out (§11): on unless set to `false`.
+    public static let hideSubtasks = "sidebar.hideSubtasks"
+
+    public static func subtasksHidden(_ values: [String: JSONValue]) -> Bool {
+        values[hideSubtasks] != .bool(false)
     }
 }

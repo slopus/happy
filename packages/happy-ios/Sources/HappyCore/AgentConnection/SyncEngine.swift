@@ -42,6 +42,8 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The bots carry a `kind`: a Happy Cloud server's, whose
     /// bots its admin bot makes, so none is made here.
     public var botKinds = false
+    /// The server keeps "Hide subtasks" (`DesktopSettingKeys.hideSubtasks`).
+    public var hidesSubtasksServed = false
     /// The person's pinned tasks as home shows them, the changes made here
     /// laid over; nil from a server without pins.
     public var taskPins: TaskPins?
@@ -1269,6 +1271,10 @@ public actor SyncEngine {
         try await database().commit(.init(value: kept, cursor: nil), named: "users")
     }
 
+    public func setSubtasksHidden(_ hidden: Bool) async throws {
+        try await setSetting(DesktopSettingKeys.hideSubtasks, value: .bool(hidden))
+    }
+
     public func setProjectsHidden(_ hidden: Bool) async throws {
         try await setSetting(DesktopSettingKeys.projectsVisibility, value: .object(["projectsHidden": .bool(hidden)]))
     }
@@ -1479,6 +1485,7 @@ public actor SyncEngine {
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
+            snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
             shownRows = Dictionary(snapshot.rows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
             snapshot.userId = desktop.profile?.userId
             snapshot.profilePhoto = desktop.profile?.photo?.thumbhash

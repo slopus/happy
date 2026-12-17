@@ -140,7 +140,7 @@ enum SettingsAnalytics {
         case I.shimmerInLowPower.id: (.settingShimmerLowPower, nil)
         case I.groupToolCalls.id: (.settingGroupToolCalls, nil)
         case I.showThinking.id: (.settingShowThinking, nil)
-        case I.highlightSubtasks.id: (.settingHighlightSubtasks, nil)
+        case I.highlightSubtasks.id, I.hideSubtasks.id: (.settingHighlightSubtasks, nil)
         case I.dictationOpensTask.id: (.settingDictationOpensTask, nil)
         case I.multilingualDictation.id: (.settingMultilingualDictation, nil)
         case I.chatPages.id: (.settingChatPages, nil)
