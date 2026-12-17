@@ -81,6 +81,7 @@ object ChannelTags {
     const val DIVIDER = com.slopus.happy.ui.conversation.SeparatorTags.UNREAD
     const val EDITING = "channel.editing"
     const val EDIT_CANCEL = "channel.editCancel"
+    const val JOIN = "channel.join"
     const val MENTIONS = com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST
     fun message(id: String) = "channel.message.$id"
     const val FACE = "channel.face"
@@ -118,6 +119,8 @@ class ChannelScreenActions(
     /** Where an artifact card's cover is read; null where none is, and each card keeps its kind's tile. */
     val artifactCovers: com.slopus.happy.feed.FeedCovers? = null,
     val artifactThumbnails: com.slopus.happy.ui.artifacts.ArtifactThumbnails? = null,
+    /** Joins the public channel read before joining ([ChannelView.preview]). */
+    val onJoin: () -> Unit = {},
 )
 
 /** What the page under the bar shows. */
@@ -178,6 +181,8 @@ internal fun ChannelScreen(
     /** The channel's calls, each a card in the transcript; null where none are read. */
     callHistory: com.slopus.happy.calls.CallHistorySnapshot? = null,
     callCards: ChannelCallCards = ChannelCallCards(),
+    /** Join, asked from the preview's bar, is on its way. */
+    joining: Boolean = false,
 ) {
     val colors = HappyTheme.colors
     var callConfirm by remember { mutableStateOf(false) }
@@ -311,7 +316,17 @@ internal fun ChannelScreen(
                                 .liftClear(lift)
                                 .windowInsetsPadding(WindowInsets.navigationBars),
                         ) {
-                            ChannelComposerDock(
+                            if (view.joined == null && view.preview != null) {
+                                // Read before joining (a shared folder's): Join in the composer's place.
+                                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                    com.slopus.happy.ui.components.RoundButton(
+                                        stringResource(R.string.messaging_join_channel, view.preview.name.orEmpty()),
+                                        actions.onJoin,
+                                        modifier = Modifier.testTag(ChannelTags.JOIN),
+                                        loading = joining,
+                                    )
+                                }
+                            } else ChannelComposerDock(
                                 placeholder = when {
                                     channel == null -> ""
                                     channel.isDm -> stringResource(R.string.messaging_message_dm_placeholder, names)

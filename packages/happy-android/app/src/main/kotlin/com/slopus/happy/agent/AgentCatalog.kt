@@ -60,6 +60,16 @@ data class AgentCatalog(
     /** The person's reads of agent conversations by agent ID (§3.3): their unread mentions there. */
     val conversationReads: Map<String, JsonObject> = emptyMap(),
     /**
+     * What the folders hold that no other list here has, as read for them
+     * (§1.1): the automata the person sees (`GET /v0/automata`) by ID, null
+     * until read; the Spaces in a folder (`GET /v0/spaces/{id}`); and the
+     * public channels in one that they haven't joined (`GET
+     * /v0/messaging/channels/{id}`'s `channel`).
+     */
+    val automata: Map<String, JsonObject>? = null,
+    val folderSpaces: Map<String, JsonObject> = emptyMap(),
+    val folderChannels: Map<String, JsonObject> = emptyMap(),
+    /**
      * Moved by every change to the folders' personal side that no version
      * covers (a fold, a sidebar order, a folder hidden), so an answer read
      * before it is known stale ([AgentSession]'s folder writes).
@@ -281,6 +291,9 @@ data class AgentCatalog(
             conversationReads = bootstrap.conversationReads?.mapNotNull { read -> read.string("agentId")?.let { it to read } }?.toMap().orEmpty(),
             folderPlaces = folderPlaces,
             folderSight = folderSight,
+            automata = automata,
+            folderSpaces = folderSpaces,
+            folderChannels = folderChannels,
         )
     }
 
@@ -452,10 +465,39 @@ data class AgentCatalog(
             // Who is in a Surface and where it sits in their list come only whole, with the snapshot (as iOS reads them),
             // and so does what a vault lets the person do, which its access rules or their teams change (a role, before teams).
             // What the person may see changed: the folders list it anew (§1.6).
-            "automaton.shown", "automaton.hidden", "bot.access.changed", "messaging.member.updated" -> moved.withFolderSightChanged().let { Applied(it, it.foldersStale()) }
+            "automaton.shown", "automaton.hidden" -> moved.withAutomaton(data).withFolderSightChanged().let { Applied(it, it.foldersStale()) }
+            "automaton.created" -> Applied(moved.withAutomaton(data))
+            "automaton.updated", "automaton.archived", "automaton.unarchived" -> Applied(moved.withAutomatonChanges(data))
+            "bot.access.changed", "messaging.member.updated" -> moved.withFolderSightChanged().let { Applied(it, it.foldersStale()) }
             else -> if (event.type.startsWith("policies.")) moved.withFolderSightChanged().let { Applied(it, it.foldersStale()) } else if (event.type.startsWith("surface.") || event.type == "vault.settings.updated" || event.type.startsWith("team.") || event.type.startsWith("role.")) Applied(moved, listOf(Stale(Stale.SNAPSHOT, ""))) else Applied(moved)
         }
     }
+
+    /** An automaton as `automaton.created` or `.shown` brings it, or gone as `.hidden` says; nothing before the list is read. */
+    private fun withAutomaton(data: JsonObject): AgentCatalog {
+        val held = automata ?: return this
+        val automaton = data["automaton"] as? JsonObject
+        val id = automaton?.string("id") ?: data.string("automatonId") ?: return this
+        return copy(automata = if (automaton == null) held - id else held + (id to automaton))
+    }
+
+    /** `automaton.updated`'s `changes` (name, avatar, `lastReplyAt`, …) over the automaton held, or `archivedAt` as archiving says it. */
+    private fun withAutomatonChanges(data: JsonObject): AgentCatalog {
+        val held = automata ?: return this
+        val id = data.string("automatonId") ?: return this
+        val automaton = held[id] ?: return this
+        val changes = (data["changes"] as? JsonObject) ?: JsonObject(data.filterKeys { it == "archivedAt" })
+        val next = JsonObject(automaton + changes + data.filterKeys { it == "version" })
+        return copy(automata = held + (id to next))
+    }
+
+    /** The automata as read, those a folder holds among them. */
+    fun withAutomata(read: List<JsonObject>): AgentCatalog =
+        copy(automata = read.mapNotNull { automaton -> automaton.string("id")?.let { it to automaton } }.toMap())
+
+    /** A Space or a channel not joined, read for the folder holding it; null [value] for one no longer there. */
+    fun withFolderSpace(id: String, value: JsonObject?): AgentCatalog = copy(folderSpaces = if (value == null) folderSpaces - id else folderSpaces + (id to value))
+    fun withFolderChannel(id: String, value: JsonObject?): AgentCatalog = copy(folderChannels = if (value == null) folderChannels - id else folderChannels + (id to value))
 
     private fun foldersStale(): List<Stale> = if (folders == null) emptyList() else listOf(Stale(Stale.FOLDERS, ""))
 

@@ -77,6 +77,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonObject
@@ -490,6 +491,24 @@ class AgentSession internal constructor(
     private val foldersAvailability = keptCapability(FOLDERS_AVAILABLE)
     val foldersAvailable: StateFlow<Boolean> get() = foldersAvailability.available
 
+    /**
+     * Whether the server keeps Hide subtasks (§11): bootstrap health's
+     * `capabilities.hideSubtasksSetting`; where health doesn't name it yet,
+     * a server with folders, which came with the setting.
+     */
+    private val hideSubtasksAvailability = keptCapability(HIDE_SUBTASKS_AVAILABLE)
+    val hideSubtasksAvailable: StateFlow<Boolean> get() = hideSubtasksAvailability.available
+
+    /** Hide subtasks as the person set it, on any device: on unless set off (§11), and off where the server doesn't keep it. */
+    val subtasksHidden: StateFlow<Boolean> = combine(catalogState.map { DesktopSettings.subtasksHidden(it.settingValues) }, hideSubtasksAvailable) { hidden, kept -> hidden && kept }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Hides or shows subtasks on home, here and on every device. */
+    fun setSubtasksHidden(hidden: Boolean) {
+        scope.launch { setSetting(DesktopSettings.HIDE_SUBTASKS, JsonPrimitive(hidden)) }
+    }
+
     /** The provider accounts' sign-ins (Settings › Inference), made when a page first asks. */
     val providerAccounts: ProviderAccounts by lazy { ProviderAccounts(AgentProviderSignIns(client), events, scope) }
 
@@ -715,7 +734,7 @@ class AgentSession internal constructor(
     private val pinChanges = MutableStateFlow<List<PendingPin>>(emptyList())
 
     /** What home's rows are drawn over besides the catalog: changes made here and not yet settled. */
-    private data class HomeChanges<C>(val current: C, val pins: List<PendingPin>, val folders: List<FolderChange>, val foldersShown: Boolean)
+    private data class HomeChanges<C>(val current: C, val pins: List<PendingPin>, val folders: List<FolderChange>, val foldersShown: Boolean, val subtasksHidden: Boolean)
 
     /** Sends pin changes one at a time, in order. */
     private val pinLock = Mutex()
@@ -823,18 +842,18 @@ class AgentSession internal constructor(
 
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
-        combine(catalogWithIntents, pinChanges, folderChanges, foldersAvailable) { a, b, c, d -> HomeChanges(a, b, c, d) }, combine(gitSnapshots, taskChanges, ::Pair),
+        combine(catalogWithIntents, pinChanges, folderChanges, foldersAvailable, subtasksHidden) { a, b, c, d, e -> HomeChanges(a, b, c, d, e) }, combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null), spacesAvailable) { users, plugins, pipelines, channels, spaces ->
             FeedExtras(users, plugins, pipelines, channels, spaces)
         },
-    ) { (current, changes, folding, folders), (git, tasks), feedUnread, extras ->
+    ) { (current, changes, folding, folders, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
         val (pins, returned) = shownPins(catalog, changes)
         AgentFeed.derive(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels, spaces = extras.spaces,
-            folders = if (folders) shownFolders(catalog, folding) else null, reads = catalog.reads(),
+            folders = if (folders) shownFolders(catalog, folding) else null, reads = catalog.reads(), hideSubtasks = subtasksHidden,
         )
     }
         .distinctUntilChanged()
@@ -844,6 +863,65 @@ class AgentSession internal constructor(
         .distinctUntilChanged { a, b -> a === b }
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, AgentFeed.derive(catalogState.value))
+
+    /** Spaces and channels a folder holds that were read and aren't there for the person (gone, or private): not read again. */
+    private val folderItemsMissing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    init {
+        // What a folder holds that no other list here has (§1.1), read as the folders or the joined channels change.
+        scope.launch {
+            combine(
+                catalogState.map { it.folderList()?.flatMap(Folder::items)?.toSet() }.distinctUntilChanged(),
+                messaging?.list?.map { list -> list.channels.mapTo(HashSet()) { it.id }.takeIf { list.loaded } }?.distinctUntilChanged() ?: flowOf(emptySet()),
+                ::Pair,
+            ).collectLatest { (items, joined) -> if (items != null) readFolderItems(items, joined, automata = false) }
+        }
+    }
+
+    /**
+     * The automata (all of them, once, or again with [automata] after a
+     * snapshot), the Spaces and the channels not joined that [items] name
+     * and nothing here has read yet; [joined] the joined channels' IDs, null
+     * until they are known.
+     */
+    private suspend fun readFolderItems(items: Set<FolderItemRef>, joined: Set<String>?, automata: Boolean) {
+        try {
+            if (items.any { it.kind == FolderItemKind.Automaton } && (automata || catalogState.value.automata == null)) {
+                val read = (client.decode<JsonObject>("GET", "/v0/automata")["automata"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                catalogLock.withLock { catalogState.update { it.withAutomata(read) } }
+            }
+            for (item in items) {
+                val key = "${item.kind}:${item.id}"
+                if (key in folderItemsMissing) continue
+                when (item.kind) {
+                    FolderItemKind.Space -> if (item.id !in catalogState.value.folderSpaces) {
+                        val space = readOrMissing(key) { client.decode<JsonObject>("GET", "/v0/spaces/${AgentClient.escape(item.id)}")["space"] as? JsonObject }
+                        catalogLock.withLock { catalogState.update { it.withFolderSpace(item.id, space) } }
+                    }
+                    // Only a channel the person isn't in: one they are in is the joined list's.
+                    FolderItemKind.Channel -> if (joined != null && item.id !in joined && item.id !in catalogState.value.folderChannels) {
+                        val answer = readOrMissing(key) { client.decode<JsonObject>("GET", "/v0/messaging/channels/${AgentClient.escape(item.id)}") }
+                        val channel = (answer?.get("channel") as? JsonObject)?.takeIf { answer["membership"] == null || answer["membership"] is JsonNull }
+                        catalogLock.withLock { catalogState.update { it.withFolderChannel(item.id, channel) } }
+                    }
+                    else -> Unit
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Read again with the next change, or the next snapshot.
+        }
+    }
+
+    /** [read], or null (and not read again) where the server says it isn't there for the person. */
+    private suspend fun readOrMissing(key: String, read: suspend () -> JsonObject?): JsonObject? = try {
+        read()
+    } catch (e: AgentApiException) {
+        if (e.status != 403 && e.status != 404) throw e
+        folderItemsMissing += key
+        null
+    }
 
     /**
      * Desktop's Hide projects for this person, live: an edit on the desktop
@@ -1243,6 +1321,11 @@ class AgentSession internal constructor(
 
     /** After a snapshot: the folders it cut short, and the reads past its first page (§1.1, §3.3). */
     private suspend fun completeSnapshot(bootstrap: WireDesktopBootstrap) {
+        // Automata change while away with no snapshot of their own: read again.
+        catalogState.value.folderList()?.flatMap(Folder::items)?.toSet()?.let { items ->
+            folderItemsMissing.clear()
+            scope.launch { readFolderItems(items, messaging?.list?.value?.takeIf { it.loaded }?.channels?.mapTo(HashSet()) { it.id }, automata = true) }
+        }
         bootstrap.folders.orEmpty().filter { (it["truncated"] as? JsonPrimitive)?.content == "true" }.mapNotNull { it.string("id") }.forEach { readFolder(it) }
         if (bootstrap.conversationReadsComplete != false) return
         var after = bootstrap.conversationReads.orEmpty().lastOrNull()?.string("agentId")
@@ -1850,7 +1933,9 @@ class AgentSession internal constructor(
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
-        foldersAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("folders") == JsonPrimitive(true))
+        val capabilities = bootstrap.health?.get("capabilities") as? JsonObject
+        foldersAvailability.noteHealth(capabilities?.get("folders") == JsonPrimitive(true))
+        hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting")?.let { it == JsonPrimitive(true) } ?: (capabilities?.get("folders") == JsonPrimitive(true)))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
@@ -2312,6 +2397,7 @@ class AgentSession internal constructor(
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
         const val FOLDERS_AVAILABLE = "folders-available"
+        const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val CALLS_AVAILABLE = "calls-available"
         /** The person wrote in a chat: its push alerts go (happy-cluster's private event). */
         const val PUSH_NOTIFICATION_CLEARED = "push.notification.cleared"

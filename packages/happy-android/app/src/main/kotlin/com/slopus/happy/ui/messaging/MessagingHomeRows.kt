@@ -64,6 +64,7 @@ object MessagingTags {
     const val MARK_READ = "messaging.menu.read"
     const val MARK_UNREAD = "messaging.menu.unread"
     const val LEAVE = "messaging.menu.leave"
+    const val JOIN = "messaging.menu.join"
     const val FOLLOW = "messaging.menu.follow"
     const val NOTIFICATIONS = "messaging.menu.notifications"
     fun notify(level: NotifyLevel) = "messaging.menu.notify.${level.wire}"
@@ -102,6 +103,8 @@ class MessagingRowActions(
     val onNotify: (channelId: String, NotifyLevel?) -> Unit,
     /** `messaging.channels.create`: the person may make channels. */
     val canCreate: Boolean = true,
+    /** Joins a public channel a folder shows the person outside it. */
+    val onJoin: (channelId: String) -> Unit = {},
 )
 
 /** A channel's row: `#` (a lock when private) in the mark's lane, its name, and its unread count or dot. */
@@ -120,6 +123,7 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?, ext
         dm = false,
         actions = actions,
         extra = extra,
+        joined = row.joined,
         mark = {
             MarkTile {
                 if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, it, contentDescription = privateLabel)
@@ -177,6 +181,8 @@ private fun MessagingRow(
     actions: MessagingRowActions?,
     /** The folders' items for it, after its own ([com.slopus.happy.ui.connection.FolderControls.itemActions]). */
     extra: List<HoldAction> = emptyList(),
+    /** False for a public channel a folder shows the person outside it: its menu offers Join, and the folders' items. */
+    joined: Boolean = true,
     mark: @Composable () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -227,7 +233,7 @@ private fun MessagingRow(
             }
         }
         if (actions != null) {
-            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, defaultNotify, inherited, dm, actions, extra)
+            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, defaultNotify, inherited, dm, actions, extra, joined)
         }
     }
 }
@@ -267,6 +273,7 @@ private fun ChannelMenu(
     dm: Boolean,
     actions: MessagingRowActions,
     extra: List<HoldAction> = emptyList(),
+    joined: Boolean = true,
 ) {
     var levels by remember { mutableStateOf(false) }
     val close = {
@@ -275,7 +282,13 @@ private fun ChannelMenu(
     }
     val colors = HappyTheme.colors
     HappyDropdownMenu(expanded = expanded, onDismissRequest = close, modifier = Modifier.testTag(MessagingTags.MENU)) {
-        if (!levels) {
+        if (!joined) {
+            HappyMenuItem(stringResource(R.string.messaging_join), { close(); actions.onJoin(channelId) }, Modifier.testTag(MessagingTags.JOIN), leading = { Icon(Ionicon.LogIn, 20.dp, colors.text) })
+            for (action in extra) {
+                val tint = if (action.destructive) colors.textDestructive else colors.text
+                HappyMenuItem(action.title, { close(); action.run() }, destructive = action.destructive, leading = { Icon(action.icon, 20.dp, tint) })
+            }
+        } else if (!levels) {
             if (unread) {
                 HappyMenuItem(stringResource(R.string.messaging_mark_read), { close(); actions.onMarkRead(channelId) }, Modifier.testTag(MessagingTags.MARK_READ), leading = { Icon(Ionicon.CheckmarkDoneOutline, 20.dp, colors.text) })
             } else {

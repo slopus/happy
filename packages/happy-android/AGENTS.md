@@ -4041,7 +4041,14 @@ the menus, picker, editor and sharing; the title row is the pin groups'
   folder (`|in:<folderId>`), so its rows never share state. An empty folder
   keeps its title. Folded, its title wears what waits inside (§1.8): `@N`
   in red for the person's mentions, else the number of unread items.
-  Automata and Spaces are kept in a folder's order but not drawn yet.
+  An automaton is its own conversation's row (`GET /v0/automata`, kept
+  with `automaton.*`), unread when its `lastReplyAt` is after the person's
+  `conversationRead.readAt`; a Space a Places-style row opening it (its
+  draft with no published version), read with `GET /v0/spaces/{id}`; a
+  public channel the person isn't in a channel row whose hold offers Join
+  and whose page reads it with Join in the composer's place
+  (`ChannelView.preview`). These are read as the folders change
+  (`AgentSession.readFolderItems`); one the server hides isn't asked again.
 - **State:** `AgentCatalog.folders`, from the bootstrap, each answer and
   `GET /v0/folders[/{id}]`; a copy is replaced only by one whose integer
   `version` is not smaller. `folder.updated` at another version reads that
@@ -4057,6 +4064,13 @@ the menus, picker, editor and sharing; the title row is the pin groups'
   with the same body, and kept shown until its answer is in. A move also
   reads the folder it left; a new folder, and a place answer a later fold or
   reorder overtook (`AgentCatalog.folderPlaces`), read the whole list. A
+  single folder read (or answer) begun before the person's folders moved
+  or what they see changed (`folderSight`, moved by the visibility events)
+  isn't taken: the whole list is read instead, so neither a hidden folder
+  nor a lost item comes back and a newly shared folder still comes. A move
+  into a new folder takes the item out of the old one only once the server
+  made it (`FolderChange.Create.from`); changes go through one worker, in
+  order. A
   refusal drops the change, says why in home's notice and reads the list.
 - **Actions:** a folder title's tap folds it (`PATCH …/place`, the person's
   own); its ⋯ or hold offers, to its manager (`canManage`), Edit folder…
@@ -4066,6 +4080,14 @@ the menus, picker, editor and sharing; the title row is the pin groups'
   their folders. A held task, bot, channel or DM offers Add to folder… and,
   in a folder, Move up, Move down, Move to folder…, Remove from it and, when
   in several, Remove from all folders; the sheet ends with New folder….
+
+### Hide subtasks
+
+`sidebar.hideSubtasks` (§11), a user setting on unless explicitly `false`,
+behind `capabilities.hideSubtasksSetting` (`AgentSession.hideSubtasksAvailable`).
+On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows anywhere;
+a parent with one at work still shows as delegating. Settings › Appearance
+has the switch (`AgentPagesTags.HIDE_SUBTASKS`), written with `setSetting`.
 
 ### Pinned tasks and Recent
 

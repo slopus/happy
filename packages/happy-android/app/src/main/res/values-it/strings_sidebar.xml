@@ -30,4 +30,7 @@
     <string name="folders_share">Condividi</string>
     <string name="folders_shared">Condivisa</string>
     <string name="folders_name">Nome della cartella</string>
+    <string name="messaging_join_channel">Unisciti a #%1$s</string>
+    <string name="settings_hide_subtasks">Nascondi sottoattività</string>
+    <string name="settings_hide_subtasks_footer">Le sottoattività non compaiono nella barra laterale né nelle sue cartelle. Aprile dalla conversazione che le ha avviate, dalla ricerca o da un link. Vale su tutti i tuoi dispositivi.</string>
 </resources>

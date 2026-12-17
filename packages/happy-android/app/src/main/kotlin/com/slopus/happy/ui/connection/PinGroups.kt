@@ -266,7 +266,7 @@ internal fun PinGroupHeaderRow(row: AgentFeedRow.PinGroupHeader, modifier: Modif
 
 /** [actions] as a Material drop-down. */
 @Composable
-private fun ActionMenu(expanded: Boolean, actions: List<HoldAction>, onDismiss: () -> Unit) {
+internal fun ActionMenu(expanded: Boolean, actions: List<HoldAction>, onDismiss: () -> Unit) {
     val colors = HappyTheme.colors
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         for (action in actions) {

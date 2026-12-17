@@ -30,4 +30,7 @@
     <string name="folders_share">Udostępnij</string>
     <string name="folders_shared">Udostępniony</string>
     <string name="folders_name">Nazwa folderu</string>
+    <string name="messaging_join_channel">Dołącz do #%1$s</string>
+    <string name="settings_hide_subtasks">Ukrywaj podzadania</string>
+    <string name="settings_hide_subtasks_footer">Podzadania nie pojawiają się na pasku bocznym ani w jego folderach. Otwieraj je z rozmowy, która je uruchomiła, z wyszukiwania lub z linku. Dotyczy wszystkich Twoich urządzeń.</string>
 </resources>

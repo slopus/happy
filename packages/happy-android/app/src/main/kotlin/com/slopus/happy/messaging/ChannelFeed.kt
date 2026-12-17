@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,8 +47,10 @@ data class ChannelView(
     val loadingOlder: Boolean = false,
     val dividerSeq: Long? = null,
     val olderFailed: Boolean = false,
+    /** A public channel the reader isn't in, opened from a folder to read: no read state, no posting, and Join. */
+    val preview: Channel? = null,
 ) {
-    val channel: Channel? get() = joined?.channel
+    val channel: Channel? get() = joined?.channel ?: preview
     fun member(userId: String): ChannelMember? = members.firstOrNull { it.userId == userId }
 }
 
@@ -92,7 +95,17 @@ class ChannelFeed internal constructor(
             return
         }
         if (snapshot == null) {
-            state.update { it.copy(missing = true, loaded = true) }
+            // Not theirs: a public channel reads before they join it (a shared folder may hold one); anything else is missing.
+            val preview = try { backend.preview(channelId) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (preview == null) {
+                state.update { it.copy(missing = true, loaded = true) }
+                return
+            }
+            state.update { it.copy(preview = preview, missing = false) }
+            latest(null)
+            // Joined from here: the page goes on as a member's.
+            source.list.first { it[channelId] != null }
+            members()
             return
         }
         source.put(snapshot)

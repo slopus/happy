@@ -30,4 +30,7 @@
     <string name="folders_share">共享</string>
     <string name="folders_shared">已共享</string>
     <string name="folders_name">文件夹名称</string>
+    <string name="messaging_join_channel">加入 #%1$s</string>
+    <string name="settings_hide_subtasks">隐藏子任务</string>
+    <string name="settings_hide_subtasks_footer">子任务不会显示在侧边栏及其文件夹中。可从启动它们的对话、搜索或链接中打开。适用于你的所有设备。</string>
 </resources>

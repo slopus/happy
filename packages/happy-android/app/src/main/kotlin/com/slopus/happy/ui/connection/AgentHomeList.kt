@@ -47,6 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.slopus.happy.ui.spaces.guardRemovedSpace
@@ -245,7 +247,7 @@ internal fun PlaceMark(row: AgentFeedRow) {
     when (row) {
         is AgentFeedRow.Feed -> TileMark(Octicon.Pulse, RowTile.Red)
         AgentFeedRow.Artifacts -> TileMark(Ionicon.DocumentTextOutline, RowTile.Purple)
-        is AgentFeedRow.OpenSpace -> TileMark(Ionicon.LayersOutline, RowTile.Blue)
+        is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace -> TileMark(Ionicon.LayersOutline, RowTile.Blue)
         AgentFeedRow.Plugins -> TileMark(Ionicon.ExtensionPuzzleOutline, RowTile.Orange)
         AgentFeedRow.Pipelines -> TileMark(Ionicon.GitNetworkOutline, RowTile.Teal)
         is AgentFeedRow.Surface -> RowTile.surface(row.type).let { (glyph, tile) -> TileMark(if (row.locked) Ionicon.LockClosedOutline else glyph, tile) }
@@ -490,6 +492,13 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.OpenSpace -> com.slopus.happy.ui.spaces.SpaceShortcut(row, { onOpenSpace(row.id, row.preview) }) { modifier, tap ->
                 PlaceRow(row.title, { PlaceMark(row) }, tap, modifier = modifier)
             }
+            // A folder's Space: a hold offers the folder's items for it.
+            is AgentFeedRow.FolderSpace -> Box {
+                var menu by remember { mutableStateOf(false) }
+                val actions = folders?.itemActions(row).orEmpty()
+                PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = { menu = true }.takeIf { actions.isNotEmpty() })
+                ActionMenu(menu, actions) { menu = false }
+            }
             AgentFeedRow.Artifacts -> PlaceRow(stringResource(R.string.artifacts_title), { PlaceMark(row) }, onOpenArtifacts)
             AgentFeedRow.Plugins -> PlaceRow(stringResource(R.string.plugins_title), { PlaceMark(row) }, onOpenPlugins)
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)
@@ -563,6 +572,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.Surface -> MainPanelKey.surface(row.id)
     AgentFeedRow.Artifacts -> MainPanelKey.ARTIFACTS
     is AgentFeedRow.OpenSpace -> MainPanelKey.space(row.id)
+    is AgentFeedRow.FolderSpace -> MainPanelKey.space(row.id)
     AgentFeedRow.Plugins -> MainPanelKey.PLUGINS
     AgentFeedRow.Pipelines -> MainPanelKey.PIPELINES
     is AgentFeedRow.Feed -> MainPanelKey.FEED
@@ -576,7 +586,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
     val (depth, marked) = when (row) {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
-        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Surface,
+        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Surface,
         is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage -> 0 to true
         is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> return 0.dp
     }

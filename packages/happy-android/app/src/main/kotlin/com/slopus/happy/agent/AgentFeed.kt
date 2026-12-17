@@ -47,6 +47,11 @@ sealed interface AgentFeedRow {
         override val key get() = "space-$id"
     }
 
+    /** A Space a folder holds (§1.1): opens it, its draft where it has no published version. */
+    data class FolderSpace(val id: String, val title: String, val preview: Boolean, val folderId: String) : AgentFeedRow {
+        override val key get() = "folder-space-$id" + inFolder(folderId)
+    }
+
     /** Desktop's Plugins row under Artifacts, where the connection has plugins: those installed and the rest it offers. */
     data object Plugins : AgentFeedRow {
         override val key get() = "plugins"
@@ -99,6 +104,8 @@ sealed interface AgentFeedRow {
         val notifyInherited: Boolean = false,
         /** The folder it stands in; null in Channels. */
         val folderId: String? = null,
+        /** False for a public channel a folder shows the person, who isn't in it: it opens to read, with Join. */
+        val joined: Boolean = true,
     ) : AgentFeedRow {
         override val key get() = "channel-$channelId" + inFolder(folderId)
     }
@@ -158,6 +165,8 @@ sealed interface AgentFeedRow {
         val folderId: String? = null,
         /** Unread mentions of the person here (§3.3); a task's own row counts all its conversations'. */
         val mentions: Int = 0,
+        /** An automaton's own conversation, in a folder: the automaton's ID. */
+        val automatonId: String? = null,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId" + inFolder(folderId)
 
@@ -167,6 +176,7 @@ sealed interface AgentFeedRow {
                 depth != 0 -> null
                 kind == ConversationKind.Task && taskId != null -> FolderItemRef(FolderItemKind.Task, taskId)
                 kind == ConversationKind.Bot && botId != null -> FolderItemRef(FolderItemKind.Bot, botId)
+                automatonId != null -> FolderItemRef(FolderItemKind.Automaton, automatonId)
                 else -> null
             }
 
@@ -197,6 +207,7 @@ val AgentFeedRow.folderItem: FolderItemRef?
         is AgentFeedRow.Conversation -> folderItem
         is AgentFeedRow.Channel -> FolderItemRef(FolderItemKind.Channel, channelId)
         is AgentFeedRow.DirectMessage -> FolderItemRef(FolderItemKind.Channel, channelId)
+        is AgentFeedRow.FolderSpace -> FolderItemRef(FolderItemKind.Space, id)
         else -> null
     }
 
@@ -206,6 +217,7 @@ val AgentFeedRow.folderId: String?
         is AgentFeedRow.Conversation -> folderId
         is AgentFeedRow.Channel -> folderId
         is AgentFeedRow.DirectMessage -> folderId
+        is AgentFeedRow.FolderSpace -> folderId
         else -> null
     }
 
@@ -342,6 +354,8 @@ data class AgentFeed(
             folders: List<Folder>? = null,
             /** The person's reads by agent ID: their unread mentions. */
             reads: Map<String, ConversationRead> = emptyMap(),
+            /** Subtasks left out of every section and folder (§11, `sidebar.hideSubtasks`); reached from their parent, search and links. */
+            hideSubtasks: Boolean = false,
         ): AgentFeed {
             @Suppress("NAME_SHADOWING") val pins = if (folders != null) null else pins
             if (!catalog.loaded) return Empty
@@ -396,7 +410,12 @@ data class AgentFeed(
                     mentions = if (muted) 0 else mentions ?: reads[agentId]?.mentions ?: 0,
                 )
                 var delegating = false
-                if (nesting < 2) {
+                if (hideSubtasks) {
+                    // Hidden (§11), a subtask at work still shows on the conversation that made it.
+                    delegating = !muted && (agent["subtasks"] as? JsonArray).orEmpty().any { child ->
+                        (child as? JsonObject)?.string("id")?.let(catalog.agents::get)?.let(AgentCatalog::decodeAgent)?.let { !it.archived && it.working } == true
+                    }
+                } else if (nesting < 2) {
                     for (child in (agent["subtasks"] as? JsonArray).orEmpty()) {
                         val childId = (child as? JsonObject)?.string("id") ?: continue
                         if (agentRows(childId, null, ConversationKind.Subtask, depth + 1, parentId = agentId, nesting = nesting + 1, muted = muted, folderId = folderId)) delegating = true
@@ -459,6 +478,32 @@ data class AgentFeed(
                     botId = id, canRename = botCanRename(bot), folderId = folderId,
                 )
             }
+            /** An automaton's own conversation in [folderId], under its name and picture. */
+            fun automatonRow(automaton: JsonObject, folderId: String, unread: Boolean) {
+                val id = automaton.string("id") ?: return
+                val embedded = automaton["agent"] as? JsonObject
+                val agentId = automaton.string("agentId") ?: embedded?.string("id") ?: return
+                val wire = (catalog.agents[agentId] ?: embedded)?.let(AgentCatalog::decodeAgent) ?: return
+                if (agentId in removed || !shown.add(agentId + inFolder(folderId))) return
+                val avatar = automaton["avatar"] as? JsonObject
+                rows += AgentFeedRow.Conversation(
+                    agentId = agentId,
+                    title = automaton.string("name"),
+                    kind = ConversationKind.Bot,
+                    depth = 0,
+                    picture = avatar?.let { "/v0/automata/${AgentClient.escape(id)}/avatar" },
+                    thumbhash = avatar?.string("thumbhash"),
+                    seed = id,
+                    // Its own agent's turn, or a person waiting on its answer (`replyPending`), shows as working (§5).
+                    working = wire.working || automaton["replyPending"].let { it != null && it !is kotlinx.serialization.json.JsonNull },
+                    unread = unread,
+                    blocked = wire.pendingQuestionId != null,
+                    activityAt = wire.updatedAt,
+                    folderId = folderId,
+                    mentions = reads[agentId]?.mentions ?: 0,
+                    automatonId = id,
+                )
+            }
             /** A task's mentions of the person: its conversations' together (§1.8). */
             val taskMentions = HashMap<String, Int>()
             for (read in reads.values) read.taskId?.let { taskMentions[it] = (taskMentions[it] ?: 0) + read.mentions }
@@ -484,6 +529,10 @@ data class AgentFeed(
                 )
             }
             val channels = messaging?.takeIf { it.available == true }?.let { list -> (list.named + list.dms).associateBy { it.id } }.orEmpty()
+            /** Public channels folders hold that the person isn't in, as read for them. */
+            val unjoined = if (messaging?.available == true) {
+                catalog.folderChannels.mapNotNull { (id, json) -> com.slopus.happy.messaging.Channel.parse(json)?.takeIf { it.id == id && !it.isDm && !it.isPrivate && it.archivedAt == null && id !in channels }?.let { id to it } }.toMap()
+            } else emptyMap()
             fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel, folderId: String?): AgentFeedRow {
                 val read = joined.read
                 return if (joined.channel.isDm) {
@@ -534,9 +583,28 @@ data class AgentFeed(
                                 if (joined.read.unread > 0 || joined.read.markedUnread) unread++
                                 mentions += joined.read.mentions
                                 count++
+                            } ?: unjoined[item.id]?.let { channel ->
+                                // A public channel the person isn't in: read, as it has no read state of theirs (§1.8).
+                                if (!folder.collapsed) rows += AgentFeedRow.Channel(channel.id, channel.name.orEmpty(), channel.isPrivate, folderId = folder.id, joined = false)
+                                count++
                             }
-                            // Not drawn on Android yet: no automata, and no Space list on home. Kept in the folder as they are.
-                            FolderItemKind.Automaton, FolderItemKind.Space -> Unit
+                            FolderItemKind.Automaton -> catalog.automata?.get(item.id)?.takeIf { it["archivedAt"].let { at -> at == null || at is kotlinx.serialization.json.JsonNull } }?.let { automaton ->
+                                val agentId = automaton.string("agentId") ?: (automaton["agent"] as? JsonObject)?.string("id")
+                                val read = agentId?.let(reads::get)
+                                // Unread when it replied after the person last read it; never read, it has no read state (§3.4).
+                                val replied = (automaton["lastReplyAt"] as? JsonPrimitive)?.longOrNull
+                                val isUnread = agentId != null && agentId !in intents.read && replied != null && read?.readAt != null && replied > read.readAt
+                                if (!folder.collapsed) automatonRow(automaton, folder.id, isUnread)
+                                if (isUnread) unread++
+                                mentions += read?.mentions ?: 0
+                                count++
+                            }
+                            FolderItemKind.Space -> catalog.folderSpaces[item.id]?.let { space ->
+                                val title = space.string("title")?.takeIf { it.isNotBlank() } ?: return@let
+                                val published = (space["publishedVersion"] as? JsonPrimitive)?.longOrNull
+                                if (!folder.collapsed) rows += AgentFeedRow.FolderSpace(item.id, title, preview = published == null, folderId = folder.id)
+                                count++
+                            }
                         }
                     }
                     rows.add(header, AgentFeedRow.PinGroupHeader(folder.id, folder.name, folder.icon, folder.collapsed, count, unread, mentions, folder.audience.shared, folder = true))

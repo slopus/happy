@@ -30,4 +30,7 @@
     <string name="folders_share">Открыть</string>
     <string name="folders_shared">Общая</string>
     <string name="folders_name">Название папки</string>
+    <string name="messaging_join_channel">Вступить в #%1$s</string>
+    <string name="settings_hide_subtasks">Скрывать подзадачи</string>
+    <string name="settings_hide_subtasks_footer">Подзадачи не показываются в боковой панели и её папках. Открывайте их из разговора, который их запустил, через поиск или по ссылке. Действует на всех ваших устройствах.</string>
 </resources>

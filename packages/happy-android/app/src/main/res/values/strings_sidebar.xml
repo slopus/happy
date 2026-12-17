@@ -30,4 +30,7 @@
     <string name="folders_share">Share</string>
     <string name="folders_shared">Shared</string>
     <string name="folders_name">Folder name</string>
+    <string name="messaging_join_channel">Join #%1$s</string>
+    <string name="settings_hide_subtasks">Hide subtasks</string>
+    <string name="settings_hide_subtasks_footer">Subtasks stay out of the sidebar and its folders. Open them from the conversation that started them, from search or from a link. Applies on all your devices.</string>
 </resources>

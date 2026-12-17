@@ -10,6 +10,7 @@ import com.slopus.happy.chat.str
 import com.slopus.happy.connection.AgentConnectionException
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -53,6 +54,8 @@ interface MessagingBackend {
     /** Public channels the reader isn't in. */
     suspend fun browse(): List<Channel>
     suspend fun channel(channelId: String): JoinedChannel?
+    /** A public channel the reader isn't in, to read before joining (`GET /channels/:id` without a membership); null otherwise. */
+    suspend fun preview(channelId: String): Channel? = null
     suspend fun create(name: String, topic: String, visibility: ChannelVisibility, userIds: List<String>, mutationId: String): JoinedChannel
     suspend fun update(channelId: String, change: ChannelChange, version: String?, mutationId: String): Channel
     suspend fun members(channelId: String): List<ChannelMember>
@@ -99,6 +102,13 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         val channel = Channel.parse(answer["channel"])
         val membership = channel?.let { Membership.parse(answer["membership"], it.kind) }
         if (channel == null || membership == null) null else JoinedChannel(channel, membership, ReadState.parse(answer["read"]) ?: ReadState())
+    } catch (e: AgentApiException) {
+        if (e.status == 404) null else throw refusal(e)
+    }
+
+    override suspend fun preview(channelId: String): Channel? = try {
+        val answer = client.decode<JsonObject>("GET", channelPath(channelId))
+        Channel.parse(answer["channel"])?.takeIf { (answer["membership"] == null || answer["membership"] is JsonNull) && !it.isDm && !it.isPrivate && it.archivedAt == null }
     } catch (e: AgentApiException) {
         if (e.status == 404) null else throw refusal(e)
     }

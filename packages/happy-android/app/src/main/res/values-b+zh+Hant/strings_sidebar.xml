@@ -30,4 +30,7 @@
     <string name="folders_share">共享</string>
     <string name="folders_shared">已共享</string>
     <string name="folders_name">資料夾名稱</string>
+    <string name="messaging_join_channel">加入 #%1$s</string>
+    <string name="settings_hide_subtasks">隱藏子任務</string>
+    <string name="settings_hide_subtasks_footer">子任務不會顯示在側邊欄及其資料夾中。可從啟動它們的對話、搜尋或連結中開啟。適用於你的所有裝置。</string>
 </resources>

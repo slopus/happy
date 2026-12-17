@@ -135,6 +135,7 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             onLeave = { id -> run { leave(id) } },
             onNotify = { id, level -> run { setNotify(id, level) } },
             canCreate = canCreate,
+            onJoin = { id -> run { join(id) } },
         )
     }
     return actions to notice
@@ -272,6 +273,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onOpenArtifact = { row -> nav.navigate(com.slopus.happy.ui.artifacts.ArtifactRoute(route.connectionId, row.ref.id, row.ref.version, row.ref.type, row.ref.title, row.ref.followsLatest, row.ref.pinned)) },
             artifactCovers = session.feedCovers,
             artifactThumbnails = thumbnails,
+            onJoin = { work.run(resources) { source.join(route.channelId) } },
         )
     }
     // A tag or a Happy link in a message reads as the agent chat's do: under the live name of what it
@@ -332,6 +334,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         callActions = callActions,
         callHistory = callHistory,
         callCards = callCards,
+        joining = work.busy && view.joined == null,
     )
     } }
 }

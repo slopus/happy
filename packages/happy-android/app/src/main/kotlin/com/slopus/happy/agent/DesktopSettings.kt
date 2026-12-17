@@ -29,6 +29,11 @@ object DesktopSettings {
     /** The value that hides ([hidden]) or shows the projects, as the desktop writes it. */
     fun projectsVisibility(hidden: Boolean): JsonObject = buildJsonObject { put("projectsHidden", hidden) }
 
+    /** Hide subtasks (docs/sidebar-folders-mentions-presence.md §11): a boolean, on unless explicitly `false`. */
+    const val HIDE_SUBTASKS = "sidebar.hideSubtasks"
+
+    fun subtasksHidden(values: Map<String, JsonElement>): Boolean = values[HIDE_SUBTASKS] != JsonPrimitive(false)
+
     /** When this connection chimes for a finished conversation (desktop's happyAgentAttentionStore): `"focused"`, `"never"`, else always. */
     const val COMPLETION_SOUND = "happy-desktop.completionSound"
 

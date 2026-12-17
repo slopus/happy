@@ -30,4 +30,7 @@
     <string name="folders_share">Comparteix</string>
     <string name="folders_shared">Compartida</string>
     <string name="folders_name">Nom de la carpeta</string>
+    <string name="messaging_join_channel">Uneix-te a #%1$s</string>
+    <string name="settings_hide_subtasks">Amaga les subtasques</string>
+    <string name="settings_hide_subtasks_footer">Les subtasques no surten a la barra lateral ni a les seves carpetes. Obre-les des de la conversa que les va iniciar, des de la cerca o des d’un enllaç. S’aplica a tots els teus dispositius.</string>
 </resources>

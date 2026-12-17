@@ -30,4 +30,7 @@
     <string name="folders_share">Compartir</string>
     <string name="folders_shared">Compartida</string>
     <string name="folders_name">Nombre de la carpeta</string>
+    <string name="messaging_join_channel">Unirse a #%1$s</string>
+    <string name="settings_hide_subtasks">Ocultar subtareas</string>
+    <string name="settings_hide_subtasks_footer">Las subtareas no aparecen en la barra lateral ni en sus carpetas. Ábrelas desde la conversación que las inició, desde la búsqueda o desde un enlace. Se aplica en todos tus dispositivos.</string>
 </resources>

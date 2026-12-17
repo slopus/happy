@@ -191,4 +191,48 @@ class FoldersTest {
         val body = FolderChange.Create("f2", "New", null, FolderAudience.Private, "f1", listOf(t1), "m1", from = "f1").request().third!!
         assertEquals(setOf("id", "name", "audience", "afterFolderId", "items", "mutationId"), body.keys)
     }
+
+    @Test
+    fun automataSpacesAndChannelsNotJoinedStandInTheirFolders() {
+        fun automaton(id: String, agentId: String, lastReplyAt: Long?) = buildJsonObject {
+            put("id", id); put("name", "Watcher"); put("agentId", agentId); put("avatar", JsonNull); put("archivedAt", JsonNull)
+            put("lastReplyAt", lastReplyAt); put("replyPending", JsonNull); put("version", "1")
+            put("agent", Wire.agent(agentId))
+        }
+        val readAt = buildJsonObject { put("agentId", "aa1"); put("taskId", JsonNull); put("userId", Wire.USER); put("mentions", 1); put("readAt", 100L) }
+        val general = buildJsonObject {
+            put("id", "c9"); put("kind", "channel"); put("name", "general"); put("topic", ""); put("visibility", "public")
+            put("createdAt", 1L); put("updatedAt", 1L); put("lastSeq", 4L); put("version", "1")
+        }
+        var catalog = catalog(folder("f1", "Ops", item("automaton", "m1"), item("space", "s1"), item("channel", "c9")), reads = listOf(readAt))
+            .withAutomata(listOf(automaton("m1", "aa1", lastReplyAt = 200)))
+            .withFolderSpace("s1", buildJsonObject { put("id", "s1"); put("title", "Roadmap"); put("type", "html"); put("publishedVersion", JsonNull); put("draftVersion", 2) })
+            .withFolderChannel("c9", general)
+        val messaging = com.slopus.happy.messaging.MessagingList(available = true, loaded = true)
+        fun rows(c: AgentCatalog) = AgentFeed.derive(c, folders = c.folderList(), reads = c.reads(), messaging = messaging).rows
+        val shown = rows(catalog)
+        // The automaton's own conversation, unread as it replied after the person read it, its mentions with it.
+        val watcher = shown.filterIsInstance<AgentFeedRow.Conversation>().single { it.automatonId == "m1" }
+        assertEquals(Triple("aa1", true, 1), Triple(watcher.agentId, watcher.unread, watcher.mentions))
+        assertEquals(FolderItemRef(FolderItemKind.Automaton, "m1"), watcher.folderItem)
+        // The Space opens its draft, having no published version; the channel reads, with Join.
+        assertEquals(AgentFeedRow.FolderSpace("s1", "Roadmap", preview = true, folderId = "f1"), shown.filterIsInstance<AgentFeedRow.FolderSpace>().single())
+        val channel = shown.filterIsInstance<AgentFeedRow.Channel>().single()
+        assertEquals(Triple("c9", false, "f1"), Triple(channel.channelId, channel.joined, channel.folderId))
+        // Folded: one unread (the automaton; a channel not joined has no read state), and its mention.
+        catalog = catalog.copy(folders = listOf(folder("f1", "Ops", item("automaton", "m1"), item("space", "s1"), item("channel", "c9"), collapsed = true)))
+        val header = rows(catalog).filterIsInstance<AgentFeedRow.PinGroupHeader>().single()
+        assertEquals(Triple(1, 1, 3), Triple(header.unread, header.mentions, header.count))
+        // Read after its reply, or never read: not unread. Its name and reply come with automaton.updated.
+        catalog = catalog.copy(folders = listOf(folder("f1", "Ops", item("automaton", "m1"))))
+        catalog = catalog.apply(AgentEvent("c", "automaton.updated", buildJsonObject {
+            put("automatonId", "m1"); put("version", "2"); put("changes", buildJsonObject { put("name", "Sentinel"); put("lastReplyAt", 50L) })
+        })).catalog
+        val renamed = rows(catalog).filterIsInstance<AgentFeedRow.Conversation>().single { it.automatonId == "m1" }
+        assertEquals("Sentinel" to false, renamed.title to renamed.unread)
+        // Hidden from the person: gone, and the folders read again.
+        val hidden = catalog.apply(AgentEvent("c", "automaton.hidden", buildJsonObject { put("automatonId", "m1") }))
+        assertTrue(rows(hidden.catalog).none { it is AgentFeedRow.Conversation && it.automatonId == "m1" })
+        assertEquals(listOf(AgentCatalog.Stale(AgentCatalog.Stale.FOLDERS, "")), hidden.stale)
+    }
 }

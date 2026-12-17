@@ -30,4 +30,7 @@
     <string name="folders_share">共有</string>
     <string name="folders_shared">共有中</string>
     <string name="folders_name">フォルダ名</string>
+    <string name="messaging_join_channel">#%1$s に参加</string>
+    <string name="settings_hide_subtasks">サブタスクを隠す</string>
+    <string name="settings_hide_subtasks_footer">サブタスクはサイドバーとそのフォルダに表示されません。開始した会話、検索、リンクから開けます。すべてのデバイスに適用されます。</string>
 </resources>
