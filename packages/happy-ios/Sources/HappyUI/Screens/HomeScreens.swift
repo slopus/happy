@@ -184,13 +184,20 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
         // The server may have changed on a screen pushed from here.
         updateNavigation(animated: animated)
         HomeToolbar.show(for: self, animated: animated)
-        if usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self {
-            PhoneDrawer.attach(home: self, context: context, id: session.keys.anonID, to: navigation)
-        }
+        attachDrawer()
+    }
+
+    /// The drawer, once home is its stack's root: as it appears, and again
+    /// once it has, since a stack set while screens leave it (a code
+    /// scanned from the first screen) lists them until the move ends.
+    private func attachDrawer() {
+        guard usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self else { return }
+        PhoneDrawer.attach(home: self, context: context, id: session.keys.anonID, to: navigation)
     }
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        attachDrawer()
         Analytics.shared.screenViewed(.home)
         #if DEBUG
         launchCall()
