@@ -48,6 +48,8 @@ public enum SidebarRows {
         }.filter { !$0.1.isEmpty }
         // A shared folder may hold a task the person reads but never joined.
         let inFolders = Set(filed.filter { $0.kind == "task" && tasksByID[$0.id].map(live) == true }.map(\.id))
+        // Unread as §1.8 counts it, whatever the row's look: the person's
+        // membership for a task, their own conversation for a bot.
         let recent = pins.map { Recent.order(memberships, tasks: tasksByID, pinned: $0.pinned.union(inFolders), returned: returned.merging(brought) { max($0, $1) }) } ?? memberships.compactMap { tasksByID[$0.taskId] }
         let tasks = recent.filter(live)
         let allBots = (desktop.bots ?? []).filter { !$0.isArchived }
@@ -165,7 +167,13 @@ public enum SidebarRows {
                     }
                     guard rows.indices.contains(at) else { continue }
                     let itemRow = rows[at]
-                    if itemRow.unread || itemRow.badge != .none { unread += 1 }
+                    let isUnread: Bool
+                    switch item.kind {
+                    case "task": isUnread = unreadTasks.contains(item.id) || itemRow.mentions > 0
+                    case "bot": isUnread = !itemRow.muted && (botsByID[item.id]?.agent?.unread != nil || itemRow.mentions > 0)
+                    default: isUnread = itemRow.unread || itemRow.badge != .none
+                    }
+                    if isUnread { unread += 1 }
                     mentions += itemRow.mentions
                     for index in at..<rows.count {
                         // One item may be in several folders: each row its own.
@@ -266,9 +274,16 @@ public enum SidebarRows {
     /// by (nil for the top one): an agent whose activity passes that moves
     /// up. Empty without pins, where Recent isn't ordered by activity.
     static func recentAgents(_ desktop: DesktopSnapshot, returned: [String: Double]) -> [String: Double?] {
-        guard let pins = desktop.taskPins else { return [:] }
         let tasks = Dictionary((desktop.tasks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let ranked = Recent.ranked(desktop.taskMemberships ?? [], tasks: tasks, pinned: pins.pinned, returned: returned).filter { !$0.task.isArchived }
+        // What leaves Recent as `make` takes it out: a folder's tasks, else the pinned.
+        let pinned: Set<String>
+        if desktop.foldersOn {
+            pinned = Set((desktop.folders ?? []).flatMap(\.items).filter { $0.kind == "task" && tasks[$0.id] != nil }.map(\.id))
+        } else {
+            guard let pins = desktop.taskPins else { return [:] }
+            pinned = pins.pinned
+        }
+        let ranked = Recent.ranked(desktop.taskMemberships ?? [], tasks: tasks, pinned: pinned, returned: returned).filter { !$0.task.isArchived }
         var above: [String: Double?] = [:]
         for (index, entry) in ranked.enumerated() {
             guard let agentId = entry.task.agent?.id else { continue }
@@ -323,9 +338,10 @@ public enum SidebarRows {
 
     /// `row`, an agent's as `make` drew it, drawn again for `agent` as it
     /// is now: what `Drawn` names, the rest as it was.
-    static func redraw(_ row: inout Row, for agent: AgentWire.Agent) {
+    /// `unreadTask`: the person's membership of the row's task says unread (§1.8).
+    static func redraw(_ row: inout Row, for agent: AgentWire.Agent, unreadTask: Bool = false) {
         row.status = row.muted ? .none : Rows.activity(agent)
-        row.unread = !row.muted && agent.unread != nil
+        row.unread = !row.muted && (agent.unread != nil || unreadTask)
         if row.kind == .session { row.label = agent.title ?? "Untitled" }
         row.activityTime = agent.activityAt.map(Rows.minute)
     }

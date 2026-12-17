@@ -20,7 +20,8 @@ extension HomeViewController {
     /// folders and the person may change them (`content.write`).
     var foldersEngine: SyncEngine? { agentHome.folders != nil && session?.gate.allows(.contentWrite) == true ? session?.engine : nil }
 
-    /// `rows` without the folders' "+", for one who may not change them.
+    /// `rows` without the folders' "+", for one who may not change what is
+    /// in them; their items stay where they are (`SidebarList.fixedKinds`).
     func filing(_ rows: [Row]) -> [Row] {
         guard agentHome.folders != nil, foldersEngine == nil else { return rows }
         return rows.map { row in
@@ -77,10 +78,12 @@ extension HomeViewController {
 
     // MARK: Changes
 
+    /// Folding is the person's own place in their sidebar: open to
+    /// everyone who sees the folder, `content.write` or not.
     func foldFolder(_ row: Row) {
-        guard let id = row.targetId, let collapsed = row.collapsed else { return }
+        guard let id = row.targetId, let collapsed = row.collapsed, agentHome.folders != nil, let engine = session?.engine else { return }
         Haptics.play(.slot)
-        change(.place(folderId: id, collapsed: !collapsed, after: nil))
+        Task { await engine.changeFolders(.place(folderId: id, collapsed: !collapsed, after: nil)) }
     }
 
     @discardableResult

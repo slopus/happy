@@ -873,9 +873,13 @@ final class SidebarList: UIView {
     /// folders, where any task, bot or channel goes into one.
     var menusFirst = false
 
+    /// Moves (`SidebarReorder.moveKind`) the list doesn't make: a folder's
+    /// items, for one who may not change them.
+    var fixedKinds: Set<String> = []
+
     /// Whether `row` is carried: a bot or task, on a list that moves them.
     private func carries(_ row: Row) -> Bool {
-        onReorder != nil && SidebarReorder.movable(row) && landing == nil
+        onReorder != nil && SidebarReorder.movable(row) && landing == nil && !fixedKinds.contains(SidebarReorder.moveKind(row) ?? "")
     }
 
     /// A held finger moved, from `start` to `point` in this view: far enough,

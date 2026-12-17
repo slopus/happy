@@ -216,6 +216,8 @@ public actor SyncEngine {
     /// among `snapshot.rows`, as `derive` last drew them: an update redraws
     /// only its agent's rows (one in each folder it is in, and its own).
     private var agentRows: [String: [Int]] = [:]
+    /// The tasks the person's membership says are unread, as last derived.
+    private var unreadTasks: Set<String> = []
     private var shownRows: [String: Int] = [:]
     private var snapshot = HomeSnapshot()
     private var listeners: [UUID: AsyncStream<HomeSnapshot>.Continuation] = [:]
@@ -279,8 +281,11 @@ public actor SyncEngine {
     private var folderSeen: [String: Int] = [:]
     /// Bumped as every folder is read again: an older read's answer is dropped.
     private var foldersEpoch = 0
-    /// Versions this phone's own writes moved each folder from and to: a
-    /// change kept over the older one names the newer (`If-Match`).
+    /// Bumped as the person's places (order, folds) change: a read begun
+    /// before keeps the ones held.
+    private var folderPlaces = 0
+    /// Versions this phone's own checked writes (`If-Match`) moved each
+    /// folder from and to: a change kept over the older one names the newer.
     private var ownVersions: [String: [String: String]] = [:]
     /// Tasks this phone sent back to Recent (unpinned, or their group
     /// deleted), with when: on top until the server's memberships say it.
@@ -1094,7 +1099,7 @@ public actor SyncEngine {
 
     private func reconcile(_ generation: Int) async throws {
         let asOf = signalled
-        let sight = folderSight
+        let sight = folderSight, placed = folderPlaces
         reads += 1
         let read = reads
         let database = try database()
@@ -1162,7 +1167,7 @@ public actor SyncEngine {
         // A change's own answer may be newer than the read: the highest revision stays.
         if desktop.taskPins != nil { self.desktop?.taskPins = TaskPins.newest(desktop.taskPins, heldPins) }
         if let folders = desktop.folders {
-            self.desktop?.folders = Self.listed(folders, over: heldFolders, fresh: sight == folderSight) { self.admitted($0, over: $1, sight: sight) }
+            self.desktop?.folders = Self.listed(folders, over: heldFolders, fresh: sight == folderSight, placed: placed == folderPlaces) { self.admitted($0, over: $1, sight: sight) }
         }
         // A folder cut short in the bootstrap is read whole.
         for folder in self.desktop?.folders ?? [] where folder.truncated { readFolder(folder.id) }
@@ -1459,6 +1464,7 @@ public actor SyncEngine {
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought))
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
+            unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
             for index in snapshot.allRows.indices {
                 snapshot.allRows[index].lineChanges = snapshot.allRows[index].workspaceId.flatMap { gitSnapshots[$0]?.visible } ?? taskLines.changes(for: snapshot.allRows[index])
@@ -1524,7 +1530,7 @@ public actor SyncEngine {
             for index in agentRows[agent.id] ?? [] {
                 guard snapshot.allRows.indices.contains(index), snapshot.allRows[index].agentId == agent.id else { continue }
                 var row = snapshot.allRows[index]
-                SidebarRows.redraw(&row, for: agent)
+                SidebarRows.redraw(&row, for: agent, unreadTask: row.targetKind == "task" && row.targetId.map(unreadTasks.contains) == true)
                 // What the person did that the computer hasn't heard yet stays over it.
                 if overlay.read.contains(agent.id) { row.unread = false; row.isNew = false }
                 guard row != snapshot.allRows[index] else { continue }
@@ -1827,15 +1833,17 @@ public actor SyncEngine {
 
     /// Changes the person's folders (`FolderChange`): home shows it at
     /// once, and the server's answer replaces what was held. A change to a
-    /// folder's own (its name, audience or deletion) names the version it
-    /// was made over (`If-Match`): one changed elsewhere since refuses it.
+    /// shared folder's own (its name, audience or deletion) names the
+    /// version it was made over (`If-Match`): one changed by someone else
+    /// since refuses it.
     @discardableResult
     public func changeFolders(_ change: FolderChange) async -> Intent? {
         guard !stopped, desktop?.foldersOn == true else { return nil }
         var value = change.value
         switch change {
         case .edit, .delete:
-            if let version = desktop?.folders?.first(where: { $0.id == change.folderId })?.version, case .object(var object) = value {
+            if let folder = desktop?.folders?.first(where: { $0.id == change.folderId }), folder.audience.isShared, case .object(var object) = value {
+                let version = folder.version
                 object["ifMatch"] = .string(version)
                 value = .object(object)
             }
@@ -1848,8 +1856,10 @@ public actor SyncEngine {
     /// become its icon. Sent at once, not kept: the person waits on it.
     public func setFolderImage(_ folderId: String, data: Data, contentType: String) async throws {
         let sight = folderSight
+        var headers = ["Content-Type": contentType]
+        if let folder = desktop?.folders?.first(where: { $0.id == folderId }), folder.audience.isShared { headers["If-Match"] = folder.version }
         let response = try await client.send("PUT", "/v0/folders/\(AgentClient.escape(folderId))/image", raw: data,
-                                             headers: ["Content-Type": contentType], category: .file)
+                                             headers: headers, category: .file)
         if let folder = Self.folderAnswer(response.body) { adoptFolder(folder, sight: sight, own: true) }
     }
 
@@ -1870,19 +1880,24 @@ public actor SyncEngine {
             while let next = ownVersions[change.folderId]?[current] { current = next }
             headers["If-Match"] = current
         }
-        let before = desktop?.folders?.first { $0.id == change.folderId }?.version
         do {
             let response = try await client.send(method, path, json: body, headers: headers)
             switch change {
             case .delete(let id):
                 hideFolder(id)
             case .place:
-                if let folders = Self.foldersAnswer(response.body) { adoptFolders(folders, sight: sight) }
+                // The person's places as this change left them: newer than any read begun before.
+                folderPlaces += 1
+                if let folders = Self.foldersAnswer(response.body) { adoptFolders(folders, sight: sight, placed: folderPlaces) }
             case .put(_, _, _, let from):
-                if let folder = Self.folderAnswer(response.body) { adoptOwn(folder, over: before, sight: sight) }
+                if let folder = Self.folderAnswer(response.body) { adoptFolder(folder, sight: sight, own: true) }
                 if let from { readFolder(from) }
             default:
-                if let folder = Self.folderAnswer(response.body) { adoptOwn(folder, over: before, sight: sight) }
+                // Only a write the server checked against `If-Match` says
+                // nobody else changed the folder in between.
+                if let folder = Self.folderAnswer(response.body) {
+                    adoptOwn(folder, over: headers["If-Match"], sight: sight)
+                }
             }
         } catch AgentClientError.status(404, let code, let message) {
             // The folder or item is gone, or no longer the person's to see.
@@ -1947,25 +1962,36 @@ public actor SyncEngine {
     /// The whole list, as the server answered or was read with: begun
     /// before what the person sees changed, it only brings newer versions
     /// of the folders held; else it is the list.
-    private func adoptFolders(_ folders: [Folder], sight: Int, epoch: Int? = nil) {
+    private func adoptFolders(_ folders: [Folder], sight: Int, placed: Int, epoch: Int? = nil) {
         guard desktop?.foldersOn == true else { return }
         if let epoch, epoch != foldersEpoch { return }
         let held = desktop?.folders
-        let next = Self.listed(folders, over: held, fresh: sight == folderSight) { self.admitted($0, over: $1, sight: sight) }
+        let next = Self.listed(folders, over: held, fresh: sight == folderSight, placed: placed == folderPlaces) { self.admitted($0, over: $1, sight: sight) }
         guard next != held else { return }
         desktop?.folders = next
         derive()
     }
 
-    /// `listed` over `held`, as `adoptFolders` and a read take it.
-    private static func listed(_ listed: [Folder], over held: [Folder]?, fresh: Bool, admit: (Folder, Folder) -> Folder?) -> [Folder] {
-        if fresh { return Folders.merged(listed, over: held) }
-        guard var held else { return listed }
-        let byId = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for index in held.indices {
-            if let folder = byId[held[index].id], let next = admit(folder, held[index]) { held[index] = next }
+    /// `listed` over `held`, as `adoptFolders` and a read take it. Begun
+    /// before the person's places last changed (`placed` false), the
+    /// order and folds held stay.
+    static func listed(_ listed: [Folder], over held: [Folder]?, fresh: Bool, placed: Bool, admit: (Folder, Folder) -> Folder?) -> [Folder] {
+        var result: [Folder]
+        if fresh {
+            result = Folders.merged(listed, over: held)
+        } else {
+            guard var kept = held else { return listed }
+            let byId = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for index in kept.indices {
+                if let folder = byId[kept[index].id], let next = admit(folder, kept[index]) { kept[index] = next }
+            }
+            result = kept
         }
-        return held
+        guard !placed, let held else { return result }
+        let places = Dictionary(held.enumerated().map { ($0.element.id, ($0.offset, $0.element.collapsed)) }, uniquingKeysWith: { first, _ in first })
+        for index in result.indices { if let place = places[result[index].id] { result[index].collapsed = place.1 } }
+        let known = result.filter { places[$0.id] != nil }.sorted { places[$0.id]!.0 < places[$1.id]!.0 }
+        return known + result.filter { places[$0.id] == nil }
     }
 
     /// Reads one folder again; one no longer listed goes, unless what the
@@ -1986,10 +2012,10 @@ public actor SyncEngine {
     func readFolders() {
         foldersEpoch += 1
         let epoch = foldersEpoch
-        let sight = folderSight
+        let sight = folderSight, placed = folderPlaces
         Task { [client] in
             guard let response = try? await client.send("GET", "/v0/folders"), let folders = Self.foldersAnswer(response.body) else { return }
-            self.adoptFolders(folders, sight: sight, epoch: epoch)
+            self.adoptFolders(folders, sight: sight, placed: placed, epoch: epoch)
         }
     }
 
@@ -2026,6 +2052,7 @@ public actor SyncEngine {
                 guard let id = place["id"]?.stringValue else { return nil }
                 return (id, place["collapsed"]?.boolValue ?? false, place["orderKey"]?.stringValue ?? "")
             }
+            folderPlaces += 1
             guard let folders = desktop?.folders else { return }
             let next = Folders.placed(folders, places)
             if next != folders {

@@ -306,10 +306,11 @@ public actor IntentOutbox {
             // holding back what follows it: a put waits for its folder's
             // create, a second rename for the first.
             let firstFolder = list.first { $0.kind.isFolder }?.id
-            guard let next = list.first(where: { $0.nextAttemptAt <= time && !inFlight.contains($0.id) && (!$0.kind.isFolder || $0.id == firstFolder) }) else {
+            let eligible = list.filter { !$0.kind.isFolder || $0.id == firstFolder }
+            guard let next = eligible.first(where: { $0.nextAttemptAt <= time && !inFlight.contains($0.id) }) else {
                 if again { continue }
-                // Back when the first one waiting is due.
-                if let due = list.map(\.nextAttemptAt).min() {
+                // Back when the first one that may go is due.
+                if let due = eligible.filter({ !inFlight.contains($0.id) }).map(\.nextAttemptAt).min() {
                     let sleep = sleep
                     waking = Task {
                         try? await sleep(.milliseconds(max(1, due - time)))

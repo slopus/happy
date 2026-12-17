@@ -101,9 +101,12 @@ final class FoldersTests: XCTestCase {
         XCTAssertEqual(all.first { $0.id == "folder:launch" }?.badge, MessagingRules.Badge.none)
         XCTAssertEqual(all.first { $0.id == "folder:launch" }?.mentions, 3)
         XCTAssertEqual(all.first { $0.id == "folder:someday" }?.badge, .mentions(3))
-        // Folded with no mentions: how many of its items are unread.
+        // Folded with no mentions: how many of its items the person's
+        // memberships say are unread, not the agents' own marks (§1.8).
         var desktop = try desktop()
         desktop.conversationReads = []
+        XCTAssertEqual(rows(desktop).first { $0.id == "folder:someday" }?.badge, MessagingRules.Badge.none)
+        desktop.taskMemberships?[2].unread = .object(["since": 1, "reason": "new_messages"])
         XCTAssertEqual(rows(desktop).first { $0.id == "folder:someday" }?.badge, .count(1, mentions: false))
     }
 
@@ -260,5 +263,20 @@ final class FoldersTests: XCTestCase {
         let from = try XCTUnwrap(lifted.firstIndex { $0.id == "folder:launch:bot:helper" })
         let move = try XCTUnwrap(SidebarReorder.move(lifted, at: from, to: place))
         XCTAssertEqual(move, .init(kind: "folderItem", id: "bot:helper", afterId: nil, groupId: "someday", fromGroupId: "launch"))
+    }
+
+    /// A list read begun before the person's places changed brings its
+    /// folders' contents, not their old order and folds.
+    func testAnOlderReadKeepsThePlacesHeld() throws {
+        let held = Folders.placed(try desktop().folders!, [(id: "someday", collapsed: false, orderKey: "a"), (id: "launch", collapsed: true, orderKey: "b")])
+        var listed = try desktop().folders!
+        listed[0].name = "Launched"
+        listed[0].version = "1000000009"
+        let older = SyncEngine.listed(listed, over: held, fresh: true, placed: false) { next, _ in next }
+        XCTAssertEqual(older.map(\.id), ["someday", "launch"])
+        XCTAssertEqual(older.map(\.collapsed), [false, true])
+        XCTAssertEqual(older[1].name, "Launched")
+        let newer = SyncEngine.listed(listed, over: held, fresh: true, placed: true) { next, _ in next }
+        XCTAssertEqual(newer.map(\.id), ["launch", "someday"])
     }
 }

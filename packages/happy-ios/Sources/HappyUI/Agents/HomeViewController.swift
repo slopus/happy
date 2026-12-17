@@ -270,6 +270,7 @@ final class HomeViewController: UIViewController {
         agentHomeQuiets = session?.localSettings.highlightsSubtasks != true
         agentHome = home.quietingSubtasks(agentHomeQuiets)
         sidebar.menusFirst = agentHome.folders != nil
+        sidebar.fixedKinds = agentHome.folders != nil && foldersEngine == nil ? ["folderItem"] : []
         let previous = snapshot.rows
         snapshot = Snapshot()
         snapshot.availability = agentHome.loaded ? .available : .loading
