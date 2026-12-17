@@ -203,7 +203,7 @@ class CloudInviteScreenTest {
         step = CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable)
         rule.waitForIdle()
         rule.onNodeWithText("Join Acme").assertExists()
-        rule.node(ToastTags.TEXT).assertTextEquals("Happy Cloud couldn't be reached. Check your connection and try again.")
+        rule.node(ToastTags.TEXT).assertTextEquals("Happy couldn’t connect to Happy Cloud. Check your connection and try again.")
         assertEquals("the failure moved something", offer, layout())
         val toast = rule.node(ToastTags.TOAST).bounds
         assertDp("at the top", 12.dp, toast.top)
@@ -227,7 +227,7 @@ class CloudInviteScreenTest {
         val loading = layout()
         step = CloudInviteStep.Unloaded(CloudException.Reason.Unreachable)
         rule.waitForIdle()
-        rule.node(ToastTags.TEXT).assertTextEquals("Happy Cloud couldn't be reached. Check your connection and try again.")
+        rule.node(ToastTags.TEXT).assertTextEquals("Happy couldn’t connect to Happy Cloud. Check your connection and try again.")
         assertEquals(loading, layout())
         rule.onNodeWithText("Try again").performClick()
         assertEquals(listOf("retry"), taps)

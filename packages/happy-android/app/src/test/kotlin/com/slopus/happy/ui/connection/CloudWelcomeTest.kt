@@ -177,11 +177,11 @@ class CloudWelcomeTest {
         }
     }
 
-    /** Happy Cloud out of reach says so, in its own words rather than a server address's, and signs nothing out. */
+    /** Happy Cloud out of reach is said about the connection, never a server address, and signs nothing out. */
     @Test
-    fun anUnreachableSignInSaysHappyCloudCouldntBeReached() {
+    fun anUnreachableSignInSaysHappyCouldntConnect() {
         screen(CloudAccountState.Failed(ServerAuthException.Reason.Unreachable))
-        rule.onNodeWithText("Happy Cloud couldn't be reached. Check your connection and try again.").assertExists()
+        rule.onNodeWithText("Happy couldn’t connect to Happy Cloud. Check your connection and try again.").assertExists()
         rule.onNodeWithText("Check the address", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Sign in with GitHub").assertExists()
     }
@@ -227,7 +227,7 @@ class CloudWelcomeTest {
         answers += PasswordSignIn.Failed(CloudException.Reason.Unreachable)
         rule.node(CloudTags.PRIMARY).performClick()
         rule.onNodeWithText("Too many tries", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Happy Cloud couldn't be reached. Check your connection and try again.").assertExists()
+        rule.onNodeWithText("Happy couldn’t connect to Happy Cloud. Check your connection and try again.").assertExists()
         assertEquals(3, tries.size)
         // The browser's sign-in is still there, under it.
         rule.node(CloudTags.SECONDARY).assertExists()

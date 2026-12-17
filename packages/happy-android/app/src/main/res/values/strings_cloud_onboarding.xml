@@ -10,7 +10,7 @@
     <string name="cloud_onboarding_skip_action">Skip</string>
     <string name="cloud_onboarding_check_again">Check again</string>
     <string name="cloud_onboarding_couldnt_skip">Couldn\'t skip this step. Try again.</string>
-    <string name="cloud_onboarding_couldnt_check">Couldn\'t reach the server. Try again.</string>
+    <string name="cloud_onboarding_couldnt_check">Happy couldn’t connect. Check your connection and try again.</string>
     <string name="cloud_onboarding_update_title">Update Happy to continue</string>
     <string name="cloud_onboarding_update_body">This server asks for a step this version of Happy can’t show. Install the latest Happy, then sign in again. You’ll pick up right here.</string>
     <string name="cloud_onboarding_update_action">Open Google Play</string>

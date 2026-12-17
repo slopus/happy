@@ -312,7 +312,15 @@ private fun senderText(sender: GuestSender): String = when (sender) {
 }
 
 @Composable
-internal fun statusText(status: GuestStatus): String = stringResource(
+internal fun statusText(status: GuestStatus): String = when (status) {
+    // Lost or never opened: what the network is doing, where it says.
+    GuestStatus.ConnectionLost -> com.slopus.happy.ui.connection.networkProblem(R.string.guest_status_connection_lost)
+    GuestStatus.OpenFailed -> com.slopus.happy.ui.connection.networkProblem(R.string.guest_status_open_failed)
+    else -> guestStatusLine(status)
+}
+
+@Composable
+private fun guestStatusLine(status: GuestStatus): String = stringResource(
     when (status) {
         GuestStatus.Invalid -> R.string.guest_status_invalid
         GuestStatus.Opening -> R.string.guest_status_opening

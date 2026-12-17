@@ -189,7 +189,12 @@ fun PairingScreen(
         is PairingState.Failed -> {
             words = {
                 Heading(stringResource(R.string.pairing_failed), null)
-                Line(state.reason?.let { stringResource(it.text) } ?: state.message)
+                Line(
+                    state.reason?.let {
+                        // Out of reach: what the network is doing first, where it says.
+                        if (it == com.slopus.happy.connection.AgentConnectionException.Reason.Unavailable) networkProblem(it.text) else stringResource(it.text)
+                    } ?: state.message,
+                )
             }
             actions = { HeroActionsTop(); RoundButton(stringResource(R.string.pairing_done), onDone, Modifier.testTag(PairingTags.DONE)) }
         }

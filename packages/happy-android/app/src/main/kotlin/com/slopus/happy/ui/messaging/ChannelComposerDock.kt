@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.testTag
@@ -161,6 +162,7 @@ internal fun ChannelComposerDock(
     onSend: (String, List<String>) -> Boolean,
 ) {
     val resources = LocalResources.current
+    val context = LocalContext.current
     val colors = HappyTheme.colors
     var focusAsks by remember { mutableIntStateOf(0) }
     // Sending a sheet selection queues the caption while its files finish. Typing something else cancels the queue.
@@ -193,7 +195,7 @@ internal fun ChannelComposerDock(
                 preview = file.preview ?: AttachmentPreview(file.id, "", 0, 0, "", 0, file.name ?: resources.getString(R.string.attach_title)),
                 uploading = file.uploaded == null && file.failure == null,
                 progress = file.fraction,
-                error = file.failure?.let(resources::messagingRefusalText),
+                error = file.failure?.let(context::messagingRefusalText),
                 retryable = file.failure !is MessagingRefusal.FileTooLarge,
             )
         },

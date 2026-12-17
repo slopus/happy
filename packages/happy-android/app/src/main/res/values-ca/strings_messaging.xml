@@ -69,7 +69,7 @@
     <string name="messaging_leave_public_body">Pots tornar-t’hi a unir des d’Explora els canals.</string>
     <string name="messaging_leave_private_body">Algú del canal t’haurà de tornar a afegir.</string>
     <string name="messaging_channel_name_taken">Ja hi ha un canal amb aquest nom.</string>
-    <string name="messaging_error_offline">No s’ha pogut connectar amb el servidor. Torna-ho a provar.</string>
+    <string name="messaging_error_offline">Happy no s’ha pogut connectar. Comprova la connexió i torna-ho a provar.</string>
     <string name="messaging_error_failed">No ha funcionat. Torna-ho a provar.</string>
     <string name="messaging_error_poster">Aquest vídeo encara no té imatge de previsualització. Torna\'l a enviar.</string>
     <string name="messaging_error_missing">Ja no hi és.</string>

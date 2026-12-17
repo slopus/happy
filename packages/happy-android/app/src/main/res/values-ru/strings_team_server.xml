@@ -21,7 +21,7 @@
     <string name="team_server_error_invalid_address">Адрес этого сервера не является корректным адресом https://.</string>
     <string name="team_server_error_no_sign_in">Этот сервер не предлагает вход, доступный с телефона, поэтому добавить его здесь нельзя. Обратитесь к администратору.</string>
     <string name="team_server_error_edge_blocked">Балансировщик нагрузки сервера не пропустил вход. Попросите администратора разрешить /v0/authentication без входа.</string>
-    <string name="team_server_error_unreachable">Не удалось подключиться к серверу. Проверьте адрес и соединение.</string>
+    <string name="team_server_error_unreachable">Happy не удалось подключиться. Проверьте адрес и соединение.</string>
     <string name="team_server_error_denied">Вход отменён или отклонён.</string>
     <string name="team_server_error_expired">Срок этого входа истёк. Попробуйте ещё раз.</string>
     <string name="team_server_error_invalid_token">Служба входа не выдала подходящий токен.</string>

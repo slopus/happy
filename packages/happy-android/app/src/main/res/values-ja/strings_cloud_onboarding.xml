@@ -4,7 +4,7 @@
     <string name="cloud_onboarding_skip_action">スキップ</string>
     <string name="cloud_onboarding_check_again">もう一度確認</string>
     <string name="cloud_onboarding_couldnt_skip">このステップをスキップできませんでした。もう一度お試しください。</string>
-    <string name="cloud_onboarding_couldnt_check">サーバーに接続できませんでした。もう一度お試しください。</string>
+    <string name="cloud_onboarding_couldnt_check">Happy が接続できませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="cloud_onboarding_update_title">続けるには Happy をアップデートしてください</string>
     <string name="cloud_onboarding_update_body">このサーバーは、このバージョンの Happy では表示できないステップを求めています。最新の Happy をインストールして、もう一度サインインしてください。ここから再開できます。</string>
     <string name="cloud_onboarding_update_action">Google Play を開く</string>

@@ -21,9 +21,9 @@
     <string name="cloud_name_taken">%1$s è già in uso.</string>
     <string name="cloud_name_reserved">%1$s è riservato.</string>
     <string name="cloud_failed">Qualcosa è andato storto. Riprova.</string>
-    <string name="cloud_unreachable">Impossibile raggiungere Happy Cloud. Controlla la connessione e riprova.</string>
+    <string name="cloud_unreachable">Happy non è riuscito a connettersi a Happy Cloud. Controlla la connessione e riprova.</string>
     <string name="cloud_connecting">Connessione a %1$s…</string>
-    <string name="cloud_connect_timed_out">%1$s non ha risposto in tempo. Riprova o torna ai tuoi server.</string>
+    <string name="cloud_connect_timed_out">Happy non è riuscito a connettersi a %1$s in tempo. Controlla la connessione e riprova, oppure torna ai tuoi server.</string>
     <string name="cloud_back_to_servers">Torna ai tuoi server</string>
     <string name="cloud_session_expired">L\'accesso a Happy Cloud è terminato. Accedi di nuovo per aprire, creare o unirti a un server. I server già su questo telefono restano connessi.</string>
     <string name="cloud_members">Membri</string>

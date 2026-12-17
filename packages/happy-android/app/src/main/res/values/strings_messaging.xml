@@ -74,7 +74,7 @@
     <string name="messaging_leave_public_body">You can join again from Browse channels.</string>
     <string name="messaging_leave_private_body">Someone in it will have to add you again.</string>
     <string name="messaging_channel_name_taken">A channel with that name already exists.</string>
-    <string name="messaging_error_offline">Couldn\'t reach the server. Try again.</string>
+    <string name="messaging_error_offline">Happy couldn’t connect. Check your connection and try again.</string>
     <string name="messaging_error_failed">That didn\'t work. Try again.</string>
     <string name="messaging_error_poster">This video has no preview picture yet. Send it again.</string>
     <string name="messaging_error_missing">It\'s no longer there.</string>

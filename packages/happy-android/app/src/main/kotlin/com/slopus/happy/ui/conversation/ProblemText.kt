@@ -5,8 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalResources
 import com.slopus.happy.R
+import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.conversation.FailureReason
 import com.slopus.happy.conversation.Problem
+import com.slopus.happy.ui.connection.networkProblem
 
 /** [problem] in the person's language; the agent's own words as it wrote them. */
 fun Resources.problemText(problem: Problem): String = when (problem) {
@@ -45,9 +47,14 @@ fun Resources.failureText(reason: FailureReason): String = when (reason) {
     FailureReason.Unknown -> getString(R.string.conversation_problem_unknown)
 }
 
+/** [problem] in words; an agent out of reach says what the network is doing first ([networkProblem]). */
 @Composable
-@ReadOnlyComposable
-fun problemText(problem: Problem): String = LocalResources.current.problemText(problem)
+fun problemText(problem: Problem): String =
+    if (problem is Problem.Link && problem.reason == AgentConnectionException.Reason.Unavailable) {
+        networkProblem(problem.reason.text)
+    } else {
+        LocalResources.current.problemText(problem)
+    }
 
 @Composable
 @ReadOnlyComposable

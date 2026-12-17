@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.io.File
@@ -42,6 +43,8 @@ class AgentSessions(
     private val foreground: StateFlow<Boolean>,
     /** The phone's default network ([com.slopus.happy.connection.defaultNetwork]). */
     private val network: Flow<Long?> = flowOf(0L),
+    /** Each time the network comes to reach the internet, a Wi-Fi's sign-in done ([com.slopus.happy.connection.validations]). */
+    private val validated: Flow<Unit> = emptyFlow(),
     private val identityRefreshMillis: Long = 60_000,
     /** Desktop's completion chime, for a conversation that finished while its connection is open ([CompletionWatch]). */
     private val chime: () -> Unit = {},
@@ -106,6 +109,10 @@ class AgentSessions(
                     }
                 }
             }
+        }
+        scope.launch {
+            // Past a Wi-Fi's sign-in page: the same network, now reaching the internet, so what waits for the backoff tries now.
+            validated.collect { synchronized(sessions) { sessions.values.toList() }.forEach { it.networkReturned() } }
         }
         scope.launch {
             var known: Set<String>? = null

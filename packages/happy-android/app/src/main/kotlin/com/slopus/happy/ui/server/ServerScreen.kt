@@ -112,7 +112,8 @@ fun ServerScreen(
         urlInvalid = stringResource(R.string.server_url_invalid),
         serverError = stringResource(R.string.server_server_returned_error),
         notHappy = stringResource(R.string.server_not_valid_happy_server),
-        unreachable = stringResource(R.string.server_failed_to_connect_to_server),
+        // Never the server's fault: what the network is doing, else check the address and the connection.
+        unreachable = com.slopus.happy.ui.connection.networkProblem(R.string.team_server_error_unreachable),
         changeServer = stringResource(R.string.server_change_server),
         continueWithServer = stringResource(R.string.server_continue_with_server),
         resetToDefault = stringResource(R.string.server_reset_to_default),

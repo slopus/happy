@@ -69,7 +69,7 @@
     <string name="messaging_leave_public_body">Você pode entrar de novo em Explorar canais.</string>
     <string name="messaging_leave_private_body">Alguém do canal terá que adicionar você de novo.</string>
     <string name="messaging_channel_name_taken">Já existe um canal com esse nome.</string>
-    <string name="messaging_error_offline">Não foi possível falar com o servidor. Tente de novo.</string>
+    <string name="messaging_error_offline">O Happy não conseguiu se conectar. Verifique sua conexão e tente novamente.</string>
     <string name="messaging_error_failed">Não funcionou. Tente de novo.</string>
     <string name="messaging_error_poster">Este vídeo ainda não tem imagem de pré-visualização. Envie de novo.</string>
     <string name="messaging_error_missing">Isso não existe mais.</string>

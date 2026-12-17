@@ -22,7 +22,7 @@
     <string name="team_server_error_invalid_address">This server\'s address isn\'t a valid https:// address.</string>
     <string name="team_server_error_no_sign_in">This server doesn\'t offer a sign-in a phone can use, so it can\'t be added here. Ask your administrator.</string>
     <string name="team_server_error_edge_blocked">The server\'s load balancer didn\'t let sign-in through. Ask your administrator to allow /v0/authentication without signing in.</string>
-    <string name="team_server_error_unreachable">Could not reach the server. Check the address and your connection.</string>
+    <string name="team_server_error_unreachable">Happy couldn’t connect. Check the address and your connection.</string>
     <string name="team_server_error_denied">Sign-in was cancelled or refused.</string>
     <string name="team_server_error_expired">This sign-in expired. Try again.</string>
     <string name="team_server_error_invalid_token">The sign-in service didn\'t return a usable token.</string>

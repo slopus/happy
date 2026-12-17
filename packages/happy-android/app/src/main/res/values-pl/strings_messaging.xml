@@ -69,7 +69,7 @@
     <string name="messaging_leave_public_body">Możesz dołączyć ponownie w Przeglądaj kanały.</string>
     <string name="messaging_leave_private_body">Ktoś z kanału będzie musiał dodać Cię ponownie.</string>
     <string name="messaging_channel_name_taken">Kanał o tej nazwie już istnieje.</string>
-    <string name="messaging_error_offline">Nie udało się połączyć z serwerem. Spróbuj ponownie.</string>
+    <string name="messaging_error_offline">Happy nie może się połączyć. Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="messaging_error_failed">Nie udało się. Spróbuj ponownie.</string>
     <string name="messaging_error_poster">Ten film nie ma jeszcze obrazu podglądu. Wyślij go ponownie.</string>
     <string name="messaging_error_missing">Tego już nie ma.</string>

@@ -21,7 +21,7 @@
     <string name="team_server_error_invalid_address">L\'adreça d\'aquest servidor no és una adreça https:// vàlida.</string>
     <string name="team_server_error_no_sign_in">Aquest servidor no ofereix cap inici de sessió que pugui fer servir un telèfon, així que no es pot afegir aquí. Pregunta-ho a l\'administrador.</string>
     <string name="team_server_error_edge_blocked">L\'equilibrador de càrrega del servidor no ha deixat passar l\'inici de sessió. Demana a l\'administrador que permeti /v0/authentication sense iniciar sessió.</string>
-    <string name="team_server_error_unreachable">No s\'ha pogut connectar amb el servidor. Comprova l\'adreça i la connexió.</string>
+    <string name="team_server_error_unreachable">Happy no s’ha pogut connectar. Comprova l’adreça i la connexió.</string>
     <string name="team_server_error_denied">L\'inici de sessió s\'ha cancel·lat o s\'ha rebutjat.</string>
     <string name="team_server_error_expired">Aquest inici de sessió ha caducat. Torna-ho a provar.</string>
     <string name="team_server_error_invalid_token">El servei d\'inici de sessió no ha retornat un testimoni vàlid.</string>

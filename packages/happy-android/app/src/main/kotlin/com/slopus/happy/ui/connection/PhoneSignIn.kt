@@ -270,7 +270,7 @@ internal fun PhoneSignInScreen(step: PhoneStep, onCancel: () -> Unit, onRetry: (
             PhoneIssue.Invalid -> stringResource(R.string.pairing_error_invalid_code)
             PhoneIssue.Gone -> stringResource(R.string.phone_sign_in_gone)
             PhoneIssue.Denied -> stringResource(R.string.phone_sign_in_denied)
-            PhoneIssue.Unavailable -> stringResource(if (needsNewCode) R.string.phone_sign_in_rescan else R.string.team_server_error_unreachable)
+            PhoneIssue.Unavailable -> if (needsNewCode) stringResource(R.string.phone_sign_in_rescan) else networkProblem(R.string.team_server_error_unreachable)
         },
         onBack = onCancel,
         art = R.raw.state_tv,

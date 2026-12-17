@@ -4,7 +4,7 @@
     <string name="cloud_onboarding_skip_action">Pomiń</string>
     <string name="cloud_onboarding_check_again">Sprawdź ponownie</string>
     <string name="cloud_onboarding_couldnt_skip">Nie udało się pominąć tego kroku. Spróbuj ponownie.</string>
-    <string name="cloud_onboarding_couldnt_check">Nie udało się połączyć z serwerem. Spróbuj ponownie.</string>
+    <string name="cloud_onboarding_couldnt_check">Happy nie może się połączyć. Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="cloud_onboarding_update_title">Zaktualizuj Happy, aby kontynuować</string>
     <string name="cloud_onboarding_update_body">Ten serwer wymaga kroku, którego ta wersja Happy nie potrafi pokazać. Zainstaluj najnowszą wersję Happy i zaloguj się ponownie. Wrócisz dokładnie tutaj.</string>
     <string name="cloud_onboarding_update_action">Otwórz Google Play</string>

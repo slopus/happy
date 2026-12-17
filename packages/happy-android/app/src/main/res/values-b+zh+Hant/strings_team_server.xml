@@ -21,7 +21,7 @@
     <string name="team_server_error_invalid_address">此伺服器的位址不是有效的 https:// 位址。</string>
     <string name="team_server_error_no_sign_in">此伺服器沒有可在手機上使用的登入方式，因此無法在這裡新增。請聯絡管理員。</string>
     <string name="team_server_error_edge_blocked">伺服器的負載平衡器沒有放行登入。請要求管理員允許無需登入存取 /v0/authentication。</string>
-    <string name="team_server_error_unreachable">無法連線到伺服器。請檢查位址和網路連線。</string>
+    <string name="team_server_error_unreachable">Happy 無法連線。請檢查位址和網路連線。</string>
     <string name="team_server_error_denied">登入已取消或遭拒。</string>
     <string name="team_server_error_expired">此次登入已過期。請再試一次。</string>
     <string name="team_server_error_invalid_token">登入服務沒有傳回可用的權杖。</string>

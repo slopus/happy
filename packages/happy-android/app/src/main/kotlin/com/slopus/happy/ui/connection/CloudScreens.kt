@@ -108,6 +108,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -148,6 +149,8 @@ import com.slopus.happy.R
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudName
+import com.slopus.happy.connection.NetworkDiagnosis
+import com.slopus.happy.connection.openNetworkSignIn
 import com.slopus.happy.connection.CloudProvider
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.CloudInviteRefusal
@@ -1108,7 +1111,7 @@ private fun YourServers(
         // Why the list didn't load, over the top until closed, moving nothing.
         var closed by remember(failure) { mutableStateOf(false) }
         header?.invoke { headerInk -> ServersBarEnd(headerInk, opening, email, onCreate, onSignOut, onHelp = { help = true }) }
-        Toast(failure?.takeIf { !closed }?.let { stringResource(cloudFailureText(it)) }, { closed = true })
+        Toast(failure?.takeIf { !closed }?.let { cloudFailureMessage(it) }, { closed = true })
     }
 }
 
@@ -1394,8 +1397,8 @@ private fun CloudWelcome(
         val colors = HappyTheme.colors
         val note = when (state) {
             is CloudAccountState.SignedOut -> if (state.expired) stringResource(R.string.cloud_session_expired) to null else null
-            // Out of reach is Happy Cloud's, not a server address's.
-            is CloudAccountState.Failed -> stringResource(if (state.reason == ServerAuthException.Reason.Unreachable) R.string.cloud_unreachable else failureText(state.reason)) to colors.textDestructive
+            // Out of reach is the network's, said of Happy Cloud and not a server address.
+            is CloudAccountState.Failed -> (if (state.reason == ServerAuthException.Reason.Unreachable) networkProblem(R.string.cloud_unreachable, state.failure, cloud = true) else stringResource(failureText(state.reason))) to colors.textDestructive
             else -> null
         }
         CloudDeck(
@@ -1455,7 +1458,7 @@ private fun CloudWelcome(
             when (val failed = outcome) {
                 PasswordSignIn.Wrong -> NotePill(stringResource(R.string.cloud_test_wrong), HappyTheme.colors.textDestructive)
                 is PasswordSignIn.Locked -> NotePill(stringResource(R.string.cloud_test_locked, failed.minutes), HappyTheme.colors.textDestructive)
-                is PasswordSignIn.Failed -> NotePill(stringResource(cloudFailureText(failed.reason)), HappyTheme.colors.textDestructive)
+                is PasswordSignIn.Failed -> NotePill(cloudFailureMessage(failed.reason), HappyTheme.colors.textDestructive)
                 PasswordSignIn.SignedIn, null -> Unit
             }
         }
@@ -1896,7 +1899,7 @@ fun CloudCreateScreen(
         val good = if (colors.dark) CloudWaitlistSpec.darkGood else CloudWaitlistSpec.lightGood
         val bad = if (colors.dark) CloudWaitlistSpec.darkBad else CloudWaitlistSpec.lightBad
         val (note, color) = when {
-            failure != null && failure != CloudException.Reason.Taken -> (failureMessage ?: stringResource(cloudFailureText(failure))) to bad
+            failure != null && failure != CloudException.Reason.Taken -> (failureMessage ?: cloudFailureMessage(failure)) to bad
             // Sent: what is under way, in place of what was said of the name.
             busy -> stringResource(R.string.cloud_connecting, handle) to null
             name.isEmpty() -> null to null
@@ -2005,7 +2008,7 @@ fun CloudInviteScreen(
     val line = happyTextStyle(fontSize = 15, lineHeight = 20)
     CloudFrame(
         // What didn't work this time, and may the next: over the top, where it moves nothing.
-        notice = failure?.takeIf { !failureClosed }?.let { CloudNotice(stringResource(cloudFailureText(it)), onCloseFailure) },
+        notice = failure?.takeIf { !failureClosed }?.let { CloudNotice(cloudFailureMessage(it), onCloseFailure) },
         title = when {
             refusal == null && server != null -> stringResource(R.string.cloud_invite_title, server.title)
             refusal == null -> stringResource(if (step is CloudInviteStep.Unloaded) R.string.cloud_invite_failed_title else R.string.cloud_invite_loading_title)
@@ -2233,7 +2236,7 @@ private fun emailNotice(outcome: EmailSignIn?, onClose: () -> Unit): CloudNotice
         EmailSignIn.Unavailable -> stringResource(R.string.cloud_email_unavailable)
         is EmailSignIn.Unsupported -> outcome.message ?: stringResource(R.string.cloud_email_unsupported)
         is EmailSignIn.RateLimited -> outcome.message ?: stringResource(R.string.cloud_email_rate_limited)
-        is EmailSignIn.Failed -> stringResource(cloudFailureText(outcome.reason))
+        is EmailSignIn.Failed -> cloudFailureMessage(outcome.reason)
         EmailSignIn.SignedIn, null -> return null
     }
     return CloudNotice(text, onClose)
@@ -2293,8 +2296,8 @@ internal object CloudEmail {
  * by itself and the code is exchanged; or why it failed, with Try again
  * and the way back to Your servers. Should the browser stay open (closed by
  * hand), it can be opened again. Never a wait without end: after
- * [ServerSignInFlow.CONNECT_MILLIS] outside the browser it says the server
- * didn't answer. Failing moves nothing: the title, the line's room and the
+ * [ServerSignInFlow.CONNECT_MILLIS] outside the browser it says Happy
+ * couldn't connect, and what the network is doing where that is known. Failing moves nothing: the title, the line's room and the
  * actions' are kept either way.
  */
 @Composable
@@ -2308,16 +2311,29 @@ fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, i
         timedOut = true
     }
     val back = CloudAction(stringResource(R.string.cloud_back_to_servers), onBack, control = com.slopus.happy.analytics.Control.Back)
+    val network = rememberNetworkDiagnosis()
     if (failed != null || timedOut) {
+        val context = LocalContext.current
+        val unreachable = failed == null || failed == ServerAuthException.Reason.Unreachable || failed == ServerAuthException.Reason.TimedOut
         // Connecting's art stays: the step failed in place.
         CloudFrame(
             title = stringResource(R.string.team_server_failed),
-            body = if (failed != null && failed != ServerAuthException.Reason.TimedOut) stringResource(failureText(failed)) else stringResource(R.string.cloud_connect_timed_out, handle),
+            // Out of reach or out of time is the network's, never the server's.
+            body = when {
+                !unreachable -> stringResource(failureText(failed!!))
+                network == NetworkDiagnosis.Unknown -> stringResource(R.string.cloud_connect_timed_out, handle)
+                else -> stringResource(networkProblemText(network, R.string.cloud_unreachable, cloud = true))
+            },
             art = R.raw.state_boba,
-            primary = CloudAction(stringResource(R.string.team_server_try_again), control = com.slopus.happy.analytics.Control.Retry, onClick = {
-                tries++
-                onRetry()
-            }),
+            // A Wi-Fi waiting at its sign-in page is signed in to first; once it is, Try again is back.
+            primary = if (unreachable && network == NetworkDiagnosis.CaptivePortal(signIn = true)) {
+                CloudAction(stringResource(R.string.network_sign_in), { context.openNetworkSignIn() })
+            } else {
+                CloudAction(stringResource(R.string.team_server_try_again), control = com.slopus.happy.analytics.Control.Retry, onClick = {
+                    tries++
+                    onRetry()
+                })
+            },
             secondary = back,
             steadyButtons = true,
             onBack = onBack,
@@ -2570,3 +2586,8 @@ internal fun cloudFailureText(reason: CloudException.Reason): Int = when (reason
     // The service's own sentence is said where it gave one ([CloudException.error]).
     CloudException.Reason.Failed, CloudException.Reason.Limit -> R.string.cloud_failed
 }
+
+/** [cloudFailureText] in words; Happy Cloud out of reach says what the network is doing ([networkProblem]). */
+@Composable
+internal fun cloudFailureMessage(reason: CloudException.Reason): String =
+    if (reason == CloudException.Reason.Unreachable) networkProblem(R.string.cloud_unreachable, cloud = true) else stringResource(cloudFailureText(reason))

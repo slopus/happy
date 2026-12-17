@@ -21,7 +21,7 @@
     <string name="team_server_error_invalid_address">L\'indirizzo di questo server non è un indirizzo https:// valido.</string>
     <string name="team_server_error_no_sign_in">Questo server non offre un accesso utilizzabile da un telefono, quindi non può essere aggiunto qui. Chiedi al tuo amministratore.</string>
     <string name="team_server_error_edge_blocked">Il bilanciatore di carico del server non ha lasciato passare l\'accesso. Chiedi all\'amministratore di consentire /v0/authentication senza accesso.</string>
-    <string name="team_server_error_unreachable">Impossibile raggiungere il server. Controlla l\'indirizzo e la connessione.</string>
+    <string name="team_server_error_unreachable">Happy non è riuscito a connettersi. Controlla l’indirizzo e la connessione.</string>
     <string name="team_server_error_denied">L\'accesso è stato annullato o rifiutato.</string>
     <string name="team_server_error_expired">Questo accesso è scaduto. Riprova.</string>
     <string name="team_server_error_invalid_token">Il servizio di accesso non ha restituito un token valido.</string>

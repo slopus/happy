@@ -21,7 +21,7 @@
     <string name="team_server_error_invalid_address">此服务器的地址不是有效的 https:// 地址。</string>
     <string name="team_server_error_no_sign_in">此服务器没有可在手机上使用的登录方式，因此无法在这里添加。请联系管理员。</string>
     <string name="team_server_error_edge_blocked">服务器的负载均衡器没有放行登录。请让管理员允许无需登录访问 /v0/authentication。</string>
-    <string name="team_server_error_unreachable">无法连接到服务器。请检查地址和网络连接。</string>
+    <string name="team_server_error_unreachable">Happy 无法连接。请检查地址和网络连接。</string>
     <string name="team_server_error_denied">登录已取消或被拒绝。</string>
     <string name="team_server_error_expired">此次登录已过期。请重试。</string>
     <string name="team_server_error_invalid_token">登录服务没有返回可用的令牌。</string>

@@ -4,7 +4,7 @@
     <string name="cloud_onboarding_skip_action">略過</string>
     <string name="cloud_onboarding_check_again">再次檢查</string>
     <string name="cloud_onboarding_couldnt_skip">無法略過此步驟，請重試。</string>
-    <string name="cloud_onboarding_couldnt_check">無法連線至伺服器，請重試。</string>
+    <string name="cloud_onboarding_couldnt_check">Happy 無法連線。請檢查網路連線後再試一次。</string>
     <string name="cloud_onboarding_update_title">更新 Happy 以繼續</string>
     <string name="cloud_onboarding_update_body">此伺服器要求的步驟，此版本的 Happy 無法顯示。請安裝最新版 Happy，然後重新登入，即可從這裡繼續。</string>
     <string name="cloud_onboarding_update_action">開啟 Google Play</string>

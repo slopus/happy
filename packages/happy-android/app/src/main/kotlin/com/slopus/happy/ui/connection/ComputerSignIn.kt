@@ -470,7 +470,7 @@ internal fun ComputerSignInScreen(
         is ComputerStep.Failed -> {
             words = {
                 HeroTitle(stringResource(R.string.computer_sign_in_failed))
-                Line(stringResource(computerIssueText(step.issue)))
+                Line(if (step.issue == ComputerIssue.Unavailable) networkProblem(R.string.cloud_unreachable, cloud = true) else stringResource(computerIssueText(step.issue)))
             }
             actions = if (step.retry) {
                 {
