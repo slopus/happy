@@ -172,7 +172,12 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
     page<AgentDataStorageRoute> { entry -> AgentDataStorage(graph, nav, entry.toRoute<AgentDataStorageRoute>().connectionId) }
     page<AgentUsageRoute> { entry -> AgentUsagePage(graph, nav, entry.toRoute<AgentUsageRoute>().connectionId) }
     page<AccountDevicesRoute> { entry -> AccountDevicesPage(graph, nav, entry.toRoute<AccountDevicesRoute>().connectionId) }
-    page<AgentBillingRoute> { entry -> AgentBillingPage(graph, nav, entry.toRoute<AgentBillingRoute>().connectionId) }
+    page<AgentBillingRoute> { entry -> AgentBillingPage(graph, nav, entry, entry.toRoute<AgentBillingRoute>().connectionId) }
+    page<BillingSubscriptionRoute> { entry ->
+        val route = entry.toRoute<BillingSubscriptionRoute>()
+        val billing = remember(entry) { nav.getBackStackEntry(AgentBillingRoute(route.connectionId)) }
+        AgentBillingPage(graph, nav, billing, route.connectionId, route.subscriptionId)
+    }
     providerAccountRoutes(graph, nav)
     page<AgentSharingRoute> { entry ->
         val route = entry.toRoute<AgentSharingRoute>()

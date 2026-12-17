@@ -96,8 +96,7 @@ class PaymentsUnavailable : Exception("payments_unavailable")
 /**
  * Adding a card from Cloud onboarding (happy-cluster API.md, "Payments"),
  * behind `payments.manage`: Stripe's hosted setup page, and asking the
- * server to read Stripe again once the person is back. The Billing page
- * stays read only ([PaymentsBackend]).
+ * server to read Stripe again once the person is back. Billing has no card controls.
  */
 object CardSetup {
     /** Stripe's setup page, to open outside the app; [PaymentsUnavailable] where the server takes no payments now. */
