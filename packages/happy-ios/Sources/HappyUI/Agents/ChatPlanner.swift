@@ -256,6 +256,7 @@ actor ChatPlanner {
         case .divider(let label): return Self.divider(label, id: item.id, key: key)
         case .configuration(let change): return Self.configuration(change, id: item.id, key: key)
         case .service(let message): return Self.service(message, id: item.id, key: key)
+        case .call(let entry): return Self.call(entry, id: item.id, key: key)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
@@ -480,7 +481,7 @@ actor ChatPlanner {
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .thinking, .divider, .configuration, .service:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .thinking, .divider, .configuration, .service, .call:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -527,6 +528,69 @@ actor ChatPlanner {
             }
         } ?? []
         return ChatRowPlan(id: id, size: layout.size, items: [.text(placed, layout.label)], hits: hits, accessibilityLabel: line)
+    }
+
+    /// A Happy Call: desktop's call card, on the side of whoever started
+    /// it. Its glyph on its tone's wash, how it went and when (and how long),
+    /// and under a hairline what it offers: joining it, or its recording.
+    /// A tap on the card does what it offers (`openCall`).
+    static func call(_ entry: HappyCallEntry, id: String, key: Key) -> ChatRowPlan {
+        let environment = key.environment
+        let own = entry.startedBy == key.people?.me
+        typealias S = Strings.HappyCalls
+        let title: String = switch (entry.status, entry.outcome) {
+        case (.ringing, _): own ? S.calling : S.incoming
+        case (.active, _): S.inProgress
+        case (_, .missed?): S.missed
+        case (_, .declined?): S.declined
+        case (_, .notConnected?): S.notConnected
+        default: S.voiceCall
+        }
+        let (tint, wash): (ColorToken, ColorToken) = switch (entry.status, entry.outcome) {
+        case (.ringing, _), (.active, _): (Palette.callLive, Palette.callLiveWash)
+        case (_, .missed?), (_, .declined?), (_, .notConnected?): (Palette.callFailed, Palette.callFailedWash)
+        default: (Palette.callEnded, Palette.callEndedWash)
+        }
+        let time = MessageTime.string(entry.startedAt)
+        let meta: String = switch entry.status {
+        case .ended where entry.outcome == .connected && entry.durationMs != nil: [time, S.length(milliseconds: entry.durationMs ?? 0)].joined(separator: " · ")
+        case .ended: time
+        default: S.started(time)
+        }
+        let band: (icon: Icon, text: String, tint: ColorToken)? = switch entry.band {
+        case .join?: entry.joined ? (.ionicons("call"), S.youreIn, Palette.textSecondary) : (.ionicons("call"), S.joinCall, Palette.callLive)
+        case .recording?:
+            switch entry.recording {
+            case .ready(let durationMs): (.ionicons("play-circle"), S.play + " · " + S.clock(milliseconds: durationMs), Palette.unreadText)
+            case .recording: (.ionicons("time-outline"), S.saving, Palette.textSecondary)
+            case .processing: (.ionicons("time-outline"), S.preparing, Palette.textSecondary)
+            case .failed, .none: (.ionicons("alert-circle-outline"), S.recordingUnavailable, Palette.callFailed)
+            }
+        case nil: nil
+        }
+        let titleStyle = ChatTextStyle(.figtree(.semibold), size: 15, lineHeight: 20)
+        let metaStyle = ChatTextStyle(.figtree(.regular), size: 13, lineHeight: 16)
+        let titleText = MeasuredText(titleStyle.string(title, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+        let metaText = MeasuredText(metaStyle.string(meta, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+        let bandText = band.map { MeasuredText(metaStyle.string($0.text, color: $0.tint, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1) }
+        let textWidth = HappyCallCardLayout.textWidth(width: key.width, maxWidth: key.maxContentWidth)
+        let bandWidth = HappyCallCardLayout.bandTextWidth(width: key.width, maxWidth: key.maxContentWidth)
+        let layout = HappyCallCardLayout(width: key.width, maxWidth: key.maxContentWidth, own: own, title: titleText.layout(width: textWidth).size,
+                                         meta: metaText.layout(width: textWidth).size, band: bandText?.layout(width: bandWidth).size)
+        var items: [ChatDrawItem] = [
+            .box(ChatBox(frame: layout.card, fill: Palette.callCard, radius: HappyCallMetrics.cardRadius, depth: Palette.bubbleDepth)),
+            .box(ChatBox(frame: layout.circle, fill: wash, radius: layout.circle.height / 2)),
+            .icon(.ionicons("call"), size: HappyCallMetrics.glyph, frame: layout.glyph, tint: tint),
+            .text(titleText.layout(for: layout.title), layout.title),
+        ]
+        if let frame = layout.meta { items.append(.text(metaText.layout(for: frame), frame)) }
+        if let band, let bandText, let separator = layout.separator, let icon = layout.bandIcon, let label = layout.bandLabel {
+            items.append(.box(ChatBox(frame: separator, fill: Palette.callHairline)))
+            items.append(.icon(band.icon, size: HappyCallMetrics.bandIcon, frame: icon, tint: band.tint))
+            items.append(.text(bandText.layout(for: label), label))
+        }
+        let label = [title, meta, band?.text].compactMap { $0 }.joined(separator: ", ")
+        return ChatRowPlan(id: id, size: layout.size, items: items, hits: [ChatHit(frame: layout.card, action: .openCall(entry.id))], accessibilityLabel: label)
     }
 
     /// A setting of the run changed: desktop's muted notice line, a gear

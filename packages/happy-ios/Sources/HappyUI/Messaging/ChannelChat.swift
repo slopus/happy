@@ -16,11 +16,17 @@ enum ChannelChat {
     static let dividerId = "divider"
     /// A day's pill's item ID: this, then the day's first message's.
     static let dayPrefix = "day:"
+    /// A call's item ID: this, then the call's.
+    static let callPrefix = "call:"
 
     /// The feed's messages and sends as the chat's items, a day's pill over
     /// each day's first. A send keeps its ID once posted, so its row stays
     /// the same row.
-    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, now: Date = Date(), calendar: Calendar = .current) -> [ChatItem] {
+    /// `calls`, the channel's Happy Calls the oldest first, each stand among
+    /// the messages by when it started; those before the oldest message
+    /// held wait until older history is read.
+    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: [HappyCallEntry] = [], now: Date = Date(),
+                                  calendar: Calendar = .current) -> [ChatItem] {
         var items: [ChatItem] = []
         var previous: MessagingWire.Message?
         var lastTime: Double?
@@ -29,7 +35,23 @@ enum ChannelChat {
             let label = Strings.Messaging.day(MessagingRules.day(time, now: now, calendar: calendar), calendar: calendar)
             items.append(ChatItem(id: dayPrefix + id, role: .divider(label), pieces: [], delivery: .sent))
         }
+        var callAt = 0
+        if feed.hasOlder, let first = feed.messages.first {
+            while callAt < calls.count, calls[callAt].startedAt < first.createdAt { callAt += 1 }
+        }
+        func callsUpTo(_ until: Double) {
+            while callAt < calls.count, calls[callAt].startedAt <= until {
+                let call = calls[callAt]
+                callAt += 1
+                dayPill(call.startedAt, before: callPrefix + call.id)
+                lastTime = call.startedAt
+                items.append(ChatItem(id: callPrefix + call.id, role: .call(call), pieces: [], delivery: .sent, time: call.startedAt))
+                // A call stands on its own, in no run.
+                previous = nil
+            }
+        }
         for message in feed.messages {
+            callsUpTo(message.createdAt)
             dayPill(message.createdAt, before: message.id)
             if let lastTime, !MessagingRules.sameDay(lastTime, message.createdAt, calendar: calendar) { previous = nil }
             lastTime = message.createdAt
@@ -60,6 +82,7 @@ enum ChannelChat {
             items.append(item)
             previous = message
         }
+        callsUpTo(.infinity)
         var lastAuthor = previous?.isService == true ? nil : previous?.authorUserId
         for pending in feed.pending {
             dayPill(pending.createdAt, before: pending.id)
