@@ -176,6 +176,28 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// The last of its author's run in a channel: their face is beside it,
     /// and the next message is a new run's.
     public var endsRun = true { didSet { revision = 0 } }
+    /// Emoji reactions on the message, under its last row; empty without.
+    public var reactions: [Reaction] = [] { didSet { revision = 0 } }
+    /// The message the reactions are on (an agent's words after a tool
+    /// call are a row of their own, `<id>/<n>`).
+    public var reactionsOn: String? { didSet { revision = 0 } }
+
+    /// One emoji's chip: how many, and whether the reader is among them.
+    public struct Reaction: Equatable, Sendable {
+        public var emoji: String
+        public var count: Int
+        public var mine: Bool
+
+        public init(emoji: String, count: Int, mine: Bool) {
+            self.emoji = emoji
+            self.count = count
+            self.mine = mine
+        }
+
+        public static func chips(_ held: MessageReactions) -> [Reaction] {
+            held.reactions.filter { $0.count > 0 }.map { Reaction(emoji: $0.emoji, count: $0.count, mine: held.mine.contains($0.emoji)) }
+        }
+    }
 
     public init(id: String, role: Role, pieces: [Piece], delivery: Delivery, turn: String? = nil, time: Double? = nil, author: String? = nil, madeAt: Double? = nil) {
         self.id = id
@@ -210,6 +232,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         if lhs.revision != 0, lhs.revision == rhs.revision { return true }
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
             && lhs.mentions == rhs.mentions && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun
+            && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn
     }
 
     /// Stamps unique across the app, so items of two conversations are never
@@ -593,6 +616,11 @@ public actor Conversation {
     /// (`openAround`): only what it holds takes events, nothing is kept on
     /// the phone, and newer runs come by `loadNewer`.
     private var detached = false
+    /// Each message's reactions, by message ID: what reads bring, events
+    /// move on (live `message.updated` events never carry them).
+    private var reactions: [String: MessageReactions] = [:]
+    /// The reader, whose own reactions an event's change moves.
+    private var me: String?
 
     /// The runs, their messages, the pending ones and the runs' times,
     /// found by key (`Transcript`).
@@ -1082,6 +1110,7 @@ public actor Conversation {
             for message in run.messages ?? [] { messages[message.id] = message }
         }
         for message in start.pending ?? [] { messages[message.id] = message }
+        takeReactions(history.runs.flatMap { $0.messages ?? [] } + (start.pending ?? []))
         transcript.replace(runs: runs, messages: messages, pending: (start.pending ?? []).map(\.id), times: times)
         let readAt = start.cursor.flatMap { first in history.cursor.map { min(first, $0) } }
         adoptStreams(history, pending: start.pending ?? [], readAt: readAt)
@@ -1211,6 +1240,7 @@ public actor Conversation {
         }
         transcript.replace(runs: page.runs.map { .init(id: $0.id, messageIds: ($0.messages ?? []).map(\.id)) }, messages: messages,
                            pending: transcript.pending, times: times)
+        takeReactions(page.runs.flatMap { $0.messages ?? [] })
         adoptStreams(page, pending: [], readAt: page.cursor)
         forgetUnheld()
         detached = page.hasMoreAfter == true && page.anchorPending != true
@@ -1243,6 +1273,7 @@ public actor Conversation {
                 }
             }
             adoptStreams(page, pending: [], readAt: page.cursor)
+            takeReactions(page.runs.flatMap { $0.messages ?? [] })
             if !page.hasMore {
                 anchoring = true
                 reload()
@@ -1280,6 +1311,7 @@ public actor Conversation {
             let page = try await client.messages(agentId, before: first)
             guard transcript.runs.first?.id == first else { return }
             transcript.prepend(page.runs.filter { transcript.run($0.id) == nil })
+            takeReactions(page.runs.flatMap { $0.messages ?? [] })
             snapshot.hasMore = page.hasMore
             publish()
             // A page that lands after its reader left goes again with the rest.
@@ -1365,6 +1397,82 @@ public actor Conversation {
 
     static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
+    // MARK: Reactions
+
+    /// The reader's user ID, whose own reactions events move.
+    public func setMe(_ userId: String?) { me = userId }
+
+    /// The reactions `messages` were read with: a message without any has none.
+    private func takeReactions(_ messages: [AgentWire.Message]) {
+        for message in messages where !AgentWire.Message.isLocal(message.id) { reactions[message.id] = message.heldReactions }
+    }
+
+    /// Each message's chips on its last row of words.
+    private func attachReactions(_ items: inout [ChatItem]) {
+        guard reactions.values.contains(where: { !$0.isEmpty }) else { return }
+        var last: [String: Int] = [:]
+        for (index, item) in items.enumerated() {
+            switch item.role {
+            case .user, .agent: break
+            default: continue
+            }
+            let messageId = String(item.id.prefix { $0 != "/" })
+            if reactions[messageId]?.isEmpty == false { last[messageId] = index }
+        }
+        for (messageId, index) in last {
+            guard let held = reactions[messageId] else { continue }
+            items[index].reactions = ChatItem.Reaction.chips(held)
+            items[index].reactionsOn = messageId
+        }
+    }
+
+    /// `message.reactions.updated`: the next revision applied, a gap read again.
+    private func reactionsChanged(_ payload: JSONValue) {
+        guard let messageId = payload["messageId"]?.stringValue, transcript.holds(messageId),
+              let revision = payload["revision"]?.numberValue.flatMap(Int.init(exactly:)),
+              let list = MessageReactions.reactions(payload["reactions"]) else { return }
+        var held = reactions[messageId] ?? MessageReactions()
+        switch held.apply(revision: revision, reactions: list, change: MessageReactions.Change(payload["change"]), me: me) {
+        case .applied: reactions[messageId] = held
+        case .stale: return
+        case .gap: rereadReactions(messageId)
+        }
+    }
+
+    private func rereadReactions(_ messageId: String) {
+        let (client, agentId) = (client, agentId)
+        Task {
+            guard let answer = try? await client.reactions(agentId, messageId: messageId) else { return }
+            self.tookReactions(answer, for: messageId)
+        }
+    }
+
+    private func tookReactions(_ answer: ReactionsAnswer, for messageId: String) {
+        let held = answer.held
+        // An event that came meanwhile stands over an older answer.
+        if let current = reactions[messageId], current.revision > held.revision { return }
+        reactions[messageId] = held
+        publish()
+    }
+
+    /// The reader's own `emoji` on `messageId`, added or taken back: shown at
+    /// once, then as the server answers. A refusal reads the message's
+    /// reactions again and is thrown.
+    public func react(_ messageId: String, emoji: String) async throws {
+        var held = reactions[messageId] ?? MessageReactions()
+        let on = !held.mine.contains(emoji)
+        held.toggle(emoji, me: me)
+        reactions[messageId] = held
+        publish()
+        do {
+            let answer = try await client.react(agentId, messageId: messageId, emoji: emoji, on: on)
+            tookReactions(answer, for: messageId)
+        } catch {
+            rereadReactions(messageId)
+            throw error
+        }
+    }
+
     private func windowHolds(_ type: String, _ payload: JSONValue) -> Bool {
         switch type {
         case "message.created", "message.updated", "message.partial", "message.delta", "message.deleted":
@@ -1412,6 +1520,8 @@ public actor Conversation {
                 break
             }
             streamChanged(id)
+        case "message.reactions.updated":
+            reactionsChanged(payload)
         case "run.started":
             guard let runId = payload["run"]?["id"]?.stringValue else { return }
             transcript.accept(payload["acceptedMessageIds"]?.arrayValue?.compactMap(\.stringValue) ?? [], into: runId)
@@ -1911,6 +2021,7 @@ public actor Conversation {
         guard let persistence, let value = try? await persistence.keptConversation("conversation:\(agentId)"),
               let kept = try? KeptConversation.decode(value) else { return }
         refreshesInFull = kept.schema != KeptConversation.schema
+        takeReactions(Array(kept.messages.values))
         transcript.replace(runs: kept.runs.map { .init(id: $0.id, messageIds: $0.messageIds) }, messages: kept.messages, pending: kept.pending,
                            times: Dictionary(kept.runs.compactMap { run in run.time.map { (run.id, $0) } }, uniquingKeysWith: { _, last in last }))
         forgetUnheld()
@@ -2724,6 +2835,7 @@ public actor Conversation {
             items.append(ChatItem(id: notice.id, role: .actionResult(notice.result), pieces: [], delivery: .pending, time: notice.result.at).stamped())
             snapshot.actionResults.append(notice.result)
         }
+        attachReactions(&items)
         snapshot.items = items
         // Only steering for a run already going: a send that starts one is
         // its first message, not next in line.

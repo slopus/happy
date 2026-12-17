@@ -66,6 +66,8 @@ public actor ChannelFeed {
     private var online = false
     private var cacheSave: Task<Void, Never>?
     private var saved: Cached?
+    /// The reader, whose own reactions events move.
+    private var me: String?
     /// Where the window's newer page starts (`hasNewer`).
     private var newerCursor: Int?
     /// The newest page read replaces what is held: the window let go.
@@ -378,9 +380,11 @@ public actor ChannelFeed {
         }
         switch envelope["type"]?.stringValue {
         case "messaging.message.created", "messaging.message.updated":
-            guard let message = decode(payload["message"], MessagingWire.Message.self), message.channelId == channelId else { return }
+            guard var message = decode(payload["message"], MessagingWire.Message.self), message.channelId == channelId else { return }
             // Past a window short of the newest: read when its reader gets there.
             if state.hasNewer, !state.messages.contains(where: { $0.id == message.id }) { return }
+            // Events never carry reactions: the ones held stay.
+            if message.reactions == nil, let held = state.messages.first(where: { $0.id == message.id })?.heldReactions { message.setReactions(held) }
             // A message past a gap: what's between is read.
             if let through, envelope["type"]?.stringValue == "messaging.message.created" {
                 if message.seq == through + 1 {
@@ -391,6 +395,19 @@ public actor ChannelFeed {
                 }
             }
             merged([message])
+        case "messaging.reactions.updated":
+            guard payload["channelId"]?.stringValue == channelId, let messageId = payload["messageId"]?.stringValue,
+                  let index = state.messages.firstIndex(where: { $0.id == messageId }),
+                  let revision = payload["revision"]?.numberValue.flatMap(Int.init(exactly:)),
+                  let list = MessageReactions.reactions(payload["reactions"]) else { return }
+            var held = state.messages[index].heldReactions ?? MessageReactions()
+            switch held.apply(revision: revision, reactions: list, change: MessageReactions.Change(payload["change"]), me: me) {
+            case .applied:
+                state.messages[index].setReactions(held)
+                publish()
+            case .stale: break
+            case .gap: rereadReactions(messageId)
+            }
         case "messaging.member.updated":
             guard let userId = payload["userId"]?.stringValue else { return }
             var members = state.members.filter { $0.userId != userId }
@@ -403,6 +420,47 @@ public actor ChannelFeed {
         default:
             break
         }
+    }
+
+    // MARK: Reactions
+
+    /// The reader's user ID, whose own reactions events move.
+    public func setMe(_ userId: String?) { me = userId }
+
+    /// The reader's own `emoji` on `messageId`, added or taken back: shown
+    /// at once, then as the server answers. A refusal reads the message's
+    /// reactions again and is thrown.
+    public func react(_ messageId: String, emoji: String) async throws {
+        guard let index = state.messages.firstIndex(where: { $0.id == messageId }) else { return }
+        var held = state.messages[index].heldReactions ?? MessageReactions()
+        let on = !held.mine.contains(emoji)
+        held.toggle(emoji, me: me)
+        state.messages[index].setReactions(held)
+        publish()
+        do {
+            let answer = try await routes.channelReact(channelId, messageId: messageId, emoji: emoji, on: on)
+            tookReactions(answer, for: messageId)
+        } catch {
+            rereadReactions(messageId)
+            throw error
+        }
+    }
+
+    private func rereadReactions(_ messageId: String) {
+        let (routes, id) = (routes, channelId)
+        Task {
+            guard let answer = try? await routes.channelReactions(id, messageId: messageId) else { return }
+            self.tookReactions(answer, for: messageId)
+        }
+    }
+
+    private func tookReactions(_ answer: ReactionsAnswer, for messageId: String) {
+        guard let index = state.messages.firstIndex(where: { $0.id == messageId }) else { return }
+        let held = answer.held
+        // An event that came meanwhile stands over an older answer.
+        if let current = state.messages[index].heldReactions, current.revision > held.revision { return }
+        state.messages[index].setReactions(held.isEmpty && held.revision == 0 ? nil : held)
+        publish()
     }
 
     // MARK: Writing

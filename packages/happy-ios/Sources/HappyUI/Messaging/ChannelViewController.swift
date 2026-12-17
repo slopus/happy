@@ -265,7 +265,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                 self.feedChanged(state)
             }
         })
-        Task { await feed.start() }
+        let me = session.home.userId
+        Task { [feed] in
+            await feed.setMe(me)
+            await feed.start()
+        }
         registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.replan()
         }
@@ -873,6 +877,31 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         return [link].compactMap { $0 } + ownActions(message)
     }
 
+    /// What a held message's reaction bar offers, where the server takes
+    /// reactions: the quick emoji the message still admits.
+    private func liftReactions(_ id: String) -> LiftReactions? {
+        guard session.home.serves("reactions"), let message = feedState.messages.first(where: { $0.id == id }),
+              message.status == .active, !message.isService else { return nil }
+        let held = message.heldReactions ?? MessageReactions()
+        let emoji = MessageReactions.quick.filter(held.admits)
+        guard !emoji.isEmpty else { return nil }
+        return LiftReactions(emoji: emoji, mine: Set(held.mine)) { [weak self] emoji in self?.react(message.id, emoji: emoji) }
+    }
+
+    /// The reader's reaction `emoji` on `messageId` added, or taken back
+    /// when it is theirs: at once, then as the server answers.
+    private func react(_ messageId: String, emoji: String) {
+        guard session.home.serves("reactions") else { return }
+        Haptics.play(.pick)
+        Task { [weak self, feed] in
+            do { try await feed.react(messageId, emoji: emoji) }
+            catch {
+                guard let self else { return }
+                Alerts.show(Strings.Chat.reactionFailed, ChatViewController.describeReaction(error), on: self)
+            }
+        }
+    }
+
     private func ownActions(_ message: MessagingWire.Message) -> [MenuItem] {
         let me = session.home.userId
         let admin = joined?.membership.role == .admin && joined?.channel.kind == .channel
@@ -1035,6 +1064,8 @@ extension ChannelViewController: AgentChatTranscriptHost {
             openProfile(userId)
         case .openCall(let callId):
             calls.open(callId)
+        case .react(let messageId, let emoji):
+            react(messageId, emoji: emoji)
         case .openArtifact(let artifact):
             openArtifact(artifact, session: session)
         default:
@@ -1073,7 +1104,7 @@ extension ChannelViewController: AgentChatTranscriptHost {
                 plan: plan, selection: selection,
                 canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                 setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                host: self, actions: actions
+                host: self, actions: actions, reactions: liftReactions(plan.id)
             )
             if MessageLiftOverlay.present(source, in: window) != nil { return }
         }

@@ -79,6 +79,10 @@ enum ChannelChat {
             item.edited = message.editedAt != nil && !deleted
             item.deleted = deleted
             item.continues = !MessagingRules.startsGroup(message, after: previous)
+            if !deleted, let held = message.heldReactions {
+                item.reactions = ChatItem.Reaction.chips(held)
+                item.reactionsOn = message.id
+            }
             items.append(item)
             previous = message
         }

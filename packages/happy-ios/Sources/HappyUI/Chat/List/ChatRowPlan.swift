@@ -389,6 +389,8 @@ enum ChatRowAction: Equatable, Sendable {
     /// A Happy Call's card in a channel, by call ID: join it while it goes
     /// on, play its recording once it has one.
     case openCall(String)
+    /// A reaction's chip: the reader's own `emoji` on the message, added or taken back.
+    case react(messageId: String, emoji: String)
 
     // Long presses
 

@@ -442,6 +442,17 @@ public final class AgentClient: Sendable {
         return try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
     }
 
+    /// The reader's own `emoji` on message `messageId`, added or taken back.
+    public func react(_ agentId: String, messageId: String, emoji: String, on: Bool) async throws -> ReactionsAnswer {
+        try await decode(ReactionsAnswer.self, on ? "PUT" : "DELETE",
+                         "/v0/agents/\(Self.escape(agentId))/messages/\(Self.escape(messageId))/reactions/\(Self.escape(emoji))")
+    }
+
+    /// A message's reactions read again (an event was missed).
+    public func reactions(_ agentId: String, messageId: String) async throws -> ReactionsAnswer {
+        try await decode(ReactionsAnswer.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages/\(Self.escape(messageId))/reactions")
+    }
+
     /// The runs around one message, whole, about `limit / 2` messages
     /// either side (a link to it, a mention); 404 when it isn't there.
     public func messages(_ agentId: String, around messageId: String, limit: Int = 100) async throws -> AgentWire.MessagesResponse {

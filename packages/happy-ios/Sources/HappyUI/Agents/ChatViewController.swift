@@ -535,7 +535,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if !previewing {
             let conversation = conversation
             let drafts = session.drafts
-            Task { await conversation.useDrafts(drafts) }
+            let me = session.home.userId
+            Task {
+                await conversation.setMe(me)
+                await conversation.useDrafts(drafts)
+            }
         }
         // A failure card names the models it offers from the catalog.
         modelsWatch = session.models.watch { [weak self] in self?.reconcileMode(); self?.updateChips(); self?.replan() }
@@ -2225,6 +2229,40 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId))
     }
 
+    /// What a held message's reaction bar offers, where the server takes
+    /// reactions and the message is in: the quick emoji it still admits.
+    private func liftReactions(forPlan id: String) -> LiftReactions? {
+        guard session.home.serves("reactions"), let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent,
+              !AgentWire.Message.isLocal(id), !media.agentId.isEmpty else { return nil }
+        let messageId = String(id.prefix { $0 != "/" })
+        let chips = chat.items.first { $0.reactionsOn == messageId }?.reactions ?? []
+        let held = MessageReactions(reactions: chips.map { .init(emoji: $0.emoji, count: $0.count) }, mine: chips.filter(\.mine).map(\.emoji))
+        let emoji = MessageReactions.quick.filter(held.admits)
+        guard !emoji.isEmpty else { return nil }
+        return LiftReactions(emoji: emoji, mine: Set(held.mine)) { [weak self] emoji in self?.react(messageId, emoji: emoji) }
+    }
+
+    /// The reader's reaction `emoji` on `messageId` added, or taken back
+    /// when it is theirs: at once, then as the server answers.
+    private func react(_ messageId: String, emoji: String) {
+        guard session.home.serves("reactions") else { return }
+        Haptics.play(.pick)
+        let conversation = conversation
+        Task { [weak self] in
+            do { try await conversation.react(messageId, emoji: emoji) }
+            catch {
+                guard let self else { return }
+                Alerts.show(Strings.Chat.reactionFailed, Self.describeReaction(error), on: self)
+            }
+        }
+    }
+
+    /// A refusal the person can act on: a message full of reactions says so.
+    static func describeReaction(_ error: Error) -> String {
+        if case .status(409, "too_many_reactions", _)? = error as? AgentClientError { return Strings.Chat.tooManyReactions }
+        return Store.describe(error)
+    }
+
     /// The transcript is up: history read and its rows, if any, laid out.
     private var drawn: Bool { chat.loaded && (chat.items.isEmpty || planShown) }
 
@@ -2724,6 +2762,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// What a tap on a row's action does, from either transcript.
     func act(_ action: ChatRowAction) {
         switch action {
+        case .react(let messageId, let emoji):
+            react(messageId, emoji: emoji)
         case .copyMessage(let id, let text):
             UIPasteboard.general.string = text
             showCopied(id)
@@ -3315,7 +3355,8 @@ extension ChatViewController: AgentChatTranscriptHost {
                     plan: plan, selection: selection,
                     canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                     setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                    host: self, actions: [link(forPlan: plan.id)].compactMap { $0 }
+                    host: self, actions: [link(forPlan: plan.id)].compactMap { $0 },
+                    reactions: liftReactions(forPlan: plan.id)
                 )
                 if MessageLiftOverlay.present(source, in: window) != nil { return }
             default:

@@ -43,6 +43,22 @@ final class MessageLiftLayoutTests: XCTestCase {
         XCTAssertEqual(layout.offset, 0)
     }
 
+    func testTheReactionBarStandsOverTheMessageAlongItsEdge() {
+        let layout = MessageLiftLayout(screen: screen, top: 62, bottom: 34, source: CGRect(x: 180, y: 400, width: 210, height: 60), menu: menu, reactions: CGSize(width: 264, height: 48), side: .trailing)
+        XCTAssertEqual(layout.viewport, CGRect(x: 180, y: 400, width: 210, height: 60))
+        // 390 - 7 - 264, and 400 - 7 - 48.
+        XCTAssertEqual(layout.reactions, CGRect(x: 119, y: 345, width: 264, height: 48))
+        XCTAssertEqual(layout.menu.minY, 467)
+    }
+
+    func testAMessageAtTheTopComesDownUnderItsReactionBar() {
+        let layout = MessageLiftLayout(screen: screen, top: 62, bottom: 34, source: CGRect(x: 16, y: 20, width: 300, height: 40), menu: menu, reactions: CGSize(width: 264, height: 48), side: .leading)
+        // 62 + 8 + 48 + 7.
+        XCTAssertEqual(layout.viewport.minY, 125)
+        XCTAssertEqual(layout.reactions, CGRect(x: 18, y: 70, width: 264, height: 48))
+        XCTAssertEqual(MessageLiftLayout(screen: screen, top: 62, bottom: 34, source: CGRect(x: 16, y: 20, width: 300, height: 40), menu: menu, side: .leading).reactions, .zero)
+    }
+
     func testTheMenuKeepsTwelveFromTheSides() {
         let layout = MessageLiftLayout(screen: screen, top: 62, bottom: 34, source: CGRect(x: 300, y: 300, width: 90, height: 40), menu: menu, side: .leading)
         XCTAssertEqual(layout.menu.minX, 170)

@@ -44,6 +44,11 @@ public struct HomeSnapshot: Equatable, Sendable {
     public var botKinds = false
     /// The server keeps "Hide subtasks" (`DesktopSettingKeys.hideSubtasks`).
     public var hidesSubtasksServed = false
+    /// The capability flags the server's health says are on
+    /// (`reactions`, `messagePins`, `typing`…): a feature shows only when its flag does.
+    public var capabilities: Set<String> = []
+
+    public func serves(_ flag: String) -> Bool { capabilities.contains(flag) }
     /// The person's pinned tasks as home shows them, the changes made here
     /// laid over; nil from a server without pins.
     public var taskPins: TaskPins?
@@ -1486,6 +1491,7 @@ public actor SyncEngine {
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
+            snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
             shownRows = Dictionary(snapshot.rows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
             snapshot.userId = desktop.profile?.userId
             snapshot.profilePhoto = desktop.profile?.photo?.thumbhash

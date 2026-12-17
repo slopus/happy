@@ -53,6 +53,17 @@ struct MessageLiftSource {
     /// Select (a channel's Mark unread, Edit, Delete); each runs once the
     /// message is put back.
     var actions: [MenuItem] = []
+    /// The quick reactions over the message, where it takes them.
+    var reactions: LiftReactions?
+}
+
+/// What a lifted message's reaction bar offers: the quick emoji, which of
+/// them are the reader's own already, and what a pick does, run once the
+/// message is put back.
+struct LiftReactions {
+    var emoji: [String]
+    var mine: Set<String>
+    var pick: (String) -> Void
 }
 
 /// A held message lifted out of the chat, as Telegram lifts one into its
@@ -83,6 +94,7 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
     private let planView = ChatPlanView()
     let selection: MessageTextSelectionView
     let menu: HoldMenuView
+    private let bar: ReactionBarView?
     /// The message in its row: what lifts, in the row's coordinates.
     private let lifted: CGRect
     private let layout: MessageLiftLayout
@@ -123,11 +135,14 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
             MenuItem(title: Strings.Chat.copy, icon: "copy-outline") { target.overlay?.copy(whole) },
             MenuItem(title: Strings.MessageSelection.select, icon: "text-outline") { target.overlay?.selection.selectAll() },
         ]] + (actions.isEmpty ? [] : [actions]))
+        bar = source.reactions.map { reactions in
+            ReactionBarView(reactions) { emoji in target.overlay?.dismiss { reactions.pick(emoji) } }
+        }
         self.selection = MessageTextSelectionView(selectable: selection, size: source.plan.size)
         let insets = window.safeAreaInsets
         layout = MessageLiftLayout(
             screen: window.bounds.size, top: insets.top, bottom: insets.bottom, source: from, menu: menu.layout.size,
-            side: MessageLiftLayout.side(of: lifted, in: source.plan.size.width)
+            reactions: bar?.bounds.size ?? .zero, side: MessageLiftLayout.side(of: lifted, in: source.plan.size.width)
         )
         super.init(frame: window.bounds)
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -195,6 +210,10 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         menu.frame = layout.menu
         menu.onPick = { item in item.run() }
         addSubview(menu)
+        if let bar {
+            bar.frame = layout.reactions
+            addSubview(bar)
+        }
         target.overlay = self
     }
 
@@ -243,6 +262,13 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         menu.layer.add(LiftMotion.ease("opacity", from: 0, to: 1, duration: M.menuFadeDuration).removedOnCompletion(), forKey: "in-fade")
         menu.layer.add(LiftMotion.spring("transform.scale", from: 0.01, to: 1), forKey: "in-scale")
         menu.layer.add(LiftMotion.spring("position", from: NSValue(cgPoint: menuFrom), to: NSValue(cgPoint: .zero), additive: true), forKey: "in-position")
+        if let bar {
+            // The bar grows out of the message's head.
+            let barFrom = CGPoint(x: 0, y: -distance + bar.bounds.height / 2 + MessageLiftLayout.Metrics.spacing)
+            bar.layer.add(LiftMotion.ease("opacity", from: 0, to: 1, duration: M.menuFadeDuration).removedOnCompletion(), forKey: "in-fade")
+            bar.layer.add(LiftMotion.spring("transform.scale", from: 0.01, to: 1), forKey: "in-scale")
+            bar.layer.add(LiftMotion.spring("position", from: NSValue(cgPoint: barFrom), to: NSValue(cgPoint: .zero), additive: true), forKey: "in-position")
+        }
     }
 
     /// Back into the chat over 0.2 s, to where the row is now; `then` runs
@@ -265,8 +291,10 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         let menuScale: CGFloat = now(menu.layer, "transform.scale", 1)
         let menuAt: CGPoint = now(menu.layer, "position", menu.layer.position)
         let menuOffset = CGPoint(x: menuAt.x - menu.layer.position.x, y: menuAt.y - menu.layer.position.y)
+        let barScale: CGFloat = bar.map { now($0.layer, "transform.scale", 1) } ?? 1
         viewport.layer.removeAllAnimations()
         menu.layer.removeAllAnimations()
+        bar?.layer.removeAllAnimations()
         // Where the row is now: it may have moved while the copy was up.
         let target: CGRect? = source.canvas().flatMap { canvas in
             canvas.window == nil ? nil : canvas.convert(lifted, to: self)
@@ -274,7 +302,7 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         let back = target.map { viewport.frame.minY - ($0.minY + viewport.contentOffset.y) } ?? 0
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in self?.finish(then) }
-        for layer in [backdrop.layer, dim.layer, menu.layer] {
+        for layer in [backdrop.layer, dim.layer, menu.layer] + [bar?.layer].compactMap({ $0 }) {
             layer.add(LiftMotion.ease("opacity", from: now(layer, "opacity", layer.opacity), to: 0, duration: M.dismissDuration), forKey: "out-fade")
         }
         if target != nil {
@@ -285,6 +313,11 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         menu.layer.add(LiftMotion.ease("transform.scale", from: menuScale, to: 0.01, duration: M.dismissDuration), forKey: "out-scale")
         let menuTo = CGPoint(x: 0, y: -back - menu.bounds.height / 2 - M.spacing)
         menu.layer.add(LiftMotion.ease("position", from: NSValue(cgPoint: menuOffset), to: NSValue(cgPoint: menuTo), duration: M.dismissDuration, additive: true), forKey: "out-position")
+        if let bar {
+            bar.layer.add(LiftMotion.ease("transform.scale", from: barScale, to: 0.01, duration: M.dismissDuration), forKey: "out-scale")
+            let barTo = CGPoint(x: 0, y: -back + bar.bounds.height / 2 + M.spacing)
+            bar.layer.add(LiftMotion.ease("position", from: NSValue(cgPoint: .zero), to: NSValue(cgPoint: barTo), duration: M.dismissDuration, additive: true), forKey: "out-position")
+        }
         CATransaction.commit()
     }
 
@@ -345,6 +378,12 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         menu.layer.add(LiftMotion.ease("opacity", from: menu.layer.presentation()?.opacity ?? menu.layer.opacity, to: to, duration: 0.2).removedOnCompletion(), forKey: "selecting")
         menu.layer.opacity = to
         menu.accessibilityElementsHidden = active
+        if let bar {
+            bar.isUserInteractionEnabled = !active
+            bar.layer.add(LiftMotion.ease("opacity", from: bar.layer.presentation()?.opacity ?? bar.layer.opacity, to: to, duration: 0.2).removedOnCompletion(), forKey: "selecting")
+            bar.layer.opacity = to
+            bar.accessibilityElementsHidden = active
+        }
     }
 
     #if DEBUG || HAPPY_FIXTURES
@@ -353,6 +392,7 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         var value: [String: Any] = [:]
         value["viewport"] = [viewport.frame.minX, viewport.frame.minY, viewport.frame.width, viewport.frame.height].map { Double($0) }
         value["menu"] = menu.layer.opacity > 0 ? [menu.frame.minX, menu.frame.minY, menu.frame.width, menu.frame.height].map { Double($0) } : []
+        value["reactions"] = bar.map { [$0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height].map { Double($0) } } ?? []
         value["offset"] = Double(viewport.contentOffset.y)
         value["contentHeight"] = Double(viewport.contentSize.height)
         value["selected"] = selection.selectedText ?? NSNull()
@@ -396,5 +436,39 @@ private final class LiftDim: UIView {
         activate?()
         return true
     }
+}
+/// The quick reactions over a lifted message: each emoji a button, the
+/// reader's own on a tint, over the menu's blurred panel.
+private final class ReactionBarView: UIView {
+    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+
+    init(_ reactions: LiftReactions, pick: @escaping (String) -> Void) {
+        typealias L = ReactionBarLayout
+        super.init(frame: CGRect(origin: .zero, size: L.size(count: reactions.emoji.count)))
+        accessibilityIdentifier = "reaction-bar"
+        layer.cornerRadius = L.height / 2
+        layer.cornerCurve = .continuous
+        clipsToBounds = true
+        blur.frame = bounds
+        blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        blur.contentView.backgroundColor = UIColor(Palette.holdMenu)
+        addSubview(blur)
+        for (index, emoji) in reactions.emoji.enumerated() {
+            let mine = reactions.mine.contains(emoji)
+            let button = UIButton(type: .custom)
+            button.frame = L.item(index)
+            button.setTitle(emoji, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: L.emojiSize)
+            button.layer.cornerRadius = L.item / 2
+            button.backgroundColor = mine ? UIColor(Palette.reactionChipMine) : nil
+            button.isSelected = mine
+            button.accessibilityLabel = Strings.Chat.react(emoji)
+            button.accessibilityIdentifier = "react-\(emoji)"
+            button.addAction(UIAction { _ in pick(emoji) }, for: .touchUpInside)
+            addSubview(button)
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 }
 #endif
