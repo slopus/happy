@@ -45,7 +45,8 @@ def optJson {α : Type} (f : α → Json) : Option α → Json
   | none => Json.null
 
 def homeJson (h : Home) : Json :=
-  Json.mkObj [("waitlist", Json.bool h.waitlist), ("servers", Json.arr (h.servers.map natJson).toArray)]
+  Json.mkObj [("waitlist", Json.bool h.waitlist), ("servers", Json.arr (h.servers.map natJson).toArray),
+    ("chat", Json.bool h.chat), ("chats", Json.arr (h.chats.map natJson).toArray)]
 
 def problemJson : Problem → Json
   | .taken => "taken"
@@ -75,6 +76,10 @@ def screenJson (s : Screen) : Json :=
   | .creating h n t =>
     Json.mkObj [("screen", "creating"), ("home", homeJson h), ("form", form), ("name", natJson n),
       ("ticket", natJson t)]
+  | .creatingChat h t =>
+    Json.mkObj [("screen", "creatingChat"), ("home", homeJson h), ("ticket", natJson t)]
+  | .chatting h s =>
+    Json.mkObj [("screen", "chatting"), ("home", homeJson h), ("server", natJson s)]
   | .connecting h s t =>
     Json.mkObj [("screen", "connecting"), ("home", optJson homeJson h), ("server", natJson s),
       ("ticket", natJson t)]
@@ -115,6 +120,7 @@ def eventJson : Event → Json
   | .serverTapped s => Json.mkObj [("type", "serverTapped"), ("server", natJson s)]
   | .createTapped => Json.mkObj [("type", "createTapped")]
   | .submitted n => Json.mkObj [("type", "submitted"), ("name", natJson n)]
+  | .chatCompleted s => Json.mkObj [("type", "chatCompleted"), ("server", natJson s)]
   | .anotherAccount => Json.mkObj [("type", "anotherAccount")]
   | .sessionEnded => Json.mkObj [("type", "sessionEnded")]
   | .tick => Json.mkObj [("type", "tick")]
@@ -123,6 +129,7 @@ def eventJson : Event → Json
 def effectJson : Effect → Json
   | .load t => Json.mkObj [("type", "load"), ("ticket", natJson t)]
   | .create n t => Json.mkObj [("type", "create"), ("name", natJson n), ("ticket", natJson t)]
+  | .createChat t => Json.mkObj [("type", "createChat"), ("ticket", natJson t)]
   | .ask s t => Json.mkObj [("type", "ask"), ("server", natJson s), ("ticket", natJson t)]
   | .enter s p t =>
     Json.mkObj [("type", "enter"), ("server", natJson s), ("pass", natJson p), ("ticket", natJson t)]
@@ -146,17 +153,50 @@ def traceJson (events : List Event) : Json × Flow := Id.run do
 /-! ## Named scenarios -/
 
 /-- No server, the waitlist off. -/
-def none₀ : Home := ⟨false, []⟩
+def none₀ : Home := { waitlist := false, servers := [] }
 /-- No server, the waitlist on. -/
-def none₁ : Home := ⟨true, []⟩
+def none₁ : Home := { waitlist := true, servers := [] }
 /-- Two servers, the waitlist off. -/
-def two₀ : Home := ⟨false, [1, 2]⟩
+def two₀ : Home := { waitlist := false, servers := [1, 2] }
 /-- Two servers, the waitlist on. -/
-def two₁ : Home := ⟨true, [1, 2]⟩
+def two₁ : Home := { waitlist := true, servers := [1, 2] }
+
+/-- No server, the chat on, the waitlist off. -/
+def chat₀ : Home := { waitlist := false, servers := [], chat := true }
+/-- No server, the chat on, the waitlist on. -/
+def chat₁ : Home := { waitlist := true, servers := [], chat := true }
+/-- One temporary server, its chat open. -/
+def open₁ : Home := { waitlist := false, servers := [17], chat := true, chats := [17] }
+/-- Two servers and a third whose chat is open. -/
+def mixed : Home := { waitlist := false, servers := [1, 2, 17], chat := true, chats := [17] }
 
 def signIn : List Event := [.opened false, .signedIn]
 
 def scenarios : List (String × String × List Event) := [
+  ("chat_first_server",
+    "No server, the chat on: a temporary server, its chat, Complete names it; connected under that name and opened.",
+    signIn ++ [.answer 0 (.home chat₀), .answer 1 (.created 17), .chatCompleted 23,
+      .answer 2 (.admitted .active 40), .answer 3 .ready]),
+  ("chat_first_server_waitlist",
+    "The chat on and the waitlist on: the chat first, then the named server kept on the waitlist.",
+    signIn ++ [.answer 0 (.home chat₁), .answer 1 (.created 17), .chatCompleted 23,
+      .answer 2 (.admitted .waitlisted 40), .answer 3 .ready]),
+  ("chat_refused_falls_back_to_the_form",
+    "The temporary server is refused, or not answered: the name form, with why.",
+    signIn ++ [.answer 0 (.home chat₁), .answer 1 (.rejected .refused), .back, .signedIn,
+      .answer 2 (.home chat₀), .answer 3 .failed, .submitted 7, .answer 4 (.created 19)]),
+  ("chat_reopened",
+    "Back from the chat of the only server signs out; signing in again opens the same chat, never another server.",
+    signIn ++ [.answer 0 (.home chat₀), .answer 1 (.created 17), .back, .signedIn,
+      .answer 2 (.home open₁), .chatCompleted 23, .answer 3 (.admitted .active 40)]),
+  ("chat_from_the_list",
+    "A list with an open chat: tapping it opens the chat; Back is the list; another server connects as before.",
+    signIn ++ [.answer 0 (.home mixed), .serverTapped 17, .back, .answer 1 (.home mixed),
+      .serverTapped 1, .answer 2 (.admitted .active 40)]),
+  ("chat_left_while_creating",
+    "Back while the temporary server is being made: its late answer opens no chat.",
+    signIn ++ [.answer 0 (.home chat₀), .back, .answer 1 (.created 17), .signedIn,
+      .answer 2 (.home open₁)]),
   ("first_server_plain",
     "No server, waitlist off: Create your server, made, let in, opened.",
     signIn ++ [.answer 0 (.home none₀), .submitted 7, .answer 1 (.created 17),
@@ -175,7 +215,7 @@ def scenarios : List (String × String × List Event) := [
     "The list's +, waitlist on: the same Reserve server handle, kept; Back is the list.",
     signIn ++ [.answer 0 (.home two₁), .createTapped, .submitted 7, .answer 1 (.created 17),
       .answer 2 (.admitted .waitlisted 40), .answer 3 .ready, .back,
-      .answer 4 (.home ⟨true, [1, 2, 17]⟩)]),
+      .answer 4 (.home { waitlist := true, servers := [1, 2, 17] })]),
   ("plain_create_comes_back_waitlisted",
     "The list said the waitlist was off, the server says waitlisted: the waitlist, kept.",
     signIn ++ [.answer 0 (.home none₀), .submitted 7, .answer 1 (.created 17),
@@ -189,7 +229,7 @@ def scenarios : List (String × String × List Event) := [
     "The first server is made, then connecting fails twice: Try again asks the server and never makes it again; Back is a list that has it.",
     signIn ++ [.answer 0 (.home none₀), .submitted 7, .answer 1 (.created 17), .answer 2 .failed,
       .retry, .answer 3 (.admitted .active 40), .answer 4 .failed, .back,
-      .answer 5 (.home ⟨false, [17]⟩), .serverTapped 17, .answer 6 (.admitted .active 41),
+      .answer 5 (.home { waitlist := false, servers := [17] }), .serverTapped 17, .answer 6 (.admitted .active 41),
       .answer 7 .ready]),
   ("name_refused_then_taken",
     "A name the API refuses, one that is taken, one that didn't go through: the form stays, with why.",
@@ -198,7 +238,7 @@ def scenarios : List (String × String × List Event) := [
       .answer 4 (.created 19), .answer 5 (.admitted .waitlisted 40), .answer 6 .ready]),
   ("late_list_keeps_the_form",
     "The list is being read again when + is tapped: its late answer doesn't take the form's place.",
-    signIn ++ [.answer 0 (.home two₀), .tick, .createTapped, .answer 1 (.home ⟨true, [1, 2, 3]⟩),
+    signIn ++ [.answer 0 (.home two₀), .tick, .createTapped, .answer 1 (.home { waitlist := true, servers := [1, 2, 3] }),
       .submitted 7, .answer 2 (.created 17)]),
   ("previous_account_answers_late",
     "Signed out and in again while the first account's list is on its way: its answer is nobody's.",
@@ -244,7 +284,7 @@ def scenarios : List (String × String × List Event) := [
   ("closed_while_creating",
     "Close while the name is on its way: its late answer does nothing; opened again, the list is read.",
     signIn ++ [.answer 0 (.home none₀), .submitted 7, .dismissed, .answer 1 (.created 17),
-      .opened true, .answer 2 (.home ⟨false, [17]⟩), .serverTapped 17,
+      .opened true, .answer 2 (.home { waitlist := false, servers := [17] }), .serverTapped 17,
       .answer 3 (.admitted .active 40), .answer 4 .ready]),
   ("create_taken_back",
     "Back while the name is on its way: the form again; the late answer does nothing; the name sent again is the same server.",
@@ -288,7 +328,9 @@ def scenarios : List (String × String × List Event) := [
 def genHome : GenM Home := do
   let waitlist ← chance 50
   let servers ← pick [[], [], [1], [1, 2], [2, 3], [1, 2, 3]]
-  return ⟨waitlist, servers⟩
+  let chat ← chance 40
+  let chats ← if chat then pick [[], [], servers.take 1, servers.drop 1] else pure []
+  return { waitlist, servers, chat, chats }
 
 def genAccess : GenM Access := pick [.active, .waitlisted, .waitlisted, .banned]
 
@@ -300,6 +342,8 @@ def genFitting (s : Screen) : GenM Result := do
   | .loading _ | .list _ _ => return .home (← genHome)
   | .creating _ n _ =>
     if ← chance 25 then return .rejected (← pick [.taken, .refused]) else return .created (10 + n)
+  | .creatingChat _ _ =>
+    if ← chance 20 then return .rejected (← pick [.refused, .failed]) else return .created (20 + (← below 3))
   | .connecting _ _ _ | .reserved _ _ _ => return .admitted (← genAccess) (← below 50)
   | .entering _ _ _ | .keeping _ _ _ => return .ready
   | _ => return .failed
@@ -326,12 +370,14 @@ def genOffered (s : Screen) : GenM Event := do
     | 3 | 4 => return .createTapped
     | _ => return .tick
   | .naming _ _ => return .submitted (← below 3)
+  | .chatting _ _ => if ← chance 70 then return .chatCompleted (30 + (← below 3)) else return .back
   | .failed _ _ => return .retry
   | .reserved _ _ _ => return .tick
   | _ => return .back
 
 def genAnything : GenM Event := do
-  match ← below 15 with
+  match ← below 16 with
+  | 15 => return .chatCompleted (← below 4)
   | 14 => return .sessionEnded
   | 0 => return .opened (← chance 50)
   | 1 => return .openedKept (← below 4)

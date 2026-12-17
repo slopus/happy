@@ -41,11 +41,29 @@ now starts on the waitlist. Its email travels with it, so no screen shows anothe
 structure Home where
   waitlist : Bool
   servers : List Server
+  /-- The onboarding chat is on: an account with no server gets a temporary one and its chat
+  in place of the name form (`onboarding_chat`). -/
+  chat : Bool := false
+  /-- The servers whose onboarding chat is still open (`onboarding_chat_open`). -/
+  chats : List Server := []
   deriving DecidableEq, Repr, Inhabited
 
 /-- `h` with `s` in it: a server just made is in the list at once. -/
 def Home.having (h : Home) (s : Server) : Home :=
   if s ∈ h.servers then h else { h with servers := h.servers ++ [s] }
+
+/-- `h` with `s` in it and its chat open: a temporary server just made. -/
+def Home.chatting (h : Home) (s : Server) : Home :=
+  { h.having s with chats := if s ∈ h.chats then h.chats else h.chats ++ [s] }
+
+/-- `h` once the chat of `s` completed and named it `s'`: the server under its real name, its
+chat no longer open. -/
+def Home.renamed (h : Home) (s s' : Server) : Home :=
+  { h with servers := h.servers.filter (· ≠ s) ++ [s'], chats := h.chats.filter (· ≠ s) }
+
+/-- Every server of the list is one whose chat is open: the list itself has nothing to show. -/
+def Home.onlyChats (h : Home) : Bool :=
+  h.servers.all (fun s => decide (s ∈ h.chats))
 
 /-- Why a name wasn't taken on. -/
 inductive Problem where
@@ -74,6 +92,11 @@ inductive Screen where
   | naming (home : Home) (problem : Option Problem)
   /-- The name sent. -/
   | creating (home : Home) (name : Name) (t : Ticket)
+  /-- No server and the chat on: a temporary server being made. -/
+  | creatingChat (home : Home) (t : Ticket)
+  /-- The onboarding chat of `server`, full screen. Its transcript and input are the chat's
+  own, read and sent outside the flow; the flow hears only that it completed. -/
+  | chatting (home : Home) (server : Server)
   /-- Connecting: the server asked whether the account may use it. -/
   | connecting (home : Option Home) (server : Server) (t : Ticket)
   /-- Connecting: let in, the device signing in (the member's profile, if asked for). -/
@@ -120,6 +143,8 @@ inductive Event where
   /-- The list's +. -/
   | createTapped
   | submitted (n : Name)
+  /-- The chat's Complete answered: the server, under the real name the chat gave it. -/
+  | chatCompleted (s : Server)
   /-- Use another account. -/
   | anotherAccount
   /-- The account's session was found ended by something outside the flow's own effects: the
@@ -135,6 +160,9 @@ inductive Effect where
   | load (t : Ticket)
   /-- `POST /v1/servers`; repeating it for a server the account made answers that server. -/
   | create (n : Name) (t : Ticket)
+  /-- `POST /v1/servers {onboarding_chat: true}`: a temporary server, or the account's own one
+  whose chat is open. -/
+  | createChat (t : Ticket)
   /-- A token for the server, then its answer: `admitted`, with the pass. -/
   | ask (s : Server) (t : Ticket)
   /-- Sign the device in with the pass and save the connection: `ready`. -/
@@ -151,7 +179,7 @@ inductive Effect where
 
 /-- The ticket an effect waits on. -/
 def Effect.ticket : Effect → Option Ticket
-  | .load t | .create _ t | .ask _ t | .enter _ _ t | .keep _ _ t => some t
+  | .load t | .create _ t | .createChat t | .ask _ t | .enter _ _ t | .keep _ _ t => some t
   | _ => none
 
 structure Flow where
@@ -164,7 +192,8 @@ def Flow.start : Flow := ⟨.closed, 0⟩
 
 /-- The ticket a screen waits for. -/
 def Screen.waits : Screen → Option Ticket
-  | .loading t | .creating _ _ t | .connecting _ _ t | .entering _ _ t | .keeping _ _ t => some t
+  | .loading t | .creating _ _ t | .creatingChat _ t | .connecting _ _ t | .entering _ _ t
+  | .keeping _ _ t => some t
   | .list _ r => r
   | .reserved _ _ a => a
   | _ => none
@@ -194,9 +223,17 @@ def leave (f : Flow) : Option Home → Out
     if h.servers = [] then go f .signedOut [.signOut]
     else issue f (fun t => .list h (some t)) .load
 
-/-- A list read: never an empty list, the name form in its place. -/
+/-- Back from a chat: the sign-in when the list has nothing but chats, which would only open
+the chat again; else the list, read again. -/
+def leaveChat (f : Flow) (h : Home) : Out :=
+  if h.onlyChats then go f .signedOut [.signOut] else issue f (fun t => .list h (some t)) .load
+
+/-- A list read: never an empty list. With no server, the chat's temporary server where the
+chat is on, the name form otherwise; a list of nothing but open chats is the first one's chat. -/
 def listed (f : Flow) (h : Home) : Out :=
-  if h.servers = [] then go f (.naming h none) else go f (.list h none)
+  match h.servers with
+  | [] => if h.chat then issue f (.creatingChat h) .createChat else go f (.naming h none)
+  | s :: _ => if h.onlyChats then go f (.chatting h s) else go f (.list h none)
 
 /-- The answer the screen waits for. -/
 def answered (f : Flow) (r : Result) : Out :=
@@ -212,6 +249,10 @@ def answered (f : Flow) (r : Result) : Out :=
     | .creating h _ _, .created s => issue f (.connecting (some (h.having s)) s) (.ask s)
     | .creating h _ _, .rejected p => go f (.naming h (some p))
     | .creating h _ _, _ => go f (.naming h (some .failed))
+    | .creatingChat h _, .created s => go f (.chatting (h.chatting s) s)
+    -- No chat: the name form, with why.
+    | .creatingChat h _, .rejected p => go f (.naming h (some p))
+    | .creatingChat h _, _ => go f (.naming h (some .failed))
     | .connecting home s _, .admitted .active p => issue f (.entering home s) (.enter s p)
     | .connecting home s _, .admitted .waitlisted p => issue f (.keeping home s) (.keep s p)
     | .connecting home s _, .admitted .banned _ => go f (.banned home s)
@@ -249,6 +290,8 @@ def step (f : Flow) : Event → Out
     | .naming h _ => leave f (some h)
     -- The name is the person's again; what the create answers now changes nothing.
     | .creating h _ _ => go f (.naming h none)
+    | .creatingChat h _ => leave f (some h)
+    | .chatting h _ => leaveChat f h
     | .connecting home _ _ | .entering home _ _ | .keeping home _ _ | .failed home _
     | .reserved home _ _ | .banned home _ => leave f home
   | .retry =>
@@ -258,7 +301,9 @@ def step (f : Flow) : Event → Out
     | _ => (f, [])
   | .serverTapped s =>
     match f.screen with
-    | .list h _ => if s ∈ h.servers then issue f (.connecting (some h) s) (.ask s) else (f, [])
+    | .list h _ =>
+      if s ∈ h.chats ∧ s ∈ h.servers then go f (.chatting h s)
+      else if s ∈ h.servers then issue f (.connecting (some h) s) (.ask s) else (f, [])
     | _ => (f, [])
   | .createTapped =>
     match f.screen with
@@ -268,14 +313,18 @@ def step (f : Flow) : Event → Out
     match f.screen with
     | .naming h _ => issue f (.creating h n) (.create n)
     | _ => (f, [])
+  | .chatCompleted s' =>
+    match f.screen with
+    | .chatting h s => issue f (.connecting (some (h.renamed s s')) s') (.ask s')
+    | _ => (f, [])
   | .anotherAccount =>
     match f.screen with
     | .loading _ | .loadFailed | .list _ _ => go f .signedOut [.signOut]
     | _ => (f, [])
   | .sessionEnded =>
     match f.screen with
-    | .loading _ | .loadFailed | .list _ _ | .naming _ _ | .creating _ _ _ =>
-      go f .signedOut [.signOut]
+    | .loading _ | .loadFailed | .list _ _ | .naming _ _ | .creating _ _ _ | .creatingChat _ _
+    | .chatting _ _ => go f .signedOut [.signOut]
     -- A kept server's own screen has no account under it.
     | .connecting (some _) _ _ | .entering (some _) _ _ | .keeping (some _) _ _
     | .failed (some _) _ | .reserved (some _) _ _ | .banned (some _) _ =>
