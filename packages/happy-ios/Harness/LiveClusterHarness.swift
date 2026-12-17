@@ -3,12 +3,43 @@ import Foundation
 @testable import HappyCore
 @testable import HappyUI
 import HappyWire
+import Network
 import UIKit
 
 /// A happy-cluster on this Mac's loopback, reached over plain HTTP: the
 /// onboarding gym's stack, for checking a feature end to end against a real
 /// server before any deployment has it. Requests go to `base` whatever
 /// origin the connection names; the bearer is the signed-in transport's.
+/// The gym's API on loopback, dialled once ready.
+private enum LoopbackStream {
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Void, Error>?
+        init(_ continuation: CheckedContinuation<Void, Error>) { self.continuation = continuation }
+        func finish(_ error: Error?) {
+            lock.lock(); let waiting = continuation; continuation = nil; lock.unlock()
+            if let error { waiting?.resume(throwing: error) } else { waiting?.resume() }
+        }
+    }
+
+    static func open(host: String, port: NWEndpoint.Port) async throws -> any BrowserStream {
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let once = Once(continuation)
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready: once.finish(nil)
+                case .failed(let error), .waiting(let error): connection.cancel(); once.finish(error)
+                default: break
+                }
+            }
+            connection.start(queue: DispatchQueue(label: "live.loopback"))
+        }
+        connection.stateUpdateHandler = nil
+        return NetworkBrowserStream(connection)
+    }
+}
+
 private final class LoopbackTransport: AgentTransport, @unchecked Sendable {
     let base: URL
     private let session: URLSession
@@ -39,7 +70,12 @@ private final class LoopbackTransport: AgentTransport, @unchecked Sendable {
         return (http?.statusCode ?? 0, headers)
     }
 
-    func browserConnection() async throws -> any BrowserStream { throw PairingError.unavailable }
+    /// The gym's API over plain loopback TCP, as a cloud server's edge is
+    /// over TLS: what a Space's or an artifact's page reads its files on.
+    func browserConnection() async throws -> any BrowserStream {
+        guard let host = base.host, let port = base.port.flatMap({ NWEndpoint.Port(rawValue: UInt16($0)) }) else { throw PairingError.unavailable }
+        return try await LoopbackStream.open(host: host, port: port)
+    }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         let (data, response) = try await session.data(for: request(method, path, credential: credential, body: body, headers: headers))
