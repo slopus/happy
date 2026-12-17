@@ -370,7 +370,8 @@ final class HomeViewController: UIViewController {
                 servesSearch = serves
                 guard serves else { return }
             }
-            guard !Task.isCancelled, let answer = try? await client.search(typed), !Task.isCancelled, search?.query == query else { return }
+            let v2 = session?.home.serves("searchV2") == true
+            guard !Task.isCancelled, let answer = try? await client.search(typed, v2: v2), !Task.isCancelled, search?.query == query else { return }
             search?.remote = (query, answer.results)
             showResults()
             readPeople(answer.results, client: client)
@@ -512,7 +513,7 @@ final class HomeViewController: UIViewController {
         let names = searchNames()
         let servesSpaces = session?.snapshot.references.servesSpaces == true
         let remote = (answer ?? []).filter { $0.type != "space" || servesSpaces }.compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
-        let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { ($0.result.key, $0.result.rank) })
+        let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { (HappyCore.Search.fusionKey($0.result), $0.result.rank) })
         var rows: [Row] = []
         var runs: [String: () -> Void] = [:]
         for one in fused {
@@ -590,7 +591,7 @@ final class HomeViewController: UIViewController {
         for row in snapshot.allRows where row.targetKind != "surface" {
             if let agentId = row.agentId, conversations[agentId] == nil { conversations[agentId] = row.label }
         }
-        return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations)
+        return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, v2: session?.home.serves("searchV2") == true)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
@@ -617,6 +618,13 @@ final class HomeViewController: UIViewController {
         case .conversation(let agentId, let title):
             session.warm.tap(agentId)
             show(ChatViewController(session: session, agentId: agentId, title: title.isEmpty ? Strings.untitledSession : title, spaceId: nil, intro: nil), for: row)
+        case .message(let agentId, let messageId, let title):
+            session.warm.tap(agentId)
+            show(ChatViewController(session: session, agentId: agentId, title: title, spaceId: nil, intro: nil, focusing: messageId), for: row)
+        case .channel(let id, let title):
+            show(ChannelViewController(session: session, channelId: id, title: title), for: row)
+        case .folder(let id):
+            revealFolder(id)
         case .surface(let id, let type, let name):
             openSurface(AgentWire.Surface(id: id, type: type, name: name), row: row)
         case .space(let id, let preview, let title):
@@ -658,6 +666,19 @@ final class HomeViewController: UIViewController {
     private func show(_ controller: UIViewController, for rowId: String) {
         openedRows.setObject(rowId as NSString, forKey: controller)
         navigationController?.pushViewController(controller, animated: true)
+    }
+
+    /// A folder search found: the search gives home back, the folder
+    /// opens if it was folded, and its heading glides into view.
+    private func revealFolder(_ id: String) {
+        endSearch()
+        let rowId = "folder:\(id)"
+        if let row = snapshot.allRows.first(where: { $0.id == rowId }), row.collapsed == true { foldFolder(row) }
+        Task { [weak self] in
+            // Home fades back first, and an opened folder's items arrive.
+            try? await Task.sleep(for: .milliseconds(250))
+            await self?.sidebar.reveal(rowId: rowId, glides: !UIAccessibility.isReduceMotionEnabled)
+        }
     }
 
     /// The quick actions and the settings that answer `query`, at most six

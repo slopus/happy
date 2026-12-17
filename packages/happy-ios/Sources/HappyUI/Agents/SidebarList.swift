@@ -571,7 +571,17 @@ final class SidebarList: UIView {
     /// long the glide took. A row wholly on screen leaves the list where
     /// it is; nil for one the list doesn't have.
     func reveal(agentId: String, glides: Bool) async -> (view: SidebarItemView, scrolled: Double)? {
-        guard let prepared, let row = prepared.entries.firstIndex(where: { $0.row.agentId == agentId && $0.row.kind != .section }) else { return nil }
+        await reveal(glides: glides) { $0.agentId == agentId && $0.kind != .section }
+    }
+
+    /// The same for the row `rowId`, a heading too.
+    @discardableResult
+    func reveal(rowId: String, glides: Bool) async -> (view: SidebarItemView, scrolled: Double)? {
+        await reveal(glides: glides) { $0.id == rowId }
+    }
+
+    private func reveal(glides: Bool, where wanted: (Row) -> Bool) async -> (view: SidebarItemView, scrolled: Double)? {
+        guard let prepared, let row = prepared.entries.firstIndex(where: { wanted($0.row) }) else { return nil }
         let entry = prepared.entries[row]
         let box = entry.box.offsetBy(dx: 0, dy: entry.top)
         let offset = contentOffsetY

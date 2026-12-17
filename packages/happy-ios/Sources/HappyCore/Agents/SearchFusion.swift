@@ -18,10 +18,31 @@ extension Search {
     /// (`shown`); a type it doesn't know is passed over.
     public static let resultTypes = ["vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user", "skill"]
 
+    /// The types a server with `capabilities.searchV2` adds (sidebar-
+    /// folders-mentions-presence 4): tasks, bots and automata as
+    /// themselves, channels and DMs, folders and pages.
+    public static let v2Types = ["task", "bot", "automaton", "channel", "folder", "page"]
+
     /// `POST /v0/search`'s body for `query`, as desktop's palette sends it:
-    /// no `types`, so every type is searched.
-    public static func request(_ query: String, limit: Int = remoteLimit) -> JSONValue {
-        .object(["q": .string(query), "limit": .number(Double(limit))])
+    /// no `types`, so every type is searched; with `v2`, every type named,
+    /// as the contract asks of clients that check `searchV2`, so a task
+    /// comes as a `task` and not as its conversation.
+    public static func request(_ query: String, limit: Int = remoteLimit, v2: Bool = false) -> JSONValue {
+        var body: [String: JSONValue] = ["q": .string(query), "limit": .number(Double(limit))]
+        if v2 { body["types"] = .array((resultTypes + v2Types).map(JSONValue.string)) }
+        return .object(body)
+    }
+
+    /// What a result fuses under: the thing it opens, so the sidebar's
+    /// row for it and every result naming it are one. A task, a bot or an
+    /// automaton is its conversation (`agent:<agentId>`, as its row is
+    /// keyed), and a page its artifact. Anything else is its own `key`.
+    public static func fusionKey(_ result: Result) -> String {
+        switch result.type {
+        case "task", "bot", "automaton": result.agentId.map { "agent:\($0)" } ?? result.key
+        case "page": result.artifactId.map { "artifact:\($0)" } ?? result.key
+        default: result.key
+        }
     }
 
     /// One thing the computer found. Every result has `type`, `key` and
@@ -43,6 +64,18 @@ extension Search {
         public var joined: Bool?
         public var publishedVersion: Int?
         public var agentId: String?
+        /// A task's, a bot's, an automaton's, a channel's (or DM's) own ID (`searchV2`).
+        public var taskId: String?
+        public var botId: String?
+        public var automatonId: String?
+        public var channelId: String?
+        /// A bot's or an automaton's handle, without its @.
+        public var username: String?
+        /// A task the reader left, and one of their own drafts.
+        public var left: Bool?
+        public var draft: Bool?
+        /// A page's nearest listed ancestor, nil at the top.
+        public var parentId: String?
         /// A person's (`user`), found on a Happy Cloud server.
         public var userId: String?
         /// An agent's or a message's workspace and project, when it has them.
@@ -52,7 +85,7 @@ extension Search {
         public var title: String?
         public var text: String?
         public var path: String?
-        /// A vault file's `file` or `artifact`; an agent's `chat`, `task`, `subtask` or `bot`.
+        /// A vault file's `file` or `artifact`; an agent's `chat`, `task`, `subtask` or `bot`; a channel's `channel` or `dm`.
         public var kind: String?
         /// A message's `user` or `agent`.
         public var role: String?
@@ -134,10 +167,11 @@ extension AgentClient {
 
     /// What the computer finds for `query`, best first, asked as desktop
     /// asks (`{q, limit}`, every type). Results of a type the phone doesn't
-    /// know are left out.
-    public func search(_ query: String, limit: Int = Search.remoteLimit) async throws -> Search.Answer {
-        let answer = try await decode(JSONValue.self, "POST", "/v0/search", json: Search.request(query, limit: limit))
-        let known = Set(Search.resultTypes)
+    /// know are left out. With `v2` (`capabilities.searchV2`), every type
+    /// is named, `Search.v2Types` with them.
+    public func search(_ query: String, limit: Int = Search.remoteLimit, v2: Bool = false) async throws -> Search.Answer {
+        let answer = try await decode(JSONValue.self, "POST", "/v0/search", json: Search.request(query, limit: limit, v2: v2))
+        let known = Set(Search.resultTypes + (v2 ? Search.v2Types : []))
         let results = (answer["results"]?.arrayValue ?? []).compactMap { value -> Search.Result? in
             guard let data = try? JSONEncoder().encode(value), let result = try? JSONDecoder().decode(Search.Result.self, from: data) else { return nil }
             return known.contains(result.type) ? result : nil
