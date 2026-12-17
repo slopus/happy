@@ -7,4 +7,8 @@
     <plurals name="conversation_reactions_more">
         <item quantity="other">ほか%d人</item>
     </plurals>
+    <string name="conversation_pinned">ピン留め</string>
+    <string name="conversation_pinned_of">ピン留め · %2$d件中%1$d件目</string>
+    <string name="conversation_pins_title">ピン留めしたメッセージ</string>
+    <string name="conversation_pins_too_many">ここでピン留めできるのは50件までです</string>
 </resources>

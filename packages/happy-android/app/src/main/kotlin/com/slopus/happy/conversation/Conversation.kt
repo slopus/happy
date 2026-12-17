@@ -1159,6 +1159,11 @@ class Conversation(
         }
     }
 
+    /** Says [problem] as the conversation's own failures are said. */
+    fun alert(problem: Problem) {
+        scope.launch(lane) { publish { it.copy(alert = problem) } }
+    }
+
     /** [messageId]'s reactions as shown. */
     fun reactionsOf(messageId: String): Reactions? =
         state.value.rows.firstNotNullOfOrNull { row -> (row as? ConversationRow.ReactionBar)?.takeIf { it.messageId == messageId }?.reactions }

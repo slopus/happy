@@ -44,6 +44,9 @@ sealed interface Problem {
     /** A linked message isn't there for the reader: gone, or in a conversation they don't see. */
     data object MessageUnavailable : Problem
 
+    /** A pin past the conversation's 50 (happy-cluster's §10, `409 too_many_pins`). */
+    data object TooManyPins : Problem
+
     /** Nothing says why. */
     data object Unknown : Problem
 }

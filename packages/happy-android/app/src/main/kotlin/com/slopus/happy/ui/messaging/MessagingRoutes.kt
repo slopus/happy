@@ -245,11 +245,15 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     LaunchedEffect(refused?.id, refused?.failed) {
         refused?.failed?.let { work.notice = resources.messagingRefusalText(it) }
     }
-    com.slopus.happy.ui.conversation.FocusRequests(entry, route.messageId) { id ->
+    val goTo: suspend (String) -> Unit = { id ->
         val found = try { feed.goTo(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         if (!found) work.notice = resources.getString(R.string.conversation_message_unavailable)
     }
+    com.slopus.happy.ui.conversation.FocusRequests(entry, route.messageId, goTo)
     val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    val pins = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelPins(session, route.channelId) }
+    if (features.pins) LaunchedEffect(pins) { pins.follow() }
+    val pinList by pins.pins.collectAsStateWithLifecycle()
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null
@@ -271,6 +275,17 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onLoadOlder = feed::loadOlder,
             onLoadNewer = feed::loadNewer,
             onJumpToLatest = feed::jumpToLatest,
+            onSetPinned = { id, pinned ->
+                holder.viewModelScope.launch {
+                    try {
+                        pins.setPinned(id, pinned)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        work.notice = resources.getString(if (com.slopus.happy.conversation.PinBoard.tooMany(e)) R.string.conversation_pins_too_many else R.string.messaging_error_failed)
+                    }
+                }
+            },
             reactions = if (!features.reactions) null else com.slopus.happy.ui.conversation.ReactionActions(
                 feed::toggleReaction,
                 com.slopus.happy.ui.conversation.reactorNames(session, resources.getString(R.string.messaging_you), resources.getString(R.string.messaging_someone)),
@@ -343,6 +358,11 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         callActions = callActions,
         callHistory = callHistory,
         callCards = callCards,
+        pinned = {
+            val names = remember(resources) { com.slopus.happy.ui.conversation.pinAuthors(session, resources.getString(R.string.messaging_you), resources.getString(R.string.messaging_someone)) }
+            com.slopus.happy.ui.conversation.PinnedBar(pinList, remember(names) { com.slopus.happy.ui.conversation.PinActions({ id -> holder.viewModelScope.launch { goTo(id) } }, names) })
+        },
+        pins = pinList,
     )
     } } }
 }

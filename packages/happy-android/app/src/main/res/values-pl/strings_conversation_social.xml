@@ -13,4 +13,8 @@
         <item quantity="many">i jeszcze %d</item>
         <item quantity="other">i jeszcze %d</item>
     </plurals>
+    <string name="conversation_pinned">Przypięte</string>
+    <string name="conversation_pinned_of">Przypięte · %1$d z %2$d</string>
+    <string name="conversation_pins_title">Przypięte wiadomości</string>
+    <string name="conversation_pins_too_many">Tutaj można przypiąć maksymalnie 50 wiadomości</string>
 </resources>

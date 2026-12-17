@@ -93,6 +93,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import com.slopus.happy.ui.viewers.ViewersSlot
 import com.slopus.happy.agent.HappyLink
@@ -586,6 +587,20 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
     val you = stringResource(R.string.messaging_you)
     val someone = stringResource(R.string.messaging_someone)
+    val pins = remember(session, conversation) { agentPins(session, conversation.agentId) }
+    if (features.pins) LaunchedEffect(pins) { pins.follow() }
+    val pinList by pins.pins.collectAsStateWithLifecycle()
+    val setPinned: (String, Boolean) -> Unit = { id, pinned ->
+        scope.launch {
+            try {
+                pins.setPinned(id, pinned)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                conversation.alert(if (com.slopus.happy.conversation.PinBoard.tooMany(e)) com.slopus.happy.conversation.Problem.TooManyPins else com.slopus.happy.conversation.Problem.Unknown)
+            }
+        }
+    }
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
@@ -596,6 +611,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             // Opened at a message, it opens there and not where the reader left it.
             place = remember(conversation) { if (route.messageId == null) TranscriptPlace(session.scrollPlaces, conversation.agentId) else null },
             viewers = { ViewersSlot(session, ViewerTarget.agent(conversation.agentId)) },
+            pinned = { PinnedBar(pinList, remember(conversation, you, someone) { PinActions(conversation::goTo, pinAuthors(session, you, someone)) }) },
             people = people,
             self = self,
             draft = draft,
@@ -627,8 +643,9 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onJumpToLatest = conversation::jumpToLatest,
                     messageExtras = { messageId, _ ->
                         val link = if (LocalConversationFeatures.current.messageWindow) copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_COPY_LINK) else null
+                        val pin = pinAction(messageId, pinList, ConversationScreenTags.MENU_PIN, setPinned)
                         val reactions = liftReactions(messageId, conversation::reactionsOf, conversation::toggleReaction)
-                        if (link == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link), reactions)
+                        if (link == null && pin == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, pin), reactions)
                     },
                     reactions = if (features.reactions) ReactionActions(conversation::toggleReaction, reactorNames(session, you, someone)) else null,
                     onOpenArtifact = { row -> nav.openArtifact(route.connectionId, row.ref) },

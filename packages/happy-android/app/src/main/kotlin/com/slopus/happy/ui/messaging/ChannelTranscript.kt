@@ -260,6 +260,7 @@ internal fun ChannelTranscript(
     references: ChannelReferences? = null,
     calls: com.slopus.happy.calls.CallHistorySnapshot? = null,
     joinedCallId: String? = null,
+    pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
 ) {
     val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId) {
         channelRows(
@@ -326,8 +327,9 @@ internal fun ChannelTranscript(
             if (messages[messageId]?.deleted != false) null
             else {
                 val link = if (com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow) com.slopus.happy.ui.conversation.copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_COPY_LINK) else null
+                val pin = com.slopus.happy.ui.conversation.pinAction(messageId, pins, ChannelTags.MENU_PIN, actions.onSetPinned)
                 val reactions = actions.reactions?.let { com.slopus.happy.ui.conversation.liftReactions(messageId, { id -> latest.value[id]?.reactions }, it.onToggle) }
-                if (link == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link), reactions)
+                if (link == null && pin == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, pin), reactions)
             }
         },
         reactions = actions.reactions,

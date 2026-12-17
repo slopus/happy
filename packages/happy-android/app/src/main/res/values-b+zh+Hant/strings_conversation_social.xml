@@ -7,4 +7,8 @@
     <plurals name="conversation_reactions_more">
         <item quantity="other">還有 %d 人</item>
     </plurals>
+    <string name="conversation_pinned">已置頂</string>
+    <string name="conversation_pinned_of">已置頂 · 第 %1$d 則，共 %2$d 則</string>
+    <string name="conversation_pins_title">置頂訊息</string>
+    <string name="conversation_pins_too_many">這裡最多可置頂 50 則訊息</string>
 </resources>

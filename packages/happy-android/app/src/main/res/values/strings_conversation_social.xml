@@ -14,4 +14,8 @@
         <item quantity="one">and %d more</item>
         <item quantity="other">and %d more</item>
     </plurals>
+    <string name="conversation_pinned">Pinned</string>
+    <string name="conversation_pinned_of">Pinned · %1$d of %2$d</string>
+    <string name="conversation_pins_title">Pinned messages</string>
+    <string name="conversation_pins_too_many">Up to 50 messages can be pinned here</string>
 </resources>

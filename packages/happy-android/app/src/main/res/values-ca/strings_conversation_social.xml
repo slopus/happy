@@ -11,4 +11,8 @@
         <item quantity="many">i %d més</item>
         <item quantity="other">i %d més</item>
     </plurals>
+    <string name="conversation_pinned">Fixat</string>
+    <string name="conversation_pinned_of">Fixat · %1$d de %2$d</string>
+    <string name="conversation_pins_title">Missatges fixats</string>
+    <string name="conversation_pins_too_many">Aquí es poden fixar fins a 50 missatges</string>
 </resources>

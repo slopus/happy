@@ -11,4 +11,8 @@
         <item quantity="many">y %d más</item>
         <item quantity="other">y %d más</item>
     </plurals>
+    <string name="conversation_pinned">Fijado</string>
+    <string name="conversation_pinned_of">Fijado · %1$d de %2$d</string>
+    <string name="conversation_pins_title">Mensajes fijados</string>
+    <string name="conversation_pins_too_many">Aquí se pueden fijar hasta 50 mensajes</string>
 </resources>

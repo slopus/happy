@@ -13,4 +13,8 @@
         <item quantity="many">и ещё %d</item>
         <item quantity="other">и ещё %d</item>
     </plurals>
+    <string name="conversation_pinned">Закреплено</string>
+    <string name="conversation_pinned_of">Закреплено · %1$d из %2$d</string>
+    <string name="conversation_pins_title">Закреплённые сообщения</string>
+    <string name="conversation_pins_too_many">Здесь можно закрепить не больше 50 сообщений</string>
 </resources>

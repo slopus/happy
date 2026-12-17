@@ -88,6 +88,7 @@ object ChannelTags {
     const val MENU_DELETE = "channel.menu.delete"
     const val MENU_UNREAD = "channel.menu.unread"
     const val MENU_COPY_LINK = "channel.menu.copyLink"
+    const val MENU_PIN = "channel.menu.pin"
     const val START = "channel.start"
     const val WALLPAPER = "channel.wallpaper"
 }
@@ -115,6 +116,8 @@ class ChannelScreenActions(
     val onJumpToLatest: () -> Unit = {},
     /** What reaction chips do; null where the server keeps no reactions. */
     val reactions: com.slopus.happy.ui.conversation.ReactionActions? = null,
+    /** Pins or unpins a message ([com.slopus.happy.conversation.PinBoard]). */
+    val onSetPinned: (messageId: String, pinned: Boolean) -> Unit = { _, _ -> },
     val onAtEnd: (Boolean) -> Unit = {},
     val onRetryOpen: () -> Unit = {},
     val onNoticeClosed: () -> Unit = {},
@@ -185,6 +188,10 @@ internal fun ChannelScreen(
     /** The channel's calls, each a card in the transcript; null where none are read. */
     callHistory: com.slopus.happy.calls.CallHistorySnapshot? = null,
     callCards: ChannelCallCards = ChannelCallCards(),
+    /** The channel's pins under its bar ([com.slopus.happy.ui.conversation.PinnedBar]); nothing where the server keeps none. */
+    pinned: @Composable () -> Unit = {},
+    /** The channel's pins, for each message's Pin or Unpin. */
+    pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
 ) {
     val colors = HappyTheme.colors
     var callConfirm by remember { mutableStateOf(false) }
@@ -245,6 +252,7 @@ internal fun ChannelScreen(
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == ChannelPhase.Rows,
                 bar = {
+                    Column {
                     ConversationBar(
                         title = title,
                         status = BarStatus(status, dot = null),
@@ -258,6 +266,8 @@ internal fun ChannelScreen(
                         IconButton(onClick = actions.onDetails, modifier = Modifier.testTag(ChannelTags.DETAILS)) {
                             Icon(Ionicon.PeopleOutline, 24.dp, colors.text, contentDescription = stringResource(R.string.messaging_details))
                         }
+                    }
+                    Box(Modifier.liftBackdrop(lift, blur)) { pinned() }
                     }
                 },
             ) { top ->
@@ -285,7 +295,7 @@ internal fun ChannelScreen(
                                 ChannelTranscript(
                                     view, me, people, nameOf, listState, actions, Modifier, media, onAttachmentError, glass, keyboard, flight, bubble,
                                     bar = top, dock = dockHeight, onEdit = { editingId = it.id }, references = references,
-                                    calls = callHistory, joinedCallId = call?.active?.callId,
+                                    calls = callHistory, joinedCallId = call?.active?.callId, pins = pins,
                                 )
                             }
                         }

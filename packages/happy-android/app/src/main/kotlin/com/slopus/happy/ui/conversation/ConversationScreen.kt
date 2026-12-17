@@ -123,6 +123,7 @@ object ConversationScreenTags {
     const val OLDER = "conversation.older"
     const val NEWER = "conversation.newer"
     const val MENU_COPY_LINK = "conversation.menu.copyLink"
+    const val MENU_PIN = "conversation.menu.pin"
     const val OLDER_FAILED = "conversation.older.failed"
     const val OLDER_RETRY = "conversation.older.retry"
     const val COMPOSE = "conversation.header.compose"
@@ -255,6 +256,8 @@ fun ConversationScreen(
     place: TranscriptPlace? = null,
     /** Who else is on the chat, at the head of the bar's actions ([com.slopus.happy.ui.viewers.ViewersSlot]). */
     viewers: @Composable () -> Unit = {},
+    /** The conversation's pins under its bar ([PinnedBar]); nothing where the server keeps none. */
+    pinned: @Composable () -> Unit = {},
     /** The team, in name order, whom an `@` in the composer can mention; [self], the reader, is never offered. */
     people: List<com.slopus.happy.agent.TeamUser> = emptyList(),
     self: String? = null,
@@ -438,6 +441,7 @@ fun ConversationScreen(
                     // While work runs (not on a question) the title and the status shimmer, as desktop's busy
                     // tab and working line do; both keep their colours, with the sheen wiping through.
                     val running = activityShimmers(state.activity)
+                    Column {
                     ConversationBar(
                         // An existing chat is never "New chat", not even before it's read: blank until then.
                         title = state.title ?: when {
@@ -461,6 +465,8 @@ fun ConversationScreen(
                     ) {
                         if (state.created) viewers()
                         ConversationHeaderActions(state, actions, composes = roleCanCompose)
+                    }
+                    Box(Modifier.liftBackdrop(lift, blur)) { pinned() }
                     }
                 },
             ) { top ->
