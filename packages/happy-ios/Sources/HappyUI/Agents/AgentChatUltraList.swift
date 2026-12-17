@@ -281,7 +281,19 @@ final class AgentChatUltraList: UIView {
         reveal.keep { plan($0) != nil }
     }
 
+    /// Rows of someone else's that grow in as the pass mounting them shows
+    /// them (`ArrivalMotion`), with their delays and when they were marked:
+    /// a row the pass doesn't mount soon is no arrival any more.
+    private var arrivals: [String: (delay: Double, at: CFTimeInterval)] = [:]
+
+    /// `identity`'s growth, once, if it is arriving.
+    func takeArrival(_ identity: String) -> Double? {
+        guard let arrival = arrivals.removeValue(forKey: identity), CACurrentMediaTime() - arrival.at < 0.5 else { return nil }
+        return arrival.delay
+    }
+
     private func submit(_ plans: [ChatRowPlan], intro: (view: UIView, height: CGFloat)?, transition: ListTransition, followOnly: Bool) {
+        let known = rows
         var items: [any ListRow] = []
         var next: [String: AgentChatRow] = [:]
         var places: [String: CGFloat] = [:]
@@ -372,6 +384,15 @@ final class AgentChatUltraList: UIView {
             ChatSendFlight.Motion.list
         } else {
             followOnly && !follows ? .none : transition
+        }
+        arrivals = [:]
+        if !eased.isImmediate, follows, !UIAccessibility.isReduceMotionEnabled {
+            let now = CACurrentMediaTime()
+            let grown = ArrivalMotion.arrivals(plans.suffix(ArrivalMotion.maxRows + 1).map { plan in
+                let identity = "chat:row:\(plan.id)"
+                return (id: identity, grows: plan.fromAnotherPerson, known: known[identity] != nil)
+            })
+            arrivals = grown.filter { $0.key != landing?.identity }.mapValues { (delay: $0, at: now) }
         }
         list.applyChanges(items: items, newSize: viewportSize,
                           newInsets: .init(top: insets.top, bottom: insets.bottom),
@@ -695,6 +716,13 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
     }
 
     func apply(_ row: AgentChatRow) {
+        // A view taken for another row leaves the last one's growth behind.
+        if row.identity != self.row.identity {
+            for layer in [canvas.layer, reveal.overlay] {
+                layer.removeAnimation(forKey: "arrival")
+                layer.removeAnimation(forKey: "arrival.fade")
+            }
+        }
         self.row = row
         plan = row.transcript?.inPlacePlan(for: row) ?? row.plan
         canvas.veiled = row.transcript?.veiled == row.identity
@@ -705,6 +733,33 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         if let state = row.transcript?.reveal.state(row.identity) { reveal.show(state.map, count: state.count) }
         else if reveal.isActive { reveal.clear() }
         isLifted = row.transcript?.liftedId == row.plan.id
+        if let delay = row.transcript?.takeArrival(row.identity) { arrive(after: delay) }
+    }
+
+    /// Someone else's new message grows in from its sender's side, on Core
+    /// Animation's clock: the main thread only hands the animations over.
+    private func arrive(after delay: Double) {
+        let start = CATransform3DMakeAffineTransform(ArrivalMotion.startTransform(size: plan.size))
+        let begin = CACurrentMediaTime() + delay
+        for layer in [canvas.layer, reveal.overlay] {
+            let grow = CASpringAnimation(keyPath: "transform")
+            grow.fromValue = NSValue(caTransform3D: start)
+            grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+            grow.stiffness = ArrivalMotion.stiffness
+            grow.damping = ArrivalMotion.damping
+            grow.duration = grow.settlingDuration
+            grow.beginTime = begin
+            grow.fillMode = .backwards
+            layer.add(grow, forKey: "arrival")
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = layer.opacity
+            fade.duration = ArrivalMotion.fadeDuration
+            fade.beginTime = begin
+            fade.fillMode = .backwards
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "arrival.fade")
+        }
     }
 
     override func layoutSubviews() {

@@ -31,6 +31,10 @@ final class ChatRowPlan: @unchecked Sendable {
     /// not it flies in: the newest of them, last, stays on the composer
     /// while what is above it grows.
     let mine: Bool
+    /// Another person's message, in a channel, a DM or a shared
+    /// conversation (`mine` too: it is a person's bubble): what grows in
+    /// as it arrives (`ArrivalMotion`).
+    let fromAnotherPerson: Bool
     /// An agent's words, which may still be arriving: shown a character at
     /// a time as they grow (`ChatRevealDriver`).
     let revealable: Bool
@@ -39,7 +43,7 @@ final class ChatRowPlan: @unchecked Sendable {
     /// whole message as Copy copies it; nil where there are none.
     let selection: ChatSelectable?
 
-    init(id: String, size: CGSize, items: [ChatDrawItem], hits: [ChatHit] = [], alpha: CGFloat = 1, accessibilityLabel: String? = nil, proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = [], toggles: String? = nil, flight: ChatRowFlight? = nil, mine: Bool = false, revealable: Bool = false, selection: ChatSelectable? = nil) {
+    init(id: String, size: CGSize, items: [ChatDrawItem], hits: [ChatHit] = [], alpha: CGFloat = 1, accessibilityLabel: String? = nil, proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = [], toggles: String? = nil, flight: ChatRowFlight? = nil, mine: Bool = false, fromAnotherPerson: Bool = false, revealable: Bool = false, selection: ChatSelectable? = nil) {
         self.id = id
         self.size = size
         self.items = items
@@ -50,6 +54,7 @@ final class ChatRowPlan: @unchecked Sendable {
         self.toggles = toggles
         self.flight = flight
         self.mine = mine
+        self.fromAnotherPerson = fromAnotherPerson
         self.revealable = revealable
         self.selection = selection
     }
