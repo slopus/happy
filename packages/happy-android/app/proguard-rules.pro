@@ -29,3 +29,10 @@
 -keep class androidx.credentials.playservices.** {
   *;
 }
+
+# Happy Calls' core (packages/happy-calls-core): UniFFI's Kotlin binds the library's functions
+# through JNA, which finds them, its structures and the listener's callbacks by reflection.
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-keep class uniffi.happy_calls_core.** { *; }
+-dontwarn java.awt.**

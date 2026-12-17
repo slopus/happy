@@ -253,6 +253,12 @@ android {
     // vectors are read where the model writes them, never copied here (CloudFlowVectorsTest).
     sourceSets.getByName("test").resources.srcDir("../../happy-cloud-flow/vectors")
 
+    // Happy Calls' media transport is the shared Rust core (packages/happy-calls-core), the one
+    // happy-ios runs: its committed UniFFI bindings compile here, and its libraries come from
+    // buildCallsCore below.
+    sourceSets.getByName("main").kotlin.srcDir("../../happy-calls-core/kotlin")
+    sourceSets.getByName("main").jniLibs.srcDir("../../happy-calls-core/dist/android/jniLibs")
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -469,6 +475,32 @@ abstract class VerifyReleaseKeeps : DefaultTask() {
     }
 }
 
+// The calls core's libraries, built by its own script (cargo-ndk, the NDK and rustup's Android
+// targets; packages/happy-calls-core/README.md) whenever its sources change, before the jniLibs
+// are merged; unit tests never need them. -Phappy.callsCore=skip packages whatever
+// dist/android/jniLibs holds (none: calls say they can't connect). A release or preview build
+// refuses to go without them.
+val callsCore: File = rootDir.resolve("../happy-calls-core")
+val callsCoreSkip = providers.gradleProperty("happy.callsCore").orNull == "skip"
+val buildCallsCore = tasks.register<Exec>("buildCallsCore") {
+    description = "Builds the Happy Calls core for Android (packages/happy-calls-core/build-android.sh)"
+    workingDir = callsCore
+    commandLine("bash", "build-android.sh")
+    environment("BINDINGS", "0")
+    environment("PATH", listOfNotNull(System.getProperty("user.home") + "/.cargo/bin", System.getenv("PATH")).joinToString(":"))
+    inputs.dir(callsCore.resolve("src"))
+    inputs.files(callsCore.resolve("Cargo.toml"), callsCore.resolve("Cargo.lock"), callsCore.resolve("build-android.sh"))
+    outputs.dir(callsCore.resolve("dist/android/jniLibs"))
+    onlyIf { !callsCoreSkip }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(buildCallsCore) }
+tasks.configureEach {
+    if (name == "preReleaseBuild" || name == "prePreviewBuild") {
+        val skipped = callsCoreSkip
+        doFirst { check(!skipped) { "A store build carries the calls core: drop -Phappy.callsCore=skip" } }
+    }
+}
+
 val verifyReleaseKeeps = tasks.register<VerifyReleaseKeeps>("verifyReleaseKeeps") {
     dependsOn("minifyReleaseWithR8", "mergeReleaseComposeMapping", "processReleaseMainManifest")
     seeds.set(layout.buildDirectory.file("outputs/mapping/release/seeds.txt"))
@@ -548,6 +580,8 @@ dependencies {
     implementation(libs.camera.compose)
     implementation(libs.zxing.core)
     implementation(libs.tailcat)
+    // The calls core's UniFFI bindings (packages/happy-calls-core/kotlin).
+    implementation(libs.jna) { artifact { type = "aar" } }
 
 
     // Push (AGENTS.md "Push"): FCM, configured from google-services.json when it is there.

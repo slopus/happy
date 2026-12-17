@@ -35,6 +35,8 @@ play-billing = "8.3.0"
 play-review = "2.0.2"
 livekit = "2.26.0"
 gson = "2.10.1"
+# UniFFI's Kotlin loads the calls core (packages/happy-calls-core) through JNA.
+jna = "5.17.0"
 
 junit = "4.13.2"
 robolectric = "4.17"
@@ -95,6 +97,7 @@ play-review = { module = "com.google.android.play:review", version.ref = "play-r
 play-billing = { module = "com.android.billingclient:billing", version.ref = "play-billing" }
 livekit = { module = "io.livekit:livekit-android", version.ref = "livekit" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version = "1.7.0" }
 androidx-lifecycle-livedata-ktx = { module = "androidx.lifecycle:lifecycle-livedata-ktx", version.ref = "lifecycle" }
 
