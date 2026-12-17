@@ -79,6 +79,9 @@ enum class CloudName { Available, Taken, Reserved, Invalid }
  * the service's own sentence ([error]) where it said one.
  */
 class CloudException(val reason: Reason, val error: String? = null) : Exception(reason.name) {
+    /** How the connection failed, where it did ([NetworkFailure.of]). */
+    val failure: NetworkFailure? get() = NetworkFailure.of(cause)
+
     enum class Reason {
         Taken,
         Invalid,
@@ -158,7 +161,8 @@ sealed interface CloudAccountState {
 
     data object SignedIn : CloudAccountState
 
-    data class Failed(val reason: ServerAuthException.Reason) : CloudAccountState
+    /** [failure]: how the connection failed, where it did; the page words it ([com.slopus.happy.ui.connection.networkProblem]). */
+    data class Failed(val reason: ServerAuthException.Reason, val failure: NetworkFailure? = null) : CloudAccountState
 }
 
 /**
@@ -317,9 +321,9 @@ class CloudAccount(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ServerAuthException) {
-                CloudAccountState.Failed(e.reason)
-            } catch (_: Exception) {
-                CloudAccountState.Failed(ServerAuthException.Reason.Unreachable)
+                CloudAccountState.Failed(e.reason, e.failure)
+            } catch (e: Exception) {
+                CloudAccountState.Failed(ServerAuthException.Reason.Unreachable, NetworkFailure.of(e))
             }.also { told(it, way) }
         }
     }
@@ -400,8 +404,8 @@ class CloudAccount(
         val body = JsonObject(mapOf("provider" to JsonPrimitive(provider.id), "idToken" to JsonPrimitive(idToken), "nonce" to JsonPrimitive(nonce)))
         val (status, root) = try {
             send("POST", origin, "/v2/auth/native", body, token = null)
-        } catch (_: CloudException) {
-            return CloudAccountState.Failed(ServerAuthException.Reason.Unreachable)
+        } catch (e: CloudException) {
+            return CloudAccountState.Failed(ServerAuthException.Reason.Unreachable, e.failure)
         }
         return when {
             status == 200 -> try {
@@ -425,8 +429,8 @@ class CloudAccount(
     private suspend fun startSession(idToken: String, attempt: Long): CloudAccountState {
         val (status, root) = try {
             send("POST", api, "/v1/session", JsonObject(mapOf("id_token" to JsonPrimitive(idToken))), token = null)
-        } catch (_: CloudException) {
-            return CloudAccountState.Failed(ServerAuthException.Reason.Unreachable)
+        } catch (e: CloudException) {
+            return CloudAccountState.Failed(ServerAuthException.Reason.Unreachable, e.failure)
         }
         fun field(key: String) = (root?.get(key) as? JsonPrimitive)?.contentOrNull
         return when {

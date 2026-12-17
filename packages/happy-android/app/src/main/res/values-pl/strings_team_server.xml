@@ -21,7 +21,7 @@
     <string name="team_server_error_invalid_address">Adres tego serwera nie jest prawidłowym adresem https://.</string>
     <string name="team_server_error_no_sign_in">Ten serwer nie oferuje logowania, z którego może skorzystać telefon, więc nie można go tu dodać. Zapytaj administratora.</string>
     <string name="team_server_error_edge_blocked">Load balancer serwera nie przepuścił logowania. Poproś administratora o dopuszczenie /v0/authentication bez logowania.</string>
-    <string name="team_server_error_unreachable">Nie można połączyć się z serwerem. Sprawdź adres i połączenie.</string>
+    <string name="team_server_error_unreachable">Happy nie może się połączyć. Sprawdź adres i połączenie.</string>
     <string name="team_server_error_denied">Logowanie zostało anulowane lub odrzucone.</string>
     <string name="team_server_error_expired">To logowanie wygasło. Spróbuj ponownie.</string>
     <string name="team_server_error_invalid_token">Usługa logowania nie zwróciła użytecznego tokenu.</string>

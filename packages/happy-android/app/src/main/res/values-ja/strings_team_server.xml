@@ -21,7 +21,7 @@
     <string name="team_server_error_invalid_address">このサーバーのアドレスは有効な https:// アドレスではありません。</string>
     <string name="team_server_error_no_sign_in">このサーバーには電話で使えるサインイン方法がないため、ここでは追加できません。管理者に問い合わせてください。</string>
     <string name="team_server_error_edge_blocked">サーバーのロードバランサーがサインインを通しませんでした。/v0/authentication をサインインなしで許可するよう管理者に依頼してください。</string>
-    <string name="team_server_error_unreachable">サーバーに接続できませんでした。アドレスと接続を確認してください。</string>
+    <string name="team_server_error_unreachable">Happy が接続できませんでした。アドレスと接続を確認してください。</string>
     <string name="team_server_error_denied">サインインがキャンセルされたか拒否されました。</string>
     <string name="team_server_error_expired">このサインインは期限切れです。もう一度お試しください。</string>
     <string name="team_server_error_invalid_token">サインインサービスから有効なトークンが返されませんでした。</string>

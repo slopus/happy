@@ -30,6 +30,9 @@ import java.util.concurrent.TimeUnit
  * again. [text] is what the person reads.
  */
 class ServerAuthException(val reason: Reason, cause: Throwable? = null) : Exception(reason.name, cause) {
+    /** How the connection failed, where it did ([NetworkFailure.of]). */
+    val failure: NetworkFailure? get() = NetworkFailure.of(cause)
+
     enum class Reason {
         /** Not an `https://` origin (a path, a query or `http:` included). */
         InvalidAddress,

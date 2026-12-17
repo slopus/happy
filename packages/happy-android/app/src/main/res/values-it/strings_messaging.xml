@@ -69,7 +69,7 @@
     <string name="messaging_leave_public_body">Puoi unirti di nuovo da Sfoglia canali.</string>
     <string name="messaging_leave_private_body">Qualcuno nel canale dovrà aggiungerti di nuovo.</string>
     <string name="messaging_channel_name_taken">Esiste già un canale con questo nome.</string>
-    <string name="messaging_error_offline">Impossibile raggiungere il server. Riprova.</string>
+    <string name="messaging_error_offline">Happy non è riuscito a connettersi. Controlla la connessione e riprova.</string>
     <string name="messaging_error_failed">Non ha funzionato. Riprova.</string>
     <string name="messaging_error_poster">Questo video non ha ancora un\'immagine di anteprima. Invialo di nuovo.</string>
     <string name="messaging_error_missing">Non esiste più.</string>

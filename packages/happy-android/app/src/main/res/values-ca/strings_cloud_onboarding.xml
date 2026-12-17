@@ -4,7 +4,7 @@
     <string name="cloud_onboarding_skip_action">Omet</string>
     <string name="cloud_onboarding_check_again">Torna a comprovar</string>
     <string name="cloud_onboarding_couldnt_skip">No s’ha pogut ometre aquest pas. Torna-ho a provar.</string>
-    <string name="cloud_onboarding_couldnt_check">No s’ha pogut contactar amb el servidor. Torna-ho a provar.</string>
+    <string name="cloud_onboarding_couldnt_check">Happy no s’ha pogut connectar. Comprova la connexió i torna-ho a provar.</string>
     <string name="cloud_onboarding_update_title">Actualitza Happy per continuar</string>
     <string name="cloud_onboarding_update_body">Aquest servidor demana un pas que aquesta versió de Happy no pot mostrar. Instal·la l’última versió de Happy i torna a iniciar la sessió. Continuaràs just aquí.</string>
     <string name="cloud_onboarding_update_action">Obre Google Play</string>

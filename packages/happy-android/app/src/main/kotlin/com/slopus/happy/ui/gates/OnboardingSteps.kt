@@ -1038,7 +1038,7 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
     // Closing a notice does not change retry eligibility or cancel the sync on return.
     var status by rememberSaveable { mutableStateOf(if (host == null) R.string.cloud_onboarding_card_unavailable else null) }
     val failed = stringResource(R.string.cloud_onboarding_card_failed)
-    val checkFailed = stringResource(R.string.cloud_onboarding_couldnt_check)
+    val checkFailed = com.slopus.happy.ui.connection.networkProblem(R.string.cloud_onboarding_couldnt_check)
     LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!away || host == null) return@LifecycleEventEffect
@@ -1203,7 +1203,7 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
     var unavailable by rememberSaveable { mutableStateOf(host == null) }
     var status by rememberSaveable { mutableStateOf(if (host == null) R.string.cloud_onboarding_credit_unavailable else null) }
     val failed = stringResource(R.string.cloud_onboarding_credit_failed)
-    val checkFailed = stringResource(R.string.cloud_onboarding_couldnt_check)
+    val checkFailed = com.slopus.happy.ui.connection.networkProblem(R.string.cloud_onboarding_couldnt_check)
     LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!away || host == null) return@LifecycleEventEffect

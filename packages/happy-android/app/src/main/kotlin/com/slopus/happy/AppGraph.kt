@@ -99,6 +99,8 @@ import com.slopus.happy.connection.TailcatTransport
 import com.slopus.happy.connection.agentTransport
 import com.slopus.happy.connection.networkPath
 import com.slopus.happy.connection.defaultNetwork
+import com.slopus.happy.connection.networkSnapshots
+import com.slopus.happy.connection.validations
 import com.slopus.happy.sync.AccountSync
 import com.slopus.happy.sync.SessionFileCache
 import com.slopus.happy.ui.changelog.ChangelogReadMarker
@@ -917,6 +919,7 @@ class AppGraph(
         openId = openAgentId,
         foreground = isForeground,
         network = appContext.defaultNetwork(),
+        validated = appContext.networkSnapshots().validations(),
         chime = CompletionChime(appContext)::play,
         // In the background its notification is what is heard.
         humanSound = { if (messageSound.enabled.value && isForeground.value) humanSound.play() },
@@ -1333,6 +1336,7 @@ class AppGraph(
             parent = scope.coroutineContext[Job]!!,
             foreground = foreground,
             network = appContext.networkPath(),
+            validated = appContext.networkSnapshots().validations(),
         )
         accountState.value = account
         account.start()

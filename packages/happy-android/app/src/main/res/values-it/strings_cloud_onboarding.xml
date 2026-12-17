@@ -4,7 +4,7 @@
     <string name="cloud_onboarding_skip_action">Salta</string>
     <string name="cloud_onboarding_check_again">Controlla di nuovo</string>
     <string name="cloud_onboarding_couldnt_skip">Impossibile saltare questo passaggio. Riprova.</string>
-    <string name="cloud_onboarding_couldnt_check">Impossibile raggiungere il server. Riprova.</string>
+    <string name="cloud_onboarding_couldnt_check">Happy non è riuscito a connettersi. Controlla la connessione e riprova.</string>
     <string name="cloud_onboarding_update_title">Aggiorna Happy per continuare</string>
     <string name="cloud_onboarding_update_body">Questo server chiede un passaggio che questa versione di Happy non può mostrare. Installa l’ultima versione di Happy, poi accedi di nuovo. Riprenderai proprio da qui.</string>
     <string name="cloud_onboarding_update_action">Apri Google Play</string>

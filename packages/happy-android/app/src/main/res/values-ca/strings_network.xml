@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- values/strings_network.xml in ca. -->
+<resources>
+    <string name="network_offline">No tens connexió. Happy es tornarà a connectar quan tornis a estar en línia.</string>
+    <string name="network_captive_portal">Aquesta xarxa Wi-Fi requereix que hi iniciïs la sessió abans que Happy s’hi pugui connectar.</string>
+    <string name="network_no_internet">Aquesta xarxa no està connectada a internet. Prova una altra xarxa Wi-Fi o les dades mòbils.</string>
+    <string name="network_blocked_cloud">La teva xarxa està bloquejant Happy Cloud. Prova les dades mòbils o una altra xarxa Wi-Fi, o desactiva la VPN.</string>
+    <string name="network_blocked">La teva xarxa està bloquejant Happy. Prova les dades mòbils o una altra xarxa Wi-Fi, o desactiva la VPN.</string>
+    <string name="network_unknown">Happy no s’ha pogut connectar. Comprova la connexió i torna-ho a provar.</string>
+    <string name="network_sign_in">Inicia la sessió a la Wi-Fi</string>
+</resources>

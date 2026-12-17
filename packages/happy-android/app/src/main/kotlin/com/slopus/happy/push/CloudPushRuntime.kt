@@ -7,8 +7,7 @@ import com.slopus.happy.auth.ExpoSecureStore
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.agentTransport
-import com.slopus.happy.connection.networkPath
-import com.slopus.happy.connection.returns
+import com.slopus.happy.connection.networkReturns
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,7 +50,7 @@ class CloudPushRuntime(
     /** The connections this phone was just registered on for push, as each server takes it. */
     val registered: SharedFlow<String> = registeredOn
     private val sync = CloudPushSync(
-        accounts, foreground, context.networkPath().returns(), registrations, ::api, FcmTokenSource(context),
+        accounts, foreground, context.networkReturns(), registrations, ::api, FcmTokenSource(context),
         exchange = { native -> relay.exchange(native, installation.getOrCreate(), context.packageName, locale()) },
         notificationsAllowed = { NotificationManagerCompat.from(context).areNotificationsEnabled() },
         appId = context.packageName, locale = ::locale,

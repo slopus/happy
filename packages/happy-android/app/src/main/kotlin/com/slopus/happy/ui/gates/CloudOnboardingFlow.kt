@@ -807,7 +807,7 @@ internal fun Notice(
     body: String,
     primary: Pair<String, suspend () -> Unit>?,
     secondary: Pair<String, suspend () -> Unit>? = null,
-    failure: String = stringResource(R.string.cloud_onboarding_couldnt_check),
+    failure: String = com.slopus.happy.ui.connection.networkProblem(R.string.cloud_onboarding_couldnt_check),
     secondaryFailure: String = stringResource(R.string.cloud_onboarding_couldnt_skip),
     primaryControl: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.Refresh,
     secondaryControl: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.Skip,

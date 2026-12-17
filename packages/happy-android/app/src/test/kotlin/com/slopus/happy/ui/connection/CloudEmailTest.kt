@@ -274,7 +274,7 @@ class CloudEmailTest {
             EmailSignIn.Unavailable to "Email sign-in isn’t working right now. Try again in a moment.",
             EmailSignIn.Unsupported("Email sign-in is not configured.") to "Email sign-in is not configured.",
             EmailSignIn.RateLimited(30, "Too many requests. Try again later.") to "Too many requests. Try again later.",
-            EmailSignIn.Failed(CloudException.Reason.Unreachable) to "Happy Cloud couldn't be reached. Check your connection and try again.",
+            EmailSignIn.Failed(CloudException.Reason.Unreachable) to "Happy couldn’t connect to Happy Cloud. Check your connection and try again.",
         )
         for ((answer, text) in said) {
             outcome = answer
@@ -300,7 +300,7 @@ class CloudEmailTest {
         val before = codeLayout()
         outcome = EmailSignIn.Failed(CloudException.Reason.Unreachable)
         rule.waitForIdle()
-        rule.node(ToastTags.TEXT).assertTextEquals("Happy Cloud couldn't be reached. Check your connection and try again.")
+        rule.node(ToastTags.TEXT).assertTextEquals("Happy couldn’t connect to Happy Cloud. Check your connection and try again.")
         assertEquals(before, codeLayout())
     }
 

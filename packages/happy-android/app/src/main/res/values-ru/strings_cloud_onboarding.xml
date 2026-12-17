@@ -4,7 +4,7 @@
     <string name="cloud_onboarding_skip_action">Пропустить</string>
     <string name="cloud_onboarding_check_again">Проверить снова</string>
     <string name="cloud_onboarding_couldnt_skip">Не удалось пропустить шаг. Попробуйте ещё раз.</string>
-    <string name="cloud_onboarding_couldnt_check">Не удалось связаться с сервером. Попробуйте ещё раз.</string>
+    <string name="cloud_onboarding_couldnt_check">Happy не удалось подключиться. Проверьте соединение и попробуйте ещё раз.</string>
     <string name="cloud_onboarding_update_title">Обновите Happy, чтобы продолжить</string>
     <string name="cloud_onboarding_update_body">Сервер просит шаг, который эта версия Happy не может показать. Установите последнюю версию Happy и войдите снова — вы продолжите с этого места.</string>
     <string name="cloud_onboarding_update_action">Открыть Google Play</string>

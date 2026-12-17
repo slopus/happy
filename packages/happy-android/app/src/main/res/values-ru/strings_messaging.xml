@@ -69,7 +69,7 @@
     <string name="messaging_leave_public_body">Вступить снова можно в разделе «Все каналы».</string>
     <string name="messaging_leave_private_body">Вернуться можно, только если вас снова добавят.</string>
     <string name="messaging_channel_name_taken">Канал с таким названием уже есть.</string>
-    <string name="messaging_error_offline">Не удалось связаться с сервером. Попробуйте ещё раз.</string>
+    <string name="messaging_error_offline">Happy не удалось подключиться. Проверьте соединение и попробуйте ещё раз.</string>
     <string name="messaging_error_failed">Не получилось. Попробуйте ещё раз.</string>
     <string name="messaging_error_poster">У этого видео пока нет обложки. Отправьте ещё раз.</string>
     <string name="messaging_error_missing">Этого больше нет.</string>

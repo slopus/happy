@@ -189,7 +189,7 @@ fun ServerSignInScreen(
                 }
                 is ServerSignInState.Failed -> {
                     Line(stringResource(R.string.team_server_failed), title)
-                    Line(stringResource(failureText(state.reason)), body, secondary = true)
+                    Line(failureMessage(state.reason), body, secondary = true)
                     Spacer(Modifier.height(8.dp))
                     RoundButton(stringResource(R.string.team_server_try_again), onRetry, Modifier.testTag(ServerSignInTags.RETRY))
                 }
@@ -200,6 +200,13 @@ fun ServerSignInScreen(
 
 /** An origin as people read it: a Happy Cloud server's `@name`, else its host, and port when not 443. */
 internal fun host(origin: String): String = HappyCloud.handle(origin) ?: origin.removePrefix("https://")
+
+/** [failureText] in words; out of reach or out of time says what the network is doing ([networkProblem]). */
+@Composable
+internal fun failureMessage(reason: ServerAuthException.Reason): String = when (reason) {
+    ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> networkProblem(R.string.team_server_error_unreachable)
+    else -> stringResource(failureText(reason))
+}
 
 internal fun failureText(reason: ServerAuthException.Reason): Int = when (reason) {
     ServerAuthException.Reason.InvalidAddress -> R.string.team_server_error_invalid_address

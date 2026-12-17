@@ -840,6 +840,24 @@ How a catalog entry becomes a resource:
   `settings_machine_status_online` / `_offline`). Choose the resource in
   Kotlin; the chooser is not a format argument.
 
+**A connection that failed blames the network, never a server** (Steve).
+No words say Happy Cloud, a team server or a relay is down, unavailable or
+not answering, for an unreachable host, a timeout or a 5xx alike.
+`connection/NetworkDiagnosis.kt` works out why from the default network
+(`NetworkSnapshot`: none is `Offline`; a captive portal or a network that
+doesn't validate is `CaptivePortal`) and, where the exception was kept, how
+the connection failed (`NetworkFailure.of`: DNS, TLS or refused on a
+validated network is `Blocked`); the rest is `Unknown`. Screens say it
+through `ui/connection/NetworkProblem.kt` (`networkProblem(unknown)` in
+composition, `Context.currentNetworkProblem` outside), whose `unknown` is the
+screen's own words for when nothing tells why, worded about the connection
+too ("Happy couldn't connect…"). A Wi-Fi at its sign-in page offers
+`openNetworkSignIn` where the screen has an action. Links redial when the
+network validates as well as when it returns (`validations`,
+`networkReturns`). Server access states (waitlisted, banned, sign-in ended)
+and a person's own computer being offline are not network problems and keep
+their words.
+
 ## Credentials and upgrades from the React Native build
 
 The app reads and writes the account credentials in **exactly** the entry

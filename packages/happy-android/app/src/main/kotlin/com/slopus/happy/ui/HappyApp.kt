@@ -430,13 +430,16 @@ private fun Server(graph: AppGraph, nav: NavHostController) {
  * ([AnalyticsReasons.relaySignIn]). Only a key that isn't one, or one the
  * server refused, says to check the key: happy-app said so for every
  * failure, which sent people retyping a right key while offline or while
- * the server failed.
+ * the server failed. Neither blames the server: they are said about the
+ * connection.
  */
 @StringRes
 internal fun restoreFailureMessage(error: SignInError): Int = when (error) {
     SignInError.InvalidToken, SignInError.Rejected -> R.string.connect_invalid_secret_key
-    SignInError.Unreachable -> R.string.errors_network_error
-    SignInError.ServerError, SignInError.RateLimited, SignInError.InvalidResponse -> R.string.errors_server_error
+    // Out of reach or a 5xx is said about the connection, never as the server's fault.
+    SignInError.Unreachable, SignInError.ServerError -> R.string.network_unknown
+    SignInError.RateLimited -> R.string.computer_sign_in_error_rate_limited
+    SignInError.InvalidResponse -> R.string.cloud_failed
     SignInError.StorageFailed -> R.string.errors_token_storage_failed
     else -> R.string.errors_unknown_error
 }
@@ -450,7 +453,9 @@ private fun RestoreManual(graph: AppGraph, nav: NavHostController) {
     val error = stringResource(R.string.common_error)
     val ok = stringResource(R.string.common_ok)
     val enterKey = stringResource(R.string.connect_enter_secret_key)
-    val messages = SignInError.entries.associateWith { stringResource(restoreFailureMessage(it)) }
+    // What the network is doing, where it says ([com.slopus.happy.ui.connection.networkProblem]).
+    val network = com.slopus.happy.ui.connection.networkProblem(R.string.network_unknown)
+    val messages = SignInError.entries.associateWith { restoreFailureMessage(it).let { text -> if (text == R.string.network_unknown) network else stringResource(text) } }
     com.slopus.happy.analytics.OnboardingStepShown(com.slopus.happy.analytics.OnboardingStep.RestoreAccount, surface = { graph.signInSurface() })
 
     RestoreManualScreen(

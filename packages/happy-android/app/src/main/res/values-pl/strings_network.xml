@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- values/strings_network.xml in pl. -->
+<resources>
+    <string name="network_offline">Jesteś offline. Happy połączy się ponownie, gdy wrócisz do sieci.</string>
+    <string name="network_captive_portal">Ta sieć Wi-Fi wymaga zalogowania, zanim Happy będzie mógł się połączyć.</string>
+    <string name="network_no_internet">Ta sieć nie ma połączenia z internetem. Spróbuj innej sieci Wi-Fi lub danych komórkowych.</string>
+    <string name="network_blocked_cloud">Twoja sieć blokuje Happy Cloud. Spróbuj danych komórkowych lub innej sieci Wi-Fi albo wyłącz VPN.</string>
+    <string name="network_blocked">Twoja sieć blokuje Happy. Spróbuj danych komórkowych lub innej sieci Wi-Fi albo wyłącz VPN.</string>
+    <string name="network_unknown">Happy nie może się połączyć. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="network_sign_in">Zaloguj się do Wi-Fi</string>
+</resources>
