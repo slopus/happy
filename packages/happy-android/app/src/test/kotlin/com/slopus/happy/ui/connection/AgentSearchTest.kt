@@ -508,14 +508,20 @@ class AgentSearchTest {
                 hit("""{"type":"folder","key":"folder:f1","rank":5,"folderId":"f1","name":"Reviews","audience":{"kind":"owner"},"parentId":null}"""),
                 hit("""{"type":"automaton","key":"automaton:a1","rank":6,"automatonId":"a1","name":"Reviewer","username":null,"avatar":null,"archived":false,"agentId":null}"""),
                 hit("""{"type":"message","key":"message:at9:m1","rank":7,"agentId":"at9","messageId":"m1","role":"user","snippet":"review it","createdAt":5,"projectId":null}"""),
+                // A channel's message: no agent, its channel instead.
+                hit("""{"type":"message","key":"message:c1:m2","rank":8,"agentId":null,"channelId":"c1","messageId":"m2","role":"user","authorUserId":"u2","snippet":"review the copy","createdAt":0}"""),
             ),
         )
         val results = agentSearchResults(feed, "review", label, words, emptyList(), emptyList(), AgentSearchSources.None, remote, cloud = true)
             .filterIsInstance<AgentSearchResult.Found>()
         // The bot found by the server and by home are one: home's row.
-        assertEquals(listOf("agent:ab1", "agent:at9", "channel:c1", "folder:f1", "message:at9:m1"), results.map { it.key })
+        assertEquals(listOf("agent:ab1", "agent:at9", "channel:c1", "folder:f1", "message:at9:m1", "message:c1:m2"), results.map { it.key })
         assertTrue(results[0].local is AgentSearchResult.Home)
-        assertEquals(listOf("Review the launch", "#review", "Reviews", "review it"), results.drop(1).map { it.title })
+        assertEquals(listOf("Review the launch", "#review", "Reviews", "review it", "review the copy"), results.drop(1).map { it.title })
         assertEquals(listOf("Task · not joined", "Channel · not joined", "Folder"), results.drop(1).take(3).map { it.detail })
+        // Named by where it is; a channel home doesn't list says Channel.
+        assertEquals("Channel", results.last().detail)
+        // Only Happy Cloud searches channels: elsewhere one opens nowhere.
+        assertFalse(searchHitOpens(remote.hits.last(), cloud = false))
     }
 }

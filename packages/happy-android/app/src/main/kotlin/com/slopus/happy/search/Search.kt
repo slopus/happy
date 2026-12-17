@@ -64,18 +64,23 @@ sealed interface SearchHit {
         val snippet: String? = null,
     ) : SearchHit
 
-    /** One message of a conversation, found by its text: a person's (`user`) or an agent's (`agent`). */
+    /**
+     * One message, found by its text: a person's (`user`) or an agent's (`agent`), in an agent's
+     * conversation ([agentId]) or, where the server searches them, a channel or DM ([channelId]).
+     */
     @Serializable
     data class Message(
         override val key: String,
         override val rank: Int,
-        val agentId: String,
+        val agentId: String? = null,
         val messageId: String,
         val role: String = "agent",
         val snippet: String? = null,
         val createdAt: Long = 0,
         val workspaceId: String? = null,
         val projectId: String? = null,
+        val channelId: String? = null,
+        val authorUserId: String? = null,
     ) : SearchHit
 
     @Serializable

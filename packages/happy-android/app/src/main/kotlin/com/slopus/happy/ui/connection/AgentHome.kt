@@ -216,8 +216,8 @@ class AgentHomeActions(
     val onFolderChange: ((com.slopus.happy.agent.FolderChange) -> Unit)? = null,
     /** The person, who is always among those a folder they share is shared with. */
     val me: String? = null,
-    /** Opens a conversation on one of its messages, lit (`searchV2` with `messageWindow`); null opens the conversation. */
-    val onOpenMessage: ((agentId: String, messageId: String) -> Unit)? = null,
+    /** Opens a conversation or channel on one of its messages, lit (`searchV2` with `messageWindow`); null opens the conversation. */
+    val onOpenMessage: ((place: com.slopus.happy.agent.HappyLink.MessagePlace, messageId: String) -> Unit)? = null,
     /** Brings a folder into view on home, unfolded; null where folders aren't kept. */
     val onRevealFolder: ((folderId: String) -> Unit)? = null,
     /** Opens the person's inbox (§12). */
@@ -653,7 +653,15 @@ private const val SEARCH_DEBOUNCE_MS = 120L
 private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = when (hit) {
     is SearchHit.Agent -> { { actions.onOpenConversation(hit.agentId) } }
     // On a server with searchV2, on the message, lit (§4, §3.5).
-    is SearchHit.Message -> actions.onOpenMessage?.let { open -> { open(hit.agentId, hit.messageId) } } ?: { actions.onOpenConversation(hit.agentId) }
+    is SearchHit.Message -> {
+        val place = hit.agentId?.let(com.slopus.happy.agent.HappyLink.MessagePlace::Agent) ?: hit.channelId?.let(com.slopus.happy.agent.HappyLink.MessagePlace::Channel)
+        when {
+            place == null -> null
+            actions.onOpenMessage != null -> { { actions.onOpenMessage.invoke(place, hit.messageId) } }
+            hit.agentId != null -> { { actions.onOpenConversation(hit.agentId) } }
+            else -> actions.messaging?.let { messaging -> { messaging.onOpen(hit.channelId!!) } }
+        }
+    }
     is SearchHit.Task -> { { actions.onOpenConversation(hit.agentId) } }
     is SearchHit.Bot -> hit.agentId?.let { agentId -> { actions.onOpenConversation(agentId) } }
     is SearchHit.Automaton -> hit.agentId?.let { agentId -> { actions.onOpenConversation(agentId) } }
@@ -1136,11 +1144,11 @@ private fun SignedInAgentHome(
             onOpenFeed = onOpenFeed,
             onOpenInbox = onOpenInbox,
             // On the message where the server reads a window around one; else the conversation, as it always opened.
-            onOpenMessage = { agentId: String, messageId: String ->
-                if (session.client.conversationFeatures.value.messageWindow) {
-                    onOpenMessage(com.slopus.happy.agent.HappyLink.Message(com.slopus.happy.agent.HappyLink.MessagePlace.Agent(agentId), messageId))
-                } else {
-                    onOpenConversation(agentId)
+            onOpenMessage = { place: com.slopus.happy.agent.HappyLink.MessagePlace, messageId: String ->
+                when {
+                    session.client.conversationFeatures.value.messageWindow -> onOpenMessage(com.slopus.happy.agent.HappyLink.Message(place, messageId))
+                    place is com.slopus.happy.agent.HappyLink.MessagePlace.Agent -> onOpenConversation(place.agentId)
+                    else -> messaging?.onOpen?.invoke((place as com.slopus.happy.agent.HappyLink.MessagePlace.Channel).channelId)
                 }
             },
             onRevealFolder = session::revealFolder,

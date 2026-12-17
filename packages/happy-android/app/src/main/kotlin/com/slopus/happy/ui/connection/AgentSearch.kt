@@ -532,7 +532,8 @@ internal fun searchHitOpens(hit: SearchHit, cloud: Boolean = false): Boolean = w
     is SearchHit.VaultFile, is SearchHit.VaultFolder -> SurfaceType.CHATS_AND_VAULTS_ENABLED
     is SearchHit.Surface -> SurfaceType.shown(hit.surfaceType)
     is SearchHit.Agent -> !hit.archived && (cloud || hit.workspaceId != null)
-    is SearchHit.Message -> cloud || hit.workspaceId != null
+    // A channel's or DM's is there only on Happy Cloud, which says only to those who may read it.
+    is SearchHit.Message -> if (hit.agentId != null) cloud || hit.workspaceId != null else hit.channelId != null && cloud
     // One the reader has no conversation with has nowhere to open.
     is SearchHit.Bot -> hit.agentId != null
     is SearchHit.Automaton -> hit.agentId != null
@@ -618,6 +619,14 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
     private val artifacts: Map<String, String> = sources.artifacts.associate { it.ref.id to it.ref.title }
     private val conversations: Map<String, String> =
         feed.rows.filterIsInstance<AgentFeedRow.Conversation>().mapNotNull { row -> label(row)?.let { row.agentId to it } }.toMap()
+    /** Each channel as "#name", each DM as the people in it, as home names them. */
+    private val channels: Map<String, String> = feed.rows.mapNotNull { row ->
+        when (row) {
+            is AgentFeedRow.Channel -> row.channelId to "#${row.name}"
+            is AgentFeedRow.DirectMessage -> label(row)?.let { row.channelId to it }
+            else -> null
+        }
+    }.toMap()
     private val projects: Map<String, String> = feed.rows.filterIsInstance<AgentFeedRow.Folder>().filter { it.depth == 0 }.associate { it.id to it.name }
 
     fun surfaceName(id: String): String? = surfaces[id]?.name?.ifEmpty { null }
@@ -641,7 +650,7 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
             is SearchHit.Todo -> joined(if (hit.status == "completed") words.done else null, artifactTitle(hit.surfaceId))
             is SearchHit.CalendarEvent -> joined(artifactTitle(hit.surfaceId), hit.start.takeIf { it > 0 }?.let { words.day(it, !hit.allDay, hit.allDay) })
             is SearchHit.Message -> joined(
-                conversations[hit.agentId] ?: words.chat,
+                hit.agentId?.let { conversations[it] ?: words.chat } ?: hit.channelId?.let { channels[it] ?: words.channel },
                 if (hit.role == "agent") words.agent else null,
                 hit.createdAt.takeIf { it > 0 }?.let { words.day(it, false, false) },
             )

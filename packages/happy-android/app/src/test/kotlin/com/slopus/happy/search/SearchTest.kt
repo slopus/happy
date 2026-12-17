@@ -146,5 +146,9 @@ class SearchTest {
         assertEquals("agent:ag1", SearchHit.fusionKey(task!!))
         val lonely = SearchHit.parse(Json.parseToJsonElement("""{"type":"bot","key":"bot:b1","rank":2,"botId":"b1","name":"Chef","username":"chef","avatar":{"thumbhash":"x"},"archived":false,"agentId":null}"""))!!
         assertEquals("bot:b1", SearchHit.fusionKey(lonely))
+        val said = SearchHit.parse(Json.parseToJsonElement("""{"type":"message","key":"message:c1:m2","rank":3,"agentId":null,"channelId":"c1","messageId":"m2","role":"user","authorUserId":"u2","snippet":"hi"}""")) as SearchHit.Message
+        assertNull(said.agentId)
+        assertEquals("c1", said.channelId)
+        assertEquals("u2", said.authorUserId)
     }
 }
