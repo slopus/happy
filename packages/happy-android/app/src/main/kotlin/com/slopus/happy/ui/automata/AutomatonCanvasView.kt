@@ -650,7 +650,8 @@ private fun HtmlWidget(widget: CanvasWidget, content: CanvasContent.Html, source
                 settings.setSupportMultipleWindows(false)
                 settings.setGeolocationEnabled(false)
                 webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                    // A widget follows no navigation, so it never loads an invite either.
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
                 }
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 isVerticalScrollBarEnabled = false

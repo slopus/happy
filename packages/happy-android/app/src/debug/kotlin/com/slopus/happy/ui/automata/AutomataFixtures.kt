@@ -232,7 +232,7 @@ object AutomataFixtures {
         """{"id":"$id","status":"${if (endedAt == null) "running" else "completed"}","startedAt":$startedAt${endedAt?.let { ""","endedAt":$it,"reason":"completed"""" }.orEmpty()},"messages":[${messages.joinToString(",")}]}"""
 
     private fun user(id: String, at: Long, words: String) =
-        """{"id":"$id","role":"user","createdAt":$at,"status":"accepted","delivery":"queue","mode":null,"metadata":{},"content":[${text(words)}]}"""
+        """{"id":"$id","role":"user","createdAt":$at,"status":"accepted","delivery":"queue","mode":null,"runId":null,"metadata":{},"content":[${text(words)}]}"""
 
     private fun agent(id: String, at: Long, vararg blocks: String) =
         """{"id":"$id","role":"agent","createdAt":$at,"metadata":{},"content":[${blocks.joinToString(",")}]}"""
