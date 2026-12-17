@@ -19,6 +19,61 @@ import org.junit.Test
 class OnboardingDriverTest {
     private fun event(type: String) = AgentEvent(null, type, JsonObject(emptyMap()))
 
+    private fun chatFirst(done: Boolean, started: Boolean, binding: String = "a".repeat(43)): CloudOnboarding {
+        val state = if (done) "complete" else "none"
+        return CloudOnboarding.parse(kotlinx.serialization.json.Json.parseToJsonElement("""{
+          "finished":true,"gates":[],"person":{"finished":$done},
+          "chatFirst":{"version":4,"model":"astra_6_3","prompt":"show"},
+          "desktopHandoff":{"state":"$state","required":false,"sessionBinding":"$binding"},
+          "steps":{"chiefOfStaff":{"agentId":"chief","started":$started}}
+        }""") as JsonObject)
+    }
+
+    @Test
+    fun directOwnerLandsOnChiefWithoutPairingOrIntroWithALostReplyOrRequest() = kotlinx.coroutines.test.runTest {
+        for (committed in listOf(false, true)) {
+            var snapshot = chatFirst(false, false)
+            assertEquals(4, snapshot.chatFirst?.version)
+            val posts = mutableListOf<OnboardingGrant>()
+            val driver = OnboardingDriver({ snapshot }, { grant ->
+                posts += grant
+                if (committed || posts.size > 1) snapshot = chatFirst(true, true)
+                if (posts.size == 1) throw java.io.IOException("lost")
+                OnboardingCompletion("chief", true, snapshot.chatFirst)
+            }, MutableSharedFlow(), MutableStateFlow(false), backgroundScope)
+            driver.send(Event.Opened(joined = true))
+            driver.send(Event.Shown(Top.Home))
+            driver.check()
+            runCurrent()
+            assertEquals(Screen.Finishing(1), driver.flow.value.screen)
+            assertTrue(driver.flow.value.covered)
+            assertTrue(driver.flow.value.plan!!.gates.isEmpty())
+            advanceTimeBy(1_001)
+            runCurrent()
+            assertEquals(Screen.Landing("chief"), driver.flow.value.screen)
+            driver.send(Event.Landed)
+            driver.check()
+            assertEquals(Screen.Away, driver.flow.value.screen)
+            assertEquals(if (committed) 1 else 2, posts.size)
+            assertTrue(posts.all { !it.chiefIntro && it.binding == "a".repeat(43) })
+        }
+    }
+
+    @Test
+    fun returningOwnersDoNotReplayUnlessTheFirstTurnIsStillOwed() = kotlinx.coroutines.test.runTest {
+        for (started in listOf(true, false)) {
+            val answer = chatFirst(true, started)
+            var posts = 0
+            val driver = OnboardingDriver({ answer }, { posts++; OnboardingCompletion("chief") }, MutableSharedFlow(), MutableStateFlow(false), backgroundScope)
+            driver.send(Event.Opened(joined = true))
+            driver.send(Event.Shown(Top.Home))
+            driver.check()
+            runCurrent()
+            assertEquals(if (started) 0 else 1, posts)
+            assertEquals(if (started) Screen.Away else Screen.Landing("chief"), driver.flow.value.screen)
+        }
+    }
+
     @Test
     fun aLostSkipReplyAdvancesOnlyWhenTheServerConfirmsThatGateWasSkipped() = kotlinx.coroutines.test.runTest {
         for (committed in listOf(false, true)) {

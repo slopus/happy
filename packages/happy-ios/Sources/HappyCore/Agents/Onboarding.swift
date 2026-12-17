@@ -6,6 +6,41 @@ import HappyWire
 /// nothing latches: a gate made required later blocks again, and
 /// `finished` turns false.
 public struct Onboarding: Decodable, Equatable, Sendable {
+    /// The assignment is chosen by the server. Invalid versions and unknown variants
+    /// never enable this path or reach analytics.
+    public struct ChatFirst: Equatable, Sendable, Decodable {
+        public enum Model: String, CaseIterable, Decodable, Sendable { case fable, deepseek, astra = "astra_6_3" }
+        public enum Prompt: String, CaseIterable, Decodable, Sendable { case ask, show }
+        public let version: Int
+        public let model: Model
+        public let prompt: Prompt
+
+        public init(model: Model, prompt: Prompt, version: Int = 1) {
+            self.version = version; self.model = model; self.prompt = prompt
+        }
+        public init(from decoder: Decoder) throws {
+            enum Keys: CodingKey { case version, model, prompt }
+            let values = try decoder.container(keyedBy: Keys.self)
+            let version = try values.decode(Int.self, forKey: .version)
+            guard version > 0 else {
+                throw DecodingError.dataCorruptedError(forKey: .version, in: values, debugDescription: "Unknown chatFirst version")
+            }
+            try self.init(model: values.decode(Model.self, forKey: .model), prompt: values.decode(Prompt.self, forKey: .prompt), version: version)
+        }
+    }
+    public var chatFirst: ChatFirst?
+    public var personFinished: Bool?
+
+    /// No gates left is independent of whether the person completed the
+    /// join. A recorded completion can still owe the Chief its first turn.
+    public var canStartChat: Bool {
+        guard chatFirst != nil, !legacy, gates.isEmpty, blocking.isEmpty else { return false }
+        guard let handoff = desktopHandoff else { return true }
+        return !handoff.required && handoff.pairRedeemed != true &&
+            (handoff.state == .none || handoff.state == .complete && chiefOfStaff?.started == false)
+    }
+    public var needsChat: Bool { canStartChat && (personFinished == false || chiefOfStaff?.started == false) }
+
     /// The server's `finished`: no gate blocks the person, and no optional
     /// one is still open for them to take. A server from before it sends
     /// `completed` alone, which meant the same then; since, `completed`
@@ -48,7 +83,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// The Chief of Staff's introduction is owed: onboarding is finished
     /// and its first prompt not yet sent, so the walk's last page shows,
     /// on this launch or a later one, until its Start is pressed.
-    public var chiefIntroOwed: Bool { finished && chiefOfStaff?.started == false }
+    public var chiefIntroOwed: Bool { chatFirst == nil && finished && chiefOfStaff?.started == false }
 
     public struct Owner: Decodable, Equatable, Sendable {
         public var userId: String
@@ -63,7 +98,8 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// name, and never finishes onboarding (`completeOnboarding`).
     public var legacy = false
 
-    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps }
+    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps, chatFirst, person }
+    private struct Person: Decodable { let finished: Bool? }
     private struct Steps: Decodable { var chiefOfStaff: ChiefOfStaff? }
 
     /// A gate that can't be read is kept as `.unknown`, so a blocking one
@@ -85,6 +121,8 @@ public struct Onboarding: Decodable, Equatable, Sendable {
             blocking = (try? c.decodeIfPresent([String].self, forKey: .blocking)) ?? []
         }
         finished = (try? c.decodeIfPresent(Bool.self, forKey: .finished)) ?? (try? c.decodeIfPresent(Bool.self, forKey: .completed)) ?? false
+        chatFirst = try? c.decodeIfPresent(ChatFirst.self, forKey: .chatFirst)
+        personFinished = (try? c.decodeIfPresent(Person.self, forKey: .person))?.finished
         gates.removeAll { OnboardingGate.retired.contains($0.id) }
         owners = ((try? c.decodeIfPresent([Lossy<Owner>].self, forKey: .owners)) ?? []).compactMap(\.value)
         chiefOfStaff = (try? c.decodeIfPresent(Steps.self, forKey: .steps))?.chiefOfStaff
@@ -471,8 +509,10 @@ public struct OnboardingIncomplete: Error, Equatable, Sendable {
 public struct OnboardingCompletion: Equatable, Sendable {
     public var landingAgentId: String?
     public var chiefStarted: Bool
+    public var chatFirst: Onboarding.ChatFirst?
 
-    public init(landingAgentId: String? = nil, chiefStarted: Bool = true) {
+    public init(landingAgentId: String? = nil, chiefStarted: Bool = true, chatFirst: Onboarding.ChatFirst? = nil) {
+        self.chatFirst = chatFirst
         self.landingAgentId = landingAgentId; self.chiefStarted = chiefStarted
     }
 }
@@ -549,7 +589,9 @@ extension AgentClient {
         if let refusal = Self.incomplete(response) { throw refusal }
         let answer = try? JSONValue.decode(try Self.checked(response).body)
         let landing = answer?["landOn"]?.stringValue == "chief" ? answer?["landingAgentId"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } : nil
-        return OnboardingCompletion(landingAgentId: landing, chiefStarted: answer?["chiefStarted"]?.boolValue ?? true)
+        struct Assignment: Decodable { let chatFirst: Onboarding.ChatFirst? }
+        let assignment = (try? JSONDecoder().decode(Assignment.self, from: response.body))?.chatFirst
+        return OnboardingCompletion(landingAgentId: landing, chiefStarted: answer?["chiefStarted"]?.boolValue ?? true, chatFirst: assignment)
     }
 
     /// Sends the person's Chief of Staff its first prompt: the intro page's

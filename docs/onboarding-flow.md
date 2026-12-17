@@ -31,8 +31,16 @@ stateDiagram-v2
 
 Answer within 10 seconds with `completed(ticket, agent?)`. Only Finishing with that ticket accepts the answer. Quiet and stale answers do nothing. Use `landingAgentId` only for `landOn: "chief"`. Home, refusal, cancellation, failure and timeout all answer without an agent. Clear the join and pin, then reconcile any new steps on return home.
 
+## First-owner Cloud chat
+
+The [connect flow](../packages/happy-cloud-flow/README.md) can provision a first server after an ordinary Cloud sign-in. Invitations, existing sessions, adding a server from the list and waitlist reservations retain their original flows. The server saves the profile and chooses the assignment.
+
+A recognized top-level `chatFirst` on a gate-free read has a positive integer `version`, `model` in `fable`, `deepseek`, `astra_6_3` and `prompt` in `ask`, `show`. Top-level `finished` can be true while `person.finished` is false. For an unblocked owner with no handoff or an idle handoff, cover home, finish once with the current `sessionBinding` when present, and open the returned Chief. Omit `chiefIntro`, model and prompt from the request. No phone pairing step or intro is needed. A finished owner with a started Chief has nothing to replay. If the first turn is still owed (`steps.chiefOfStaff.started` is false), recover through the idempotent completion even with a completed handoff. A pending, waiting, required or transferred handoff keeps its existing rules.
+
+When a reply is lost, reread under the same sign-in before retrying. Only a successful completion response supplies the optional analytics properties. Session replacement invalidates pending work and stale tickets cannot land a conversation.
+
 ## Shared tests
 
-Replay each scenario in [vectors.json](onboarding-flow/vectors.json) independently from `start`. Split events and screens on `:`. `opened` defaults both flags to false, `opened:join` sets joined, `opened:profiled` sets both. `read:steps` gives open optional profile then inference, `read:block` gives required blocking profile. Both allow completion. `empty` and `finished` have zero gates and differ in the finished bit. `legacy` has no gates field. Compare screen and cover after each event. Missing `gate` means no pin, missing `complete` means no effect.
+Replay each scenario in [vectors.json](onboarding-flow/vectors.json) independently from `start`. Split events and screens on `:`. `opened` defaults both flags to false, `opened:join` sets joined, `opened:profiled` sets both. `read:steps` gives open optional profile then inference, `read:block` gives required blocking profile. Both allow completion. `empty` and `finished` have zero gates and differ in the finished bit. `legacy` has no gates field. `chat` is a first owner with no gates, an idle handoff and an unfinished person. `started` is the same owner after completion. Compare screen and cover after each event. Missing `gate` means no pin, missing `complete` means no effect.
 
 From `packages/happy-android`, run `./gradlew :app:testDebugUnitTest --tests '*OnboardingVectorsTest' --rerun` to replay. Set `UPDATE_ONBOARDING_VECTORS=1` to regenerate and review the diff.

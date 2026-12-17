@@ -36,7 +36,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case paywallPurchased(product: Product)
     case paywallRestored(product: Product)
     case paywallCancelled(product: Product)
-    case onboardingCompleted(part: OnboardingPart, landsOn: LandsOn, duration: DurationBucket?)
+    case onboardingCompleted(part: OnboardingPart, landsOn: LandsOn, duration: DurationBucket?, chatFirst: Onboarding.ChatFirst? = nil)
     case onboardingWayChosen(way: OnboardingWay, surface: WaySurface)
     case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?, previous: Place? = nil)
     case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
@@ -159,8 +159,11 @@ public enum AnalyticsEvent: Equatable, Sendable {
             ["product": .word(product)]
         case .teamServerSignedIn, .cloudWaitlistNoticeShown, .cloudWaitlistNoticeOpened, .cloudWaitlistNoticeDismissed:
             [:]
-        case .onboardingCompleted(let part, let landsOn, let duration):
-            ["part": .word(part), "lands_on": .word(landsOn)].merging(duration.map { ["duration": .word($0)] } ?? [:]) { $1 }
+        case .onboardingCompleted(let part, let landsOn, let duration, let chatFirst):
+            ["part": .word(part), "lands_on": .word(landsOn)]
+                .merging(duration.map { ["duration": .word($0)] } ?? [:]) { $1 }
+                .merging(chatFirst.map { ["chat_first_model": .word($0.model), "chat_first_prompt": .word($0.prompt),
+                                          "chat_first_version": .count($0.version)] } ?? [:]) { $1 }
         case .onboardingWayChosen(let way, let surface):
             ["way": .word(way), "surface": .word(surface)]
         case .onboardingStepViewed(let step, let surface, let previous):
@@ -230,6 +233,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
 
 /// A closed word of the catalog.
 public protocol AnalyticsWord: RawRepresentable<String>, CaseIterable, Sendable {}
+
+extension Onboarding.ChatFirst.Model: AnalyticsWord {}
+extension Onboarding.ChatFirst.Prompt: AnalyticsWord {}
 
 extension JSONValue {
     static func word(_ value: some AnalyticsWord) -> JSONValue { .string(value.rawValue) }

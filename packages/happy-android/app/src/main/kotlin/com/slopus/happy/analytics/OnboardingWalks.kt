@@ -140,12 +140,17 @@ class OnboardingWalks(
      * phone showed an organization's gate in the walk.
      */
     @Synchronized
-    fun completed(connectionId: String, landsOn: LandsOn, now: Long) {
+    fun completed(connectionId: String, landsOn: LandsOn, now: Long, chatFirst: com.slopus.happy.onboarding.ChatFirst? = null) {
         val walk = walk(connectionId, null)
         walks.remove(connectionId)
         if (generation() == null) return
         val part = if (walk?.organization == true) OnboardingPart.Organization else OnboardingPart.Person
-        record(AnalyticsEvent.OnboardingCompleted(part, landsOn, walk?.let { DurationBucket.of(now - it.startedAt) }), connectionId)
+        val assignment = chatFirst?.let { value ->
+            val model = ChatFirstModel.entries.firstOrNull { it.wire == value.model } ?: return@let null
+            val prompt = ChatFirstPrompt.entries.firstOrNull { it.wire == value.prompt } ?: return@let null
+            ChatFirstAssignment(model, prompt, value.version)
+        }
+        record(AnalyticsEvent.OnboardingCompleted(part, landsOn, walk?.let { DurationBucket.of(now - it.startedAt) }, assignment), connectionId)
     }
 
     companion object {

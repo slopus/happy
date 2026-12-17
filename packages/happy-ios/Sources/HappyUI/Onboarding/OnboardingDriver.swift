@@ -135,10 +135,12 @@ final class OnboardingDriver {
             // previous binding may carry over to this session.
             resetWalk()
         }
-        if onboarding.desktopHandoff != nil, !onboarding.canFinishOnPhone { cancelCompletion() }
+        if onboarding.desktopHandoff != nil, !onboarding.canFinishOnPhone, !onboarding.canStartChat,
+           !(onboarding.chatFirst != nil && onboarding.desktopHandoff?.state == .complete) { cancelCompletion() }
         rechecking = false
         answered = onboarding
-        if onboarding.finished, let chief = onboarding.chiefOfStaff { chiefIntro = chief.started ? nil : chief }
+        if onboarding.chatFirst != nil { chiefIntro = nil }
+        else if onboarding.finished, let chief = onboarding.chiefOfStaff { chiefIntro = chief.started ? nil : chief }
         let check = checkingGrant
         checkingGrant = nil
         let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
@@ -298,18 +300,20 @@ final class OnboardingDriver {
     private func complete(_ ticket: Int, attempts: Int = 0) {
         cancelCompletion()
         let binding = binding
+        let chatFirst = answered?.chatFirst
         let request = Task { [weak self, client] in
             do {
                 guard self?.stopped == false else { return }
                 try Task.checkCancellation()
-                let completion = try await client.completeOnboarding(sessionBinding: binding, chiefIntro: true)
+                let completion = try await client.completeOnboarding(sessionBinding: binding, chiefIntro: chatFirst == nil)
                 guard !Task.isCancelled, let self, !stopped else { return }
-                if !completion.chiefStarted {
+                guard binding == self.binding else { return }
+                if !completion.chiefStarted, chatFirst == nil, completion.chatFirst == nil {
                     var chief = answered?.chiefOfStaff ?? Onboarding.ChiefOfStaff(agentId: completion.landingAgentId)
                     chief.started = false
                     chiefIntro = chief
                 }
-                Analytics.shared.onboardingCompleted(connection: id, landing: completion.landingAgentId)
+                Analytics.shared.onboardingCompleted(connection: id, landing: completion.landingAgentId, chatFirst: completion.chatFirst)
                 ended(ticket, agent: completion.landingAgentId)
             } catch {
                 guard !Task.isCancelled, let self, !stopped else { return }
@@ -330,10 +334,32 @@ final class OnboardingDriver {
     private func ended(_ ticket: Int, agent: String? = nil, attempts: Int? = nil) {
         completion = nil
         deadline?.cancel(); deadline = nil
+        if let attempts, attempts <= 2, let assignment = answered?.chatFirst, flow.screen == .finishing(ticket) {
+            // Keep the ticket until a fresh read distinguishes a lost reply
+            // from a lost request. A read never records a completion event.
+            readRevision += 1
+            let login = binding
+            completion = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(attempts))
+                guard !Task.isCancelled, let self, !stopped else { return }
+                do { try await read() } catch {
+                    if !Task.isCancelled, !stopped { ended(ticket, attempts: attempts + 1) }
+                    return
+                }
+                guard !Task.isCancelled, !stopped, login == binding, flow.screen == .finishing(ticket) else { return }
+                if let latest = answered, latest.chatFirst == assignment, latest.needsChat {
+                    complete(ticket, attempts: attempts)
+                } else {
+                    let chief = answered?.chiefOfStaff
+                    ended(ticket, agent: answered?.chatFirst == assignment && chief?.started == true ? chief?.agentId : nil)
+                }
+            }
+            return
+        }
         send(.completed(ticket, agent))
         // A read already in flight cannot establish that a write was lost.
         readRevision += 1
-        if let attempts, attempts <= 2, answered?.canFinishOnPhone == true {
+        if let attempts, attempts <= 2, answered?.chatFirst == nil, answered?.canFinishOnPhone == true {
             retry = (ticket, .now + .seconds(attempts), attempts)
         }
         Task { try? await read() }

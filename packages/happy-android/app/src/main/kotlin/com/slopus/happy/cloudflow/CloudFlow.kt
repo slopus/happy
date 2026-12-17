@@ -77,6 +77,9 @@ sealed interface Screen<out S, out N, out A> {
     data object SignedOut : Screen<Nothing, Nothing, Nothing>
 
     /** Signed in, the list being read. */
+    data class LoadingFirst(val t: Ticket) : Screen<Nothing, Nothing, Nothing>
+    data object FirstLoadFailed : Screen<Nothing, Nothing, Nothing>
+    data class Starting<out S, out A>(val home: Home<S, A>, val t: Ticket) : Screen<S, Nothing, A>
     data class Loading(val t: Ticket) : Screen<Nothing, Nothing, Nothing>
 
     /** The list couldn't be read: Try again. */
@@ -149,6 +152,7 @@ sealed interface Event<out S, out N, out P, out A> {
     /** The flow is taken off screen without a choice made: Close, another flow in its place. */
     data object Dismissed : Event<Nothing, Nothing, Nothing, Nothing>
 
+    data object SignedInForStarter : Event<Nothing, Nothing, Nothing, Nothing>
     data object SignedIn : Event<Nothing, Nothing, Nothing, Nothing>
 
     data object Back : Event<Nothing, Nothing, Nothing, Nothing>
@@ -183,6 +187,7 @@ sealed interface Effect<out S, out N, out P> {
     data class Load(val t: Ticket) : Effect<Nothing, Nothing, Nothing>
 
     /** `POST /v1/servers`; repeating it for a server the account made answers that server. */
+    data class Starter(val t: Ticket) : Effect<Nothing, Nothing, Nothing>
     data class Create<out N>(val name: N, val t: Ticket) : Effect<Nothing, N, Nothing>
 
     /** A token for the server, then its answer: [Result.Admitted], with the pass. */
@@ -210,6 +215,7 @@ sealed interface Effect<out S, out N, out P> {
 /** The ticket an effect waits on. */
 val Effect<*, *, *>.ticket: Ticket?
     get() = when (this) {
+        is Effect.Starter -> t
         is Effect.Load -> t
         is Effect.Create -> t
         is Effect.Ask -> t
@@ -231,6 +237,8 @@ data class Flow<out S, out N, out A>(
 /** The ticket a screen waits for. */
 val Screen<*, *, *>.waits: Ticket?
     get() = when (this) {
+        is Screen.LoadingFirst -> t
+        is Screen.Starting -> t
         is Screen.Loading -> t
         is Screen.Creating -> t
         is Screen.Connecting -> t
@@ -285,6 +293,18 @@ private fun <S, N, P, A> listed(f: Flow<S, N, A>, h: Home<S, A>): Out<S, N, P, A
 private fun <S, N, P, A> answered(f: Flow<S, N, A>, r: Result<S, P, A>): Out<S, N, P, A> = when (r) {
     is Result.Expired -> go(f, Screen.SignedOut, listOf(Effect.SignOut))
     else -> when (val sc = f.screen) {
+        is Screen.LoadingFirst -> when (r) {
+            is Result.Home -> if (r.home.servers.isEmpty() && !r.home.waitlist) {
+                issue(f, { t -> Screen.Starting(r.home, t) }, { t -> Effect.Starter(t) })
+            } else listed(f, r.home)
+            else -> go(f, Screen.FirstLoadFailed)
+        }
+        is Screen.Starting -> when (r) {
+            is Result.Created -> issue(f, { t -> Screen.Connecting(sc.home.having(r.server), r.server, t) }, { t -> Effect.Ask(r.server, t) })
+            is Result.Rejected -> go(f, Screen.Naming(sc.home, null))
+            // A lost success is recovered by an ordinary read, never a second starter.
+            else -> issue(f, { t -> Screen.Loading(t) }, { t -> Effect.Load(t) })
+        }
         is Screen.Loading -> when (r) {
             is Result.Home -> listed(f, r.home)
             else -> go(f, Screen.LoadFailed)
@@ -335,6 +355,10 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         else -> f to emptyList()
     }
     is Event.Dismissed -> go(f, Screen.Closed)
+    is Event.SignedInForStarter -> when (f.screen) {
+        is Screen.SignedOut -> issue(f, { t -> Screen.LoadingFirst(t) }, { t -> Effect.Load(t) })
+        else -> f to emptyList()
+    }
     is Event.SignedIn -> when (f.screen) {
         is Screen.SignedOut -> issue(f, { t -> Screen.Loading(t) }, { t -> Effect.Load(t) })
         else -> f to emptyList()
@@ -342,7 +366,7 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
     is Event.Back -> when (val sc = f.screen) {
         is Screen.Closed, is Screen.Entered -> f to emptyList()
         is Screen.SignedOut -> go(f, Screen.Closed, listOf(Effect.Close))
-        is Screen.Loading, is Screen.LoadFailed, is Screen.List -> go(f, Screen.SignedOut, listOf(Effect.SignOut))
+        is Screen.LoadingFirst, is Screen.FirstLoadFailed, is Screen.Starting, is Screen.Loading, is Screen.LoadFailed, is Screen.List -> go(f, Screen.SignedOut, listOf(Effect.SignOut))
         is Screen.Naming -> leave(f, sc.home)
         // The name is the person's again; what the create answers now changes nothing.
         is Screen.Creating -> go(f, Screen.Naming(sc.home, null))
@@ -354,6 +378,7 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         is Screen.Banned -> leave(f, sc.home)
     }
     is Event.Retry -> when (val sc = f.screen) {
+        is Screen.FirstLoadFailed -> issue(f, { t -> Screen.LoadingFirst(t) }, { t -> Effect.Load(t) })
         is Screen.LoadFailed -> issue(f, { t -> Screen.Loading(t) }, { t -> Effect.Load(t) })
         is Screen.Failed -> issue(f, { t -> Screen.Connecting(sc.home, sc.server, t) }, { t -> Effect.Ask(sc.server, t) })
         else -> f to emptyList()
@@ -371,11 +396,11 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         else -> f to emptyList()
     }
     is Event.AnotherAccount -> when (f.screen) {
-        is Screen.Loading, is Screen.LoadFailed, is Screen.List -> go(f, Screen.SignedOut, listOf(Effect.SignOut))
+        is Screen.LoadingFirst, is Screen.FirstLoadFailed, is Screen.Starting, is Screen.Loading, is Screen.LoadFailed, is Screen.List -> go(f, Screen.SignedOut, listOf(Effect.SignOut))
         else -> f to emptyList()
     }
     is Event.SessionEnded -> when (val sc = f.screen) {
-        is Screen.Loading, is Screen.LoadFailed, is Screen.List, is Screen.Naming, is Screen.Creating ->
+        is Screen.LoadingFirst, is Screen.FirstLoadFailed, is Screen.Starting, is Screen.Loading, is Screen.LoadFailed, is Screen.List, is Screen.Naming, is Screen.Creating ->
             go(f, Screen.SignedOut, listOf(Effect.SignOut))
         // A kept server's own screen has no account under it.
         is Screen.Connecting -> if (sc.home != null) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else f to emptyList()

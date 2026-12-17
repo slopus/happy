@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
-data class OnboardingGrant(val generation: Long, val binding: String?)
+data class OnboardingGrant(val generation: Long, val binding: String?, val chiefIntro: Boolean = true)
 
 class OnboardingDriver(
     private val read: suspend (Long) -> CloudOnboarding,
@@ -122,7 +122,9 @@ class OnboardingDriver(
         scope.launch {
             // A cancelled call, refusal or timeout answers home too. Serialize against pending reads:
             // neither an old snapshot nor a stale completion can win a handoff or a new sign-in.
+            val assignment = next.flow.onboarding?.chatFirst
             val result = runCatching {
+                if (assignment != null) return@runCatching completeChat(current, request.ticket, assignment)
                 withTimeout(completeLimit) {
                     reads.withLock {
                         // A pre-upgrade cache can draw a walk, but must never authorize a completion.
@@ -144,13 +146,39 @@ class OnboardingDriver(
                 if (current == currentGrant()) {
                     // If a reply was lost, read back immediately. Only a later, fresh pairRedeemed
                     // may retry a failed POST. A successful POST or durable completion never retries.
-                    retryAt.value = if (result.isFailure && live.value?.desktopHandoff?.state == DesktopHandoff.State.None) now() + 5_000L else null
+                    retryAt.value = if (assignment == null && result.isFailure && live.value?.desktopHandoff?.state == DesktopHandoff.State.None) now() + 5_000L else null
                     val completion = result.getOrNull()
-                    send(Event.Completed(request.ticket, completion?.agent, intro = completion?.chiefStarted == false))
+                    send(Event.Completed(request.ticket, completion?.agent, intro = assignment == null && completion?.chatFirst == null && completion?.chiefStarted == false))
                 }
             }
             asks.trySend(Unit)
         }
+    }
+
+    /** Resolve a lost reply by a fresh, bound read. Already started means no second POST. */
+    private suspend fun completeChat(current: OnboardingGrant, ticket: Int, assignment: ChatFirst): OnboardingCompletion? {
+        repeat(3) { attempt ->
+            if (attempt != 0) delay(attempt * 1_000L)
+            try {
+                return withTimeout(completeLimit) {
+                    reads.withLock {
+                        if (current != currentGrant()) return@withLock null
+                        if (attempt != 0 || live.value == null) answer(current.generation, read(current.generation))
+                        val latest = live.value ?: return@withLock null
+                        if (current != currentGrant() || state.value.screen != Screen.Finishing(ticket) || latest.chatFirst != assignment) return@withLock null
+                        if (attempt != 0 && !latest.needsChat && latest.chiefOfStaff?.started == true) {
+                            return@withLock OnboardingCompletion(latest.chiefOfStaff.agentId)
+                        }
+                        if (!latest.canStartChat || attempt != 0 && !latest.needsChat) return@withLock null
+                        complete(current.copy(chiefIntro = false))
+                    }
+                }
+            } catch (error: Exception) {
+                if (error is OnboardingIncomplete || error is kotlinx.coroutines.CancellationException && error !is kotlinx.coroutines.TimeoutCancellationException) throw error
+                if (error is com.slopus.happy.agent.AgentApiException && error.status in 400..499 && error.status != 429) throw error
+            }
+        }
+        return null
     }
 
     /** A result may have reached the relay despite a missing reply. Ask for the current state. */

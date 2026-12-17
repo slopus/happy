@@ -8,6 +8,22 @@ import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.strings
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+
+/** Assignment returned by the server, never chosen or sent by the phone. */
+@ConsistentCopyVisibility
+data class ChatFirst private constructor(val model: String, val prompt: String, val version: Int) {
+    companion object {
+        fun parse(json: JsonObject?): ChatFirst? {
+            if (json == null) return null
+            val version = (json["version"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it > 0 } ?: return null
+            val model = json["model"].str?.takeIf { it == "fable" || it == "deepseek" || it == "astra_6_3" } ?: return null
+            val prompt = json["prompt"].str?.takeIf { it == "ask" || it == "show" } ?: return null
+            return ChatFirst(model, prompt, version)
+        }
+    }
+}
 
 /**
  * `GET /v0/onboarding` on a Happy Cloud server (T09's contract v6): the
@@ -29,6 +45,8 @@ data class CloudOnboarding(
     val chiefOfStaff: ChiefOfStaff? = null,
     /** Absent on older deployments. This answer belongs to this sign-in alone. */
     val desktopHandoff: DesktopHandoff? = null,
+    val chatFirst: ChatFirst? = null,
+    val personFinished: Boolean? = null,
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
@@ -39,6 +57,12 @@ data class CloudOnboarding(
     val hasDesktop: Boolean get() = desktopHandoff?.desktop
         ?: (gates.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.Computer }?.own == true)
 
+    /** A recorded completion may still owe the first turn. Never take over another device's handoff. */
+    val canStartChat: Boolean get() = chatFirst != null && !legacy && gates.isEmpty() && blocking.isEmpty() &&
+        (desktopHandoff == null || !desktopHandoff.required && !desktopHandoff.pairRedeemed &&
+            (desktopHandoff.state == DesktopHandoff.State.None || desktopHandoff.state == DesktopHandoff.State.Complete && chiefOfStaff?.started == false))
+    val needsChat: Boolean get() = canStartChat && (personFinished == false || chiefOfStaff?.started == false)
+
     /** Only this sign-in's redeemed pair may finish silently after an interrupted approval. */
     val canFinishPair: Boolean get() = desktopHandoff?.let { it.state == DesktopHandoff.State.None && it.pairRedeemed && !it.required } == true &&
         blocking.isEmpty() && gates.none { it.blocking }
@@ -47,7 +71,7 @@ data class CloudOnboarding(
      * Onboarding is finished and the person's Chief of Staff waits for its first prompt: the walk ends on
      * its intro page ([Screen.Intro]), whose Start sends it ([OnboardingApi.startChief]).
      */
-    val introducesChief: Boolean get() = !legacy && finished && chiefOfStaff?.started == false
+    val introducesChief: Boolean get() = chatFirst == null && !legacy && finished && chiefOfStaff?.started == false
 
     /**
      * Its conversation, and whether the reader may send to it: the server's creator lands in it once onboarding is done, where they may.
@@ -87,6 +111,8 @@ data class CloudOnboarding(
                 finished = json["finished"].bool ?: json["completed"].bool ?: false,
                 blocking = json["blocking"].strings.orEmpty(),
                 desktopHandoff = handoff,
+                chatFirst = ChatFirst.parse(json["chatFirst"].obj),
+                personFinished = json["person"].obj?.get("finished").bool,
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
                 chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let {
@@ -266,6 +292,7 @@ enum class ComputerStepMark { SignedIn, Skipped }
  */
 fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
     // One already signed in is set up there, as the server's gates say.
+    if (chatFirst != null && gates.isEmpty() && blocking.isEmpty()) return this
     if (legacy || hasDesktop || gates.any { it.id == OnboardingGate.CONTINUE_ON_COMPUTER }) return this
     val handoff = desktopHandoff
     if (handoff != null && (handoff.state != DesktopHandoff.State.None || handoff.pairRedeemed && !handoff.required)) return this

@@ -18,7 +18,7 @@ import org.junit.Test
 /**
  * Every trace of `packages/happy-cloud-flow/vectors/cloud_flow.json` (the
  * Lean model's own output, read from that folder through the test source
- * set, never a copy) replayed against [step]: the 30 named scenarios and
+ * set, never a copy) replayed against [step]: the 38 named scenarios and
  * the 200 random traces. After each event the effects and the whole flow
  * are compared with the model's, exactly, twice over: as values, and
  * written back as the JSON the model wrote.
@@ -36,7 +36,7 @@ class CloudFlowVectorsTest {
     @Test
     fun everyNamedScenarioIsTheModels() {
         val scenarios = vectors.getValue("scenarios").jsonArray
-        assertEquals(30, scenarios.size)
+        assertEquals(38, scenarios.size)
         for (scenario in scenarios) {
             val name = scenario.jsonObject.getValue("name").jsonPrimitive.content
             replay(name, scenario.jsonObject.getValue("steps").jsonArray)
@@ -66,15 +66,15 @@ class CloudFlowVectorsTest {
             screens += step.jsonObject.getValue("flow").jsonObject.getValue("screen").jsonObject.getValue("screen").jsonPrimitive.content
         }
         assertEquals(
-            setOf("closed", "signedOut", "loading", "loadFailed", "list", "naming", "creating", "connecting", "entering", "keeping", "failed", "reserved", "banned", "entered"),
+            setOf("closed", "signedOut", "loading", "loadingFirst", "firstLoadFailed", "starting", "loadFailed", "list", "naming", "creating", "connecting", "entering", "keeping", "failed", "reserved", "banned", "entered"),
             screens,
         )
         assertEquals(
-            setOf("opened", "openedKept", "dismissed", "signedIn", "back", "retry", "serverTapped", "createTapped", "submitted", "anotherAccount", "sessionEnded", "tick", "answer"),
+            setOf("opened", "openedKept", "dismissed", "signedIn", "signedInForStarter", "back", "retry", "serverTapped", "createTapped", "submitted", "anotherAccount", "sessionEnded", "tick", "answer"),
             events,
         )
         assertEquals(setOf("home", "created", "rejected", "admitted", "ready", "failed", "expired"), results)
-        assertEquals(setOf("load", "create", "ask", "enter", "keep", "open", "signOut", "close"), effects)
+        assertEquals(setOf("load", "starter", "create", "ask", "enter", "keep", "open", "signOut", "close"), effects)
     }
 
     private fun replay(name: String, steps: JsonArray) {
@@ -153,6 +153,9 @@ private fun screen(json: JsonObject): TestScreen {
         "closed" -> Screen.Closed.also { json.only("screen") }
         "signedOut" -> Screen.SignedOut.also { json.only("screen") }
         "loading" -> Screen.Loading(json.only("screen", "ticket").number("ticket"))
+        "loadingFirst" -> Screen.LoadingFirst(json.only("screen", "ticket").number("ticket"))
+        "firstLoadFailed" -> Screen.FirstLoadFailed.also { json.only("screen") }
+        "starting" -> Screen.Starting(home(json.only("screen", "home", "ticket").getValue("home").jsonObject), json.number("ticket"))
         "loadFailed" -> Screen.LoadFailed.also { json.only("screen") }
         "list" -> Screen.List(home(json.only("screen", "home", "reload").getValue("home").jsonObject), json.numberOrNull("reload"))
         "naming" -> Screen.Naming(
@@ -191,6 +194,7 @@ private fun event(json: JsonObject): TestEvent = when (val type = json.text("typ
     "opened" -> Event.Opened(json.only("type", "account").getValue("account").jsonPrimitive.boolean)
     "openedKept" -> Event.OpenedKept(json.only("type", "server").number("server"))
     "dismissed" -> Event.Dismissed.also { json.only("type") }
+    "signedInForStarter" -> Event.SignedInForStarter.also { json.only("type") }
     "signedIn" -> Event.SignedIn.also { json.only("type") }
     "back" -> Event.Back.also { json.only("type") }
     "retry" -> Event.Retry.also { json.only("type") }
@@ -205,6 +209,7 @@ private fun event(json: JsonObject): TestEvent = when (val type = json.text("typ
 }
 
 private fun effect(json: JsonObject): TestEffect = when (val type = json.text("type")) {
+    "starter" -> Effect.Starter(json.only("type", "ticket").number("ticket"))
     "load" -> Effect.Load(json.only("type", "ticket").number("ticket"))
     "create" -> Effect.Create(json.only("type", "name", "ticket").number("name"), json.number("ticket"))
     "ask" -> Effect.Ask(json.only("type", "server", "ticket").number("server"), json.number("ticket"))
@@ -250,6 +255,9 @@ private fun json(screen: TestScreen): JsonElement = when (screen) {
     Screen.Closed -> obj("screen" to JsonPrimitive("closed"))
     Screen.SignedOut -> obj("screen" to JsonPrimitive("signedOut"))
     is Screen.Loading -> obj("screen" to JsonPrimitive("loading"), "ticket" to num(screen.t))
+    is Screen.LoadingFirst -> obj("screen" to JsonPrimitive("loadingFirst"), "ticket" to num(screen.t))
+    Screen.FirstLoadFailed -> obj("screen" to JsonPrimitive("firstLoadFailed"))
+    is Screen.Starting -> obj("screen" to JsonPrimitive("starting"), "home" to json(screen.home), "ticket" to num(screen.t))
     Screen.LoadFailed -> obj("screen" to JsonPrimitive("loadFailed"))
     is Screen.List -> obj("screen" to JsonPrimitive("list"), "home" to json(screen.home), "reload" to num(screen.reload))
     is Screen.Naming -> obj("screen" to JsonPrimitive("naming"), "home" to json(screen.home), "form" to json(screen.form), "problem" to json(screen.problem))
@@ -279,6 +287,7 @@ private fun json(event: TestEvent): JsonElement = when (event) {
     is Event.Opened -> obj("type" to JsonPrimitive("opened"), "account" to JsonPrimitive(event.account))
     is Event.OpenedKept -> obj("type" to JsonPrimitive("openedKept"), "server" to num(event.server))
     Event.Dismissed -> obj("type" to JsonPrimitive("dismissed"))
+    Event.SignedInForStarter -> obj("type" to JsonPrimitive("signedInForStarter"))
     Event.SignedIn -> obj("type" to JsonPrimitive("signedIn"))
     Event.Back -> obj("type" to JsonPrimitive("back"))
     Event.Retry -> obj("type" to JsonPrimitive("retry"))
@@ -292,6 +301,7 @@ private fun json(event: TestEvent): JsonElement = when (event) {
 }
 
 private fun json(effect: TestEffect): JsonElement = when (effect) {
+    is Effect.Starter -> obj("type" to JsonPrimitive("starter"), "ticket" to num(effect.t))
     is Effect.Load -> obj("type" to JsonPrimitive("load"), "ticket" to num(effect.t))
     is Effect.Create -> obj("type" to JsonPrimitive("create"), "name" to num(effect.name), "ticket" to num(effect.t))
     is Effect.Ask -> obj("type" to JsonPrimitive("ask"), "server" to num(effect.server), "ticket" to num(effect.t))

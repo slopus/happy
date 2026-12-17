@@ -56,6 +56,7 @@ extension Onboarding {
     /// turned done. The desktop still has to finish onboarding. An idle
     /// walk keeps its final pairing step when the last server gate closes.
     public func computerStep(signedIn: Bool = false, walking: Bool = false) -> Onboarding {
+        if chatFirst != nil, gates.isEmpty, blocking.isEmpty, desktopHandoff?.waiting != true { return self }
         guard let handoff = desktopHandoff else { return oldComputerStep(signedIn: signedIn) }
         var shaped = self
         if handoff.waiting {

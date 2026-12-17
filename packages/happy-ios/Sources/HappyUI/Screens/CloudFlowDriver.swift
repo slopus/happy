@@ -39,6 +39,7 @@ final class CloudFlowDriver {
     // Stand-ins for previews and tests.
     var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
     var loads: (() async -> Answer)?
+    var starters: (() async -> Answer)?
     var creates: ((String) async -> Answer)?
     var asks: ((CloudFlowServer) async -> Answer)?
     var availability: ((String) async throws -> CloudAccount.Availability)?
@@ -75,6 +76,7 @@ final class CloudFlowDriver {
     private func run(_ effect: Model.Effect) {
         switch effect {
         case .load(let ticket): answer(ticket, limit) { await self.load() }
+        case .starter(let ticket): answer(ticket, limit) { await self.starter(ticket) }
         case .create(let name, let ticket): answer(ticket, limit) { await self.create(name) }
         case .ask(let server, let ticket): answer(ticket, limit) { await self.ask(server) }
         case .enter(let server, let pass, let ticket): answer(ticket, nil) { await self.enter(server, with: pass) }
@@ -88,14 +90,28 @@ final class CloudFlowDriver {
     }
 
     private func answer(_ ticket: Model.Ticket, _ limit: Duration?, _ work: @escaping @MainActor () async -> Answer) {
-        if let limit {
+        let account = CloudScreens.account
+        func current() -> Bool {
+            guard screen.waits == ticket else { return false }
+            guard account === CloudScreens.account || screen.home == nil && screen.isKept else {
+                // An invite or another sign-in took over. Discard the old ticket
+                // without signing out or issuing a write for the new account.
+                offScreen()
+                return false
+            }
+            return true
+        }
+        let timeout = limit.map { duration in
             Task {
-                try? await Task.sleep(for: limit)
-                send(.answer(ticket, .failed))
+                try? await Task.sleep(for: duration)
+                if !Task.isCancelled, current() { send(.answer(ticket, .failed)) }
             }
         }
         Task {
+            defer { timeout?.cancel() }
+            guard current() else { return }
             let (result, why) = await work()
+            guard current() else { return }
             send(.answer(ticket, result), why: why)
         }
     }
@@ -139,12 +155,14 @@ final class CloudFlowDriver {
     /// A sign-in finished on `controller`: returns once the list is read,
     /// so the sign-in spins until then.
     func signedIn(method: CloudLastSignIn.Method?, on controller: UIViewController) async {
+        let session = CloudScreens.account
         if case .signedOut = screen, controller.navigationController != nil, controller.navigationController === shown.last?.navigationController {
-            send(.signedIn)
+            send(.signedInForStarter)
         } else {
             begin(inPlaceOf: controller)
         }
         let home = await read()
+        guard screen != .closed, session === CloudScreens.account else { return }
         if case .signedOut = screen {
             Analytics.shared.cloudSignInCancelled(provider: method)
             return
@@ -164,7 +182,7 @@ final class CloudFlowDriver {
 
     /// The account's list once read; nil where there is none.
     func read() async -> Model.Home? {
-        while case .loading = screen { await withCheckedContinuation { loaded.append($0) } }
+        while screen.readingList { await withCheckedContinuation { loaded.append($0) } }
         return screen.home
     }
 
@@ -198,7 +216,7 @@ final class CloudFlowDriver {
         var answered = false, expired = event == .sessionEnded
         if case .answer(_, let result) = event { (answered, expired) = (true, result == .expired) }
         for controller in shown { draw(controller, why: why, answered: answered, expired: expired) }
-        if case .loading = screen {} else {
+        if !screen.readingList {
             loaded.forEach { $0.resume() }
             loaded = []
         }
@@ -229,10 +247,10 @@ final class CloudFlowDriver {
             return []
         case .signedOut:
             return [welcomeScreen()]
-        case .loading:
+        case .loading, .loadingFirst, .starting:
             let welcome: UIViewController? = top as? CloudWelcomeViewController
             return [welcome ?? listScreen()]
-        case .loadFailed, .list:
+        case .loadFailed, .firstLoadFailed, .list:
             return [listScreen()]
         case .naming(let home, _), .creating(let home, _, _):
             if home.waitlist { return over(home, (top as? CloudWaitlistViewController).flatMap { $0.reserved == nil ? $0 : nil } ?? made(CloudWaitlistViewController(context: context, email: home.account?.email))) }
@@ -296,8 +314,10 @@ final class CloudFlowDriver {
         case (let welcome as CloudWelcomeViewController, .signedOut):
             welcome.signInEnded()
             if expired { welcome.sayExpired() }
-        case (let list as CloudServersViewController, .loading), (let list as CloudServersViewController, .loadFailed):
-            list.show(screen == .loadFailed ? .failed : .loading, account: nil)
+        case (let list as CloudServersViewController, .loading), (let list as CloudServersViewController, .loadingFirst),
+             (let list as CloudServersViewController, .starting), (let list as CloudServersViewController, .loadFailed),
+             (let list as CloudServersViewController, .firstLoadFailed):
+            list.show(screen == .loadFailed || screen == .firstLoadFailed ? .failed : .loading, account: nil)
             if let why { list.warn(CloudScreens.problem(why)) }
         case (let list as CloudServersViewController, .list(let home, _)):
             list.show(.servers(home.servers), account: home.account)
@@ -390,7 +410,26 @@ final class CloudFlowDriver {
         do {
             let home = try await account.home()
             let servers = home.servers.filter { $0.origin != nil }.map { CloudFlowServer($0) }
+            // A nonempty response containing only invalid handles is not a new account.
+            guard home.servers.isEmpty || !servers.isEmpty else { return (.failed, CloudAccountError.invalidResponse) }
             return (.home(Model.Home(waitlist: home.serverWaitlist ?? false, servers: servers, account: home.account)), nil)
+        } catch CloudAccountError.signInRequired {
+            return (.expired, nil)
+        } catch {
+            return (.failed, error)
+        }
+    }
+
+    private func starter(_ ticket: Model.Ticket) async -> Answer {
+        if let starters { return await starters() }
+        guard let account = CloudScreens.account else { return (.expired, nil) }
+        let asked = Date()
+        do {
+            guard let server = try await account.starter() else { return (.rejected(.refused), nil) }
+            guard screen.waits == ticket, account === CloudScreens.account else { return (.failed, nil) }
+            Analytics.shared.cloudServerCreated(nil, started: asked)
+            if let origin = server.origin { OnboardingPresenter.created.insert(origin) }
+            return (.created(CloudFlowServer(server)), nil)
         } catch CloudAccountError.signInRequired {
             return (.expired, nil)
         } catch {
@@ -503,9 +542,23 @@ final class CloudFlowDriver {
 }
 
 private extension CloudFlowDriver.Model.Screen {
+    var readingList: Bool {
+        switch self {
+        case .loading, .loadingFirst: true
+        default: false
+        }
+    }
+
+    var isKept: Bool {
+        switch self {
+        case .reserved(nil, _, _), .entering(nil, _, _): true
+        default: false
+        }
+    }
+
     var home: CloudFlowDriver.Model.Home? {
         switch self {
-        case .list(let home, _), .naming(let home, _), .creating(let home, _, _): home
+        case .starting(let home, _), .list(let home, _), .naming(let home, _), .creating(let home, _, _): home
         case .connecting(let home, _, _), .entering(let home, _, _), .keeping(let home, _, _), .failed(let home, _), .reserved(let home, _, _), .banned(let home, _): home
         default: nil
         }

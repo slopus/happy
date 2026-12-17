@@ -55,7 +55,7 @@ data class OnboardingFlow(
         // Completing the last server gate can make `finished` true while the phone still owes
         // its own last step. This never starts a walk for a returning, finished member.
         val walkingHere = joined || screen == Screen.Walking
-        val showPairing = walkingHere && answer.desktopHandoff?.state == DesktopHandoff.State.None
+        val showPairing = answer.chatFirst == null && walkingHere && answer.desktopHandoff?.state == DesktopHandoff.State.None
         OnboardingPlan.of(if (showPairing) answer.copy(finished = false) else answer, passed, pinned)
     }
     val walking get() = pinned != null
@@ -128,7 +128,7 @@ private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = f
     // Source waits through provider changes, including `finished`. Only None permits the phone
     // to walk or complete. A durable completion also retires old joins and pins on restart.
     val handoff = onboarding?.desktopHandoff
-    if (handoff != null && handoff.state != DesktopHandoff.State.None) {
+    if (handoff != null && handoff.state != DesktopHandoff.State.None && onboarding.canStartChat != true) {
         if (screen is Screen.Landing || screen == Screen.Intro || screen is Screen.Finishing && handoff.state == DesktopHandoff.State.Complete) return Next(this)
         return Next(copy(screen = Screen.Away, pinned = null, joined = false, covered = false))
     }
@@ -147,6 +147,12 @@ private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = f
     if (plan.current != null) {
         if (screen == Screen.Away && (closed || later && !plan.blocked)) return Next(copy(covered = false))
         return Next(copy(screen = Screen.Walking, pinned = plan.current.id))
+    }
+    if (onboarding?.chatFirst != null) {
+        val initial = joined && onboarding.personFinished == null && onboarding.chiefOfStaff?.started != true
+        if (tickets != 0 || !onboarding.canStartChat || !(onboarding.needsChat || initial)) return Next(away)
+        val ticket = tickets + 1
+        return Next(away.copy(screen = Screen.Finishing(ticket), tickets = ticket, covered = true), Complete(ticket))
     }
     // Finished here or elsewhere, the first prompt still unsent: the intro, unless it was closed.
     if (screen == Screen.Away && !joined && onboarding?.introducesChief == true) {

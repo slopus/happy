@@ -50,7 +50,8 @@ public struct OnboardingFlow: Equatable, Sendable {
             // A handoff can end or be revoked while the wait is visible.
             // The synthetic gate was never a server step to leave or skip.
             if answer.desktopHandoff?.waiting == true { passed.remove(Onboarding.computerGate) }
-            if answer.desktopHandoff != nil, !answer.canFinishOnPhone, case .finishing = screen {
+            if answer.desktopHandoff != nil, !answer.canFinishOnPhone, !answer.canStartChat,
+               !(answer.chatFirst != nil && answer.desktopHandoff?.state == .complete), case .finishing = screen {
                 // Another session finished or took over while a POST was
                 // in flight. Its late landing no longer belongs here.
                 screen = .away; pinned = nil; covered = false; joined = false
@@ -92,6 +93,20 @@ public struct OnboardingFlow: Equatable, Sendable {
             if screen == .away && (closed || later && !plan.blocked) { covered = false }
             else { screen = .walking; pinned = gate.id }
             return nil
+        }
+        if let onboarding, onboarding.chatFirst != nil, !onboarding.recoverPair {
+            // A missing person bit only authorizes the initial join. A
+            // returning owner whose Chief started does not replay a landing.
+            let initial = joined && onboarding.personFinished == nil && onboarding.chiefOfStaff?.started != true
+            joined = false; pinned = nil
+            guard tickets == 0, onboarding.canStartChat, onboarding.needsChat || initial else {
+                screen = .away; covered = false
+                return nil
+            }
+            tickets += 1
+            screen = .finishing(tickets)
+            covered = true
+            return Complete(ticket: tickets)
         }
         if onboarding?.recoverPair == true {
             screen = .away; pinned = nil; covered = false; joined = false

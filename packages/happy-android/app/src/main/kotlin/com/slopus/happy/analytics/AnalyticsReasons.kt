@@ -185,6 +185,11 @@ object AnalyticsReasons {
      * `cloud_server_created` once it answered or failed, with how long that
      * took; nothing when it was left.
      */
+    fun starterCreated(began: Long) {
+        val took = DurationBucket.of((System.nanoTime() - began) / 1_000_000)
+        Analytics.record(AnalyticsEvent.CloudServerCreated(null, took), AnalyticsAccount.HappyCloud(null, null, null))
+    }
+
     suspend fun <T> creatingCloudServer(create: suspend () -> T): T {
         val began = System.nanoTime()
         fun took() = DurationBucket.of((System.nanoTime() - began) / 1_000_000)

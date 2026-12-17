@@ -157,6 +157,7 @@ final class AnalyticsCatalogContractTests: XCTestCase {
             .paywallCancelled(product: .pro),
             .onboardingGateBlocked(gate: .teammates, reason: .waitingOnOwner),
             .onboardingCompleted(part: .organization, landsOn: .chiefOfStaff, duration: .from5mTo15m),
+            .onboardingCompleted(part: .person, landsOn: .chiefOfStaff, duration: nil, chatFirst: .init(model: .astra, prompt: .ask)),
             .onboardingWayChosen(way: .scanCode, surface: .firstLaunch),
             .onboardingStepViewed(step: .emailCode, surface: .signInAgain, previous: .step(.email)),
             .signInCompleted(method: .happyCloud, isNewAccount: false, surface: .addAccount, provider: .apple),

@@ -125,6 +125,9 @@ public enum AnalyticsSchema {
             "paywall_cancelled": product,
             "onboarding_completed": [
                 "part": .words(E.OnboardingPart.self, optional: true), "lands_on": .words(E.LandsOn.self, optional: true),
+                "chat_first_model": .words(Onboarding.ChatFirst.Model.self, optional: true),
+                "chat_first_prompt": .words(Onboarding.ChatFirst.Prompt.self, optional: true),
+                "chat_first_version": Property(kind: .count, optional: true),
                 "duration": .words(E.DurationBucket.self, optional: true),
             ],
             "onboarding_way_chosen": ["way": .words(E.OnboardingWay.self), "surface": .words(E.WaySurface.self)],

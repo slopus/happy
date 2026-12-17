@@ -231,7 +231,11 @@ Usage:
   skipped, once per walk, only if it wasn't done before the walk.
 - `onboarding_completed`: `POST /v0/onboarding/complete` returned 200, with
   the part (organization when this device showed an organization gate),
-  where the response lands the person and how long it took. On desktop it
+  where the response lands the person and how long it took. Version 12
+  adds three optional properties from a recognized `chatFirst` assignment
+  on that success response only. Send `chat_first_model` (`fable`, `deepseek`,
+  `astra_6_3`), `chat_first_prompt` (`ask`, `show`) and `chat_first_version`
+  (positive integer) together, under the same usage consent. On desktop it
   also still marks the end of local setup.
 - `invite_created`: an invite link was made or an email invite sent.
 - `rating_link_shown` and `rating_link_clicked` measure the boba dialog's

@@ -66,7 +66,7 @@ class AnalyticsCatalogTest {
 
     @Test
     fun everyAndroidEventAndOnlyThoseHaveTheCatalogsProperties() {
-        assertEquals(11, catalog.getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(12, catalog.getValue("version").jsonPrimitive.content.toInt())
         val events = catalog.getValue("events").jsonObject.filterValues { it.jsonObject.forAndroid() }
         assertEquals(events.keys, AnalyticsSchema.events.keys)
         for ((name, event) in events) {
@@ -259,6 +259,11 @@ class AnalyticsCatalogTest {
             OnboardingPart.entries.forEach { part ->
                 LandsOn.entries.forEach { add(AnalyticsEvent.OnboardingCompleted(part, it, DurationBucket.From2mTo5m)) }
                 add(AnalyticsEvent.OnboardingCompleted(part, LandsOn.Home, null))
+                ChatFirstModel.entries.forEach { model ->
+                    ChatFirstPrompt.entries.forEach { prompt ->
+                        add(AnalyticsEvent.OnboardingCompleted(part, LandsOn.ChiefOfStaff, null, ChatFirstAssignment(model, prompt, 1)))
+                    }
+                }
             }
             InviteMethod.entries.forEach { method ->
                 InviteRole.entries.forEach { role -> InviteSurface.entries.forEach { add(AnalyticsEvent.InviteCreated(method, role, it)) } }

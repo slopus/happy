@@ -51,6 +51,7 @@ import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.page
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -588,6 +589,8 @@ class CloudAnswer(val result: Result<CloudServer, CloudPass, Unit>, val reason: 
 
 /** The flow's effects, each one call; [open] is false when the server is the one open already. */
 interface CloudFlowNetwork {
+    val signIn: Long?
+    suspend fun starter(): CloudAnswer
     suspend fun load(): CloudAnswer
     suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?): CloudAnswer
     suspend fun ask(server: CloudServer): CloudAnswer
@@ -635,6 +638,7 @@ class CloudFlowDriver(
 
     private fun perform(effect: Effect<CloudServer, NewServer, CloudPass>) {
         when (effect) {
+            is Effect.Starter -> ticketed(effect.t) { network.starter() }
             is Effect.Load -> ticketed(effect.t) { network.load() }
             is Effect.Create -> (flow.value.screen.form ?: Form.Create).let { form -> ticketed(effect.t) { network.create(effect.name.name, form, effect.name.picture) } }
             is Effect.Ask -> ticketed(effect.t) { network.ask(effect.server) }
@@ -647,19 +651,32 @@ class CloudFlowDriver(
     }
 
     private fun ticketed(t: Ticket, work: suspend () -> CloudAnswer) {
+        val login = network.signIn
         scope.launch {
+            if (!current(t, login)) return@launch
             val asked = async {
+                if (!current(t, login)) return@async CloudAnswer(Result.Failed)
                 runCatching { work() }.getOrElse { if (it is CancellationException) throw it else CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable, CloudException.Reason.Unreachable) }
             }
             val answer = withTimeoutOrNull(limit) { asked.await() } ?: CloudAnswer(Result.Failed, ServerAuthException.Reason.TimedOut, CloudException.Reason.Unreachable)
             asked.cancel()
-            send(Event.Answer(t, answer.result), answer)
+            if (current(t, login)) send(Event.Answer(t, answer.result), answer)
         }
+    }
+
+    /** A fresh sign-in or invite can replace the account while an old effect is out. */
+    private fun current(t: Ticket, login: Long?): Boolean {
+        if (flow.value.screen.waits != t) return false
+        if (network.signIn == login) return true
+        send(Event.Dismissed)
+        send(Event.Opened(network.signIn != null))
+        return false
     }
 
     /** [sign]'s end, or [Result.Failed] after [limit]; a new member's own time on their profile isn't counted. */
     private fun enter(t: Ticket, sign: SignInSteps) {
         entry.value = sign
+        val login = network.signIn
         entering = scope.launch {
             val ended = { it: ServerSignInState -> it is ServerSignInState.Done || it is ServerSignInState.Failed }
             var end = withTimeoutOrNull(limit) { sign.state.first { ended(it) || it is ServerSignInState.NeedsName } }
@@ -669,7 +686,7 @@ class CloudFlowDriver(
                 is ServerSignInState.Failed -> CloudAnswer(Result.Failed, end.reason)
                 else -> CloudAnswer(Result.Failed, ServerAuthException.Reason.TimedOut)
             }
-            send(Event.Answer(t, answer.result), answer)
+            if (current(t, login)) send(Event.Answer(t, answer.result), answer)
         }
     }
 
@@ -699,6 +716,23 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
     private var entered: Pair<ServerSignInFlow, Boolean>? = null
 
     private val expired = CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, CloudException.Reason.SignInRequired)
+
+    override val signIn: Long? get() = account.signIn.value
+
+    override suspend fun starter(): CloudAnswer {
+        val login = signIn ?: return expired
+        val began = System.nanoTime()
+        return try {
+            val server = account.starter(login) ?: return CloudAnswer(Result.Rejected(Problem.Refused))
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (signIn != login) return expired
+            server.origin?.let { made += it }
+            AnalyticsReasons.starterCreated(began)
+            CloudAnswer(Result.Created(server))
+        } catch (e: CloudException) {
+            if (e.reason == CloudException.Reason.SignInRequired) expired else CloudAnswer(Result.Failed, cloud = e.reason)
+        }
+    }
 
     override suspend fun load(): CloudAnswer = try {
         CloudAnswer(Result.Home(account.home()))
@@ -831,7 +865,7 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     LaunchedEffect(signIn) {
         // Begun for an invite: back to its Join screen, which accepts it.
         if (signIn != null && driver.flow.value.screen == Screen.SignedOut) {
-            if (!nav.popBackStack<CloudInviteRoute>(inclusive = false)) driver.send(Event.SignedIn)
+            if (!nav.popBackStack<CloudInviteRoute>(inclusive = false)) driver.send(Event.SignedInForStarter)
         }
     }
     // What the page last showed, kept while it leaves.
@@ -896,12 +930,13 @@ private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostCon
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
     val welcome = screen == Screen.SignedOut
-    CloudStepShown(graph, account, if (welcome) OnboardingStep.SignIn else if (screen == Screen.LoadFailed || home != null) OnboardingStep.Servers else null)
+    val loadFailed = screen == Screen.LoadFailed || screen == Screen.FirstLoadFailed
+    CloudStepShown(graph, account, if (welcome) OnboardingStep.SignIn else if (loadFailed || home != null) OnboardingStep.Servers else null)
     CloudScreen(
         // The welcome draws the account's own sign-in as it goes; landed, it spins until the flow has the list to read.
         state = if (welcome) state.takeUnless { it == CloudAccountState.SignedIn } ?: CloudAccountState.Finishing else CloudAccountState.SignedIn,
         servers = home?.servers,
-        failure = if (screen == Screen.LoadFailed) note?.cloud ?: CloudException.Reason.Failed else null,
+        failure = if (loadFailed) note?.cloud ?: CloudException.Reason.Failed else null,
         here = accounts.filter { !it.signInRequired }.mapNotNull { it.server }.toSet(),
         joins = server?.let { mapOf(it.id to CloudJoin.Joining) }.orEmpty(),
         image = account::image,

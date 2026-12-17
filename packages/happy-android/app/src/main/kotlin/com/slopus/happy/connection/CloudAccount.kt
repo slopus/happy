@@ -617,7 +617,8 @@ class CloudAccount(
     /** `GET /v1/servers` as the connect flow reads it: whether a server made now waits (`server_waitlist`, false when missing), and the servers. */
     suspend fun home(): Home<CloudServer, Unit> {
         val attempt = mutableSignIn.value
-        val body = call("GET", "/v1/servers").second
+        val body = call("GET", "/v1/servers", signIn = attempt).second
+        if (attempt != mutableSignIn.value) throw CloudException(CloudException.Reason.SignInRequired)
         val servers = json.decodeFromJsonElement(ServerList.serializer(), body).servers
         // The first list in a sign-in says whether its account was new ([completed]).
         if (attempt != null && listed.value?.first != attempt) listed.value = attempt to servers.isEmpty()
@@ -641,6 +642,19 @@ class CloudAccount(
      * a waitlist an account holds one server at most: another is [CloudException.Reason.Limit].
      */
     suspend fun create(name: String): CloudServer = server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name)))).second)
+
+    /** Only a definite refusal can skip the recovery read. Never treat this as a typed handle. */
+    suspend fun starter(signIn: Long): CloudServer? {
+        val response = authorized("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive("@starter"))), signIn)
+        if (mutableSignIn.value != signIn) throw CloudException(CloudException.Reason.SignInRequired)
+        if (response.status != 201) {
+            if ((response.body?.get("code") as? JsonPrimitive)?.contentOrNull == "starter_unavailable") return null
+            throw CloudException(CloudException.Reason.Failed)
+        }
+        val server = server(response.body ?: throw CloudException(CloudException.Reason.Failed))
+        if (server.id.isBlank() || HappyCloud.originOf(server.url) == null) throw CloudException(CloudException.Reason.Invalid)
+        return server
+    }
 
     /**
      * What [invite] opens (`POST /v1/invites/preview`, no session, so it

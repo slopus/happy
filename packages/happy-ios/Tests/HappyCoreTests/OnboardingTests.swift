@@ -241,6 +241,43 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(providers([.team]), [.chatGPT, .claude, .xai, .bedrock, .custom])
     }
 
+    func testOwnerStartsWithoutAnIntroAndNeverChoosesAnAssignment() async throws {
+        let server = ProvidersServer()
+        let client = AgentClient(transport: server, token: "t")
+        let binding = String(repeating: "a", count: 43)
+        for model in Onboarding.ChatFirst.Model.allCases {
+            for prompt in Onboarding.ChatFirst.Prompt.allCases {
+                let assignment = #"{"version":1,"model":"\#(model.rawValue)","prompt":"\#(prompt.rawValue)"}"#
+                let json = #"{"gates":[],"finished":true,"person":{"finished":false},"chatFirst":\#(assignment),"desktopHandoff":{"state":"none","required":false,"sessionBinding":"\#(binding)"},"steps":{"chiefOfStaff":{"started":false}}}"#
+                let onboarding = try Self.read(json).computerStep(walking: true)
+                XCTAssertTrue(onboarding.needsChat)
+                XCTAssertTrue(onboarding.gates.isEmpty)
+                XCTAssertFalse(onboarding.chiefIntroOwed)
+                await server.answer("POST /v0/onboarding/complete", 200, #"{"landOn":"chief","landingAgentId":"mine","chiefStarted":true,"chatFirst":\#(assignment)}"#)
+                let completion = try await client.completeOnboarding(sessionBinding: binding)
+                let posted = await server.rawBodies.last
+                XCTAssertEqual(posted, .object(["sessionBinding": .string(binding)]))
+                XCTAssertEqual(completion, .init(landingAgentId: "mine", chatFirst: .init(model: model, prompt: prompt)))
+            }
+        }
+    }
+
+    func testChatFirstRespectsOtherSessionsAndRecoversAnUnstartedChief() throws {
+        for state in ["complete", "waiting", "pending", "desktop", "paired"] {
+            let json = #"{"gates":[],"finished":true,"person":{"finished":true},"chatFirst":{"version":1,"model":"fable","prompt":"ask"},"desktopHandoff":{"state":"\#(state)","required":false},"steps":{"chiefOfStaff":{"started":false}}}"#
+            let onboarding = try Self.read(json).computerStep()
+            var flow = OnboardingFlow(onboarding: onboarding)
+            flow.step(.opened(joined: true))
+            let complete = flow.step(.shown(.home))
+            XCTAssertEqual(complete != nil, state == "complete")
+            XCTAssertFalse(onboarding.chiefIntroOwed)
+        }
+        let later = try Self.read(#"{"gates":[],"finished":true,"chatFirst":{"version":2,"model":"fable","prompt":"ask"}}"#)
+        XCTAssertEqual(later.chatFirst?.version, 2)
+        let unknown = try Self.read(#"{"gates":[],"finished":true,"chatFirst":{"version":0,"model":"fable","prompt":"ask"}}"#)
+        XCTAssertNil(unknown.chatFirst)
+    }
+
     func testSkippingAndFinishingUseTheirRoutes() async throws {
         let server = ProvidersServer()
         await server.answer("POST /v0/onboarding/gates/teammates/skip", 200, #"{"completed":true,"blocking":[],"gates":[]}"#)

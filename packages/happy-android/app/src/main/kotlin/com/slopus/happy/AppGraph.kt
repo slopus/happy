@@ -926,8 +926,8 @@ class AppGraph(
         onboardingCache = cloudOnboardingMarks,
         notificationsDecided = { com.slopus.happy.push.notificationsDecided(appContext) },
         // The server lands people only on their own Chief of Staff (`landOn: "chief"`).
-        onboardingCompleted = { connectionId, landing ->
-            onboardingWalks.completed(connectionId, if (landing != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis())
+        onboardingCompleted = { connectionId, completion ->
+            onboardingWalks.completed(connectionId, if (completion.agent != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis(), completion.chatFirst)
         },
         clearPushes = { connectionId, agentId, ids ->
             agentConnections.accounts.value.firstOrNull { it.id == connectionId }?.let { com.slopus.happy.push.clearCloudPushes(appContext, it, agentId, ids) }

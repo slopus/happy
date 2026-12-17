@@ -157,6 +157,7 @@ final class CloudFlowVectorsTests: XCTestCase {
             try fields(json, ["type"])
             switch type {
             case "dismissed": return .dismissed
+            case "signedInForStarter": return .signedInForStarter
             case "signedIn": return .signedIn
             case "back": return .back
             case "retry": return .retry
@@ -205,6 +206,9 @@ final class CloudFlowVectorsTests: XCTestCase {
         case .closed: return .object(["screen": "closed"])
         case .signedOut: return .object(["screen": "signedOut"])
         case .loading(let t): return .object(["screen": "loading", "ticket": .number(t)])
+        case .loadingFirst(let t): return .object(["screen": "loadingFirst", "ticket": .number(t)])
+        case .firstLoadFailed: return .object(["screen": "firstLoadFailed"])
+        case .starting(let h, let t): return .object(["screen": "starting", "home": json(h), "ticket": .number(t)])
         case .loadFailed: return .object(["screen": "loadFailed"])
         case .list(let h, let r): return .object(["screen": "list", "home": json(h), "reload": json(r)])
         case .naming(let h, let p): return .object(["screen": "naming", "home": json(h), "form": form, "problem": json(p)])
@@ -226,6 +230,7 @@ final class CloudFlowVectorsTests: XCTestCase {
 
     private static func json(_ effect: Model.Effect) -> JSON {
         switch effect {
+        case .starter(let t): .object(["type": "starter", "ticket": .number(t)])
         case .load(let t): .object(["type": "load", "ticket": .number(t)])
         case .create(let n, let t): .object(["type": "create", "name": .number(n), "ticket": .number(t)])
         case .ask(let s, let t): .object(["type": "ask", "server": .number(s), "ticket": .number(t)])
@@ -275,7 +280,7 @@ final class CloudFlowVectorsTests: XCTestCase {
         try Self.fields(vectors, ["scenarios", "random"])
         let scenarios = try XCTUnwrap(vectors["scenarios"]?.items)
         let random = try XCTUnwrap(vectors["random"]?.items)
-        XCTAssertEqual(scenarios.count, 30)
+        XCTAssertEqual(scenarios.count, 38)
         XCTAssertEqual(random.count, 200)
         var seen = Seen()
         var names: Set<String> = []
@@ -284,7 +289,7 @@ final class CloudFlowVectorsTests: XCTestCase {
             names.insert(name)
             try replay(try XCTUnwrap(scenario["steps"]?.items, name), name, seen: &seen)
         }
-        XCTAssertEqual(names.count, 30, "a scenario is named twice")
+        XCTAssertEqual(names.count, 38, "a scenario is named twice")
         for (index, trace) in random.enumerated() {
             let steps = try XCTUnwrap(trace.items, "random \(index)")
             XCTAssertEqual(steps.count, 50, "random \(index)")
@@ -292,12 +297,12 @@ final class CloudFlowVectorsTests: XCTestCase {
         }
         XCTAssertGreaterThan(seen.steps, 200 * 50)
         // The model's 14 screens, 13 events, 7 results and 8 effects, all met.
-        XCTAssertEqual(seen.screens, ["closed", "signedOut", "loading", "loadFailed", "list", "naming", "creating", "connecting", "entering",
+        XCTAssertEqual(seen.screens, ["closed", "signedOut", "loading", "loadingFirst", "firstLoadFailed", "starting", "loadFailed", "list", "naming", "creating", "connecting", "entering",
                                       "keeping", "failed", "reserved", "banned", "entered"])
-        XCTAssertEqual(seen.events, ["opened", "openedKept", "dismissed", "signedIn", "back", "retry", "serverTapped", "createTapped", "submitted",
+        XCTAssertEqual(seen.events, ["opened", "openedKept", "dismissed", "signedIn", "signedInForStarter", "back", "retry", "serverTapped", "createTapped", "submitted",
                                      "anotherAccount", "sessionEnded", "tick", "answer"])
         XCTAssertEqual(seen.results, ["home", "created", "rejected", "admitted", "ready", "failed", "expired"])
-        XCTAssertEqual(seen.effects, ["load", "create", "ask", "enter", "keep", "open", "signOut", "close"])
+        XCTAssertEqual(seen.effects, ["load", "starter", "create", "ask", "enter", "keep", "open", "signOut", "close"])
     }
 
     /// The replay can fail: a `step` that differs from the model in one

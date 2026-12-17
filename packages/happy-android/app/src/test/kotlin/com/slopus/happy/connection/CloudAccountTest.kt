@@ -677,6 +677,24 @@ class CloudAccountTest {
     }
 
     @Test
+    fun starterIsReservedBoundAndRequiresTheCreationStatus() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        val login = checkNotNull(account.signIn.value)
+        val response = """{"server":{"id":"s1","name":"acme","url":"https://acme.${HappyCloud.base}/","role":"owner"}}"""
+        server.enqueue(json(response, 201))
+        assertEquals("acme", account.starter(login)?.name)
+        val request = server.takeRequest()
+        assertEquals("POST /v1/servers", "${request.method} ${request.target}")
+        assertEquals("""{"name":"@starter"}""", request.body?.utf8())
+        server.enqueue(json("""{"code":"starter_unavailable"}""", 409))
+        assertEquals(null, account.starter(login))
+        server.enqueue(json(response, 200))
+        assertFails(CloudException.Reason.Failed) { account.starter(login) }
+        assertFails(CloudException.Reason.SignInRequired) { account.starter(login + 1) }
+    }
+
+    @Test
     fun availabilityAndCreateReadTheContractsAnswers() = runBlocking {
         val account = account()
         signIn(account, jwt(audience, tag = "a1"))

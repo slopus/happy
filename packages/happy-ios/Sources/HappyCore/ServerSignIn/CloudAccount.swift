@@ -275,6 +275,21 @@ public actor CloudAccount {
         return try await call("POST", "/v1/servers", body: ["name": name], as: Response.self).server
     }
 
+    /// The reserved first-owner request is separate from an ordinary handle.
+    /// Only a definite opt-out can skip the recovery read.
+    public func starter() async throws -> CloudServer? {
+        struct Response: Decodable { let server: CloudServer }
+        do {
+            let response = try await send("POST", url: URL(string: HappyCloud.api + "/v1/servers")!,
+                                          body: JSONEncoder().encode(["name": "@starter"]))
+            guard response.status == 201, let server = try? JSONDecoder().decode(Response.self, from: response.body).server,
+                  !server.id.isEmpty, server.origin != nil else { throw CloudAccountError.invalidResponse }
+            return server
+        } catch CloudAccountError.refused(_, "starter_unavailable", _) {
+            return nil
+        }
+    }
+
     /// What `invite` offers, before it is taken and before anyone signs
     /// in: `POST /v1/invites/preview` needs no session and gets none, so
     /// the invite is shown first and the account's token goes only to the

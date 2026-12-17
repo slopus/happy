@@ -46,7 +46,8 @@ object OnboardingApi {
         }
         val answer = refusingIncomplete { client.decode<JsonObject>("POST", "/v0/onboarding/complete", body) }
         return OnboardingCompletion(
-            agent = answer["landingAgentId"].str.takeIf { answer["landOn"].str == "chief" },
+            agent = answer["landingAgentId"].str?.takeIf { it.isNotBlank() && answer["landOn"].str == "chief" },
+            chatFirst = ChatFirst.parse(answer["chatFirst"].obj),
             chiefStarted = answer["chiefStarted"].bool ?: true,
         )
     }
@@ -74,4 +75,4 @@ object OnboardingApi {
  * conversation it lands the person in (null: home); [chiefStarted] false
  * while that conversation waits for the intro page's Start.
  */
-data class OnboardingCompletion(val agent: String?, val chiefStarted: Boolean = true)
+data class OnboardingCompletion(val agent: String?, val chiefStarted: Boolean = true, val chatFirst: ChatFirst? = null)

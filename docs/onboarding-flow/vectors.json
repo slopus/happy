@@ -71,6 +71,33 @@
       {"event":"opened:join","screen":"away","covered":true},
       {"event":"shown:home","screen":"away","covered":true},
       {"event":"read:legacy","screen":"away","covered":false}
+    ],
+    "chatFirst":[
+      {"event":"opened:join","screen":"away","covered":true},
+      {"event":"shown:home","screen":"away","covered":true},
+      {"event":"read:chat","screen":"finishing:1","covered":true,"complete":1},
+      {"event":"read:chat","screen":"finishing:1","covered":true},
+      {"event":"settled","screen":"finishing:1","covered":true},
+      {"event":"completed:0:late","screen":"finishing:1","covered":true},
+      {"event":"completed:1:chief","screen":"landing:chief","covered":true},
+      {"event":"landed","screen":"away","covered":true},
+      {"event":"read:started","screen":"away","covered":false},
+      {"event":"settled","screen":"away","covered":false}
+    ],
+    "chatReturning":[
+      {"event":"opened:join","screen":"away","covered":true},
+      {"event":"shown:home","screen":"away","covered":true},
+      {"event":"read:started","screen":"away","covered":false},
+      {"event":"shown:home","screen":"away","covered":false}
+    ],
+    "chatRecover":[
+      {"event":"opened","screen":"away","covered":false},
+      {"event":"shown:home","screen":"away","covered":false},
+      {"event":"read:chat","screen":"finishing:1","covered":true,"complete":1},
+      {"event":"completed:1:chief","screen":"landing:chief","covered":true},
+      {"event":"landed","screen":"away","covered":true},
+      {"event":"read:started","screen":"away","covered":false},
+      {"event":"settled","screen":"away","covered":false}
     ]
   }
 }

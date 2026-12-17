@@ -49,6 +49,14 @@ final class OnboardingVectorsTests: XCTestCase {
         default: break
         }
         switch raw {
+        case "read:chat", "read:started":
+            let started = raw == "read:started"
+            let json = #"""
+            {"gates":[],"finished":true,"person":{"finished":\#(started)},
+             "chatFirst":{"version":1,"model":"fable","prompt":"ask"},
+             "desktopHandoff":{"state":"\#(started ? "complete" : "none")","required":false}}
+            """#
+            return .read(try JSONDecoder().decode(Onboarding.self, from: Data(json.utf8)).computerStep())
         case "read:legacy": return .read(try JSONDecoder().decode(Onboarding.self, from: Data("{}".utf8)))
         case "read:empty", "read:finished": return .read(.init(finished: raw == "read:finished"))
         case "read:steps": return .read(.init(finished: false, gates: [.init(id: "profile", kind: .profile), .init(id: "inference", kind: .inference(.init()))]))

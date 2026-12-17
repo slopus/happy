@@ -276,10 +276,10 @@ extension Analytics {
     /// `POST /v0/onboarding/complete` answered 200 on `connection`, naming
     /// `landing` (`landingAgentId`, the person's own Chief of Staff) or no
     /// conversation, which is home.
-    public func onboardingCompleted(connection: String, landing: String?) {
+    public func onboardingCompleted(connection: String, landing: String?, chatFirst: Onboarding.ChatFirst? = nil) {
         let walk = walks.removeValue(forKey: connection)
         log(.onboardingCompleted(part: walk?.organization == true ? .organization : .person, landsOn: landing == nil ? .home : .chiefOfStaff,
-                                 duration: walk?.started.map { .init(seconds: now().timeIntervalSince($0)) }),
+                                 duration: walk?.started.map { .init(seconds: now().timeIntervalSince($0)) }, chatFirst: chatFirst),
             in: .connection(connection))
     }
 

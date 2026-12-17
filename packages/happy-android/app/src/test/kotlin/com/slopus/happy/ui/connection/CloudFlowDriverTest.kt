@@ -55,6 +55,8 @@ private class FakeNetwork : CloudFlowNetwork {
         return CompletableDeferred<CloudAnswer>().also { waiting[what] = it }.await()
     }
 
+    override var signIn: Long? = 1L
+    override suspend fun starter() = call("starter")
     override suspend fun load() = call("load")
     override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?) = call("create $name $form")
     override suspend fun ask(server: CloudServer) = call("ask ${server.name}")
@@ -93,6 +95,43 @@ class CloudFlowDriverTest {
     }
 
     private val CloudFlowDriver.screen get() = flow.value.screen
+
+    private fun TestScope.fresh() = CloudFlowDriver(net, scope = backgroundScope).apply {
+        send(Event.Opened(false))
+        send(Event.SignedInForStarter)
+        net.answer("load", Result.Home(home()))
+    }
+
+    @Test
+    fun freshSignInCreatesOnceAndRetriesOnlyAdmission() = runTest(UnconfinedTestDispatcher()) {
+        val driver = fresh()
+        net.answer("starter", Result.Created(acme))
+        net.answer("ask acme", Result.Failed)
+        driver.send(Event.Retry)
+        net.answer("ask acme", Result.Admitted(Access.Active, pass))
+        net.entry.done()
+        assertEquals(listOf("load", "starter", "ask acme", "ask acme", "enter acme", "open acme"), net.log)
+        assertEquals(Screen.Entered(acme), driver.screen)
+    }
+
+    @Test
+    fun aLostStarterReplyFindsTheServerOnTheList() = runTest(UnconfinedTestDispatcher()) {
+        val driver = fresh()
+        net.answer("starter", Result.Failed)
+        net.answer("load", Result.Home(home(acme)))
+        assertEquals(Screen.List(home(acme), null), driver.screen)
+        assertEquals(listOf("load", "starter", "load"), net.log)
+    }
+
+    @Test
+    fun replacingTheSignInDuringAStarterNeverEntersItsServer() = runTest(UnconfinedTestDispatcher()) {
+        val driver = fresh()
+        net.signIn = 2
+        net.answer("starter", Result.Created(acme))
+        net.answer("load", Result.Home(home()))
+        assertEquals(Form.Create, driver.screen.form)
+        assertEquals(listOf("load", "starter", "load"), net.log)
+    }
 
     @Test
     fun aNewPersonGetsTheNameFormTheListSays() = runTest(UnconfinedTestDispatcher()) {

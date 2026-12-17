@@ -2,6 +2,7 @@ package com.slopus.happy.agent
 
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
+import com.slopus.happy.onboarding.OnboardingCompletion
 import com.slopus.happy.onboarding.OnboardingDriver
 import com.slopus.happy.onboarding.withComputerStep
 import com.slopus.happy.onboarding.withNotificationsDecided
@@ -124,7 +125,7 @@ class AgentSession internal constructor(
     /** Each Happy Cloud server's last onboarding: [onboarding] starts from it, and keeps what it reads. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     /** Onboarding completed here: the agent the server landed the person in, null for home. */
-    private val onboardingCompleted: (landing: String?) -> Unit = {},
+    private val onboardingCompleted: (completion: OnboardingCompletion) -> Unit = {},
     /** Whether the phone's notification permission is decided: onboarding's Turn on notifications has nothing to ask. */
     private val notificationsDecided: () -> Boolean = { false },
     /** A new message queued by the person on this device, once per send. */
@@ -648,8 +649,8 @@ class AgentSession internal constructor(
                 },
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.
                 complete = { grant ->
-                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding).also {
-                        if (grant.generation == connections.grant(connectionId)) onboardingCompleted(it.agent)
+                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding, grant.chiefIntro).also {
+                        if (grant.generation == connections.grant(connectionId)) onboardingCompleted(it)
                     }
                 },
                 events = events, active = active, scope = scope,

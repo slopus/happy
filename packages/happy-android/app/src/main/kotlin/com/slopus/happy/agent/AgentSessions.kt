@@ -62,7 +62,7 @@ class AgentSessions(
     /** Each Happy Cloud server's last onboarding, which its session starts from. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     /** A connection's onboarding completed: the agent its server landed the person in, null for home. */
-    private val onboardingCompleted: (connectionId: String, landing: String?) -> Unit = { _, _ -> },
+    private val onboardingCompleted: (connectionId: String, completion: com.slopus.happy.onboarding.OnboardingCompletion) -> Unit = { _, _ -> },
     /** Whether the phone's notification permission is decided ([com.slopus.happy.push.notificationsDecided]). */
     private val notificationsDecided: () -> Boolean = { false },
     /** Takes away a connection's push alerts for a chat, and any named by their notification ids ([AgentSession.clearPushes]). */

@@ -203,6 +203,9 @@ object AnalyticsSchema {
         "onboarding_completed" to mapOf(
             "part" to oneOf<OnboardingPart>(optional = true),
             "lands_on" to oneOf<LandsOn>(optional = true),
+            "chat_first_model" to oneOf<ChatFirstModel>(optional = true),
+            "chat_first_prompt" to oneOf<ChatFirstPrompt>(optional = true),
+            "chat_first_version" to Field(Rule.Count, optional = true),
             "duration" to oneOf<DurationBucket>(optional = true),
         ),
         "invite_created" to mapOf("method" to oneOf<InviteMethod>(), "role" to oneOf<InviteRole>(), "surface" to oneOf<InviteSurface>()),

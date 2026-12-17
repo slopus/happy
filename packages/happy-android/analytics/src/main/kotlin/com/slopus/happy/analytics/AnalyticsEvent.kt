@@ -373,11 +373,16 @@ sealed interface AnalyticsEvent {
     }
 
     /** `POST /v0/onboarding/complete` answered 200; [duration] since the walk's first gate, left out when none was shown. */
-    data class OnboardingCompleted(val part: OnboardingPart, val landsOn: LandsOn, val duration: DurationBucket?) : AnalyticsEvent {
+    data class OnboardingCompleted(val part: OnboardingPart, val landsOn: LandsOn, val duration: DurationBucket?, val chatFirst: ChatFirstAssignment? = null) : AnalyticsEvent {
         override val name get() = "onboarding_completed"
         override val properties: Map<String, Any?> get() = buildMap {
             put("part", part.wire)
             put("lands_on", landsOn.wire)
+            chatFirst?.let {
+                put("chat_first_model", it.model.wire)
+                put("chat_first_prompt", it.prompt.wire)
+                put("chat_first_version", it.version)
+            }
             duration?.let { put("duration", it.wire) }
         }
     }
@@ -735,6 +740,10 @@ enum class OnboardingGateId(override val wire: String, val id: String?) : Wire {
 }
 
 /** A gate's `scope`: the person's own (member), or the organization's (server). */
+enum class ChatFirstModel(override val wire: String) : Wire { Fable("fable"), DeepSeek("deepseek"), Astra("astra_6_3") }
+enum class ChatFirstPrompt(override val wire: String) : Wire { Ask("ask"), Show("show") }
+data class ChatFirstAssignment(val model: ChatFirstModel, val prompt: ChatFirstPrompt, val version: Int)
+
 enum class OnboardingPart(override val wire: String) : Wire { Person("person"), Organization("organization") }
 
 enum class GateBlock(override val wire: String) : Wire { WaitingOnOwner("waiting_on_owner"), Unavailable("unavailable"), UpdateRequired("update_required") }

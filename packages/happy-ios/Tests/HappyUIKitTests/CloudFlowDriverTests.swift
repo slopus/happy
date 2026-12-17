@@ -203,6 +203,50 @@ final class CloudFlowDriverTests: XCTestCase {
 
     // MARK: The paths
 
+    private func freshSignIn() async {
+        navigation.pushViewController(CloudScreens.first(context: context), animated: false)
+        guard let welcome = top else { return XCTFail("Missing welcome") }
+        await CloudScreens.signedIn(account, method: .email, context: context, from: welcome)
+    }
+
+    func testFreshSignInStartsOnceAndEntersWithoutNamingOrProfile() async throws {
+        await lists([])
+        await serves("generated", "active")
+        await freshSignIn()
+        await settle("the server open") { connections.activeID != nil }
+        let requests = await cloud.requests.filter { $0.method == "POST" && $0.url.path == "/v1/servers" }
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: XCTUnwrap(requests.first?.body)), ["name": "@starter"])
+        XCTAssertEqual(connections.accounts.first?.server, origin("generated"))
+        XCTAssertFalse(stack.contains("Profile"))
+    }
+
+    func testAnUnavailableStarterReturnsToTheOrdinaryNameForm() async throws {
+        await lists([])
+        await cloud.answer("POST /v1/servers", 409, #"{"code":"starter_unavailable"}"#)
+        await freshSignIn()
+        _ = try await on(CloudCreateViewController.self)
+        XCTAssertEqual(stack, ["Start", "Create"])
+        let count = await cloud.count("POST /v1/servers")
+        XCTAssertEqual(count, 1)
+    }
+
+    func testReplacingTheSignInDiscardsItsDelayedStarter() async throws {
+        await lists([])
+        await serves("generated", "active")
+        await cloud.hold("POST /v1/servers")
+        await freshSignIn()
+        await settle("starter sent") { await self.cloud.count("POST /v1/servers") == 1 }
+        let other = CloudAccount.preview(token: "other", http: cloud)
+        CloudScreens.account = other
+        await cloud.release("POST /v1/servers")
+        await quiet()
+        XCTAssertTrue(CloudScreens.account === other)
+        XCTAssertTrue(connections.accounts.isEmpty)
+        let tokens = await cloud.count("POST /v1/servers/generated/token")
+        XCTAssertEqual(tokens, 0)
+    }
+
     /// No server, no waitlist: Create your server in the list's place;
     /// Create makes it, Connecting comes over Your servers, and it opens.
     func testAFirstServerIsMadeConnectedAndOpened() async throws {

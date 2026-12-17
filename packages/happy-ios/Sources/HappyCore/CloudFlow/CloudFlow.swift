@@ -91,6 +91,8 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case signedOut
         /// Signed in, the list being read.
         case loading(Ticket)
+        /// Only the first list after a normal sign-in may request a starter.
+        case loadingFirst(Ticket), firstLoadFailed, starting(Home, Ticket)
         /// The list couldn't be read: Try again.
         case loadFailed
         /// Your servers; `reload` while it is being read again.
@@ -117,7 +119,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         /// The ticket a screen waits for.
         public var waits: Ticket? {
             switch self {
-            case .loading(let t), .creating(_, _, let t), .connecting(_, _, let t), .entering(_, _, let t), .keeping(_, _, let t): t
+            case .loading(let t), .loadingFirst(let t), .starting(_, let t), .creating(_, _, let t), .connecting(_, _, let t), .entering(_, _, let t), .keeping(_, _, let t): t
             case .list(_, let r): r
             case .reserved(_, _, let a): a
             default: nil
@@ -156,7 +158,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         /// The flow is taken off screen without a choice made: Close,
         /// another flow in its place.
         case dismissed
-        case signedIn
+        case signedIn, signedInForStarter
         case back
         /// Try again.
         case retry
@@ -179,6 +181,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case load(Ticket)
         /// `POST /v1/servers`; repeating it for a server the account made answers that server.
         case create(Name, Ticket)
+        case starter(Ticket)
         /// A token for the server, then its answer: `admitted`, with the pass.
         case ask(Server, Ticket)
         /// Sign the device in with the pass and save the connection: `ready`.
@@ -196,7 +199,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         /// The ticket an effect waits on.
         public var ticket: Ticket? {
             switch self {
-            case .load(let t), .create(_, let t), .ask(_, let t), .enter(_, _, let t), .keep(_, _, let t): t
+            case .load(let t), .starter(let t), .create(_, let t), .ask(_, let t), .enter(_, _, let t), .keep(_, _, let t): t
             default: nil
             }
         }
@@ -244,6 +247,14 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
     static func answered(_ f: Flow, _ r: Result) -> Out {
         if r == .expired { return go(f, .signedOut, [.signOut]) }
         switch (f.screen, r) {
+        case (.loadingFirst, .home(let h)):
+            if h.servers.isEmpty && !h.waitlist { return issue(f, { .starting(h, $0) }, { .starter($0) }) }
+            return listed(f, h)
+        case (.loadingFirst, _): return go(f, .firstLoadFailed)
+        case (.starting(let h, _), .created(let s)): return issue(f, { .connecting(h.having(s), s, $0) }, { .ask(s, $0) })
+        case (.starting(let h, _), .rejected): return go(f, .naming(h, problem: nil))
+        // A lost success is recovered by an ordinary read, never a second starter.
+        case (.starting, _): return issue(f, { .loading($0) }, { .load($0) })
         case (.loading, .home(let h)): return listed(f, h)
         case (.loading, _): return go(f, .loadFailed)
         case (.list, .home(let h)): return listed(f, h)
@@ -284,6 +295,9 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             }
         case .dismissed:
             return go(f, .closed)
+        case .signedInForStarter:
+            guard case .signedOut = f.screen else { return (f, []) }
+            return issue(f, { .loadingFirst($0) }, { .load($0) })
         case .signedIn:
             switch f.screen {
             case .signedOut: return issue(f, { .loading($0) }, { .load($0) })
@@ -293,7 +307,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             switch f.screen {
             case .closed, .entered: return (f, [])
             case .signedOut: return go(f, .closed, [.close])
-            case .loading, .loadFailed, .list: return go(f, .signedOut, [.signOut])
+            case .loadingFirst, .firstLoadFailed, .starting, .loading, .loadFailed, .list: return go(f, .signedOut, [.signOut])
             case .naming(let h, _): return leave(f, h)
             // The name is the person's again; what the create answers now changes nothing.
             case .creating(let h, _, _): return go(f, .naming(h, problem: nil))
@@ -303,6 +317,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             }
         case .retry:
             switch f.screen {
+            case .firstLoadFailed: return issue(f, { .loadingFirst($0) }, { .load($0) })
             case .loadFailed: return issue(f, { .loading($0) }, { .load($0) })
             case .failed(let home, let s): return issue(f, { .connecting(home, s, $0) }, { .ask(s, $0) })
             default: return (f, [])
@@ -324,12 +339,12 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             }
         case .anotherAccount:
             switch f.screen {
-            case .loading, .loadFailed, .list: return go(f, .signedOut, [.signOut])
+            case .loadingFirst, .firstLoadFailed, .starting, .loading, .loadFailed, .list: return go(f, .signedOut, [.signOut])
             default: return (f, [])
             }
         case .sessionEnded:
             switch f.screen {
-            case .loading, .loadFailed, .list, .naming, .creating:
+            case .loadingFirst, .firstLoadFailed, .starting, .loading, .loadFailed, .list, .naming, .creating:
                 return go(f, .signedOut, [.signOut])
             // A kept server's own screen has no account under it.
             case .connecting(.some, _, _), .entering(.some, _, _), .keeping(.some, _, _),

@@ -21,6 +21,9 @@ class OnboardingVectorsTest {
         "quiet" to "shown:home read:empty completed:1:chief read:empty shown:other shown:home read:steps",
         "offline" to "opened:join shown:home settled read:empty completed:1",
         "legacy" to "opened:join shown:home read:legacy",
+        "chatFirst" to "opened:join shown:home read:chat read:chat settled completed:0:late completed:1:chief landed read:started settled",
+        "chatReturning" to "opened:join shown:home read:started shown:home",
+        "chatRecover" to "opened shown:home read:chat completed:1:chief landed read:started settled",
     )
 
     private fun event(text: String): Event {
@@ -38,6 +41,11 @@ class OnboardingVectorsTest {
                 "empty" -> CloudOnboarding(false)
                 "finished" -> CloudOnboarding(true)
                 "legacy" -> CloudOnboarding(true, legacy = true)
+                "chat", "started" -> CloudOnboarding.parse(Json.parseToJsonElement("""{
+                    "gates":[],"finished":true,"person":{"finished":${arg == "started"}},
+                    "chatFirst":{"version":1,"model":"fable","prompt":"ask"},
+                    "desktopHandoff":{"state":"${if (arg == "started") "complete" else "none"}","required":false}
+                }""").jsonObject).withComputerStep(null)
                 else -> error(text)
             })
             "leave" -> Event.Leave(parts[1])
