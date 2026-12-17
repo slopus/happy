@@ -1002,7 +1002,8 @@ private fun SignedInAgentHome(
     val canCompose = permissions.canWrite
     val canAskChief = permissions.allows(com.slopus.happy.agent.Permission.BOTS_MANAGE)
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
-    val billing by session.billingAvailable.collectAsStateWithLifecycle()
+    val billingAvailable by session.billingAvailable.collectAsStateWithLifecycle()
+    val billing = billingAvailable && permissions.allows(com.slopus.happy.agent.Permission.PAYMENTS_MANAGE)
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val push = servesPush(graph, id)
     val (messaging, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)

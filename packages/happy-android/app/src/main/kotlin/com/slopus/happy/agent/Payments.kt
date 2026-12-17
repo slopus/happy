@@ -64,7 +64,7 @@ data class PaymentMethod(val type: String, val brand: String?, val last4: String
  * `GET /v0/payments` (happy-cluster API.md, "Payments"): the team's prepaid
  * credit, the card it may keep on file, this month's spending and its cap.
  * [enabled] false is a server that takes no payments now: the balance reads,
- * nothing can be bought or changed. Times are Unix milliseconds, 0 where the
+ * and subscriptions still draw on server credit. Times are Unix milliseconds, 0 where the
  * server sent none.
  */
 @Immutable
@@ -206,13 +206,16 @@ data class LedgerPage(val entries: List<LedgerEntry>, val nextCursor: String?)
 
 /**
  * The payments routes of a Happy Cluster server (happy-cluster API.md,
- * "Payments"), every one behind `payments.manage`. Billing only reads;
- * onboarding's Add a card and Add credit are [CardSetup] and [TopUp].
+ * "Payments"), every one behind `payments.manage`. Billing can only change
+ * existing subscriptions. Onboarding's card setup stays with [CardSetup].
  */
 interface PaymentsBackend {
     suspend fun account(): PaymentsAccount
     /** A page of the ledger older than [before] (the newest without); [currency] stands in for an amount that names none. */
     suspend fun ledger(before: String?, limit: Int, currency: String): LedgerPage
+    /** Null on servers predating subscriptions. Independent of Stripe's `enabled`. */
+    suspend fun subscriptions(): List<ServerSubscription>?
+    suspend fun change(change: SubscriptionChange): ServerSubscription
 }
 
 class ClusterPayments(private val client: AgentClient) : PaymentsBackend {
@@ -227,7 +230,21 @@ class ClusterPayments(private val client: AgentClient) : PaymentsBackend {
         )
     }
 
+    override suspend fun subscriptions(): List<ServerSubscription>? = try {
+        ServerSubscription.list(client.decode<JsonObject>("GET", SUBSCRIPTIONS))
+    } catch (e: AgentApiException) {
+        if (e.status == 404 || e.status == 405) null else throw e
+    }
+
+    override suspend fun change(change: SubscriptionChange): ServerSubscription {
+        val id = change.subscription.id
+        val answer = client.decode<JsonObject>("PUT", "$SUBSCRIPTIONS/${AgentClient.escape(id)}", change.body())
+        return ServerSubscription.parse(answer["subscription"]).also { require(it.id == id) }
+    }
+
     companion object {
+        private const val SUBSCRIPTIONS = "/v0/payments/subscriptions"
+
         /**
          * Whether Settings lists Billing: `GET /v0/payments` answers. Any
          * refusal (403 without `payments.manage`, 404 on a server without
@@ -248,4 +265,4 @@ class ClusterPayments(private val client: AgentClient) : PaymentsBackend {
 
 private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.let { it.longOrNull ?: it.content.toDoubleOrNull()?.toLong() }
 
-private fun JsonObject.flag(key: String): Boolean? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull()
+internal fun JsonObject.flag(key: String): Boolean? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull()

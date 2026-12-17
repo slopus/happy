@@ -18,6 +18,8 @@ import kotlinx.serialization.json.contentOrNull
 /** The permissions a Happy Cloud server's teams grant (`GET /v0/permissions`), as the apps gate their controls by them. */
 object Permission {
     const val CONTENT_WRITE = "content.write"
+    /** Reading the server's billing and changing how its existing services renew. */
+    const val PAYMENTS_MANAGE = "payments.manage"
     /** Admin bots, the Chief of Staff among them, and messages to them. */
     const val BOTS_MANAGE = "bots.manage"
     /** Adding providers to one's own connection ("My account"). */

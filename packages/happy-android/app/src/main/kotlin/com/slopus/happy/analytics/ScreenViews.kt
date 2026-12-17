@@ -24,6 +24,7 @@ import com.slopus.happy.ui.chat.SessionRoute
 import com.slopus.happy.ui.connection.AgentAgentsRoute
 import com.slopus.happy.ui.connection.AgentAppearanceRoute
 import com.slopus.happy.ui.connection.AgentBillingRoute
+import com.slopus.happy.ui.connection.BillingSubscriptionRoute
 import com.slopus.happy.ui.connection.AgentDataStorageRoute
 import com.slopus.happy.ui.connection.AgentProfileRoute
 import com.slopus.happy.ui.connection.AgentSharingRoute
@@ -196,7 +197,7 @@ internal object ScreenViews {
             destination.hasRoute<AgentsRoute>() || destination.hasRoute<AgentAgentsRoute>() -> Screen.SettingsAgents
             destination.hasRoute<ChangelogRoute>() -> Screen.SettingsChangelog
             destination.hasRoute<AgentProfileRoute>() -> Screen.SettingsProfile
-            destination.hasRoute<AgentBillingRoute>() -> Screen.SettingsBilling
+            destination.hasRoute<AgentBillingRoute>() || destination.hasRoute<BillingSubscriptionRoute>() -> Screen.SettingsBilling
             destination.hasRoute<AgentDataStorageRoute>() || destination.hasRoute<LegacyDataStorageRoute>() -> Screen.SettingsDataStorage
             destination.hasRoute<AgentSharingRoute>() -> Screen.SettingsSharing
             destination.hasRoute<AgentUsageRoute>() -> Screen.SettingsUsage

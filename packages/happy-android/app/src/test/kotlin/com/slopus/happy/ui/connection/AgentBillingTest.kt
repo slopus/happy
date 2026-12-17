@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.agent.BillingAccess
 import com.slopus.happy.agent.BillingState
 import com.slopus.happy.agent.LedgerEntry
 import com.slopus.happy.agent.LedgerPage
@@ -20,6 +21,8 @@ import com.slopus.happy.agent.Money
 import com.slopus.happy.agent.PaymentsAccount
 import com.slopus.happy.agent.PaymentsBackend
 import com.slopus.happy.agent.PaymentsSource
+import com.slopus.happy.agent.ServerPermissions
+import com.slopus.happy.agent.SubscriptionChange
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
@@ -34,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -105,6 +109,8 @@ class AgentBillingTest {
 
     /** A backend in memory: what it was asked, in order. */
     private class FakeBackend(var account: PaymentsAccount, var refuse: Exception? = null) : PaymentsBackend {
+        override suspend fun subscriptions() = null
+        override suspend fun change(change: SubscriptionChange) = error("No subscriptions")
         val asked = mutableListOf<String>()
         var pages = mapOf<String?, LedgerPage>()
         override suspend fun account(): PaymentsAccount {
@@ -120,7 +126,8 @@ class AgentBillingTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
         try {
-            block(PaymentsSource(backend, events, scope), events)
+            val access = BillingAccess("a", MutableStateFlow("a"), MutableStateFlow(ServerPermissions.Ungated))
+            block(PaymentsSource(backend, events, scope, access), events)
         } finally {
             scope.cancel()
         }

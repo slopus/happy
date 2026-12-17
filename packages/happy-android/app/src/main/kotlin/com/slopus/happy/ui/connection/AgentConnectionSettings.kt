@@ -661,8 +661,9 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
     val monitor = session?.systemMonitorAvailable?.collectAsStateWithLifecycle()?.value == true
     // Asked again each time Settings shows: a team granted or losing `payments.manage` shows or hides the row.
-    LaunchedEffect(session) { session?.checkBilling() }
-    val billing = session?.billingAvailable?.collectAsStateWithLifecycle()?.value == true
+    val canBill = permissions?.allows(Permission.PAYMENTS_MANAGE) == true
+    LaunchedEffect(session, canBill) { if (canBill) session?.checkBilling() }
+    val billing = canBill && session?.billingAvailable?.collectAsStateWithLifecycle()?.value == true
     // Asked of the server's health each time Settings shows: only a Cloud server that lists the account's devices has the row.
     val devices by produceState(false, session, cloud) { value = cloud && session?.client?.let(::AccountDevicesSource)?.offered() == true }
     val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices) {
