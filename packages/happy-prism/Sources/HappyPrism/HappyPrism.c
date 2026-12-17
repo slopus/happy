@@ -62,6 +62,8 @@ static int symbol(RGB c, int *score) {
   int h = max == c.r   ? 60 * (c.g - c.b) / delta
           : max == c.g ? 120 + 60 * (c.b - c.r) / delta
                        : 240 + 60 * (c.r - c.g) / delta;
+  if (h < 0)
+    h += 360;
   int nearest = 360, second = 360, idx = -1;
   for (int i = 0; i < 8; i++) {
     int d = magnitude(h - hues[i]);
