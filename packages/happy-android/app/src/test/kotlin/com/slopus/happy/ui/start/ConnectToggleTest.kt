@@ -1,11 +1,23 @@
 package com.slopus.happy.ui.start
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -18,7 +30,7 @@ import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
-import androidx.compose.ui.test.onNodeWithContentDescription
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +77,62 @@ class ConnectToggleTest {
         assertDp("beta straddles the top edge", toggle.top, (beta.top + beta.bottom) / 2)
         assertDp("beta 12 in from the half's end", toggle.right - 12.dp, beta.right)
         rule.onNodeWithContentDescription("Happy Cloud, Beta").assertExists()
+    }
+
+    /** The accessibility name was complete even when the words on screen ended in an ellipsis. */
+    private fun wholeLabel(label: String) {
+        val text = rule.onNodeWithText(label, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertEquals(ConnectToggleSpec.label.fontSize, layout.layoutInput.style.fontSize)
+        assertFalse("$label cut short", layout.hasVisualOverflow || layout.isLineEllipsized(layout.lineCount - 1))
+        assertTrue("badge clear of $label", rule.node(ConnectToggleTags.badge(1)).bounds.bottom <= text.bounds.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun bothLabelsStayWholeAtDoubleSize() {
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalDensity provides Density(3f, fontScale = 2f)) {
+                StartScreen(connecting = false, onStart = {}, onScan = {})
+            }
+        }
+        val toggle = rule.node(StartTags.TOGGLE).bounds
+        val start = rule.node(StartTags.CONNECT).bounds
+        for (tag in listOf(StartTags.TOGGLE_CLOUD, StartTags.TOGGLE_SELF_HOSTED)) {
+            val choice = rule.node(tag)
+            choice.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            choice.performClick()
+            chosen(tag)
+            wholeLabel("Self Hosted")
+            wholeLabel("Happy Cloud")
+            rule.onNodeWithContentDescription("Happy Cloud, Beta").assertExists()
+            rule.onNodeWithText(if (tag == StartTags.TOGGLE_CLOUD) "Sign up" else "Pair my computer").assertExists()
+            assertEquals(toggle, rule.node(StartTags.TOGGLE).bounds)
+            assertEquals(start, rule.node(StartTags.CONNECT).bounds)
+        }
+    }
+
+    @Test
+    fun theCloudThumbAndWaitlistBadgeFollowTheRtlChoice() {
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalDensity provides Density(3f, fontScale = 2f), LocalLayoutDirection provides LayoutDirection.Rtl) {
+                StartScreen(connecting = false, onStart = {}, onScan = {}, waitlist = true)
+            }
+        }
+        val cloud = rule.node(StartTags.TOGGLE_CLOUD)
+        cloud.performClick()
+        chosen(StartTags.TOGGLE_CLOUD)
+        rule.onNodeWithContentDescription("Happy Cloud, Beta · Waitlist").assertExists()
+        wholeLabel("Happy Cloud")
+        val track = rule.node(StartTags.TOGGLE)
+        val badge = rule.node(ConnectToggleTags.badge(1)).bounds
+        assertDp("badge inset from RTL end", track.bounds.left + 12.dp, badge.left)
+        assertTrue("cloud on the left", cloud.bounds.right <= rule.node(StartTags.TOGGLE_SELF_HOSTED).bounds.left)
+        val pixels = track.captureToImage().toPixelMap()
+        // A point inside the left thumb, well away from its words and rounded corners.
+        assertEquals(StartSpec.lightText, pixels[pixels.width / 16, pixels.height / 2])
     }
 
     /** A tap only chooses: Start's words change, the slides (what Happy is) and everything else stay; Start goes the way chosen. */
