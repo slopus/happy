@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Happy Cloud's onboarding chat (ui/connection/OnboardingChatScreen.kt): a new
+  server's chat with Happy's agent before it has its real name. Not in happy-app's catalogs.
+-->
+<resources>
+    <string name="cloud_chat_placeholder">Message</string>
+    <string name="cloud_chat_send">Send</string>
+    <string name="cloud_chat_complete">Complete</string>
+    <string name="cloud_chat_typing">Typing…</string>
+    <string name="cloud_chat_read_failed">Couldn\'t load the conversation.</string>
+    <string name="cloud_chat_send_failed">Your message wasn\'t sent.</string>
+    <string name="cloud_chat_complete_failed">Couldn\'t finish setting up your server.</string>
+    <string name="cloud_chat_limited">This conversation has reached its limit.</string>
+</resources>

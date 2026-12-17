@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_chat.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_chat_placeholder">訊息</string>
+    <string name="cloud_chat_send">傳送</string>
+    <string name="cloud_chat_complete">完成</string>
+    <string name="cloud_chat_typing">正在輸入…</string>
+    <string name="cloud_chat_read_failed">無法載入對話。</string>
+    <string name="cloud_chat_send_failed">你的訊息未傳送。</string>
+    <string name="cloud_chat_complete_failed">無法完成伺服器設定。</string>
+    <string name="cloud_chat_limited">此對話已達上限。</string>
+</resources>

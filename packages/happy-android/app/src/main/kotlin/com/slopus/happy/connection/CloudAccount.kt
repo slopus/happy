@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -43,6 +44,8 @@ data class CloudServer(
     /** The server's own name for itself (its node name); [name] until it has one. */
     val displayName: String? = null,
     val image: CloudServerImage? = null,
+    /** Its onboarding chat is open: the flow opens the chat, not the server ([CloudOnboardingChat]). */
+    @SerialName("onboarding_chat_open") val onboardingChatOpen: Boolean = false,
 ) {
     /** The server's origin, as its connection keeps it; null for a URL that isn't one. */
     val origin: String? get() = runCatching { ServerAuthClient.parseAddress(url).value }.getOrNull()
@@ -614,14 +617,18 @@ class CloudAccount(
         return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"))
     }
 
-    /** `GET /v1/servers` as the connect flow reads it: whether a server made now waits (`server_waitlist`, false when missing), and the servers. */
+    /**
+     * `GET /v1/servers` as the connect flow reads it: whether a server made now waits (`server_waitlist`, false when missing),
+     * the servers, whether the onboarding chat is on (`onboarding_chat`, false when missing) and the servers whose chat is open.
+     */
     suspend fun home(): Home<CloudServer, Unit> {
         val attempt = mutableSignIn.value
         val body = call("GET", "/v1/servers").second
         val servers = json.decodeFromJsonElement(ServerList.serializer(), body).servers
         // The first list in a sign-in says whether its account was new ([completed]).
         if (attempt != null && listed.value?.first != attempt) listed.value = attempt to servers.isEmpty()
-        return Home((body["server_waitlist"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true, servers, Unit)
+        fun flag(key: String) = (body[key] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
+        return Home(flag("server_waitlist"), servers, Unit, chat = flag("onboarding_chat"), chats = servers.filter { it.onboardingChatOpen })
     }
 
     suspend fun servers(): List<CloudServer> = home().servers
@@ -796,6 +803,14 @@ class CloudAccount(
             throw CloudException(CloudException.Reason.Unreachable).initCause(e)
         }
     }
+
+    /**
+     * One request to the API under the account's session, for a module that reads its own answers
+     * ([CloudOnboardingChat]): the status and the JSON object, if it was one. A session that is over
+     * is SignInRequired, offline Unreachable, as every call's.
+     */
+    internal suspend fun request(verb: String, path: String, body: JsonObject? = null): Pair<Int, JsonObject?> =
+        authorized(verb, path, body).let { it.status to it.body }
 
     private fun server(body: JsonObject): CloudServer =
         json.decodeFromJsonElement(CloudServer.serializer(), body["server"]?.jsonObject ?: throw CloudException(CloudException.Reason.Failed))

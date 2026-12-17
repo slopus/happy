@@ -43,6 +43,9 @@ import com.slopus.happy.connection.CloudInviteLink
 import com.slopus.happy.connection.CloudInviteService
 import com.slopus.happy.connection.inviteImage
 import com.slopus.happy.connection.CloudServer
+import com.slopus.happy.connection.CloudOnboardingChat
+import com.slopus.happy.connection.OnboardingChatApi
+import com.slopus.happy.connection.OnboardingChatException
 import com.slopus.happy.connection.EmailSignIn
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.ServerSignInFlow
@@ -65,6 +68,7 @@ import com.slopus.happy.cloudflow.Form
 import com.slopus.happy.cloudflow.Problem
 import com.slopus.happy.cloudflow.Screen
 import com.slopus.happy.cloudflow.form
+import com.slopus.happy.cloudflow.onlyChats
 import com.slopus.happy.cloudflow.waits
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudName
@@ -583,13 +587,25 @@ typealias CloudFlowScreen = Screen<CloudServer, NewServer, Unit>
 /** A name as typed on the name form, and the picture the server it makes is given. */
 data class NewServer(val name: String, val picture: (suspend () -> ByteArray?)? = null)
 
-/** An answer as the flow reads it ([result]), and what the screen may say of it: why connecting failed ([reason]), why the API refused ([cloud], [sentence]). */
-class CloudAnswer(val result: Result<CloudServer, CloudPass, Unit>, val reason: ServerAuthException.Reason? = null, val cloud: CloudException.Reason? = null, val sentence: String? = null)
+/**
+ * An answer as the flow reads it ([result]), and what the screen may say of it: why connecting failed ([reason]), why the API
+ * refused ([cloud], [sentence]); [quiet] for a refusal with nothing to say (the onboarding chat off: the name form simply comes).
+ */
+class CloudAnswer(
+    val result: Result<CloudServer, CloudPass, Unit>,
+    val reason: ServerAuthException.Reason? = null,
+    val cloud: CloudException.Reason? = null,
+    val sentence: String? = null,
+    val quiet: Boolean = false,
+)
 
 /** The flow's effects, each one call; [open] is false when the server is the one open already. */
 interface CloudFlowNetwork {
     suspend fun load(): CloudAnswer
     suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?): CloudAnswer
+
+    /** A temporary server for the onboarding chat ([Effect.CreateChat]); without the chat, refused quietly, so the name form comes. */
+    suspend fun createChat(): CloudAnswer = CloudAnswer(Result.Rejected(Problem.Refused), quiet = true)
     suspend fun ask(server: CloudServer): CloudAnswer
     fun enter(server: CloudServer, pass: CloudPass): SignInSteps
     suspend fun keep(server: CloudServer, pass: CloudPass): CloudAnswer
@@ -637,6 +653,7 @@ class CloudFlowDriver(
         when (effect) {
             is Effect.Load -> ticketed(effect.t) { network.load() }
             is Effect.Create -> (flow.value.screen.form ?: Form.Create).let { form -> ticketed(effect.t) { network.create(effect.name.name, form, effect.name.picture) } }
+            is Effect.CreateChat -> ticketed(effect.t) { network.createChat() }
             is Effect.Ask -> ticketed(effect.t) { network.ask(effect.server) }
             is Effect.Keep -> ticketed(effect.t) { network.keep(effect.server, effect.pass) }
             is Effect.Enter -> enter(effect.t, network.enter(effect.server, effect.pass))
@@ -699,6 +716,26 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
     private var entered: Pair<ServerSignInFlow, Boolean>? = null
 
     private val expired = CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, CloudException.Reason.SignInRequired)
+
+    private val chatCalls = CloudOnboardingChat(account)
+
+    /** The onboarding chat's calls; the server its Complete names was made here, so its sign-in is no join. */
+    val chat: OnboardingChatApi = object : OnboardingChatApi by chatCalls {
+        override suspend fun complete(server: String): CloudServer = chatCalls.complete(server).also { named -> named.origin?.let { made += it } }
+    }
+
+    override suspend fun createChat(): CloudAnswer = try {
+        CloudAnswer(Result.Created(chat.create()))
+    } catch (e: OnboardingChatException) {
+        // The chat off: the name form, with nothing to say.
+        CloudAnswer(Result.Rejected(Problem.Refused), quiet = e.reason == OnboardingChatException.Reason.Unavailable)
+    } catch (e: CloudException) {
+        when (e.reason) {
+            CloudException.Reason.SignInRequired -> expired
+            CloudException.Reason.Limit -> CloudAnswer(Result.Rejected(Problem.Refused), cloud = e.reason, sentence = e.error)
+            else -> CloudAnswer(Result.Failed, cloud = e.reason)
+        }
+    }
 
     override suspend fun load(): CloudAnswer = try {
         CloudAnswer(Result.Home(account.home()))
@@ -783,6 +820,8 @@ private fun CloudFlowScreen.parts(): Pair<CloudHome?, CloudServer?> = when (this
     is Screen.List -> home to null
     is Screen.Naming -> home to null
     is Screen.Creating -> home to null
+    is Screen.CreatingChat -> home to null
+    is Screen.Chatting -> home to server
     is Screen.Connecting -> home to server
     is Screen.Entering -> home to server
     is Screen.Keeping -> home to server
@@ -847,9 +886,9 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     val (home, server) = screen.parts()
     val entering by driver.entry.collectAsStateWithLifecycle()
     val profile = key(entering) { entering?.state?.collectAsStateWithLifecycle()?.value } as? ServerSignInState.NeedsName
-    // A server opening from its row spins there; from the name form, on the form's page.
+    // A server opening from its row spins there; from the name form, on the form's page; from the chat, on Connecting's.
     var fromList by rememberSaveable { mutableStateOf(true) }
-    if (screen.form != null) fromList = false else if (server == null) fromList = true
+    if (screen.form != null || screen is Screen.Chatting) fromList = false else if (server == null) fromList = true
     // A server made from Create opens on Create's form, spinning; once a profile was asked for, no longer.
     var formHeld by rememberSaveable { mutableStateOf(false) }
     val holdsForm = profile == null && createFormShows(screen, formHeld)
@@ -857,6 +896,15 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     CloudStepShown(graph, account, OnboardingStep.Waitlist.takeIf { screen is Screen.Reserved })
     when {
         profile != null && screen is Screen.Entering -> CloudProfile(graph, driver.entry.value, profile, back)
+        // The temporary server on its way: the chat's page already, the agent about to speak.
+        screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onReturnedTaken = {}, onBack = back)
+        screen is Screen.Chatting -> OnboardingChatPage(
+            api = network.second?.chat ?: CloudOnboardingChat(account),
+            server = screen.server,
+            onCompleted = { named -> driver.send(Event.ChatCompleted(named)) },
+            onBack = back,
+            canGoBack = !screen.home.onlyChats,
+        )
         screen.form != null || holdsForm -> CloudNameForm(graph, account, nav, driver, screen, home, note)
         server == null || fromList && (screen is Screen.Connecting || screen is Screen.Keeping || screen is Screen.Entering) ->
             CloudServers(graph, account, nav, driver, screen, home, server, note)
@@ -1017,7 +1065,7 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
             checkFailed = naming != null && checkFailed,
             onHandle = onName,
             joining = naming == null,
-            failed = (problem == Problem.Refused || problem == Problem.Failed) && !closed,
+            failed = (problem == Problem.Refused || problem == Problem.Failed) && !closed && note?.quiet != true,
             onJoin = { submit(null) },
             onCloseFailure = { closed = true },
             onOpen = { openOutside(context, it) },
@@ -1033,7 +1081,7 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
         availability = shown,
         typing = name != judged,
         busy = naming == null,
-        failure = when (problem.takeUnless { closed }) {
+        failure = when (problem.takeUnless { closed || note?.quiet == true }) {
             null -> null
             Problem.Taken -> CloudException.Reason.Taken
             Problem.Refused -> note?.cloud ?: CloudException.Reason.Invalid
