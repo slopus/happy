@@ -12,9 +12,10 @@ import { messageStagingQueue } from './messageStagingQueueRuntime';
 import { sync } from './sync';
 import { backgroundSummary } from './stewardBackground';
 import type { ConversationStewardSummary } from './stewardTurn';
+import { buildPeerSessionDigests } from '@/hooks/useStewardWindowWatch';
 
 type Input = Pick<StewardAdviseRequest, 'availableAgents' | 'preferredModels' | 'currentAgent'
-    | 'canOpenSideChat' | 'projectPath' | 'contextUsagePercent' | 'hasDraft'>;
+    | 'canOpenSideChat' | 'projectPath' | 'contextUsagePercent' | 'hasDraft' | 'peerSessions'>;
 type Turn = { turnId?: string; updatedAt: number; status: string };
 type Pending = { runningId?: string; previousTail: string | null; previousCompletion?: number };
 const markers = new MMKV({ id: accountStorageId('steward-pending') });
@@ -132,8 +133,12 @@ export function stewardExecution(machineId: string, sessionId: string) {
         const controller = new AbortController();
         watch.request = { id: requestId, tail: turnId, controller };
         emit();
+        const { peerSessions, ...baseInput } = input;
         void adviseSteward(machineId, {
-            ...input, ...(cache?.snapshot.modelRouting ? { modelRouting: true as const } : {}),
+            ...baseInput,
+            ...(cache?.snapshot.modelRouting ? { modelRouting: true as const } : {}),
+            ...(cache?.snapshot.stewardV2 ? { stewardV2: true as const } : {}),
+            ...(cache?.snapshot.stewardV2 && peerSessions?.length ? { peerSessions } : {}),
             signal: controller.signal, requestId, sessionId, turnId, language: getCurrentLanguage().slice(0, 32),
             turnCount: Math.min(10000, summary.turnCount),
             lastAssistantChars: Math.min(500000, summary.latestAssistantText.length),
@@ -232,7 +237,20 @@ export function stewardExecution(machineId: string, sessionId: string) {
                     || live.metadata?.machineId !== machineId || !isConversationSessionCurrent(storage.getState().sessions, sessionId)
                     || hasQueuedInput() || (rows.at(-1)?.seq ?? -1) < live.seq) return;
                 const summary = backgroundSummary(rows, id, Platform.OS === 'web' || !!sync.getLocalHistoryScope());
-                if (summary) submit({ ...input, hasDraft: input.hasDraft || !!live.draft?.trim() }, summary);
+                if (summary) {
+                    const liveState = storage.getState();
+                    const freshPeers = buildPeerSessionDigests({
+                        sessions: liveState.sessions ?? {},
+                        unreadSessionIds: liveState.unreadSessionIds ?? new Set<string>(),
+                        excludeSessionIds: new Set([sessionId]),
+                        currentProjectPath: live.metadata?.path ?? input.projectPath,
+                    });
+                    submit({
+                        ...input,
+                        hasDraft: input.hasDraft || !!live.draft?.trim(),
+                        peerSessions: freshPeers.length ? freshPeers : undefined,
+                    }, summary);
+                }
             }).catch(() => undefined).finally(() => {
                 reading = false;
                 // Handle a terminal row that arrived during the single detached read.

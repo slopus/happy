@@ -32,7 +32,7 @@ type AssignmentRequest = Extract<DelegationRequest, { action: 'start' }>;
 export interface StewardService {
     dispatchAssignment(request: AssignmentRequest, dispatch: () => Promise<DelegationResponse>): Promise<DelegationResponse>;
     handle(request: StewardRpcRequest): Promise<StewardRpcResponse>;
-    dispose(): void;
+    dispose(): Promise<void>;
 }
 
 export interface CreateStewardServiceOptions {
@@ -111,16 +111,30 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
     const inFlightByRequest = new Map<string, InFlightAdvise>();
     let disposed = false;
 
-    async function buildStateSnapshot(sessionId?: string): Promise<StewardStateSnapshot> {
+    function sanitizeRecordForClient(record: StewardJudgmentRecord | null, allowV2: boolean): StewardJudgmentRecord | null {
+        if (!record || allowV2) return record;
+        if (record.suggestion?.kind !== 'commentary') return record;
+        return {
+            ...record,
+            suggestion: null,
+            outcome: record.outcome === 'suggested' ? 'silent' : record.outcome,
+        };
+    }
+
+    async function buildStateSnapshot(sessionId?: string, allowV2 = true): Promise<StewardStateSnapshot> {
         const snap = await store.getSnapshotData(sessionId, now());
+        const recentLogs = allowV2
+            ? snap.recentLogs
+            : snap.recentLogs.map(entry => sanitizeRecordForClient(entry, false)!);
         return {
             protocolVersion: STEWARD_PROTOCOL_VERSION,
             dynamicModels: true,
             modelRouting: true,
+            stewardV2: true,
             revision: snap.revision,
             config: snap.config,
             sessionMuted: snap.sessionMuted,
-            recentLogs: snap.recentLogs,
+            recentLogs,
             memories: snap.memories,
             stats: snap.stats,
         };
@@ -216,7 +230,11 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
             // When a turn only bypassed normal gates because of <options>, forbid general capsule suggestions (P2-16).
             const optionsOnly = !normalEligible && eligibleForOptionRec;
             const startedAt = now();
-            const prompt = buildStewardJudgePrompt(request, relevantPrefs, { optionsOnly, routing: config.routing });
+            const prompt = buildStewardJudgePrompt(request, relevantPrefs, {
+                optionsOnly,
+                routing: config.routing,
+                talkativeness: config.talkativeness,
+            });
 
             let run: StewardJudgeRunResult | null = null;
             let judgeError: unknown = null;
@@ -356,7 +374,11 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                 }
 
                 const liveRelevantPrefs = selectRelevantPreferences(live.memories, request.sessionId, request.projectPath);
-                const parsed = parseStewardJudgeOutput(run.text, request, liveRelevantPrefs, { optionsOnly, routing: live.config.routing });
+                const parsed = parseStewardJudgeOutput(run.text, request, liveRelevantPrefs, {
+                    optionsOnly,
+                    routing: live.config.routing,
+                    talkativeness: live.config.talkativeness,
+                });
                 return {
                     opts: {
                         recordUsage: true,
@@ -430,11 +452,12 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
             return result;
         },
         async handle(request: StewardRpcRequest): Promise<StewardRpcResponse> {
+            const allowV2 = 'stewardV2' in request && request.stewardV2 === true;
             try {
                 switch (request.action) {
                     case 'get_state': {
                         if (options.hasStewardAssignment) await store.reconcileAssignments(options.hasStewardAssignment, now());
-                        const state = await buildStateSnapshot(request.sessionId);
+                        const state = await buildStateSnapshot(request.sessionId, allowV2);
                         return { success: true, state };
                     }
                     case 'codex_catalog': {
@@ -452,18 +475,23 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                         if (!updated.enabled) {
                             cancelAll();
                         }
-                        const state = await buildStateSnapshot();
+                        const state = await buildStateSnapshot(undefined, allowV2);
                         return { success: true, state };
                     }
                     case 'set_session_mute': {
                         if (request.muted) cancelMatching({ sessionId: request.sessionId });
                         await store.setSessionMuted(request.sessionId, request.muted);
                         if (request.muted) cancelMatching({ sessionId: request.sessionId });
-                        const state = await buildStateSnapshot(request.sessionId);
+                        const state = await buildStateSnapshot(request.sessionId, allowV2);
                         return { success: true, state };
                     }
-                    case 'advise':
-                        return await handleAdvise(request);
+                    case 'advise': {
+                        const res = await handleAdvise(request);
+                        if (res.success && res.record) {
+                            return { ...res, record: sanitizeRecordForClient(res.record, allowV2) };
+                        }
+                        return res;
+                    }
                     case 'cancel': {
                         const cancelled = cancelMatching({
                             requestId: request.requestId,
@@ -476,7 +504,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                         return {
                             success: true,
                             revision: result.revision,
-                            record: result.record,
+                            record: sanitizeRecordForClient(result.record, allowV2),
                             stats: result.stats,
                             ...(result.memory ? { memory: result.memory } : {}),
                         };
@@ -486,27 +514,27 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                         // Scope snapshot to the log's sessionId (or explicit request.sessionId); never return a
                         // machine-wide snapshot as if it were session-scoped when an evicted log wasn't found (Other P2-3).
                         const scopedSessionId = result.record?.sessionId ?? request.sessionId;
-                        const state = scopedSessionId ? await buildStateSnapshot(scopedSessionId) : undefined;
+                        const state = scopedSessionId ? await buildStateSnapshot(scopedSessionId, allowV2) : undefined;
                         return {
                             success: true,
-                            record: result.record,
+                            record: sanitizeRecordForClient(result.record, allowV2),
                             ...(result.memory ? { memory: result.memory } : {}),
                             ...(state ? { state } : {}),
                         };
                     }
                     case 'upsert_memory': {
                         const memory = await store.upsertMemory(request, now());
-                        const state = await buildStateSnapshot();
+                        const state = await buildStateSnapshot(undefined, allowV2);
                         return { success: true, memory, state };
                     }
                     case 'toggle_memory_state': {
                         const memory = await store.toggleMemoryState(request.id, request.state, now());
-                        const state = await buildStateSnapshot();
+                        const state = await buildStateSnapshot(undefined, allowV2);
                         return { success: true, ...(memory ? { memory } : {}), state };
                     }
                     case 'delete_memory': {
                         await store.deleteMemory(request.id);
-                        const state = await buildStateSnapshot();
+                        const state = await buildStateSnapshot(undefined, allowV2);
                         return { success: true, state };
                     }
                 }
@@ -525,9 +553,10 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                 };
             }
         },
-        dispose(): void {
+        async dispose(): Promise<void> {
             disposed = true;
             cancelAll();
+            await executor.dispose?.();
         },
     };
 }

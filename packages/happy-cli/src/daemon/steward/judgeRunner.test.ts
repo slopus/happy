@@ -445,4 +445,207 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             await expect(run(input, input === 'timeout' ? 500 : 5000)).rejects.toMatchObject({ code });
         },
     );
+
+    it('reuses a warm isolated Codex worker across turns, defaults effort to low, and cleans up on dispose', async () => {
+        const hostCodexHome = await makeTempDir('paws-warm-codex-');
+        await writeFile(join(hostCodexHome, 'auth.json'), '{"token":"ok"}\n', 'utf8');
+        const counterFile = join(hostCodexHome, 'counts.json');
+        const fakeWarmCodex = await makeFakeBinary(`
+const fs = require('node:fs');
+const rl = require('node:readline').createInterface({ input: process.stdin });
+const counterFile = ${JSON.stringify(counterFile)};
+const bump = key => {
+  const data = fs.existsSync(counterFile) ? JSON.parse(fs.readFileSync(counterFile, 'utf8')) : {};
+  data[key] = (data[key] || 0) + 1;
+  fs.writeFileSync(counterFile, JSON.stringify(data));
+};
+let seq = 0;
+rl.on('line', line => {
+  const m = JSON.parse(line);
+  if (m.id == null) return;
+  if (m.method === 'initialize') {
+    bump('initialize');
+    console.log(JSON.stringify({ id: m.id, result: {} }));
+    return;
+  }
+  if (m.method === 'thread/start') {
+    bump('threadStart');
+    console.log(JSON.stringify({
+      id: m.id,
+      result: { thread: { id: 't-' + (++seq) }, model: 'gpt-6.3-astra', sandbox: { type: 'readOnly' }, approvalPolicy: 'never' },
+    }));
+    return;
+  }
+  if (m.method === 'turn/start') {
+    bump('turnStart');
+    console.log(JSON.stringify({ id: m.id, result: {} }));
+    const payload = JSON.stringify({ effort: m.params.effort, codexHome: process.env.CODEX_HOME, threadId: m.params.threadId });
+    console.log(JSON.stringify({ method: 'item/agentMessage/delta', params: { delta: payload } }));
+    console.log(JSON.stringify({ method: 'turn/completed', params: { turn: { status: 'completed', usage: { inputTokens: 100, cachedInputTokens: 50, outputTokens: 10 } } } }));
+  }
+});
+`);
+        const runner = createStewardJudgeRunner({ codexBinary: fakeWarmCodex, codexHome: hostCodexHome });
+        try {
+            const first = await runner({
+                engine: 'codex', model: 'default', effort: 'default', systemPrompt: 'sys', userPrompt: '{"turn":1}',
+                signal: new AbortController().signal,
+            });
+            const second = await runner({
+                engine: 'codex', model: 'default', effort: 'default', systemPrompt: 'sys', userPrompt: '{"turn":2}',
+                signal: new AbortController().signal,
+            });
+            const p1 = JSON.parse(first.text);
+            const p2 = JSON.parse(second.text);
+            expect(p1.effort).toBe('low');
+            expect(p2.effort).toBe('low');
+            expect(p1.codexHome).toBe(p2.codexHome);
+            expect(p1.threadId).not.toBe(p2.threadId);
+            const counts = JSON.parse(await readFile(counterFile, 'utf8'));
+            expect(counts).toEqual({ initialize: 1, threadStart: 2, turnStart: 2 });
+
+            // Auth rotation / signout invalidates warm worker and tears down stale CODEX_HOME copy.
+            await writeFile(join(hostCodexHome, 'auth.json'), '{"token":"rotated"}\n', 'utf8');
+            const third = await runner({
+                engine: 'codex', model: 'default', effort: 'default', systemPrompt: 'sys', userPrompt: '{"turn":3}',
+                signal: new AbortController().signal,
+            });
+            const p3 = JSON.parse(third.text);
+            expect(p3.codexHome).not.toBe(p1.codexHome);
+            const { stat } = await import('node:fs/promises');
+            await expect(stat(p1.codexHome)).rejects.toMatchObject({ code: 'ENOENT' });
+
+            await runner.dispose?.();
+            await expect(stat(p3.codexHome)).rejects.toMatchObject({ code: 'ENOENT' });
+        } finally {
+            await runner.dispose?.();
+        }
+    });
+
+    it('rejects uncaught ENOENT spawn errors, ignores retired-thread events, cleans up concurrent cold runs on dispose, and falls back when implicit low effort is unsupported', async () => {
+        const hostCodexHome = await makeTempDir('paws-codex-hardening-');
+        await writeFile(join(hostCodexHome, 'auth.json'), '{"token":"ok"}\n', 'utf8');
+
+        // 1. Missing binary fails cleanly without uncaught ChildProcess error event.
+        const missingRunner = createStewardJudgeRunner({
+            codexBinary: join(hostCodexHome, 'does-not-exist-codex'),
+            codexHome: hostCodexHome,
+        });
+        await expect(missingRunner({
+            engine: 'codex', model: 'default', effort: 'default', systemPrompt: 'sys', userPrompt: '{}',
+            signal: new AbortController().signal,
+        })).rejects.toMatchObject({ code: 'codex-unavailable' });
+        await missingRunner.dispose?.();
+
+        // 2. Concurrent cold runs + retired thread trailing events + implicit low effort fallback.
+        const fakeHardenedCodex = await makeFakeBinary(`
+const rl = require('node:readline').createInterface({ input: process.stdin });
+let seq = 0;
+let lastThread = null;
+rl.on('line', line => {
+  const m = JSON.parse(line);
+  if (m.id == null) return;
+  if (m.method === 'initialize') {
+    console.log(JSON.stringify({ id: m.id, result: {} }));
+    return;
+  }
+  if (m.method === 'thread/start') {
+    const id = 't-' + (++seq);
+    console.log(JSON.stringify({
+      id: m.id,
+      result: { thread: { id }, model: m.params.model || 'gpt-no-low', sandbox: { type: 'readOnly' }, approvalPolicy: 'never' },
+    }));
+    return;
+  }
+  if (m.method === 'turn/start') {
+    if (m.params.model === 'no-low-model' && m.params.effort === 'low') {
+      console.log(JSON.stringify({ id: m.id, error: { code: -32602, message: 'unsupported effort low' } }));
+      return;
+    }
+    const threadId = m.params.threadId;
+    const prevThread = lastThread;
+    lastThread = threadId;
+    console.log(JSON.stringify({ id: m.id, result: { turn: { id: 'turn-' + seq } } }));
+    // Emit a stale delta/completion from the previous retired thread before replying on the active thread.
+    if (prevThread) {
+      console.log(JSON.stringify({ method: 'item/agentMessage/delta', params: { threadId: prevThread, delta: '{"stale":true}' } }));
+      console.log(JSON.stringify({ method: 'turn/completed', params: { threadId: prevThread, turn: { status: 'completed' } } }));
+    }
+    const body = JSON.stringify({ threadId, effort: m.params.effort ?? null, codexHome: process.env.CODEX_HOME });
+    setTimeout(() => {
+      console.log(JSON.stringify({ method: 'item/agentMessage/delta', params: { threadId, turnId: 'turn-' + seq, delta: body } }));
+      console.log(JSON.stringify({ method: 'turn/completed', params: { threadId, turnId: 'turn-' + seq, turn: { id: 'turn-' + seq, status: 'completed', usage: { inputTokens: 10, outputTokens: 5 } } } }));
+    }, 30);
+  }
+});
+`);
+        const runner = createStewardJudgeRunner({ codexBinary: fakeHardenedCodex, codexHome: hostCodexHome });
+        try {
+            // Concurrent cold runs: both complete and BOTH temp homes are cleaned up after dispose().
+            const [r1, r2] = await Promise.all([
+                runner({ engine: 'codex', model: 'default', effort: 'default', systemPrompt: 'sys', userPrompt: '1', signal: new AbortController().signal }),
+                runner({ engine: 'codex', model: 'default', effort: 'default', systemPrompt: 'sys', userPrompt: '2', signal: new AbortController().signal }),
+            ]);
+            const d1 = JSON.parse(r1.text);
+            const d2 = JSON.parse(r2.text);
+            expect(d1.stale).toBeUndefined();
+            expect(d2.stale).toBeUndefined();
+
+            // Next warm turn ignores retired-thread trailing events.
+            const r3 = await runner({ engine: 'codex', model: 'default', effort: 'default', systemPrompt: 'sys', userPrompt: '3', signal: new AbortController().signal });
+            const d3 = JSON.parse(r3.text);
+            expect(d3.stale).toBeUndefined();
+            expect(d3.threadId).toMatch(/^t-/);
+
+            // Model rejecting implicit 'low' effort automatically falls back to native 'default' (omitted effort).
+            const rFallback = await runner({ engine: 'codex', model: 'no-low-model', effort: 'default', systemPrompt: 'sys', userPrompt: '4', signal: new AbortController().signal });
+            expect(JSON.parse(rFallback.text).effort).toBeNull();
+
+            await runner.dispose?.();
+            const { stat } = await import('node:fs/promises');
+            await expect(stat(d1.codexHome)).rejects.toMatchObject({ code: 'ENOENT' });
+            await expect(stat(d2.codexHome)).rejects.toMatchObject({ code: 'ENOENT' });
+            await expect(stat(d3.codexHome)).rejects.toMatchObject({ code: 'ENOENT' });
+        } finally {
+            await runner.dispose?.();
+        }
+    });
+
+    it('caches AGY version and agent discovery per binary and defaults effort to low', async () => {
+        const home = await makeTempDir('paws-agy-cache-');
+        const data = join(home, '.gemini', 'antigravity-cli');
+        await mkdir(data, { recursive: true });
+        await writeFile(join(data, 'antigravity-oauth-token'), 'fake');
+        const counterFile = join(home, 'agy-counts.json');
+        const binary = await makeFakeBinary(`
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const agent = 'paws-steward-judge';
+const counterFile = ${JSON.stringify(counterFile)};
+const bump = key => {
+  const d = fs.existsSync(counterFile) ? JSON.parse(fs.readFileSync(counterFile, 'utf8')) : {};
+  d[key] = (d[key] || 0) + 1;
+  fs.writeFileSync(counterFile, JSON.stringify(d));
+};
+if (args[0] === '--version') { bump('version'); console.log('1.5.21'); process.exit(0); }
+if (args[0] === 'agents') { bump('agents'); console.log(agent); process.exit(0); }
+const get = flag => args[args.indexOf(flag) + 1];
+bump('run');
+require('node:readline').createInterface({ input: process.stdin }).on('line', () => {
+  console.log(JSON.stringify({ event: 'init', init: { agent, model: 'gemini-4-neon', permission_mode: 'strict' } }));
+  console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', num_turns: 1, response: get('--effort'), usage: { input_tokens: 10, output_tokens: 2 } } }));
+});
+`);
+        const runner = createStewardJudgeRunner({ agyBinary: binary, env: { PATH: process.env.PATH, HOME: home } });
+        try {
+            const r1 = await runner({ engine: 'antigravity', model: 'gemini-4-neon', effort: 'default', systemPrompt: 'sys', userPrompt: '1', signal: new AbortController().signal });
+            const r2 = await runner({ engine: 'antigravity', model: 'gemini-4-neon', effort: 'default', systemPrompt: 'sys', userPrompt: '2', signal: new AbortController().signal });
+            expect(r1.text).toBe('low');
+            expect(r2.text).toBe('low');
+            const counts = JSON.parse(await readFile(counterFile, 'utf8'));
+            expect(counts).toEqual({ version: 1, agents: 1, run: 2 });
+        } finally {
+            await runner.dispose?.();
+        }
+    });
 });

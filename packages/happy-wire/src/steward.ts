@@ -7,6 +7,9 @@ export const STEWARD_PROTOCOL_VERSION = 1 as const;
 export const StewardModeSchema = z.enum(['hint', 'auto']);
 export type StewardMode = z.infer<typeof StewardModeSchema>;
 
+export const StewardTalkativenessSchema = z.enum(['quiet', 'balanced', 'chatty']);
+export type StewardTalkativeness = z.infer<typeof StewardTalkativenessSchema>;
+
 export const StewardEngineSchema = z.enum(['codex', 'antigravity', 'claude']);
 export type StewardEngine = z.infer<typeof StewardEngineSchema>;
 
@@ -16,13 +19,13 @@ export type StewardEffort = z.infer<typeof StewardEffortSchema>;
 export const StewardTargetAgentSchema = z.enum(['codex', 'claude', 'antigravity']);
 export type StewardTargetAgent = z.infer<typeof StewardTargetAgentSchema>;
 
-export const StewardSuggestionKindSchema = z.enum(['handoff', 'delegate', 'parallel', 'sidechat', 'compact']);
+export const StewardSuggestionKindSchema = z.enum(['handoff', 'delegate', 'parallel', 'sidechat', 'compact', 'commentary']);
 export type StewardSuggestionKind = z.infer<typeof StewardSuggestionKindSchema>;
 
 export const DEFAULT_STEWARD_THRESHOLDS = {
-    minTurns: 2,
+    minTurns: 1,
     minChars: 80,
-    cooldownTurns: 2,
+    cooldownTurns: 0,
     allowWithDraft: true,
 } as const;
 
@@ -50,6 +53,7 @@ export const StewardConfigSchema = z.object({
     routing: StewardRoutingSchema.optional(),
     enabled: z.boolean().default(true),
     mode: StewardModeSchema.default('hint'),
+    talkativeness: StewardTalkativenessSchema.default('chatty'),
     engine: StewardEngineSchema.default('codex'),
     model: z.string().trim().min(1).max(128).default('default'),
     effort: StewardEffortSchema.default('default'),
@@ -60,6 +64,7 @@ export type StewardConfig = z.infer<typeof StewardConfigSchema>;
 export const DEFAULT_STEWARD_CONFIG: StewardConfig = {
     enabled: true,
     mode: 'hint',
+    talkativeness: 'chatty',
     engine: 'codex',
     model: 'default',
     effort: 'default',
@@ -70,6 +75,7 @@ export const StewardConfigPatchSchema = z.object({
     routingChange: StewardRoutingChangeSchema.optional(),
     enabled: z.boolean().optional(),
     mode: StewardModeSchema.optional(),
+    talkativeness: StewardTalkativenessSchema.optional(),
     engine: StewardEngineSchema.optional(),
     model: z.string().trim().min(1).max(128).optional(),
     effort: StewardEffortSchema.optional(),
@@ -117,11 +123,14 @@ export const StewardSuggestionSchema = z.object({
     kind: StewardSuggestionKindSchema,
     targetAgent: StewardTargetAgentSchema.optional(),
     reason: z.string().trim().min(1).max(280),
-    ctaLabel: z.string().trim().min(1).max(64),
+    ctaLabel: z.string().trim().min(1).max(64).optional(),
     prefillText: z.string().max(4000).optional(),
     memoryKey: z.string().max(128).optional(),
     matchedPreferenceId: z.string().max(128).optional(),
-});
+}).refine(
+    value => value.kind === 'commentary' || Boolean(value.ctaLabel?.trim()),
+    { message: 'ctaLabel is required for actionable suggestions', path: ['ctaLabel'] },
+);
 export type StewardSuggestion = z.infer<typeof StewardSuggestionSchema>;
 
 export const StewardOptionGroupSchema = z.object({
@@ -238,8 +247,31 @@ export const StewardDigestMessageSchema = z.object({
 });
 export type StewardDigestMessage = z.infer<typeof StewardDigestMessageSchema>;
 
+export const StewardPeerSessionStatusSchema = z.enum([
+    'running',
+    'awaiting_permission',
+    'awaiting_gate',
+    'completed_unread',
+    'failed',
+    'idle',
+]);
+export type StewardPeerSessionStatus = z.infer<typeof StewardPeerSessionStatusSchema>;
+
+export const StewardPeerSessionDigestSchema = z.object({
+    // Ephemeral opaque label (e.g. "peer-1"); never a real session ID.
+    label: z.string().trim().min(1).max(24),
+    // Optional safe project directory basename only; never message-derived titles.
+    project: z.string().trim().min(1).max(40).optional(),
+    sameProject: z.boolean(),
+    status: StewardPeerSessionStatusSchema,
+    ageMinutes: z.number().int().min(0).max(10080),
+});
+export type StewardPeerSessionDigest = z.infer<typeof StewardPeerSessionDigestSchema>;
+
 export const StewardAdviseRequestSchema = z.object({
     modelRouting: z.literal(true).optional(),
+    // Opt in on v2 clients that support commentary suggestions and talkativeness config.
+    stewardV2: z.literal(true).optional(),
     // Opt in only on clients that observe encrypted daemon state.
     allowDeferred: z.literal(true).optional(),
     action: z.literal('advise'),
@@ -261,6 +293,7 @@ export const StewardAdviseRequestSchema = z.object({
     hasDraft: z.boolean().optional(),
     contextUsagePercent: z.number().min(0).max(100).nullable().optional(),
     recentMessages: z.array(StewardDigestMessageSchema).min(1).max(8),
+    peerSessions: z.array(StewardPeerSessionDigestSchema).max(5).optional(),
     options: z.array(z.string().trim().min(1).max(400)).max(12).optional(),
     optionGroups: z.array(StewardOptionGroupSchema).max(6).optional(),
 });
@@ -268,6 +301,7 @@ export type StewardAdviseRequest = z.infer<typeof StewardAdviseRequestSchema>;
 
 export const StewardUpsertMemoryRequestSchema = z.object({
     action: z.literal('upsert_memory'),
+    stewardV2: z.literal(true).optional(),
     id: z.string().min(1).max(128).optional(),
     key: z.string().min(1).max(128).optional(),
     polarity: StewardMemoryPolaritySchema.default('positive'),
@@ -284,14 +318,17 @@ export const StewardRpcRequestSchema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('codex_catalog') }),
     z.object({
         action: z.literal('get_state'),
+        stewardV2: z.literal(true).optional(),
         sessionId: z.string().min(1).max(128).optional(),
     }),
     z.object({
         action: z.literal('update_config'),
+        stewardV2: z.literal(true).optional(),
         patch: StewardConfigPatchSchema,
     }),
     z.object({
         action: z.literal('set_session_mute'),
+        stewardV2: z.literal(true).optional(),
         sessionId: z.string().min(1).max(128),
         muted: z.boolean(),
     }),
@@ -303,12 +340,14 @@ export const StewardRpcRequestSchema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('record_outcome'),
+        stewardV2: z.literal(true).optional(),
         logId: z.string().min(1).max(128),
         outcome: z.enum(['accepted', 'dismissed']),
         language: z.string().max(32).optional(),
     }),
     z.object({
         action: z.literal('record_feedback'),
+        stewardV2: z.literal(true).optional(),
         logId: z.string().min(1).max(128),
         feedback: StewardFeedbackSchema,
         note: z.string().max(400).nullable().optional(),
@@ -318,11 +357,13 @@ export const StewardRpcRequestSchema = z.discriminatedUnion('action', [
     StewardUpsertMemoryRequestSchema,
     z.object({
         action: z.literal('toggle_memory_state'),
+        stewardV2: z.literal(true).optional(),
         id: z.string().min(1).max(128),
         state: StewardMemoryStateSchema,
     }),
     z.object({
         action: z.literal('delete_memory'),
+        stewardV2: z.literal(true).optional(),
         id: z.string().min(1).max(128),
     }),
 ]);
@@ -330,6 +371,7 @@ export type StewardRpcRequest = z.infer<typeof StewardRpcRequestSchema>;
 
 export const StewardStateSnapshotSchema = z.object({
     modelRouting: z.literal(true).optional(),
+    stewardV2: z.literal(true).optional(),
     protocolVersion: z.literal(STEWARD_PROTOCOL_VERSION),
     dynamicModels: z.literal(true).optional(),
     revision: z.number().int().nonnegative().default(0),

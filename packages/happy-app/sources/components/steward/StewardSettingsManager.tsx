@@ -12,6 +12,7 @@ import {
     type StewardMemoryRule,
     type StewardMemoryScope,
     type StewardStateSnapshot,
+    type StewardTalkativeness,
     type StewardUsageBucket,
 } from '@slopus/happy-wire';
 import { StewardAssignments } from './StewardAssignments';
@@ -515,7 +516,46 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                     }
                 />
                 <View style={styles.cardPadding}>
-                    <View style={styles.modeGrid}>
+                    <Text style={styles.fieldLabel}>{t('steward.talkativenessLabel')}</Text>
+                    <View style={styles.chipRow}>
+                        {([
+                            { id: 'chatty', label: t('steward.talkativenessChatty') },
+                            { id: 'balanced', label: t('steward.talkativenessBalanced') },
+                            { id: 'quiet', label: t('steward.talkativenessQuiet') },
+                        ] as const satisfies ReadonlyArray<{ id: StewardTalkativeness; label: string }>).map(option => {
+                            const activeLevel = config.talkativeness ?? 'chatty';
+                            const selected = activeLevel === option.id;
+                            const disabled = !snapshot.stewardV2 || saving || !canEditMachine;
+                            return (
+                                <Pressable
+                                    key={option.id}
+                                    testID={`steward-talkativeness-${option.id}`}
+                                    accessibilityRole="button"
+                                    disabled={disabled}
+                                    accessibilityState={{ selected, disabled }}
+                                    onPress={() => { void patchConfig({ talkativeness: option.id }); }}
+                                    style={({ pressed }) => [
+                                        styles.choiceChip,
+                                        selected && styles.choiceChipSelected,
+                                        pressed && styles.choiceChipPressed,
+                                    ]}
+                                >
+                                    <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>
+                                        {option.label}
+                                    </Text>
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                    <Text style={styles.thresholdHint}>
+                        {(config.talkativeness ?? 'chatty') === 'chatty'
+                            ? t('steward.talkativenessChattyHint')
+                            : (config.talkativeness ?? 'chatty') === 'balanced'
+                                ? t('steward.talkativenessBalancedHint')
+                                : t('steward.talkativenessQuietHint')}
+                    </Text>
+
+                    <View style={[styles.modeGrid, styles.fieldSpacer]}>
                         <View style={[styles.modeCard, styles.modeCardActive]} testID="steward-mode-hint">
                             <View style={styles.modeTop}>
                                 <Text style={styles.modeTitle}>{t('steward.modeHintTitle')}</Text>
@@ -657,6 +697,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                                     );
                                 })}
                             </View>
+                            <Text style={styles.thresholdHint}>{t('steward.effortAutoFastHint')}</Text>
                         </>
                     )}
                 </View>

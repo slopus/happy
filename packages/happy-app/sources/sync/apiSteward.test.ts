@@ -137,7 +137,7 @@ describe('deferred steward replies', () => {
         }
         expect((await job).record?.id).toBe('log');
         expect(mockState.machineRPC.mock.calls.map(call => call[2])).toEqual([
-            { action: 'advise', ...input, allowDeferred: true }, { action: 'get_state', sessionId: 's' },
+            { action: 'advise', ...input, allowDeferred: true }, { action: 'get_state', stewardV2: true, sessionId: 's' },
         ]);
         expect(vi.getTimerCount()).toBe(0);
     });

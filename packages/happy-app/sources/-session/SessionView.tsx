@@ -27,10 +27,12 @@ import { decodePersistedComposerDraft, encodePersistedComposerDraft, type Compos
 import { getSideChatMetadata, type StewardTargetAgent } from '@slopus/happy-wire';
 import { StewardContextMenuSection } from '@/components/steward/StewardContextMenuSection';
 import { StewardOptionRecommendationContext } from '@/components/steward/StewardOptionContext';
-import { SessionStewardSuggestion } from '@/components/steward/SessionStewardSuggestion';
+import { SessionStewardSuggestion, canRenderSessionStewardSuggestion } from '@/components/steward/SessionStewardSuggestion';
+import { StewardWindowWatchCapsule } from '@/components/steward/StewardWindowWatchCapsule';
 import { codexCatalogDefault, getEffortLevelsForModel } from '@/components/modelModeOptions';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { useSessionSteward } from '@/hooks/useSessionSteward';
+import { useStewardWindowWatch } from '@/hooks/useStewardWindowWatch';
 import { BringBackComposer, guardDirtyBringBackEditor, useBringBackSnippets, prepareBringBackMessage, restoreBringBackSnippets } from '@/components/sideChat/BringBackComposer';
 import { MainHeaderSplitControls, MainPaneDragHandle } from '@/components/sideChat/MainHeaderSplitControls';
 import { SideChatParentReturnButton } from '@/components/sideChat/SideChatParentReturnButton';
@@ -1346,13 +1348,14 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         const layout = useSideChatWorkspaceStore.getState().workspaces[sideChatRootId]?.layout;
         const hasBottomPane = layout?.type === 'split' && layout.direction === 'vertical'
             && findPaneByTabId(layout.first, MAIN_SESSION_TAB_ID) !== null;
-        store.ensureDefaultSidePane(sideChatRootId, buildMainSideChatDraftDefaults(), {
+        const createdDraft = store.ensureDefaultSidePane(sideChatRootId, buildMainSideChatDraftDefaults(), {
             direction,
             forceNewSplit: direction === 'vertical' && !hasBottomPane,
         });
         subagentInspector?.close();
         setDesktopPanelMode('sideChat');
         expandRightPanelForSideChat();
+        return createdDraft;
     }, [
         buildMainSideChatDraftDefaults,
         canShowSideChatPanel,
@@ -1364,11 +1367,29 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     ]);
 
     const canOpenStewardSideChat = orcaSplitStageCanOwnStage;
-    const openStewardSideChat = React.useCallback((): boolean => {
-        if (!canOpenStewardSideChat) return false;
-        openOneClickSidebar('horizontal');
+    const openStewardSideChat = React.useCallback((prefillText?: string): boolean => {
+        if (!canOpenStewardSideChat || !canShowSideChatPanel || !session) return false;
+        const draft = openOneClickSidebar('horizontal');
+        const trimmed = prefillText?.trim();
+        if (!trimmed) return true;
+        const store = useSideChatWorkspaceStore.getState();
+        let targetDraft = draft && !draft.draftText.trim() ? draft : null;
+        if (!targetDraft) {
+            targetDraft = store.openNewDraft(sideChatRootId, buildMainSideChatDraftDefaults());
+        }
+        if (!targetDraft) return false;
+        store.updateDraft(sideChatRootId, targetDraft.id, { draftText: trimmed });
         return true;
-    }, [canOpenStewardSideChat, openOneClickSidebar]);
+    }, [buildMainSideChatDraftDefaults, canOpenStewardSideChat, canShowSideChatPanel, openOneClickSidebar, session, sideChatRootId]);
+
+    const openWatchedSessionInSplit = React.useCallback((targetSessionId: string): boolean => {
+        if (!canShowSideChatPanel) return false;
+        const target = storage.getState().sessions[targetSessionId];
+        if (!target || isSessionArchived(target)) return false;
+        useSideChatWorkspaceStore.getState().openSessionTab(sideChatRootId, target);
+        openSideChatPanel();
+        return true;
+    }, [canShowSideChatPanel, openSideChatPanel, sideChatRootId]);
 
     const pendingSideChatOpenIntent = useSideChatNavigationIntentStore(state => state.pendingOpenIntent);
     const conversationIdsRef = React.useRef(props.conversationSessionIds);
@@ -2622,6 +2643,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                             tags={sessionTags}
                             canOpenSideChat={canOpenStewardSideChat}
                             onOpenSideChat={openStewardSideChat}
+                            canOpenWatchedInSplit={canShowSideChatPanel}
+                            onOpenWatchedInSplit={openWatchedSessionInSplit}
                         />
                     </DesktopReadingWidthContext.Provider>
                 )}
@@ -3350,6 +3373,8 @@ function SessionViewLoaded({
     projectTaskContext = false,
     canOpenSideChat = false,
     onOpenSideChat,
+    canOpenWatchedInSplit = false,
+    onOpenWatchedInSplit,
 }: {
     sessionId: string;
     conversationRootId?: string;
@@ -3372,7 +3397,9 @@ function SessionViewLoaded({
     onDraftInsertConsumed?: SessionViewProps['onDraftInsertConsumed'];
     projectTaskContext?: boolean;
     canOpenSideChat?: boolean;
-    onOpenSideChat?: () => boolean;
+    onOpenSideChat?: (prefillText?: string) => boolean;
+    canOpenWatchedInSplit?: boolean;
+    onOpenWatchedInSplit?: (sessionId: string) => boolean;
 }) {
     const { theme } = useUnistyles();
     const fileWorkspace = useFileWorkspace();
@@ -3953,9 +3980,9 @@ function SessionViewLoaded({
         return Math.min(100, Math.round((size / 200_000) * 100));
     }, [usageData?.contextSize]);
 
-    const handleStewardOpenSideChat = React.useCallback((): boolean => {
+    const handleStewardOpenSideChat = React.useCallback((prefillText?: string): boolean => {
         if (!canOpenSideChat || !onOpenSideChat) return false;
-        return Boolean(onOpenSideChat());
+        return Boolean(onOpenSideChat(prefillText));
     }, [canOpenSideChat, onOpenSideChat]);
 
     const rawTurnStatus = session.agentState?.turnStatus?.status;
@@ -4007,6 +4034,48 @@ function SessionViewLoaded({
 
     const stewardNotifySentRef = React.useRef(steward.notifyUserSent);
     stewardNotifySentRef.current = steward.notifyUserSent;
+
+    const navigateToWatchedSession = useNavigateToSession();
+    const windowWatch = useStewardWindowWatch({
+        enabled: steward.supported && steward.config.enabled && !steward.sessionMuted && isFocused && paneActive && !secondaryPane,
+        currentSessionId: sessionId,
+        conversationSessionIds,
+        currentProjectPath: session.metadata?.path ?? null,
+    });
+    const [showWatchList, setShowWatchList] = React.useState(false);
+    React.useEffect(() => {
+        if (windowWatch.alerts.length === 0) setShowWatchList(false);
+    }, [windowWatch.alerts.length]);
+    React.useEffect(() => {
+        setShowWatchList(false);
+    }, [steward.activeSuggestionLogId]);
+
+    const handleOpenWatchedSplit = React.useCallback((targetSessionId: string) => {
+        windowWatch.acknowledgeSession(targetSessionId);
+        setShowWatchList(false);
+        if (!onOpenWatchedInSplit?.(targetSessionId)) {
+            navigateToWatchedSession(targetSessionId);
+        }
+    }, [windowWatch, onOpenWatchedInSplit, navigateToWatchedSession]);
+
+    const handleSwitchWatchedMain = React.useCallback((targetSessionId: string) => {
+        windowWatch.acknowledgeSession(targetSessionId);
+        setShowWatchList(false);
+        navigateToWatchedSession(targetSessionId);
+    }, [windowWatch, navigateToWatchedSession]);
+
+    const canDelegateStewardSuggestion = Boolean(
+        session.metadata?.capabilities?.delegation === 1 && session.metadata.capabilities.delegationRoutes === 1
+        && composerMachine?.metadata?.delegationGovernance === 1 && !session.metadata.delegatedTask
+        && !session.metadata.application && !session.metadata.sandbox?.enabled,
+    );
+    const canShowActiveStewardSuggestion = canRenderSessionStewardSuggestion({
+        suggestion: steward.activeSuggestion,
+        machineId,
+        project: session.metadata?.path,
+        logId: steward.activeSuggestionLogId,
+        canDelegate: canDelegateStewardSuggestion,
+    });
 
     const stewardMenuSection = React.useMemo(() => {
         if (!steward.supported) return null;
@@ -4102,11 +4171,17 @@ function SessionViewLoaded({
             sessionId={sessionId}
             associationMenuSection={associations.menuSection}
             stewardMenuSection={stewardMenuSection}
-            aboveComposer={steward.activeSuggestion && (!steward.activeSuggestion.assignment || (
-                session.metadata?.capabilities?.delegation === 1 && session.metadata.capabilities.delegationRoutes === 1
-                && composerMachine?.metadata?.delegationGovernance === 1 && !session.metadata.delegatedTask
-                && !session.metadata.application && !session.metadata.sandbox?.enabled
-            )) ? (
+            aboveComposer={windowWatch.alerts.length > 0 && (!canShowActiveStewardSuggestion || showWatchList) ? (
+                <StewardWindowWatchCapsule
+                    alerts={windowWatch.alerts}
+                    canOpenInSplit={Boolean(canOpenWatchedInSplit && onOpenWatchedInSplit)}
+                    canReturnToSuggestion={canShowActiveStewardSuggestion}
+                    onOpenSplit={handleOpenWatchedSplit}
+                    onSwitchMain={handleSwitchWatchedMain}
+                    onAcknowledge={windowWatch.acknowledge}
+                    onReturnToSuggestion={() => setShowWatchList(false)}
+                />
+            ) : canShowActiveStewardSuggestion && steward.activeSuggestion ? (
                 <SessionStewardSuggestion
                     key={steward.activeSuggestionLogId}
                     sessionId={sessionId}
@@ -4114,8 +4189,12 @@ function SessionViewLoaded({
                     project={session.metadata?.path}
                     machineId={machineId}
                     suggestion={steward.activeSuggestion}
+                    feedback={steward.activeSuggestionFeedback}
+                    watchBadgeCount={windowWatch.alerts.length}
                     onAccept={steward.acceptSuggestion}
                     onDismiss={steward.dismissSuggestion}
+                    onRate={steward.rateActiveSuggestion}
+                    onOpenWatchList={() => setShowWatchList(true)}
                 />
             ) : null}
             onManageDelegationRoles={() => router.push({ pathname: '/settings/delegation-roles', params: machineId ? { machineId } : {} })}

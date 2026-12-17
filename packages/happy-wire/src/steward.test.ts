@@ -6,19 +6,37 @@ import {
     StewardRpcRequestSchema,
     StewardRpcResponseSchema,
     StewardStateSnapshotSchema,
+    StewardSuggestionSchema,
     createEmptyStewardUsageBucket,
 } from './steward';
 
 describe('steward wire schemas', () => {
-    it('provides Beta-enabled defaults with the native Codex model and effort', () => {
+    it('provides Beta-enabled defaults with chatty talkativeness and the native Codex model and effort', () => {
         const parsed = StewardConfigSchema.parse({});
         expect(parsed).toEqual(DEFAULT_STEWARD_CONFIG);
         expect(parsed.enabled).toBe(true);
         expect(parsed.mode).toBe('hint');
+        expect(parsed.talkativeness).toBe('chatty');
         expect(parsed.engine).toBe('codex');
         expect(parsed.model).toBe('default');
         expect(parsed.effort).toBe('default');
+        expect(parsed.thresholds.minTurns).toBe(1);
+        expect(parsed.thresholds.cooldownTurns).toBe(0);
         expect(parsed.thresholds.allowWithDraft).toBe(true);
+    });
+
+    it('accepts button-free commentary suggestions while requiring ctaLabel for actionable kinds', () => {
+        const commentOnly = StewardSuggestionSchema.parse({
+            kind: 'commentary',
+            reason: '这个方案漏掉了断线重连时的幂等校验，动手前建议补一句约束。',
+        });
+        expect(commentOnly.kind).toBe('commentary');
+        expect(commentOnly.ctaLabel).toBeUndefined();
+
+        expect(StewardSuggestionSchema.safeParse({
+            kind: 'handoff',
+            reason: '建议交给 Codex 审查',
+        }).success).toBe(false);
     });
 
     it('validates advise, feedback, and memory edit requests', () => {
@@ -36,11 +54,15 @@ describe('steward wire schemas', () => {
                 { role: 'user', text: '整理一份完整方案' },
                 { role: 'assistant', text: '方案已整理完成。' },
             ],
+            peerSessions: [
+                { label: 'peer-1', project: 'happy', sameProject: true, status: 'running', ageMinutes: 1 },
+            ],
             options: ['先做预览', '派 Codex 审查只修 P0-P2'],
         });
         expect(advise.action).toBe('advise');
         expect(advise).not.toHaveProperty('allowDeferred');
         expect(StewardRpcRequestSchema.parse({ ...advise, allowDeferred: true })).toMatchObject({ allowDeferred: true });
+        expect(StewardRpcRequestSchema.parse({ action: 'get_state', stewardV2: true })).toMatchObject({ action: 'get_state', stewardV2: true });
         const ticket = '24eeaf6d-37a5-42d6-8022-a1a07a888011';
         expect(StewardRpcResponseSchema.parse({ success: true, deferredTicket: ticket })).toEqual({ success: true, deferredTicket: ticket });
         expect(StewardRpcResponseSchema.safeParse({ success: true, deferredTicket: 'bad' }).success).toBe(false);

@@ -14,6 +14,7 @@ import {
     StewardMemoryPolaritySchema,
     StewardMemoryRuleSchema,
     StewardModeSchema,
+    StewardTalkativenessSchema,
     StewardUsageBucketSchema,
     createEmptyStewardUsageBucket,
     type StewardConfig,
@@ -49,6 +50,7 @@ const PersistedStewardConfigSchema = z.object({
     routing: StewardRoutingSchema.optional(),
     enabled: z.boolean(),
     mode: StewardModeSchema,
+    talkativeness: StewardTalkativenessSchema.optional(),
     engine: StewardEngineSchema,
     model: z.string().trim().min(1).max(128),
     effort: StewardEffortSchema,
@@ -344,7 +346,10 @@ function parsePersistedState(raw: unknown): PersistedStewardState {
     if (!parsedConfig.success) {
         throw new StewardStoreError('storage-corrupt', 'Steward config is missing or corrupted');
     }
-    base.config = parsedConfig.data;
+    base.config = {
+        ...parsedConfig.data,
+        talkativeness: parsedConfig.data.talkativeness ?? 'chatty',
+    };
 
     base.memories = trimMemoriesPreservingNegatives(parseItemsSafely(obj.memories, StewardMemoryRuleSchema));
     base.logs = parseItemsSafely(obj.logs, StewardJudgmentRecordSchema, repairLegacyLogItem).slice(0, MAX_PERSISTED_LOGS);
@@ -476,7 +481,10 @@ export class StewardStore {
             if (!parsed.success) {
                 throw new StewardStoreError('storage-corrupt', 'Legacy steward config is corrupted');
             }
-            migrated.config = parsed.data;
+            migrated.config = {
+                ...parsed.data,
+                talkativeness: parsed.data.talkativeness ?? 'chatty',
+            };
         }
         if (legacyMemories.status === 'ok') {
             migrated.memories = trimMemoriesPreservingNegatives(parseItemsSafely(legacyMemories.data, StewardMemoryRuleSchema));
@@ -616,6 +624,7 @@ export class StewardStore {
             const merged = StewardConfigSchema.parse({
                 enabled: patch.enabled !== undefined ? patch.enabled : draft.config.enabled,
                 mode: patch.mode !== undefined ? patch.mode : draft.config.mode,
+                talkativeness: patch.talkativeness !== undefined ? patch.talkativeness : (draft.config.talkativeness ?? 'chatty'),
                 engine: patch.engine !== undefined ? patch.engine : draft.config.engine,
                 model: patch.model ?? (engineChanged ? 'default' : draft.config.model),
                 effort: patch.effort ?? (engineChanged || modelChanged ? 'default' : draft.config.effort),
@@ -930,27 +939,24 @@ export class StewardStore {
             const polarity: StewardMemoryPolarity = outcome === 'accepted' ? 'positive' : 'negative';
             // Explicit thumbs feedback already recorded for this log takes precedence over passive outcome (P2-7).
             const hasExplicitFeedback = Boolean(draft.appliedFeedbackByLogId[logId]);
-            // A confirmed dispatch is not an endorsement of its eventual result.
-            // Only an explicit rating may teach a routed task preference.
-            if (memoryKey && !hasExplicitFeedback && !record.suggestion?.assignment) {
+            // Dismissing a capsule with × only hides that single item; only explicit thumbs-down creates a
+            // negative suppression rule so users can freely dismiss without permanently muting a whole category.
+            // A confirmed dispatch is also not an endorsement of its eventual result.
+            if (outcome === 'accepted' && memoryKey && !hasExplicitFeedback && !record.suggestion?.assignment && record.suggestion?.kind !== 'commentary') {
                 const trigger = record.suggestion?.reason
                     || record.optionRecommendation?.basis
                     || record.summary;
-                const choice = outcome === 'accepted'
-                    ? (record.suggestion?.ctaLabel || record.optionRecommendation?.optionText || record.summary)
-                    : copy.reduceHint(record.suggestion?.ctaLabel || record.summary);
-                const matchedPrefId = polarity === 'positive'
-                    ? (record.optionRecommendation?.matchedPreferenceId || record.suggestion?.matchedPreferenceId || null)
-                    : null;
+                const choice = record.suggestion?.ctaLabel || record.optionRecommendation?.optionText || record.summary;
+                const matchedPrefId = record.optionRecommendation?.matchedPreferenceId || record.suggestion?.matchedPreferenceId || null;
                 memory = this.applyPreferenceEvidenceInDraft(draft, {
                     preferredMemoryId: matchedPrefId,
                     key: memoryKey,
-                    polarity,
+                    polarity: 'positive',
                     scope: record.projectPath ? 'project' : 'global',
                     scopeTarget: record.projectPath ?? null,
                     trigger,
                     choice,
-                    evidenceLabel: outcome === 'accepted' ? copy.accepted : copy.dismissed,
+                    evidenceLabel: copy.accepted,
                     nowMs,
                 });
             }
@@ -1031,10 +1037,16 @@ export class StewardStore {
             }
 
             const copy = stewardMemoryCopy(language ?? record.language);
-            const memoryKey = record.memoryKey
+            const rawMemoryKey = record.memoryKey
                 || record.suggestion?.memoryKey
-                || record.optionRecommendation?.memoryKey
-                || `feedback-${record.id.slice(0, 8)}`;
+                || record.optionRecommendation?.memoryKey;
+            // Commentary feedback must ALWAYS remain isolated in the commentary namespace so
+            // an untrusted model memoryKey (e.g. "suggest-delegate") can never suppress unrelated actions.
+            const memoryKey = record.suggestion?.kind === 'commentary'
+                ? (rawMemoryKey && rawMemoryKey.startsWith('commentary:') && rawMemoryKey !== 'commentary:note'
+                    ? rawMemoryKey
+                    : `commentary-${record.id.slice(0, 8)}`)
+                : (rawMemoryKey || `feedback-${record.id.slice(0, 8)}`);
             const trigger = record.suggestion?.reason || record.summary || copy.similarTurn;
             const choice = trimmedNote
                 ? trimmedNote

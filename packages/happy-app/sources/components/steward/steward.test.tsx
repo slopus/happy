@@ -226,7 +226,7 @@ import { IMAGE_AGENT_STYLE_PRESETS } from '@/components/agents/imageAgentPrompt'
 import { formatImageStyleOption } from '@/components/agents/imageStyleOptions';
 import { Modal } from '@/modal';
 import { dispatchStewardAssignment } from '@/sync/apiDelegation';
-import { SessionStewardSuggestion } from './SessionStewardSuggestion';
+import { SessionStewardSuggestion, canRenderSessionStewardSuggestion } from './SessionStewardSuggestion';
 import { StewardRouteDialog } from './StewardRouteDialog';
 import { StewardSuggestionCapsule } from './StewardSuggestionCapsule';
 import { StackActions, type ParamListBase } from '@react-navigation/routers';
@@ -300,6 +300,21 @@ describe('StewardSuggestionCapsule', () => {
             );
         });
         expect(renderer!.toJSON()).toBeNull();
+        // Legacy handoff/delegate without assignment returns null in SessionStewardSuggestion and must not mask window watch.
+        expect(canRenderSessionStewardSuggestion({
+            suggestion: { kind: 'handoff', reason: 'legacy', ctaLabel: 'Review' },
+            machineId: 'm-a',
+            project: '/repo/happy',
+            logId: 'log-1',
+            canDelegate: true,
+        })).toBe(false);
+        expect(canRenderSessionStewardSuggestion({
+            suggestion: { kind: 'commentary', reason: 'Short note' },
+            machineId: 'm-a',
+            project: '/repo/happy',
+            logId: 'log-2',
+            canDelegate: false,
+        })).toBe(true);
     });
 
     it('renders handoff suggestion with reason, CTA, and dismiss actions', () => {
@@ -329,6 +344,35 @@ describe('StewardSuggestionCapsule', () => {
             renderer!.root.findByProps({ testID: 'steward-suggestion-dismiss' }).props.onPress();
         });
         expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders button-free commentary with expand toggle and inline thumbs feedback', () => {
+        const onAccept = vi.fn();
+        const onDismiss = vi.fn();
+        const onRate = vi.fn();
+        act(() => {
+            renderer = TestRenderer.create(
+                <StewardSuggestionCapsule
+                    suggestion={{
+                        kind: 'commentary',
+                        reason: '这三个选项里建议先选第 2 项，能避免直接改脏主干。',
+                    }}
+                    feedback={null}
+                    onAccept={onAccept}
+                    onDismiss={onDismiss}
+                    onRate={onRate}
+                />,
+            );
+        });
+        expect(renderer!.root.findAllByProps({ testID: 'steward-suggestion-accept' })).toHaveLength(0);
+        const toggle = renderer!.root.findByProps({ testID: 'steward-commentary-toggle' });
+        act(() => { toggle.props.onPress(); });
+        act(() => {
+            renderer!.root.findByProps({ testID: 'steward-suggestion-thumbs-up' }).props.onPress();
+            renderer!.root.findByProps({ testID: 'steward-suggestion-thumbs-down' }).props.onPress();
+        });
+        expect(onRate).toHaveBeenNthCalledWith(1, 'up');
+        expect(onRate).toHaveBeenNthCalledWith(2, 'down');
     });
 });
 
@@ -627,6 +671,28 @@ describe('StewardSettingsManager (P1-4, P2-2, P2-3, P2-10, P2-15)', () => {
         expect(snapshot.config).toMatchObject({ engine: 'claude', model: 'live-claude', effort: 'max' });
     });
 
+    it('updates talkativeness when daemon supports stewardV2 and disables selector on legacy v1 daemons', async () => {
+        let snapshot = makeSnapshot({ dynamicModels: true, stewardV2: true });
+        mockStorageState.machines['m-a'].metadata.homeDir = '/home/test';
+        mockApi.fetchStewardState.mockImplementation(async () => snapshot);
+        mockApi.updateStewardConfig.mockImplementation(async (_id: string, patch: any) => {
+            snapshot = { ...snapshot, config: { ...snapshot.config, ...patch }, revision: snapshot.revision + 1 };
+            return snapshot;
+        });
+        await act(async () => { renderer = TestRenderer.create(<StewardSettingsManager initialMachineId="m-a" />); });
+        expect(renderer!.root.findByProps({ testID: 'steward-talkativeness-chatty' }).props.disabled).toBe(false);
+        await act(async () => {
+            renderer!.root.findByProps({ testID: 'steward-talkativeness-balanced' }).props.onPress();
+        });
+        expect(snapshot.config.talkativeness).toBe('balanced');
+
+        // Legacy v1 daemon (stewardV2 omitted) disables talkativeness chips so strict v1 daemons never reject patches.
+        snapshot = makeSnapshot({ dynamicModels: true, stewardV2: undefined, revision: snapshot.revision + 1 });
+        await act(async () => { renderer!.unmount(); });
+        await act(async () => { renderer = TestRenderer.create(<StewardSettingsManager initialMachineId="m-a" />); });
+        expect(renderer!.root.findByProps({ testID: 'steward-talkativeness-quiet' }).props.disabled).toBe(true);
+    });
+
     it('closes editor & resets dirty customModelDraft on machine switch and preserves monotonic stepper increments while writes resolve', async () => {
         const ruleA = {
             id: 'rule-a-1',
@@ -729,9 +795,9 @@ describe('StewardSettingsManager (P1-4, P2-2, P2-3, P2-10, P2-15)', () => {
                 await new Promise(resolve => setTimeout(resolve, 0));
             }
         });
-        expect(mockApi.updateStewardConfig).toHaveBeenNthCalledWith(1, 'm-a', { thresholds: { minTurns: 3 } });
-        expect(mockApi.updateStewardConfig).toHaveBeenNthCalledWith(2, 'm-a', { thresholds: { minTurns: 4 } });
-        expect(mockApi.updateStewardConfig).toHaveBeenNthCalledWith(3, 'm-a', { thresholds: { minTurns: 5 } });
+        expect(mockApi.updateStewardConfig).toHaveBeenNthCalledWith(1, 'm-a', { thresholds: { minTurns: 2 } });
+        expect(mockApi.updateStewardConfig).toHaveBeenNthCalledWith(2, 'm-a', { thresholds: { minTurns: 3 } });
+        expect(mockApi.updateStewardConfig).toHaveBeenNthCalledWith(3, 'm-a', { thresholds: { minTurns: 4 } });
 
         // P1-4 & P2-15: Edit rule A AND dirty customModelDraft on Machine A, then switch to Machine B (same model) ->
         // BOTH editor closes AND customModelDraft resets back to Machine B's model!

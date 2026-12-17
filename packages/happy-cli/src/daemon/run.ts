@@ -2663,7 +2663,7 @@ export async function startDaemon(): Promise<void> {
         await nativeHooks.dispose();
         await conversationSubmissions?.dispose();
         delegationBatchRuntime?.dispose();
-        stewardService?.dispose();
+        await stewardService?.dispose();
         delegationRuntime?.dispose();
         sessionMailboxRuntime?.dispose();
         childIdleSleep.dispose();
@@ -2777,7 +2777,7 @@ export async function startDaemon(): Promise<void> {
       await nativeHooks.dispose();
       await conversationSubmissions?.dispose();
       delegationBatchRuntime?.dispose();
-      stewardService?.dispose();
+      await stewardService?.dispose();
       delegationRuntime?.dispose();
       sessionMailboxRuntime?.dispose();
       childIdleSleep.dispose();

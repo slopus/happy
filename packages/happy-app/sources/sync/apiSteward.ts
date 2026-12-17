@@ -190,19 +190,19 @@ export async function stewardRpc(machineId: string, request: StewardRpcRequest):
 }
 
 export async function fetchStewardState(machineId: string, sessionId?: string): Promise<StewardStateSnapshot> {
-    const res = await stewardRpc(machineId, { action: 'get_state', ...(sessionId ? { sessionId } : {}) });
+    const res = await stewardRpc(machineId, { action: 'get_state', stewardV2: true, ...(sessionId ? { sessionId } : {}) });
     if (!res.state) throw new Error('Missing steward state');
     return res.state;
 }
 
 export async function updateStewardConfig(machineId: string, patch: StewardConfigPatch): Promise<StewardStateSnapshot> {
-    const res = await stewardRpc(machineId, { action: 'update_config', patch });
+    const res = await stewardRpc(machineId, { action: 'update_config', stewardV2: true, patch });
     if (!res.state) throw new Error('Missing steward state');
     return res.state;
 }
 
 export async function setStewardSessionMute(machineId: string, sessionId: string, muted: boolean): Promise<StewardStateSnapshot> {
-    const res = await stewardRpc(machineId, { action: 'set_session_mute', sessionId, muted });
+    const res = await stewardRpc(machineId, { action: 'set_session_mute', stewardV2: true, sessionId, muted });
     if (!res.state) throw new Error('Missing steward state');
     return res.state;
 }
@@ -274,6 +274,7 @@ export async function recordStewardOutcome(
 ): Promise<{ record: StewardJudgmentRecord | null; stats?: StewardUsageStats; memory?: StewardMemoryRule; revision?: number }> {
     const res = await stewardRpc(machineId, {
         action: 'record_outcome',
+        stewardV2: true,
         logId,
         outcome,
         ...(language ? { language } : {}),
@@ -290,6 +291,7 @@ export async function recordStewardFeedback(
 ): Promise<{ record: StewardJudgmentRecord | null; memory?: StewardMemoryRule; state?: StewardStateSnapshot }> {
     const res = await stewardRpc(machineId, {
         action: 'record_feedback',
+        stewardV2: true,
         logId,
         feedback,
         ...(note !== undefined ? { note } : {}),
@@ -313,7 +315,7 @@ export async function upsertStewardMemory(
         language?: string;
     },
 ): Promise<{ memory?: StewardMemoryRule; state?: StewardStateSnapshot }> {
-    const res = await stewardRpc(machineId, { action: 'upsert_memory', ...input });
+    const res = await stewardRpc(machineId, { action: 'upsert_memory', stewardV2: true, ...input });
     return { memory: res.memory, state: res.state };
 }
 
@@ -322,7 +324,7 @@ export async function toggleStewardMemoryState(
     id: string,
     state: StewardMemoryState,
 ): Promise<{ memory?: StewardMemoryRule; state?: StewardStateSnapshot }> {
-    const res = await stewardRpc(machineId, { action: 'toggle_memory_state', id, state });
+    const res = await stewardRpc(machineId, { action: 'toggle_memory_state', stewardV2: true, id, state });
     return { memory: res.memory, state: res.state };
 }
 
@@ -330,6 +332,6 @@ export async function deleteStewardMemory(
     machineId: string,
     id: string,
 ): Promise<StewardStateSnapshot | undefined> {
-    const res = await stewardRpc(machineId, { action: 'delete_memory', id });
+    const res = await stewardRpc(machineId, { action: 'delete_memory', stewardV2: true, id });
     return res.state;
 }

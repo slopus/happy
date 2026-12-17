@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { getSideChatMetadata } from '@slopus/happy-wire';
 import { useUnistyles } from 'react-native-unistyles';
 import { t } from '@/text';
 import { storage, useAllSessions, useLocalSetting, useSetting } from '@/sync/storage';
@@ -1603,6 +1604,7 @@ function SideChatLiveSessionView({
     const sessionTitle = liveSession ? getSessionName(liveSession) : tab.title;
     const resolvedAgent = resolvePortableForkAgent(liveSession?.metadata?.flavor) ?? tab.agent;
     const agentLabel = SIDE_CHAT_AGENT_DISPLAY_LABELS[resolvedAgent];
+    const isSideChatChild = Boolean(liveSession && getSideChatMetadata(liveSession.metadata));
     const isPromoted = liveSession?.metadata?.sideChat?.promotedAt !== undefined;
 
     React.useEffect(() => {
@@ -1830,48 +1832,52 @@ function SideChatLiveSessionView({
                                 ? `✓ ${t('sideChat.addToConversation')}`
                                 : t('sideChat.addToConversation')}
                     </button>
-                    <button
-                        type="button"
-                        data-testid="sidechat-promote"
-                        disabled={isPromoted || promoting}
-                        title={isPromoted ? t('sideChat.promoted') : t('sideChat.promoteToSession')}
-                        onClick={() => { void handlePromote(); }}
-                        style={{
-                            border: `1px solid ${c.divider}`,
-                            background: 'transparent',
-                            color: isPromoted ? c.accent : c.textSecondary,
-                            opacity: promoting ? 0.5 : 1,
-                            borderRadius: 8,
-                            padding: '4px 8px',
-                            font: 'inherit',
-                            fontSize: 11,
-                            cursor: isPromoted || promoting ? 'default' : 'pointer',
-                            flexShrink: 0,
-                        }}
-                    >
-                        {isPromoted ? t('sideChat.promoted') : t('sideChat.promoteToSession')}
-                    </button>
-                    <button
-                        type="button"
-                        data-testid="sidechat-discard"
-                        disabled={archiving}
-                        aria-label={t('sideChat.discard')}
-                        title={t('sideChat.discard')}
-                        onClick={() => { void handleDiscard(); }}
-                        style={{
-                            border: 0,
-                            background: 'transparent',
-                            color: c.textSecondary,
-                            borderRadius: 6,
-                            padding: '4px 6px',
-                            font: 'inherit',
-                            fontSize: 12,
-                            cursor: archiving ? 'default' : 'pointer',
-                            flexShrink: 0,
-                        }}
-                    >
-                        🗑
-                    </button>
+                    {isSideChatChild && (
+                        <>
+                            <button
+                                type="button"
+                                data-testid="sidechat-promote"
+                                disabled={isPromoted || promoting}
+                                title={isPromoted ? t('sideChat.promoted') : t('sideChat.promoteToSession')}
+                                onClick={() => { void handlePromote(); }}
+                                style={{
+                                    border: `1px solid ${c.divider}`,
+                                    background: 'transparent',
+                                    color: isPromoted ? c.accent : c.textSecondary,
+                                    opacity: promoting ? 0.5 : 1,
+                                    borderRadius: 8,
+                                    padding: '4px 8px',
+                                    font: 'inherit',
+                                    fontSize: 11,
+                                    cursor: isPromoted || promoting ? 'default' : 'pointer',
+                                    flexShrink: 0,
+                                }}
+                            >
+                                {isPromoted ? t('sideChat.promoted') : t('sideChat.promoteToSession')}
+                            </button>
+                            <button
+                                type="button"
+                                data-testid="sidechat-discard"
+                                disabled={archiving}
+                                aria-label={t('sideChat.discard')}
+                                title={t('sideChat.discard')}
+                                onClick={() => { void handleDiscard(); }}
+                                style={{
+                                    border: 0,
+                                    background: 'transparent',
+                                    color: c.textSecondary,
+                                    borderRadius: 6,
+                                    padding: '4px 6px',
+                                    font: 'inherit',
+                                    fontSize: 12,
+                                    cursor: archiving ? 'default' : 'pointer',
+                                    flexShrink: 0,
+                                }}
+                            >
+                                🗑
+                            </button>
+                        </>
+                    )}
                 </div>
             </div>
             {notice && (

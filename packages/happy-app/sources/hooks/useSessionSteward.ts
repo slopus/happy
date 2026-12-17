@@ -26,12 +26,13 @@ import {
     applyStewardSnapshot,
     useStewardMachineCache,
 } from '@/sync/stewardStore';
-import { useMachine, useSocketStatus } from '@/sync/storage';
+import { storage, useMachine, useSocketStatus } from '@/sync/storage';
 import { sync } from '@/sync/sync';
 import type { Message } from '@/sync/typesMessage';
 import { getCurrentLanguage } from '@/text';
 import { stewardExecution, subscribeStewardChecks } from '@/sync/stewardContinuity';
 import { buildConversationSummary } from '@/sync/stewardTurn';
+import { buildPeerSessionDigests } from './useStewardWindowWatch';
 
 export { buildConversationSummary, extractOptionGroupsFromMarkdown, type ConversationStewardSummary } from '@/sync/stewardTurn';
 
@@ -64,7 +65,7 @@ export interface UseSessionStewardParams {
     contextUsagePercent?: number | null;
     hasDraft: () => boolean;
     onPrefillPrompt: (text: string, targetAgent?: StewardTargetAgent) => boolean;
-    onOpenSideChat: () => boolean;
+    onOpenSideChat: (prefillText?: string) => boolean;
 }
 
 export interface SessionStewardController {
@@ -76,9 +77,11 @@ export interface SessionStewardController {
     recentLogs: StewardJudgmentRecord[];
     activeSuggestion: StewardSuggestion | null;
     activeSuggestionLogId: string | null;
+    activeSuggestionFeedback: StewardFeedback | null;
     optionRecommendationForMessage: ActiveStewardOptionRecommendation | null;
     acceptSuggestion: (dispatchedLogId?: string) => void;
     dismissSuggestion: () => void;
+    rateActiveSuggestion: (feedback: StewardFeedback) => void;
     toggleSessionMute: () => Promise<void>;
     rateLog: (logId: string, feedback: StewardFeedback, note?: string | null) => Promise<void>;
     refreshState: () => Promise<void>;
@@ -127,6 +130,9 @@ function isSuppressedByLiveNegatives(
         const rKey = rule.key.toLowerCase();
         if (keySet.has(rKey)) return true;
         if (kind) {
+            if (kind === 'commentary') {
+                return rKey === 'suggest-commentary';
+            }
             if (rKey === `suggest-${kind}` || rKey.startsWith(`${kind}-`)) {
                 if (kind !== 'handoff') return true;
                 if (!targetAgent || rKey === 'suggest-handoff' || rKey.includes(targetAgent)) return true;
@@ -290,12 +296,20 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
     );
 
     const inputRef = React.useMemo(() => ({ current: { currentAgent, availableAgents, preferredModels: params.preferredModels,
-        canOpenSideChat, projectPath, contextUsagePercent, hasDraft } }), [execution]);
+        canOpenSideChat, projectPath, contextUsagePercent, hasDraft, conversationSessionIds: params.conversationSessionIds } }), [execution]);
     inputRef.current = { currentAgent, availableAgents, preferredModels: params.preferredModels,
-        canOpenSideChat, projectPath, contextUsagePercent, hasDraft };
+        canOpenSideChat, projectPath, contextUsagePercent, hasDraft, conversationSessionIds: params.conversationSessionIds };
     const readInput = React.useCallback(() => {
         const input = inputRef.current;
         const percent = input.contextUsagePercent;
+        const excludeIds = new Set<string>([sessionId, ...(input.conversationSessionIds ?? [])]);
+        const storeState = storage.getState();
+        const peerSessions = buildPeerSessionDigests({
+            sessions: storeState.sessions ?? {},
+            unreadSessionIds: storeState.unreadSessionIds ?? new Set<string>(),
+            excludeSessionIds: excludeIds,
+            currentProjectPath: input.projectPath,
+        });
         return {
             currentAgent: (input.currentAgent || 'antigravity').slice(0, 64),
             availableAgents: input.availableAgents,
@@ -305,8 +319,9 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             contextUsagePercent: typeof percent === 'number' && Number.isFinite(percent)
                 ? Math.max(0, Math.min(100, percent)) : null,
             hasDraft: input.hasDraft(),
+            ...(peerSessions.length ? { peerSessions } : {}),
         };
-    }, [inputRef]);
+    }, [inputRef, sessionId]);
 
     const latestStableTurnId = summary.latestStableTurnId;
     const latestAssistantRawText = summary.latestAssistantRawText;
@@ -557,6 +572,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
     // History from a previous engine is never a dispatch target.
     const candidate = cache?.sessionLogsById[sessionId]?.[0];
     const activeRecord = React.useMemo(() => ready && candidate && latestStableTurnId && candidate.id !== hiddenLogId
+        && candidate.feedback !== 'down'
         && candidate.turnId === latestStableTurnId.slice(0, 160)
         && (candidate.outcome === 'suggested' || candidate.outcome === 'option_recommended')
         ? { stableTurnId: latestStableTurnId, record: candidate, revision: cache?.sessionLogsRevisionById[sessionId] ?? 0 }
@@ -580,7 +596,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             if (dispatchedLogId !== logId) return;
             succeeded = true;
         } else if (suggestion.kind === 'sidechat') {
-            succeeded = onOpenSideChat();
+            succeeded = onOpenSideChat(suggestion.prefillText?.trim() || undefined);
         } else if (suggestion.prefillText?.trim()) {
             succeeded = onPrefillPrompt(
                 suggestion.prefillText.trim(),
@@ -669,6 +685,15 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             // Keep UI quiet on transient failure.
         }
     }, [machineId, supported, recentLogs, refreshState]);
+
+    const rateActiveSuggestion = React.useCallback((feedback: StewardFeedback) => {
+        const current = activeRecord;
+        if (!current || !machineId || !supported) return;
+        if (feedback === 'down') {
+            hideLog(current.record.id);
+        }
+        void rateLog(current.record.id, feedback);
+    }, [activeRecord, machineId, supported, rateLog]);
 
     const liveMemories = cache?.snapshot.memories ?? [];
     const liveFullSnapshotRevision = cache?.fullSnapshotRevision ?? 0;
@@ -760,9 +785,11 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         recentLogs,
         activeSuggestion,
         activeSuggestionLogId: activeSuggestion ? activeRecord?.record.id ?? null : null,
+        activeSuggestionFeedback: activeSuggestion ? activeRecord?.record.feedback ?? null : null,
         optionRecommendationForMessage,
         acceptSuggestion,
         dismissSuggestion,
+        rateActiveSuggestion,
         toggleSessionMute,
         rateLog,
         refreshState,

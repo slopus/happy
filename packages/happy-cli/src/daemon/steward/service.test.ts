@@ -32,11 +32,15 @@ describe('createStewardService', () => {
         expect(stateRes.success).toBe(true);
         if (!stateRes.success) throw new Error('unexpected');
         expect(stateRes.state?.config.enabled).toBe(true);
+        expect(stateRes.state?.config.talkativeness).toBe('chatty');
         expect(stateRes.state?.config.engine).toBe('codex');
         expect(stateRes.state?.config.model).toBe('default');
         expect(stateRes.state?.config.effort).toBe('default');
+        expect(stateRes.state?.config.thresholds.minTurns).toBe(1);
+        expect(stateRes.state?.config.thresholds.cooldownTurns).toBe(0);
+        expect(stateRes.state?.stewardV2).toBe(true);
 
-        // Below minTurns (default 2) -> zero-cost skip without invoking executor!
+        // Below minChars (default 80) -> zero-cost skip without invoking executor!
         const skipShort = await service.handle({
             action: 'advise',
             requestId: 'req-skip-1',
@@ -46,7 +50,7 @@ describe('createStewardService', () => {
             availableAgents: ['codex', 'claude'],
             canOpenSideChat: false,
             turnCount: 1,
-            lastAssistantChars: 200,
+            lastAssistantChars: 20,
             recentMessages: [{ role: 'assistant', text: 'hello' }],
         });
         expect(skipShort.success).toBe(true);
@@ -1186,11 +1190,11 @@ describe('confirmed model assignments', () => {
         decision: 'suggest', kind: 'handoff', work: 'review', stage: 'review_requested', evidence: '独立审查',
         reason: '需要检查兼容性', ctaLabel: '审查', prefillText: '检查兼容性，不改代码', summary: '独立审查',
     };
-    it.each(['OK，但是记忆层呢？', '再想想，可以实现吗', '请先设计两种方案', '先别审查', '不需要审查'])('suppresses premature proposals for %s', text => {
-        const raw = JSON.stringify({ ...decision, evidence: text, stage: text.includes('审查') ? 'review_requested' : 'confirmed' });
+    it.each(['先别审查', '不需要审查', '暂不开发', '只讨论', 'hold off on delegating'])('suppresses dispatch proposals on explicit refusal %s', text => {
+        const raw = JSON.stringify({ ...decision });
         expect(parseStewardJudgeOutput(raw, { ...base, recentMessages: [{ role: 'user', text }] }, prefs).outcome).toBe('silent');
     });
-    it('requires live evidence, ignores the composer model and permits a fresh same-engine review', () => {
+    it('allows proactive proposals ahead of user confirmation and alongside <options>, while ignoring stale composer models', () => {
         const raw = JSON.stringify({ ...decision, targetAgent: 'antigravity' });
         const request = { ...base, preferredModels: { codex: 'deepseek/DeepSeek-V4.1-Flash' } };
         expect(buildStewardJudgePrompt(request, prefs).userPrompt).not.toContain('DeepSeek');
@@ -1199,8 +1203,246 @@ describe('confirmed model assignments', () => {
         expect(parsed.suggestion).toMatchObject({
             targetAgent: 'codex', assignment: { work: 'review', route: { connection: 'codex', model: 'gpt-6.3-astra', effort: 'max' } },
         });
-        expect(parseStewardJudgeOutput(raw, { ...request, hasDraft: true }, prefs).outcome).toBe('silent');
-        expect(parseStewardJudgeOutput(raw, { ...request, recentMessages: [...base.recentMessages, { role: 'user', text: '谢谢' }] }, prefs).outcome).toBe('silent');
+        // Think ahead of the user: questions, <options>, and existing drafts no longer gag proactive proposals.
+        expect(parseStewardJudgeOutput(raw, {
+            ...request,
+            hasDraft: true,
+            options: ['先做原型', '直接落地'],
+            recentMessages: [{ role: 'user', text: 'OK，但是记忆层呢？' }, { role: 'assistant', text: '这是两种方案和选项。' }],
+        }, prefs).outcome).toBe('suggested');
+    });
+    it('supports v2 commentary, tightens sidechat to active detours with prefill, and keeps × dismiss from writing negative memory', async () => {
+        const dir = await makeTempDir();
+        // Legacy state file without `talkativeness` loads cleanly and defaults to chatty.
+        await writeFile(join(dir, 'steward-state.json'), JSON.stringify({
+            version: 2,
+            revision: 3,
+            config: {
+                enabled: true,
+                mode: 'hint',
+                engine: 'codex',
+                model: 'default',
+                effort: 'default',
+                thresholds: { minTurns: 1, minChars: 80, cooldownTurns: 0, allowWithDraft: true },
+            },
+            memories: [],
+            logs: [],
+            mutedSessionIds: [],
+            sessionTurns: {},
+            evaluatedTurnKeys: [],
+            appliedFeedbackByLogId: {},
+            appliedOutcomeByLogId: {},
+            usage: {
+                daily: {},
+                all: { runs: 0, silent: 0, suggested: 0, accepted: 0, dismissed: 0, cancelled: 0, errors: 0, totalDurationMs: 0, byModel: {} },
+            },
+        }), 'utf8');
+
+        let reply: unknown = {
+            decision: 'suggest',
+            kind: 'commentary',
+            reason: '这几个选项里建议优先选第 2 项，能避免改脏主干。',
+            summary: '选项参谋：优先第 2 项',
+        };
+        const executor = vi.fn<StewardJudgeExecutor>(async () => ({
+            text: JSON.stringify(reply),
+            usage: { inputTokens: 200, cachedInputTokens: 100, outputTokens: 30, reported: true },
+        }));
+        const service = createStewardService({ baseDir: dir, executor });
+        const initState = await service.handle({ action: 'get_state', sessionId: 'v2-sess' });
+        expect(initState.success && initState.state?.config.talkativeness).toBe('chatty');
+
+        // Legacy v1 client (without stewardV2: true) never receives commentary.
+        const v1Res = await service.handle({
+            ...base,
+            requestId: 'v1-comment',
+            sessionId: 'v2-sess',
+            turnId: 'turn-v1',
+        });
+        expect(v1Res.success && v1Res.record?.outcome).toBe('silent');
+
+        // v2 client receives button-free commentary even when <options> exist and user said "只讨论".
+        const v2Res = await service.handle({
+            ...base,
+            stewardV2: true,
+            requestId: 'v2-comment',
+            sessionId: 'v2-sess',
+            turnId: 'turn-v2',
+            options: ['方案 A', '方案 B'],
+            recentMessages: [{ role: 'user', text: '先只讨论，别急着派活' }, { role: 'assistant', text: '两个方案供选。' }],
+        });
+        expect(v2Res.success && v2Res.record?.outcome).toBe('suggested');
+        if (!v2Res.success || !v2Res.record?.suggestion) throw new Error('expected commentary');
+        expect(v2Res.record.suggestion.kind).toBe('commentary');
+        expect(v2Res.record.suggestion.ctaLabel).toBeUndefined();
+
+        // Dismissing with × records dismissed stat WITHOUT creating a negative suppression memory.
+        const dismissed = await service.handle({
+            action: 'record_outcome',
+            logId: v2Res.record.id,
+            outcome: 'dismissed',
+        });
+        expect(dismissed.success && dismissed.record?.outcome).toBe('dismissed');
+        expect(dismissed.success && dismissed.memory).toBeUndefined();
+        const afterDismiss = await service.handle({ action: 'get_state', sessionId: 'v2-sess' });
+        expect(afterDismiss.success && afterDismiss.state?.memories).toHaveLength(0);
+        expect(afterDismiss.success && afterDismiss.state?.stats.all.dismissed).toBe(1);
+
+        // Explicit thumbs-down DOES record a negative memory, without blanket-muting unrelated commentaries.
+        const thumbsDown = await service.handle({
+            action: 'record_feedback',
+            logId: v2Res.record.id,
+            feedback: 'down',
+            note: '别点评寒暄内容',
+        });
+        expect(thumbsDown.success && thumbsDown.memory?.polarity).toBe('negative');
+
+        reply = {
+            decision: 'suggest',
+            kind: 'commentary',
+            memoryKey: 'commentary-risk-check',
+            reason: '这次改动涉及数据库索引，建议补一条迁移回滚检查。',
+            summary: '提醒迁移回滚风险',
+        };
+        const nextCommentary = await service.handle({
+            ...base,
+            stewardV2: true,
+            requestId: 'v2-comment-2',
+            sessionId: 'v2-sess',
+            turnId: 'turn-v2-next',
+        });
+        expect(nextCommentary.success && nextCommentary.record?.outcome).toBe('suggested');
+
+        // Under stewardV2, empty sidechat or early-turn sidechat is blocked; turnCount >= 4 with concrete prefill passes.
+        reply = {
+            decision: 'suggest',
+            kind: 'sidechat',
+            reason: '这段原理拆解可以去侧边继续追问',
+            ctaLabel: '打开侧边对话',
+        };
+        const emptySide = await service.handle({
+            ...base,
+            stewardV2: true,
+            canOpenSideChat: true,
+            turnCount: 5,
+            requestId: 'v2-side-empty',
+            sessionId: 'v2-sess-2',
+            turnId: 'turn-side-1',
+        });
+        expect(emptySide.success && emptySide.record?.outcome).toBe('silent');
+
+        reply = {
+            decision: 'suggest',
+            kind: 'sidechat',
+            reason: '继续深挖 ACP 协议细节可转到侧边对话',
+            ctaLabel: '带着问题开侧边',
+            prefillText: '请结合刚才提到的 ACP 协议，举例说明 session/prompt 接力棒的完整时序。',
+        };
+        const earlySide = await service.handle({
+            ...base,
+            stewardV2: true,
+            canOpenSideChat: true,
+            turnCount: 2,
+            requestId: 'v2-side-early',
+            sessionId: 'v2-sess-2',
+            turnId: 'turn-side-2',
+        });
+        expect(earlySide.success && earlySide.record?.outcome).toBe('silent');
+
+        const validSide = await service.handle({
+            ...base,
+            stewardV2: true,
+            canOpenSideChat: true,
+            turnCount: 5,
+            requestId: 'v2-side-valid',
+            sessionId: 'v2-sess-2',
+            turnId: 'turn-side-3',
+        });
+        expect(validSide.success && validSide.record?.outcome).toBe('suggested');
+        expect(validSide.success && validSide.record?.suggestion?.prefillText).toContain('ACP');
+
+        // Updating talkativeness persists cleanly.
+        const quietPatch = await service.handle({ action: 'update_config', patch: { talkativeness: 'quiet' } });
+        expect(quietPatch.success && quietPatch.state?.config.talkativeness).toBe('quiet');
+
+        // L2 peerSessions radar is isolated as read-only metadata with ephemeral labels only (no real IDs or chat titles).
+        const radarPrompt = buildStewardJudgePrompt({
+            ...base,
+            stewardV2: true,
+            peerSessions: [{ label: 'peer-1', project: 'happy', sameProject: true, status: 'completed_unread', ageMinutes: 5 }],
+        }, prefs);
+        expect(radarPrompt.systemPrompt).toContain('READ-ONLY metadata radar');
+        expect(radarPrompt.userPrompt).toContain('"label":"peer-1"');
+        expect(radarPrompt.userPrompt).toContain('"project":"happy"');
+
+        // v1 get_state negotiates away commentary suggestions so older apps never fail Zod validation,
+        // while v2 get_state preserves commentary intact.
+        const v1State = await service.handle({ action: 'get_state', sessionId: 'v2-sess' });
+        expect(v1State.success).toBe(true);
+        if (v1State.success && v1State.state) {
+            expect(v1State.state.recentLogs.some(l => l.suggestion?.kind === 'commentary')).toBe(false);
+        }
+        const v2State = await service.handle({ action: 'get_state', stewardV2: true, sessionId: 'v2-sess' });
+        expect(v2State.success).toBe(true);
+        if (v2State.success && v2State.state) {
+            expect(v2State.state.recentLogs.some(l => l.suggestion?.kind === 'commentary')).toBe(true);
+        }
+
+        // Explicit refusal phrased as "do not start a review" suppresses handoff dispatch.
+        const refused = parseStewardJudgeOutput(
+            JSON.stringify({ decision: 'suggest', kind: 'handoff', work: 'review', reason: 'r', ctaLabel: 'Review', prefillText: 'p', summary: 's' }),
+            { ...base, recentMessages: [{ role: 'user', text: 'Please do not start a review yet, just explain.' }, { role: 'assistant', text: 'Explained.' }] },
+            prefs,
+        );
+        expect(refused.outcome).toBe('silent');
+
+        // Untrusted model memoryKey ("suggest-delegate") on commentary is isolated into commentary namespace
+        // and thumbs-downing it must NEVER suppress real delegate suggestions.
+        reply = {
+            decision: 'suggest',
+            kind: 'commentary',
+            reason: '短评：别忘了补边界校验。',
+            memoryKey: 'suggest-delegate',
+            summary: '短评',
+        };
+        const untrustedNote = await service.handle({
+            ...base,
+            stewardV2: true,
+            requestId: 'v2-untrusted-key',
+            sessionId: 'v2-sess-3',
+            turnId: 'turn-untrusted-1',
+        });
+        expect(untrustedNote.success && untrustedNote.record?.suggestion?.memoryKey).toBe('commentary:suggest-delegate');
+        if (untrustedNote.success && untrustedNote.record) {
+            const fb = await service.handle({
+                action: 'record_feedback',
+                stewardV2: true,
+                logId: untrustedNote.record.id,
+                feedback: 'down',
+                sessionId: 'v2-sess-3',
+            });
+            expect(fb.success && fb.memory?.key.startsWith('commentary:')).toBe(true);
+        }
+        reply = {
+            decision: 'suggest',
+            kind: 'delegate',
+            work: 'backend',
+            reason: '方向明确，可以直接派发后端实现。',
+            ctaLabel: '派发实现',
+            prefillText: '按方案实现后端接口',
+            summary: '派发后端实现',
+        };
+        const delegateAfter = await service.handle({
+            ...base,
+            stewardV2: true,
+            requestId: 'v2-delegate-after-note',
+            sessionId: 'v2-sess-3',
+            turnId: 'turn-untrusted-2',
+        });
+        expect(delegateAfter.success && delegateAfter.record?.outcome).toBe('suggested');
+        expect(delegateAfter.success && delegateAfter.record?.suggestion?.kind).toBe('delegate');
+
+        await service.dispose();
     });
     it('accounts for durable dispatch before the app replies and deduplicates replays and legacy acknowledgments', async () => {
         const dir = await makeTempDir();

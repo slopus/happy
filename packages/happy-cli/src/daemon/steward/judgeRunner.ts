@@ -1,4 +1,5 @@
-import { copyFile, lstat, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -30,7 +31,20 @@ export interface StewardJudgeRunResult {
     actualModel?: string;
 }
 
-export type StewardJudgeExecutor = (input: StewardJudgeRunInput) => Promise<StewardJudgeRunResult>;
+export type StewardJudgeExecutor = ((input: StewardJudgeRunInput) => Promise<StewardJudgeRunResult>) & {
+    dispose?: () => Promise<void> | void;
+};
+
+/**
+ * Resolve the effective reasoning effort for lightweight background Steward judgments.
+ * Explicit user overrides are honored verbatim; 'default' maps to 'low' on engines that
+ * support fast low-reasoning inference so Steward stays responsive without burning deep thinking tokens.
+ */
+export function resolveEffectiveJudgeEffort(engine: StewardEngine, effort: StewardEffort): StewardEffort {
+    if (effort !== 'default') return effort;
+    if (engine === 'codex' || engine === 'antigravity') return 'low';
+    return 'default';
+}
 
 export interface StewardJudgeBinaryConfig {
     codexBinary?: string;
@@ -279,218 +293,562 @@ export async function readStewardCodexModels(binaries?: StewardJudgeBinaryConfig
     }
 }
 
-async function runCodexJudge(
-    input: StewardJudgeRunInput,
-    binaries?: StewardJudgeBinaryConfig,
-): Promise<StewardJudgeRunResult> {
-    if (input.signal.aborted) throw new StewardJudgeError('cancelled');
-    const sourceEnv = binaries?.env ?? process.env;
-    const binary = binaries?.codexBinary ?? resolveCodexExecutablePath();
-    const sourceCodexHome = binaries?.codexHome ?? resolveCodexHome({ env: sourceEnv });
-    const workspace = await createIsolatedCodexWorkspace(sourceCodexHome);
-    const cwd = binaries?.cwd ?? workspace.emptyCwd;
-    const args = buildCodexArgs(input.model, input.effort);
+const CODEX_WARM_IDLE_TTL_MS = 5 * 60_000;
+const MAX_RETIRED_THREADS = 64;
 
-    let child: ReturnType<typeof crossSpawn> | null = null;
-    let lines: ReturnType<typeof createInterface> | null = null;
-    let usage: StewardTokenUsage = emptyUsage();
-    let timeout: NodeJS.Timeout | null = null;
-    let onAbort: (() => void) | null = null;
+/**
+ * Compute a lightweight fingerprint of host Codex auth files & API key env
+ * (without retaining raw secret bytes) so credential rotation or signout
+ * immediately invalidates any warm isolated CODEX_HOME worker.
+ */
+async function computeCodexAuthFingerprint(sourceCodexHome: string, sourceEnv: NodeJS.ProcessEnv): Promise<string> {
+    const hash = createHash('sha256');
+    hash.update(sourceEnv.OPENAI_API_KEY ? `env:${sourceEnv.OPENAI_API_KEY}\0` : 'env:none\0');
+    for (const authFile of ['auth.json', 'credentials.json']) {
+        try {
+            const bytes = await readFile(join(sourceCodexHome, authFile));
+            hash.update(`${authFile}:present:`);
+            hash.update(bytes);
+            hash.update('\0');
+        } catch {
+            hash.update(`${authFile}:missing\0`);
+        }
+    }
+    return hash.digest('hex');
+}
 
-    try {
-        if (input.signal.aborted) throw new StewardJudgeError('cancelled');
-        child = crossSpawn(binary, args, {
+interface ActiveCodexTurn {
+    threadId: string | null;
+    turnId: string | null;
+    turnRequested: boolean;
+    text: string;
+    usage: StewardTokenUsage;
+    actualModel?: string;
+    completed: boolean;
+    startAcked: boolean;
+    resolve: (result: StewardJudgeRunResult) => void;
+    reject: (error: StewardJudgeError) => void;
+}
+
+class WarmCodexJudgeWorker {
+    readonly key: string;
+    private readonly workspace: { root: string; codexHome: string; emptyCwd: string };
+    private readonly child: ReturnType<typeof crossSpawn>;
+    private readonly lines: ReturnType<typeof createInterface>;
+    private readonly pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
+    private readonly retiredThreadIds = new Set<string>();
+    private serial = 0;
+    private initialized = false;
+    private destroyed = false;
+    private destroyPromise: Promise<void> | null = null;
+    private idleTimer: NodeJS.Timeout | null = null;
+    private activeTurn: ActiveCodexTurn | null = null;
+    private readonly onExitCleanup: () => void;
+    busy = false;
+
+    private constructor(
+        key: string,
+        workspace: { root: string; codexHome: string; emptyCwd: string },
+        child: ReturnType<typeof crossSpawn>,
+        private readonly onDestroyed: (worker: WarmCodexJudgeWorker) => void,
+    ) {
+        this.key = key;
+        this.workspace = workspace;
+        this.child = child;
+        this.child.stderr?.resume();
+        this.lines = createInterface({ input: this.child.stdout! });
+
+        this.onExitCleanup = () => {
+            try {
+                this.child.kill('SIGKILL');
+            } catch {
+                // ignore process shutdown errors
+            }
+        };
+        process.once('exit', this.onExitCleanup);
+
+        this.child.on('error', () => this.failAndDestroy('codex-unavailable'));
+        this.child.stdin?.on('error', () => this.failAndDestroy('codex-disconnected'));
+        this.lines.on('line', line => this.handleLine(line));
+        this.lines.on('close', () => {
+            if (!this.destroyed) this.failAndDestroy('codex-disconnected');
+        });
+        this.child.on('close', () => {
+            if (!this.destroyed) this.failAndDestroy('codex-disconnected');
+        });
+    }
+
+    static async create(
+        key: string,
+        binary: string,
+        sourceCodexHome: string,
+        sourceEnv: NodeJS.ProcessEnv,
+        model: string,
+        effectiveEffort: StewardEffort,
+        cwdOverride: string | undefined,
+        onDestroyed: (worker: WarmCodexJudgeWorker) => void,
+    ): Promise<WarmCodexJudgeWorker> {
+        const workspace = await createIsolatedCodexWorkspace(sourceCodexHome);
+        const cwd = cwdOverride ?? workspace.emptyCwd;
+        const args = buildCodexArgs(model, effectiveEffort);
+        const child = crossSpawn(binary, args, {
             cwd,
             env: buildCodexEnv(sourceEnv, workspace.codexHome, cwd),
             stdio: ['pipe', 'pipe', 'pipe'],
         });
+        // Attach an error listener IMMEDIATELY before checking child.pid so async ENOENT
+        // spawn failures can never crash the host daemon with an uncaught error event.
+        let spawnError: Error | null = null;
+        const earlyError = (err: Error) => {
+            spawnError = err;
+        };
+        child.on('error', earlyError);
+        if (!child.pid || spawnError) {
+            child.on('error', () => undefined);
+            child.removeListener('error', earlyError);
+            await rm(workspace.root, { recursive: true, force: true }).catch(() => undefined);
+            throw new StewardJudgeError('codex-unavailable', emptyUsage());
+        }
+        const worker = new WarmCodexJudgeWorker(key, workspace, child, onDestroyed);
+        child.removeListener('error', earlyError);
+        if (spawnError) {
+            await worker.destroy();
+            throw new StewardJudgeError('codex-unavailable', emptyUsage());
+        }
+        return worker;
+    }
 
-        let serial = 0;
-        let text = '';
-        let actualModel: string | undefined;
-        let turnCompleted = false;
-        let failedError: StewardJudgeError | null = null;
-        const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
+    isReusable(key: string): boolean {
+        return !this.destroyed
+            && !this.busy
+            && this.initialized
+            && this.key === key
+            && this.child.exitCode === null
+            && this.child.signalCode === null
+            && Boolean(this.child.stdin?.writable);
+    }
+
+    private retireThread(threadId: string | null): void {
+        if (!threadId) return;
+        this.retiredThreadIds.add(threadId);
+        if (this.retiredThreadIds.size > MAX_RETIRED_THREADS) {
+            const oldest = this.retiredThreadIds.values().next().value;
+            if (oldest) this.retiredThreadIds.delete(oldest);
+        }
+    }
+
+    private setHandleRef(active: boolean): void {
+        const method = active ? 'ref' : 'unref';
+        (this.child as unknown as { ref?: () => void; unref?: () => void })[method]?.();
+        (this.child.stdout as unknown as { ref?: () => void; unref?: () => void } | null)?.[method]?.();
+        (this.child.stderr as unknown as { ref?: () => void; unref?: () => void } | null)?.[method]?.();
+        (this.child.stdin as unknown as { ref?: () => void; unref?: () => void } | null)?.[method]?.();
+    }
+
+    private clearIdleTimer(): void {
+        if (this.idleTimer) {
+            clearTimeout(this.idleTimer);
+            this.idleTimer = null;
+        }
+    }
+
+    private armIdleTimer(): void {
+        this.clearIdleTimer();
+        this.setHandleRef(false);
+        this.idleTimer = setTimeout(() => {
+            void this.destroy();
+        }, CODEX_WARM_IDLE_TTL_MS);
+        this.idleTimer.unref();
+    }
+
+    private send(payload: unknown): void {
+        if (!this.destroyed && this.child.stdin?.writable) {
+            this.child.stdin.write(`${JSON.stringify(payload)}\n`);
+        }
+    }
+
+    private request(method: string, params: unknown): Promise<any> {
+        return new Promise((resolve, reject) => {
+            if (this.destroyed) {
+                reject(new StewardJudgeError('codex-disconnected', this.activeTurn?.usage ?? emptyUsage()));
+                return;
+            }
+            const id = ++this.serial;
+            this.pending.set(id, { resolve, reject });
+            this.send({ id, method, params });
+        });
+    }
+
+    private rejectInFlight(code: string): void {
+        const turn = this.activeTurn;
+        const usage = turn?.usage ?? emptyUsage();
+        const err = new StewardJudgeError(code, usage);
+        this.activeTurn = null;
+        for (const call of this.pending.values()) call.reject(err);
+        this.pending.clear();
+        if (turn && !turn.completed) {
+            turn.completed = true;
+            turn.reject(err);
+        }
+    }
+
+    private failAndDestroy(code: string): void {
+        this.rejectInFlight(code);
+        void this.destroy();
+    }
+
+    private handleLine(line: string): void {
+        if (this.destroyed) return;
+        if (line.length > 512 * 1024) {
+            this.failAndDestroy('output-limit');
+            return;
+        }
+        let event: any;
+        try {
+            event = JSON.parse(line);
+        } catch {
+            return;
+        }
+        if (!event || typeof event !== 'object' || Array.isArray(event)) return;
+        try {
+            if (event.id != null && event.method) {
+                this.send({ id: event.id, error: { code: -32601, message: 'Tools unavailable in steward judge' } });
+                this.failAndDestroy('tool-request-denied');
+                return;
+            }
+            if (event.id != null) {
+                const call = this.pending.get(event.id);
+                if (!call) return;
+                this.pending.delete(event.id);
+                if (event.error) {
+                    call.reject(new StewardJudgeError('codex-rpc-error', this.activeTurn?.usage ?? emptyUsage()));
+                } else {
+                    call.resolve(event.result);
+                }
+                return;
+            }
+
+            const eventThreadId = typeof event.params?.threadId === 'string'
+                ? event.params.threadId
+                : typeof event.params?.thread?.id === 'string'
+                    ? event.params.thread.id
+                    : typeof event.params?.turn?.threadId === 'string'
+                        ? event.params.turn.threadId
+                        : null;
+            const eventTurnId = typeof event.params?.turnId === 'string'
+                ? event.params.turnId
+                : typeof event.params?.turn?.id === 'string'
+                    ? event.params.turn.id
+                    : null;
+
+            if (event.method === 'item/started') {
+                const itemType = event.params?.item?.type;
+                if (itemType && !['userMessage', 'agentMessage', 'reasoning', 'plan'].includes(itemType)) {
+                    this.failAndDestroy('tool-request-denied');
+                    return;
+                }
+            }
+
+            // Ignore benign trailing notifications belonging to an already-retired thread.
+            if (eventThreadId && this.retiredThreadIds.has(eventThreadId)) {
+                return;
+            }
+
+            const turn = this.activeTurn;
+            const isTurnStreamEvent = event.method === 'item/agentMessage/delta' || event.method === 'turn/completed';
+            if (!turn || !turn.threadId || !turn.turnRequested) {
+                // Unsolicited reply/completion stream outside an active turn means this worker
+                // has out-of-band state and must never serve the next turn.
+                if (isTurnStreamEvent) {
+                    this.failAndDestroy('codex-rpc-error');
+                }
+                return;
+            }
+            if (eventThreadId !== null && eventThreadId !== turn.threadId) {
+                if (isTurnStreamEvent) this.failAndDestroy('codex-rpc-error');
+                return;
+            }
+            if (turn.turnId !== null && eventTurnId !== null && eventTurnId !== turn.turnId) {
+                if (isTurnStreamEvent) this.failAndDestroy('codex-rpc-error');
+                return;
+            }
+
+            if (event.method === 'thread/tokenUsage/updated') {
+                turn.usage = mergeTokenUsage(turn.usage, extractCodexTokenUsage(event.params?.tokenUsage ?? event.params));
+                return;
+            }
+            if (event.method === 'item/agentMessage/delta' && typeof event.params?.delta === 'string') {
+                turn.text += event.params.delta;
+                if (Buffer.byteLength(turn.text) > MAX_OUTPUT_BYTES) {
+                    this.failAndDestroy('output-limit');
+                }
+                return;
+            }
+            if (event.method === 'turn/completed') {
+                turn.usage = mergeTokenUsage(turn.usage, extractCodexTokenUsage(event.params?.turn?.usage ?? event.params?.usage));
+                if (event.params?.turn?.status !== 'completed' || !turn.text.trim()) {
+                    this.failAndDestroy('codex-turn-failed');
+                } else if (!turn.completed) {
+                    turn.completed = true;
+                    this.retireThread(turn.threadId);
+                    const resolved: StewardJudgeRunResult = {
+                        text: turn.text.trim(),
+                        usage: turn.usage,
+                        actualModel: turn.actualModel,
+                    };
+                    this.activeTurn = null;
+                    turn.resolve(resolved);
+                }
+            }
+        } catch {
+            this.failAndDestroy('codex-rpc-error');
+        }
+    }
+
+    async runTurn(
+        input: StewardJudgeRunInput,
+        effectiveEffort: StewardEffort,
+        keepWarm: boolean,
+    ): Promise<StewardJudgeRunResult> {
+        this.busy = true;
+        this.clearIdleTimer();
+        this.setHandleRef(true);
 
         let resolveTurn!: (result: StewardJudgeRunResult) => void;
-        let rejectTurn!: (error: Error) => void;
+        let rejectTurn!: (error: StewardJudgeError) => void;
         const turnDone = new Promise<StewardJudgeRunResult>((resolve, reject) => {
             resolveTurn = resolve;
             rejectTurn = reject;
         });
         void turnDone.catch(() => undefined);
 
-        const fail = (code: string) => {
-            if (failedError) return;
-            const err = new StewardJudgeError(code, usage);
-            failedError = err;
-            for (const call of pending.values()) call.reject(err);
-            pending.clear();
-            if (!turnCompleted) rejectTurn(err);
-            child?.kill();
+        const turn: ActiveCodexTurn = {
+            threadId: null,
+            turnId: null,
+            turnRequested: false,
+            text: '',
+            usage: emptyUsage(),
+            completed: false,
+            startAcked: false,
+            resolve: resolveTurn,
+            reject: rejectTurn,
         };
+        this.activeTurn = turn;
 
-        const send = (payload: unknown) => {
-            if (!failedError && child?.stdin?.writable) {
-                child.stdin.write(`${JSON.stringify(payload)}\n`);
-            }
-        };
-        const request = (method: string, params: unknown): Promise<any> => new Promise((resolve, reject) => {
-            if (failedError) {
-                reject(failedError);
-                return;
-            }
-            const id = ++serial;
-            pending.set(id, { resolve, reject });
-            send({ id, method, params });
-        });
+        let timeout: NodeJS.Timeout | null = null;
+        const onAbort = () => this.failAndDestroy('cancelled');
+        input.signal.addEventListener('abort', onAbort, { once: true });
+        timeout = setTimeout(() => this.failAndDestroy('timeout'), input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
-        child.on('error', () => fail('codex-unavailable'));
-        child.stdin?.on('error', () => fail('codex-disconnected'));
-        child.stderr?.resume();
+        let succeeded = false;
+        try {
+            if (input.signal.aborted) {
+                this.failAndDestroy('cancelled');
+                throw new StewardJudgeError('cancelled', turn.usage);
+            }
+            if (!this.initialized) {
+                await this.request('initialize', {
+                    clientInfo: { name: 'paws_steward_judge', version: '1' },
+                    capabilities: { experimentalApi: true },
+                });
+                this.send({ method: 'initialized', params: {} });
+                this.initialized = true;
+            }
+            const started = await this.request('thread/start', {
+                ephemeral: true,
+                environments: [],
+                selectedCapabilityRoots: [],
+                dynamicTools: [],
+                approvalPolicy: 'never',
+                sandbox: 'read-only',
+                ...(input.model !== 'default' ? { model: input.model } : {}),
+                baseInstructions: input.systemPrompt,
+                developerInstructions: 'Return strictly valid JSON only. No tools, files, or network calls.',
+            });
+            // Require positive proof that zero-tool read-only & never-approve boundary actually held (P1-2).
+            const sandboxType = typeof started?.sandbox === 'string'
+                ? started.sandbox
+                : started?.sandbox?.type;
+            if ((sandboxType !== 'readOnly' && sandboxType !== 'read-only') || started?.approvalPolicy !== 'never') {
+                throw new StewardJudgeError('permission-denied', turn.usage);
+            }
+            const threadId = started?.thread?.id;
+            if (typeof threadId !== 'string' || !threadId) throw new StewardJudgeError('codex-thread-failed', turn.usage);
+            turn.threadId = threadId;
+            if (typeof started?.model === 'string' && started.model) turn.actualModel = started.model;
 
-        lines = createInterface({ input: child.stdout! });
-        lines.on('line', line => {
-            if (failedError) return;
-            if (line.length > 512 * 1024) {
-                fail('output-limit');
-                return;
+            // Fire turn/start and race cleanly with turnDone + timeout so early turn/completed never hangs (P2-9).
+            turn.turnRequested = true;
+            const startAck = this.request('turn/start', {
+                threadId,
+                input: [{ type: 'text', text: input.userPrompt }],
+                environments: [],
+                ...(input.model !== 'default' ? { model: input.model } : {}),
+                ...(effectiveEffort !== 'default' ? { effort: effectiveEffort } : {}),
+            });
+            void startAck.then(res => {
+                turn.startAcked = true;
+                const ackTurnId = typeof res?.turn?.id === 'string'
+                    ? res.turn.id
+                    : typeof res?.id === 'string'
+                        ? res.id
+                        : null;
+                if (ackTurnId) turn.turnId = ackTurnId;
+            }).catch(err => {
+                if (!turn.completed) {
+                    this.failAndDestroy(err instanceof StewardJudgeError ? err.code : 'codex-rpc-error');
+                }
+            });
+            const result = await turnDone;
+            succeeded = true;
+            return result;
+        } catch (error) {
+            if (error instanceof StewardJudgeError) throw error;
+            throw new StewardJudgeError(error instanceof Error ? error.message : 'codex-failed', turn.usage);
+        } finally {
+            if (timeout) clearTimeout(timeout);
+            input.signal.removeEventListener('abort', onAbort);
+            if (turn.threadId) this.retireThread(turn.threadId);
+            if (this.activeTurn === turn) this.activeTurn = null;
+            this.busy = false;
+            const canStayWarm = keepWarm
+                && succeeded
+                && !this.destroyed
+                && turn.startAcked
+                && this.child.exitCode === null
+                && this.child.signalCode === null
+                && Boolean(this.child.stdin?.writable);
+            if (canStayWarm) {
+                this.armIdleTimer();
+            } else {
+                await this.destroy();
             }
-            let event: any;
-            try {
-                event = JSON.parse(line);
-            } catch {
-                return;
-            }
-            if (!event || typeof event !== 'object' || Array.isArray(event)) return;
-            try {
-                if (event.id != null && event.method) {
-                    send({ id: event.id, error: { code: -32601, message: 'Tools unavailable in steward judge' } });
-                    fail('tool-request-denied');
-                    return;
-                }
-                if (event.id != null) {
-                    const call = pending.get(event.id);
-                    if (!call) return;
-                    pending.delete(event.id);
-                    if (event.error) {
-                        call.reject(new StewardJudgeError('codex-rpc-error', usage));
-                    } else {
-                        call.resolve(event.result);
-                    }
-                    return;
-                }
-                if (event.method === 'thread/tokenUsage/updated') {
-                    usage = mergeTokenUsage(usage, extractCodexTokenUsage(event.params?.tokenUsage ?? event.params));
-                    return;
-                }
-                if (event.method === 'item/started') {
-                    const itemType = event.params?.item?.type;
-                    if (itemType && !['userMessage', 'agentMessage', 'reasoning', 'plan'].includes(itemType)) {
-                        fail('tool-request-denied');
+        }
+    }
+
+    async destroy(): Promise<void> {
+        if (this.destroyPromise) return this.destroyPromise;
+        this.destroyed = true;
+        this.clearIdleTimer();
+        // Reject any pending RPC or in-flight turn immediately on direct destroy/dispose.
+        this.rejectInFlight('cancelled');
+        process.removeListener('exit', this.onExitCleanup);
+
+        this.destroyPromise = (async () => {
+            this.lines.close();
+            if (this.child.exitCode === null && this.child.signalCode === null) {
+                this.child.kill();
+                await new Promise<void>(resolve => {
+                    if (this.child.exitCode !== null || this.child.signalCode !== null) {
+                        resolve();
                         return;
                     }
-                }
-                if (event.method === 'item/agentMessage/delta' && typeof event.params?.delta === 'string') {
-                    text += event.params.delta;
-                    if (Buffer.byteLength(text) > MAX_OUTPUT_BYTES) {
-                        fail('output-limit');
-                    }
-                    return;
-                }
-                if (event.method === 'turn/completed') {
-                    usage = mergeTokenUsage(usage, extractCodexTokenUsage(event.params?.turn?.usage ?? event.params?.usage));
-                    if (event.params?.turn?.status !== 'completed' || !text.trim()) {
-                        fail('codex-turn-failed');
-                    } else if (!turnCompleted) {
-                        turnCompleted = true;
-                        resolveTurn({ text: text.trim(), usage, actualModel });
-                    }
-                }
-            } catch {
-                fail('codex-rpc-error');
-            }
-        });
-
-        // Wait for stdout EOF/close rather than early 'exit' so buffered lines drain cleanly (P2-9).
-        lines.on('close', () => {
-            if (!turnCompleted && !failedError) fail('codex-disconnected');
-        });
-        child.on('close', () => {
-            if (!turnCompleted && !failedError) fail('codex-disconnected');
-        });
-
-        onAbort = () => fail('cancelled');
-        input.signal.addEventListener('abort', onAbort, { once: true });
-        timeout = setTimeout(() => fail('timeout'), input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-
-        if (!child.pid) throw new StewardJudgeError('codex-unavailable', usage);
-        await request('initialize', {
-            clientInfo: { name: 'paws_steward_judge', version: '1' },
-            capabilities: { experimentalApi: true },
-        });
-        send({ method: 'initialized', params: {} });
-        const started = await request('thread/start', {
-            ephemeral: true,
-            environments: [],
-            selectedCapabilityRoots: [],
-            dynamicTools: [],
-            approvalPolicy: 'never',
-            sandbox: 'read-only',
-            ...(input.model !== 'default' ? { model: input.model } : {}),
-            baseInstructions: input.systemPrompt,
-            developerInstructions: 'Return strictly valid JSON only. No tools, files, or network calls.',
-        });
-        // Require positive proof that zero-tool read-only & never-approve boundary actually held (P1-2).
-        const sandboxType = typeof started?.sandbox === 'string'
-            ? started.sandbox
-            : started?.sandbox?.type;
-        if ((sandboxType !== 'readOnly' && sandboxType !== 'read-only') || started?.approvalPolicy !== 'never') {
-            throw new StewardJudgeError('permission-denied', usage);
-        }
-        const threadId = started?.thread?.id;
-        if (typeof threadId !== 'string' || !threadId) throw new StewardJudgeError('codex-thread-failed', usage);
-        if (typeof started?.model === 'string' && started.model) actualModel = started.model;
-
-        // Fire turn/start and race cleanly with turnDone + timeout so early turn/completed never hangs (P2-9).
-        const startAck = request('turn/start', {
-            threadId,
-            input: [{ type: 'text', text: input.userPrompt }],
-            environments: [],
-            ...(input.model !== 'default' ? { model: input.model } : {}),
-            ...(input.effort !== 'default' ? { effort: input.effort } : {}),
-        });
-        void startAck.catch(err => {
-            if (!turnCompleted) {
-                fail(err instanceof StewardJudgeError ? err.code : 'codex-rpc-error');
-            }
-        });
-        const result = await turnDone;
-        if (failedError) throw failedError;
-        return result;
-    } catch (error) {
-        if (error instanceof StewardJudgeError) throw error;
-        throw new StewardJudgeError(error instanceof Error ? error.message : 'codex-failed', usage);
-    } finally {
-        if (timeout) clearTimeout(timeout);
-        if (onAbort) input.signal.removeEventListener('abort', onAbort);
-        lines?.close();
-        if (child) {
-            child.kill();
-            const running = child;
-            await new Promise<void>(resolve => {
-                if (running.exitCode !== null || running.signalCode !== null) {
-                    resolve();
-                    return;
-                }
-                const hardKill = setTimeout(() => running.kill('SIGKILL'), 1500);
-                running.once('close', () => {
-                    clearTimeout(hardKill);
-                    resolve();
+                    const hardKill = setTimeout(() => this.child.kill('SIGKILL'), 1500);
+                    hardKill.unref();
+                    this.child.once('close', () => {
+                        clearTimeout(hardKill);
+                        resolve();
+                    });
                 });
-            });
+            }
+            await rm(this.workspace.root, { recursive: true, force: true }).catch(() => undefined);
+            this.onDestroyed(this);
+        })();
+        return this.destroyPromise;
+    }
+}
+
+class CodexWarmPool {
+    private warmWorker: WarmCodexJudgeWorker | null = null;
+    private warmSlotReserved = false;
+    private readonly allWorkers = new Set<WarmCodexJudgeWorker>();
+    private readonly pendingCreations = new Set<Promise<void>>();
+    private disposed = false;
+
+    async run(
+        input: StewardJudgeRunInput,
+        effectiveEffort: StewardEffort,
+        binaries?: StewardJudgeBinaryConfig,
+    ): Promise<StewardJudgeRunResult> {
+        if (this.disposed || input.signal.aborted) throw new StewardJudgeError('cancelled');
+        const sourceEnv = binaries?.env ?? process.env;
+        const binary = binaries?.codexBinary ?? resolveCodexExecutablePath();
+        const sourceCodexHome = binaries?.codexHome ?? resolveCodexHome({ env: sourceEnv });
+        const authFingerprint = await computeCodexAuthFingerprint(sourceCodexHome, sourceEnv);
+        if (this.disposed || input.signal.aborted) throw new StewardJudgeError('cancelled');
+
+        const envKey = [
+            sourceEnv.HAPPY_CODEX_PROXY_URL ?? '',
+            sourceEnv.CODEX_PROXY_URL ?? '',
+            sourceEnv.HTTPS_PROXY ?? '',
+            sourceEnv.HTTP_PROXY ?? '',
+            sourceEnv.ALL_PROXY ?? '',
+            sourceEnv.OPENAI_BASE_URL ?? '',
+        ].join('\0');
+        const key = JSON.stringify([binary, sourceCodexHome, authFingerprint, input.model, effectiveEffort, binaries?.cwd ?? '', envKey]);
+
+        if (this.warmWorker?.isReusable(key)) {
+            return this.warmWorker.runTurn(input, effectiveEffort, !this.disposed);
         }
-        await rm(workspace.root, { recursive: true, force: true }).catch(() => undefined);
+
+        // If an idle worker exists for a different model/config/auth generation, tear it down first.
+        if (this.warmWorker && !this.warmWorker.busy) {
+            const stale = this.warmWorker;
+            this.warmWorker = null;
+            void stale.destroy();
+        }
+
+        // Atomically reserve the single warm slot synchronously before awaiting worker creation.
+        const reservedSlot = !this.disposed && !this.warmWorker && !this.warmSlotReserved;
+        if (reservedSlot) this.warmSlotReserved = true;
+
+        let worker: WarmCodexJudgeWorker | null = null;
+        let creationDone!: () => void;
+        const creationTracker = new Promise<void>(resolve => { creationDone = resolve; });
+        this.pendingCreations.add(creationTracker);
+        try {
+            worker = await WarmCodexJudgeWorker.create(
+                key,
+                binary,
+                sourceCodexHome,
+                sourceEnv,
+                input.model,
+                effectiveEffort,
+                binaries?.cwd,
+                destroyed => {
+                    if (this.warmWorker === destroyed) this.warmWorker = null;
+                    this.allWorkers.delete(destroyed);
+                },
+            );
+            this.allWorkers.add(worker);
+            if (this.disposed || input.signal.aborted) {
+                await worker.destroy();
+                throw new StewardJudgeError('cancelled');
+            }
+            if (reservedSlot && !this.warmWorker) {
+                this.warmWorker = worker;
+            }
+        } finally {
+            if (reservedSlot) this.warmSlotReserved = false;
+            this.pendingCreations.delete(creationTracker);
+            creationDone();
+        }
+
+        const promoted = this.warmWorker === worker;
+        return worker.runTurn(input, effectiveEffort, promoted && !this.disposed);
+    }
+
+    async dispose(): Promise<void> {
+        this.disposed = true;
+        this.warmWorker = null;
+        while (this.pendingCreations.size > 0 || this.allWorkers.size > 0) {
+            const workers = [...this.allWorkers];
+            const creations = [...this.pendingCreations];
+            await Promise.allSettled([
+                ...workers.map(worker => worker.destroy()),
+                ...creations,
+            ]);
+        }
     }
 }
 
@@ -711,12 +1069,19 @@ export async function linkAgyLoginKeychain(root: string, home: string, nativeDef
 
 // AGY headless stores local conversations even for print. Run in a disposable
 // profile, with only the existing native login and a custom tool-free agent.
-async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeBinaryConfig): Promise<StewardJudgeRunResult> {
+async function runAgyJudge(
+    input: StewardJudgeRunInput,
+    effectiveEffort: StewardEffort,
+    binaries?: StewardJudgeBinaryConfig,
+    agyVerifiedCache?: Set<string>,
+): Promise<StewardJudgeRunResult> {
     if (input.signal.aborted) throw new StewardJudgeError('cancelled');
     const source = binaries?.env ?? process.env;
     const home = source.HOME || homedir();
     const binary = binaries?.agyBinary ?? await resolveExecutable('agy', source.PATH, [join(home, '.local/bin/agy')]);
     if (!binary) throw new StewardJudgeError('agy-unavailable');
+    const binaryStat = await stat(binary).catch(() => null);
+    const binarySig = binaryStat ? `${binary}\0${binaryStat.mtimeMs}\0${binaryStat.size}\0${AGY_JUDGE}` : null;
     const root = await mkdtemp(join(tmpdir(), 'paws-steward-agy-'));
     const data = join(root, '.gemini', 'antigravity-cli');
     const config = join(root, '.gemini', 'config');
@@ -747,19 +1112,27 @@ async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeB
         }), { mode: 0o600 });
         // excludeDefaultComponents was introduced in 1.2.1. Older CLIs can
         // ignore the field and expose built-ins despite an empty tools list.
+        // Cache the binary version + custom-agent recognition proof per binary mtime/size so
+        // repeated turns skip 3-4s of redundant cold discovery while still verifying init every run.
         const execute = promisify(execFile);
         const options = { env, cwd, signal, killSignal: 'SIGKILL' as const, maxBuffer: MAX_OUTPUT_BYTES };
-        const version = (await execute(binary, ['--version'], options)).stdout.trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
-        timings.versionMs = elapsed();
-        const [major, minor, patch] = version?.slice(1).map(Number) ?? [];
-        if (!version || major < 1 || (major === 1 && (minor < 2 || (minor === 2 && patch < 1)))) {
-            throw new StewardJudgeError('permission-denied');
-        }
-        // An unknown --agent can silently fall back to the built-in agent.
-        const check = await execute(binary, ['agents'], options);
-        timings.discoveryMs = elapsed();
-        if (!check.stdout.split(/\r?\n/).some(line => line.trim() === AGY_JUDGE)) {
-            throw new StewardJudgeError('permission-denied');
+        const cacheHit = Boolean(binarySig && agyVerifiedCache?.has(binarySig));
+        if (!cacheHit) {
+            const version = (await execute(binary, ['--version'], options)).stdout.trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
+            timings.versionMs = elapsed();
+            const [major, minor, patch] = version?.slice(1).map(Number) ?? [];
+            if (!version || major < 1 || (major === 1 && (minor < 2 || (minor === 2 && patch < 1)))) {
+                throw new StewardJudgeError('permission-denied');
+            }
+            // An unknown --agent can silently fall back to the built-in agent.
+            const check = await execute(binary, ['agents'], options);
+            timings.discoveryMs = elapsed();
+            if (!check.stdout.split(/\r?\n/).some(line => line.trim() === AGY_JUDGE)) {
+                throw new StewardJudgeError('permission-denied');
+            }
+            if (binarySig) agyVerifiedCache?.add(binarySig);
+        } else {
+            timings.discoveryCached = 1;
         }
         if (signal.aborted) throw new StewardJudgeError('cancelled');
         // Discovery is local and does not need the login. Copy it only for the single turn.
@@ -782,7 +1155,7 @@ async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeB
             '--agent', AGY_JUDGE, '--settings', AGY_SETTINGS, '--disable-slash-commands',
             '--input-format', 'stream-json', '--output-format', 'stream-json',
             ...(input.model !== 'default' ? ['--model', input.model] : []),
-            ...(input.effort !== 'default' ? ['--effort', input.effort] : []),
+            ...(effectiveEffort !== 'default' ? ['--effort', effectiveEffort] : []),
         ], { env, cwd, stdio: ['pipe', 'pipe', 'pipe'] });
         return await new Promise<StewardJudgeRunResult>((resolve, reject) => {
             let initialized = false;
@@ -870,12 +1243,50 @@ async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeB
 }
 
 export function createStewardJudgeRunner(binaries?: StewardJudgeBinaryConfig): StewardJudgeExecutor {
-    return async (input: StewardJudgeRunInput) => {
+    const codexPool = new CodexWarmPool();
+    const agyVerifiedCache = new Set<string>();
+    const unsupportedLowEffortModels = new Set<string>();
+    const runner: StewardJudgeExecutor = async (input: StewardJudgeRunInput) => {
         if (/^[-\s]|[\x00-\x1f]/.test(input.model)) throw new StewardJudgeError('invalid-model');
-        if (input.engine === 'antigravity') return runAgyJudge(input, binaries);
         if (input.engine === 'claude') {
             return runClaudeJudge(input, binaries);
         }
-        return runCodexJudge(input, binaries);
+        const modelKey = `${input.engine}:${input.model}`;
+        const implicitLow = input.effort === 'default' && !unsupportedLowEffortModels.has(modelKey);
+        const effectiveEffort = implicitLow
+            ? resolveEffectiveJudgeEffort(input.engine, input.effort)
+            : input.effort;
+        try {
+            if (input.engine === 'antigravity') {
+                return await runAgyJudge(input, effectiveEffort, binaries, agyVerifiedCache);
+            }
+            return await codexPool.run(input, effectiveEffort, binaries);
+        } catch (error) {
+            // Some Codex/AGY model catalogs do not accept --effort low / effort: "low".
+            // When 'low' was chosen implicitly for 'default', remember and retry once with native 'default'.
+            const retryableCodes = input.engine === 'antigravity'
+                ? new Set(['agy-failed', 'agy-unavailable'])
+                : new Set(['codex-rpc-error', 'codex-turn-failed']);
+            if (
+                implicitLow
+                && effectiveEffort !== 'default'
+                && !input.signal.aborted
+                && error instanceof StewardJudgeError
+                && retryableCodes.has(error.code)
+            ) {
+                unsupportedLowEffortModels.add(modelKey);
+                if (input.engine === 'antigravity') {
+                    return runAgyJudge(input, 'default', binaries, agyVerifiedCache);
+                }
+                return codexPool.run(input, 'default', binaries);
+            }
+            throw error;
+        }
     };
+    runner.dispose = async () => {
+        agyVerifiedCache.clear();
+        unsupportedLowEffortModels.clear();
+        await codexPool.dispose();
+    };
+    return runner;
 }

@@ -2,29 +2,43 @@ import * as React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import type { StewardSuggestion } from '@slopus/happy-wire';
+import type { StewardFeedback, StewardSuggestion } from '@slopus/happy-wire';
 import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
 
 export interface StewardSuggestionCapsuleProps {
     suggestion: StewardSuggestion | null;
+    feedback?: StewardFeedback | null;
+    watchBadgeCount?: number;
     onAccept: () => void;
     onDismiss: () => void;
+    onRate?: (feedback: StewardFeedback) => void;
+    onOpenWatchList?: () => void;
 }
 
 /**
  * Ultra-thin dismissible suggestion capsule rendered directly above the composer
- * ONLY when Steward has a genuine recommendation. Occupies zero height when silent,
- * never steals focus, never hijacks Tab, and preserves any existing draft.
+ * ONLY when Steward has a genuine recommendation or copilot commentary. Occupies zero height
+ * when silent, never steals focus, never hijacks Tab, and preserves any existing draft.
  */
 export const StewardSuggestionCapsule = React.memo(function StewardSuggestionCapsule(props: StewardSuggestionCapsuleProps) {
     const { theme } = useUnistyles();
     const [ctaHovered, setCtaHovered] = React.useState(false);
     const [dismissHovered, setDismissHovered] = React.useState(false);
-    const { suggestion, onAccept, onDismiss } = props;
+    const [upHovered, setUpHovered] = React.useState(false);
+    const [downHovered, setDownHovered] = React.useState(false);
+    const [expanded, setExpanded] = React.useState(false);
+    const { suggestion, feedback = null, watchBadgeCount = 0, onAccept, onDismiss, onRate, onOpenWatchList } = props;
+
+    React.useEffect(() => {
+        setExpanded(false);
+    }, [suggestion?.reason, suggestion?.kind]);
 
     if (!suggestion) return null;
+
+    const ctaLabel = suggestion.ctaLabel?.trim() || '';
+    const isCommentary = suggestion.kind === 'commentary';
 
     const renderCtaIcon = () => {
         if ((suggestion.kind === 'handoff' || suggestion.assignment) && suggestion.targetAgent) {
@@ -51,6 +65,9 @@ export const StewardSuggestionCapsule = React.memo(function StewardSuggestionCap
         if (suggestion.kind === 'compact') {
             return <Ionicons name="contract-outline" size={14} color={theme.colors.accent} />;
         }
+        if (isCommentary) {
+            return <Ionicons name="create-outline" size={14} color={theme.colors.accent} />;
+        }
         return <Ionicons name="paper-plane-outline" size={14} color={theme.colors.accent} />;
     };
 
@@ -62,30 +79,106 @@ export const StewardSuggestionCapsule = React.memo(function StewardSuggestionCap
             style={styles.wrapper}
         >
             <View style={styles.capsule}>
-                <View style={styles.left}>
-                    <Ionicons name="sparkles" size={14} color={theme.colors.accent} style={styles.spark} />
-                    <Text style={styles.reason} numberOfLines={2}>
-                        {suggestion.reason}
-                    </Text>
-                </View>
-                <View style={styles.right}>
+                {isCommentary ? (
                     <Pressable
-                        testID="steward-suggestion-accept"
+                        testID="steward-commentary-toggle"
                         accessibilityRole="button"
-                        accessibilityLabel={suggestion.ctaLabel}
-                        onHoverIn={() => setCtaHovered(true)}
-                        onHoverOut={() => setCtaHovered(false)}
-                        onPress={onAccept}
-                        style={({ pressed }) => [
-                            styles.cta,
-                            (pressed || ctaHovered) && styles.ctaPressed,
-                        ]}
+                        accessibilityLabel={expanded ? t('steward.collapseCommentary') : t('steward.expandCommentary')}
+                        onPress={() => setExpanded(prev => !prev)}
+                        style={styles.left}
                     >
-                        {renderCtaIcon()}
-                        <Text style={styles.ctaText} numberOfLines={1}>
-                            {suggestion.ctaLabel}
+                        <Ionicons name="sparkles" size={14} color={theme.colors.accent} style={styles.spark} />
+                        <Text style={styles.reason} numberOfLines={expanded ? undefined : 2}>
+                            {suggestion.reason}
                         </Text>
                     </Pressable>
+                ) : (
+                    <View style={styles.left}>
+                        <Ionicons name="sparkles" size={14} color={theme.colors.accent} style={styles.spark} />
+                        <Text style={styles.reason} numberOfLines={2}>
+                            {suggestion.reason}
+                        </Text>
+                    </View>
+                )}
+                <View style={styles.right}>
+                    {Boolean(ctaLabel) && (
+                        <Pressable
+                            testID="steward-suggestion-accept"
+                            accessibilityRole="button"
+                            accessibilityLabel={ctaLabel}
+                            onHoverIn={() => setCtaHovered(true)}
+                            onHoverOut={() => setCtaHovered(false)}
+                            onPress={onAccept}
+                            style={({ pressed }) => [
+                                styles.cta,
+                                (pressed || ctaHovered) && styles.ctaPressed,
+                            ]}
+                        >
+                            {renderCtaIcon()}
+                            <Text style={styles.ctaText} numberOfLines={1}>
+                                {ctaLabel}
+                            </Text>
+                        </Pressable>
+                    )}
+                    {onRate && (
+                        <>
+                            <Pressable
+                                testID="steward-suggestion-thumbs-up"
+                                accessibilityRole="button"
+                                accessibilityLabel={t('steward.thumbsUp')}
+                                accessibilityState={{ selected: feedback === 'up' }}
+                                hitSlop={4}
+                                onHoverIn={() => setUpHovered(true)}
+                                onHoverOut={() => setUpHovered(false)}
+                                onPress={() => onRate('up')}
+                                style={({ pressed }) => [
+                                    styles.dismiss,
+                                    (pressed || upHovered || feedback === 'up') && styles.dismissPressed,
+                                ]}
+                            >
+                                <Ionicons
+                                    name={feedback === 'up' ? 'thumbs-up' : 'thumbs-up-outline'}
+                                    size={14}
+                                    color={feedback === 'up' ? theme.colors.accent : theme.colors.textSecondary}
+                                />
+                            </Pressable>
+                            <Pressable
+                                testID="steward-suggestion-thumbs-down"
+                                accessibilityRole="button"
+                                accessibilityLabel={t('steward.thumbsDown')}
+                                accessibilityState={{ selected: feedback === 'down' }}
+                                hitSlop={4}
+                                onHoverIn={() => setDownHovered(true)}
+                                onHoverOut={() => setDownHovered(false)}
+                                onPress={() => onRate('down')}
+                                style={({ pressed }) => [
+                                    styles.dismiss,
+                                    (pressed || downHovered || feedback === 'down') && styles.dismissPressed,
+                                ]}
+                            >
+                                <Ionicons
+                                    name={feedback === 'down' ? 'thumbs-down' : 'thumbs-down-outline'}
+                                    size={14}
+                                    color={feedback === 'down' ? theme.colors.accent : theme.colors.textSecondary}
+                                />
+                            </Pressable>
+                        </>
+                    )}
+                    {watchBadgeCount > 0 && onOpenWatchList && (
+                        <Pressable
+                            testID="steward-suggestion-watch-badge"
+                            accessibilityRole="button"
+                            accessibilityLabel={t('steward.watchMoreCount', { count: watchBadgeCount })}
+                            onPress={onOpenWatchList}
+                            style={({ pressed }) => [
+                                styles.watchBadge,
+                                pressed && styles.ctaPressed,
+                            ]}
+                        >
+                            <Ionicons name="notifications-outline" size={12} color={theme.colors.accent} />
+                            <Text style={styles.watchBadgeText}>{watchBadgeCount}</Text>
+                        </Pressable>
+                    )}
                     <Pressable
                         testID="steward-suggestion-dismiss"
                         accessibilityRole="button"
@@ -184,6 +277,22 @@ const styles = StyleSheet.create(theme => ({
     },
     dismissPressed: {
         backgroundColor: theme.colors.surfacePressed,
+    },
+    watchBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        minHeight: 26,
+        paddingHorizontal: 7,
+        borderRadius: 999,
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+    },
+    watchBadgeText: {
+        fontSize: 11.5,
+        color: theme.colors.accent,
+        ...Typography.default('semiBold'),
     },
     iconStack: {
         flexDirection: 'row',

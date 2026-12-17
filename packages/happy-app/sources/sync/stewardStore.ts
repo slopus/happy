@@ -124,6 +124,7 @@ export function applyStewardSnapshot(
                 ...prev.snapshot,
                 dynamicModels: snapshot.dynamicModels,
                 modelRouting: snapshot.modelRouting,
+                stewardV2: snapshot.stewardV2,
                 config: snapshot.config,
                 memories: mergeNewerMemories(snapshot.memories),
             }
