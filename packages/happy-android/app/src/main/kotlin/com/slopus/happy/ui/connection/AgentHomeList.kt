@@ -389,7 +389,7 @@ fun agentHomeItems(feed: AgentFeed): List<AgentHomeItem> {
     for (row in feed.rows) {
         out += when (row) {
             // A folder's card right under the Folders title stands on the title's own room.
-            is AgentFeedRow.Section -> if (out.lastOrNull().let { it is AgentHomeItem.Gap && it.section == AgentFeedSection.Folders }) continue
+            is AgentFeedRow.Section -> if (row.section == AgentFeedSection.Pinned && out.lastOrNull().let { it is AgentHomeItem.Gap && it.section == AgentFeedSection.Folders }) continue
                 else AgentHomeItem.Gap(row.section, first = out.isEmpty(), id = row.id)
             is AgentFeedRow.PinGroupHeader -> AgentHomeItem.Header(row)
             else -> AgentHomeItem.Row(row, first = out.lastOrNull() !is AgentHomeItem.Row, last = false)

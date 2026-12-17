@@ -157,6 +157,8 @@ data class ReadState(
     val mentions: Int = 0,
     val markedUnread: Boolean = false,
     val updatedAt: Long = 0,
+    /** The reader's oldest unread mention here, where the channel opens while it has one; null when none. */
+    val firstMentionId: String? = null,
 ) {
     /** Unread either way: a count, or marked. A count beats the dot. */
     val isUnread: Boolean get() = unread > 0 || markedUnread
@@ -173,6 +175,7 @@ data class ReadState(
                 mentions = (o["mentions"].long ?: 0).toInt().coerceIn(0, CAP),
                 markedUnread = o["markedUnread"].bool == true,
                 updatedAt = o["updatedAt"].long ?: 0,
+                firstMentionId = o["firstMentionId"].str,
             )
         }
     }

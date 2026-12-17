@@ -174,4 +174,12 @@ class FoldersLayoutTest {
         val add = changes.single() as FolderChange.Add
         assertEquals(FolderChange.Add("f2", FolderItemRef(FolderItemKind.Task, "t3"), FolderItemRef(FolderItemKind.Task, "t2"), fromFolderId = "f1", mutationId = add.mutationId), add)
     }
+
+    @Test
+    fun withNoFoldersTheNextSectionKeepsItsTitle() {
+        show(*emptyArray())
+        rule.onAllNodesWithTag(HomeSectionTags.title("folders")).assertCountEquals(1)
+        rule.onAllNodesWithTag(HomeSectionTags.title("bots")).assertCountEquals(1)
+        assertTrue(rule.node(HomeSectionTags.title("folders")).bounds.bottom <= rule.node(HomeSectionTags.title("bots")).bounds.top)
+    }
 }

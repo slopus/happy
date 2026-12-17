@@ -26,7 +26,7 @@ import kotlinx.serialization.json.contentOrNull
 
 /** What a person can be viewing (API.md, "Viewers"): a conversation, a Surface or an artifact. */
 @Serializable
-enum class ViewerKind { @SerialName("agent") Agent, @SerialName("surface") Surface, @SerialName("artifact") Artifact }
+enum class ViewerKind { @SerialName("agent") Agent, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel }
 
 @Immutable
 @Serializable
@@ -35,6 +35,8 @@ data class ViewerTarget(val type: ViewerKind, val id: String) {
         fun agent(id: String) = ViewerTarget(ViewerKind.Agent, id)
         fun surface(id: String) = ViewerTarget(ViewerKind.Surface, id)
         fun artifact(id: String) = ViewerTarget(ViewerKind.Artifact, id)
+        /** A channel or DM the member may read (docs/sidebar-folders-mentions-presence.md §5). */
+        fun channel(id: String) = ViewerTarget(ViewerKind.Channel, id)
     }
 }
 
@@ -92,6 +94,8 @@ internal object ViewersWire {
         return when ((target["type"] as? JsonPrimitive)?.contentOrNull) {
             "agent" -> ViewerTarget.agent(id)
             "surface" -> ViewerTarget.surface(id)
+            "artifact" -> ViewerTarget.artifact(id)
+            "channel" -> ViewerTarget.channel(id)
             else -> null
         }
     }

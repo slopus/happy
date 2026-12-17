@@ -147,4 +147,16 @@ class ReferenceReaderTest {
         runCurrent()
         assertEquals("un agente no disponible", HappyReferences.markdown("<happy-agent id=\"zz\"/>", reader.references.value))
     }
+
+    @Test
+    fun aPersonsLinkInAChannelMessageReadsUnderTheirName() = runTest {
+        val fake = Fake().apply { names = mapOf("fwlq5qerpk1emw6qquhhifei" to "Alex") }
+        val reader = reader(fake)
+        runCurrent()
+        val text = "[Alex](happy://users/fwlq5qerpk1emw6qquhhifei) can you review the press kit?"
+        reader.read(HappyReferences.linkTags(text, null))
+        runCurrent()
+        assertEquals(listOf(listOf("fwlq5qerpk1emw6qquhhifei")), fake.people)
+        assertEquals("Alex", reader.references.value.users["fwlq5qerpk1emw6qquhhifei"])
+    }
 }

@@ -491,11 +491,7 @@ class AgentSession internal constructor(
     private val foldersAvailability = keptCapability(FOLDERS_AVAILABLE)
     val foldersAvailable: StateFlow<Boolean> get() = foldersAvailability.available
 
-    /**
-     * Whether the server keeps Hide subtasks (§11): bootstrap health's
-     * `capabilities.hideSubtasksSetting`; where health doesn't name it yet,
-     * a server with folders, which came with the setting.
-     */
+    /** Whether the server keeps Hide subtasks (§11): bootstrap health's `capabilities.hideSubtasksSetting`. */
     private val hideSubtasksAvailability = keptCapability(HIDE_SUBTASKS_AVAILABLE)
     val hideSubtasksAvailable: StateFlow<Boolean> get() = hideSubtasksAvailability.available
 
@@ -503,6 +499,9 @@ class AgentSession internal constructor(
     val subtasksHidden: StateFlow<Boolean> = combine(catalogState.map { DesktopSettings.subtasksHidden(it.settingValues) }, hideSubtasksAvailable) { hidden, kept -> hidden && kept }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** The person's oldest unread mention in [agentId]'s conversation (§3.3), where it opens; null when none waits. */
+    fun mentionIn(agentId: String): String? = catalogState.value.reads()[agentId]?.takeIf { it.mentions > 0 }?.firstMentionId
 
     /** Hides or shows subtasks on home, here and on every device. */
     fun setSubtasksHidden(hidden: Boolean) {
@@ -1937,7 +1936,7 @@ class AgentSession internal constructor(
         taskDraftsAvailability.noteHealth(info.taskDrafts)
         val capabilities = bootstrap.health?.get("capabilities") as? JsonObject
         foldersAvailability.noteHealth(capabilities?.get("folders") == JsonPrimitive(true))
-        hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting")?.let { it == JsonPrimitive(true) } ?: (capabilities?.get("folders") == JsonPrimitive(true)))
+        hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
