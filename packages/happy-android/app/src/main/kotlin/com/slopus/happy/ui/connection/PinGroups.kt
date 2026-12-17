@@ -121,7 +121,6 @@ object PinGroupSpec {
 object PinGroupTags {
     fun header(id: String) = "pinGroup.header.$id"
     fun more(id: String) = "pinGroup.more.$id"
-    const val RECENT = "pinGroup.recent"
     const val SHEET = "pinGroup.sheet"
     fun sheetGroup(id: String) = "pinGroup.sheet.$id"
     const val SHEET_NEW = "pinGroup.sheet.new"
@@ -174,22 +173,6 @@ fun PinGroupIconView(groupId: String, icon: PinIcon?, size: Dp, color: Color) {
 /** One thing a held row's or a group title's menu does. */
 @Immutable
 data class HoldAction(val title: String, val icon: Ionicon, val destructive: Boolean = false, val run: () -> Unit)
-
-/** "Recent", over the tasks in no group. */
-@Composable
-internal fun RecentHeadingRow(modifier: Modifier) {
-    Box(
-        modifier
-            .contentMaxWidth(LocalWindowLayout.current)
-            .heightIn(min = PinGroupSpec.minHeight)
-            .testTag(PinGroupTags.RECENT)
-            .semantics { heading() }
-            .padding(start = PinGroupSpec.start, end = PinGroupSpec.end, bottom = PinGroupSpec.bottom),
-        contentAlignment = Alignment.BottomStart,
-    ) {
-        Text(stringResource(R.string.pins_recent), style = PinGroupSpec.title, color = HappyTheme.colors.textSecondary, maxLines = 1)
-    }
-}
 
 /**
  * A group's title: its icon, its name, then ⋯ (its menu, also a hold's) and

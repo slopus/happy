@@ -58,7 +58,6 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 
 object MessagingTags {
-    fun sectionTitle(key: String) = "messaging.section.$key"
     const val BADGE = "messaging.badge"
     const val MENU = "messaging.menu"
     const val MARK_READ = "messaging.menu.read"
@@ -75,10 +74,6 @@ object MessagingTags {
  * font scale, so an unread count arriving moves nothing.
  */
 object MessagingHomeSpec {
-    /** The section's title: the grouped lists' own header, 13 over the card. */
-    val sectionTitle = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
-    val sectionTitleTop = 4.dp
-    val sectionTitleBottom = 8.dp
     /** The count's capsule: 20 high, at least round, 6 in. */
     val badgeHeight = 20.dp
     val badgePadding = 6.dp
@@ -107,34 +102,6 @@ class MessagingRowActions(
     /** `messaging.channels.create`: the person may make channels. */
     val canCreate: Boolean = true,
 )
-
-/** The title over a messaging section, on the column of the cards' rows. */
-@Composable
-fun MessagingSectionTitle(section: AgentFeedSection, modifier: Modifier = Modifier) {
-    val title = when (section) {
-        AgentFeedSection.Spaces -> stringResource(R.string.spaces_title)
-        AgentFeedSection.Channels -> stringResource(R.string.messaging_channels)
-        AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_direct_messages)
-        else -> return
-    }
-    Text(
-        title,
-        style = MessagingHomeSpec.sectionTitle,
-        color = HappyTheme.colors.grouped.sectionTitle,
-        maxLines = 1,
-        modifier = modifier
-            .contentMaxWidth(LocalWindowLayout.current)
-            .fillMaxWidth()
-            .padding(
-                start = AgentHomeSpec.cardInset + AgentHomeSpec.markInset,
-                end = AgentHomeSpec.cardInset + AgentHomeSpec.paddingEnd,
-                top = MessagingHomeSpec.sectionTitleTop,
-                bottom = MessagingHomeSpec.sectionTitleBottom,
-            )
-            .semantics { heading() }
-            .testTag(MessagingTags.sectionTitle(section.key)),
-    )
-}
 
 /** A channel's row: `#` (a lock when private) in the mark's lane, its name, and its unread count or dot. */
 @Composable
@@ -185,45 +152,6 @@ fun DirectMessageHomeRow(row: AgentFeedRow.DirectMessage, actions: MessagingRowA
 fun dmTitle(people: List<TeamUser>): String {
     val someone = stringResource(R.string.messaging_someone)
     return people.joinToString(", ") { it.name.ifBlank { someone } }.ifEmpty { stringResource(R.string.messaging_you) }
-}
-
-/** The foot of a messaging card: add a channel (create or browse), or a new DM. */
-@Composable
-fun MessagingAddHomeRow(row: AgentFeedRow.MessagingAdd, actions: MessagingRowActions?) {
-    var menu by remember { mutableStateOf(false) }
-    val channels = row.section == AgentFeedSection.Channels
-    val title = stringResource(if (channels) R.string.messaging_add_channels else R.string.messaging_new_dm)
-    Box(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .combinedClickable(role = Role.Button) {
-                    when {
-                        actions == null -> Unit
-                        !channels -> actions.onNewDm()
-                        actions.canCreate -> menu = true
-                        else -> actions.onBrowse()
-                    }
-                }
-                .padding(start = AgentHomeSpec.markInset, end = AgentHomeSpec.paddingEnd),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MarkTile(RowTile.Gray) { Icon(Ionicon.Add, AgentHomeSpec.tileGlyph, it) }
-            Text(
-                title,
-                style = AgentHomeSpec.title,
-                color = HappyTheme.colors.textSecondary,
-                maxLines = 1,
-                modifier = Modifier.padding(start = AgentHomeSpec.markGap).weight(1f).wrapContentHeight(unbounded = true).testTag(AgentHomeTags.ROW_TITLE),
-            )
-        }
-        if (actions != null) {
-            HappyDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                HappyMenuItem(stringResource(R.string.messaging_create_channel), { menu = false; actions.onCreate() }, leading = { Icon(Ionicon.CreateOutline, 20.dp, HappyTheme.colors.text) })
-                HappyMenuItem(stringResource(R.string.messaging_browse_channels), { menu = false; actions.onBrowse() }, leading = { Icon(Ionicon.SearchOutline, 20.dp, HappyTheme.colors.text) })
-            }
-        }
-    }
 }
 
 /**

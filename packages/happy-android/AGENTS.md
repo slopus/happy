@@ -4000,6 +4000,21 @@ The
 tablet's sidebar is home as before, its places card in the drawer's
 order. Happy CLI accounts have no drawer.
 
+### Home's sections
+
+Steve: every section of an agent connection's home keeps its title on a
+phone, as desktop's sidebar does (`HomeSectionTitle`, `AgentFeedSection.titled`:
+all but the places card; a pin group has its own title). A title is the pin
+groups' metrics (15 semibold, 36 high) with a 28 + at its end where it has
+one (`HomeSectionAdds`): Bots asks the Chief of Staff for a new bot (desktop's
+Cloud `botCreate` words in its composer, wherever a Chief of Staff is listed
+and the person has `bots.manage`), Recent is New thread, Channels makes or
+browses channels, Direct messages starts one. Projects and Spaces have none.
+A held bot row whose bot says `canRename` (docs/sidebar-folders-mentions-presence.md
+§7) offers Rename bot, Change picture and Remove picture
+(`ui/bots/BotRowActions`); Bot Settings takes its name and picture from
+`canRename` and its instructions from `editable`.
+
 ### Pinned tasks and Recent
 
 A Happy Cloud server's pins (happy-cluster docs/pinned-tasks.md), private to
@@ -4008,12 +4023,12 @@ the changes, `ui/connection/PinGroups.kt` the titles, menus, picker and editor;
 words are `strings_pins.xml` in every locale.
 
 - **Home:** places, bots, then each pin group as its own card under a title
-  (icon, name, ⋯, chevron) in the server's order, then "Recent" over the
+  (icon, name, ⋯, chevron) in the server's order, then Recent's section over the
   joined tasks in no group, then projects. Recent is ordered by
   `max(agent.lastActivityAt, membership.returnedAt)`, newest first, then task
   ID, so an unpinned task comes back on top. A bootstrap without `taskPins`
   (a Happy Agent, an older server) keeps the list's `orderKey` order, no
-  titles, and no Pin. The compose action reads "New thread" either way.
+  groups, and no Pin. The compose action reads "New thread" either way.
 - **State:** `AgentCatalog.taskPins` is the server's whole state, the highest
   `revision` seen, from the bootstrap (gaps read it again), each change's
   answer and `task_pins.updated`; `task.membership.updated` brings a

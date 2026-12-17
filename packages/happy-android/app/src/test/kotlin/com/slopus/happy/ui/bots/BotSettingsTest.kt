@@ -108,7 +108,7 @@ class BotSettingsTest {
         rule.setHappyContent { BotSettingsScreen(state, null, {}, {}, {}, { done += "remove" }, {}) }
         rule.onNodeWithText("Remove Photo").performScrollTo().performClick()
         assertEquals(listOf("remove"), done)
-        state = state.copy(editable = false)
+        state = state.copy(editable = false, renamable = false)
         rule.waitForIdle()
         rule.node(BotSettingsTags.SAVE).assertDoesNotExist()
         rule.node(BotSettingsTags.CHANGE_PHOTO).assertDoesNotExist()

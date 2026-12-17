@@ -120,7 +120,9 @@ class MessagingLayoutTest {
         assertEquals("the newest DM first", listOf("d-grace", "d-group"), dms.map { it.channelId })
         assertEquals("a DM names everyone but the reader", listOf("u-grace", "u-linus", "u-margaret"), dms[1].people.map { it.id })
         showHome()
-        rule.node(MessagingTags.sectionTitle("channels")).assertExists()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.title("channels")).assertExists()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("channels")).assertExists()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("dms")).assertExists()
         rule.onNodeWithText("Channels").assertExists()
         rule.onNodeWithText("Direct messages").assertExists()
     }
@@ -169,7 +171,7 @@ class MessagingLayoutTest {
     @Test
     fun anUnreadCountNeverChangesARowsHeight() {
         showHome()
-        for (key in listOf("channel-c-general", "channel-c-design", "channel-c-random", "channel-c-releases", "dm-d-grace", "add-channels")) {
+        for (key in listOf("channel-c-general", "channel-c-design", "channel-c-random", "channel-c-releases", "dm-d-grace")) {
             assertDp("$key keeps home's 48 row", 48, rule.node(AgentHomeTags.row(key)).bounds.height)
         }
         // Past 99 the count reads 99+; 150 here.
@@ -259,7 +261,7 @@ class MessagingLayoutTest {
     @Test
     fun aServerWithoutMessagingHasNoSections() {
         val rows = feed(MessagingList(available = false, loaded = true)).rows
-        assertTrue(rows.none { it is AgentFeedRow.Channel || it is AgentFeedRow.MessagingAdd })
+        assertTrue(rows.none { it is AgentFeedRow.Channel || it is AgentFeedRow.DirectMessage })
     }
 
     private var sent = mutableListOf<Pair<String, List<String>>>()

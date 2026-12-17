@@ -11,7 +11,7 @@ import kotlinx.serialization.json.longOrNull
 sealed interface AgentFeedRow {
     val key: String
 
-    /** Where a section starts: its rows are one card. It has no title, as on iOS; a pin group's [id] tells its cards apart. */
+    /** Where a section starts: its rows are one card, under its title where [AgentFeedSection.titled]; a pin group's [id] tells its cards apart. */
     data class Section(val section: AgentFeedSection, val id: String? = null) : AgentFeedRow {
         override val key get() = "section-${section.key}" + (id?.let { "-$it" } ?: "")
     }
@@ -22,11 +22,6 @@ sealed interface AgentFeedRow {
      */
     data class PinGroupHeader(val id: String, val name: String, val icon: PinIcon?, val collapsed: Boolean, val count: Int) : AgentFeedRow {
         override val key get() = "pin-group-$id"
-    }
-
-    /** "Recent" over the tasks in no pin group, where the server has pins. */
-    data object RecentHeading : AgentFeedRow {
-        override val key get() = "recent-heading"
     }
 
     /** Desktop's fixed Artifacts row, under Activity: the agent's artifacts, newest first. */
@@ -105,11 +100,6 @@ sealed interface AgentFeedRow {
         override val key get() = "dm-$channelId"
     }
 
-    /** The foot of Channels (add: create or browse) or of Direct messages (a new one). */
-    data class MessagingAdd(val section: AgentFeedSection) : AgentFeedRow {
-        override val key get() = "add-${section.key}"
-    }
-
     /** One conversation; its subtasks follow it, a level in. */
     data class Conversation(
         val agentId: String,
@@ -143,6 +133,10 @@ sealed interface AgentFeedRow {
         val pinGroupId: String? = null,
         /** A draft task (`draft: true`): the person's alone, its agent unstarted, until its first message. */
         val draft: Boolean = false,
+        /** A bot's own row: the bot's ID. */
+        val botId: String? = null,
+        /** The person may rename this bot and change its picture ([botCanRename]). */
+        val canRename: Boolean = false,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -208,8 +202,12 @@ enum class AgentFeedSection(val key: String) {
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
-    /** A section with its title over it (opened Spaces and messaging); the rest have none, as on iOS. */
-    val titled: Boolean get() = this == Spaces || this == Channels || this == DirectMessages
+    /**
+     * A section with its title over it (Steve: every section keeps its title
+     * on a phone, as desktop's sidebar does): all but the places card, which
+     * has none, and a pin group, which has its own ([AgentFeedRow.PinGroupHeader]).
+     */
+    val titled: Boolean get() = this != Places && this != Pinned
 }
 
 /** What home shows for an agent connection. [loaded] is false until a snapshot (cached or read) is in. */
@@ -244,7 +242,7 @@ data class AgentFeed(
          * or came back from a group, newest first
          * (happy-cluster docs/pinned-tasks.md, "Recent order"). Where the
          * server has no pins ([pins] null) the tasks are in the person's
-         * list order, with no heading. Then the
+         * list order. Every section but the places stands under its title. Then the
          * projects, each a folder over its root workspace's conversations,
          * then each worktree's folder over its own. Under each conversation, its active subtasks, at most two
          * levels (API.md, "Agents"); a worktree a bot's or task's subtask
@@ -292,6 +290,7 @@ data class AgentFeed(
                 agentId: String, title: String?, kind: ConversationKind, depth: Int,
                 picture: String? = null, thumbhash: String? = null, parentId: String? = null, nesting: Int = 0,
                 seed: String? = null, happy: Boolean = false, taskId: String? = null, pinGroupId: String? = null, draft: Boolean = false,
+                botId: String? = null, canRename: Boolean = false,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
             ): Boolean {
@@ -324,6 +323,8 @@ data class AgentFeed(
                     taskId = taskId,
                     pinGroupId = pinGroupId,
                     draft = draft,
+                    botId = botId,
+                    canRename = canRename,
                 )
                 var delegating = false
                 if (nesting < 2) {
@@ -381,6 +382,7 @@ data class AgentFeed(
                 agentRows(
                     agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, picture, avatar?.string("thumbhash"), seed = id, happy = happy,
                     muted = DesktopSettings.botMuted(catalog.settingValues, id),
+                    botId = id, canRename = botCanRename(bot),
                 )
             }
 
@@ -398,14 +400,12 @@ data class AgentFeed(
                     val read = joined.read
                     rows += AgentFeedRow.Channel(joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify, joined.channel.defaultNotify, joined.membership.notifyInherited)
                 }
-                rows += AgentFeedRow.MessagingAdd(AgentFeedSection.Channels)
                 rows += AgentFeedRow.Section(AgentFeedSection.DirectMessages)
                 messaging.dms.forEach { joined ->
                     val read = joined.read
                     val people = joined.channel.others(catalog.userId).map { id -> users[id] ?: TeamUser(id) }
                     rows += AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
                 }
-                rows += AgentFeedRow.MessagingAdd(AgentFeedSection.DirectMessages)
             }
             section(AgentFeedSection.Bots) { bots.forEach(::botRows) }
             /** A task's row and its subtasks', in Recent or its pin group. */
@@ -435,13 +435,7 @@ data class AgentFeed(
                 rows += AgentFeedRow.PinGroupHeader(group.id, group.name, group.icon, group.collapsed, listed.size)
                 if (!group.collapsed) listed.forEach { taskRows(it, group.id) }
             }
-            section(AgentFeedSection.Tasks) {
-                if (pins != null) rows += AgentFeedRow.RecentHeading
-                val at = rows.size
-                tasks.forEach { taskRows(it, null) }
-                // A heading with nothing under it goes.
-                if (rows.size == at && pins != null) rows.removeAt(at - 1)
-            }
+            section(AgentFeedSection.Tasks) { tasks.forEach { taskRows(it, null) } }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
                     val id = project.string("id") ?: return@forEach

@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.connection
 
 import com.slopus.happy.ui.spaces.openSpace
+import com.slopus.happy.ui.layout.LocalWindowLayout
+import com.slopus.happy.ui.layout.contentMaxWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -187,7 +189,7 @@ fun AgentDrawer(
                 }
                 val shortcuts = items.places.filterIsInstance<AgentFeedRow.OpenSpace>()
                 if (shortcuts.isNotEmpty()) {
-                    com.slopus.happy.ui.messaging.MessagingSectionTitle(AgentFeedSection.Spaces, Modifier.padding(top = AgentHomeSpec.cardGap))
+                    HomeSectionTitle(AgentFeedSection.Spaces, adds = null, modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).padding(top = AgentHomeSpec.cardGap))
                 }
                 for (row in shortcuts) androidx.compose.runtime.key(row.id) {
                     val key = MainPanelKey.space(row.id)

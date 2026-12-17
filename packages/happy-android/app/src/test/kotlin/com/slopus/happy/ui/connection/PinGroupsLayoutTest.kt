@@ -94,7 +94,7 @@ class PinGroupsLayoutTest {
         // Its card's first row right under it.
         val first = rule.node(AgentHomeTags.row("agent-at3")).bounds
         assertDp("the card under the title", header.bottom, first.top)
-        val recent = rule.node(PinGroupTags.RECENT).bounds
+        val recent = rule.node(HomeSectionTags.title("tasks")).bounds
         assertDp("Recent's title", PinGroupSpec.minHeight, recent.height)
         assertDp("Recent over Recent's card", recent.bottom, rule.node(AgentHomeTags.row("agent-at2")).bounds.top)
         rule.onNodeWithText("Recent", useUnmergedTree = true).assertExists()
@@ -136,11 +136,11 @@ class PinGroupsLayoutTest {
     }
 
     @Test
-    fun withoutPinsThereIsNoMenuAndNoTitle() {
+    fun withoutPinsThereIsNoMenuButRecentKeepsItsTitle() {
         show(pins = false)
         hold("at2")
         rule.onAllNodesWithTag(ChatPreviewTags.MENU).assertCountEquals(0)
-        rule.onAllNodesWithTag(PinGroupTags.RECENT).assertCountEquals(0)
+        rule.onAllNodesWithTag(HomeSectionTags.title("tasks")).assertCountEquals(1)
     }
 
     /** With `HAPPY_SHOTS_DIR` set: home with a group and Recent, a held task's menu, and the group sheet. */

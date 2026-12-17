@@ -49,6 +49,7 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.BotEditForm
 import com.slopus.happy.agent.BotEditor
 import com.slopus.happy.agent.Permission
+import com.slopus.happy.agent.botCanRename
 import com.slopus.happy.agent.botEditable
 import com.slopus.happy.agent.string
 import com.slopus.happy.ui.components.Alert
@@ -116,6 +117,8 @@ data class BotSettingsState(
     val photoBusy: Boolean = false,
     /** The bot is no longer the person's to change: everything reads only. */
     val editable: Boolean = true,
+    /** Its name and picture are the person's to change ([botCanRename]), its instructions maybe not. */
+    val renamable: Boolean = true,
 )
 
 /**
@@ -163,6 +166,7 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
                 picture = avatar?.let { "/v0/bots/${AgentClient.escape(botId)}/avatar" },
                 thumbhash = avatar?.string("thumbhash"),
                 editable = botEditable(next),
+                renamable = botCanRename(next),
             )
         }
     }
@@ -239,13 +243,14 @@ fun BotSettingsScreen(
     val focus = LocalFocusManager.current
     val form = state.form
     val editable = state.editable && !state.saving
+    val renamable = state.renamable && !state.saving
     var asking by remember { mutableStateOf(false) }
     val dirty = form?.changed == true
     BackHandler(enabled = dirty) { asking = true }
     Screen(
         header = {
             StackHeader(stringResource(R.string.bot_settings_title), { if (dirty) asking = true else onBack() }) {
-                if (form != null && state.editable) {
+                if (form != null && state.renamable) {
                     TextButton(onClick = onSave, enabled = form.canSave && !state.saving, modifier = Modifier.testTag(BotSettingsTags.SAVE)) {
                         Text(stringResource(R.string.common_save))
                     }
@@ -269,7 +274,7 @@ fun BotSettingsScreen(
                     Modifier
                         .size(BotSettingsSpec.picture)
                         .clip(shape)
-                        .clickable(enabled = state.editable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
+                        .clickable(enabled = state.renamable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
                         .testTag(BotSettingsTags.PICTURE),
                 ) {
                     val picture = state.picture
@@ -279,7 +284,7 @@ fun BotSettingsScreen(
                         else -> PlaceholderAvatar(state.botId, BotSettingsSpec.picture, shape = shape)
                     }
                 }
-                if (state.editable) {
+                if (state.renamable) {
                     Box(
                         Modifier
                             .padding(top = BotSettingsSpec.buttonGap)
@@ -300,7 +305,7 @@ fun BotSettingsScreen(
                     value = form.name,
                     onValueChange = { name -> onEdit { it.copy(name = name) } },
                     placeholder = stringResource(R.string.settings_account_name),
-                    readOnly = !editable,
+                    readOnly = !renamable,
                     singleLine = true,
                     tag = BotSettingsTags.NAME,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Next),
@@ -326,7 +331,7 @@ fun BotSettingsScreen(
                     minHeight = BotSettingsSpec.instructionsMin,
                 )
             }
-            if (state.editable && state.picture != null) {
+            if (state.renamable && state.picture != null) {
                 ItemGroup {
                     Item(
                         title = stringResource(R.string.settings_remove_photo),

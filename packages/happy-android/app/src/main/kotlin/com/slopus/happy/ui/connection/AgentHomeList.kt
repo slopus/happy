@@ -76,9 +76,7 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.ui.messaging.ChannelHomeRow
 import com.slopus.happy.ui.messaging.DirectMessageHomeRow
-import com.slopus.happy.ui.messaging.MessagingAddHomeRow
 import com.slopus.happy.ui.messaging.MessagingRowActions
-import com.slopus.happy.ui.messaging.MessagingSectionTitle
 import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.agent.FolderMark
@@ -363,7 +361,7 @@ sealed interface AgentHomeItem {
         override val key get() = "section-${section.key}" + (id?.let { "-$it" } ?: "")
     }
 
-    /** A title over a card, on the page: a pin group's ([AgentFeedRow.PinGroupHeader]) or Recent's. */
+    /** A pin group's title over its card, on the page ([AgentFeedRow.PinGroupHeader]). */
     data class Header(val row: AgentFeedRow) : AgentHomeItem {
         override val key get() = row.key
     }
@@ -388,7 +386,7 @@ fun agentHomeItems(feed: AgentFeed): List<AgentHomeItem> {
     for (row in feed.rows) {
         out += when (row) {
             is AgentFeedRow.Section -> AgentHomeItem.Gap(row.section, first = out.isEmpty(), id = row.id)
-            is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> AgentHomeItem.Header(row)
+            is AgentFeedRow.PinGroupHeader -> AgentHomeItem.Header(row)
             else -> AgentHomeItem.Row(row, first = out.lastOrNull() !is AgentHomeItem.Row, last = false)
         }
     }
@@ -418,6 +416,8 @@ fun LazyListScope.agentHomeRows(
     pins: PinControls? = null,
     /** What the Channels and Direct messages rows do; null where there are none. */
     messaging: MessagingRowActions? = null,
+    /** What the sections' titles' + do; null offers none. */
+    adds: HomeSectionAdds? = null,
 ) {
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: (it as? AgentHomeItem.Header)?.row?.let { row -> row::class } ?: it::class }) { item ->
         val motion = if (reduceMotion) Modifier else Modifier.animateItem(
@@ -427,10 +427,9 @@ fun LazyListScope.agentHomeRows(
         )
         when (item) {
             is AgentHomeItem.Gap -> if (item.section.titled) {
-                // Opened Spaces and messaging share the native sidebar section heading.
-                Column(motion.testTag(AgentHomeTags.row(item.key))) {
-                    Spacer(Modifier.contentMaxWidth(LocalWindowLayout.current).height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap))
-                    MessagingSectionTitle(item.section)
+                Column(motion.contentMaxWidth(LocalWindowLayout.current).testTag(AgentHomeTags.row(item.key))) {
+                    Spacer(Modifier.height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap))
+                    HomeSectionTitle(item.section, adds)
                 }
             } else {
                 Spacer(
@@ -440,10 +439,7 @@ fun LazyListScope.agentHomeRows(
                         .testTag(AgentHomeTags.row(item.key)),
                 )
             }
-            is AgentHomeItem.Header -> when (val row = item.row) {
-                is AgentFeedRow.PinGroupHeader -> PinGroupHeaderRow(row, motion, pins)
-                else -> RecentHeadingRow(motion)
-            }
+            is AgentHomeItem.Header -> PinGroupHeaderRow(item.row as AgentFeedRow.PinGroupHeader, motion, pins)
             // Drawn from what its line shows: a change to nothing on it composes nothing.
             is AgentHomeItem.Row -> AgentHomeCardRow(
                 item.drawn(), motion, selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
@@ -495,8 +491,7 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
-            is AgentFeedRow.MessagingAdd -> MessagingAddHomeRow(row, messaging)
-            is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> Unit
+            is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> Unit
         }
     }
 }
@@ -576,8 +571,8 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Surface,
-        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.MessagingAdd -> 0 to true
-        is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> return 0.dp
+        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage -> 0 to true
+        is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp
 }
@@ -821,6 +816,7 @@ fun AgentHomeList(
     onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     pins: PinControls? = null,
     messaging: MessagingRowActions? = null,
+    adds: HomeSectionAdds? = null,
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     androidx.compose.runtime.LaunchedEffect(state.isScrollInProgress) {
@@ -844,7 +840,7 @@ fun AgentHomeList(
         contentPadding = contentPadding,
     ) {
         header?.invoke(this)
-        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging)
+        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, pins = pins, messaging = messaging, adds = adds)
         item(key = "bottom", contentType = "bottom") { bottom() }
     }
 }

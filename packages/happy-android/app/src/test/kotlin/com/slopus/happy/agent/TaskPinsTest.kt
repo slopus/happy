@@ -133,7 +133,7 @@ class TaskPinsTest {
             listOf(
                 "section-pinned-g1", "pin-group-g1", "agent-a3", "agent-a1",
                 "section-pinned-g2", "pin-group-g2",
-                "section-tasks", "recent-heading", "agent-a2",
+                "section-tasks", "agent-a2",
             ),
             keys(feed),
         )
@@ -144,13 +144,13 @@ class TaskPinsTest {
 
         // Recent: newest activity first, a task returned later than any activity on top.
         val recent = AgentFeed.derive(catalog(pins(1), listOf(membership("t1"), membership("t2"), membership("t3"), membership("t4", returnedAt = 500))))
-        assertEquals(listOf("section-tasks", "recent-heading", "agent-a4", "agent-a1", "agent-a2", "agent-a3"), keys(recent))
+        assertEquals(listOf("section-tasks", "agent-a4", "agent-a1", "agent-a2", "agent-a3"), keys(recent))
         // A return made here stands in until the server's.
         val here = AgentFeed.derive(catalog(pins(1)), pins = TaskPins(1), returned = mapOf("t3" to 1000L))
-        assertEquals("agent-a3", keys(here)[2])
+        assertEquals("agent-a3", keys(here)[1])
         // Every task pinned: no Recent.
         val all = AgentFeed.derive(catalog(pins(1, group("g1", "Work", "t1", "t2", "t3", "t4"))))
-        assertTrue("recent-heading" !in keys(all) && "section-tasks" !in keys(all))
+        assertTrue("section-tasks" !in keys(all))
     }
 
     @Test

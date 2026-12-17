@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.toArgb
@@ -195,7 +196,9 @@ class AgentHomeLayoutTest {
         assertDp("room above the first card", 8, top.height)
         assertBox("artifacts row", rule.node(AgentHomeTags.row("artifacts")).bounds, 0.dp, top.bottom, 411.dp, 48.dp)
         val bots = rule.node(AgentHomeTags.row("section-bots")).bounds
-        assertDp("the bots' card 24 after", 24, bots.height)
+        val botsTitle = rule.node(HomeSectionTags.title("bots")).bounds
+        assertDp("the bots' title 24 after", bots.top + 24.dp, botsTitle.top)
+        assertDp("the bots' title over their card", botsTitle.bottom, bots.bottom)
         val bot = rule.node(AgentHomeTags.row("agent-ab1")).bounds
         assertBox("bot row", bot, 0.dp, bots.bottom, 411.dp, 48.dp)
         rule.node(AgentHomeTags.row("agent-at1")).assertExists()
@@ -236,7 +239,9 @@ class AgentHomeLayoutTest {
         assertDp("compose at the bottom", list.bottom - 16.dp, compose.bottom)
         assertDp("compose is a 56 FAB", 56, compose.width)
         // New work is "New thread" (was "New task", happy-ios 7a605f6ce).
-        rule.onNodeWithContentDescription("New thread", useUnmergedTree = true).assertExists()
+        // The FAB, and Recent's + over its card.
+        rule.onAllNodesWithContentDescription("New thread", useUnmergedTree = true).assertCountEquals(2)
+        rule.node(HomeSectionTags.add("tasks")).assertExists()
         rule.node(AgentHomeTags.COMPOSE).performClick()
         rule.node(AgentHomeTags.SETTINGS).performClick()
         assertEquals(1, composed)
@@ -364,17 +369,18 @@ class AgentHomeLayoutTest {
     }
 
     @Test
-    fun eachSectionIsOneUntitledCardOfSingleLineRows() {
+    fun eachSectionIsOneTitledCardOfSingleLineRows() {
         show(feed())
         val single = with(rule.density) { AgentHomeSpec.TITLE_LINE.sp.toDp() }
         val titles = rule.onAllNodesWithTag(AgentHomeTags.ROW_TITLE, useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue(titles.isNotEmpty())
         titles.forEach { assertDp("every title is one line", single, with(rule.density) { it.boundsInRoot.height.toDp() }) }
-        // No section titles, and nothing said under a row's title.
-        for (text in listOf("Bots", "Tasks", "Task", "Waiting for your answer")) rule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(0)
-        // The tasks' card: 24 after the bots', three rows back to back, a hairline between each and none under the last.
+        // Every section under its title (Steve), and nothing said under a row's title.
+        for (text in listOf("Bots", "Recent", "Projects")) rule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(1)
+        for (text in listOf("Tasks", "Task", "Waiting for your answer")) rule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(0)
+        // The tasks' card: 24 and its title after the bots', three rows back to back, a hairline between each and none under the last.
         val gap = rule.node(AgentHomeTags.row("section-tasks")).bounds
-        assertDp("cards stand 24 apart", 24, gap.height)
+        assertDp("cards stand 24 and a title apart", 24.dp + rule.node(HomeSectionTags.title("tasks")).bounds.height, gap.height)
         assertDp("after the bots' last row", rule.node(AgentHomeTags.row("agent-ab2")).bounds.bottom, gap.top)
         val rows = listOf("agent-at1", "agent-at2", "agent-at3").map { rule.node(AgentHomeTags.row(it)).bounds }
         assertDp("the card starts after its gap", gap.bottom, rows[0].top)

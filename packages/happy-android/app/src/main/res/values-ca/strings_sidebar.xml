@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
+  section titles, folders, pages, mentions, seen by, typing, reactions, message links and pins.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="sidebar_new_bot">Bot nou</string>
+    <string name="sidebar_new_bot_ask">"Ajuda\'m a crear un bot nou. Pregunta\'m què necessito abans de configurar-lo. Vull un bot que "</string>
+    <string name="sidebar_rename_bot">Canvia el nom del bot</string>
+    <string name="sidebar_bot_change_failed">No s’ha pogut canviar el bot. Torna-ho a provar.</string>
+</resources>
