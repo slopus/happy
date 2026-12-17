@@ -390,6 +390,15 @@ public actor HappyCallsStore {
         try await join(channelId: channelId, callId: callId, outgoing: false) { try await routes.callJoin(callId) }
     }
 
+    /// Answers a call that rang through a push, maybe before this store has
+    /// heard from its server: asks whether calls are offered when it doesn't
+    /// know yet, then joins the call in the channel the push named.
+    public func answer(callId: String, channelId: String) async throws {
+        if !state.available { availableUpdate((try? await routes.callsOffered()) ?? false) }
+        let routes = routes
+        try await join(channelId: channelId, callId: callId, outgoing: false) { try await routes.callJoin(callId) }
+    }
+
     private func join(channelId: String, callId: String?, outgoing: Bool, send: @Sendable () async throws -> (HappyCallWire.Call, HappyCallWire.Session)) async throws {
         guard state.available else { throw HappyCallsError.off }
         if attempt != nil { leave() }
