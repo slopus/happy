@@ -892,7 +892,29 @@ final class HomeViewController: UIViewController {
         case .channel, .directMessage: openMessagingAction(add, row: row, session: session)
         case .folder: newFolder(with: [])
         case .folderItems: if let id = row.targetId { addItems(toFolder: id) }
-        case .page: break
+        case .page: newPage()
+        }
+    }
+
+    /// The Pages heading's "+": a new untitled document, made the last
+    /// page at the top level and opened to be written, as Android makes
+    /// one. A document the tree refuses stays, in Artifacts.
+    private func newPage() {
+        guard let session, session.gate.allows(.contentWrite) else { return }
+        Haptics.play(.newWork)
+        let after = HappyCore.Pages.last(under: nil, in: agentHome.pages)
+        Task { [weak self] in
+            do {
+                let artifact = try await session.client.createArtifact(type: "rich_document", title: HappyCore.Pages.untitled)
+                await session.engine.artifacts.add(artifact)
+                guard let self else { return }
+                openArtifact(id: artifact.id, type: artifact.type, title: artifact.title, row: "page:\(artifact.id)")
+                do { try await session.client.putPage(artifact.id, parentId: nil, afterId: after) }
+                catch { Alerts.show(Strings.Home.newPageFailed, Store.describe(error), on: self) }
+            } catch {
+                guard let self else { return }
+                Alerts.show(Strings.Home.newPageFailed, Store.describe(error), on: self)
+            }
         }
     }
 

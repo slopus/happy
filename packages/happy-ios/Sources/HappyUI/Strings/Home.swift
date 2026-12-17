@@ -9,6 +9,7 @@ extension Strings {
         /// A page's hold menu (sidebar-folders-mentions-presence 2; not in en.ts).
         public static let removeFromPages = "Remove from Pages"
         public static let removeFromPagesFailed = "Couldn’t remove the page"
+        public static let newPageFailed = "Couldn’t make the page"
         /// `tabs.sessions`: the phone header's title.
         public static var sessionsTitle: String { localized("tabs.sessions", "Sessions") }
 

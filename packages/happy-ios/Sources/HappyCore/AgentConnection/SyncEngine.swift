@@ -55,6 +55,8 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The person's folders as home shows them, the changes made here laid
     /// over; nil from a server without folders (`DesktopSnapshot.foldersOn`).
     public var folders: [Folder]?
+    /// The pages tree; nil from a server without pages (`DesktopSnapshot.pagesOn`).
+    public var pages: PagesTree?
     /// The tasks whose agents are cleaning up before their archive: a chat
     /// open on one hears when that ends, though home's rows don't change
     /// (`TaskAccess.archiving`).
@@ -1482,6 +1484,7 @@ public actor SyncEngine {
             snapshot.taskPins = desktop.taskPins
             desktop.folders = desktop.foldersOn ? overlay.folders(desktop.folders, me: desktop.profile?.userId) : nil
             snapshot.folders = desktop.folders
+            snapshot.pages = desktop.pagesOn ? desktop.pages : nil
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, extras: folderExtras,
                                                               pageArtifacts: pageArtifacts))

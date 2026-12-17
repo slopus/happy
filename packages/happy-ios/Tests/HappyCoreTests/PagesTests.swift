@@ -32,9 +32,13 @@ final class PagesTests: XCTestCase {
         XCTAssertEqual(Pages.missing(tree, artifacts: artifacts), ["e"])
     }
 
-    func testAnEmptyTreeHasNoHeading() {
-        XCTAssertEqual(Pages.rows(PagesTree(revision: 1, nodes: []), artifacts: [:]), [])
+    func testAnEmptyTreeIsItsHeadingAloneForTheFirstPage() {
+        let empty = Pages.rows(PagesTree(revision: 1, nodes: []), artifacts: [:])
+        XCTAssertEqual(empty.map(\.id), [Pages.headingId])
+        XCTAssertEqual(empty.first?.add, .page)
         XCTAssertEqual(Pages.rows(nil, artifacts: [:]), [])
+        XCTAssertEqual(Pages.last(under: nil, in: tree), tree.nodes.last { $0.parentId == nil }?.artifactId)
+        XCTAssertNil(Pages.last(under: nil, in: PagesTree(revision: 1, nodes: [])))
     }
 
     func testTheBootstrapsTreeIsRead() throws {

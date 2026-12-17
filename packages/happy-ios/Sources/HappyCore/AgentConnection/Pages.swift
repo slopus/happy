@@ -63,9 +63,11 @@ public enum Pages {
     /// The tree's rows under a "Pages" heading, depth first, each at its
     /// depth: a node whose artifact is deleted (or not read yet) is left
     /// out, and its children show under its nearest listed ancestor.
-    /// Nothing at all for an empty tree.
+    /// The heading's "+" makes a new page (`newPage`); with no pages it
+    /// stands alone, for the first one, which home leaves out for one who
+    /// may not write. Nothing at all without a tree.
     public static func rows(_ tree: PagesTree?, artifacts: [String: PageArtifact]) -> [Row] {
-        guard let tree, !tree.nodes.isEmpty else { return [] }
+        guard let tree else { return [] }
         let known = Set(tree.nodes.map(\.artifactId))
         var children: [String?: [String]] = [:]
         for node in tree.nodes {
@@ -90,10 +92,19 @@ public enum Pages {
             }
         }
         walk(nil, depth: 0)
-        guard !rows.isEmpty else { return [] }
-        var heading = Row(id: "direct:pages", nodeId: "direct:pages", kind: .section, label: "Pages")
-        heading.add = nil
+        var heading = Row(id: headingId, nodeId: headingId, kind: .section, label: "Pages")
+        heading.add = .page
         return [heading] + rows
+    }
+
+    public static let headingId = "direct:pages"
+
+    /// What a new page is called until it is named, as Android's is.
+    public static let untitled = "Untitled"
+
+    /// Where a new page goes under `parentId`: after the last of its pages.
+    public static func last(under parentId: String?, in tree: PagesTree?) -> String? {
+        tree?.nodes.last { $0.parentId == parentId }?.artifactId
     }
 
     /// The artifacts `tree` names that aren't read yet.
@@ -105,6 +116,15 @@ public enum Pages {
 extension AgentClient {
     /// Takes `artifactId` out of the pages tree; its artifact stays, and
     /// its children move up to its place.
+    /// `artifactId` made a page under `parentId` (nil: the top level),
+    /// after `afterId` (nil: first).
+    public func putPage(_ artifactId: String, parentId: String?, afterId: String?) async throws {
+        _ = try await send("POST", "/v0/pages", json: .object([
+            "artifactId": .string(artifactId), "parentId": parentId.map(JSONValue.string) ?? .null,
+            "afterId": afterId.map(JSONValue.string) ?? .null, "mutationId": .string(ClientID.make()),
+        ]))
+    }
+
     public func removePage(_ artifactId: String) async throws {
         _ = try await send("DELETE", "/v0/pages/\(Self.escape(artifactId))")
     }
