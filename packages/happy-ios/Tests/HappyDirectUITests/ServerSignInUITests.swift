@@ -120,7 +120,7 @@ final class ServerSignInUITests: XCTestCase {
     }
 
     /// Desktop setup’s Scan QR code, whose scanner reads the launch's code.
-    private func scanFromStart() {
+    private func scanFromStart(expectsSwitch: Bool = true) {
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 30))
         start.tap()
@@ -129,6 +129,15 @@ final class ServerSignInUITests: XCTestCase {
         scan.tap()
         Thread.sleep(forTimeInterval: 1)
         allowCamera()
+        if expectsSwitch { confirmTeamSwitch() }
+    }
+
+    /// A valid team code leaves desktop setup for the team's own sign-in checks.
+    private func confirmTeamSwitch() {
+        let prompt = app.alerts["Switch to a team server?"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5), "no confirmation before switching to a team server")
+        XCTAssertTrue(prompt.buttons["Cancel"].exists)
+        prompt.buttons["Switch"].tap()
     }
 
     /// The sign-in screen a scanned code opened, showing its server and the
@@ -152,7 +161,7 @@ final class ServerSignInUITests: XCTestCase {
         XCTAssertNotEqual(Self.port, 0, "Launch with scripts/edge-sso-mock/run-ui-test.sh")
         // A server under a path can't be reached from a phone yet: nothing starts.
         launch(scanning: "happy://\(Self.instance)/server?url=https%3A%2F%2Flocalhost%3A\(Self.port)%2Fhappy%2F")
-        scanFromStart()
+        scanFromStart(expectsSwitch: false)
         XCTAssertTrue(alert(containing: "web address path").waitForExistence(timeout: 10), "a server under a path wasn't refused")
         capture("1-path-prefix")
         app.alerts.buttons.firstMatch.tap()
@@ -233,7 +242,8 @@ final class ServerSignInUITests: XCTestCase {
         openSettings()
         XCTAssertTrue(element("settings:server-sign-in").waitForExistence(timeout: 10))
         XCTAssertTrue(element("settings:server").exists)
-        XCTAssertTrue(element("settings:disconnect").exists, "the server can't be signed out of")
+        XCTAssertTrue(element("settings:sign-out").exists, "the server can't be signed out of")
+        XCTAssertFalse(element("settings:disconnect").exists, "only a paired computer disconnects")
         capture("12-settings")
 
         // The SSO session ends: everything is redirected to the IdP and the
@@ -285,6 +295,7 @@ final class ServerSignInUITests: XCTestCase {
         XCTAssertTrue(scan.waitForExistence(timeout: 10), "no Scan QR code on Add Account")
         scan.tap()
         allowCamera()
+        confirmTeamSwitch()
         XCTAssertTrue(task.waitForExistence(timeout: 20), "the server's home didn't come forward")
         XCTAssertFalse(element("server-sign-in-url").exists, "a connected server's code started a sign-in")
         capture("18-already-connected")
