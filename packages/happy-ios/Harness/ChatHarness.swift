@@ -77,6 +77,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var genUIChat: GenUIChatHarness?
     private var agentFeed: AgentFeedHarness?
     private var cluster: ClusterHarness?
+    private var live: LiveClusterHarness?
     private var cloud: CloudHarness?
     private var waitlist: WaitlistHarness?
     private var people: PeopleHarness?
@@ -215,6 +216,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "cloud" {
             cloud = CloudHarness(window: window, arguments: arguments)
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "live" {
+            live = LiveClusterHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "cluster" {
