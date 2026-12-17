@@ -381,6 +381,9 @@ enum ChatRowAction: Equatable, Sendable {
     /// A person in a channel or DM, by user ID (their name, face or
     /// "@Name" on a message, or a service line's name): their profile.
     case openPerson(String)
+    /// A Happy Call's card in a channel, by call ID: join it while it goes
+    /// on, play its recording once it has one.
+    case openCall(String)
 
     // Long presses
 
