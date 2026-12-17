@@ -25,7 +25,7 @@ export IPHONEOS_DEPLOYMENT_TARGET=26.0
 
 scratch="$here/dist/.build"
 rm -rf "$scratch"
-mkdir -p "$scratch/headers"
+mkdir -p "$scratch/headers/happy_calls_coreFFI"
 trap 'rm -rf "$scratch"' EXIT
 
 for target in aarch64-apple-ios aarch64-apple-ios-sim; do
@@ -38,9 +38,10 @@ host_lib="$target_dir/$profile/libhappy_calls_core.dylib"
 cargo run $flag --features bindgen --bin uniffi-bindgen -- \
     generate --library "$host_lib" --language swift --out-dir "$scratch/swift"
 
-cp "$scratch/swift/happy_calls_coreFFI.h" "$scratch/headers/"
-# The C module the Swift bindings import, as an xcframework names it.
-cat > "$scratch/headers/module.modulemap" <<'EOF'
+cp "$scratch/swift/happy_calls_coreFFI.h" "$scratch/headers/happy_calls_coreFFI/"
+# The C module the Swift bindings import, in a folder of its own: Xcode copies every
+# xcframework's headers into one include folder, where a bare module.modulemap collides.
+cat > "$scratch/headers/happy_calls_coreFFI/module.modulemap" <<'EOF'
 module happy_calls_coreFFI {
     header "happy_calls_coreFFI.h"
     export *

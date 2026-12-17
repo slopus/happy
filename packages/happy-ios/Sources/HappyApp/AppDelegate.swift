@@ -22,6 +22,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         HappyCloud.keepStandIns()
         PushNotifications.shared.install()
         MessageSound.shared.start()
+        HappyCallsApp.launch()
         Analytics.shared.reportCrashes()
         // The store's transactions are listened for from the first moment: renewals, approvals, refunds.
         Offers.launch()
@@ -80,6 +81,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #endif
         #if DEBUG
         DictationTrial.startIfAsked()
+        HappyCallsApp.trialIfAsked()
         #endif
         PushNotifications.shared.attach(context: coordinator.context, coordinator: coordinator)
         if let response = connectionOptions.notificationResponse {
