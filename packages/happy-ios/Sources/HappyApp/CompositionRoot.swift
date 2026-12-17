@@ -10,6 +10,43 @@ import UIKit
 /// defaults suites, and account stores in Application Support.
 @MainActor
 enum CompositionRoot {
+    /// The app's context: the scene's, or one made for a call that rang
+    /// before any scene connected (a launch for a VoIP push), which the
+    /// scene then takes.
+    private(set) static var current: AppContext?
+    private static var waitingForScene = false
+
+    static func sceneContext() -> AppContext {
+        if let current, waitingForScene {
+            waitingForScene = false
+            return current
+        }
+        let made = makeContext()
+        current = made
+        return made
+    }
+
+    /// The context a call needs now, with or without a scene.
+    static func callContext() -> AppContext {
+        if let current { return current }
+        let made = makeContext()
+        current = made
+        waitingForScene = true
+        return made
+    }
+
+    /// The calls store of the server and member a call's push names: the
+    /// accounts read first where nothing has yet.
+    static func callsStore(for target: NotificationRouting.MessagingTarget) async -> HappyCallsStore? {
+        let account = callContext().account
+        // As the scene's coordinator restores them; a second call does nothing.
+        await account.restore()
+        let connections = account.agentConnections
+        guard let id = target.connection(in: connections.accounts, userId: { connections.userId(for: $0) }, open: connections.activeID),
+              let engine = connections.syncEngine(for: id) else { return nil }
+        return engine.calls
+    }
+
     static func makeContext(bundle: Bundle = .main) -> AppContext {
         let variant = AppVariant.current(bundle: bundle)
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"

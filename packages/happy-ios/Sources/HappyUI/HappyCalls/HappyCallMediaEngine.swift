@@ -600,10 +600,4 @@ final class HappyCallMixer: @unchecked Sendable {
     }
 }
 
-enum HappyCallMediaLog {
-    static let log = Logger(subsystem: "app.happy.calls", category: "media")
-    static func note(_ message: String) {
-        log.notice("\(message, privacy: .public)")
-    }
-}
 #endif

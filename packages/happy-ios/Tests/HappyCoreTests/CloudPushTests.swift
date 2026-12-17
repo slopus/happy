@@ -8,6 +8,7 @@ import XCTest
 /// gate and a server's quiet renewal ask for them.
 final class CloudPushTests: XCTestCase {
     static let token = "HappyPushToken[3MTQ1KZhQAh5CdD4rY7xRX]"
+    static let callToken = "HappyPushToken[9ZZQ1KZhQAh5CdD4rY7xRX]"
     static let registration = #"{"registration":{"id":"x","version":"7c1d8a5e-2f43-4c1b-9d0e-1f2a3b4c5d6e","expiresAt":1900000000000}}"#
 
     func testOnlyAWellFormedRelayTokenIsTaken() {
@@ -66,6 +67,45 @@ final class CloudPushTests: XCTestCase {
         XCTAssertEqual(off, .denied, "turned off in Settings, a tap can't ask again")
     }
 
+    /// Happy Calls ring through PushKit: its token goes to the relay as a second
+    /// installation of the same device (`kind` voip), and a Happy Cloud server is
+    /// given the relay's token for it as `callToken`. Any other server is not.
+    func testACloudServerIsGivenTheCallTokenForPushKit() async throws {
+        let server = ProvidersServer()
+        await server.answer("PUT /v0/cloud/push/registrations/\(Self.ids.registration(for: "c1"))", 200, Self.registration)
+        let client = AgentClient(transport: server, token: "t")
+        let relay = Relay(Self.token, voip: Self.callToken)
+        var source = Self.source(relay: relay, permission: Permission(.authorized))
+        source.voipToken = { Data([0xbe, 0xef]) }
+        let push = CloudPush(source: source)
+        let registered = try await push.register(connection: "c1", client: client, ask: true, cloud: true)
+        XCTAssertEqual(registered, .registered)
+        let voip = try XCTUnwrap(relay.requests.last.flatMap { try? JSONValue.decode($0.body ?? Data()) })
+        XCTAssertEqual(voip["kind"], .string("voip"))
+        XCTAssertEqual(voip["pushToken"], .string("beef"))
+        XCTAssertEqual(voip["deviceId"], .string(Self.ids.device))
+        let body = await server.rawBodies.last
+        XCTAssertEqual(body, .object(["token": .string(Self.token), "platform": .string("ios"), "appId": .string("com.slopus.happy.dev"),
+                                      "callToken": .string(Self.callToken)]))
+
+        // Renewed with the same PushKit token: the relay isn't asked again.
+        await push.voipTokenChanged()
+        _ = try await push.register(connection: "c1", client: client, ask: false, cloud: true)
+        XCTAssertEqual(relay.requests.count, 2)
+    }
+
+    func testWithoutAPushKitTokenTheRegistrationGoesAsBefore() async throws {
+        let server = ProvidersServer()
+        await server.answer("PUT /v0/cloud/push/registrations/\(Self.ids.registration(for: "c1"))", 200, Self.registration)
+        let client = AgentClient(transport: server, token: "t")
+        let relay = Relay(Self.token)
+        let push = CloudPush(source: Self.source(relay: relay, permission: Permission(.authorized)))
+        _ = try await push.register(connection: "c1", client: client, ask: true, cloud: true)
+        let body = await server.rawBodies.last
+        XCTAssertEqual(body?["callToken"], nil)
+        XCTAssertEqual(relay.requests.count, 1)
+    }
+
     func testSigningOutTakesTheRegistrationOffAndTheNextOneIsNew() async throws {
         let ids = CloudPushIDs(store: InMemoryKeyValueStore())
         var source = Self.source(relay: Relay(Self.token), permission: Permission(.authorized))
@@ -113,10 +153,13 @@ final class CloudPushTests: XCTestCase {
         private let lock = NSLock()
         private var sent: [HTTPRequest] = []
         private let body: String
+        private let voip: String?
         private let status: Int
 
-        init(_ tokenOrBody: String, status: Int = 200) {
+        /// `voip`: the token for a PushKit registration, else the same one.
+        init(_ tokenOrBody: String, status: Int = 200, voip: String? = nil) {
             body = status == 200 ? #"{"token":"\#(tokenOrBody)"}"# : tokenOrBody
+            self.voip = voip.map { #"{"token":"\#($0)"}"# }
             self.status = status
         }
 
@@ -124,7 +167,8 @@ final class CloudPushTests: XCTestCase {
 
         func send(_ request: HTTPRequest) async throws -> HTTPResponse {
             lock.withLock { sent.append(request) }
-            return HTTPResponse(status: status, body: Data(body.utf8))
+            let isVoIP = (try? JSONValue.decode(request.body ?? Data()))?["kind"] == .string("voip")
+            return HTTPResponse(status: status, body: Data(((isVoIP ? voip : nil) ?? body).utf8))
         }
     }
 

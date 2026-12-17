@@ -62,6 +62,8 @@ final class PushNotifications: NSObject {
     func install() {
         UNUserNotificationCenter.current().delegate = self
         SettingsHooks.cloudPush = cloudPush
+        let cloudPush = self.cloudPush
+        Task { await HappyCallsApp.voipTokens.onChange { await cloudPush.voipTokenChanged() } }
     }
 
     /// Servers' own push (`CloudPush`): the relay's token for this
@@ -77,6 +79,8 @@ final class PushNotifications: NSObject {
             permission: { await Self.permission() },
             requestPermission: { await Self.requestPermission() },
             apnsToken: { try await apns.token() },
+            // Happy Calls ring through PushKit, on Happy Cloud servers that take its token.
+            voipToken: { await HappyCallsApp.voipTokens.token() },
             leaving: KeychainCloudPushUnregisterStore(backend: SecurityKeychainBackend())
         ))
     }()

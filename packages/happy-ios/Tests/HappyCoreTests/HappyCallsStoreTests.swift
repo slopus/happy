@@ -252,6 +252,38 @@ final class HappyCallsStoreTests: XCTestCase {
         try await eventually { media.lock.withLock { media.peers.last == ["pyou": "calls/c9/pyou"] } }
     }
 
+    /// A VoIP push woke the app: the store has read nothing, and answering asks
+    /// whether calls are offered, then joins in the channel the push named.
+    func testAnsweringFromAPushJoinsBeforeAnythingWasRead() async throws {
+        let server = Server()
+        server.calls["c9"] = HappyCallWire.Call(id: "c9", channelId: "dm1", status: .ringing, startedBy: "you", startedAt: 9_000,
+                                                participants: [.init(participantId: "pyou", userId: "you", broadcast: "calls/c9/pyou", joinedAt: 9_000)])
+        let media = Media()
+        let store = HappyCallsStore(routes: server, mediaOpen: { _, events in
+            media.lock.withLock { media.events = events }
+            return media
+        }, now: { 10_000 })
+        try await store.answer(callId: "c9", channelId: "dm1")
+        let active = await store.current.active
+        XCTAssertEqual(active?.callId, "c9")
+        XCTAssertEqual(active?.channelId, "dm1")
+        XCTAssertEqual(server.log, ["join c9"])
+        try await eventually { media.lock.withLock { media.peers.last == ["pyou": "calls/c9/pyou"] } }
+    }
+
+    func testAnsweringFromAPushWhereCallsAreOffIsRefused() async throws {
+        let server = Server()
+        server.offered = false
+        let store = HappyCallsStore(routes: server, mediaOpen: { _, _ in Media() }, now: { 10_000 })
+        do {
+            try await store.answer(callId: "c9", channelId: "dm1")
+            XCTFail("joined")
+        } catch {
+            XCTAssertEqual(error as? HappyCallsError, .off)
+        }
+        XCTAssertEqual(server.log, [])
+    }
+
     func testAnAnsweredDMIsOverOnceEveryoneElseHungUp() async throws {
         let (store, server, media) = await make()
         server.lock.withLock {
