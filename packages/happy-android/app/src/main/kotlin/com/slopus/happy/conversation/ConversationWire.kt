@@ -605,6 +605,22 @@ data class MessagesPage(val runs: List<Run>, val hasMore: Boolean, val cursor: S
     }
 }
 
+/**
+ * `GET /v0/agents/:id/messages?around=`: the runs holding one message and about as many either
+ * side, oldest first, and whether older and newer ones are left (happy-cluster's §3.5).
+ */
+data class MessageWindow(val runs: List<Run>, val hasMoreBefore: Boolean, val hasMoreAfter: Boolean) {
+    companion object {
+        fun parse(value: JsonElement?): MessageWindow? {
+            val o = value.obj ?: return null
+            return MessageWindow(o["runs"].arr?.mapNotNull { Run.parse(it) } ?: return null, o["hasMoreBefore"].bool ?: false, o["hasMoreAfter"].bool ?: false)
+        }
+    }
+}
+
+/** A message to bring on screen and flash; [serial] tells one request for it from the next. */
+data class MessageFocus(val messageId: String, val serial: Int)
+
 /** The composer's draft on the agent: text and the mode it goes with, stamped so a clear survives. */
 data class Draft(val text: String?, val mode: Mode?, val updatedAt: Long?) {
     companion object {

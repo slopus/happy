@@ -143,6 +143,10 @@ open class ConversationApi(
         return MessagesPage.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?$query")) ?: throw invalid()
     }
 
+    /** The runs around [messageId] ([MessageWindow]); 404 where it is no message of this conversation. */
+    open suspend fun messagesAround(agentId: String, messageId: String, limit: Int = 60): MessageWindow =
+        MessageWindow.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?around=${escape(messageId)}&limit=$limit&omitToolData=true")) ?: throw invalid()
+
     /** The models a message can run with, and the mode new work is sent with when nothing was picked. */
     open suspend fun catalog(): ModeCatalog {
         val catalog = ModeCatalog.parse(call("GET", "/v0/config"))

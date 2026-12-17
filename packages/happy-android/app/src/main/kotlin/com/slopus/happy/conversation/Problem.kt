@@ -41,6 +41,9 @@ sealed interface Problem {
     /** The person's role on the team doesn't allow it (a team server's `403 forbidden`). */
     data object Forbidden : Problem
 
+    /** A linked message isn't there for the reader: gone, or in a conversation they don't see. */
+    data object MessageUnavailable : Problem
+
     /** Nothing says why. */
     data object Unknown : Problem
 }

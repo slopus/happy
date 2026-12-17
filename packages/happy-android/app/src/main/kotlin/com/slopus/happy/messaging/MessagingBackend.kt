@@ -64,6 +64,8 @@ interface MessagingBackend {
     /** The DM of the reader and [userIds], found or made. */
     suspend fun openDm(userIds: List<String>): JoinedChannel
     suspend fun messages(channelId: String, beforeSeq: Long? = null, afterSeq: Long? = null, limit: Int = PAGE): MessagePage
+    /** The page around [messageId] (`?aroundId=`, happy-cluster's §3.5); NotFound where it is no message here. */
+    suspend fun messagesAround(channelId: String, messageId: String, limit: Int = PAGE): MessagePage = throw MessagingException(MessagingRefusal.NotFound)
     suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList()): ChannelMessage
     suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage
     suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage
@@ -169,6 +171,15 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
     override suspend fun messages(channelId: String, beforeSeq: Long?, afterSeq: Long?, limit: Int): MessagePage = refusals {
         val query = listOfNotNull(beforeSeq?.let { "beforeSeq=$it" }, afterSeq?.let { "afterSeq=$it" }, "limit=$limit").joinToString("&")
         val answer = client.decode<JsonObject>("GET", "${channelPath(channelId)}/messages?$query")
+        MessagePage(
+            messages = answer["messages"].arr.orEmpty().mapNotNull(ChannelMessage::parse).sortedBy { it.seq },
+            nextBeforeSeq = answer["nextBeforeSeq"].long,
+            nextAfterSeq = answer["nextAfterSeq"].long,
+        )
+    }
+
+    override suspend fun messagesAround(channelId: String, messageId: String, limit: Int): MessagePage = refusals {
+        val answer = client.decode<JsonObject>("GET", "${channelPath(channelId)}/messages?aroundId=${AgentClient.escape(messageId)}&limit=$limit")
         MessagePage(
             messages = answer["messages"].arr.orEmpty().mapNotNull(ChannelMessage::parse).sortedBy { it.seq },
             nextBeforeSeq = answer["nextBeforeSeq"].long,

@@ -44,8 +44,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-/** One channel or DM of a connection's Happy Messaging. */
-@Serializable data class ChannelRoute(val connectionId: String, val channelId: String)
+/** One channel or DM of a connection's Happy Messaging; with [messageId], opened at that message ([com.slopus.happy.ui.conversation.openMessage]). */
+@Serializable data class ChannelRoute(val connectionId: String, val channelId: String, val messageId: String? = null)
 
 /** A channel's or DM's details and settings. */
 @Serializable data class ChannelSettingsRoute(val connectionId: String, val channelId: String)
@@ -68,13 +68,13 @@ class MessagingHomeNavigation(
     val onNewDm: () -> Unit,
 )
 
-/** Opens [channelId] of [connectionId], one already on top replaced rather than piled behind. */
-fun NavHostController.openChannel(connectionId: String, channelId: String) {
+/** Opens [channelId] of [connectionId] (at [messageId]), one already on top replaced rather than piled behind. */
+fun NavHostController.openChannel(connectionId: String, channelId: String, messageId: String? = null) {
     val current = currentBackStackEntry
     if (current?.destination?.hasRoute<ChannelRoute>() == true) {
-        navigate(ChannelRoute(connectionId, channelId)) { popUpTo(current.destination.id) { inclusive = true } }
+        navigate(ChannelRoute(connectionId, channelId, messageId)) { popUpTo(current.destination.id) { inclusive = true } }
     } else {
-        navigate(ChannelRoute(connectionId, channelId))
+        navigate(ChannelRoute(connectionId, channelId, messageId))
     }
 }
 
@@ -145,7 +145,7 @@ fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
         val route = entry.toRoute<ChannelRoute>()
         MessagingPage(graph, route.connectionId) { session, source ->
             val settings by graph.settings.settings.collectAsStateWithLifecycle()
-            ChannelPage(session, source, route, nav, settings.userMessageBubbleColor)
+            ChannelPage(session, source, route, nav, settings.userMessageBubbleColor, entry)
         }
     }
     page<ChannelSettingsRoute> { entry ->
@@ -221,7 +221,7 @@ private fun me(session: AgentSession): String? {
 }
 
 @Composable
-private fun ChannelPage(session: AgentSession, source: MessagingSource, route: ChannelRoute, nav: NavHostController, bubbleColor: String?) {
+private fun ChannelPage(session: AgentSession, source: MessagingSource, route: ChannelRoute, nav: NavHostController, bubbleColor: String?, entry: androidx.navigation.NavBackStackEntry) {
     val holder = viewModel(key = "channel:${route.channelId}") { ChannelHolder(source, route.channelId) }
     val view by holder.feed.view.collectAsStateWithLifecycle()
     val resources = LocalResources.current
@@ -245,6 +245,10 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     LaunchedEffect(refused?.id, refused?.failed) {
         refused?.failed?.let { work.notice = resources.messagingRefusalText(it) }
     }
+    com.slopus.happy.ui.conversation.FocusRequests(entry, route.messageId) { id ->
+        val found = try { feed.goTo(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+        if (!found) work.notice = resources.getString(R.string.conversation_message_unavailable)
+    }
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null
@@ -264,6 +268,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onRetry = feed::retry,
             onDiscard = feed::discard,
             onLoadOlder = feed::loadOlder,
+            onLoadNewer = feed::loadNewer,
+            onJumpToLatest = feed::jumpToLatest,
             onAtEnd = feed::atEnd,
             onRetryOpen = feed::retryOpen,
             onNoticeClosed = { work.notice = null },
@@ -312,7 +318,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onJoin = callActions.onJoin,
         )
     }
-    com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) {
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features) {
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, bubbleColor = bubbleColor, references = references,
         draftFiles = draftFiles, media = media,
@@ -333,7 +340,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         callHistory = callHistory,
         callCards = callCards,
     )
-    } }
+    } } }
 }
 
 /** A channel's calls for its transcript's cards, read while its page is open; null without calls here. */

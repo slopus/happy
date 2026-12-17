@@ -95,6 +95,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.Serializable
 import com.slopus.happy.ui.viewers.ViewersSlot
+import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.viewers.ViewerTarget
 
 /**
@@ -108,6 +109,8 @@ import com.slopus.happy.viewers.ViewerTarget
     val prefill: String? = null,
     /** New work opens with "+"'s sheet up (search's "New task with a picture", happy-ios 7a605f6ce). */
     val attach: Boolean = false,
+    /** It opens at this message, scrolled to and flashed ([openMessage]). */
+    val messageId: String? = null,
 )
 
 /** The connection's Chief of Staff chat, found when opened, with [prefix] waiting in its composer. */
@@ -126,7 +129,7 @@ import com.slopus.happy.viewers.ViewerTarget
 fun NavGraphBuilder.conversationRoutes(graph: AppGraph, nav: NavHostController) {
     page<ConversationRoute> { entry ->
         val route = entry.toRoute<ConversationRoute>()
-        ConversationEntry(graph, nav, route)
+        ConversationEntry(graph, nav, route, entry)
     }
     page<ChiefOfStaffRoute> { entry ->
         val route = entry.toRoute<ChiefOfStaffRoute>()
@@ -503,7 +506,7 @@ internal fun AgentLinkStatus?.conversationLinkState(state: ConversationState, ne
     linkState(syncing = state.syncing || (state.created && (!state.loaded || state.error != null)), network = network, draining = draining)
 
 @Composable
-private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: ConversationRoute) {
+private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: ConversationRoute, entry: androidx.navigation.NavBackStackEntry) {
     val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) }
     if (session == null) {
         AgentPageScreen(
@@ -578,14 +581,17 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     // Each is asked for once, so one the server refuses isn't asked again whenever the catalog moves.
     val task by remember(session, conversation) { session.taskAccess(conversation.agentId) }.collectAsStateWithLifecycle(null)
     LaunchedEffect(holder, task) { task?.let(holder::followTask) }
+    FocusRequests(entry, route.messageId) { id -> conversation.goTo(id) }
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
     // A command's artwork is read and kept as the agent's other pictures are.
-    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
+    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
             state = state,
             opensAttach = route.attach,
             roleCanSend = roleCanSend,
             roleCanCompose = permissions.canWrite,
-            place = remember(conversation) { TranscriptPlace(session.scrollPlaces, conversation.agentId) },
+            // Opened at a message, it opens there and not where the reader left it.
+            place = remember(conversation) { if (route.messageId == null) TranscriptPlace(session.scrollPlaces, conversation.agentId) else null },
             viewers = { ViewersSlot(session, ViewerTarget.agent(conversation.agentId)) },
             people = people,
             self = self,
@@ -614,6 +620,12 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onFailureShown = { row -> failureShown(row, ChatAddress.of(session.catalog.value, conversation.agentId)) },
                     onAnswer = conversation::answer,
                     onLoadOlder = { retry -> conversation.loadOlder(retry) },
+                    onLoadNewer = conversation::loadNewer,
+                    onJumpToLatest = conversation::jumpToLatest,
+                    messageExtras = { messageId, _ ->
+                        if (!LocalConversationFeatures.current.messageWindow) null
+                        else com.slopus.happy.ui.chat.LiftExtras(listOf(copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_COPY_LINK)))
+                    },
                     onOpenArtifact = { row -> nav.openArtifact(route.connectionId, row.ref) },
                     onOpenSpace = if (!spacesAvailable) null else { result ->
                         nav.openSpace(com.slopus.happy.ui.spaces.SpaceRoute(route.connectionId, result.id, result.preview))

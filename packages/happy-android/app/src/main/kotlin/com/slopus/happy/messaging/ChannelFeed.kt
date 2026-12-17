@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +47,11 @@ data class ChannelView(
     val loadingOlder: Boolean = false,
     val dividerSeq: Long? = null,
     val olderFailed: Boolean = false,
+    /** The messages are a window around an older one ([ChannelFeed.goTo]): newer ones are read as the reader scrolls down. */
+    val hasNewer: Boolean = false,
+    val loadingNewer: Boolean = false,
+    /** A message to bring on screen and flash. */
+    val focus: com.slopus.happy.conversation.MessageFocus? = null,
 ) {
     val channel: Channel? get() = joined?.channel
     fun member(userId: String): ChannelMember? = members.firstOrNull { it.userId == userId }
@@ -70,6 +76,9 @@ class ChannelFeed internal constructor(
 
     private val reading = Mutex()
     @Volatile private var beforeSeq: Long? = null
+    /** Where the next newer page starts while the messages are a window ([goTo]); null at the newest. */
+    @Volatile private var afterSeq: Long? = null
+    @Volatile private var focusSerial = 0
     @Volatile private var atEnd = false
     /** "Mark unread" was chosen here: nothing marks it read again while the page stays. */
     @Volatile private var holdRead = false
@@ -169,6 +178,71 @@ class ChannelFeed internal constructor(
         }
     }
 
+    /**
+     * Brings [messageId] on screen ([ChannelView.focus]): at once when it is held, else the page
+     * around it, joined to the messages held where the two meet and in their place where they
+     * don't. Null when it is no message of this channel; the screen says so.
+     */
+    suspend fun goTo(messageId: String): Boolean {
+        // The first page lays the newest down: the window goes over it, not under.
+        state.first { it.loaded || it.missing || it.failed }
+        return reading.withLock { place(messageId) }
+    }
+
+    private suspend fun place(messageId: String): Boolean {
+        if (state.value.messages.none { it.id == messageId }) {
+            val page = try {
+                backend.messagesAround(channelId, messageId)
+            } catch (e: MessagingException) {
+                if (e.refusal == MessagingRefusal.NotFound) return false
+                throw e
+            }
+            if (page.messages.none { it.id == messageId }) return false
+            val held = state.value.messages
+            val meets = held.isNotEmpty() && page.messages.last().seq + 1 >= held.first().seq && page.messages.first().seq <= (held.last().seq + 1)
+            if (meets) {
+                if (page.messages.first().seq < held.first().seq) beforeSeq = page.nextBeforeSeq
+                // A window that reaches past its newest end goes on from there.
+                if (afterSeq != null && page.messages.last().seq > held.last().seq) afterSeq = page.nextAfterSeq
+                state.update { it.copy(messages = merge(it.messages, page.messages), hasOlder = beforeSeq != null, hasNewer = afterSeq != null) }
+            } else {
+                beforeSeq = page.nextBeforeSeq
+                afterSeq = page.nextAfterSeq
+                state.update { it.copy(messages = page.messages, hasOlder = beforeSeq != null, hasNewer = afterSeq != null, olderFailed = false, loaded = true) }
+            }
+        }
+        state.update { it.copy(focus = com.slopus.happy.conversation.MessageFocus(messageId, ++focusSerial)) }
+        return true
+    }
+
+    /** The reader came down to a window's newest end: the page after it. Past the last, it is the newest again. */
+    fun loadNewer() {
+        val from = afterSeq ?: return
+        if (state.value.loadingNewer) return
+        state.update { it.copy(loadingNewer = true) }
+        scope.launch {
+            try {
+                val page = reading.withLock { backend.messages(channelId, afterSeq = from) }
+                if (afterSeq != from) return@launch
+                afterSeq = page.nextAfterSeq?.takeIf { it > from }
+                state.update { it.copy(messages = merge(it.messages, page.messages), hasNewer = afterSeq != null, loadingNewer = false) }
+                if (afterSeq == null) after()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.update { it.copy(loadingNewer = false) }
+            }
+        }
+    }
+
+    /** The way down from a window: the newest page, in its place. */
+    fun jumpToLatest() {
+        if (afterSeq == null) return
+        afterSeq = null
+        state.update { it.copy(messages = emptyList(), hasNewer = false, loadingNewer = false) }
+        scope.launch { latest(null) }
+    }
+
     fun retryOpen() {
         state.update { it.copy(failed = false) }
         scope.launch { open() }
@@ -178,6 +252,8 @@ class ChannelFeed internal constructor(
         val data = event.data
         when (event.type) {
             AgentEvent.HELLO -> scope.launch {
+                // A window catches up as the reader comes down it ([loadNewer]).
+                if (afterSeq != null) return@launch members()
                 if (state.value.loaded && !state.value.missing) {
                     val hello = AgentHello.of(event)
                     after(reconcileHistory = !hello.resumed || hello.gap)
@@ -190,6 +266,8 @@ class ChannelFeed internal constructor(
                 val message = ChannelMessage.parse(data["message"])?.takeIf { it.channelId == channelId } ?: return
                 val held = state.value.messages
                 val newest = held.lastOrNull()?.seq
+                // A window holds nothing new: only its own messages' changes come in.
+                if (afterSeq != null && held.none { it.id == message.id }) return
                 if (newest != null && message.seq > newest + 1) {
                     // A gap: what came between is read, this one with it.
                     scope.launch { after() }
@@ -249,6 +327,7 @@ class ChannelFeed internal constructor(
         val words = text.trim()
         if (words.isEmpty() && attachments.isEmpty()) return
         holdRead = false
+        jumpToLatest()
         val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments)
         state.update { it.copy(pending = it.pending + outgoing) }
         deliver(outgoing)
