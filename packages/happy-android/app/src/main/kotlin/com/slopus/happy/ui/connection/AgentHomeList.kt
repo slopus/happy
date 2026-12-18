@@ -580,7 +580,11 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
     var menu by remember { mutableStateOf(false) }
     val link = actions?.link?.invoke(row)
     val share = actions?.onShare?.takeIf { row.canShare }
-    val holdable = share != null || link != null
+    // In the new sidebar its hold also offers where it stands ([HomeLayout.holdActions]).
+    val layout = LocalHomeLayout.current
+    if (layout != null) LaunchedEffect(layout, layout.carried) { menu = false }
+    val layoutActions = remember(menu, layout) { if (menu) layout?.holdActions(row.key).orEmpty() else emptyList() }
+    val holdable = share != null || link != null || layout?.keyOf(row.key) != null
     val title = row.title.ifBlank { stringResource(if (row.item is com.slopus.happy.shares.ShareItem.Space) R.string.spaces_space else R.string.search_kind_automaton) }
     Box {
         Row(
@@ -614,6 +618,7 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
             if (row.new) NewPill(Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_NEW))
         }
         com.slopus.happy.ui.components.HappyDropdownMenu(menu, { menu = false }) {
+            layoutActions.forEach { action -> com.slopus.happy.ui.components.HappyMenuItem(action.title, { menu = false; action.run() }) }
             if (share != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share), { menu = false; share(row) })
             if (link != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share_link), { menu = false; actions.onShareLink(link) })
         }

@@ -4117,7 +4117,9 @@ above. With it, home and the phone's drawer draw the server's layout.
   until the server names them.
 - **Blocks** (`ui/connection/HomeLayoutModel.kt`): the feed's rows become
   item keys (`nav:activity` is Inbox, else Feed; bots, tasks, channels and
-  DMs are listed, and a subtask folds under its task's block). Listed items
+  DMs are listed, and a subtask folds under its task's block; a shared Space
+  or automaton is `space:` or `automaton:`, its hold adding where it stands
+  to Share…, and opening it is an open). Listed items
   the space hasn't placed show at the top of Recent. Hidden items show
   nowhere, and Plugins stays in the places card.
 - **Screen** (`HomeLayout`, `HomeLayoutViews.kt`): the space strip is

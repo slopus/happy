@@ -1175,6 +1175,7 @@ private fun SignedInAgentHome(
     val sharedRows = remember(session, graph, id, sharesAvailable, onOpenSpace, onOpenConversation, shareLauncher, context) {
         SharedRowActions(
             onOpen = { row ->
+                opening(row.item.wire)
                 session.shares.seen(row.item)
                 when (row.item) {
                     is com.slopus.happy.shares.ShareItem.Space -> onOpenSpace(row.item.id, false)

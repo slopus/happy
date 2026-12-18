@@ -188,6 +188,19 @@ class SidebarLayoutTest {
         assertEquals("bot:a", blocks.keyOfRow["agent-ag-a1"])
     }
 
+    @Test fun aSharedSpaceOrAutomatonIsAnEntryOfItsOwn() {
+        val shared = AgentFeedRow.Shared(com.slopus.happy.shares.ShareItem.Space("sp"), "Plan", "u2", "Ann", at = 1, new = true)
+        val automaton = AgentFeedRow.Shared(com.slopus.happy.shares.ShareItem.Automaton("au"), "Digest", "u2", "Ann", at = 1, new = false, agentId = "ag-au")
+        val base = feed()
+        val blocks = HomeLayoutBlocks.of(base.copy(rows = base.rows.take(11) + shared + automaton + base.rows.drop(11)))
+        assertEquals("space:sp", blocks.keyOfRow["shared-space:sp"])
+        assertEquals("automaton:au", blocks.keyOfRow["shared-automaton:au"])
+        assertEquals(listOf("channel:c", "bot:a", "task:1", "space:sp", "automaton:au", "task:2", "task:3"), blocks.listed)
+        // Placed nowhere, they show first in recents, as every unplaced entry does.
+        val sections = homeLayoutSections(space(recents = listOf("task:1", "task:2", "task:3", "channel:c")), blocks)
+        assertEquals(listOf("space:sp", "automaton:au", "task:1", "task:2", "task:3", "channel:c"), sections.last().keys)
+    }
+
     @Test fun whatTheServerHasNotPlacedComesFirstAndHiddenStaysOut() {
         val blocks = HomeLayoutBlocks.of(feed())
         val space = space(recents = listOf("task:1", "channel:c"), hidden = listOf("task:2"))

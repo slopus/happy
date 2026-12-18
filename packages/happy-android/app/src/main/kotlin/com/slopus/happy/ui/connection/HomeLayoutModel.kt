@@ -66,6 +66,8 @@ data class HomeLayoutBlocks(
                     is AgentFeedRow.OpenSpace -> start(SidebarItem.space(row.id), row, false)
                     is AgentFeedRow.Channel -> start(SidebarItem.channel(row.channelId), row, true)
                     is AgentFeedRow.DirectMessage -> start(SidebarItem.channel(row.channelId), row, true)
+                    // A shared Space or automaton is its own entry (`space:`, `automaton:`), as iOS's.
+                    is AgentFeedRow.Shared -> start(row.item.wire, row, true)
                     is AgentFeedRow.Conversation -> when {
                         row.depth > 0 -> open?.add(row)
                         row.botId != null -> start(SidebarItem.bot(row.botId), row, true)
