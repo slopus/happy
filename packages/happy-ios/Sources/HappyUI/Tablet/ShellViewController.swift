@@ -471,7 +471,7 @@ public final class ShellViewController: UIViewController {
             isRegularWidth: traitCollection.horizontalSizeClass == .regular,
             isRegularHeight: traitCollection.verticalSizeClass != .compact,
             // A place an iPhone's drawer made the root has its home behind it.
-            showsHome: Self.isHome(stack.first) || agentHome != nil
+            showsHome: Self.isHome(stack.first) || agentHome != nil || legacyHome != nil
         )
         let forcedCompact = split.traitOverrides.contains(UITraitHorizontalSizeClass.self)
         if wanted == forcedCompact {
@@ -512,6 +512,7 @@ public final class ShellViewController: UIViewController {
         }
         phone.setViewControllers(stack, animated: false)
         (stack.first as? AgentHomeViewController)?.updateDrawer()
+        (stack.first as? LegacyHomeViewController)?.updateDrawer()
         placeToggle()
         updateTopEdges()
         (stack.first as? MainPanelFollowing)?.mainPanelDidShow(nil)
@@ -530,6 +531,7 @@ public final class ShellViewController: UIViewController {
         }
         sidebar.setViewControllers(columns.sidebar, animated: false)
         (columns.sidebar.first as? AgentHomeViewController)?.updateDrawer()
+        (columns.sidebar.first as? LegacyHomeViewController)?.updateDrawer()
         main.setViewControllers(columns.main, animated: false)
         followMainPanel()
         setNeedsStatusBarAppearanceUpdate()
