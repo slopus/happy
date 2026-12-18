@@ -15,4 +15,7 @@
     <string name="cloud_chat_gone">The conversation moved on from that question.</string>
     <string name="cloud_chat_too_long">That message is too long.</string>
     <string name="cloud_chat_reconnecting">Reconnecting…</string>
+    <string name="cloud_chat_team" translatable="false">Happy Team</string>
+    <string name="cloud_chat_external">External</string>
+    <string name="cloud_chat_github">Connect GitHub</string>
 </resources>

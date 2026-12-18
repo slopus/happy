@@ -1,0 +1,68 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "Connect GitHub or an AI account in Happy.",
+  "root": "stack",
+  "elements": {
+    "stack": {
+      "type": "box",
+      "props": {
+        "gap": "blocks"
+      },
+      "children": [
+        "connection",
+        "connection-2"
+      ]
+    },
+    "connection": {
+      "type": "press",
+      "props": {
+        "action": {
+          "type": "plugin",
+          "plugin": {
+            "id": "github"
+          }
+        },
+        "role": "connect_github"
+      },
+      "children": [
+        "connection.label"
+      ]
+    },
+    "connection.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Connect GitHub"
+          }
+        ],
+        "role": "item"
+      }
+    },
+    "connection-2": {
+      "type": "press",
+      "props": {
+        "action": {
+          "type": "open",
+          "url": "happy://settings/providers/add"
+        },
+        "role": "connect_inference"
+      },
+      "children": [
+        "connection-2.label"
+      ]
+    },
+    "connection-2.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Connect an AI account"
+          }
+        ],
+        "role": "item"
+      }
+    }
+  }
+}

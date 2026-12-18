@@ -56,7 +56,7 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
         if (savedInstanceState == null) prefs.edit().clear().apply()
         setContent {
             HappyTheme {
-                val model = viewModel { OnboardingChatModel(FakeOnboardingChat(scene), FakeOnboardingChat.SERVER.id, PrefsPendingAnswers(prefs)) }
+                val model = viewModel { OnboardingChatModel(FakeOnboardingChat(scene, com.slopus.happy.genui.GenUi.parse(assets.open("genui/fixtures/21-connections.json").bufferedReader().use { it.readText() })), FakeOnboardingChat.SERVER.id, PrefsPendingAnswers(prefs)) }
                 LifecycleResumeEffect(model) {
                     model.show()
                     onPauseOrDispose { model.hide() }
@@ -64,16 +64,16 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
                 val state by model.state.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) {
                     if (scene == "error" || scene == "invalid") {
-                        model.state.first { it.awaiting != null }
-                        model.send("Let's call it acme")
+                        val turn = model.state.first { it.composerReplyTo != null }
+                        model.send(requireNotNull(turn.composerReplyTo), "Let's call it acme")
                     }
                 }
-                val done = { named: CloudServer -> Toast.makeText(this, "Completed: @${named.name}", Toast.LENGTH_LONG).show() }
+                val done = { named: CloudServer, _: com.slopus.happy.connection.ChatSetup? -> Toast.makeText(this, "Completed: @${named.name}", Toast.LENGTH_LONG).show() }
                 OnboardingChatScreen(
                     state = state,
                     onSend = model::send,
-                    onPick = { model.pick(it.id, it.label) },
-                    onComplete = { model.complete(done) },
+                    onPick = model::pick,
+                    onComplete = { offer, action -> model.complete(offer, action, done) },
                     onRetry = { model.retry(done) },
                     onBack = ::finish,
                     canGoBack = intent.getBooleanExtra("back", false),
@@ -84,7 +84,7 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
 }
 
 /** The onboarding chat's API in memory, opening on [scene]: each read waits (up to its `wait`) for the next change, as the server's does. */
-internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi {
+internal class FakeOnboardingChat(private val scene: String, private val document: com.slopus.happy.genui.RenderDocument? = null) : OnboardingChatApi {
     private data class Chat(val status: ChatStatus, val items: List<ChatItem>, val input: ChatInput) {
         /** The agent item the input answers: the last one, while waiting. */
         val awaiting: String? get() = items.lastOrNull { it.role == ChatRole.Agent }?.id?.takeIf { status == ChatStatus.Waiting }
@@ -169,6 +169,7 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
         server = SERVER,
         cursor = "${chat.items.size}/${chat.status.name}",
         awaiting = chat.awaiting,
+        setupUi = document.takeIf { chat.status == ChatStatus.Completable },
     )
 
     companion object {

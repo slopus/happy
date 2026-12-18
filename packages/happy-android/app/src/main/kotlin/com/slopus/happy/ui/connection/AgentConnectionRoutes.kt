@@ -79,6 +79,13 @@ val LocalServerSignIn: androidx.compose.runtime.ProvidableCompositionLocal<((Ser
 
 /** The Protocol V2 screens, signed in or out. HappyApp's NavHost calls this once. */
 fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostController) {
+    page<InterviewRoute> { entry ->
+        val id = entry.toRoute<InterviewRoute>().connectionId
+        val session = graph.agentSessions.session(id)
+        val available = session?.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.onboarding?.hasInterview == true
+        if (available && session != null) InterviewHistory(session.client) { nav.popBackStack() }
+        else LaunchedEffect(entry) { nav.popBackStack() }
+    }
     page<PairingRoute> { Pairing(graph, nav) }
     page<ServerSignInRoute> { ServerSignIn(graph, nav) }
     page<CloudWaitlistRoute> { entry -> CloudWaitlistPage(graph, nav, entry.toRoute<CloudWaitlistRoute>()) }

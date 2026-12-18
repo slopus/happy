@@ -1,0 +1,393 @@
+{
+  "status": "waiting",
+  "cursor": "1.1",
+  "awaiting": "0",
+  "input": {
+    "kind": "options",
+    "options": [
+      {
+        "id": "build",
+        "label": "Build an app"
+      },
+      {
+        "id": "mobile",
+        "label": "Code from my phone"
+      },
+      {
+        "id": "team",
+        "label": "Work on a shared repo"
+      },
+      {
+        "id": "work",
+        "label": "Hand off busywork"
+      },
+      {
+        "id": "explore",
+        "label": "Just looking around"
+      }
+    ]
+  },
+  "items": [
+    {
+      "role": "agent",
+      "text": "Welcome to Happy! What brought you here?",
+      "id": "0",
+      "created_at": "2026-12-17T18:00:00Z"
+    }
+  ],
+  "question_ui": {
+    "genuiRender": 1,
+    "compiler": "1.0.0",
+    "fallback": "Choose one answer.",
+    "root": "choices",
+    "elements": {
+      "choices": {
+        "type": "box",
+        "props": {},
+        "children": [
+          "choices.options"
+        ]
+      },
+      "choices.options": {
+        "type": "box",
+        "props": {
+          "gap": "items",
+          "divide": "full",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.0",
+          "choices.1",
+          "choices.2",
+          "choices.3",
+          "choices.4"
+        ]
+      },
+      "choices.0": {
+        "type": "press",
+        "props": {
+          "action": {
+            "type": "message",
+            "text": "Build an app"
+          },
+          "role": "item",
+          "group": "choices"
+        },
+        "children": [
+          "choices.0.row"
+        ]
+      },
+      "choices.0.row": {
+        "type": "box",
+        "props": {
+          "role": "item",
+          "direction": "row",
+          "gap": "inline",
+          "align": "center",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.0.icon",
+          "choices.0.texts",
+          "choices.0.chevron"
+        ]
+      },
+      "choices.0.icon": {
+        "type": "icon",
+        "props": {
+          "name": "sparkles",
+          "role": "leading"
+        }
+      },
+      "choices.0.texts": {
+        "type": "box",
+        "props": {
+          "gap": "related",
+          "grow": true
+        },
+        "children": [
+          "choices.0.label"
+        ]
+      },
+      "choices.0.label": {
+        "type": "text",
+        "props": {
+          "spans": [
+            {
+              "text": "Build an app"
+            }
+          ],
+          "role": "item"
+        }
+      },
+      "choices.0.chevron": {
+        "type": "icon",
+        "props": {
+          "name": "chevron-right",
+          "tone": "muted",
+          "role": "inline"
+        }
+      },
+      "choices.1": {
+        "type": "press",
+        "props": {
+          "action": {
+            "type": "message",
+            "text": "Code from my phone"
+          },
+          "role": "item",
+          "group": "choices"
+        },
+        "children": [
+          "choices.1.row"
+        ]
+      },
+      "choices.1.row": {
+        "type": "box",
+        "props": {
+          "role": "item",
+          "direction": "row",
+          "gap": "inline",
+          "align": "center",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.1.icon",
+          "choices.1.texts",
+          "choices.1.chevron"
+        ]
+      },
+      "choices.1.icon": {
+        "type": "icon",
+        "props": {
+          "name": "terminal",
+          "role": "leading"
+        }
+      },
+      "choices.1.texts": {
+        "type": "box",
+        "props": {
+          "gap": "related",
+          "grow": true
+        },
+        "children": [
+          "choices.1.label"
+        ]
+      },
+      "choices.1.label": {
+        "type": "text",
+        "props": {
+          "spans": [
+            {
+              "text": "Code from my phone"
+            }
+          ],
+          "role": "item"
+        }
+      },
+      "choices.1.chevron": {
+        "type": "icon",
+        "props": {
+          "name": "chevron-right",
+          "tone": "muted",
+          "role": "inline"
+        }
+      },
+      "choices.2": {
+        "type": "press",
+        "props": {
+          "action": {
+            "type": "message",
+            "text": "Work on a shared repo"
+          },
+          "role": "item",
+          "group": "choices"
+        },
+        "children": [
+          "choices.2.row"
+        ]
+      },
+      "choices.2.row": {
+        "type": "box",
+        "props": {
+          "role": "item",
+          "direction": "row",
+          "gap": "inline",
+          "align": "center",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.2.icon",
+          "choices.2.texts",
+          "choices.2.chevron"
+        ]
+      },
+      "choices.2.icon": {
+        "type": "icon",
+        "props": {
+          "name": "git-branch",
+          "role": "leading"
+        }
+      },
+      "choices.2.texts": {
+        "type": "box",
+        "props": {
+          "gap": "related",
+          "grow": true
+        },
+        "children": [
+          "choices.2.label"
+        ]
+      },
+      "choices.2.label": {
+        "type": "text",
+        "props": {
+          "spans": [
+            {
+              "text": "Work on a shared repo"
+            }
+          ],
+          "role": "item"
+        }
+      },
+      "choices.2.chevron": {
+        "type": "icon",
+        "props": {
+          "name": "chevron-right",
+          "tone": "muted",
+          "role": "inline"
+        }
+      },
+      "choices.3": {
+        "type": "press",
+        "props": {
+          "action": {
+            "type": "message",
+            "text": "Hand off busywork"
+          },
+          "role": "item",
+          "group": "choices"
+        },
+        "children": [
+          "choices.3.row"
+        ]
+      },
+      "choices.3.row": {
+        "type": "box",
+        "props": {
+          "role": "item",
+          "direction": "row",
+          "gap": "inline",
+          "align": "center",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.3.icon",
+          "choices.3.texts",
+          "choices.3.chevron"
+        ]
+      },
+      "choices.3.icon": {
+        "type": "icon",
+        "props": {
+          "name": "clock",
+          "role": "leading"
+        }
+      },
+      "choices.3.texts": {
+        "type": "box",
+        "props": {
+          "gap": "related",
+          "grow": true
+        },
+        "children": [
+          "choices.3.label"
+        ]
+      },
+      "choices.3.label": {
+        "type": "text",
+        "props": {
+          "spans": [
+            {
+              "text": "Hand off busywork"
+            }
+          ],
+          "role": "item"
+        }
+      },
+      "choices.3.chevron": {
+        "type": "icon",
+        "props": {
+          "name": "chevron-right",
+          "tone": "muted",
+          "role": "inline"
+        }
+      },
+      "choices.4": {
+        "type": "press",
+        "props": {
+          "action": {
+            "type": "message",
+            "text": "Just looking around"
+          },
+          "role": "item",
+          "group": "choices"
+        },
+        "children": [
+          "choices.4.row"
+        ]
+      },
+      "choices.4.row": {
+        "type": "box",
+        "props": {
+          "role": "item",
+          "direction": "row",
+          "gap": "inline",
+          "align": "center",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.4.icon",
+          "choices.4.texts",
+          "choices.4.chevron"
+        ]
+      },
+      "choices.4.icon": {
+        "type": "icon",
+        "props": {
+          "name": "search",
+          "role": "leading"
+        }
+      },
+      "choices.4.texts": {
+        "type": "box",
+        "props": {
+          "gap": "related",
+          "grow": true
+        },
+        "children": [
+          "choices.4.label"
+        ]
+      },
+      "choices.4.label": {
+        "type": "text",
+        "props": {
+          "spans": [
+            {
+              "text": "Just looking around"
+            }
+          ],
+          "role": "item"
+        }
+      },
+      "choices.4.chevron": {
+        "type": "icon",
+        "props": {
+          "name": "chevron-right",
+          "tone": "muted",
+          "role": "inline"
+        }
+      }
+    }
+  }
+}

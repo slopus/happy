@@ -19,6 +19,13 @@ enum class ChatStatus { Working, Waiting, Completable, Completed }
 
 enum class ChatRole { Agent, User }
 
+typealias ChatSetup = com.slopus.happy.genui.GenUiConnection
+
+internal fun setupUi(body: JsonObject): com.slopus.happy.genui.RenderDocument? {
+    if (body.text("status") != "completable") return null
+    return (body["setup_ui"] as? JsonObject)?.let { com.slopus.happy.genui.connectionStack(it) }
+}
+
 /** One message of the transcript. It never changes once sent. A user's from an option carries the option's id, with its label as [text]. */
 data class ChatItem(val id: String, val role: ChatRole, val text: String, val optionId: String?, val createdAt: String)
 
@@ -44,6 +51,9 @@ data class OnboardingChat(
     val server: CloudServer,
     val cursor: String?,
     val awaiting: String? = null,
+    val setupUi: com.slopus.happy.genui.RenderDocument? = null,
+    val questionUi: OnboardingQuestion? = null,
+    val textReplyTo: String? = null,
 )
 
 /** What became of an answer: [Accepted] as [item], or [Superseded], the agent having moved past what it answered. */
@@ -112,7 +122,8 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
 
     override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
         val query = listOfNotNull(after?.let { "after=${encode(it)}" }, "wait=${wait.coerceIn(0, MAX_WAIT)}").joinToString("&")
-        return chat(answer(account.request("GET", "${path(server)}?$query")))
+        val body = answer(account.request("GET", "${path(server)}?$query"))
+        return onboardingChat(body, server(body))
     }
 
     override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
@@ -128,7 +139,7 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
             // An answer with no outcome isn't one this client can read: final, as trying again gets the same.
             else -> throw CloudException(CloudException.Reason.Failed)
         }
-        return ChatAnswer(chat(root), outcome)
+        return ChatAnswer(onboardingChat(root, server(root)), outcome)
     }
 
     override suspend fun complete(server: String): CloudServer = server(answer(account.request("POST", "${path(server)}/complete")))
@@ -165,49 +176,54 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
     private fun server(body: JsonObject): CloudServer =
         json.decodeFromJsonElement(CloudServer.serializer(), body["server"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed))
 
-    private fun chat(body: JsonObject): OnboardingChat {
-        val status = when (body.text("status")) {
-            "working" -> ChatStatus.Working
-            "waiting" -> ChatStatus.Waiting
-            "completable" -> ChatStatus.Completable
-            "completed" -> ChatStatus.Completed
-            else -> throw CloudException(CloudException.Reason.Failed)
-        }
-        val items = (body["items"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::item) }
-        val input = (body["input"] as? JsonObject).let { input ->
-            when (input.text("kind")) {
-                "text" -> ChatInput.Text(input.text("placeholder")?.takeIf { it.isNotBlank() })
-                "options" -> ChatInput.Options(
-                    (input?.get("options") as? JsonArray).orEmpty().mapNotNull { element ->
-                        val option = element as? JsonObject ?: return@mapNotNull null
-                        ChatOption(option.text("id") ?: return@mapNotNull null, option.text("label").orEmpty())
-                    },
-                )
-                else -> ChatInput.None
-            }
-        }
-        // Input matters only while waiting.
-        val waiting = status == ChatStatus.Waiting
-        return OnboardingChat(status, items, if (waiting) input else ChatInput.None, server(body), body.text("cursor"), body.text("awaiting").takeIf { waiting })
-    }
-
-    private fun item(item: JsonObject): ChatItem? = ChatItem(
-        id = item.text("id") ?: return null,
-        role = when (item.text("role")) {
-            "agent" -> ChatRole.Agent
-            "user" -> ChatRole.User
-            else -> return null
-        },
-        text = item.text("text").orEmpty(),
-        optionId = item.text("option_id"),
-        createdAt = item.text("created_at").orEmpty(),
-    )
-
-    private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-
     companion object {
         /** The longest a read may wait, in seconds: the contract's, and under the API client's 30 s read timeout. */
         const val MAX_WAIT = 25
         private val json = Json { ignoreUnknownKeys = true }
     }
 }
+
+internal fun onboardingChat(body: JsonObject, server: CloudServer): OnboardingChat {
+    val status = when (body.text("status")) {
+        "working" -> ChatStatus.Working
+        "waiting" -> ChatStatus.Waiting
+        "completable" -> ChatStatus.Completable
+        "completed" -> ChatStatus.Completed
+        else -> throw CloudException(CloudException.Reason.Failed)
+    }
+    val items = chatItems(body)
+    val input = (body["input"] as? JsonObject).let { input ->
+        when (input.text("kind")) {
+            "text" -> ChatInput.Text(input.text("placeholder")?.takeIf { it.isNotBlank() })
+            "options" -> ChatInput.Options(
+                (input?.get("options") as? JsonArray).orEmpty().mapNotNull { element ->
+                    val option = element as? JsonObject ?: return@mapNotNull null
+                    ChatOption(option.text("id") ?: return@mapNotNull null, option.text("label").orEmpty())
+                },
+            )
+            else -> ChatInput.None
+        }
+    }
+    // Input matters only while waiting.
+    val waiting = status == ChatStatus.Waiting
+    return OnboardingChat(status, items, if (waiting) input else ChatInput.None, server, body.text("cursor"), body.text("awaiting").takeIf { waiting }, setupUi(body),
+        questionUi(body, input), body.text("text_reply_to"))
+}
+
+/** The creator's read-only copy uses the same message format as the account API. */
+internal fun chatItems(body: JsonObject): List<ChatItem> =
+    (body["items"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::item) }.distinctBy { it.id }
+
+private fun item(item: JsonObject): ChatItem? = ChatItem(
+    id = item.text("id") ?: return null,
+    role = when (item.text("role")) {
+        "agent" -> ChatRole.Agent
+        "user" -> ChatRole.User
+        else -> return null
+    },
+    text = item.text("text").orEmpty(),
+    optionId = item.text("option_id"),
+    createdAt = item.text("created_at").orEmpty(),
+)
+
+private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull

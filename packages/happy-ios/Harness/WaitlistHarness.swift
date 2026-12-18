@@ -47,7 +47,7 @@ final class WaitlistHarness {
         let cloud = WaitlistCloud(active: arguments.contains("-letIn"))
         // `-gates`: the server's onboarding, as the cluster harness takes it
         // (`profile:done,avatar,mobileApp`): its next step opens once let in.
-        let daemon = ClusterServer(gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil })
+        let daemon = ClusterServer(installed: !arguments.contains("-interview"), gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil })
         // The already open account has finished onboarding. Only the newly
         // admitted server takes the steps provided by the fixture.
         let other = ClusterServer()
@@ -164,6 +164,16 @@ final class WaitlistHarness {
         // on the waitlist and has none, so the handle's form is its screen.
         let driver = CloudScreens.driver(for: context)
         driver.makeFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
+        if arguments.contains("-interview") {
+            // Use the app's shell so switching to the named account actually opens its gates.
+            let coordinator = AppCoordinator(window: window, context: context)
+            self.coordinator = coordinator
+            coordinator.start()
+            guard let phone = (window.rootViewController as? ShellViewController)?.phone else { return }
+            for _ in 0..<100 where phone.topViewController == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            phone.pushViewController(driver.begin(), animated: false)
+            return
+        }
         let navigation = UINavigationController(rootViewController: StartViewController(context: context))
         navigation.pushViewController(driver.begin(), animated: false)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -249,6 +259,8 @@ actor WaitlistCloud: HTTPTransport {
     private(set) var accessRequests = 0
     /// The handle is reserved: the account's list has its server.
     private var made = false
+    private var question = 0
+    private var interviewReplies: [Int: String] = [:]
     init(active: Bool) { self.active = active }
     /// The operator lets the server in (`set_server_access active`).
     func letIn() { active = true }
@@ -267,6 +279,76 @@ actor WaitlistCloud: HTTPTransport {
         let origin = HappyCloud.server(named: "hello")
         if url.hasPrefix(HappyCloud.api) {
             accountsRequests += 1
+            // The same sign-in and workspace as the waitlist test, with the temporary
+            // server about to be named and both setup suggestions on its last turn.
+            if ProcessInfo.processInfo.arguments.contains("-interview") {
+                let temporary = #"{"id":"s1","name":"new-abcdefghijklmnopqrstuvwxyz","url":"","role":"owner","onboarding_chat_open":true}"#
+                switch (request.method, path) {
+                case ("GET", "/v1/servers") where !made:
+                    return json(200, #"{"servers":[],"server_waitlist":false,"onboarding_chat":true,"account":{"id":"a1","email":"alex@example.com"}}"#)
+                case ("POST", "/v1/servers"):
+                    return json(201, #"{"server":\#(temporary)}"#)
+                case ("GET", "/v1/servers/s1/onboarding-chat"), ("POST", "/v1/servers/s1/onboarding-chat/messages"):
+                    if ProcessInfo.processInfo.arguments.contains("-tapQuestions") {
+                        let posted = request.method == "POST"
+                        let turn = question
+                        if posted {
+                            let choice = try JSONDecoder().decode([String: String].self, from: request.body ?? Data())
+                            guard turn < 3, choice["reply_to"] == String(turn * 2), choice.count == 2 else { return json(422, "{}") }
+                            if let text = choice["text"], !text.isEmpty {
+                                interviewReplies[turn] = text
+                            } else if turn == 2 || choice["option_id"] != (turn == 0 ? "build" : "idea") { return json(422, "{}") }
+                            question += 1
+                        }
+                        let page = question
+                        let direct = interviewReplies[0] != nil
+                        let name = direct ? "ready" : ["q1", "q2", "ready", "ready"][page]
+                        let file = Bundle.main.url(forResource: "interview-" + name, withExtension: "json", subdirectory: "GenUI")!
+                        var value = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+                        value["server"] = try JSONSerialization.jsonObject(with: Data(temporary.utf8))
+                        var items = value["items"] as! [[String: Any]]
+                        if direct {
+                            items = Array(items.prefix(3))
+                            items[2]["text"] = "Happy can use ChatGPT to build a garden planner that shows which plants need water today."
+                        }
+                        if page == (direct ? 2 : 3) {
+                            items.append(["id": String(page * 2 - 1), "role": "user", "created_at": "2026-12-17T18:00:05Z"])
+                            items.append(["id": String(page * 2), "role": "agent", "text": "Yes. A garden planner can save your notes on your phone and sync them when you reconnect.", "created_at": "2026-12-17T18:00:06Z"])
+                        }
+                        value["cursor"] = "\(page * 2).\(page * 2 + 1)"
+                        let workingCursor = "\(page * 2 - 1).\(page * 2)"
+                        for (index, text) in interviewReplies {
+                            items[2 * index + 1]["text"] = text
+                            items[2 * index + 1]["option_id"] = nil
+                        }
+                        value["text_reply_to"] = String(page * 2)
+                        value["items"] = items
+                        if posted {
+                            value["answer"] = ["reply_to": String(turn * 2), "outcome": "accepted", "item": items[turn * 2 + 1]] as [String: Any]
+                            let working = direct || turn >= 1
+                            value["items"] = Array(items.dropFirst(turn * 2 + 1).prefix(working ? 1 : 2))
+                            if working {
+                                value["text_reply_to"] = nil
+                                value["cursor"] = workingCursor
+                                value["status"] = "working"
+                                value["setup_ui"] = nil
+                            }
+                        } else if url.contains("after=") {
+                            // Release a late, obsolete poll after the next question has arrived.
+                            try? await Task.sleep(for: .milliseconds(600))
+                            value["items"] = url.contains("after=" + workingCursor) ? Array(items.suffix(1)) : []
+                        }
+                        return json(200, String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self))
+                    }
+                    let file = Bundle.main.url(forResource: "21-connections.render", withExtension: "json", subdirectory: "GenUI")
+                    let setup = try file.map { try String(contentsOf: $0, encoding: .utf8) } ?? "null"
+                    return json(200, #"{"server":\#(temporary),"items":[{"id":"one","role":"agent","text":"Let’s set up your tools.","created_at":"2026-03-01T12:00:00Z"}],"input":{"kind":"none"},"cursor":"one","status":"completable","setup_ui":\#(setup)}"#)
+                case ("POST", "/v1/servers/s1/onboarding-chat/complete"):
+                    made = true
+                    return json(200, #"{"server":{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}}"#)
+                default: break
+                }
+            }
             switch (request.method, path) {
             case ("GET", "/v1/me"): return json(200, #"{"account":{"id":"a1","email":"alex@example.com"}}"#)
             // The list, the waitlist's setting and the account, in one answer.

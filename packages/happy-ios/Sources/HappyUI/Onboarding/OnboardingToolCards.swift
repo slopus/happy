@@ -86,7 +86,8 @@ final class OnboardingGitHubCard: UIView {
     let pitch = StyledLabel(style: TextStyle(.regular, size: 14, lineHeight: 19, maxScale: CloudStageLayout.Metrics.bodyMaxScale), color: OnboardingToolsInk.secondary, lines: 2)
     private let glyphs: [UIImageView]
     private let points: [StyledLabel]
-    let connect = RoundButton(title: Strings.CloudOnboarding.connect)
+    let connect: RoundButton
+    private let inline: Bool
     /// Whether GitHub is connected: the pill says so, and is no longer a target.
     var connected = false {
         didSet { if connected != oldValue { apply() } }
@@ -96,7 +97,9 @@ final class OnboardingGitHubCard: UIView {
         didSet { if starting != oldValue { apply() } }
     }
 
-    init() {
+    init(inline: Bool = false) {
+        self.inline = inline
+        connect = RoundButton(title: Strings.CloudOnboarding.connect, size: inline ? .small : .large)
         glyphs = Self.glyphs.map { icon in
             let view = UIImageView(image: .icon(icon, size: OnboardingGitHubCardLayout.Metrics.pointIcon))
             view.tintColor = UIColor(OnboardingToolsInk.secondary)
@@ -171,6 +174,14 @@ final class OnboardingGitHubCard: UIView {
         if drawn != bounds.size {
             drawn = bounds.size
             art.image = Self.doodles(bounds.size, scale: window?.screen.scale ?? traitCollection.displayScale)
+        }
+        if inline {
+            let natural = ceil(connect.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 40)).width) + 2 * RoundButtonMetrics.of(.small).paddingHorizontal
+            let frame = ConnectionRowLayout(width: bounds.width, buttonWidth: natural)
+            picture.setLayoutFrame(frame.logo)
+            name.setLayoutFrame(frame.title)
+            connect.setLayoutFrame(frame.button)
+            return
         }
         picture.setLayoutFrame(layout.picture)
         name.setLayoutFrame(layout.name)

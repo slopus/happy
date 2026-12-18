@@ -97,10 +97,24 @@ final class HomeViewController: UIViewController {
         didSet { if placesInDrawer != oldValue { sidebar.apply(listed(snapshot.rows)) } }
     }
 
-    /// The rows home's list draws.
-    private func listed(_ rows: [Row]) -> [Row] {
-        placesInDrawer ? Drawer.home(rows) : rows
+    /// The server only advertises the completed chat to its creator. It never becomes an agent or a searchable session.
+    var interview = false {
+        didSet {
+            guard oldValue != interview else { return }
+            sidebar.apply(listed(snapshot.rows))
+            onRows?(rows)
+        }
     }
+
+    static let interviewID = "external:happy-team"
+    static func external(_ available: Bool) -> [Row] {
+        guard available else { return [] }
+        return [Row(id: "external:heading", nodeId: "external:heading", kind: .section, label: Strings.CloudOnboardingChat.external, mark: .none),
+                Row(id: interviewID, nodeId: interviewID, kind: .space, label: Strings.CloudOnboardingChat.team, mark: .happyTeam, targetKind: "interview")]
+    }
+
+    /// The rows home's list draws.
+    private func listed(_ rows: [Row]) -> [Row] { placesInDrawer ? Drawer.home(rows) : rows + Self.external(interview) }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
@@ -777,6 +791,7 @@ final class HomeViewController: UIViewController {
             return rows.first { ($0.kind == .space || $0.kind == .session) && $0.targetKind != "surface" && $0.agentId == chat.shownAgentId }?.id
         }
         if shown is ArtifactsViewController { return rows.first { $0.targetKind == "artifacts" }?.id }
+        if shown is CloudOnboardingChatViewController, interview { return Self.interviewID }
         if shown is PluginsViewController { return rows.first { $0.targetKind == "plugins" }?.id }
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
         if shown is FeedViewController { return rows.first { $0.targetKind == "feed" }?.id }
@@ -819,7 +834,7 @@ final class HomeViewController: UIViewController {
         case .space where row.openSpace != nil:
             guard let viewer = place(row) else { return }
             present(viewer, animated: animated)
-        case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
+        case .space where row.id == Self.interviewID || Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
@@ -960,6 +975,8 @@ final class HomeViewController: UIViewController {
         }
         switch row.targetKind {
         case "artifacts": return ArtifactsViewController(session: session)
+        case "interview" where interview && row.id == Self.interviewID && session.onboarding.flow.onboarding?.hasInterview == true:
+            return CloudOnboardingChatViewController(context: context, history: session.client)
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)

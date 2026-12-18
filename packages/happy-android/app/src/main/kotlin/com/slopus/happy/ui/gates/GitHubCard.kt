@@ -111,7 +111,7 @@ private val GITHUB_POINTS = listOf(
  * nothing moves (Kirill). Only the pill is a button.
  */
 @Composable
-internal fun GitHubCard(row: PluginRow, onConnect: () -> Unit) {
+internal fun GitHubCard(row: PluginRow, inline: Boolean = false, onConnect: () -> Unit) {
     val spec = GitHubCardSpec
     Box(
         Modifier
@@ -147,7 +147,13 @@ internal fun GitHubCard(row: PluginRow, onConnect: () -> Unit) {
                 },
             )
         }
-        Column(Modifier.fillMaxWidth().padding(spec.padding)) {
+        if (inline) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ToolLogo(row.id, row.image, 40.dp, 10.dp)
+                Text(row.name, Modifier.weight(1f), style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold), color = Color.White)
+                ConnectButton(row, onConnect, inline = true)
+            }
+        } else Column(Modifier.fillMaxWidth().padding(spec.padding)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spec.pictureGap)) {
                 Box(Modifier.testTag(OnboardingStepTags.GITHUB_LOGO)) { ToolLogo(row.id, row.image, spec.picture, spec.pictureRadius) }
                 Column {
@@ -192,9 +198,9 @@ internal fun GitHubCard(row: PluginRow, onConnect: () -> Unit) {
  * "Connected" in the label's ink, and is no longer a target.
  */
 @Composable
-private fun ConnectButton(row: PluginRow, onConnect: () -> Unit) {
+private fun ConnectButton(row: PluginRow, onConnect: () -> Unit, inline: Boolean = false) {
     val spec = GitHubCardSpec
-    val size = RoundButtonSize.Large
+    val size = if (inline) RoundButtonSize.Small else RoundButtonSize.Large
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val label = if (row.active) {
@@ -206,12 +212,12 @@ private fun ConnectButton(row: PluginRow, onConnect: () -> Unit) {
     Box(
         Modifier
             .testTag(OnboardingStepTags.plugin(row.id))
-            .fillMaxWidth()
+            .then(if (inline) Modifier else Modifier.fillMaxWidth())
             .alpha(if (row.active) spec.DISABLED_ALPHA else 1f)
             .heightIn(min = size.height)
             .clip(CircleShape)
             .background(if (pressed) spec.buttonPressed else spec.button)
-            .clickable(interactions, indication = null, enabled = !row.active, role = Role.Button, onClick = onConnect)
+            .then(if (inline) Modifier else Modifier.clickable(interactions, indication = null, enabled = !row.active, role = Role.Button, onClick = onConnect))
             .semantics { contentDescription = label }
             .padding(horizontal = size.paddingHorizontal),
         contentAlignment = Alignment.Center,

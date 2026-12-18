@@ -15,4 +15,6 @@
     <string name="cloud_chat_gone">会話はその質問から先に進みました。</string>
     <string name="cloud_chat_too_long">メッセージが長すぎます。</string>
     <string name="cloud_chat_reconnecting">再接続中…</string>
+    <string name="cloud_chat_external">外部</string>
+    <string name="cloud_chat_github">GitHub を接続</string>
 </resources>

@@ -254,6 +254,7 @@ fun HoldsSidewaysDrags() {
 object MainPanelKey {
     const val SETTINGS = "settings"
     const val ARTIFACTS = "artifacts"
+    const val INTERVIEW = "happy-team"
     const val PLUGINS = "plugins"
     const val PIPELINES = "pipelines"
     const val FEED = "feed"
@@ -287,6 +288,7 @@ object MainPanelKey {
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
             destination.hasRoute<AgentFeedRoute>() -> FEED
             destination.hasRoute<com.slopus.happy.ui.inbox.InboxRoute>() -> INBOX
+            destination.hasRoute<com.slopus.happy.ui.connection.InterviewRoute>() -> INTERVIEW
             destination.hasRoute<com.slopus.happy.ui.messaging.ChannelRoute>() -> channel(entry.toRoute<com.slopus.happy.ui.messaging.ChannelRoute>().channelId)
             destination.hasRoute<SettingsRoute>() -> SETTINGS
             destination.hasRoute<MachineRoute>() -> machine(entry.toRoute<MachineRoute>().id)

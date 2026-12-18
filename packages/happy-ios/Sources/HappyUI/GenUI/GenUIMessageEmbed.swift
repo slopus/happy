@@ -89,7 +89,13 @@ private enum GenUIMessagePlanners {
         return lock.withLock {
             if let held = cached[key], held.0 == document { return held.1 }
             if cached.count >= 64 { cached.removeAll() }
-            let planner = GenUIPlanner(document: document, traits: traits, framed: true)
+            let root = document.root.flatMap { document.elements[$0] }
+            let singleConnection: Bool
+            if case .array(let children) = root?["children"], children.count == 1, let key = children[0].stringValue,
+               let press = document.elements[key], press["type"]?.stringValue == "press", let props = press["props"] {
+                singleConnection = GenUIConnection.matching(props) != nil
+            } else { singleConnection = false }
+            let planner = GenUIPlanner(document: document, traits: traits, framed: !singleConnection)
             cached[key] = (document, planner)
             return planner
         }

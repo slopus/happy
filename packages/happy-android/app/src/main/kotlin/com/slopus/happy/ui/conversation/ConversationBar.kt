@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Icon
@@ -65,12 +64,13 @@ internal data class BarStatus(val text: String, val dot: Color?, val pulsing: Bo
 internal fun ConversationBar(
     title: String,
     status: BarStatus,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onDetails: (() -> Unit)? = null,
     detailsLabel: String = stringResource(R.string.conversation_details),
     shown: Boolean = true,
     running: Boolean = false,
+    agentFace: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = HappyTheme.colors
@@ -86,7 +86,7 @@ internal fun ConversationBar(
                 label = "title",
             )
             // The title opens the details, as iOS's header capsule and Telegram's do.
-            Box(
+            Row(
                 Modifier
                     .graphicsLayer { this.alpha = alpha }
                     .then(if (shown) Modifier else Modifier.clearAndSetSemantics {})
@@ -99,23 +99,24 @@ internal fun ConversationBar(
                         },
                     )
                     .testTag(ConversationScreenTags.TITLE_BUTTON),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TitleWithStatus(
-                    status = status,
-                    statusStyle = style,
-                    title = {
-                        ShimmerText(
-                            title,
-                            style = LocalTextStyle.current,
-                            baseColor = colors.text,
-                            highlightColor = ShimmerSpec.sheen(colors.text, colors.surface),
-                            shimmering = running,
-                            // The bar stays while the agent works: its sweep runs on the RenderThread, the main thread idle.
-                            onRenderThread = true,
-                            modifier = Modifier.testTag(ConversationScreenTags.TITLE),
-                        )
-                    },
-                ) { line ->
+                agentFace?.invoke()
+                val name: @Composable () -> Unit = {
+                    ShimmerText(
+                        title,
+                        style = LocalTextStyle.current,
+                        baseColor = colors.text,
+                        highlightColor = ShimmerSpec.sheen(colors.text, colors.surface),
+                        shimmering = running,
+                        // The bar stays while the agent works: its sweep runs on the RenderThread, the main thread idle.
+                        onRenderThread = true,
+                        modifier = Modifier.testTag(ConversationScreenTags.TITLE),
+                    )
+                }
+                if (agentFace != null && status.text.isEmpty()) name()
+                else TitleWithStatus(status, style, name) { line ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (line.spins) LinkStatusSpec.gap else 6.dp),
@@ -139,7 +140,7 @@ internal fun ConversationBar(
             }
         },
         navigationIcon = {
-            BackOrSidebarToggle {
+            if (onBack != null) BackOrSidebarToggle {
                 IconButton(onClick = onBack, modifier = Modifier.testTag(ConversationScreenTags.BACK)) {
                     Icon(MaterialSymbols.ArrowBack, stringResource(R.string.common_back))
                 }

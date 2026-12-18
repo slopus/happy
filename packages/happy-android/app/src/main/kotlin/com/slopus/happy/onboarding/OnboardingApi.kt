@@ -16,6 +16,9 @@ class OnboardingIncomplete(val blocking: List<String>) : Exception("onboarding_i
 
 /** A Happy Cloud server's onboarding routes (T09's contract v6). */
 object OnboardingApi {
+    suspend fun interview(client: AgentClient) =
+        com.slopus.happy.connection.chatItems(client.decode<JsonObject>("GET", "/v0/onboarding/interview"))
+
     suspend fun read(client: AgentClient): CloudOnboarding = CloudOnboarding.parse(client.decode<JsonObject>("GET", "/v0/onboarding"))
 
     /** Skips an optional gate, for the person alone (a member gate) or the whole team (a server gate); answers onboarding as it is now. */

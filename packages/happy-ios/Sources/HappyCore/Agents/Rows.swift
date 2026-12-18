@@ -77,6 +77,8 @@ public struct Row: Equatable, Sendable, Identifiable {
         /// The Chief of Staff without a picture of its own: its own picture
         /// as happy-agent draws it.
         case happy
+        /// The bundled portrait of the external Happy Team conversation.
+        case happyTeam
         /// The seedling, its shape seeded by the space ID.
         case seedling(seed: String)
         /// A clay icon from the library, drawn as it stands.

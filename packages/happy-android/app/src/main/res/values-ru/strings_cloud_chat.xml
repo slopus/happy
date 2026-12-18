@@ -15,4 +15,6 @@
     <string name="cloud_chat_gone">Разговор уже ушёл дальше этого вопроса.</string>
     <string name="cloud_chat_too_long">Сообщение слишком длинное.</string>
     <string name="cloud_chat_reconnecting">Переподключение…</string>
+    <string name="cloud_chat_external">Внешние</string>
+    <string name="cloud_chat_github">Подключить GitHub</string>
 </resources>

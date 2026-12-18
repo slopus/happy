@@ -1,5 +1,7 @@
 package com.slopus.happy.onboarding
 
+import com.slopus.happy.connection.ChatSetup
+
 /** One flow per connection. See docs/onboarding-flow.md for the transitions and replay format. */
 enum class Top { Home, Walk, Other }
 
@@ -21,7 +23,7 @@ sealed interface Event {
      * [resumed]: this phone left a walk under way here ([CloudOnboardingMarks.walking]),
      * so home is covered before the gates are read.
      */
-    data class Opened(val joined: Boolean = false, val profiled: Boolean = false, val resumed: Boolean = false) : Event
+    data class Opened(val joined: Boolean = false, val profiled: Boolean = false, val resumed: Boolean = false, val setup: ChatSetup? = null) : Event
     data class Read(val onboarding: CloudOnboarding, val retryPair: Boolean = false) : Event
     data class Shown(val top: Top) : Event
     data class Leave(val gate: String) : Event
@@ -50,6 +52,9 @@ data class OnboardingFlow(
     val top: Top = Top.Other,
     val covered: Boolean = false,
     val tickets: Int = 0,
+    /** One request from this server’s chat, consumed when the walk opens. */
+    val setup: ChatSetup? = null,
+    val connectChatGPT: Boolean = false,
 ) {
     val plan get() = onboarding?.let { answer ->
         // Completing the last server gate can make `finished` true while the phone still owes
@@ -81,6 +86,7 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
         is Event.Opened -> {
             val opened = copy(
                 joined = joined || event.joined,
+                setup = event.setup ?: setup,
                 passed = if (event.profiled) passed + "profile" else passed,
                 closed = false,
             )
@@ -103,7 +109,7 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
         is Event.Shown -> copy(top = event.top).settle()
         is Event.Leave -> if (screen != Screen.Walking || pinned != event.gate ||
             event.gate == OnboardingGate.CONTINUE_ON_COMPUTER && onboarding?.desktopHandoff?.required == true) Next(this)
-            else copy(passed = passed + event.gate, pinned = null).settle(last = event.gate)
+            else copy(passed = passed + event.gate, pinned = null, connectChatGPT = false).settle(last = event.gate)
         // Back from the intro closes it onto home until the server is opened again.
         Event.Exit -> if (screen == Screen.Intro) Next(copy(screen = Screen.Away, closed = true, covered = false))
             else if (screen != Screen.Walking) Next(this)
@@ -130,12 +136,12 @@ private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = f
     val handoff = onboarding?.desktopHandoff
     if (handoff != null && handoff.state != DesktopHandoff.State.None) {
         if (screen is Screen.Landing || screen == Screen.Intro || screen is Screen.Finishing && handoff.state == DesktopHandoff.State.Complete) return Next(this)
-        return Next(copy(screen = Screen.Away, pinned = null, joined = false, covered = false))
+        return Next(copy(screen = Screen.Away, pinned = null, joined = false, covered = false, setup = null))
     }
     if (screen != Screen.Away && screen != Screen.Walking) return Next(this)
     val plan = plan ?: return Next(this)
     if (screen == Screen.Away && top == Top.Other) return Next(this)
-    val away = copy(screen = Screen.Away, pinned = null, covered = false, joined = false)
+    val away = copy(screen = Screen.Away, pinned = null, covered = false, joined = false, setup = null)
     // The approving phone can die between delivery and leaving its last step. A fresh proof of
     // redemption on this sign-in lets it recover without showing the walk or replaying a landing.
     if (onboarding?.canFinishPair == true) {
@@ -146,7 +152,13 @@ private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = f
     }
     if (plan.current != null) {
         if (screen == Screen.Away && (closed || later && !plan.blocked)) return Next(copy(covered = false))
-        return Next(copy(screen = Screen.Walking, pinned = plan.current.id))
+        // Only change the initial pin. The ordinary plan still sees every gate, including
+        // blockers that come before the requested one. A required profile always goes first.
+        val preferred = setup?.gate?.takeIf { pinned == null && plan.current.kind != OnboardingGate.Kind.Profile }
+        val target = plan.gates.firstOrNull { it.id == preferred && it.id !in passed && it.canComplete && it.status == OnboardingGate.Status.Open }
+        return Next(copy(screen = Screen.Walking, pinned = target?.id ?: plan.current.id,
+            connectChatGPT = if (pinned == null) target != null && setup == ChatSetup.ChatGPT else connectChatGPT,
+            setup = setup.takeIf { plan.current.kind == OnboardingGate.Kind.Profile }))
     }
     // Finished here or elsewhere, the first prompt still unsent: the intro, unless it was closed.
     if (screen == Screen.Away && !joined && onboarding?.introducesChief == true) {

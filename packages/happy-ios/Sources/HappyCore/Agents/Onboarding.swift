@@ -11,6 +11,8 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// `completed` alone, which meant the same then; since, `completed`
     /// stays true with optional gates open, for shipped clients.
     public var finished: Bool
+    public var hasInterview = false
+    private struct Interview: Decodable { let completed: Bool }
     /// The IDs of the gates that block the person.
     public var blocking: [String]
     public var gates: [OnboardingGate]
@@ -63,7 +65,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// name, and never finishes onboarding (`completeOnboarding`).
     public var legacy = false
 
-    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps }
+    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps, interview }
     private struct Steps: Decodable { var chiefOfStaff: ChiefOfStaff? }
 
     /// A gate that can't be read is kept as `.unknown`, so a blocking one
@@ -88,6 +90,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
         gates.removeAll { OnboardingGate.retired.contains($0.id) }
         owners = ((try? c.decodeIfPresent([Lossy<Owner>].self, forKey: .owners)) ?? []).compactMap(\.value)
         chiefOfStaff = (try? c.decodeIfPresent(Steps.self, forKey: .steps))?.chiefOfStaff
+        hasInterview = (try? c.decode(Interview.self, forKey: .interview))?.completed == true
     }
 
     // MARK: Legacy: delete once happy-cluster serves gates everywhere
@@ -513,6 +516,14 @@ public enum OnboardingCache {
 }
 
 extension AgentClient {
+    /// Only the creator receives this read-only copy, using their workspace credential.
+    public func interview() async throws -> [OnboardingChatItem] {
+        struct History: Decodable { let items: [OnboardingChatItem] }
+        let history = try await decode(History.self, "GET", "/v0/onboarding/interview")
+        var seen: Set<String> = []
+        return history.items.filter { seen.insert($0.id).inserted }
+    }
+
     public func onboarding() async throws -> Onboarding {
         try await decode(Onboarding.self, "GET", "/v0/onboarding")
     }

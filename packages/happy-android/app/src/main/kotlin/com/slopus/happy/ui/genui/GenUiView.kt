@@ -341,7 +341,8 @@ fun GenUiView(
     val shared = if (HappyTheme.colors.dark) GenUiColors.Dark else GenUiColors.Light
     val root = document.root
     val drawn = document.drawable && root != null
-    val frame = framed && !(drawn && (document.elements[root] as? Element.Box)?.role == BoxRole.Card)
+    val singlePress = (document.elements[root] as? Element.Box)?.children?.singleOrNull()?.let { document.elements[it] as? Element.Press }
+    val frame = framed && singlePress?.connection == null && !(drawn && (document.elements[root] as? Element.Box)?.role == BoxRole.Card)
     CompositionLocalProvider(LocalGenUi provides scope, LocalBleed provides inset, LocalGenUiColors provides shared) {
         Box(modifier.fillMaxWidth().padding(horizontal = inset).testTag(GenUiTags.VIEW)) {
             if (frame) {
@@ -917,6 +918,29 @@ private fun PressView(key: String, e: Element.Press, modifier: Modifier) {
         m = m.clickable(enabled = state.enabled, role = Role.Button) { if (submit) scope.submit(key) else scope.activate(key, e.group, action) }
     }
     if (!state.enabled && !state.chosen) m = m.alpha(0.4f)
+    e.connection?.let { connection ->
+        if (connection == com.slopus.happy.genui.GenUiConnection.ChatGPT) {
+            Row(m.testTag("chat.setup.chatgpt").fillMaxWidth().heightIn(min = 52.dp)
+                .alpha(if (action == null) 0.5f else 1f).background(colors.text, RoundedCornerShape(28.dp))
+                .padding(horizontal = 18.dp, vertical = 12.dp), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                val ink = if (colors.dark) Color.Black else Color.White
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ai_mark_openai), null, Modifier.size(24.dp), tint = ink)
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(R.string.cloud_onboarding_connect_plugin, "ChatGPT"), color = ink,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            return
+        }
+        val github = connection == com.slopus.happy.genui.GenUiConnection.GitHub
+        // The canonical press owns the whole hit area and the normal result/permission checks.
+        Box(m.testTag(if (github) "chat.setup.github" else "chat.setup.inference").alpha(if (action == null) 0.5f else 1f)) {
+            if (github) com.slopus.happy.ui.gates.GitHubCard(
+                com.slopus.happy.ui.gates.PluginRow("github", "github", "GitHub", false, result == GenUiMark.Done), inline = true, onConnect = {},
+            ) else com.slopus.happy.ui.gates.AiProviderRow(null, 0, onOpen = {})
+        }
+        return
+    }
     CompositionLocalProvider(LocalTappable provides (action != null)) {
         if (result == GenUiMark.Failed) {
             Box(m) {

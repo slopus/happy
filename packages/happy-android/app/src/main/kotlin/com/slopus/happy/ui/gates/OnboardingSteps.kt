@@ -229,6 +229,17 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     val accounts = { provider: AiProvider -> aiAccounts(provider, connections, custom) }
     val connected = !gate.blocking && providers.any { accounts(it) > 0 }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var requested by rememberSaveable { mutableStateOf(actions.connectChatGPT) }
+    var startPrivatePlan by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(requested, capabilities, state, actions.done) {
+        if (!requested || capabilities == null || state !is CloudProvidersSource.State.Loaded) return@LaunchedEffect
+        requested = false
+        if (open == null && !actions.done && capabilities.codexSignIn && AiProvider.ChatGpt in providers &&
+            accounts(AiProvider.ChatGpt) == 0 && host.allowed.isNotEmpty()) {
+            startPrivatePlan = host.allowed == listOf(com.slopus.happy.agent.CloudDestination.Private)
+            open = AiProvider.ChatGpt.name
+        }
+    }
     // Skip only while nothing is connected.
     StepBarAction(skipAction(actions, runner, gate.id)?.takeUnless { connected })
     CloudFrame(
@@ -243,11 +254,11 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
     ) {
-        AiProviderRows(providers, accounts, onOpen = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.GateInferenceConnect, providerKind = inferenceKind(it)); open = it.name })
+        AiProviderRows(providers, accounts, onOpen = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.GateInferenceConnect, providerKind = inferenceKind(it)); requested = false; open = it.name })
         Problem(runner.problem)
     }
     val shown = open?.let { name -> AiProvider.entries.firstOrNull { it.name == name } }
-    if (shown != null && host != null) AiProviderSheet(shown, host, server, onDismiss = { open = null })
+    if (shown != null && host != null) AiProviderSheet(shown, host, server, startPrivatePlan = startPrivatePlan, onDismiss = { open = null; startPrivatePlan = false })
 }
 
 /**

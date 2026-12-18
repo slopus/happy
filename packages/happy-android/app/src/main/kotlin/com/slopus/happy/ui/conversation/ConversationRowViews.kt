@@ -213,6 +213,7 @@ class ConversationRowActions(
     val onOpenPipelineRun: ((PipelineRunNotice) -> Unit)? = null,
     /** Reports a message that couldn't be shown as a bug; null where nothing reports, and its row has no button. */
     val onReportUndisplayable: ((ConversationRow.Undisplayable) -> Unit)? = null,
+    val agentFace: (@Composable () -> Unit)? = null,
     val personFace: (@Composable (ConversationRow.Person) -> Unit)? = null,
     val personMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     /** Opens a person by user ID (an author's name or face, a joining or leaving's name); null where nothing opens one. */
@@ -342,7 +343,12 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
                 style = ConversationRowSpec.notice, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center,
                 modifier = content.fillMaxWidth().padding(16.dp).testTag("channel.start"),
             )
-            is ConversationRow.Text -> TextRow(row, actions, content)
+            is ConversationRow.Text -> if (actions.agentFace == null) TextRow(row, actions, content) else {
+                Row(content.fillMaxWidth().padding(start = 16.dp)) {
+                    Box(Modifier.padding(top = 16.dp)) { actions.agentFace() }
+                    TextRow(row, actions, Modifier.weight(1f))
+                }
+            }
             is ConversationRow.Tool -> {
                 val preview = row.tool.preview
                 val opener = if (preview != null) LocalPreviews.current else null

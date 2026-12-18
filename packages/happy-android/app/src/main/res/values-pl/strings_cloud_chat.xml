@@ -15,4 +15,6 @@
     <string name="cloud_chat_gone">Rozmowa poszła już dalej.</string>
     <string name="cloud_chat_too_long">Ta wiadomość jest za długa.</string>
     <string name="cloud_chat_reconnecting">Ponowne łączenie…</string>
+    <string name="cloud_chat_external">Zewnętrzne</string>
+    <string name="cloud_chat_github">Połącz z GitHub</string>
 </resources>

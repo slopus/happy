@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -27,7 +28,12 @@ import com.slopus.happy.connection.jwt
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.connection.AgentDrawerTags
 import com.slopus.happy.ui.connection.AgentHomeTags
+import com.slopus.happy.ui.conversation.ConversationComposerTags
+import com.slopus.happy.ui.conversation.ConversationScreenTags
+import com.slopus.happy.ui.tablet.MainPanelKey
+import com.slopus.happy.ui.tablet.MainPanelTags
 import com.slopus.happy.ui.connection.offlineTransport
 import com.slopus.happy.ui.connection.phoneCloud
 import com.slopus.happy.ui.connection.tenantOrigin
@@ -214,6 +220,31 @@ class CloudOnboardingLaunchTest {
         rule.mainClock.advanceTimeBy(600)
         frames(limit = 60) { !exists(CloudOnboardingTags.COVER) }
         assertTrue(exists(AgentHomeTags.BAR))
+    }
+
+    @Test
+    fun theCreatorReopensTheReadOnlyInterviewFromTheDrawer() {
+        signedIn(underWay = false)
+        onboarding(finished.replace("\"finished\":true", "\"finished\":true,\"interview\":{\"completed\":true}"))
+        tenant.resources["/v0/onboarding/interview"] = AgentClient.json.parseToJsonElement(
+            """{"items":[{"id":"q","role":"agent","text":"What would you like to build?","created_at":"2026-03-01T12:00:00Z"},
+                {"id":"a","role":"user","text":"A garden planner","created_at":"2026-03-01T12:01:00Z"}]}""",
+        ) as JsonObject
+        answers.complete(Unit)
+        launch()
+        frames { exists(MainPanelTags.DRAWER) }
+        rule.onNodeWithTag(MainPanelTags.DRAWER, useUnmergedTree = true).performClick()
+        val team = AgentDrawerTags.item(MainPanelKey.INTERVIEW)
+        frames { exists(team) }
+        rule.mainClock.advanceTimeBy(700)
+        shot("android-drawer")
+        rule.onNodeWithTag(team, useUnmergedTree = true).performClick()
+        frames { exists(ConversationScreenTags.LIST) }
+        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
+        assertFalse(exists(ConversationComposerTags.INPUT))
+        assertFalse(exists("onboarding-chat-complete"))
+        shot("android-history-workspace")
     }
 
     /** Nothing under way here (a finished server, or one walked elsewhere): home from the first frame, no gradient. */

@@ -105,7 +105,7 @@ class CloudAiProvidersTest {
 
     private val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
 
-    private fun actions(plan: OnboardingPlan, inference: InferenceHost?) = OnboardingActions(
+    private fun actions(plan: OnboardingPlan, inference: InferenceHost?, chatGPT: Boolean = false) = OnboardingActions(
         skip = { asked += "skip $it" },
         check = { asked += "check" },
         saveName = {},
@@ -115,12 +115,13 @@ class CloudAiProvidersTest {
         skippable = plan.skippable,
         leave = { asked += "leave" },
         inference = inference,
+        connectChatGPT = chatGPT,
     )
 
-    private fun step(gate: OnboardingGate, host: InferenceHost? = host()): @Composable () -> Unit = {
+    private fun step(gate: OnboardingGate, host: InferenceHost? = host(), chatGPT: Boolean = false): @Composable () -> Unit = {
         val onboarding = CloudOnboarding(false, gates = listOf(OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile), gate))
         val plan = OnboardingPlan.of(onboarding, emptySet(), null)
-        CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan, host))
+        CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan, host, chatGPT))
     }
 
     /** No save line: a key goes to the team where the person may add for it, else to their own, as permissions arrive. */
@@ -289,6 +290,22 @@ class CloudAiProvidersTest {
         rule.node(AiProviderTags.ANOTHER).performClick()
         rule.waitForIdle()
         rule.node(AiProviderTags.FIELD).assertIsDisplayed()
+    }
+
+    @Test fun interviewStartsPrivateChatGPTOnce() {
+        val privateHost = host(allowed = listOf(CloudDestination.Private))
+        rule.setHappyContent { step(inference, privateHost, chatGPT = true)() }
+        rule.onNodeWithText("Sign in with ChatGPT").assertIsDisplayed()
+        rule.runOnIdle { assertEquals(listOf("signIn openai private"), asked) }
+    }
+
+    @Test fun interviewShowsTheChatGPTPlanAndKeepsTeamConsent() {
+        val teamHost = host()
+        rule.setHappyContent { step(inference, teamHost, chatGPT = true)() }
+        rule.onNodeWithText("Sign in with ChatGPT").assertIsDisplayed()
+        rule.runOnIdle { assertEquals(emptyList<String>(), asked) }
+        rule.node(AiProviderTags.SUBMIT).performClick()
+        rule.runOnIdle { assertEquals(listOf("signIn openai team"), asked) }
     }
 
     @Test

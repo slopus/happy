@@ -44,6 +44,7 @@ final class CloudFlowDriver {
     var chats: (any OnboardingChatAPI)?
     /// Where an answer on its way is kept across launches.
     var chatPending: OnboardingChatPendingStore = .standard
+    var suggested: (server: String, setup: ChatSetup)?
     var asks: ((CloudFlowServer) async -> Answer)?
     var availability: ((String) async throws -> CloudAccount.Availability)?
     var connected: (() -> Bool)?
@@ -500,6 +501,8 @@ final class CloudFlowDriver {
             guard let controller = shown.last else { throw CloudScreens.NameNeeded() }
             let saved = try await CloudScreens.enter(server.server, access: access, grant: grant, context: context, on: controller, makeFlow: makeFlow)
             entered[server.server.id] = saved.id
+            if let suggested, suggested.server == server.server.id { OnboardingPresenter.joins[saved.id]?.setup = suggested.setup }
+            suggested = nil
             if saved.added, let origin = server.server.origin, OnboardingPresenter.created.remove(origin) == nil {
                 Analytics.shared.cloudServerJoined(connection: saved.id, invite: invited == server.server.id)
             }

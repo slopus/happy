@@ -689,6 +689,7 @@ actor ClusterServer: AgentTransport {
     private var onboarding: String {
         if githubActive { mark("plugins") }
         let gates = gates ?? []
+        let interview = ProcessInfo.processInfo.arguments.contains("-interview") ? #","interview":{"completed":true}"# : ""
         func data(_ gate: Gate) -> String {
             switch gate.id {
             case "adminBot":
@@ -707,7 +708,7 @@ actor ClusterServer: AgentTransport {
         }
         let blocking = gates.filter(\.blocking).map { "\"\($0.id)\"" }
         let chief = #"{"name":"\#(botName)","botId":"cos","agentId":"\#(ClusterChat.agentId)","canTalk":true,"started":\#(chiefStarted)}"#
-        return #"{"finished":\#(!gates.contains(where: \.pending)),"completed":true,"owners":[{"userId":"olga","name":"Olga"}],"blocking":[\#(blocking.joined(separator: ","))],"gates":[\#(views.joined(separator: ","))],"steps":{"chiefOfStaff":\#(chief)}}"#
+        return #"{"finished":\#(!gates.contains(where: \.pending)),"completed":true,"owners":[{"userId":"olga","name":"Olga"}],"blocking":[\#(blocking.joined(separator: ","))],"gates":[\#(views.joined(separator: ","))],"steps":{"chiefOfStaff":\#(chief)}\#(interview)}"#
     }
 
     private var profile: String {
@@ -760,6 +761,8 @@ actor ClusterServer: AgentTransport {
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
         case ("GET", "/v0/onboarding"): return ok(onboarding)
+        case ("GET", "/v0/onboarding/interview") where ProcessInfo.processInfo.arguments.contains("-interview"):
+            return ok(#"{"items":[{"id":"one","role":"agent","text":"What would you like to build?","created_at":"2026-03-01T12:00:00Z","option_id":null},{"id":"two","role":"user","text":"A garden planner","created_at":"2026-03-01T12:01:00Z","option_id":null}]}"#)
         case ("POST", "/v0/onboarding/complete"):
             if let blocking = gates?.filter(\.blocking).map(\.id), !blocking.isEmpty {
                 return ok(#"{"code":"onboarding_incomplete","error":"Finish onboarding first.","blocking":["\#(blocking.joined(separator: "\",\""))"]}"#, status: 409)
@@ -845,6 +848,8 @@ actor ClusterServer: AgentTransport {
             let text = sent?[key]?.stringValue ?? ""
             if key == "instructions" { instructions = text } else { security = text }
             return ok(Self.document(key, text))
+        case ("GET", "/v0/provider-clis/codex") where ProcessInfo.processInfo.arguments.contains("-tapQuestions"):
+            return ok(#"{"providerCli":{"id":"codex","signIn":{"methods":["browser"],"loopback":{"host":"127.0.0.1","ports":[1455,1457],"path":"/auth/callback"}},"operation":null}}"#)
         case ("GET", "/v0/cloud/providers"):
             let own = custom.map { #",{"id":"\#($0)","name":"\#($0)","scope":"team","source":"tenant","vendors":["openai_compatible"],"models":[],"credentialCount":1}"# } ?? ""
             return ok(#"{"providers":[{"id":"operator:openai","name":"Happy (free)","scope":"team","source":"operator","vendors":["openai"],"models":[],"credentialCount":0}\#(own)],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":true,"claudeSignIn":false}}"#)

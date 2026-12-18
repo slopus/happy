@@ -1054,9 +1054,9 @@ final class DetailMarkView: UIView {
             seedling.isHidden = false
             seedling.seed = seed
             picture.isHidden = true
-        case .happy:
+        case .happy, .happyTeam:
             picture.contentMode = .scaleAspectFill
-            picture.image = ClayIconImages.chiefOfStaff
+            picture.image = mark == .happyTeam ? UIImage.happy("happy-team.jpg") : ClayIconImages.chiefOfStaff
         case .clay(let slug):
             picture.image = ClayIconImages.image(slug)
         case .image(let path, let thumbhash):

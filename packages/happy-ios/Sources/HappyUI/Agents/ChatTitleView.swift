@@ -11,6 +11,17 @@ import UIKit
 @MainActor
 final class ChatTitleView: UIView {
     private let label = UILabel()
+    private var face: ChatFaceView?
+    private var faceInset: CGFloat { face == nil ? 0 : 32 }
+
+    func showFace(_ source: ChatPersonFace) {
+        let view = ChatFaceView()
+        view.apply(source)
+        face?.removeFromSuperview()
+        face = view
+        addSubview(view)
+        resize()
+    }
     private var field: RenameField?
     /// What the field started with, so a name arriving mid-edit isn't
     /// taken for the person's.
@@ -66,7 +77,7 @@ final class ChatTitleView: UIView {
 
     private func layout(room: CGFloat? = nil) -> ChatTitleLayout {
         let textWidth = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: ChatTitleLayout.height)).width
-        return ChatTitleLayout(textWidth: textWidth, maxWidth: maxWidth, editing: field != nil, room: room)
+        return ChatTitleLayout(textWidth: textWidth + faceInset, maxWidth: maxWidth, editing: field != nil, room: room)
     }
 
     private var layout: ChatTitleLayout { layout() }
@@ -79,8 +90,9 @@ final class ChatTitleView: UIView {
         super.layoutSubviews()
         // Its header's capsule may hand it less than its widest.
         let layout = self.layout(room: bounds.width)
-        label.frame = layout.text
-        field?.frame = layout.text
+        face?.frame = CGRect(x: 0, y: layout.text.midY - 12, width: 24, height: 24)
+        label.frame = layout.text.divided(atDistance: faceInset, from: .minXEdge).remainder
+        field?.frame = label.frame
     }
 
     private func resize() {

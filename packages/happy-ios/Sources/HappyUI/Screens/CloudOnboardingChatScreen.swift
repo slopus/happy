@@ -3,173 +3,126 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Happy Cloud's onboarding chat, full screen on the gradient: the agent's
-/// bubbles (a Markdown subset: paragraphs, bold, italic, links, lists) and
-/// the person's, the typing indicator while the agent works, and under the
-/// transcript exactly what the agent waits for: nothing at all, a text bar,
-/// or options to tap. Once it is done, Complete under its last words gives
-/// the server's real name to the connect flow (`chatCompleted`), which
-/// connects to it as to any server; the button spins until the flow's next
-/// screen takes this one's place.
-///
-/// An answer goes out at once and shows as sending, the input hidden, until
-/// the server takes it; it is sent again on its own for as long as it takes
-/// (`OnboardingChat`), with a quiet Reconnecting… after a few tries. A
-/// refusal for good is said inline and gives the input back.
-///
-/// No title and no ⋯ (Steve, 2026-12-17): the bar holds Back only where
-/// the account has servers besides the chat's, the edge swipe off with it.
-/// The transcript grows from the bottom.
-///
-/// Motion (Steve, 2026-12-17): the agent's message grows out of the typing
-/// bubble in place, on a spring, its words fading in; the person's springs
-/// up out of the field or the option tapped; options, the text bar and
-/// Complete fade and slide in once the message has landed; older messages
-/// slide up. The text bar keeps its room whether it shows or not, so it
-/// comes and goes without moving the transcript, and it rides the keyboard,
-/// on the keyboard's own curve, and under a finger dragging the transcript
-/// down (`CloudStageKeyboard`); a tap on the transcript puts it away too.
-/// Reduce Motion: fades only, and the dots pulse instead of hopping.
-///
-/// While the flow makes the temporary server (`creatingChat`) it shows the
-/// typing indicator alone. The chat is read while this screen is on screen
-/// and in front, and never otherwise. Laid out by `OnboardingChatLayout`.
-final class CloudOnboardingChatViewController: CloudFullscreenViewController, CloudFlowScreen {
+/// One transcript for the live account chat and the creator’s read-only workspace copy.
+/// Messages use the agent chat’s list, planner and people bubbles. Only the typed
+/// responses below the newest row can cause actions. The composer only sends text.
+final class CloudOnboardingChatViewController: CloudFullscreenViewController, CloudFlowScreen, AgentInputCardDelegate {
+    private typealias Words = Strings.CloudOnboardingChat
+    private static let sender = ChatPersonFace(userId: HomeViewController.interviewID, mark: .happyTeam)
     let context: AppContext
-    private let api: any OnboardingChatAPI
+    private let api: (any OnboardingChatAPI)?
     private let store: OnboardingChatPendingStore
-    /// The chat's server; nil while it is being made.
+    private let history: AgentClient?
+    private var reading: Task<Void, Never>?
     private(set) var server: CloudServer?
     private var chat: OnboardingChat?
     private(set) var state = OnboardingChatState()
-    /// Complete went through and the flow connects: the button spins.
     private var handedOff = false
-    /// Back shows: the account has other servers to go back to.
     private(set) var offersBack = false
-
-    private let scroll = UIScrollView()
-    private var bubbles: [String: ChatBubble] = [:]
-    /// The answer on its way.
-    private var pending: ChatBubble?
-    private let typing = TypingBubble()
-    private let problem = ProblemView()
-    private let hint = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .right)
-    private let complete = RoundButton(title: Strings.CloudOnboardingChat.complete)
-    private let footer = UIView()
-    private let bar = UIView()
-    private let field = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-    let text = UITextField()
-    private let send = UIButton(type: .system)
-    private var options: [RoundButton] = []
-    private var shownOptions: [OnboardingChatInput.Option] = []
-    /// What shows, as last drawn: the layout reads these, never `isHidden`,
-    /// so a view fading out keeps its place until it has gone.
-    private var shows = Shown()
-    /// Where the answer just sent starts from, in the view: the field, or
-    /// the option tapped.
-    private var launch: CGRect?
-    /// The keyboard's top in the view as its notification said; nil while down.
-    private var keyboardTop: CGFloat?
-    /// Where a finger has the keyboard while it drags it; nil otherwise.
-    private var draggedTop: CGFloat?
-    private lazy var keyboard = CloudStageKeyboard(view: view, scroll: scroll, accessoryHeight: { [weak self] in
-        self.map { $0.shows.bar ? OnboardingChatLayout.restingFooter : 0 } ?? 0
-    }) { [weak self] change in self?.keyboardDriven(change) }
-    private var rowCount = 0
-    /// Views put in place this layout without moving there.
-    private var snapping: [UIView] = []
-    /// How wide a bubble's words may be, as last laid out.
-    private var textWidth: CGFloat = 280
-    /// A filled pill's width on every full-screen step.
-    private static let pill: CGFloat = 280
-
-    private struct Shown: Equatable {
-        var typing = false
-        var problem = false
-        var hint = false
-        var complete = false
-        var bar = false
-    }
+    private var choice: ChatSetup?
+    private let surface = AgentChatSurface()
+    private var transcript: AgentChatUltraList { surface.list }
+    private var copied: String?
+    private let planner = ChatPlanner(syntax: CodeSyntaxService())
+    private var header: HeaderScrimView { surface.top }
+    private var scrim: HeaderScrimView { surface.bottom }
+    private let controls = UIView()
+    private var buttons: [UIView] = []
+    private var plans: [ChatRowPlan] = []
+    private var planning: Task<Void, Never>?
+    private var planned: ChatPlanner.Key?
+    private var keyboard: ChatUltraKeyboard?
+    private var motion: ChatUltraKeyboard.Change?
+    var card: AgentInputCardView { surface.card }
 
     init(context: AppContext, api: any OnboardingChatAPI, store: OnboardingChatPendingStore = .standard) {
         self.context = context
         self.api = api
         self.store = store
+        history = nil
         super.init(nibName: nil, bundle: nil)
     }
 
+    init(context: AppContext, history: AgentClient) {
+        self.context = context
+        self.history = history
+        api = nil
+        store = .memory()
+        super.init(nibName: nil, bundle: nil)
+        offersBack = true
+    }
+
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    deinit { planning?.cancel(); reading?.cancel() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.accessibilityIdentifier = "cloud-onboarding-chat"
+        followsTextSize()
+        title = Words.team
+        surface.installTitle(Words.team, on: navigationItem)
+        surface.header.titleView.showFace(Self.sender)
+        navigationItem.largeTitleDisplayMode = .never
         navigationItem.hidesBackButton = !offersBack
-        scroll.contentInsetAdjustmentBehavior = .never
-        scroll.alwaysBounceVertical = true
-        scroll.keyboardDismissMode = .interactive
-        scroll.topEdgeEffect.style = .soft
-        scroll.accessibilityIdentifier = "cloud-chat-transcript"
-        view.insertSubview(scroll, aboveSubview: gradient)
-        let tap = UITapGestureRecognizer(target: self, action: #selector(transcriptTapped))
-        tap.cancelsTouchesInView = false
-        scroll.addGestureRecognizer(tap)
-        typing.accessibilityIdentifier = "cloud-chat-typing"
-        problem.accessibilityIdentifier = "cloud-chat-problem"
-        problem.retry.onTap = { [weak self] in self?.retry() }
-        hint.string = Strings.CloudOnboardingChat.reconnecting
-        hint.accessibilityIdentifier = "cloud-chat-reconnecting"
-        complete.accessibilityIdentifier = "cloud-chat-complete"
-        complete.onTap = { [weak self] in self?.completeTapped() }
-        for subview in [typing, problem, hint, complete] as [UIView] {
-            subview.alpha = 0
-            scroll.addSubview(subview)
-        }
-        field.clipsToBounds = true
-        field.layer.cornerRadius = OnboardingChatLayout.Metrics.field / 2
-        field.layer.cornerCurve = .continuous
-        text.font = TextStyles.startSlideBody.font
-        text.textColor = UIColor(Palette.startText)
-        text.returnKeyType = .send
-        text.enablesReturnKeyAutomatically = true
-        text.accessibilityIdentifier = "cloud-chat-text"
-        text.delegate = self
-        text.addTarget(self, action: #selector(edited), for: .editingChanged)
-        send.setImage(UIImage(systemName: "arrow.up", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)), for: .normal)
-        send.tintColor = UIColor(Palette.roundButtonText)
-        send.backgroundColor = UIColor(Palette.roundButtonFill)
-        send.layer.cornerRadius = OnboardingChatLayout.Metrics.send / 2
-        send.accessibilityLabel = Strings.CloudOnboardingChat.send
-        send.accessibilityIdentifier = "cloud-chat-send"
-        send.addAction(UIAction { [weak self] _ in self?.sendTyped() }, for: .touchUpInside)
-        for subview in [field, text, send] as [UIView] { bar.addSubview(subview) }
-        // Hidden by its alpha only: the field keeps the keyboard while an
-        // answer is on its way, and `shows.bar` keeps it from taking anything.
-        bar.alpha = 0
-        footer.addSubview(bar)
-        view.addSubview(footer)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        view.accessibilityIdentifier = "cloud-onboarding-chat"
+        gradient.isHidden = true
+        view.backgroundColor = UIColor(Palette.surface)
+        transcript.accessibilityIdentifier = "cloud-chat-transcript"
+        transcript.host = self
+        view.addSubview(transcript)
+        view.addSubview(header)
+        view.addSubview(scrim)
+        view.addSubview(card)
+        card.textView.accessibilityIdentifier = "cloud-chat-text"
+        card.delegate = self
+        card.primaryControl.accessibilityIdentifier = "cloud-chat-send"
+        keyboard = ChatUltraKeyboard(list: transcript.list, view: view,
+            accessoryHeight: { [weak self] in
+                guard let self, !card.isHidden else { return 0 }
+                return max(0, view.bounds.maxY - (keyboard?.height ?? 0) - card.frame.minY)
+            }, hasInput: { [weak self] in self?.card.textView.isFirstResponder == true },
+            changed: { [weak self] change in self?.followKeyboard(change) })
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(backgrounded), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        update(from: state, animated: false)
+        redraw()
+        if history != nil { readHistory() }
+    }
+
+    private func readHistory() {
+        guard let history else { return }
+        reading?.cancel()
+        state = OnboardingChatState()
+        redraw()
+        reading = Task { [weak self] in
+            do {
+                let items = try await history.interview()
+                guard let self, !Task.isCancelled else { return }
+                state.items = items
+                state.status = .completed
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.problem = .read(.refused(nil))
+            }
+            self?.redraw()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         placeBack()
-        keyboard.activate()
+        keyboard?.activate()
         resume()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if keyboard.isDriving { keyboard.dismissImmediately() }
-        navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        if keyboard?.isDriving == true { keyboard?.dismissImmediately() }
+        if history == nil { navigationController?.interactivePopGestureRecognizer?.isEnabled = true }
         pause()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        keyboard.deactivate()
+        keyboard?.deactivate()
     }
 
     @objc private func foregrounded() { resume() }
@@ -202,7 +155,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         handedOff = false
         self.offersBack = offersBack
         if isViewLoaded { placeBack() }
-        guard let server, chat == nil else { return redraw() }
+        guard let server, chat == nil, let api else { return redraw() }
         self.server = server
         let chat = OnboardingChat(server: server.id, api: api, store: store) { [weak self] state in
             Task { @MainActor in self?.changed(state) }
@@ -226,627 +179,227 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     }
 
     private func changed(_ state: OnboardingChatState) {
-        dispatchPrecondition(condition: .onQueue(.main))
         let old = self.state
+        if let previous = old.composerReplyTo, previous != state.composerReplyTo { card.text = "" }
         self.state = state
-        update(from: old, animated: viewIfLoaded?.window != nil)
+        if state != old { redraw() }
         if state.signedOut, !old.signedOut { driver?.send(.sessionEnded) }
     }
 
     private func completed(_ named: CloudServer) {
+        guard navigationController?.topViewController === self else { return }
         handedOff = true
         redraw()
+        driver?.suggested = choice.map { (named.id, $0) }
         driver?.send(.chatCompleted(CloudFlowServer(named)))
     }
 
-    private func redraw() { update(from: state, animated: viewIfLoaded?.window != nil) }
-
-    // MARK: Taps
-
-    private func sendTyped() {
-        let words = (text.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, shows.bar, let chat else { return }
-        launch = field.convert(field.bounds, to: view)
-        text.text = ""
-        edited()
-        // Gone at once, not a beat later when the chat says it is sending.
-        UIView.animate(withDuration: 0.15) { self.bar.alpha = 0 }
-        Task { await chat.send(.text(words)) }
+    private func finish(_ action: ChatSetup?, offer: String?) {
+        guard let chat, controls.isUserInteractionEnabled, !handedOff, !state.completing,
+              state.completable, offer == state.items.last?.id else { return }
+        if let action, state.setupUI?.connections.values.contains(action) != true { return }
+        choice = action
+        controls.isUserInteractionEnabled = false
+        Task { await chat.complete(offer: offer) }
     }
 
-    private func picked(_ option: OnboardingChatInput.Option, from button: UIView) {
-        guard let chat else { return }
-        launch = button.convert(button.bounds, to: view)
-        Task { await chat.send(.option(option)) }
+    func agentInputCardDidChangeText(_ card: AgentInputCardView) {
+        card.configuration.primaryAction = card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .idle : .send
+    }
+    func agentInputCardDidInvalidateHeight(_ card: AgentInputCardView) { view.setNeedsLayout() }
+    func agentInputCardDidPressPrimary(_ card: AgentInputCardView) { agentInputCardDidPressSend(card) }
+    func agentInputCardShouldInsertNewline(_ card: AgentInputCardView) -> Bool {
+        agentInputCardDidPressSend(card)
+        return false
+    }
+    func agentInputCardDidPressSend(_ card: AgentInputCardView) {
+        let words = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, controls.isUserInteractionEnabled, let awaiting = state.composerReplyTo, let chat else { return }
+        controls.isUserInteractionEnabled = false
+        card.text = ""
+        Task { await chat.send(.text(words), replyingTo: awaiting) }
     }
 
-    private func retry() {
-        guard let chat else { return }
-        Task { await chat.retry() }
+    private func note(_ text: String, id: String) {
+        let label = UILabel()
+        label.accessibilityIdentifier = id
+        label.text = text
+        label.textColor = UIColor(Palette.textSecondary)
+        label.font = .preferredFont(forTextStyle: .footnote)
+        label.adjustsFontForContentSizeCategory = true
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        buttons.append(label)
     }
 
-    private func completeTapped() {
-        guard let chat, !complete.isLoading else { return }
-        complete.isLoading = true
-        Task { await chat.complete() }
+    private func button(_ title: String, id: String, primary: Bool = false, tap: @escaping @MainActor () -> Void) {
+        let button = RoundButton(title: title, size: .normal, display: primary ? .filled : .inverted)
+        button.isOutlined = !primary
+        button.accessibilityIdentifier = id
+        button.onTap = tap
+        if primary { button.isLoading = state.completing || handedOff }
+        buttons.append(button)
     }
 
-    @objc private func transcriptTapped() { view.endEditing(true) }
-
-    @objc private func edited() {
-        let empty = (text.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        send.isEnabled = !empty
-        send.alpha = empty ? 0.4 : 1
-    }
-
-    // MARK: Drawing
-
-    /// From `old` to `state`: views made and dropped, then one motion for
-    /// all of it.
-    private func update(from old: OnboardingChatState, animated: Bool) {
+    private func redraw() {
         guard isViewLoaded else { return }
-        view.layoutIfNeeded()
-        let reduce = UIAccessibility.isReduceMotionEnabled
-        let first = old.status == nil
-        let typingFrame: CGRect? = shows.typing && typing.alpha > 0 ? typing.frame : nil
-        var grown: [ChatBubble] = []
-        var faded: [UIView] = []
-        var gone: [UIView] = []
-        var revealed: [UIView] = []
-        var taken: ChatBubble?
-
-        let known = Set(old.items.map(\.id))
-        for item in state.items where bubbles[item.id] == nil {
-            // Taken: the bubble sent becomes the transcript's own.
-            if item.role == .user, let sent = pending, state.sending == nil, sent.words.attributedText.string == item.text, !known.contains(item.id) {
-                bubbles[item.id] = sent
-                pending = nil
-                sent.accessibilityIdentifier = "cloud-chat-user-\(item.id)"
-                taken = sent
-                continue
-            }
-            let bubble = ChatBubble(role: item.role)
-            bubble.set(item.text)
-            bubble.accessibilityIdentifier = "cloud-chat-\(item.role.rawValue)-\(item.id)"
-            scroll.addSubview(bubble)
-            bubbles[item.id] = bubble
-            guard animated, !first else { continue }
-            if item.role == .agent { grown.append(bubble) } else { faded.append(bubble) }
-        }
-        // Superseded, or refused for good: the answer sent goes.
-        if state.sending == nil, let sent = pending {
-            pending = nil
-            gone.append(sent)
-        }
-        var launched: (ChatBubble, CGRect)?
-        if let sending = state.sending, pending == nil {
-            let bubble = ChatBubble(role: .user)
-            bubble.set(sending.reply.text)
-            bubble.accessibilityIdentifier = "cloud-chat-pending"
-            scroll.addSubview(bubble)
-            pending = bubble
-            if animated, let launch { launched = (bubble, launch) } else if animated { faded.append(bubble) }
-        }
-        launch = nil
-
-        let was = shows
-        var now = Shown()
-        now.typing = state.typing
-        now.problem = state.problem != nil
-        now.hint = state.reconnecting && (state.sending != nil || state.completing)
-        now.complete = state.completable
-        let input = state.shownInput
-        if case .text = input { now.bar = true }
-        shows = now
-
-        if let shown = state.problem {
-            problem.label.string = Strings.CloudOnboardingChat.problem(shown)
-            problem.offersRetry = { if case .read = shown { true } else { false } }()
-        }
-        complete.isLoading = state.completing || handedOff
-        if case .text(let placeholder) = input {
-            text.attributedPlaceholder = NSAttributedString(string: placeholder ?? Strings.CloudOnboardingChat.placeholder,
-                                                            attributes: [.foregroundColor: UIColor(Palette.startTextSecondary).withAlphaComponent(0.5)])
-            if let returned = state.returned, (text.text ?? "").isEmpty { text.text = returned }
-        }
-        let offered: [OnboardingChatInput.Option] = if case .options(let list) = input { list } else { [] }
-        if offered != shownOptions {
-            gone += options
-            options = offered.enumerated().map { index, option in
-                let button = RoundButton(title: option.label, size: .normal, display: .inverted)
-                button.glass = .regular
-                button.label.color = Palette.startText
-                button.accessibilityIdentifier = "cloud-chat-option-\(index)"
-                button.onTap = { [weak self, weak button] in
-                    guard let self, let button else { return }
-                    picked(option, from: button)
-                }
-                footer.addSubview(button)
-                return button
-            }
-            shownOptions = offered
-            revealed += options
-        }
-        // Options, nothing to give, or Complete: the keyboard has nothing
-        // to type into. An answer on its way, and the agent writing after
-        // it, keep it, for the next question.
-        if !now.bar, state.sending == nil, state.status != .working, text.isFirstResponder { text.resignFirstResponder() }
-        if now.bar, !was.bar { revealed.append(bar) }
-        if now.complete, !was.complete { revealed.append(complete) }
-        edited()
-
-        // The message grows out of the dots: their bubble grows with it to
-        // its frame and fades as the message fades in over it, so neither
-        // ever leaves a gap.
-        let morph = typingFrame != nil && !grown.isEmpty && !reduce && animated
-        // Where the new ones start, before anything moves.
-        UIView.performWithoutAnimation {
-            for bubble in grown {
-                bubble.prepare(textWidth: textWidth)
-                bubble.alpha = 0
-                if morph, let typingFrame {
-                    bubble.frame = typingFrame
-                    bubble.place(text: bubble.words.frame)
-                    bubble.words.alpha = 0
+        buttons.forEach { $0.removeFromSuperview() }
+        buttons = []
+        controls.isUserInteractionEnabled = !handedOff && !state.completing
+        let working = state.typing && history == nil && state.status != nil
+        surface.status(state.reconnecting ? .connecting : .online, activity: working ? .init(phase: .working, startedAt: nil) : nil, loaded: state.status != nil || state.problem != nil)
+        // Account chat does not report presence. Only show known worker and transport states.
+        if !working && !state.reconnecting && (state.status != nil || state.problem != nil) { surface.header.status = "" }
+        if let problem = state.problem {
+            note(Words.problem(problem), id: "cloud-chat-problem")
+            if case .read = problem {
+                button(Words.tryAgain, id: "cloud-chat-retry") { [weak self] in
+                    if let chat = self?.chat { Task { await chat.retry() } } else { self?.readHistory() }
                 }
             }
-            if let (bubble, from) = launched {
-                bubble.prepare(textWidth: textWidth)
-                if reduce {
-                    bubble.alpha = 0
-                } else {
-                    bubble.frame = view.convert(from, to: scroll)
-                    bubble.place(text: bubble.words.frame)
-                }
-            }
-            for view in faded { view.alpha = 0 }
-            if now.typing, !was.typing, !reduce {
-                typing.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
-            }
-            for view in revealed {
-                view.alpha = 0
-                if !reduce { view.transform = CGAffineTransform(translationX: 0, y: 12) }
-            }
+        } else if state.reconnecting { note(Words.reconnecting, id: "cloud-chat-reconnecting") }
+        if state.composerReplyTo != nil, history == nil {
+            let placeholder: String? = if case .text(let value) = state.shownInput { value } else { nil }
+            card.isHidden = false
+            card.configuration.placeholder = placeholder ?? Strings.Composer.reply(to: Words.team)
+            if let text = state.returned, card.text.isEmpty { card.text = text }
+            agentInputCardDidChangeText(card)
+        } else {
+            if !card.isHidden { card.textView.resignFirstResponder() }
+            card.isHidden = true
         }
-        if now.typing { typing.animate(reduce: reduce) } else { typing.stop() }
-        // What comes into sight is put where it goes, not moved there.
-        snapping = revealed + faded
-        if now.typing, !was.typing { snapping.append(typing) }
-        if now.problem, !was.problem { snapping.append(problem) }
-        if now.hint, !was.hint { snapping.append(hint) }
-        defer { snapping = [] }
-
-        let settle = {
-            self.view.setNeedsLayout()
-            self.view.layoutIfNeeded()
-            self.typing.transform = .identity
-            if let first = grown.first, morph {
-                self.typing.bounds.size = first.bounds.size
-                self.typing.center = first.center
+        scrim.isHidden = card.isHidden
+        if case .options(let list) = state.shownInput, let awaiting = state.awaiting, let chat {
+            let pick: (OnboardingChatInput.Option) -> Void = { [weak self] option in
+                guard let self, self.state.awaiting == awaiting, self.controls.isUserInteractionEnabled else { return }
+                self.controls.isUserInteractionEnabled = false
+                Task { await chat.send(.option(option), replyingTo: awaiting) }
+            }
+            if let question = state.questionUI, question.awaiting == awaiting,
+               question.document.elements.values.allSatisfy({ element in
+                   element["type"]?.stringValue != "icon" || GenUIIcons.exists(element["props"]?["name"]?.stringValue ?? "")
+               }) {
+                let block = GenUIBlockView()
+                block.accessibilityIdentifier = "cloud-chat-question"
+                block.interaction.onAction = { key, action in
+                    if let option = question.option(key, action: action) { pick(option) }
+                }
+                buttons.append(block)
             } else {
-                self.typing.alpha = now.typing ? 1 : 0
-                for bubble in grown { bubble.alpha = 1 }
-            }
-            self.problem.alpha = now.problem ? 1 : 0
-            self.hint.alpha = now.hint ? 1 : 0
-            if !now.complete { self.complete.alpha = 0 }
-            if !now.bar { self.bar.alpha = 0 }
-            // On its way: dimmed, until taken.
-            for view in faded { view.alpha = view === self.pending ? 0.6 : 1 }
-            if let (bubble, _) = launched { bubble.alpha = 0.6 }
-            taken?.alpha = 1
-            for view in gone { view.alpha = 0 }
-        }
-        let cleanup = { for view in gone { view.removeFromSuperview() } }
-        guard animated else {
-            UIView.performWithoutAnimation {
-                settle()
-                for view in revealed { view.alpha = 1; view.transform = .identity }
-                for bubble in grown { bubble.words.alpha = 1 }
-            }
-            return cleanup()
-        }
-        let motion = reduce ? UIViewPropertyAnimator(duration: 0.25, curve: .easeInOut)
-            : UIViewPropertyAnimator(duration: 0.65, dampingRatio: 0.78)
-        motion.isUserInteractionEnabled = true
-        motion.addAnimations(settle)
-        motion.addCompletion { _ in cleanup() }
-        motion.startAnimation()
-        if morph {
-            typing.fadeDots()
-            UIView.animate(withDuration: 0.22, delay: 0.06, options: [.allowUserInteraction]) {
-                for bubble in grown { bubble.alpha = 1 }
-            }
-            UIView.animate(withDuration: 0.25, delay: 0.24, options: [.allowUserInteraction]) {
-                self.typing.alpha = 0
-            } completion: { _ in
-                self.typing.showDots()
-            }
-        }
-        if !grown.isEmpty {
-            UIView.animate(withDuration: 0.35, delay: reduce ? 0 : 0.18, options: [.allowUserInteraction]) {
-                for bubble in grown { bubble.words.alpha = 1 }
-            }
-        }
-        if !revealed.isEmpty {
-            // Once the message has landed.
-            let delay = grown.isEmpty && launched == nil ? 0 : (reduce ? 0.2 : 0.35)
-            UIView.animate(withDuration: 0.35, delay: delay, options: [.allowUserInteraction, .curveEaseOut]) {
-                for view in revealed {
-                    view.alpha = 1
-                    view.transform = .identity
+                for (index, option) in list.enumerated() {
+                    button(option.label, id: "cloud-chat-option-\(index)") { pick(option) }
                 }
             }
         }
+        if state.completable && history == nil {
+            let offer = state.items.last?.id
+            if let stack = state.setupUI {
+                let block = GenUIBlockView()
+                block.interaction.onAction = { [weak self] key, action in
+                    guard let target = stack.connections[key], target.action == action else { return }
+                    self?.finish(target, offer: offer)
+                }
+                buttons.append(block)
+            }
+            let complete = RoundButton(title: state.setupUI == nil ? Words.complete : Strings.CloudOnboarding.skip, size: .normal, display: .inverted)
+            complete.accessibilityIdentifier = "cloud-chat-complete"
+            complete.isLoading = state.completing || handedOff
+            complete.onTap = { [weak self] in self?.finish(nil, offer: offer) }
+            buttons.append(complete)
+        }
+        buttons.forEach { controls.addSubview($0) }
+        planned = nil
+        view.setNeedsLayout()
     }
 
-    /// The transcript's rows, top to bottom, with their views.
-    private func rows(textWidth: CGFloat, column: CGFloat) -> [(OnboardingChatLayout.Row, UIView)] {
-        var rows: [(OnboardingChatLayout.Row, UIView)] = []
-        for item in state.items {
-            guard let bubble = bubbles[item.id] else { continue }
-            let size = bubble.textSize(width: textWidth)
-            rows.append((item.role == .agent ? .agent(size) : .user(size), bubble))
+    private func followKeyboard(_ change: ChatUltraKeyboard.Change) {
+        guard viewIfLoaded?.window != nil else { return }
+        ChatComposerMotion.follow(list: transcript.list, riders: [card, scrim], scrim: scrim, finishes: change.finishes) {
+            motion = change
+            defer { motion = nil }
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
         }
-        if let pending { rows.append((.user(pending.textSize(width: textWidth)), pending)) }
-        if shows.hint, !shows.complete { rows.append((.note(hint.sizeThatFits(CGSize(width: column, height: 40))), hint)) }
-        if shows.typing { rows.append((.typing, typing)) }
-        if shows.problem { rows.append((.problem(problem.size(width: column)), problem)) }
-        if shows.complete { rows.append((.complete(complete.sizeThatFits(CGSize(width: min(column, Self.pill), height: 50))), complete)) }
-        if shows.hint, shows.complete { rows.append((.problem(CGSize(width: column, height: hint.lineHeight)), hint)) }
-        return rows
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let size = view.bounds.size
         let safe = LayoutInsets(view.safeAreaInsets)
-        let column = OnboardingChatLayout.column(width: size.width, safeArea: safe)
-
-        // The footer: what the agent waits for; the bar keeps its room.
-        let barLayout = OnboardingChatLayout.textBar(column: column, field: OnboardingChatLayout.Metrics.field)
-        var footerHeight = barLayout.height
-        if !options.isEmpty {
-            let placed = OnboardingChatLayout.options(options.map { $0.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 50)) }, column: column)
-            footerHeight = max(footerHeight, placed.height)
-            for (button, frame) in zip(options, placed.frames) { put(button, frame) }
-        }
-        let screen = OnboardingChatLayout.screen(size: size, safeArea: safe, keyboardTop: draggedTop ?? keyboardTop, footer: footerHeight)
-        footer.setLayoutFrame(screen.footer)
-        bar.setLayoutFrame(CGRect(x: 0, y: 0, width: size.width, height: barLayout.height))
-        field.setLayoutFrame(barLayout.field)
-        send.setLayoutFrame(barLayout.send)
-        text.setLayoutFrame(OnboardingChatLayout.typed(in: barLayout.field, send: barLayout.send))
-
-        let barBottom = navigationController.map { $0.navigationBar.frame.maxY } ?? safe.top
-        let wasBottom = scroll.contentSize.height - scroll.bounds.height
-        let pinned = scroll.contentOffset.y >= wasBottom - 4
-        scroll.setLayoutFrame(screen.transcript)
-        textWidth = OnboardingChatLayout.textWidth(column: column.width)
-        let rows = rows(textWidth: textWidth, column: column.width)
-        let placed = OnboardingChatLayout.transcript(rows.map(\.0), column: column, room: max(0, screen.transcript.height - barBottom))
-        for ((_, view), place) in zip(rows, placed.rows) {
-            put(view, place.frame) {
-                (view as? ChatBubble)?.place(text: place.text.offsetBy(dx: -place.frame.minX, dy: -place.frame.minY))
+        let maxWidth = ContentWidth.maxWidth
+        surface.header.maxWidth = ChatTitleLayout.maxWidth(barWidth: size.width)
+        let guide = view.keyboardLayoutGuide.layoutFrame.minY
+        keyboard?.prepareLayout(guideTop: guide)
+        let top = keyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guide) : nil } ?? guide
+        let compact = ChatScreenLayout.compacts(size: size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, restingCardHeight: card.restingHeight(fitting:))
+        if card.configuration.compact != compact { card.configuration.compact = compact }
+        let layout = ChatScreenLayout(size: size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth) { card.isHidden ? 0 : card.height(fitting: $0) }
+        card.setLayoutFrame(layout.card)
+        scrim.setLayoutFrame(ChatFootLayout(size: size, card: layout.card).scrim)
+        header.setLayoutFrame(layout.headerScrim)
+        if transcript.frame != view.bounds { transcript.frame = view.bounds }
+        transcript.setViewport(frame: layout.list, insets: UIEdgeInsets(top: layout.listTop, left: 0, bottom: layout.listBottom, right: 0), keyboard: motion)
+        keyboard?.refresh()
+        let width = layout.list.width
+        let limit = OnboardingChatLayout.measure(width: width, maxContentWidth: maxWidth)
+        let sizes = buttons.map { item in
+            if let block = item as? GenUIBlockView, let document = state.questionUI?.document ?? state.setupUI?.document {
+                let identity = state.questionUI.map { "question/" + $0.awaiting } ?? "setup"
+                let embed = GenUIMessageEmbed(agentId: nil, toolCallId: identity, document: document, width: limit, environment: traitCollection.textEnvironment)
+                var runs = GenUIRuns(host: GenUIHost(server: .happyAgent, origin: true, secretActions: false, plugins: false), sends: false)
+                runs.question = state.questionUI
+                runs.connectionsOnly = state.questionUI == nil
+                block.show(embed.planner, width: limit, identity: embed.identity, files: nil, runs: runs)
+                return CGSize(width: limit, height: embed.height)
             }
+            if let button = item as? RoundButton { return button.sizeThatFits(CGSize(width: min(limit, 280), height: .greatestFiniteMagnitude)) }
+            return item.sizeThatFits(CGSize(width: limit, height: .greatestFiniteMagnitude))
         }
-        scroll.contentInset.top = barBottom
-        scroll.verticalScrollIndicatorInsets.top = barBottom
-        scroll.contentSize = CGSize(width: size.width, height: placed.height)
-        // New rows, or the room changing while the last was in sight: it stays in sight.
-        let bottom = max(-barBottom, placed.height - scroll.bounds.height)
-        if rows.count != rowCount || (pinned && !scroll.isTracking) || scroll.contentOffset.y > bottom {
-            scroll.contentOffset.y = bottom
-        }
-        rowCount = rows.count
-        keyboard.refresh()
-    }
-
-    /// Moves `view` to `frame` by its centre and size, so a transform
-    /// (sliding in) stays its own; one coming into sight, or never placed,
-    /// goes there at once.
-    private func put(_ view: UIView, _ frame: CGRect, also: @escaping () -> Void = {}) {
-        let apply = {
-            view.bounds.size = frame.size
-            view.center = CGPoint(x: frame.midX, y: frame.midY)
-            also()
-        }
-        if view.bounds.isEmpty || snapping.contains(where: { $0 === view }) { UIView.performWithoutAnimation(apply) } else { apply() }
-    }
-
-    // MARK: The keyboard
-
-    /// The footer goes with the keyboard: to where it ends, in its time, on
-    /// its curve, the transcript with it.
-    @objc private func keyboardWillChange(_ note: Notification) {
-        // A finger's release or return already carries the screen.
-        if isViewLoaded, keyboard.handle(note) { return }
-        guard isViewLoaded, let window = view.window,
-              let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
-        let local = view.convert(end, from: window.screen.coordinateSpace)
-        let docked = local.maxY >= view.bounds.maxY - 1
-        let top: CGFloat? = !docked || local.isEmpty || local.minY >= view.bounds.maxY - view.safeAreaInsets.bottom - 0.5 ? nil : local.minY
-        draggedTop = nil
-        guard top != keyboardTop else { return }
-        keyboardTop = top
-        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
-        let curve = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.uintValue ?? 7
-        guard duration > 0 else { return view.setNeedsLayout() }
-        UIView.animate(withDuration: duration, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState, .allowUserInteraction]) {
-            self.view.setNeedsLayout()
-            self.view.layoutIfNeeded()
+        let footer = OnboardingChatLayout(width: width, maxContentWidth: maxWidth, sizes: sizes)
+        for (button, frame) in zip(buttons, footer.frames) { button.setLayoutFrame(frame) }
+        transcript.footer = buttons.isEmpty ? nil : (controls, footer.height)
+        let key = ChatPlanner.Key(width: width, maxContentWidth: maxWidth, environment: traitCollection.textEnvironment, agentFace: Self.sender)
+        guard width > 0, planned != key else { return }
+        planned = key
+        planning?.cancel()
+        let (state, planner, copied) = (state, planner, copied)
+        planning = Task { [weak self] in
+            let items = await Task.detached(priority: .userInitiated) { Self.messages(state) }.value
+            let plans = await planner.plans(items, key: key, copied: copied, opened: Set(items.map(\.id)))
+            guard let self, !Task.isCancelled else { return }
+            transcript.apply(plans, animated: !self.plans.isEmpty)
+            self.plans = plans
         }
     }
 
-    /// A finger has the keyboard: the footer follows it at once. Let go
-    /// of, it goes down or back up, the footer with it on its motion.
-    private func keyboardDriven(_ change: CloudStageKeyboard.Change) {
-        guard isViewLoaded, view.window != nil else { return }
-        if change.dragging {
-            draggedTop = change.top
-            UIView.performWithoutAnimation {
-                view.setNeedsLayout()
-                view.layoutIfNeeded()
-            }
-            return
+    nonisolated private static func messages(_ state: OnboardingChatState) -> [ChatItem] {
+        var items = state.items.map { item in
+            ChatItem(id: "chat:" + item.id, role: item.role == .agent ? .agent : .user, pieces: [.text(item.text)], delivery: .sent,
+                     time: (try? Date(item.createdAt, strategy: .iso8601)).map { $0.timeIntervalSince1970 * 1000 },
+                     author: nil)
         }
-        draggedTop = nil
-        keyboardTop = change.top >= view.bounds.maxY - view.safeAreaInsets.bottom - 0.5 ? nil : change.top
-        guard let motion = change.motion else { return view.setNeedsLayout() }
-        motion.addAnimations {
-            self.view.setNeedsLayout()
-            self.view.layoutIfNeeded()
+        if let pending = state.sending {
+            items.append(ChatItem(id: "pending:" + pending.replyTo, role: .user, pieces: [.text(pending.reply.text)], delivery: .sending))
         }
-        motion.startAnimation()
+        return items
     }
 }
 
-extension CloudOnboardingChatViewController: UITextFieldDelegate {
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        sendTyped()
-        return false
-    }
-
-    /// While an answer is on its way the bar is hidden but keeps the
-    /// keyboard, so the next question can be typed into at once: nothing
-    /// typed meanwhile goes anywhere.
-    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-        shows.bar
-    }
-}
-
-/// One message: the agent's on glass, the person's filled, its words
-/// selectable and its links tappable.
-private final class ChatBubble: UIView, UITextViewDelegate {
-    private let role: OnboardingChatItem.Role
-    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-    let words = UITextView()
-    private var attributed = NSAttributedString()
-
-    init(role: OnboardingChatItem.Role) {
-        self.role = role
-        super.init(frame: .zero)
-        layer.cornerRadius = OnboardingChatLayout.Metrics.radius
-        layer.cornerCurve = .continuous
-        clipsToBounds = true
-        if role == .agent {
-            glass.isUserInteractionEnabled = false
-            addSubview(glass)
-        } else {
-            backgroundColor = UIColor(Palette.roundButtonFill)
-        }
-        words.isEditable = false
-        words.isScrollEnabled = false
-        words.backgroundColor = .clear
-        words.textContainerInset = .zero
-        words.textContainer.lineFragmentPadding = 0
-        words.delegate = self
-        words.linkTextAttributes = [.foregroundColor: UIColor(role == .agent ? Palette.startText : Palette.roundButtonText),
-                                    .underlineStyle: NSUnderlineStyle.single.rawValue]
-        addSubview(words)
-        isAccessibilityElement = true
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    func set(_ text: String) {
-        let color = UIColor(role == .agent ? Palette.startText : Palette.roundButtonText)
-        attributed = role == .agent ? OnboardingChatMarkdown.render(text, color: color)
-            : TextStyles.startSlideBody.attributedString(text, color: color)
-        words.attributedText = attributed
-        accessibilityLabel = attributed.string
-        setNeedsLayout()
-    }
-
-    /// The words' own size, no wider than `width`.
-    func textSize(width: CGFloat) -> CGSize {
-        let rect = attributed.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-        return CGSize(width: min(width, ceil(rect.width)), height: ceil(rect.height))
-    }
-
-    /// Before it grows in: its words where they will rest, so the bubble
-    /// opens over them and they never move.
-    func prepare(textWidth: CGFloat) {
-        let p = OnboardingChatLayout.Metrics.padding
-        let size = textSize(width: textWidth)
-        words.frame = CGRect(x: p.left, y: p.top, width: size.width, height: size.height)
-    }
-
-    func place(text: CGRect) {
-        glass.frame = bounds
-        words.bounds.size = text.size
-        words.center = CGPoint(x: text.midX, y: text.midY)
-    }
-
-    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
-        guard case .link(let url) = textItem.content, LegacyMarkdown.isHTTPLink(url.absoluteString) else { return nil }
-        return defaultAction
-    }
-}
-
-/// The agent writing: three dots that hop in turn, on its glass; with
-/// Reduce Motion they pulse.
-private final class TypingBubble: UIView {
-    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-    private let dots = (0..<3).map { _ in UIView() }
-
-    init() {
-        super.init(frame: .zero)
-        layer.cornerRadius = OnboardingChatLayout.Metrics.radius
-        layer.cornerCurve = .continuous
-        clipsToBounds = true
-        addSubview(glass)
-        for dot in dots {
-            dot.backgroundColor = UIColor(Palette.startTextSecondary)
-            dot.layer.cornerRadius = OnboardingChatLayout.Metrics.dot / 2
-            addSubview(dot)
-        }
-        isAccessibilityElement = true
-        accessibilityLabel = Strings.CloudOnboardingChat.typing
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        glass.frame = bounds
-        for (dot, frame) in zip(dots, OnboardingChatLayout.dots(in: bounds.size)) {
-            dot.bounds.size = frame.size
-            dot.center = CGPoint(x: frame.midX, y: frame.midY)
+extension CloudOnboardingChatViewController: AgentChatTranscriptHost {
+    func show(_ plan: ChatRowPlan, in view: ChatPlanView) { view.apply(plan); placedChunks(of: plan, in: view) }
+    func placedChunks(of plan: ChatRowPlan, in view: ChatPlanView) { view.accessibilityLabel = plan.accessibilityLabel }
+    func transcriptScrolled() {}
+    func transcriptWillBeginDragging() {}
+    func transcriptDidEndDragging() {}
+    func transcriptTapped(_ action: ChatRowAction) {
+        if case .copyMessage(let id, let text) = action {
+            UIPasteboard.general.string = text
+            copied = id
+            planned = nil
+            view.setNeedsLayout()
         }
     }
-
-    func animate(reduce: Bool) {
-        guard dots[0].layer.animation(forKey: "typing") == nil else { return }
-        let start = CACurrentMediaTime()
-        for (index, dot) in dots.enumerated() {
-            let animation: CAAnimation
-            if reduce {
-                let pulse = CABasicAnimation(keyPath: "opacity")
-                pulse.fromValue = 1
-                pulse.toValue = 0.35
-                pulse.duration = 0.6
-                pulse.autoreverses = true
-                animation = pulse
-            } else {
-                let hop = CAKeyframeAnimation(keyPath: "transform.translation.y")
-                hop.values = OnboardingChatLayout.hop
-                hop.keyTimes = OnboardingChatLayout.hopTimes.map { NSNumber(value: $0) }
-                hop.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .linear)]
-                hop.duration = OnboardingChatLayout.hopCycle
-                animation = hop
-            }
-            animation.repeatCount = .infinity
-            animation.beginTime = start + Double(index) * OnboardingChatLayout.hopStagger
-            animation.isRemovedOnCompletion = false
-            dot.layer.add(animation, forKey: "typing")
-        }
-    }
-
-    func stop() { dots.forEach { $0.layer.removeAnimation(forKey: "typing") } }
-
-    /// The dots go first as the bubble grows into a message.
-    func fadeDots() {
-        UIView.animate(withDuration: 0.12) { self.dots.forEach { $0.alpha = 0 } }
-    }
-
-    func showDots() {
-        guard alpha == 0 else { return }
-        dots.forEach { $0.alpha = 1 }
-    }
-}
-
-/// Something that didn't go through: why, and, for a read, Try again.
-private final class ProblemView: UIView {
-    let label = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .center)
-    let retry = RoundButton(title: Strings.CloudOnboardingChat.tryAgain, size: .normal, display: .inverted)
-    var offersRetry = true {
-        didSet { retry.isHidden = !offersRetry; setNeedsLayout() }
-    }
-
-    init() {
-        super.init(frame: .zero)
-        retry.accessibilityIdentifier = "cloud-chat-retry"
-        retry.label.color = Palette.startText
-        addSubview(label)
-        addSubview(retry)
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    private func stack(width: CGFloat) -> (frames: [CGRect], height: CGFloat) {
-        CloudColumnLayout.stack([
-            .init(height: label.measurable.height(fitting: width)),
-            .init(size: offersRetry ? retry.sizeThatFits(CGSize(width: width, height: 44)) : .zero, gap: 4, centred: true),
-        ], width: width)
-    }
-
-    func size(width: CGFloat) -> CGSize { CGSize(width: width, height: stack(width: width).height) }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let frames = stack(width: bounds.width).frames
-        label.setLayoutFrame(frames[0])
-        retry.setLayoutFrame(frames[1])
-    }
-}
-
-/// The agent's Markdown, the subset the chat speaks: paragraphs, bold,
-/// italic, code, links and lists. Anything else reads as its plain text.
-enum OnboardingChatMarkdown {
-    static func render(_ markdown: String, color: UIColor) -> NSAttributedString {
-        let style = TextStyles.startSlideBody
-        let out = NSMutableAttributedString()
-        // A paragraph's room under it; a list item's less, so a list reads as one.
-        func spans(_ spans: [MarkdownSpan], indent: CGFloat = 0, bold: Bool = false, spacing: CGFloat = 10) -> NSAttributedString {
-            let line = NSMutableAttributedString()
-            for span in spans {
-                var attributes = style.attributes(color: color)
-                let face: FontFace = span.styles.contains(.code) ? .mono
-                    : bold || span.styles.contains(.bold) || span.styles.contains(.semibold) ? .semiBold
-                    : span.styles.contains(.italic) ? .italic : .regular
-                attributes[.font] = LegacyFonts.font(face, size: style.size)
-                if let url = span.url.flatMap(URL.init(string:)), LegacyMarkdown.isHTTPLink(url.absoluteString) { attributes[.link] = url }
-                line.append(NSAttributedString(string: span.text, attributes: attributes))
-            }
-            if let paragraph = (style.attributes(color: color)[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
-                paragraph.headIndent = indent
-                paragraph.paragraphSpacing = spacing
-                line.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: line.length))
-            }
-            return line
-        }
-        func block(_ text: NSAttributedString) {
-            if out.length > 0 { out.append(NSAttributedString(string: "\n", attributes: style.attributes(color: color))) }
-            out.append(text)
-        }
-        func widen(_ text: NSMutableAttributedString) {
-            let last = (text.string as NSString).paragraphRange(for: NSRange(location: text.length - 1, length: 0))
-            guard let paragraph = (text.attribute(.paragraphStyle, at: last.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
-            paragraph.paragraphSpacing = 10
-            text.addAttribute(.paragraphStyle, value: paragraph, range: last)
-        }
-        func plain(_ text: String) -> [MarkdownSpan] { [MarkdownSpan(text: text)] }
-        let blocks = ChatMarkdown.parse(markdown)
-        for (index, item) in blocks.enumerated() {
-            // A list's last item keeps a paragraph's room before what follows.
-            if index > 0, out.length > 0, case .list = blocks[index - 1] { widen(out) }
-            if index > 0, out.length > 0, case .numberedList = blocks[index - 1] { widen(out) }
-            switch item {
-            case .text(let s): block(spans(s))
-            case .header(_, let s): block(spans(s, bold: true))
-            case .list(let items):
-                for item in items { block(spans(plain(String(repeating: "   ", count: item.depth) + "•  ") + item.spans, indent: 18 + CGFloat(item.depth) * 14, spacing: 4)) }
-            case .numberedList(let items):
-                for item in items { block(spans(plain(String(repeating: "   ", count: item.depth) + "\(item.number).  ") + item.spans, indent: 22 + CGFloat(item.depth) * 14, spacing: 4)) }
-            case .codeBlock(_, let content), .mermaid(let content): block(spans([MarkdownSpan(styles: [.code], text: content)]))
-            case .quote(_, let text): block(spans(plain(text)))
-            case .options(let labels): block(spans(plain(labels.joined(separator: "\n"))))
-            case .buttons(let s): block(spans(s))
-            case .table, .image, .horizontalRule: continue
-            }
-        }
-        return out
-    }
+    func transcriptOpened(_ url: String) {}
+    func transcriptHeld(_ action: ChatRowAction, in view: UIView, frame: CGRect, at point: CGPoint) {}
 }
 #endif

@@ -5,7 +5,7 @@ public struct OnboardingFlow: Equatable, Sendable {
     public enum Event: Sendable {
         /// `resumed`: this phone left a walk under way here (`OnboardingCache.walking`),
         /// so home is covered before the gates are read.
-        case opened(joined: Bool = false, profiled: Bool = false, resumed: Bool = false)
+        case opened(joined: Bool = false, profiled: Bool = false, resumed: Bool = false, setup: ChatSetup? = nil)
         case read(Onboarding), shown(Top), leave(String), exit
         case completed(Int, String?), landed, settled
     }
@@ -21,6 +21,8 @@ public struct OnboardingFlow: Equatable, Sendable {
     public private(set) var closed = false
     private var later = false
     private var joined = false
+    public private(set) var connectChatGPT = false
+    private var suggested: ChatSetup?
     private var tickets = 0
 
     public init(onboarding: Onboarding? = nil) { self.onboarding = onboarding }
@@ -40,13 +42,15 @@ public struct OnboardingFlow: Equatable, Sendable {
     @discardableResult
     public mutating func step(_ event: Event) -> Complete? {
         switch event {
-        case .opened(let join, let profiled, let resumed):
+        case .opened(let join, let profiled, let resumed, let setup):
+            if let setup { suggested = setup }
             joined = joined || join
             if profiled { passed.insert("profile") }
             closed = false
             covered = joined || plan.map { $0.current != nil && (!later || $0.blocked) } ?? resumed
         case .read(let answer):
             onboarding = answer
+            if let handoff = answer.desktopHandoff, handoff.state != .none { suggested = nil }
             // A handoff can end or be revoked while the wait is visible.
             // The synthetic gate was never a server step to leave or skip.
             if answer.desktopHandoff?.waiting == true { passed.remove(Onboarding.computerGate) }
@@ -61,6 +65,7 @@ public struct OnboardingFlow: Equatable, Sendable {
             if let handoff = onboarding?.desktopHandoff {
                 guard handoff.state == .none, gate != Onboarding.computerGate || !handoff.required else { return nil }
             }
+            connectChatGPT = false
             passed.insert(gate)
             pinned = nil
             return settle(last: gate)
@@ -90,9 +95,20 @@ public struct OnboardingFlow: Equatable, Sendable {
         guard screen == .walking || (screen == .away && top != .other), let plan else { return nil }
         if let gate = plan.current {
             if screen == .away && (closed || later && !plan.blocked) { covered = false }
-            else { screen = .walking; pinned = gate.id }
+            else {
+                // The first pin alone can change. Leaving it returns to the original gate order.
+                let early = suggested?.gate
+                let target = plan.gates.first { $0.id == early && !passed.contains($0.id) && $0.canComplete && $0.status == .open }
+                let mayChoose = pinned == nil && gate.kind != .profile && onboarding?.desktopHandoff?.waiting != true
+                if pinned == nil { connectChatGPT = mayChoose && suggested == .chatgpt && target != nil }
+                screen = .walking
+                pinned = (mayChoose ? target : nil)?.id ?? gate.id
+                if gate.kind != .profile { suggested = nil }
+            }
             return nil
         }
+        suggested = nil
+        connectChatGPT = false
         if onboarding?.recoverPair == true {
             screen = .away; pinned = nil; covered = false; joined = false
             guard tickets == 0 else { return nil }

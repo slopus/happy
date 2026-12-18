@@ -30,6 +30,7 @@ final class OnboardingPresenter {
     struct Join {
         let joined, profiled: Bool
         var onboarding: Onboarding?
+        var setup: ChatSetup?
         var revision: UUID?
     }
     static var joins: [String: Join] = [:]
@@ -65,7 +66,7 @@ final class OnboardingPresenter {
         if let onboarding = join?.onboarding { driver.seed(onboarding) }
         // A walk left under way: the cover from home's first frame, not home.
         let resumed = session.isCloud && OnboardingCache.walking(id)
-        driver.send(.opened(joined: join?.joined == true, profiled: join?.profiled == true, resumed: resumed))
+        driver.send(.opened(joined: join?.joined == true, profiled: join?.profiled == true, resumed: resumed, setup: join?.setup))
         driver.presenter = self
         coverHome()
     }
@@ -105,6 +106,7 @@ final class OnboardingPresenter {
 
     func render() {
         let flow = driver.flow
+        (home as? AgentHomeViewController)?.interview = session.isCloud && flow.onboarding?.hasInterview == true
         if !flow.covered { cover?.removeFromSuperview(); cover = nil }
         guard let home, flow.top != .other else { return }
         if let onboarding = flow.onboarding, session.isCloud {
@@ -269,7 +271,9 @@ final class OnboardingPresenter {
         switch plan.stance == .act ? gate.kind : .unknown {
         case .profile: return profileScreen(gate)
         case .inference:
-            step = OnboardingInferenceViewController(context: context, session: session, handle: serverName, optional: plan.skippable)
+            let inference = OnboardingInferenceViewController(context: context, session: session, handle: serverName, optional: plan.skippable)
+            inference.requestChatGPT = driver.flow.connectChatGPT
+            step = inference
         case .plugins(let plugins):
             step = OnboardingPluginsViewController(context: context, session: session, plugins: plugins, optional: optional)
         case .mobileApp:

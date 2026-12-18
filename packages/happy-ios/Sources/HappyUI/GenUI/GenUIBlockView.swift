@@ -318,6 +318,7 @@ final class GenUIBlockView: UIView {
     var onHeight: ((CGFloat) -> Void)?
     private(set) var built: GenUIBuilt?
     private var host: NodeHostView?
+    private var connections: [UIView] = []
     private var snapping: [GenUICarouselSnap] = []
     private var loading: Task<Void, Never>?
     private var pictures: [Task<Void, Never>] = []
@@ -391,6 +392,68 @@ final class GenUIBlockView: UIView {
         }
     }
 
+    /// Like native form controls, setup cards use the renderer’s measured frames and
+    /// invoke its interaction. A workspace still checks the hosting session’s permissions.
+    private func installConnections(_ built: GenUIBuilt) {
+        connections.forEach { $0.removeFromSuperview() }
+        connections = []
+        for (placed, frame) in built.plan.root.flattened() {
+            guard case .press(let mark) = placed.mark, let connection = mark.connection,
+                  mark.action == connection.action else { continue }
+            let enabled = runs?(connection.action) == true
+            let button = UIButton(type: .custom)
+            button.frame = frame
+            button.accessibilityIdentifier = "cloud-chat-" + connection.rawValue
+            let card: UIView
+            switch connection {
+            case .chatgpt:
+                let title = Strings.CloudOnboarding.connectPlugin("ChatGPT")
+                var style = UIButton.Configuration.filled()
+                style.cornerStyle = .capsule
+                style.image = OnboardingProviderMark.chatGPTMark(side: 24)
+                style.imagePadding = 10
+                style.baseBackgroundColor = .label
+                style.baseForegroundColor = .systemBackground
+                style.title = title
+                style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                    var result = attributes
+                    result.font = .preferredFont(forTextStyle: .headline)
+                    return result
+                }
+                let content = UIButton(configuration: style)
+                button.accessibilityLabel = title
+                card = content
+            case .github:
+                let github = OnboardingGitHubCard(inline: true)
+                github.title = "GitHub"
+                github.picture.image = OnboardingToolLogos.image("github")
+                button.accessibilityLabel = Strings.CloudOnboarding.connectPlugin("GitHub")
+                card = github
+            case .inference:
+                let provider = CloudServerRow()
+                provider.state = .opens
+                provider.title.string = Strings.CloudOnboarding.inferenceTitle
+                provider.subtitleLines = 0
+                provider.picture.image = OnboardingProviderMark.tile(.chatGPT, side: CloudServerRowLayout.Metrics.picture)
+                provider.picture.layer.cornerRadius = 12
+                button.accessibilityLabel = provider.title.string
+                card = provider
+            }
+            card.frame = button.bounds
+            card.isUserInteractionEnabled = false
+            card.accessibilityElementsHidden = true
+            button.addSubview(card)
+            button.isEnabled = enabled
+            button.alpha = enabled ? 1 : 0.5
+            button.addAction(UIAction { [weak self] _ in
+                guard let self, runs?(connection.action) == true else { return }
+                interaction.activate(placed.key, connection.action, group: mark.group)
+            }, for: .touchUpInside)
+            addSubview(button)
+            connections.append(button)
+        }
+    }
+
     /// Shows nodes built off the main thread.
     func apply(_ built: GenUIBuilt, files: (any GenUIFiles)?) {
         self.built = built
@@ -404,6 +467,7 @@ final class GenUIBlockView: UIView {
         self.host = host
         snapping = []
         interaction.adopt(built.choices, secrets: built.secrets)
+        installConnections(built)
         bindForm()
         // Built for the appearance of its time; catch up with this one.
         if built.dark != dark { redraw() }

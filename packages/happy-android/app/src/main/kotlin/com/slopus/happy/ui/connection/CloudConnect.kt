@@ -43,6 +43,7 @@ import com.slopus.happy.connection.CloudInviteLink
 import com.slopus.happy.connection.CloudInviteService
 import com.slopus.happy.connection.inviteImage
 import com.slopus.happy.connection.CloudServer
+import com.slopus.happy.connection.ChatSetup
 import com.slopus.happy.connection.CloudOnboardingChat
 import com.slopus.happy.connection.OnboardingChatApi
 import com.slopus.happy.connection.OnboardingChatException
@@ -717,6 +718,9 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     private val expired = CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, CloudException.Reason.SignInRequired)
 
+    /** Consumed only after the same server has admitted this account and any profile is saved. */
+    var suggested: Pair<String, ChatSetup>? = null
+
     private val chatCalls = CloudOnboardingChat(account)
 
     /** The onboarding chat's calls; the server its Complete names was made here, so its sign-in is no join. */
@@ -798,7 +802,11 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         val (flow, joined) = entered ?: return false
         val done = flow.state.value as? ServerSignInState.Done ?: return false
         entered = null
-        if (joined || done.profiled) graph.agentSessions.session(done.account.id)?.onboarding?.send(OnboardingEvent.Opened(joined, done.profiled))
+        val setup = suggested?.takeIf { it.first == server.id }?.second
+        suggested = null
+        if (joined || done.profiled || setup != null) {
+            graph.agentSessions.session(done.account.id)?.onboarding?.send(OnboardingEvent.Opened(joined, done.profiled, setup = setup))
+        }
         // The server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         val id = done.account.id
@@ -897,11 +905,14 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     when {
         profile != null && screen is Screen.Entering -> CloudProfile(graph, driver.entry.value, profile, back)
         // The temporary server on its way: the chat's page already, the agent about to speak.
-        screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = back, canGoBack = !screen.home.onlyChats)
+        screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onRetry = {}, onBack = back, canGoBack = !screen.home.onlyChats)
         screen is Screen.Chatting -> OnboardingChatPage(
             api = network.second?.chat ?: CloudOnboardingChat(account),
             server = screen.server,
-            onCompleted = { named -> driver.send(Event.ChatCompleted(named)) },
+            onCompleted = { named, action ->
+                network.second?.suggested = action?.let { named.id to it }
+                driver.send(Event.ChatCompleted(named))
+            },
             onBack = back,
             canGoBack = !screen.home.onlyChats,
         )

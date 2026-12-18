@@ -179,6 +179,7 @@ class AgentHomeActions(
     /** Opens new work with "+"'s sheet up, for its first message's picture. */
     val onComposeWithPicture: () -> Unit = onCompose,
     val onOpenPlugins: () -> Unit = {},
+    val onInterview: (() -> Unit)? = null,
     val onOpenPipelines: () -> Unit = {},
     /** Starts a voice call on this connection ([com.slopus.happy.call.CallController]); null shows no voice button. */
     val onVoice: (() -> Unit)? = null,
@@ -417,6 +418,7 @@ fun AgentHomeScreen(
         // other than the network keeps it away (a pairing to redo, an update, a sign-in), which says so.
         !feed.loaded && !status.needsAction -> HomePhase.Loading
         !feed.loaded -> HomePhase.Unavailable
+        sidebar != null && actions.onInterview != null -> HomePhase.List
         // Fixed places alone are no home yet: the first chat is. Channels, DMs and Folders are, though empty: their
         // titles carry the + that starts one.
         shownFeed.rows.all { (it is AgentFeedRow.Section && !it.section.actionable) || it.homePage } -> HomePhase.Empty
@@ -534,6 +536,9 @@ fun AgentHomeScreen(
                                                 .padding(top = SidebarSpec.searchTop, bottom = SidebarSpec.searchGap)
                                                 .graphicsLayer { alpha = if (searching) 0f else 1f },
                                         )
+                                    }
+                                    if (sidebar != null && actions.onInterview != null) item(key = "external") {
+                                        InterviewShortcut(sidebar.selected == com.slopus.happy.ui.tablet.MainPanelKey.INTERVIEW, actions.onInterview)
                                     }
                                     if (banner != null) item(key = "banner", contentType = "banner") {
                                         Banner(banner, action, if (reduceMotion) Modifier else Modifier.animateItem(BANNER_FADE_IN, BANNER_PLACEMENT, BANNER_FADE_OUT))
@@ -882,6 +887,7 @@ fun AgentHome(
     messaging: com.slopus.happy.ui.messaging.MessagingHomeNavigation? = null,
     /** Opens the Chief of Staff with words already in its composer ([com.slopus.happy.ui.conversation.openChiefOfStaff]). */
     onAskChief: ((prefix: String) -> Unit)? = null,
+    onInterview: () -> Unit = {},
 ) {
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val connection = agents.firstOrNull { it.id == id } ?: return
@@ -939,7 +945,7 @@ fun AgentHome(
             return
         }
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging, onAskChief, onOpenInbox, onOpenMessage)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging, onAskChief, onOpenInbox, onOpenMessage, onInterview)
 }
 
 /**
@@ -1059,6 +1065,7 @@ private fun SignedInAgentHome(
     onAskChief: ((prefix: String) -> Unit)?,
     onOpenInbox: () -> Unit,
     onOpenMessage: (com.slopus.happy.agent.HappyLink.Message) -> Unit,
+    onInterview: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val newBotAsk = stringResource(R.string.sidebar_new_bot_ask)
@@ -1095,7 +1102,8 @@ private fun SignedInAgentHome(
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val push = servesPush(graph, id)
     val (messaging, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, onOpenInbox, onOpenMessage) {
+    val interview = session.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.onboarding?.hasInterview == true
+    val actions = remember(interview, onInterview, messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, onOpenInbox, onOpenMessage) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -1108,6 +1116,7 @@ private fun SignedInAgentHome(
             onOpenArtifacts = onOpenArtifacts,
             onOpenSpace = onOpenSpace,
             onOpenPlugins = onOpenPlugins,
+            onInterview = onInterview.takeIf { interview },
             onOpenPipelines = onOpenPipelines,
             onOpenSurface = onOpenSurface,
             onOpenArtifact = onOpenArtifact,

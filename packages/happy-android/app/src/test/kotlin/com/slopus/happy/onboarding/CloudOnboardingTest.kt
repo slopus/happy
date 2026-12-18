@@ -97,14 +97,30 @@ class CloudOnboardingTest {
     private class Server(private val answers: Map<String, Pair<Int, String>>) : Transport {
         val asked = mutableListOf<String>()
         var lastBody: String? = null
+        var lastCredential: String? = null
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             asked += "$method $path"
             lastBody = body?.decodeToString()
+            lastCredential = credential
             val (status, text) = answers["$method $path"] ?: (404 to """{"error":"Not found","code":"not_found"}""")
             return TransportResponse(status, mapOf("content-type" to "application/json"), text.toByteArray())
         }
 
         override suspend fun close() {}
+    }
+
+    @Test
+    fun interviewIsReadFromTheWorkspaceAsItsCreator() = runBlocking {
+        val request = "GET /v0/onboarding/interview"
+        val server = Server(mapOf(request to (200 to """{"items":[
+            {"id":"1","role":"agent","text":"Hello","created_at":"2026-01-02T00:00:00Z","option_id":null},
+            {"id":"2","role":"user","text":"Solo","created_at":"2026-01-02T00:00:02Z","option_id":"one"}]}""")))
+        val items = OnboardingApi.interview(AgentClient(server, "workspace-token"))
+        assertEquals(listOf(request), server.asked)
+        assertEquals("workspace-token", server.lastCredential)
+        assertEquals(listOf("Hello", "Solo"), items.map { it.text })
+        assertEquals("one", items.last().optionId)
+        assertNull(server.lastBody)
     }
 
     @Test

@@ -107,6 +107,7 @@ struct GenUIScrollMark {
 }
 
 struct GenUIPressMark {
+    var connection: GenUIConnection? = nil
     var action: GenUIAction?
     var role: GenUIPress.Role
     var group: String?

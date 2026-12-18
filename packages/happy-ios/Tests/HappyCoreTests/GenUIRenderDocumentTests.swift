@@ -9,7 +9,7 @@ final class GenUIRenderDocumentTests: XCTestCase {
     static let examples = [
         "01-stats", "02-chart-line", "03-chart-bar", "04-chart-donut", "05-gallery-grid", "06-gallery-carousel",
         "07-list", "08-table", "09-steps", "10-choices", "11-release", "12-labels", "13-secret", "14-cluster-secret",
-        "15-diff", "16-raw", "17-chart-options", "18-form", "19-form-pick", "20-form-approve",
+        "15-diff", "16-raw", "17-chart-options", "18-form", "19-form-pick", "20-form-approve", "21-connections", "22-chatgpt",
         "gen-7-02", "gen-7-05", "icons-and-colours",
     ]
 

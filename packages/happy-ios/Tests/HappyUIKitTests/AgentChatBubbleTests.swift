@@ -61,6 +61,21 @@ final class AgentChatBubbleTests: XCTestCase {
         }
     }
 
+    func testOnlyTheExternalAgentGetsItsPortrait() async {
+        let planner = ChatPlanner(syntax: CodeSyntaxService())
+        var key = ChatPlanner.Key(width: 320, maxContentWidth: 320, environment: nil)
+        let sender = ChatPersonFace(userId: HomeViewController.interviewID, mark: .happyTeam)
+        let messages = [ChatItem(id: "a", role: .agent, pieces: [.text("**Welcome**")], delivery: .sent), items()[0]]
+        func portraits(_ plans: [ChatRowPlan]) -> [String] {
+            plans.filter { plan in plan.items.contains { if case .face(sender, _) = $0 { true } else { false } } }.map(\.id)
+        }
+        let regular = await planner.plans(messages, key: key, copied: nil)
+        XCTAssertTrue(portraits(regular).isEmpty)
+        key.agentFace = sender
+        let external = await planner.plans(messages, key: key, copied: nil)
+        XCTAssertEqual(portraits(external), ["a"])
+    }
+
     func testAnAgentsReplyEndsTheRun() {
         var items = items()
         items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)

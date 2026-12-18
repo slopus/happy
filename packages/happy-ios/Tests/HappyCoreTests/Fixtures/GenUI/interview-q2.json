@@ -1,0 +1,266 @@
+{
+  "status": "waiting",
+  "cursor": "2.3",
+  "awaiting": "2",
+  "input": {
+    "kind": "options",
+    "options": [
+      {
+        "id": "idea",
+        "label": "Just an idea"
+      },
+      {
+        "id": "prototype",
+        "label": "I have a prototype"
+      },
+      {
+        "id": "existing",
+        "label": "I already have code"
+      }
+    ]
+  },
+  "items": [
+    {
+      "role": "agent",
+      "text": "Welcome to Happy! What brought you here?",
+      "id": "0",
+      "created_at": "2026-12-17T18:00:00Z"
+    },
+    {
+      "role": "user",
+      "text": "Build an app",
+      "option_id": "build",
+      "id": "1",
+      "created_at": "2026-12-17T18:00:01Z"
+    },
+    {
+      "role": "agent",
+      "text": "How far along are you?",
+      "id": "2",
+      "created_at": "2026-12-17T18:00:02Z"
+    }
+  ],
+  "question_ui": {
+    "genuiRender": 1,
+    "compiler": "1.0.0",
+    "fallback": "Choose one answer.",
+    "root": "choices",
+    "elements": {
+      "choices": {
+        "type": "box",
+        "props": {},
+        "children": [
+          "choices.options"
+        ]
+      },
+      "choices.options": {
+        "type": "box",
+        "props": {
+          "gap": "items",
+          "divide": "full",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.0",
+          "choices.1",
+          "choices.2"
+        ]
+      },
+      "choices.0": {
+        "type": "press",
+        "props": {
+          "action": {
+            "type": "message",
+            "text": "Just an idea"
+          },
+          "role": "item",
+          "group": "choices"
+        },
+        "children": [
+          "choices.0.row"
+        ]
+      },
+      "choices.0.row": {
+        "type": "box",
+        "props": {
+          "role": "item",
+          "direction": "row",
+          "gap": "inline",
+          "align": "center",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.0.icon",
+          "choices.0.texts",
+          "choices.0.chevron"
+        ]
+      },
+      "choices.0.icon": {
+        "type": "icon",
+        "props": {
+          "name": "sparkles",
+          "role": "leading"
+        }
+      },
+      "choices.0.texts": {
+        "type": "box",
+        "props": {
+          "gap": "related",
+          "grow": true
+        },
+        "children": [
+          "choices.0.label"
+        ]
+      },
+      "choices.0.label": {
+        "type": "text",
+        "props": {
+          "spans": [
+            {
+              "text": "Just an idea"
+            }
+          ],
+          "role": "item"
+        }
+      },
+      "choices.0.chevron": {
+        "type": "icon",
+        "props": {
+          "name": "chevron-right",
+          "tone": "muted",
+          "role": "inline"
+        }
+      },
+      "choices.1": {
+        "type": "press",
+        "props": {
+          "action": {
+            "type": "message",
+            "text": "I have a prototype"
+          },
+          "role": "item",
+          "group": "choices"
+        },
+        "children": [
+          "choices.1.row"
+        ]
+      },
+      "choices.1.row": {
+        "type": "box",
+        "props": {
+          "role": "item",
+          "direction": "row",
+          "gap": "inline",
+          "align": "center",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.1.icon",
+          "choices.1.texts",
+          "choices.1.chevron"
+        ]
+      },
+      "choices.1.icon": {
+        "type": "icon",
+        "props": {
+          "name": "play",
+          "role": "leading"
+        }
+      },
+      "choices.1.texts": {
+        "type": "box",
+        "props": {
+          "gap": "related",
+          "grow": true
+        },
+        "children": [
+          "choices.1.label"
+        ]
+      },
+      "choices.1.label": {
+        "type": "text",
+        "props": {
+          "spans": [
+            {
+              "text": "I have a prototype"
+            }
+          ],
+          "role": "item"
+        }
+      },
+      "choices.1.chevron": {
+        "type": "icon",
+        "props": {
+          "name": "chevron-right",
+          "tone": "muted",
+          "role": "inline"
+        }
+      },
+      "choices.2": {
+        "type": "press",
+        "props": {
+          "action": {
+            "type": "message",
+            "text": "I already have code"
+          },
+          "role": "item",
+          "group": "choices"
+        },
+        "children": [
+          "choices.2.row"
+        ]
+      },
+      "choices.2.row": {
+        "type": "box",
+        "props": {
+          "role": "item",
+          "direction": "row",
+          "gap": "inline",
+          "align": "center",
+          "leading": "icon"
+        },
+        "children": [
+          "choices.2.icon",
+          "choices.2.texts",
+          "choices.2.chevron"
+        ]
+      },
+      "choices.2.icon": {
+        "type": "icon",
+        "props": {
+          "name": "code",
+          "role": "leading"
+        }
+      },
+      "choices.2.texts": {
+        "type": "box",
+        "props": {
+          "gap": "related",
+          "grow": true
+        },
+        "children": [
+          "choices.2.label"
+        ]
+      },
+      "choices.2.label": {
+        "type": "text",
+        "props": {
+          "spans": [
+            {
+              "text": "I already have code"
+            }
+          ],
+          "role": "item"
+        }
+      },
+      "choices.2.chevron": {
+        "type": "icon",
+        "props": {
+          "name": "chevron-right",
+          "tone": "muted",
+          "role": "inline"
+        }
+      }
+    }
+  }
+}

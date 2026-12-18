@@ -29,6 +29,8 @@ data class CloudOnboarding(
     val chiefOfStaff: ChiefOfStaff? = null,
     /** Absent on older deployments. This answer belongs to this sign-in alone. */
     val desktopHandoff: DesktopHandoff? = null,
+    /** The signed-in member can read the completed Happy Team conversation. */
+    val hasInterview: Boolean = false,
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
@@ -87,6 +89,7 @@ data class CloudOnboarding(
                 finished = json["finished"].bool ?: json["completed"].bool ?: false,
                 blocking = json["blocking"].strings.orEmpty(),
                 desktopHandoff = handoff,
+                hasInterview = json["interview"].obj?.get("completed").bool == true,
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
                 chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let {

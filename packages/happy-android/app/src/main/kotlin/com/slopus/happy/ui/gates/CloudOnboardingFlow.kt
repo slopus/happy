@@ -409,6 +409,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 signInComputer = { code: com.slopus.happy.connection.ComputerCode? ->
                     nav.openComputerSignIn(code, connectionId, onboarding = true)
                 }.takeUnless { finishing },
+                connectChatGPT = flow.connectChatGPT,
                 inference = current?.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
                     // Only where what is added is kept, and whether Bedrock and a custom endpoint show: the step itself is the server's word.
                     val allowed = rememberDestinations(session)
@@ -571,6 +572,7 @@ class OnboardingActions(
     val leave: () -> Unit = {},
     /** The inference gate's providers; null while it isn't shown. */
     val inference: InferenceHost? = null,
+    val connectChatGPT: Boolean = false,
     /** The plugins gate's catalog; null while it isn't shown. */
     val plugins: PluginsHost? = null,
     /** The teammates gate's invites; null while it isn't shown. */

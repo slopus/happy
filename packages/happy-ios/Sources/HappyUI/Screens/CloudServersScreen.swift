@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyWire
 import AuthenticationServices
 import CryptoKit
 import GoogleSignIn
@@ -2484,7 +2485,9 @@ public enum CloudScreensPreview {
             listed(.serverTapped(temporary))
         case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid":
             let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
-            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme")
+            let setup = Bundle.main.url(forResource: "21-connections.render", withExtension: "json", subdirectory: "GenUI")
+                .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
+            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme", setupUI: setup)
             driver.chatPending = .memory()
             driver.limit = nil
             driver.asks = { _ in
@@ -2498,10 +2501,10 @@ public enum CloudScreensPreview {
                 Task { @MainActor in
                     for _ in 0..<100 {
                         try? await Task.sleep(for: .milliseconds(100))
-                        guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, chat.text.superview?.alpha == 1 else { continue }
+                        guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, !chat.card.isHidden else { continue }
                         try? await Task.sleep(for: .milliseconds(600))
-                        chat.text.text = scene == .invalid ? "Acme!!" : "Acme"
-                        _ = chat.textFieldShouldReturn(chat.text)
+                        chat.card.text = scene == .invalid ? "Acme!!" : "Acme"
+                        chat.agentInputCardDidPressSend(chat.card)
                         return
                     }
                 }

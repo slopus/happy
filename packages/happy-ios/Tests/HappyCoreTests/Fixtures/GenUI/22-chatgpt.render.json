@@ -1,0 +1,41 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "Connect ChatGPT in Happy.",
+  "root": "stack",
+  "elements": {
+    "stack": {
+      "type": "box",
+      "props": {
+        "gap": "blocks"
+      },
+      "children": [
+        "connection"
+      ]
+    },
+    "connection": {
+      "type": "press",
+      "props": {
+        "action": {
+          "type": "open",
+          "url": "happy://settings/providers/add/openai"
+        },
+        "role": "connect_chatgpt"
+      },
+      "children": [
+        "connection.label"
+      ]
+    },
+    "connection.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Connect ChatGPT"
+          }
+        ],
+        "role": "item"
+      }
+    }
+  }
+}

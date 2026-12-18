@@ -10,6 +10,9 @@ extension Strings {
         static let placeholder = "Message"
         static let send = "Send"
         static let complete = "Complete"
+        static let team = "Happy Team"
+        static let external = "External"
+        static let github = "Connect GitHub"
         static let tryAgain = "Try again"
         /// A server in Your servers whose chat is still open.
         static let listedTitle = "New server"

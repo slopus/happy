@@ -6,8 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
+import com.slopus.happy.connection.ChatOption
+import com.slopus.happy.connection.OnboardingQuestion
 import com.slopus.happy.connection.ChatOutcome
 import com.slopus.happy.connection.ChatRole
+import com.slopus.happy.connection.ChatSetup
 import com.slopus.happy.connection.ChatStatus
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudOnboardingChat
@@ -17,6 +20,8 @@ import com.slopus.happy.connection.OnboardingChatApi
 import com.slopus.happy.connection.OnboardingChatException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +72,9 @@ data class OnboardingChatState(
     val completing: Boolean = false,
     /** Several tries in a row didn't reach the server: a quiet "Reconnecting…". */
     val reconnecting: Boolean = false,
+    val setupUi: com.slopus.happy.genui.RenderDocument? = null,
+    val questionUi: OnboardingQuestion? = null,
+    val textReplyTo: String? = null,
 )
 
 /** What goes under the transcript now: nothing while an answer is on its way, the chat is completing, or something failed for good that isn't the answer's. */
@@ -75,6 +83,18 @@ val OnboardingChatState.shownInput: ChatInput
         pending != null || completing || status != ChatStatus.Waiting || awaiting == null -> ChatInput.None
         problem == ChatProblem.Read || problem == ChatProblem.Limited -> ChatInput.None
         else -> input
+    }
+
+/** Free text on a question or offer requires the server to name this exact agent turn.
+ * Delta reads can omit it, so validate against the assembled transcript. */
+val OnboardingChatState.composerReplyTo: String?
+    get() {
+        if (pending != null || completing || problem == ChatProblem.Read || problem == ChatProblem.Limited) return null
+        if (shownInput is ChatInput.Text) return awaiting
+        val anchor = textReplyTo?.takeIf { it.isNotBlank() } ?: return null
+        val last = items.lastOrNull() ?: return null
+        if (last.role != ChatRole.Agent || anchor != last.id) return null
+        return anchor.takeIf { status == ChatStatus.Completable || (shownInput is ChatInput.Options && awaiting == anchor) }
     }
 
 /** Where the answer on its way is kept, so it outlives the process and goes on when the chat opens again. */
@@ -138,7 +158,8 @@ class OnboardingChatModel(
     private var polling: Job? = null
     private var delivering: Job? = null
     private var completing: Job? = null
-    private var done: ((CloudServer) -> Unit)? = null
+    private var done: ((CloudServer, ChatSetup?) -> Unit)? = null
+    private var target: ChatSetup? = null
 
     /** On screen: reading starts, and an answer or Complete under way goes on. */
     fun show() {
@@ -166,10 +187,15 @@ class OnboardingChatModel(
         var tries = 0
         while (true) {
             try {
-                return call().also { mutableState.update { s -> s.copy(reconnecting = false) } }
+                return call().also {
+                    // A transport can finish a cancelled long poll after the send's response.
+                    currentCoroutineContext().ensureActive()
+                    mutableState.update { s -> s.copy(reconnecting = false) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 if (!transient(e)) throw e
                 tries++
                 if (tries >= RECONNECTING_AFTER) mutableState.update { it.copy(reconnecting = true) }
@@ -189,7 +215,7 @@ class OnboardingChatModel(
     /** A read from the cursor, then long polls, until the chat has nothing more to say. */
     private fun poll() {
         polling?.cancel()
-        if (!shown || state.value.problem == ChatProblem.Read) return
+        if (!shown || state.value.pending != null || state.value.problem == ChatProblem.Read) return
         polling = viewModelScope.launch {
             while (isActive && state.value.status.speaks) {
                 val before = state.value
@@ -215,36 +241,36 @@ class OnboardingChatModel(
         mutableState.update { state ->
             val known = state.items.mapTo(HashSet()) { it.id }
             val items = state.items + (answer.items + listOfNotNull(accepted)).distinctBy { it.id }.filter { it.id !in known }
-            // The answer on its way is in the transcript already (a read saw it before its response came): it is done.
-            val pending = state.pending?.takeUnless { p -> answered(items, p.replyTo) }
-            state.copy(items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending)
+            // Settle the pending answer and bind the next question in a single update.
+            state.copy(items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = null,
+                questionUi = answer.questionUi, textReplyTo = answer.textReplyTo,
+                setupUi = answer.setupUi.takeIf { answer.status == ChatStatus.Completable && items.lastOrNull()?.role == ChatRole.Agent })
         }
-        if (state.value.pending == null) answers.clear(server)
     }
 
-    /** Whether a person's item follows the agent item [replyTo]. */
-    private fun answered(items: List<ChatItem>, replyTo: String): Boolean {
-        val at = items.indexOfFirst { it.id == replyTo }
-        return at >= 0 && items.drop(at + 1).any { it.role == ChatRole.User }
-    }
-
-    /** Sends [text] typed in the field. */
-    fun send(text: String) {
+    fun send(replyTo: String, text: String): Boolean {
         val words = text.trim()
-        if (words.isNotEmpty()) send(ChatMessage.Text(words), words)
+        if (words.isEmpty() || replyTo != state.value.composerReplyTo) return false
+        return send(replyTo, ChatMessage.Text(words), words)
     }
 
-    /** Sends the option [id], labelled [label]. */
-    fun pick(id: String, label: String) = send(ChatMessage.Option(id), label)
-
-    private fun send(message: ChatMessage, label: String) {
+    /** The reply target belongs to the rendered row, even if its key and label recur. */
+    fun pick(replyTo: String, option: ChatOption) {
         val current = state.value
-        val replyTo = current.awaiting ?: return
-        if (current.pending != null) return
+        val input = current.shownInput as? ChatInput.Options ?: return
+        if (replyTo != current.awaiting || option !in input.options) return
+        send(replyTo, ChatMessage.Option(option.id), option.label)
+    }
+
+    private fun send(replyTo: String, message: ChatMessage, label: String): Boolean {
+        val current = state.value
+        if (replyTo.isBlank() || !shown || current.pending != null || current.completing) return false
+        polling?.cancel()
         val pending = PendingChatMessage(replyTo, message, label)
         answers.save(server, pending)
         mutableState.update { it.copy(pending = pending, problem = it.problem.takeIf { p -> p == ChatProblem.Read }) }
         deliver()
+        return true
     }
 
     /** The answer on its way, tried until the server takes it, moves past it or refuses it for good. */
@@ -266,20 +292,10 @@ class OnboardingChatModel(
                     else -> ChatProblem.Gone
                 }
                 mutableState.update { it.copy(pending = null, problem = problem) }
+                poll()
                 return@launch
             }
-            when (val outcome = answer.outcome) {
-                // Its bubble becomes the server's item, in the same place.
-                is ChatOutcome.Accepted -> {
-                    mutableState.update { it.copy(pending = null) }
-                    apply(answer.chat, outcome.item)
-                }
-                // The agent moved on: the answer goes, and what is asked now shows.
-                ChatOutcome.Superseded -> {
-                    mutableState.update { it.copy(pending = null) }
-                    apply(answer.chat)
-                }
-            }
+            apply(answer.chat, (answer.outcome as? ChatOutcome.Accepted)?.item)
             answers.clear(server)
             // What comes after the answer is read from here.
             poll()
@@ -287,9 +303,13 @@ class OnboardingChatModel(
     }
 
     /** Complete: [done] with the server under its real name, tried until the server answers. */
-    fun complete(done: (CloudServer) -> Unit) {
+    fun complete(offer: String?, action: ChatSetup?, done: (CloudServer, ChatSetup?) -> Unit) {
+        val current = state.value
+        if (offer != current.items.lastOrNull()?.id) return
+        if (current.completing || current.status != ChatStatus.Completable && current.status != ChatStatus.Completed || current.pending != null) return
+        if (action != null && (current.setupUi?.elements?.values?.none { (it as? com.slopus.happy.genui.Element.Press)?.connection == action } != false || current.items.lastOrNull()?.role != ChatRole.Agent)) return
         this.done = done
-        if (state.value.completing) return
+        target = action
         mutableState.update { it.copy(completing = true, problem = null) }
         if (shown) completing = finish()
     }
@@ -303,17 +323,17 @@ class OnboardingChatModel(
             mutableState.update { it.copy(completing = false, problem = ChatProblem.Complete) }
             return@launch
         }
-        done?.invoke(named)
+        done?.invoke(named, target)
     }
 
     /** Try again, for a problem trying again can help. */
-    fun retry(done: (CloudServer) -> Unit) {
+    fun retry(done: (CloudServer, ChatSetup?) -> Unit) {
         when (state.value.problem) {
             ChatProblem.Read -> {
                 mutableState.update { it.copy(problem = null) }
                 poll()
             }
-            ChatProblem.Complete -> complete(done)
+            ChatProblem.Complete -> complete(state.value.items.lastOrNull()?.id, target, done)
             else -> Unit
         }
     }

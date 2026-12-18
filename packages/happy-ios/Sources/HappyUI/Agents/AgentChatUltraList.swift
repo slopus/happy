@@ -254,6 +254,9 @@ final class AgentChatUltraList: UIView {
     /// may grow, and come out as they do (`ChatRevealDriver`). The last
     /// `queued` rows are the person's sends waiting under the work: the
     /// agent's newest row is the one above them.
+    /// Additional controls that scroll immediately below the newest row.
+    var footer: (view: UIView, height: CGFloat)?
+
     func apply(_ plans: [ChatRowPlan], intro: (view: UIView, height: CGFloat)? = nil, animated: Bool = false, moves: Bool = false, streaming: Bool = false, queued: Int = 0) {
         if isActive { startReveals(plans.dropLast(queued), streaming: streaming) }
         latest = (plans, intro)
@@ -340,6 +343,10 @@ final class AgentChatUltraList: UIView {
         let streamingIdentity = plans.last.map { "chat:row:\($0.id)" }
         // Worked out newest first, from the foot, then turned the natural
         // way up.
+        if let footer {
+            items.append(AgentChatIntroRow(identity: "chat:footer", content: footer.view, height: footer.height))
+            start += footer.height
+        }
         for plan in plans.reversed() {
             let identity = "chat:row:\(plan.id)"
             if rows[identity] == nil, landing == nil, let flight, flight.awaits(plan) {
@@ -633,7 +640,7 @@ extension AgentChatUltraList: ChatRevealHost {
 /// only gives it the width and the height it asked for.
 @MainActor
 private struct AgentChatIntroRow: ListRow {
-    let identity = "chat:intro"
+    var identity = "chat:intro"
     let content: UIView
     let height: CGFloat
     var revision: UInt64 { UInt64(height.rounded()) }

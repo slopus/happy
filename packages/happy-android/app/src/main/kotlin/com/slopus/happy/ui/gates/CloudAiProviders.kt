@@ -325,23 +325,33 @@ internal fun AiProviderRows(providers: List<AiProvider>, accounts: (AiProvider) 
  * semibold) over its line (15/20, one line), then the pill or chevron.
  */
 @Composable
-private fun AiProviderRow(provider: AiProvider, accounts: Int, onOpen: () -> Unit) {
+internal fun AiProviderRow(provider: AiProvider?, accounts: Int, onOpen: () -> Unit) {
     val colors = HappyTheme.colors
-    val name = aiName(provider)
+    val name = if (provider == null) stringResource(R.string.cloud_onboarding_inference_title) else aiName(provider)
     val count = if (accounts > 0) pluralResource(R.plurals.cloud_ai_accounts, accounts, accounts) else null
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = AiProviderSpec.rowMinHeight)
             .clip(RoundedCornerShape(CloudSpec.rowRadius))
-            .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
-            .clickable(role = Role.Button, onClick = onOpen)
+            .background(if (provider == null) colors.surfaceHigh else colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
+            .then(if (provider == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
             .semantics { if (count != null) contentDescription = "$name, $count" }
             .padding(AiProviderSpec.rowPadding)
-            .testTag(AiProviderTags.row(provider)),
+            .then(if (provider == null) Modifier else Modifier.testTag(AiProviderTags.row(provider))),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (provider == null) {
+            // No vendor has been selected yet. Show the chooser’s own provider marks.
+            Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                AiMark(AiProvider.ChatGpt, 32.dp, 9.dp, 22.dp)
+                AiMark(AiProvider.Claude, 32.dp, 9.dp, 22.dp)
+            }
+            Text(name, Modifier.weight(1f), style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold), color = colors.text)
+            Icon(Ionicon.ChevronForward, 16.dp, colors.textSecondary)
+            return@Row
+        }
         AiMark(provider)
         Column(Modifier.weight(1f)) {
             Text(name, style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -382,7 +392,7 @@ private fun AiProviderRow(provider: AiProvider, accounts: Int, onOpen: () -> Uni
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: String, onDismiss: () -> Unit) {
+internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: String, startPrivatePlan: Boolean = false, onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val locked by rememberUpdatedState(busy)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !locked })
@@ -399,7 +409,7 @@ internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: 
         modifier = Modifier.testTag(AiProviderTags.SHEET),
     ) {
         SheetStatusIcons()
-        AiProviderPanel(provider, host, server, onBusy = { busy = it }, onClose = { close() })
+        AiProviderPanel(provider, host, server, startPrivatePlan = startPrivatePlan, onBusy = { busy = it }, onClose = { close() })
     }
 }
 
@@ -422,7 +432,7 @@ internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: 
  * while it is up; what grows past the height (an error) scrolls.
  */
 @Composable
-internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: String, onBusy: (Boolean) -> Unit, onClose: () -> Unit) {
+internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: String, onBusy: (Boolean) -> Unit, onClose: () -> Unit, startPrivatePlan: Boolean = false) {
     val capabilities by host.capabilities.collectAsStateWithLifecycle()
     val ways = aiWays(provider, capabilities ?: CloudCapabilities.Permissive)
     // Each Add another is a new form: what was typed and the sign-in are let go.
@@ -442,6 +452,7 @@ internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: 
             host.changed()
         },
         onAnother = { attempt++ },
+        startPrivatePlan = startPrivatePlan && attempt == 0 && to == CloudDestination.Private && capabilities?.codexSignIn == true,
         onClose = onClose,
     )
     // Every state it can show, drawn over a host with nothing behind it: the tallest is the sheet's height.
@@ -475,6 +486,7 @@ private class SheetCalls(
     val onConnected: () -> Unit,
     val onAnother: () -> Unit,
     val onClose: () -> Unit,
+    val startPrivatePlan: Boolean = false,
 ) {
     companion object {
         val None = SheetCalls({}, {}, {}, {}, {})
@@ -537,7 +549,7 @@ private fun SheetContent(provider: AiProvider, host: InferenceHost, server: Stri
     androidx.compose.runtime.key(look.way, look.to) {
         when {
             provider == AiProvider.Custom -> CustomForm(top, host, onBusy, onDone)
-            look.way == AiWay.Plan -> ChatGptPlan(top, host, look.to, onDone)
+            look.way == AiWay.Plan -> ChatGptPlan(top, host, look.to, onDone, calls.startPrivatePlan)
             look.way == AiWay.Token -> ClaudeToken(top, host, look.to, onBusy, onDone)
             provider == AiProvider.Bedrock -> BedrockKeys(top, host, look.awsKeys, onBusy, onDone)
             else -> KeyForm(top, provider, host, look.to, onBusy, onDone)
@@ -761,7 +773,7 @@ private suspend fun attempt(failed: String, onBusy: (Boolean) -> Unit, setError:
  * the app's usual alert ([ChatGptFailureAlert]).
  */
 @Composable
-private fun ChatGptPlan(top: @Composable ColumnScope.() -> Unit, host: InferenceHost, to: CloudDestination, onDone: () -> Unit) {
+private fun ChatGptPlan(top: @Composable ColumnScope.() -> Unit, host: InferenceHost, to: CloudDestination, onDone: () -> Unit, start: Boolean) {
     val scope = rememberCoroutineScope()
     val run = remember { host.signIn(to, scope) }
     DisposableEffect(run) { onDispose { run.close() } }
@@ -772,8 +784,10 @@ private fun ChatGptPlan(top: @Composable ColumnScope.() -> Unit, host: Inference
     FollowBrowserSignIn(state, run) { openSignInPage(context, it, dark) }
     val running = state is CloudSignInRun.State.Starting || state is CloudSignInRun.State.Waiting
     ChatGptFailureAlert(state, onDismiss = run::dismissFailure)
-    // Spinning, it takes no tap.
-    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_providers_add_chatgpt), com.slopus.happy.ui.connection.trackedSignIn(state, com.slopus.happy.analytics.Control.ProviderSignIn, run::start), loading = running) }) {}
+    val signIn = com.slopus.happy.ui.connection.trackedSignIn(state, com.slopus.happy.analytics.Control.ProviderSignIn, run::start)
+    var started by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(start) { if (start && !started) { started = true; signIn() } }
+    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_providers_add_chatgpt), signIn, loading = running) }) {}
 }
 
 /** A Claude setup token: `claude setup-token` run where Claude Code is signed in, then what it prints. */

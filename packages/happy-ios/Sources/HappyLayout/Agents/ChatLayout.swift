@@ -520,11 +520,12 @@ public struct MessageLayout: Equatable, Sendable {
 
     /// The runs one under another, 8 apart, in the reading column, from
     /// `top` down, `bottom` left under the last.
-    public static func agent(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, parts: [Part], top: CGFloat = Metrics.marginV, bottom: CGFloat = Metrics.marginV) -> MessageLayout {
+    public static func agent(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, parts: [Part], top: CGFloat = Metrics.marginV, bottom: CGFloat = Metrics.marginV, showsFace: Bool = false) -> MessageLayout {
         typealias M = Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
-        let inner = agentInner(width: width, maxContentWidth: maxContentWidth)
-        let left = column.x + M.marginH
+        let lane = showsFace ? M.face + M.faceGap : 0
+        let inner = max(0, agentInner(width: width, maxContentWidth: maxContentWidth) - lane)
+        let left = column.x + M.marginH + lane
         var y = top
         var placed: [Placed] = []
         for part in parts {
@@ -562,7 +563,9 @@ public struct MessageLayout: Equatable, Sendable {
                 y += proposal.size.height
             }
         }
-        return MessageLayout(size: CGSize(width: max(0, width), height: y + bottom), parts: placed, bubble: nil, text: nil, pictures: [], status: nil)
+        let face = showsFace ? CGRect(x: column.x + M.marginH, y: top, width: M.face, height: M.face) : nil
+        let height = max(y, face?.maxY ?? 0) + bottom
+        return MessageLayout(size: CGSize(width: max(0, width), height: height), parts: placed, bubble: nil, text: nil, pictures: [], status: nil, face: face)
     }
 
     /// A person's message that may be longer than `foldLines`.

@@ -18,6 +18,8 @@ struct ChatPeople: Equatable, Sendable {
     /// them marked as it is planned (`ChatPlanner.runs`). Either way every
     /// bubble is the people bubble (`MessageLayout.Bubbles.messaging`).
     var messaging = false
+    /// External onboarding messages are words only, even if they contain Happy links.
+    var literal = false
 
     func name(_ userId: String?) -> String {
         guard let userId else { return "" }
@@ -54,6 +56,7 @@ actor ChatPlanner {
         /// The conversation's agent: a Gen UI's `message` is sent only
         /// into its origin agent's own.
         var agentId: String?
+        var agentFace: ChatPersonFace?
         /// A channel's people, or a team conversation's members other than
         /// the reader: nil where every person's message is the reader's own bubble.
         var people: ChatPeople?
@@ -324,7 +327,7 @@ actor ChatPlanner {
         switch item.role {
         case .agent:
             return Self.body(item, key: key, syntax: syntax, proposals: proposals, revealable: true, copied: copied) {
-                MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
+                MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0, showsFace: key.agentFace != nil)
             }
         case .user:
             // Desktop's own message: the text as written (Figtree 16/24), lines and all, in
@@ -349,7 +352,7 @@ actor ChatPlanner {
             }
             let written = ([text] + named).filter { !$0.isEmpty }.joined(separator: "\n\n")
             // Its links read as desktop's: under what they name now.
-            var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
+            var segments: [HappyReferences.PlainSegment] = key.people?.literal == true ? [.text(text)] : text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
             if !named.isEmpty { segments.append(.text((text.isEmpty ? "" : "\n\n") + named.joined(separator: "\n\n"))) }
             // In a channel or a team's conversation another person's message is at the left on the
             // quieter bubble, as Telegram draws a group's: their name
@@ -783,6 +786,7 @@ actor ChatPlanner {
         }
         let layout = layout(parts)
         var items: [ChatDrawItem] = []
+        if let face = key.agentFace, let frame = layout.face { items.append(.face(face, frame: frame)) }
         var hits: [ChatHit] = []
         var selectable: [ChatSelectable.Text] = []
         var proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = []

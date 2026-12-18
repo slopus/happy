@@ -246,6 +246,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                                 onOpenPlugins = { go.open(MainPanelKey.PLUGINS) { nav.navigate(com.slopus.happy.ui.plugins.PluginsRoute(account.id)) } },
                                 onOpenPipelines = { go.open(MainPanelKey.PIPELINES) { nav.navigate(com.slopus.happy.ui.pipelines.PipelinesRoute(account.id)) } },
                                 onOpenArtifact = { go.open(null) { nav.openArtifact(account.id, it) } },
+                                onInterview = { go.open(MainPanelKey.INTERVIEW) { nav.navigate(com.slopus.happy.ui.connection.InterviewRoute(account.id)) } },
                                 onOpenFeed = { go.open(MainPanelKey.FEED) { nav.navigate(AgentFeedRoute(account.id)) } },
                                 onOpenInbox = { go.open(MainPanelKey.INBOX) { nav.navigate(com.slopus.happy.ui.inbox.InboxRoute(account.id)) } },
                                 onOpenMessage = { link ->

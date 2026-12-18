@@ -246,6 +246,18 @@ private struct GenUIChatComputer: AgentTransport {
                 Self.message("u\(index)", role: "user", [.object(["type": .string("text"), "text": .string("Show me \(name).")])]),
                 Self.message("m\(index)", role: "agent", [.object(["type": .string("text"), "text": .string("Here it is.")]), call]),
             ]
+            if name == "21-connections" || name == "interview-opening" {
+                func text(_ words: String) -> JSONValue { .object(["type": .string("text"), "text": .string(words)]) }
+                messages = [Self.message("g", role: "agent", [text("Hi, I’m **Happy**. I’ll set up your server with you: it takes about a minute.\n\nFirst, what’s your team or company called?")])]
+                if name == "21-connections" {
+                    messages += [
+                        Self.message("u1", role: "user", [text("Acme")]),
+                        Self.message("q", role: "agent", [text("Nice to meet *Acme*. How many people will use it?")]),
+                        Self.message("u2", role: "user", [text("Just me")]),
+                        Self.message("m", role: "agent", [text("All set. Your server is **@acme**, with:\n\n- a shared feed for your team\n- agents that keep working with your laptop closed\n\nRead more in the [guide](https://happy.engineering/docs). Tap Complete to open it."), call]),
+                    ]
+                }
+            }
             if name == "form-answered", case .object(var answer) = Self.message("a\(index)", role: "user", [.object(["type": .string("text"), "text": .string(
                 "Where?: Other: Porto\nStart date: 2027-03-02\nHow many people: 14\nDietary needs: Vegetarian (veg), Gluten-free (gf)\nBringing a guest: yes"
             )])]) {
@@ -489,7 +501,7 @@ final class GenUIChatHarness {
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
             window.rootViewController = navigation
             window.layoutIfNeeded()
-            let chat = ChatViewController(session: session, agentId: "harness", title: "Gen UI", spaceId: nil, intro: nil)
+            let chat = ChatViewController(session: session, agentId: "harness", title: examples.contains("21-connections") || examples.contains("interview-opening") ? "Happy Team" : "Gen UI", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
             GymFrameMeter.installIfAsked(in: window)
             if let shot = value("-genuiShot", in: arguments) {

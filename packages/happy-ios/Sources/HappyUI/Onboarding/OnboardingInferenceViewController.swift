@@ -45,6 +45,21 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     private var retry: Task<Void, Never>?
     /// The gate was done when the step came, or turned done on it.
     private var gateDone = false
+    var requestChatGPT = false
+    private var readProviders = false
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        offerRequestedPlan()
+    }
+
+    private func offerRequestedPlan() {
+        guard requestChatGPT, readProviders, viewIfLoaded?.window != nil, !isBeingPresented,
+              navigationController?.topViewController === self else { return }
+        requestChatGPT = false
+        guard !gateDone, !destinations.isEmpty, providerRows.contains(where: { $0.provider == .chatGPT && $0.accounts == 0 }) else { return }
+        open(.chatGPT, requested: true)
+    }
 
     init(context: AppContext, session: Session, handle: String, optional: Bool) {
         self.session = session
@@ -158,6 +173,8 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
                 self.listing = read
                 failures = 0
                 showProviders()
+                readProviders = true
+                offerRequestedPlan()
                 say(nil)
             } catch {
                 guard let self, !Task.isCancelled else { return }
@@ -221,7 +238,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
 
     /// That provider's sheet, alone: no chooser first. ChatGPT's plan is
     /// asked of the server first, so the sheet opens as it stays.
-    func open(_ provider: ProviderRow.Provider) {
+    func open(_ provider: ProviderRow.Provider, requested: Bool = false) {
         guard let listed = providerRows.first(where: { $0.provider == provider }), presentedViewController == nil, !opening else { return }
         Analytics.shared.controlUsed(.gateInferenceConnect, on: .gate(.inference), provider: OnboardingProviderSheetViewController.kind(provider))
         opening = true
@@ -231,17 +248,20 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
             guard let self else { return }
             opening = false
             guard presentedViewController == nil, !row.ways.isEmpty else { return }
-            presentSheet(row)
+            if requested && (!row.ways.contains(.plan) || viewIfLoaded?.window == nil || gateDone) { return }
+            presentSheet(row, requested: requested)
         }
     }
 
-    private func presentSheet(_ row: ProviderRow) {
+    private func presentSheet(_ row: ProviderRow, requested: Bool) {
         let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: destinations, server: handle) { [weak self] vendor in
             guard let self else { return }
             Analytics.shared.inferenceConnected(vendor: vendor, connection: session.accountID)
             load()
             Task { @MainActor in try? await self.session.onboarding.read() }
         }
+        // Keep the destination confirmation when sign-in would share an account with the team.
+        sheet.startPrivatePlan = requested && destinations == [.mine]
         sheet.gate = .inference
         sheet.unavailable = { [weak self] cli in
             self?.unavailable.insert(cli)
@@ -288,6 +308,13 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
 @MainActor
 enum OnboardingProviderMark {
     private static var cache: [String: UIImage] = [:]
+
+    static func chatGPTMark(side: CGFloat) -> UIImage {
+        let size = CGSize(width: side, height: side)
+        return UIGraphicsImageRenderer(size: size).image { renderer in
+            draw(.openai, in: CGRect(origin: .zero, size: size), renderer.cgContext)
+        }.withRenderingMode(.alwaysTemplate)
+    }
 
     static func tile(_ provider: ProviderRow.Provider, side: CGFloat) -> UIImage? {
         let key = "\(provider.rawValue)-\(side)"

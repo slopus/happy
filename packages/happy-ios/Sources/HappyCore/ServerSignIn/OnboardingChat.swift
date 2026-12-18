@@ -1,3 +1,4 @@
+import HappyWire
 import Foundation
 
 // Happy Cloud's onboarding chat (happy-cluster docs/onboarding-chat.md): an
@@ -6,6 +7,8 @@ import Foundation
 // real name. The phone sees only the transcript and what input the agent
 // waits for. The connect flow (`CloudFlow`) knows only that the chat is
 // open and that it completed; everything here is the chat's own.
+
+public typealias ChatSetup = GenUIConnection
 
 /// One message of the transcript. It never changes once sent.
 public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
@@ -102,14 +105,31 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public var input: OnboardingChatInput
     /// The agent item the input answers: an answer's `reply_to`.
     public var awaiting: String?
+    public var textReplyTo: String?
     public var server: CloudServer
     public var cursor: String
     public var answer: OnboardingChatAnswer?
+    private var question: JSONValue?
+    private var setup: JSONValue?
+    private enum CodingKeys: String, CodingKey {
+        case status, items, input, awaiting, server, cursor, answer, textReplyTo = "text_reply_to", question = "question_ui", setup = "setup_ui"
+    }
+    public var questionUI: OnboardingQuestion? {
+        guard status == .waiting, let awaiting, !awaiting.isEmpty,
+              case .options(let options) = input, let question else { return nil }
+        return OnboardingQuestion(question, awaiting: awaiting, options: options)
+    }
+    public var setupUI: ConnectionStack? {
+        status == .completable ? setup.flatMap(ConnectionStack.init) : nil
+    }
 
     public init(status: OnboardingChatStatus, items: [OnboardingChatItem], input: OnboardingChatInput, awaiting: String?, server: CloudServer,
-                cursor: String, answer: OnboardingChatAnswer? = nil) {
+                cursor: String, answer: OnboardingChatAnswer? = nil, setupUI: JSONValue? = nil, questionUI: JSONValue? = nil, textReplyTo: String? = nil) {
         self.status = status; self.items = items; self.input = input; self.awaiting = awaiting; self.server = server; self.cursor = cursor
         self.answer = answer
+        self.textReplyTo = textReplyTo
+        question = questionUI
+        setup = setupUI
     }
 }
 
@@ -307,11 +327,14 @@ public struct OnboardingChatState: Equatable, Sendable {
     }
 
     public var items: [OnboardingChatItem] = []
+    public var questionUI: OnboardingQuestion?
+    public var setupUI: ConnectionStack?
     /// nil until the first read answers.
     public var status: OnboardingChatStatus?
     public var input: OnboardingChatInput = .none
     /// The agent item the input answers.
     public var awaiting: String?
+    private var textReplyTo: String?
     public var server: CloudServer?
     /// The answer on its way: shown as sending, the input hidden, until the
     /// server says it was accepted or superseded.
@@ -344,15 +367,32 @@ public struct OnboardingChatState: Equatable, Sendable {
         return input
     }
 
-    /// Complete shows under the last agent item.
-    public var completable: Bool { status == .completable || status == .completed }
+    /// The text composer is independent of the suggested answers. A delta can
+    /// name a message in the previous page, so validate after merging the items.
+    public var composerReplyTo: String? {
+        guard !signedOut, !completing, sending == nil else { return nil }
+        if case .read? = problem { return nil }
+        if case .text = shownInput { return awaiting }
+        guard let id = textReplyTo, !id.isEmpty, items.last?.role == .agent, items.last?.id == id else { return nil }
+        if status == .completable { return id }
+        if case .options = shownInput, awaiting == id { return id }
+        return nil
+    }
+
+    /// Complete and a text reply on the same turn are mutually exclusive.
+    public var completable: Bool { sending == nil && (status == .completable || status == .completed) }
 
     /// `read` applied: its items added once each, the rest replaced.
     mutating func apply(_ read: OnboardingChatRead) {
         var known = Set(items.map(\.id))
         for item in read.items where known.insert(item.id).inserted { items.append(item) }
         if let item = read.answer?.item, known.insert(item.id).inserted { items.append(item) }
+        if textReplyTo != read.textReplyTo || awaiting != read.awaiting { returned = nil }
+        if case .send? = problem, textReplyTo != read.textReplyTo { problem = nil }
+        textReplyTo = read.textReplyTo
         status = read.status
+        questionUI = read.questionUI
+        setupUI = items.last?.role == .agent ? read.setupUI : nil
         input = read.status == .waiting ? read.input : .none
         let asking = read.status == .waiting ? read.awaiting : nil
         // A send refused for good is said until the agent asks something else.
@@ -420,8 +460,14 @@ public actor OnboardingChat {
     }
 
     /// The person's words, or an option, answering the item the agent waits on.
-    public func send(_ reply: OnboardingChatReply) {
-        guard state.sending == nil, let awaiting = state.awaiting, state.status == .waiting else { return }
+    public func send(_ reply: OnboardingChatReply, replyingTo awaiting: String) {
+        guard onScreen, !state.signedOut, !state.completing, !awaiting.isEmpty else { return }
+        switch reply {
+        case .text(let text):
+            guard state.composerReplyTo == awaiting, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        case .option(let option):
+            guard state.awaiting == awaiting, case .options(let options) = state.shownInput, options.contains(option) else { return }
+        }
         let pending = OnboardingChatPendingStore.Pending(replyTo: awaiting, reply: reply)
         store.save(server, pending)
         if case .send? = state.problem { state.problem = nil }
@@ -439,8 +485,8 @@ public actor OnboardingChat {
     }
 
     /// Complete: tried until it goes through (`onCompleted`) or is refused for good.
-    public func complete() {
-        guard state.completable, !wantsComplete else { return }
+    public func complete(offer: String?) {
+        guard onScreen, !state.signedOut, state.completable, !wantsComplete, state.items.last?.id == offer else { return }
         wantsComplete = true
         state.completing = true
         if case .complete? = state.problem { state.problem = nil }

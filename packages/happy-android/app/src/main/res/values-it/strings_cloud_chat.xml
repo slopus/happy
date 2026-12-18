@@ -15,4 +15,6 @@
     <string name="cloud_chat_gone">La conversazione è andata oltre quella domanda.</string>
     <string name="cloud_chat_too_long">Il messaggio è troppo lungo.</string>
     <string name="cloud_chat_reconnecting">Riconnessione…</string>
+    <string name="cloud_chat_external">Esterni</string>
+    <string name="cloud_chat_github">Collega GitHub</string>
 </resources>

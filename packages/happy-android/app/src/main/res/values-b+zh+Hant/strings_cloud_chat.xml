@@ -15,4 +15,6 @@
     <string name="cloud_chat_gone">對話已經越過了這個問題。</string>
     <string name="cloud_chat_too_long">訊息太長。</string>
     <string name="cloud_chat_reconnecting">正在重新連線…</string>
+    <string name="cloud_chat_external">外部</string>
+    <string name="cloud_chat_github">連接 GitHub</string>
 </resources>

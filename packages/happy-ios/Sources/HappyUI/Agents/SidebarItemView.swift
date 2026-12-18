@@ -237,12 +237,11 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         case .seedling(let seed):
             seedling.isHidden = false
             seedling.seed = seed
-        case .happy:
-            // The Chief of Staff's own picture, drawn as a picture is.
+        case .happy, .happyTeam:
             picture.isHidden = false
             picture.contentMode = .scaleAspectFill
             picture.layer.cornerRadius = radius
-            picture.image = ClayIconImages.chiefOfStaff
+            picture.image = row.mark == .happyTeam ? UIImage.happy("happy-team.jpg") : ClayIconImages.chiefOfStaff
         case .clay(let slug):
             // Clay art stands as drawn: no frame, no rounding.
             picture.isHidden = false

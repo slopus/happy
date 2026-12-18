@@ -418,6 +418,10 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private var drawer: PhoneDrawer? { navigationController.flatMap(PhoneDrawer.of) }
 
     /// Home's rows, for the drawer's places, and their changes.
+    var interview: Bool {
+        get { v2.interview }
+        set { v2.interview = newValue }
+    }
     var rows: [Row] { v2.rows }
     var onRows: (([Row]) -> Void)? {
         get { v2.onRows }

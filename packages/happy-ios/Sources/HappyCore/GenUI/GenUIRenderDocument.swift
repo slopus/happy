@@ -92,7 +92,7 @@ public struct GenUIRenderDocument: Equatable, Sendable {
                 kind = compact == nil && regular == nil ? nil : .switcher(compact: compact, regular: regular)
             case "press":
                 // Without an action it can run, its content is drawn, untappable.
-                kind = .press(GenUIPress(action: GenUIAction(props["action"]), role: GenUIPress.Role(props["role"]) ?? .plain, group: props["group"]?.stringValue), children(element, depth))
+                kind = .press(GenUIPress(action: GenUIAction(props["action"]), role: GenUIPress.Role(props["role"]) ?? .plain, group: props["group"]?.stringValue, connection: GenUIConnection.matching(props)), children(element, depth))
             case "text": kind = GenUIText(props).map(GenUINode.Kind.text)
             case "icon": kind = GenUIIcon(props).map(GenUINode.Kind.icon)
             case "image": kind = GenUIImage(props).map(GenUINode.Kind.image)
@@ -308,7 +308,10 @@ public struct GenUIPress: Equatable, Sendable {
     /// A single-choice group shared with buttons and other presses.
     public var group: String?
 
-    public init(action: GenUIAction?, role: Role = .plain, group: String? = nil) {
+    public var connection: GenUIConnection?
+
+    public init(action: GenUIAction?, role: Role = .plain, group: String? = nil, connection: GenUIConnection? = nil) {
+        self.connection = connection
         self.action = action
         self.role = role
         self.group = group

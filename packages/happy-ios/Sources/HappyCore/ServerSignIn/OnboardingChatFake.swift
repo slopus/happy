@@ -1,4 +1,5 @@
 #if DEBUG
+import HappyWire
 import Foundation
 
 /// The onboarding chat's API, played on the phone for previews, screenshots
@@ -29,6 +30,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
     /// The temporary server, and its name once completed.
     public nonisolated let temporary = CloudServer(id: "fake-chat", name: "new-abcdefghijklmnopqrstuvwxyz", url: "", role: .owner, onboardingChatOpen: true)
     public let named: String
+    private let setupUI: JSONValue?
     private var items: [OnboardingChatItem] = []
     private var status: OnboardingChatStatus = .working
     private var input: OnboardingChatInput = .none
@@ -40,7 +42,8 @@ public actor OnboardingChatFake: OnboardingChatAPI {
     /// Wakes a long-poll when something changes.
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    public init(scene: Scene, named: String = "acme") {
+    public init(scene: Scene, named: String = "acme", setupUI: JSONValue? = nil) {
+        self.setupUI = setupUI
         self.scene = scene
         self.named = named
     }
@@ -96,7 +99,8 @@ public actor OnboardingChatFake: OnboardingChatAPI {
 
     private func read(after: Int, answer: OnboardingChatAnswer? = nil) -> OnboardingChatRead {
         OnboardingChatRead(status: status, items: Array(items.dropFirst(after)), input: status == .waiting ? input : .none,
-                           awaiting: status == .waiting ? awaiting : nil, server: temporary, cursor: String(items.count), answer: answer)
+                           awaiting: status == .waiting ? awaiting : nil, server: temporary, cursor: String(items.count), answer: answer,
+                           setupUI: setupUI)
     }
 
     @discardableResult

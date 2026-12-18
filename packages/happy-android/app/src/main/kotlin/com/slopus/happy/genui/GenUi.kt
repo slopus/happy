@@ -184,7 +184,7 @@ sealed interface Element {
     ) : Element
 
     /** A press with no [action] draws its children, not tappable. */
-    data class Press(val action: Action?, val role: PressRole, val group: String?, override val children: List<String>) : Element
+    data class Press(val action: Action?, val role: PressRole, val group: String?, override val children: List<String>, val connection: GenUiConnection? = null) : Element
 
     data class Bar(val value: Double, val tone: Tone) : Element
 
@@ -322,7 +322,16 @@ object GenUi {
                 label, p.action(), IconName.of(p.string("icon")), p.enum("variant", ButtonVariant.Secondary), p.enum("tone", Tone.Neutral), p.string("group"),
             )
         }
-        "press" -> Element.Press(p.action().takeIf { it !is Action.Unsupported }, p.enum("role", PressRole.Plain), p.string("group"), children)
+        "press" -> {
+            val action = p.action().takeIf { it !is Action.Unsupported }
+            // Ordinary actions can be extended. A native connection grants only the exact pair.
+            val target = p.obj("action")
+            val connection = GenUiConnection.entries.firstOrNull {
+                it.role == p.string("role") && it.action == action && target?.size == 2 &&
+                    (it != GenUiConnection.GitHub || target.obj("plugin")?.size == 1)
+            }
+            Element.Press(action, p.enum("role", PressRole.Plain), p.string("group"), children, connection)
+        }
         "bar" -> p.number("value")?.let { Element.Bar(it.coerceIn(0.0, 1.0), p.enum("tone", Tone.Neutral)) }
         "marker" -> Element.Marker(p.enum("status", StepStatus.Pending), p.bool("rail"))
         "spark" -> {

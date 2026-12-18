@@ -282,7 +282,7 @@ final class GenUIPressElement: GenUIElement {
 
     init(key: String, _ press: GenUIPress, _ nodes: [GenUINode], context: GenUIPlanContext, place: GenUIPlace) {
         self.press = press
-        content = nodes.map { GenUIElements.make($0, context: context, place: place) }
+        content = press.connection == nil ? nodes.map { GenUIElements.make($0, context: context, place: place) } : []
         inCard = place.inCard
         super.init(key: key)
     }
@@ -290,6 +290,7 @@ final class GenUIPressElement: GenUIElement {
     private var single: GenUIElement? { content.count == 1 ? content[0] : nil }
 
     override func natural(_ width: CGFloat) -> CGSize {
+        if press.connection != nil { return CGSize(width: width, height: press.connection == .chatgpt ? 52 : ConnectionRowLayout.height) }
         var height: CGFloat = 0
         var widest: CGFloat = 0
         for element in content {
@@ -327,7 +328,7 @@ final class GenUIPressElement: GenUIElement {
             return nil
         }.joined(separator: ", ")
         let mark = GenUIPressMark(
-            action: press.action, role: press.role, group: press.group,
+            connection: press.connection, action: press.action, role: press.role, group: press.group,
             ground: press.role == .tile ? bounds : bounds.insetBy(dx: -reach, dy: -8), radius: radius, label: label
         )
         return GenUIPlaced(key: key, frame: frame, mark: .press(mark), children: children)

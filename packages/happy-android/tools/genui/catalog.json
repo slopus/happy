@@ -750,6 +750,33 @@
           "object": {
             "type": {
               "type": {
+                "const": "team_computers"
+              },
+              "description": "Shows the host's explanation of private and team computers, and a way to ask for a team computer. It takes no other fields.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "compute_approval"
+              },
+              "description": "Approves or denies the agent's request to join a private computer. Only a computer approval card a tool call recorded carries it; the computer and the agent are the card's, never the document's.",
+              "required": true
+            },
+            "approve": {
+              "type": "boolean",
+              "description": "`true` approves, `false` denies.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
                 "const": "submit"
               },
               "description": "Sends every `input` of the document, once, as the form's answer (FORMS.md). Only in a tool call's card on a server that reports `capabilities.forms`.",
@@ -775,15 +802,18 @@
         {
           "object": {
             "type": { "type": { "const": "handbook_apply" }, "required": true },
-            "handbook": {
-              "type": { "object": {
+            "pages": {
+              "type": { "array": { "object": {
                 "itemId": { "type": "string", "required": true },
                 "seq": { "type": "number", "required": true },
+                "baseRevision": { "type": "number" },
                 "title": { "type": "string", "required": true },
                 "description": { "type": "string", "required": true },
-                "alwaysInContext": { "type": "boolean", "required": true }
-              } },
-              "description": "Server-minted handbook approval, bound to the reviewed draft and its metadata.",
+                "alwaysInContext": { "type": "boolean", "required": true },
+                "private": { "type": "boolean" },
+                "security": { "type": "boolean" }
+              } }, "min": 1, "max": 50 },
+              "description": "Server-minted handbook review: every page the card shows, each bound to its reviewed draft and metadata. One press publishes them all together, or none; only someone who may apply every page can.",
               "required": true
             }
           }
@@ -1411,10 +1441,13 @@
             "enum": [
               "plain",
               "item",
-              "tile"
+              "tile",
+              "connect_github",
+              "connect_inference",
+              "connect_chatgpt"
             ]
           },
-          "description": "What is being pressed, so the platform can give a list row or a card its full-area highlight.",
+          "description": "What is being pressed, so the platform can give a list row or a card its full-area highlight. Connection roles use the matching native setup row and fixed destination only.",
           "default": "plain"
         },
         "group": {

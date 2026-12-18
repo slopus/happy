@@ -69,8 +69,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The transcript, on UltraList: the rows the library keeps near the
     /// screen, each drawn from its plan. A preview reads it too, from the
     /// start of the newest message.
-    private let ultra = AgentChatUltraList()
-    private lazy var transcriptHeaderScrim = HeaderScrimView()
+    private let agentSurface = AgentChatSurface()
+    private var ultra: AgentChatUltraList { agentSurface.list }
+    private var transcriptHeaderScrim: HeaderScrimView { agentSurface.top }
     private let introView = IntroView()
     /// New work's Task or Bot and name, until its first message shows.
     private let newWorkPanel: NewWorkPanel?
@@ -83,11 +84,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The composer's scrim, in its frame and always there: one that came
     /// and went with the content under it flashed as a short transcript
     /// bounced off its top.
-    private let composerScrim = HeaderScrimView(edge: .bottom)
+    private var composerScrim: HeaderScrimView { agentSurface.bottom }
     /// Desktop's way back to the newest message.
     private let jump = ChatJumpButton()
     private var jumpShown = false
-    let card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Composer.inputPlaceholder))
+    var card: AgentInputCardView { agentSurface.card }
     /// The question the agent waits on, on the card, while one tap answers it.
     private let questionDock = QuestionDockView()
     /// The agent's slash commands over the card, while the draft is one.
@@ -248,7 +249,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var preview: FilePreview?
     /// The title in the navigation bar: the name, and the agent's status,
     /// on a glass capsule between the bar's own glass buttons.
-    private let header = ChatHeaderView()
+    private var header: ChatHeaderView { agentSurface.header }
 
     /// Desktop's side panel as pages beside the chat (`ChatPage`), swiped
     /// between, the tab bar under the composer; none for a preview or new
@@ -318,9 +319,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         super.init(nibName: nil, bundle: nil)
         self.title = title
         if newTask == nil, !title.isEmpty { card.configuration.placeholder = Strings.Composer.reply(to: title) }
-        titleView.text = title
-        header.resize()
-        navigationItem.titleView = header
+        agentSurface.installTitle(title, on: navigationItem)
         navigationItem.largeTitleDisplayMode = .never
         if newTask == nil, !previewing {
             followViewers(agentId)
