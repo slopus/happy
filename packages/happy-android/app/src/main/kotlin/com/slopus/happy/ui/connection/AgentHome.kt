@@ -115,6 +115,7 @@ import androidx.compose.runtime.DisposableEffect
 import com.slopus.happy.ui.chat.MessageLiftSpec
 import androidx.compose.ui.platform.LocalDensity
 import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.withoutEmptyBots
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.homePage
 import com.slopus.happy.ui.tablet.DrawerButton
@@ -148,7 +149,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import com.slopus.happy.agent.PinChange
 import com.slopus.happy.agent.isArchived
 import com.slopus.happy.agent.string
 
@@ -200,24 +200,16 @@ class AgentHomeActions(
     val billingAvailable: Boolean = false,
     /** Opens a team member's profile; null where there are none (any server but Happy Cloud's), and search finds no people. */
     val onOpenPerson: ((userId: String) -> Unit)? = null,
-    /** Changes the person's pins ([com.slopus.happy.agent.AgentSession.changePins]); null offers no Pin. */
-    val onPinChange: ((PinChange) -> Unit)? = null,
     /** What the Channels and Direct messages rows do; null on a server without Happy Messaging. */
     val messaging: com.slopus.happy.ui.messaging.MessagingRowActions? = null,
     /** Discards a draft task (archives it): its held row's Discard draft. */
     val onDiscardDraft: ((taskId: String) -> Unit)? = null,
     /** Bots' +: asks the Chief of Staff for a new bot; null where the person may not make bots there. */
     val onNewBot: (() -> Unit)? = null,
-    /** A held row's items beyond the pins' ([com.slopus.happy.ui.bots.BotRowActions]: a bot's rename and picture). */
+    /** A held row's items beyond Discard draft ([com.slopus.happy.ui.bots.BotRowActions]: a bot's rename and picture). */
     val holdActions: (AgentFeedRow.Conversation) -> List<HoldAction> = { emptyList() },
-    /** Changes the person's folders ([com.slopus.happy.agent.AgentSession.changeFolder]); null offers no folder actions. */
-    val onFolderChange: ((com.slopus.happy.agent.FolderChange) -> Unit)? = null,
-    /** The person, who is always among those a folder they share is shared with. */
-    val me: String? = null,
     /** Opens a conversation or channel on one of its messages, lit (`searchV2` with `messageWindow`); null opens the conversation. */
     val onOpenMessage: ((place: com.slopus.happy.agent.HappyLink.MessagePlace, messageId: String) -> Unit)? = null,
-    /** Brings a folder into view on home, unfolded; null where folders aren't kept. */
-    val onRevealFolder: ((folderId: String) -> Unit)? = null,
     /** Opens the person's inbox (§12). */
     val onOpenInbox: () -> Unit = {},
 ) {
@@ -301,8 +293,6 @@ fun AgentHomeScreen(
     search: (suspend (String) -> SearchAnswer?)? = null,
     /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures search's People wear. */
     people: Map<String, TeamUser> = emptyMap(),
-    /** A folder to bring into view ([com.slopus.happy.agent.AgentSession.revealFolder]), let go once it is. */
-    folderReveal: kotlinx.coroutines.flow.MutableStateFlow<String?>? = null,
 ) {
     val colors = HappyTheme.colors
     val reduceMotion = rememberReduceMotion()
@@ -312,7 +302,10 @@ fun AgentHomeScreen(
     // On a phone with the drawer (an agent connection's), Settings and home's places are the drawer's: home is its
     // bots, tasks and projects, and its bar starts with the drawer's ☰, then the account menu.
     val drawer = sidebar == null && LocalMainPanel.current?.drawer == true
-    val shownFeed = remember(feed, drawer) { if (drawer) feed.withoutPlaces() else feed }
+    val canMakeBot = actions.sectionAdds.onNewBot != null
+    val shownFeed = remember(feed, drawer, canMakeBot) {
+        (if (drawer) feed.withoutPlaces() else feed).let { if (canMakeBot) it else it.withoutEmptyBots() }
+    }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
@@ -333,21 +326,6 @@ fun AgentHomeScreen(
     }
 
     val items = remember(shownFeed) { agentHomeItems(shownFeed) }
-    if (folderReveal != null) {
-        val revealing by folderReveal.collectAsStateWithLifecycle()
-        LaunchedEffect(revealing, items) {
-            val folderId = revealing ?: return@LaunchedEffect
-            if (searching) closeSearch()
-            if (!feed.loaded) return@LaunchedEffect
-            // Laid out first: the list may be coming back from search, or from the page that asked.
-            snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
-            revealItem(listState, items, glides = !reduceMotion) { item ->
-                ((item as? AgentHomeItem.Header)?.row as? AgentFeedRow.PinGroupHeader)?.let { it.folder && it.id == folderId } == true
-            }
-            // Found or not there to find: asked once.
-            folderReveal.compareAndSet(folderId, null)
-        }
-    }
     // New work takes the screen, so the search gives it back first (iOS); everything else leaves it for coming back.
     val compose = {
         closeSearch()
@@ -392,14 +370,14 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Folder -> row.name
                 is AgentFeedRow.Surface -> row.name
                 AgentFeedRow.Artifacts -> artifacts
-                is AgentFeedRow.OpenSpace, is AgentFeedRow.FolderSpace -> null
+                is AgentFeedRow.OpenSpace -> null
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
                 is AgentFeedRow.Inbox -> inboxTitle
                 is AgentFeedRow.Channel -> "#${row.name}"
                 is AgentFeedRow.DirectMessage -> row.people.joinToString(", ") { it.name }.ifBlank { null }
-                is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader -> null
+                is AgentFeedRow.Section -> null
             }
         }
         // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
@@ -417,18 +395,21 @@ fun AgentHomeScreen(
         // other than the network keeps it away (a pairing to redo, an update, a sign-in), which says so.
         !feed.loaded && !status.needsAction -> HomePhase.Loading
         !feed.loaded -> HomePhase.Unavailable
-        // Fixed places alone are no home yet: the first chat is. Channels, DMs and Folders are, though empty: their
+        // Fixed places alone are no home yet: the first chat is. Channels and DMs are, though empty: their
         // titles carry the + that starts one.
         shownFeed.rows.all { (it is AgentFeedRow.Section && !it.section.actionable) || it.homePage } -> HomePhase.Empty
         else -> HomePhase.List
     }
     val chatPreview = remember { ChatPreview() }
-    // Pinning, where the server keeps pins and the person may start work.
-    val pins = rememberPinControls(feed, actions.onPinChange.takeIf { actions.canCompose }, actions.onDiscardDraft)
-    // Folders, where the server has them: in place of the pin groups, which are their projection.
-    val folders = rememberFolderControls(feed, actions.onFolderChange.takeIf { actions.canCompose }, actions.onDiscardDraft, remember(people) { people.values.toList() }, actions.me)
-    val adds = remember(actions, folders) {
-        actions.sectionAdds.let { if (folders == null) it else HomeSectionAdds(it.onNewBot, it.onNewThread, it.messaging, folders::newFolder) }
+    val discardDraft = stringResource(R.string.pins_discard_draft)
+    // A draft's held menu ends with throwing it away (archiving it), as any other task's archive would.
+    val draftActions = remember(actions, discardDraft) {
+        { row: AgentFeedRow.Conversation ->
+            val discard = actions.onDiscardDraft?.takeIf { actions.canCompose }
+            val taskId = row.taskId
+            if (discard == null || taskId == null || !row.draft || row.depth != 0) emptyList()
+            else listOf(HoldAction(discardDraft, Ionicon.TrashOutline, destructive = true) { discard(taskId) })
+        }
     }
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
@@ -511,9 +492,7 @@ fun AgentHomeScreen(
                             messaging = actions.messaging,
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
-                            pins = pins,
-                            adds = adds,
-                            folders = folders,
+                            adds = actions.sectionAdds,
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -625,9 +604,7 @@ fun AgentHomeScreen(
             }
         } }
         // Over the bar too: the whole screen blurs under a held row's preview.
-        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> pins?.taskActions(row).orEmpty() + actions.holdActions(row) + folders?.itemActions(row).orEmpty() }, content = preview)
-        pins?.Dialogs()
-        folders?.Dialogs()
+        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> actions.holdActions(row) + draftActions(row) }, content = preview)
     }
 }
 
@@ -661,7 +638,6 @@ private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = 
     is SearchHit.Automaton -> hit.agentId?.let { agentId -> { actions.onOpenConversation(agentId) } }
     // One the reader isn't in opens to read, with Join.
     is SearchHit.Channel -> actions.messaging?.let { messaging -> { messaging.onOpen(hit.channelId) } }
-    is SearchHit.Folder -> actions.onRevealFolder?.let { reveal -> { reveal(hit.folderId) } }
     is SearchHit.Document -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.DOCUMENT, hit.name, followsLatest = true)) } }
     is SearchHit.Surface -> { { actions.onOpenSurface(AgentFeedRow.Surface(hit.surfaceId, hit.name, hit.surfaceType)) } }
     is SearchHit.Todo -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.TODO, "", followsLatest = true)) } }
@@ -699,7 +675,6 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             automaton = resources.getString(R.string.search_kind_automaton),
             channel = resources.getString(R.string.search_kind_channel),
             directMessage = resources.getString(R.string.messaging_direct_message),
-            folder = resources.getString(R.string.vaults_folder),
             archived = resources.getString(R.string.pipelines_archived),
             draft = resources.getString(R.string.pins_draft),
         )
@@ -1086,7 +1061,7 @@ private fun SignedInAgentHome(
     val permissions by session.permissions.collectAsStateWithLifecycle()
     val canCompose = permissions.canWrite
     val canAskChief = permissions.allows(com.slopus.happy.agent.Permission.BOTS_MANAGE)
-    // From the bots themselves, not home's rows: a folded folder may hold the Chief of Staff.
+    // From the bots themselves, not home's rows: a hidden bot may be the Chief of Staff.
     val hideSubtasksAvailable = session.hideSubtasksAvailable.collectAsStateWithLifecycle().value
     val hasChief = session.catalog.collectAsStateWithLifecycle().value.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
@@ -1121,7 +1096,6 @@ private fun SignedInAgentHome(
                     else -> messaging?.onOpen?.invoke((place as com.slopus.happy.agent.HappyLink.MessagePlace.Channel).channelId)
                 }
             },
-            onRevealFolder = session::revealFolder,
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },
             onVoice = voice.takeIf { canCompose },
             onOpenVaultItem = onOpenVaultItem,
@@ -1134,9 +1108,6 @@ private fun SignedInAgentHome(
             cloudSettingsAvailable = session.client.cloud,
             billingAvailable = billing,
             onOpenPerson = onOpenPerson.takeIf { session.client.cloud },
-            onPinChange = session::changePins,
-            onFolderChange = session::changeFolder,
-            me = session.catalog.value.userId,
             messaging = messaging,
             onDiscardDraft = { taskId -> scope.launch { session.archive("task", taskId) } },
             onNewBot = onAskChief?.takeIf { canAskChief && hasChief }?.let { ask -> { ask(newBotAsk) } },
@@ -1163,7 +1134,6 @@ private fun SignedInAgentHome(
             },
             search = remember(session) { { query -> session.search(query) } },
             people = people,
-            folderReveal = session.folderReveal,
         )
     }
 }

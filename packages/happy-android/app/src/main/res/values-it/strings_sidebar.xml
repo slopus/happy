@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
-  section titles, folders, pages, mentions, seen by, typing, reactions, message links and pins.
+  section titles, mentions, seen by, typing, reactions, message links and pins.
   Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
@@ -9,30 +9,9 @@
     <string name="sidebar_new_bot_ask">"Aiutami a creare un nuovo bot. Chiedimi di cosa ho bisogno prima di configurarlo. Vorrei un bot che "</string>
     <string name="sidebar_rename_bot">Rinomina bot</string>
     <string name="sidebar_bot_change_failed">Impossibile modificare il bot. Riprova.</string>
-    <string name="folders_title">Cartelle</string>
-    <string name="folders_new">Nuova cartella</string>
-    <string name="folders_new_item">Nuova cartella…</string>
-    <string name="folders_edit">Modifica cartella</string>
-    <string name="folders_remove_icon">Rimuovi icona</string>
-    <string name="folders_share_everyone">Condividi con tutti</string>
-    <string name="folders_share_people">Condividi con persone…</string>
-    <string name="folders_make_private">Rendi privata</string>
-    <string name="folders_delete">Elimina cartella</string>
-    <string name="folders_delete_title">Eliminare «%1$s»?</string>
-    <string name="folders_delete_message">Ciò che contiene torna alla sua sezione, per tutti quelli che la vedono.</string>
-    <string name="folders_add_to">Aggiungi a cartella…</string>
-    <string name="folders_move_to">Sposta in cartella…</string>
-    <string name="folders_remove_from">Rimuovi da %1$s</string>
-    <string name="folders_remove_all">Rimuovi da tutte le cartelle</string>
-    <string name="folders_add_title">Aggiungi a cartella</string>
-    <string name="folders_move_title">Sposta in cartella</string>
-    <string name="folders_share_title">Condividi cartella</string>
-    <string name="folders_share">Condividi</string>
-    <string name="folders_shared">Condivisa</string>
-    <string name="folders_name">Nome della cartella</string>
     <string name="messaging_join_channel">Unisciti a #%1$s</string>
     <string name="settings_hide_subtasks">Nascondi sottoattività</string>
-    <string name="settings_hide_subtasks_footer">Le sottoattività non compaiono nella barra laterale né nelle sue cartelle. Aprile dalla conversazione che le ha avviate, dalla ricerca o da un link. Vale su tutti i tuoi dispositivi.</string>
+    <string name="settings_hide_subtasks_footer">Le sottoattività non compaiono nella barra laterale. Aprile dalla conversazione che le ha avviate, dalla ricerca o da un link. Vale su tutti i tuoi dispositivi.</string>
     <string name="search_kind_automaton">Automa</string>
     <string name="search_kind_channel">Canale</string>
     <string name="inbox_new">Nuovi</string>
@@ -49,7 +28,5 @@
     <string name="inbox_reacted_in">%1$s ha reagito %2$s al tuo messaggio in %3$s</string>
     <string name="inbox_pinned">%1$s ha fissato il tuo messaggio</string>
     <string name="inbox_pinned_in">%1$s ha fissato il tuo messaggio in %2$s</string>
-    <string name="inbox_shared_folder">%1$s ha condiviso con te la cartella %2$s</string>
-    <string name="inbox_shared_a_folder">%1$s ha condiviso una cartella con te</string>
     <string name="inbox_more">Mostra precedenti</string>
 </resources>

@@ -137,12 +137,13 @@ class SearchTest {
     @Test
     fun searchV2NamesEveryTypeButPages() {
         val types = (SearchClient.request("launch", 20, v2 = true)["types"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
-        assertTrue(types.containsAll(listOf("message", "agent", "task", "bot", "automaton", "channel", "folder")))
+        assertTrue(types.containsAll(listOf("message", "agent", "task", "bot", "automaton", "channel")))
         assertFalse("page" in types)
+        assertFalse("folder" in types)
         assertNull(SearchClient.request("launch", 20, v2 = false)["types"])
         assertNull(SearchHit.parse(Json.parseToJsonElement("""{"type":"page","key":"page:a1","rank":1,"artifactId":"a1","title":"Plan","parentId":null}""")))
         val task = SearchHit.parse(Json.parseToJsonElement("""{"type":"task","key":"task:t1","rank":1,"taskId":"t1","agentId":"ag1","title":"Plan","joined":true,"left":false,"archived":false,"draft":true,"inFolder":true}"""))
-        assertEquals(SearchHit.Task("task:t1", 1, "t1", "ag1", "Plan", draft = true, inFolder = true), task)
+        assertEquals(SearchHit.Task("task:t1", 1, "t1", "ag1", "Plan", draft = true), task)
         assertEquals("agent:ag1", SearchHit.fusionKey(task!!))
         val lonely = SearchHit.parse(Json.parseToJsonElement("""{"type":"bot","key":"bot:b1","rank":2,"botId":"b1","name":"Chef","username":"chef","avatar":{"thumbhash":"x"},"archived":false,"agentId":null}"""))!!
         assertEquals("bot:b1", SearchHit.fusionKey(lonely))

@@ -129,7 +129,6 @@ sealed interface SearchHit {
         val left: Boolean = false,
         val archived: Boolean = false,
         val draft: Boolean = false,
-        val inFolder: Boolean = false,
     ) : SearchHit
 
     /** A bot the reader sees (`searchV2`), in their sidebar or not; [agentId] their conversation with it, null while they have none. */
@@ -144,10 +143,6 @@ sealed interface SearchHit {
     @Serializable
     data class Channel(override val key: String, override val rank: Int, val channelId: String, val kind: String = "channel", val name: String = "", val joined: Boolean = true, val archived: Boolean = false) : SearchHit
 
-    /** A folder listed to the reader (`searchV2`). */
-    @Serializable
-    data class Folder(override val key: String, override val rank: Int, val folderId: String, val name: String = "", val parentId: String? = null) : SearchHit
-
     @Serializable
     data class Project(override val key: String, override val rank: Int, val projectId: String, val name: String, val archived: Boolean = false) : SearchHit
 
@@ -159,7 +154,7 @@ sealed interface SearchHit {
         val TYPES = listOf("vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user")
 
         /** The types a server with `capabilities.searchV2` adds (happy-cluster's §4); its pages are never asked for. */
-        val V2_TYPES = listOf("task", "bot", "automaton", "channel", "folder")
+        val V2_TYPES = listOf("task", "bot", "automaton", "channel")
 
         /**
          * What [hit] fuses under: what it opens, so home's row for it and every result naming it are
@@ -198,7 +193,6 @@ sealed interface SearchHit {
                 "bot" -> Bot.serializer()
                 "automaton" -> Automaton.serializer()
                 "channel" -> Channel.serializer()
-                "folder" -> Folder.serializer()
                 else -> return null
             }
             return try {

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -30,6 +33,7 @@ import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.messaging.MessagingRowActions
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.happyTextStyle
 
 object HomeSectionTags {
     fun title(key: String) = "home.section.$key"
@@ -40,23 +44,30 @@ object HomeSectionTags {
  * What a section title's + does, desktop's section actions: Bots asks the
  * Chief of Staff for a new bot (Happy Cloud makes bots through it), Recent
  * starts new work, Channels makes or browses channels, Direct messages
- * starts one, Folders makes a folder. A null leaves the title without a +.
+ * starts one. A null leaves the title without a +.
  */
 @Immutable
 class HomeSectionAdds(
     val onNewBot: (() -> Unit)? = null,
     val onNewThread: (() -> Unit)? = null,
     val messaging: MessagingRowActions? = null,
-    /** Folders' +: a new folder (docs/sidebar-folders-mentions-presence.md §1). */
-    val onNewFolder: (() -> Unit)? = null,
 )
+
+/** A section title's metrics: it stands on the page, from the rows' marks' keyline ([AgentHomeSpec.markInset] in from the card's edge). */
+object HomeSectionSpec {
+    val start = AgentHomeSpec.cardInset + AgentHomeSpec.markInset
+    val end = AgentHomeSpec.cardInset + 4.dp
+    val minHeight = 36.dp
+    /** Under a title, before its card. */
+    val bottom = 6.dp
+    val title = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold)
+}
 
 /**
  * A section's title over its card (Steve: every section keeps its title on
- * a phone), on the pin groups' title metrics so a folder's title and a
- * section's read as one kind (the caller holds it to the content column): 15 semibold, secondary, at least 36 high,
- * from the rows' mark lane; the + a 28 button at its end, where a group's
- * ⋯ is.
+ * a phone; the caller holds it to the content column): 15 semibold,
+ * secondary, at least 36 high, from the rows' mark lane; the + a 28 button
+ * at its end.
  */
 @Composable
 internal fun HomeSectionTitle(section: AgentFeedSection, adds: HomeSectionAdds?, modifier: Modifier = Modifier) {
@@ -67,21 +78,20 @@ internal fun HomeSectionTitle(section: AgentFeedSection, adds: HomeSectionAdds?,
         AgentFeedSection.Projects -> stringResource(R.string.sidebar_projects)
         AgentFeedSection.Channels -> stringResource(R.string.messaging_channels)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_direct_messages)
-        AgentFeedSection.Folders -> stringResource(R.string.folders_title)
-        AgentFeedSection.Places, AgentFeedSection.Pinned -> return
+        AgentFeedSection.Places -> return
     }
     val colors = HappyTheme.colors
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = PinGroupSpec.minHeight)
+            .heightIn(min = HomeSectionSpec.minHeight)
             .testTag(HomeSectionTags.title(section.key))
-            .padding(start = PinGroupSpec.start, end = PinGroupSpec.end, bottom = PinGroupSpec.bottom),
+            .padding(start = HomeSectionSpec.start, end = HomeSectionSpec.end, bottom = HomeSectionSpec.bottom),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
-            style = PinGroupSpec.title,
+            style = HomeSectionSpec.title,
             color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -98,7 +108,6 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
         AgentFeedSection.Bots -> stringResource(R.string.sidebar_new_bot) to (adds?.onNewBot ?: return)
         AgentFeedSection.Tasks -> stringResource(R.string.agent_search_new_task) to (adds?.onNewThread ?: return)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_new_dm) to (messaging?.onNewDm ?: return)
-        AgentFeedSection.Folders -> stringResource(R.string.folders_new) to (adds?.onNewFolder ?: return)
         // Where the person may only join, the + is Browse: its glyph and name say so.
         AgentFeedSection.Channels -> stringResource(if (messaging?.canCreate == false) R.string.messaging_browse_channels else R.string.messaging_add_channels) to (messaging?.let { { } } ?: return)
         else -> return
@@ -124,6 +133,29 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
                 HappyMenuItem(stringResource(R.string.messaging_create_channel), { menu = false; messaging.onCreate() }, leading = { Icon(Ionicon.CreateOutline, 20.dp, colors.text) })
                 HappyMenuItem(stringResource(R.string.messaging_browse_channels), { menu = false; messaging.onBrowse() }, leading = { Icon(Ionicon.SearchOutline, 20.dp, colors.text) })
             }
+        }
+    }
+}
+
+/** One thing a held row's menu does. */
+@Immutable
+data class HoldAction(val title: String, val icon: Ionicon, val destructive: Boolean = false, val run: () -> Unit)
+
+/** [actions] as a Material drop-down. */
+@Composable
+internal fun ActionMenu(expanded: Boolean, actions: List<HoldAction>, onDismiss: () -> Unit) {
+    val colors = HappyTheme.colors
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        for (action in actions) {
+            val tint = if (action.destructive) colors.textDestructive else colors.text
+            DropdownMenuItem(
+                text = { Text(action.title, color = tint) },
+                leadingIcon = { Icon(action.icon, 20.dp, tint) },
+                onClick = {
+                    onDismiss()
+                    action.run()
+                },
+            )
         }
     }
 }

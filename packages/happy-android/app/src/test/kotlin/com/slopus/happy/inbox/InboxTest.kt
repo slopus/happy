@@ -51,14 +51,10 @@ class InboxTest {
         assertEquals(InboxPlace.Agent("ag", "t", null, null), mention.place)
         assertEquals("ma", mention.messageId)
         assertFalse(mention.read)
-        val shared = InboxEntry.parse(Json.parseToJsonElement(
+        // Folders are gone: a folder shared with the person, left from before, shows nothing.
+        assertNull(InboxEntry.parse(Json.parseToJsonElement(
             """{"id":"f","kind":"folder_shared","actor":{"kind":"agent","id":"ag"},"conversation":null,"messageId":null,"emoji":null,"folderId":"fo","excerpt":null,"createdAt":7,"readAt":8}""",
-        ))!!
-        assertEquals(InboxEntry.Kind.FolderShared, shared.kind)
-        assertEquals(Reactor(true, "ag"), shared.actor)
-        assertNull(shared.place)
-        assertEquals("fo", shared.folderId)
-        assertTrue(shared.read)
+        )))
         assertNull(InboxEntry.parse(Json.parseToJsonElement(entry("x", 1, kind = "poke"))))
         assertNull(InboxEntry.parse(Json.parseToJsonElement(entry("x", 1, conversation = """{"kind":"space","id":"s"}"""))))
     }
@@ -216,7 +212,7 @@ class InboxTest {
         val settled = gets
         advanceTimeBy(10_000)
         assertEquals("no more reads once one is taken", settled, gets)
-        // A task left, a folder hidden: their entries go too.
+        // A task left: its entries go too.
         events.emit(AgentEvent("12", InboxStore.CREATED, Json.parseToJsonElement("""{"entry":${entry("t", 3, conversation = """{"kind":"agent","agentId":"ag","taskId":"t1","botId":null,"automatonId":null}""")}}""").jsonObject))
         runCurrent()
         offline = true
@@ -302,7 +298,7 @@ class InboxTest {
         assertEquals(2, gets)
         assertTrue(store.state.value.entries.isEmpty())
         assertEquals(0, store.state.value.unread)
-        assertTrue(InboxStore.sightChanged("folder.hidden") && InboxStore.sightChanged("policies.updated") && !InboxStore.sightChanged("messaging.message.created"))
+        assertTrue(InboxStore.sightChanged("task.left") && InboxStore.sightChanged("policies.updated") && !InboxStore.sightChanged("messaging.message.created"))
         following.cancel()
         storesJob.cancel()
     }

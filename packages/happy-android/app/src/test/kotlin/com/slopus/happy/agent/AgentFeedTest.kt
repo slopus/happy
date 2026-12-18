@@ -14,6 +14,29 @@ import org.junit.Test
 
 /** Home's rows from the catalog, and the journal merged into it. */
 class AgentFeedTest {
+    /**
+     * Recent (happy-cluster docs/pinned-tasks.md, "Recent order"): on Happy Cloud by last activity,
+     * or by when a task came back, newest first; elsewhere in the person's list order. No groups:
+     * every task the person is in stands there.
+     */
+    @Test
+    fun recentIsByLastActivityOnHappyCloudAndInListOrderElsewhere() {
+        fun active(id: String, at: Long) = Wire.agent(id).let { kotlinx.serialization.json.JsonObject(it + ("lastActivityAt" to JsonPrimitive(at))) }
+        val snapshot = Wire.bootstrap(
+            tasks = listOf(Wire.task("t1", "One", active("a1", 10)), Wire.task("t2", "Two", active("a2", 30)), Wire.task("t3", "Three", active("a3", 20))),
+            memberships = listOf(
+                Wire.membership("t1", "1"),
+                Wire.membership("t2", "2"),
+                kotlinx.serialization.json.JsonObject(Wire.membership("t3", "3") + ("returnedAt" to JsonPrimitive(40L))),
+            ),
+        )
+        fun recent(cloud: Boolean) = AgentFeed.derive(catalog(snapshot), recent = cloud).rows
+            .dropWhile { it != AgentFeedRow.Section(AgentFeedSection.Tasks) }.drop(1)
+            .filterIsInstance<AgentFeedRow.Conversation>().map { it.agentId }
+        assertEquals(listOf("a3", "a2", "a1"), recent(cloud = true))
+        assertEquals(listOf("a1", "a2", "a3"), recent(cloud = false))
+    }
+
     @Test
     fun lineCountsBelongToTheExactWorkspaceAndDisappearWhenCleanOrUnavailable() {
         val snapshot = Wire.bootstrap(
@@ -302,6 +325,11 @@ class AgentFeedTest {
         )))
         val rows = feed.conversations.associateBy { it.agentId }
         assertEquals(setOf("ab1", "ab2", "as2"), rows.keys)
+        // Every bot hidden, Bots' heading stays for its +; where no bot can be made home drops it (withoutEmptyBots).
+        val none = AgentFeed.derive(catalog(Wire.bootstrap(bots = listOf(Wire.bot("b3", "Hidden", Wire.agent("ab3"))), userSettings = listOf(attention("b3", hidden = true)))))
+        assertTrue(AgentFeedRow.Section(AgentFeedSection.Bots) in none.rows)
+        assertFalse(AgentFeedRow.Section(AgentFeedSection.Bots) in none.withoutEmptyBots().rows)
+        assertSame(feed, feed.withoutEmptyBots())
         assertTrue(rows.getValue("ab1").unread && rows.getValue("ab1").blocked)
         for (quiet in listOf("ab2", "as2")) {
             val row = rows.getValue(quiet)
@@ -390,8 +418,9 @@ class AgentFeedTest {
         assertFalse(AgentFeed.derive(AgentCatalog()).loaded)
         val empty = AgentFeed.derive(catalog(Wire.bootstrap()))
         assertTrue(empty.loaded)
-        // The fixed Places rows remain even before anything is created.
-        assertEquals(listOf("section-places", "artifacts"), empty.rows.map { it.key })
+        // The fixed Places rows remain even before anything is created, and Bots' heading for its +.
+        assertEquals(listOf("section-places", "artifacts", "section-bots"), empty.rows.map { it.key })
+        assertEquals(listOf("section-places", "artifacts"), empty.withoutEmptyBots().rows.map { it.key })
     }
 
     /** Desktop c17b54ce: the first group is Activity and Artifacts; a Surface the person joined is no row. */

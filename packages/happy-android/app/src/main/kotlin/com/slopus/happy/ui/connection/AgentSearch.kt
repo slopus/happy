@@ -385,7 +385,6 @@ class AgentSearchWords(
     val automaton: String = "Automaton",
     val channel: String = "Channel",
     val directMessage: String = "Direct message",
-    val folder: String = "Folder",
     val archived: String = "Archived",
     val draft: String = "Draft",
 )
@@ -685,7 +684,6 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
                     else -> null
                 },
             )
-            is SearchHit.Folder -> words.folder
             is SearchHit.Project, is SearchHit.Workspace, is SearchHit.User -> null
         }
     }
@@ -933,7 +931,6 @@ internal fun searchHitTitle(hit: SearchHit): String = when (hit) {
     is SearchHit.Automaton -> hit.name
     // A channel's name after its hash, as home draws it; a DM's the others' names.
     is SearchHit.Channel -> if (hit.kind == "dm") hit.name else "#${hit.name}"
-    is SearchHit.Folder -> hit.name
 }
 
 /**
@@ -970,7 +967,6 @@ private fun searchHitGlyph(hit: SearchHit): Ionicon = when (hit) {
     is SearchHit.Bot -> Ionicon.PersonCircleOutline
     is SearchHit.Automaton -> Ionicon.SparklesOutline
     is SearchHit.Channel -> if (hit.kind == "dm") Ionicon.PeopleOutline else Ionicon.ChatbubblesOutline
-    is SearchHit.Folder -> Ionicon.FolderOutline
 }
 
 /** A team member's round face: their picture over its ThumbHash, else the placeholder their ID picks. */

@@ -51,7 +51,7 @@ class InboxLayoutTest {
 
     private fun entry(id: String, at: Long, read: Boolean, excerpt: String? = "See this before the launch") = InboxEntry(
         id = id, kind = InboxEntry.Kind.Mention, actor = Reactor(false, "mia"), place = InboxPlace.Channel("c1"),
-        messageId = "m$id", emoji = null, folderId = null, excerpt = excerpt, createdAt = at, read = read,
+        messageId = "m$id", emoji = null, excerpt = excerpt, createdAt = at, read = read,
     )
 
     private fun show(state: InboxStore.State) {
@@ -161,7 +161,7 @@ class InboxLargeFontLayoutTest {
     @Test
     fun rowsGrowAndTheDotStaysInside() {
         val words = InboxWords("New", "Earlier", "Loading…", "Failed", "Empty", "Show older", { "Mia mentioned you in #launch" }, { it.excerpt }, { "9:41" })
-        val entry = InboxEntry("a", InboxEntry.Kind.Mention, Reactor(false, "mia"), InboxPlace.Channel("c1"), "m", null, null, "See this before the launch", 1, read = false)
+        val entry = InboxEntry("a", InboxEntry.Kind.Mention, Reactor(false, "mia"), InboxPlace.Channel("c1"), "m", null, "See this before the launch", 1, read = false)
         rule.setHappyContent { InboxScreen(InboxStore.State(loaded = true, entries = listOf(entry), unread = 1), words, {}, {}, {}, {}) }
         val row = rule.node(InboxTags.entry("a")).bounds
         val dot = rule.node(InboxTags.DOT).bounds

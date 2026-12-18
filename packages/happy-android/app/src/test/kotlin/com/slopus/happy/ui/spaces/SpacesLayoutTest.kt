@@ -142,7 +142,8 @@ class SpacesLayoutTest {
             val listed = shortcuts.attach(home, "c1")
             assertEquals(before + MainPanelKey.space(first.id) + MainPanelKey.conversation("at1"), listed.rows.mapNotNull { it.panelKey() })
             val sections = listed.rows.filterIsInstance<AgentFeedRow.Section>().map { it.section }
-            assertEquals(if (withBots) AgentFeedSection.Bots else AgentFeedSection.Places, sections[sections.indexOf(AgentFeedSection.Spaces) - 1])
+            // Bots' heading stays with no bots (its + may make the first), so the Spaces follow it either way.
+            assertEquals(AgentFeedSection.Bots, sections[sections.indexOf(AgentFeedSection.Spaces) - 1])
             assertEquals(AgentFeedSection.Tasks, sections[sections.indexOf(AgentFeedSection.Spaces) + 1])
             shortcuts.remove(first.id)
             assertSame(home, shortcuts.attach(home, "c1"))

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
-  section titles, folders, pages, mentions, seen by, typing, reactions, message links and pins.
+  section titles, mentions, seen by, typing, reactions, message links and pins.
   Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
@@ -9,30 +9,9 @@
     <string name="sidebar_new_bot_ask">"Pomóż mi stworzyć nowego bota. Zapytaj, czego potrzebuję, zanim go skonfigurujesz. Chcę bota, który "</string>
     <string name="sidebar_rename_bot">Zmień nazwę bota</string>
     <string name="sidebar_bot_change_failed">Nie udało się zmienić bota. Spróbuj ponownie.</string>
-    <string name="folders_title">Foldery</string>
-    <string name="folders_new">Nowy folder</string>
-    <string name="folders_new_item">Nowy folder…</string>
-    <string name="folders_edit">Edytuj folder</string>
-    <string name="folders_remove_icon">Usuń ikonę</string>
-    <string name="folders_share_everyone">Udostępnij wszystkim</string>
-    <string name="folders_share_people">Udostępnij osobom…</string>
-    <string name="folders_make_private">Ustaw jako prywatny</string>
-    <string name="folders_delete">Usuń folder</string>
-    <string name="folders_delete_title">Usunąć „%1$s”?</string>
-    <string name="folders_delete_message">To, co zawiera, wróci do swoich sekcji u wszystkich, którzy go widzą.</string>
-    <string name="folders_add_to">Dodaj do folderu…</string>
-    <string name="folders_move_to">Przenieś do folderu…</string>
-    <string name="folders_remove_from">Usuń z „%1$s”</string>
-    <string name="folders_remove_all">Usuń ze wszystkich folderów</string>
-    <string name="folders_add_title">Dodaj do folderu</string>
-    <string name="folders_move_title">Przenieś do folderu</string>
-    <string name="folders_share_title">Udostępnij folder</string>
-    <string name="folders_share">Udostępnij</string>
-    <string name="folders_shared">Udostępniony</string>
-    <string name="folders_name">Nazwa folderu</string>
     <string name="messaging_join_channel">Dołącz do #%1$s</string>
     <string name="settings_hide_subtasks">Ukrywaj podzadania</string>
-    <string name="settings_hide_subtasks_footer">Podzadania nie pojawiają się na pasku bocznym ani w jego folderach. Otwieraj je z rozmowy, która je uruchomiła, z wyszukiwania lub z linku. Dotyczy wszystkich Twoich urządzeń.</string>
+    <string name="settings_hide_subtasks_footer">Podzadania nie pojawiają się na pasku bocznym. Otwieraj je z rozmowy, która je uruchomiła, z wyszukiwania lub z linku. Dotyczy wszystkich Twoich urządzeń.</string>
     <string name="search_kind_automaton">Automat</string>
     <string name="search_kind_channel">Kanał</string>
     <string name="inbox_new">Nowe</string>
@@ -49,7 +28,5 @@
     <string name="inbox_reacted_in">%1$s zareagował(a) %2$s na Twoją wiadomość w %3$s</string>
     <string name="inbox_pinned">%1$s przypiął(ęła) Twoją wiadomość</string>
     <string name="inbox_pinned_in">%1$s przypiął(ęła) Twoją wiadomość w %2$s</string>
-    <string name="inbox_shared_folder">%1$s udostępnił(a) Ci folder %2$s</string>
-    <string name="inbox_shared_a_folder">%1$s udostępnił(a) Ci folder</string>
     <string name="inbox_more">Pokaż starsze</string>
 </resources>

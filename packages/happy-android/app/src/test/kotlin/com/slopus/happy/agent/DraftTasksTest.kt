@@ -24,7 +24,6 @@ class DraftTasksTest {
         val rows = feed.rows.filterIsInstance<AgentFeedRow.Conversation>().associateBy { it.agentId }
         assertTrue(rows.getValue("a1").draft)
         assertFalse(rows.getValue("a2").draft)
-        assertNull(rows.getValue("a1").pinGroupId)
     }
 
     @Test fun `isDraft follows the task until its first message publishes it`() {

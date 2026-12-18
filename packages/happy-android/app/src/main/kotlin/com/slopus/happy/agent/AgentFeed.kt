@@ -11,30 +11,9 @@ import kotlinx.serialization.json.longOrNull
 sealed interface AgentFeedRow {
     val key: String
 
-    /** Where a section starts: its rows are one card, under its title where [AgentFeedSection.titled]; a pin group's [id] tells its cards apart. */
-    data class Section(val section: AgentFeedSection, val id: String? = null) : AgentFeedRow {
-        override val key get() = "section-${section.key}" + (id?.let { "-$it" } ?: "")
-    }
-
-    /**
-     * A pin group's title over its card (happy-cluster docs/pinned-tasks.md):
-     * its icon, name and a chevron; its tasks follow unless [collapsed].
-     */
-    data class PinGroupHeader(
-        val id: String,
-        val name: String,
-        val icon: PinIcon?,
-        val collapsed: Boolean,
-        val count: Int,
-        /** A folder's (§1.8), while folded: how many of its items are unread, and the mentions of the person among them. */
-        val unread: Int = 0,
-        val mentions: Int = 0,
-        /** A folder shared with others than its owner. */
-        val shared: Boolean = false,
-        /** A folder's title, not a pin group's. */
-        val folder: Boolean = false,
-    ) : AgentFeedRow {
-        override val key get() = "pin-group-$id"
+    /** Where a section starts: its rows are one card, under its title where [AgentFeedSection.titled]. */
+    data class Section(val section: AgentFeedSection) : AgentFeedRow {
+        override val key get() = "section-${section.key}"
     }
 
     /** Desktop's fixed Artifacts row, under Activity: the agent's artifacts, newest first. */
@@ -45,11 +24,6 @@ sealed interface AgentFeedRow {
     /** One Space opened in the current account, regardless of version or preview mode. */
     data class OpenSpace(val id: String, val title: String, val preview: Boolean) : AgentFeedRow {
         override val key get() = "space-$id"
-    }
-
-    /** A Space a folder holds (§1.1): opens it, its draft where it has no published version. */
-    data class FolderSpace(val id: String, val title: String, val preview: Boolean, val folderId: String) : AgentFeedRow {
-        override val key get() = "folder-space-$id" + inFolder(folderId)
     }
 
     /** Desktop's Plugins row under Artifacts, where the connection has plugins: those installed and the rest it offers. */
@@ -107,12 +81,8 @@ sealed interface AgentFeedRow {
         val notify: com.slopus.happy.messaging.NotifyLevel = com.slopus.happy.messaging.NotifyLevel.Mentions,
         val defaultNotify: com.slopus.happy.messaging.NotifyLevel? = null,
         val notifyInherited: Boolean = false,
-        /** The folder it stands in; null in Channels. */
-        val folderId: String? = null,
-        /** False for a public channel a folder shows the person, who isn't in it: it opens to read, with Join. */
-        val joined: Boolean = true,
     ) : AgentFeedRow {
-        override val key get() = "channel-$channelId" + inFolder(folderId)
+        override val key get() = "channel-$channelId"
     }
 
     /** A direct message, under Direct messages: the [people] in it but the reader, by name and face; unread as a channel is. */
@@ -123,10 +93,8 @@ sealed interface AgentFeedRow {
         val mentions: Int = 0,
         val marked: Boolean = false,
         val notify: com.slopus.happy.messaging.NotifyLevel = com.slopus.happy.messaging.NotifyLevel.All,
-        /** The folder it stands in; null in Direct messages. */
-        val folderId: String? = null,
     ) : AgentFeedRow {
-        override val key get() = "dm-$channelId" + inFolder(folderId)
+        override val key get() = "dm-$channelId"
     }
 
     /** One conversation; its subtasks follow it, a level in. */
@@ -156,34 +124,18 @@ sealed interface AgentFeedRow {
         val delegating: Boolean = false,
         val workspaceId: String? = null,
         val lineChanges: WorkspaceLineChanges? = null,
-        /** A task's own row: the task's ID, which pins it. */
+        /** A task's own row: the task's ID. */
         val taskId: String? = null,
-        /** The pin group it is in; null in Recent. */
-        val pinGroupId: String? = null,
         /** A draft task (`draft: true`): the person's alone, its agent unstarted, until its first message. */
         val draft: Boolean = false,
         /** A bot's own row: the bot's ID. */
         val botId: String? = null,
         /** The person may rename this bot and change its picture ([botCanRename]). */
         val canRename: Boolean = false,
-        /** The folder it stands in (a subtask's, its parent's); null in its own section. An item in several folders is a row in each. */
-        val folderId: String? = null,
         /** Unread mentions of the person here (§3.3); a task's own row counts all its conversations'. */
         val mentions: Int = 0,
-        /** An automaton's own conversation, in a folder: the automaton's ID. */
-        val automatonId: String? = null,
     ) : AgentFeedRow {
-        override val key get() = "agent-$agentId" + inFolder(folderId)
-
-        /** What a folder holds this row as: a task's or bot's own row; null for anything else. */
-        val folderItem: FolderItemRef?
-            get() = when {
-                depth != 0 -> null
-                kind == ConversationKind.Task && taskId != null -> FolderItemRef(FolderItemKind.Task, taskId)
-                kind == ConversationKind.Bot && botId != null -> FolderItemRef(FolderItemKind.Bot, botId)
-                automatonId != null -> FolderItemRef(FolderItemKind.Automaton, automatonId)
-                else -> null
-            }
+        override val key get() = "agent-$agentId"
 
         /**
          * This row as its line draws it (iOS 2932427fe): what only orders or
@@ -202,29 +154,6 @@ sealed interface AgentFeedRow {
         val running: Boolean get() = !blocked && (delegating || (working && !waiting))
     }
 }
-
-/** A row's key in a folder: every appearance in one is its own row, so one in two folders is two rows. */
-private fun inFolder(folderId: String?): String = folderId?.let { "|in:$it" }.orEmpty()
-
-/** What a folder holds a channel or DM row as. */
-val AgentFeedRow.folderItem: FolderItemRef?
-    get() = when (this) {
-        is AgentFeedRow.Conversation -> folderItem
-        is AgentFeedRow.Channel -> FolderItemRef(FolderItemKind.Channel, channelId)
-        is AgentFeedRow.DirectMessage -> FolderItemRef(FolderItemKind.Channel, channelId)
-        is AgentFeedRow.FolderSpace -> FolderItemRef(FolderItemKind.Space, id)
-        else -> null
-    }
-
-/** The folder a row stands in; null in its own section. */
-val AgentFeedRow.folderId: String?
-    get() = when (this) {
-        is AgentFeedRow.Conversation -> folderId
-        is AgentFeedRow.Channel -> folderId
-        is AgentFeedRow.DirectMessage -> folderId
-        is AgentFeedRow.FolderSpace -> folderId
-        else -> null
-    }
 
 /** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Plugins or Pipelines. */
 val AgentFeedRow.homePage: Boolean
@@ -264,27 +193,24 @@ sealed interface FolderMark {
     }
 }
 
-/** Home's sections; [Tasks] is Recent, and each pin group is a [Pinned] section of its own. */
+/** Home's sections; [Tasks] is Recent. */
 enum class AgentFeedSection(val key: String) {
-    Spaces("spaces"), Places("places"), Bots("bots"), Pinned("pinned"), Tasks("tasks"), Projects("projects"),
-    /** The person's folders (docs/sidebar-folders-mentions-presence.md §1), each a [Pinned] card of its own under this title. */
-    Folders("folders"),
+    Spaces("spaces"), Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects"),
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
     /**
      * A section with its title over it (Steve: every section keeps its title
      * on a phone, as desktop's sidebar does): all but the places card, which
-     * has none, and a pin group, which has its own ([AgentFeedRow.PinGroupHeader]).
+     * has none.
      */
-    val titled: Boolean get() = this != Places && this != Pinned
+    val titled: Boolean get() = this != Places
 
     /**
-     * Listed empty too, as the way to a first one: its title's + makes it
-     * (Channels, Direct messages, Folders; Bots, listed empty only while
-     * folders may hold every bot).
+     * Listed empty too, as the way to a first one: its title's + makes it (Channels, Direct
+     * messages, Bots). Home drops an empty Bots where the person may make no bot ([withoutEmptyBots]).
      */
-    val actionable: Boolean get() = this == Channels || this == DirectMessages || this == Folders || this == Bots
+    val actionable: Boolean get() = this == Channels || this == DirectMessages || this == Bots
 }
 
 /** What home shows for an agent connection. [loaded] is false until a snapshot (cached or read) is in. */
@@ -292,12 +218,8 @@ enum class AgentFeedSection(val key: String) {
 data class AgentFeed(
     val loaded: Boolean = false,
     val rows: List<AgentFeedRow> = emptyList(),
-    /** The person's pins as shown, changes made here included; null where the server has none (no Pin to offer). */
-    val pins: TaskPins? = null,
     /** Enables remote Space search results even when no Space is open. */
     val spaces: Boolean = false,
-    /** The person's folders as shown, changes made here included; null where the server has none (pin groups instead). */
-    val folders: List<Folder>? = null,
 ) {
     val conversations: List<AgentFeedRow.Conversation> get() = rows.filterIsInstance<AgentFeedRow.Conversation>()
 
@@ -315,12 +237,9 @@ data class AgentFeed(
          * (Activity, Artifacts, Plugins, Pipelines; the phone's drawer's
          * order), then the bots (catalog order; on Happy Cloud every bot is
          * the caller's own conversation, the Chief of Staff's too), then
-         * the person's pin groups, each a card under its title with its
-         * tasks in its order (none while collapsed), then Recent: the tasks
-         * in the person's list in no group, by when they were last active
-         * or came back from a group, newest first
-         * (happy-cluster docs/pinned-tasks.md, "Recent order"). Where the
-         * server has no pins ([pins] null) the tasks are in the person's
+         * Recent: the tasks in the person's list, on Happy Cloud ([recent])
+         * by when they were last active, newest first (happy-cluster
+         * docs/pinned-tasks.md, "Recent order"), elsewhere in the person's
          * list order. Every section but the places stands under its title. Then the
          * projects, each a folder over its root workspace's conversations,
          * then each worktree's folder over its own. Under each conversation, its active subtasks, at most two
@@ -348,23 +267,18 @@ data class AgentFeed(
             plugins: Boolean = false,
             /** The server runs pipelines: a Pipelines row under Plugins. */
             pipelines: Boolean = false,
-            /** The pins to show, changes made here applied ([PinChange]); null where the server has none. */
-            pins: TaskPins? = catalog.pins(),
-            /** `returnedAt` by task for those a change made here put back in Recent, over their memberships'. */
-            returned: Map<String, Long> = emptyMap(),
+            /** Recent by last activity, as Happy Cloud orders it; the person's list order where false. */
+            recent: Boolean = false,
             /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
             messaging: com.slopus.happy.messaging.MessagingList? = null,
             spaces: Boolean = false,
-            /** The folders to show, changes made here applied ([FolderChange]); null where the server has none. Pins are its projection then, and go. */
-            folders: List<Folder>? = null,
             /** The person's reads by agent ID: their unread mentions. */
             reads: Map<String, ConversationRead> = emptyMap(),
-            /** Subtasks left out of every section and folder (§11, `sidebar.hideSubtasks`); reached from their parent, search and links. */
+            /** Subtasks left out of every section (§11, `sidebar.hideSubtasks`); reached from their parent, search and links. */
             hideSubtasks: Boolean = false,
             /** The inbox's unread (§12); null where the server keeps none, and home has no Inbox row. */
             inboxUnread: Int? = null,
         ): AgentFeed {
-            @Suppress("NAME_SHADOWING") val pins = if (folders != null) null else pins
             if (!catalog.loaded) return Empty
             val removed = intents.removed
             val rows = ArrayList<AgentFeedRow>()
@@ -377,15 +291,15 @@ data class AgentFeed(
             fun agentRows(
                 agentId: String, title: String?, kind: ConversationKind, depth: Int,
                 picture: String? = null, thumbhash: String? = null, parentId: String? = null, nesting: Int = 0,
-                seed: String? = null, happy: Boolean = false, taskId: String? = null, pinGroupId: String? = null, draft: Boolean = false,
-                botId: String? = null, canRename: Boolean = false, folderId: String? = null, mentions: Int? = null,
+                seed: String? = null, happy: Boolean = false, taskId: String? = null, draft: Boolean = false,
+                botId: String? = null, canRename: Boolean = false, mentions: Int? = null,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
             ): Boolean {
                 if (agentId in removed) return false
                 val agent = catalog.agents[agentId] ?: return false
                 val wire = AgentCatalog.decodeAgent(agent) ?: return false
-                if (wire.archived || !wire.visible || !shown.add(agentId + inFolder(folderId))) return false
+                if (wire.archived || !wire.visible || !shown.add(agentId)) return false
                 val at = rows.size
                 rows += AgentFeedRow.Conversation(
                     agentId = agentId,
@@ -409,11 +323,9 @@ data class AgentFeed(
                             ?: wire.workspaceId?.let(git::get)
                         )?.takeIf { it.visible },
                     taskId = taskId,
-                    pinGroupId = pinGroupId,
                     draft = draft,
                     botId = botId,
                     canRename = canRename,
-                    folderId = folderId,
                     mentions = if (muted) 0 else mentions ?: reads[agentId]?.mentions ?: 0,
                 )
                 var delegating = false
@@ -425,7 +337,7 @@ data class AgentFeed(
                 } else if (nesting < 2) {
                     for (child in (agent["subtasks"] as? JsonArray).orEmpty()) {
                         val childId = (child as? JsonObject)?.string("id") ?: continue
-                        if (agentRows(childId, null, ConversationKind.Subtask, depth + 1, parentId = agentId, nesting = nesting + 1, muted = muted, folderId = folderId)) delegating = true
+                        if (agentRows(childId, null, ConversationKind.Subtask, depth + 1, parentId = agentId, nesting = nesting + 1, muted = muted)) delegating = true
                     }
                 }
                 val row = rows[at] as AgentFeedRow.Conversation
@@ -447,17 +359,8 @@ data class AgentFeed(
             }
 
             val bots = catalog.bots.values.filter(::active).sortedWith(byOrderKey)
-            // What a folder holds stands in none of the default sections (§1.1).
-            val foldered = folders.orEmpty().flatMapTo(HashSet()) { it.items }
-            fun inAFolder(kind: FolderItemKind, id: String?) = id != null && FolderItemRef(kind, id) in foldered
-            val pinned = pins?.pinned.orEmpty()
-            val joined = catalog.memberships.values.filter { it.string("taskId") !in pinned && !inAFolder(FolderItemKind.Task, it.string("taskId")) }
-            // Recent's order wherever the server keeps pins or folders, so a task leaving its last folder comes back on top (§1.7).
-            val tasks = (if (pins == null && folders == null) joined.sortedWith(byOrderKey) else joined.sortedWith(byRecent(catalog, returned)))
+            val tasks = catalog.memberships.values.sortedWith(if (recent) byRecent(catalog) else byOrderKey)
                 .mapNotNull { membership -> membership.string("taskId")?.let(catalog.tasks::get)?.takeIf(::active) }
-            val groupTasks = pins?.groups.orEmpty().associate { group ->
-                group.id to group.tasks.mapNotNull { pin -> catalog.tasks[pin.taskId]?.takeIf(::active) }
-            }
             // The worktrees bots' and tasks' subtasks work in: listed under those subtasks, not again under their project.
             val owned = HashSet<String>()
             fun collect(agentId: String) {
@@ -467,11 +370,10 @@ data class AgentFeed(
                     collect(id)
                 }
             }
-            val folderTasks = folders.orEmpty().flatMap { folder -> folder.items.filter { it.kind == FolderItemKind.Task }.mapNotNull { catalog.tasks[it.id]?.takeIf(::active) } }
-            (bots + tasks + groupTasks.values.flatten() + folderTasks).forEach { owner -> (owner["agent"] as? JsonObject)?.string("id")?.let(::collect) }
+            (bots + tasks).forEach { owner -> (owner["agent"] as? JsonObject)?.string("id")?.let(::collect) }
 
-            /** A bot's row and its subtasks', as the Bots list draws it, or in [folderId]. */
-            fun botRows(bot: JsonObject, folderId: String? = null) {
+            /** A bot's row and its subtasks', as the Bots list draws it. */
+            fun botRows(bot: JsonObject) {
                 val agentId = (bot["agent"] as? JsonObject)?.string("id") ?: return
                 val id = bot.string("id") ?: return
                 // Hidden or muted on the desktop, as its sidebar has it (desktop 731c8bbc, 1dc8b566).
@@ -482,40 +384,14 @@ data class AgentFeed(
                 agentRows(
                     agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, picture, avatar?.string("thumbhash"), seed = id, happy = happy,
                     muted = DesktopSettings.botMuted(catalog.settingValues, id),
-                    botId = id, canRename = botCanRename(bot), folderId = folderId,
-                )
-            }
-            /** An automaton's own conversation in [folderId], under its name and picture. */
-            fun automatonRow(automaton: JsonObject, folderId: String, unread: Boolean) {
-                val id = automaton.string("id") ?: return
-                val embedded = automaton["agent"] as? JsonObject
-                val agentId = automaton.string("agentId") ?: embedded?.string("id") ?: return
-                val wire = (catalog.agents[agentId] ?: embedded)?.let(AgentCatalog::decodeAgent) ?: return
-                if (agentId in removed || !shown.add(agentId + inFolder(folderId))) return
-                val avatar = automaton["avatar"] as? JsonObject
-                rows += AgentFeedRow.Conversation(
-                    agentId = agentId,
-                    title = automaton.string("name"),
-                    kind = ConversationKind.Bot,
-                    depth = 0,
-                    picture = avatar?.let { "/v0/automata/${AgentClient.escape(id)}/avatar" },
-                    thumbhash = avatar?.string("thumbhash"),
-                    seed = id,
-                    // Its own agent's turn, or a person waiting on its answer (`replyPending`), shows as working (§5).
-                    working = wire.working || automaton["replyPending"].let { it != null && it !is kotlinx.serialization.json.JsonNull },
-                    unread = unread,
-                    blocked = wire.pendingQuestionId != null,
-                    activityAt = wire.updatedAt,
-                    folderId = folderId,
-                    mentions = reads[agentId]?.mentions ?: 0,
-                    automatonId = id,
+                    botId = id, canRename = botCanRename(bot),
                 )
             }
             /** A task's mentions of the person: its conversations' together (§1.8). */
             val taskMentions = HashMap<String, Int>()
             for (read in reads.values) read.taskId?.let { taskMentions[it] = (taskMentions[it] ?: 0) + read.mentions }
-            /** A task's row and its subtasks', in Recent, its pin group or [folderId]. */
-            fun taskRows(task: JsonObject, pinGroupId: String?, folderId: String? = null) {
+            /** A task's row and its subtasks', in Recent. */
+            fun taskRows(task: JsonObject) {
                 val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return
                 val id = task.string("id")
                 if (id != null && id in removed) return
@@ -530,23 +406,18 @@ data class AgentFeed(
                 agentRows(
                     agentId, id?.let(intents.titles::get) ?: task.string("name"), ConversationKind.Task, 0,
                     picture = author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = photo, seed = author ?: id ?: agentId,
-                    taskId = id, pinGroupId = pinGroupId,
+                    taskId = id,
                     draft = (task["draft"] as? JsonPrimitive)?.content == "true",
-                    folderId = folderId, mentions = id?.let(taskMentions::get) ?: 0,
+                    mentions = id?.let(taskMentions::get) ?: 0,
                 )
             }
-            val channels = messaging?.takeIf { it.available == true }?.let { list -> (list.named + list.dms).associateBy { it.id } }.orEmpty()
-            /** Public channels folders hold that the person isn't in, as read for them. */
-            val unjoined = if (messaging?.available == true) {
-                catalog.folderChannels.mapNotNull { (id, json) -> com.slopus.happy.messaging.Channel.parse(json)?.takeIf { it.id == id && !it.isDm && !it.isPrivate && it.archivedAt == null && id !in channels }?.let { id to it } }.toMap()
-            } else emptyMap()
-            fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel, folderId: String?): AgentFeedRow {
+            fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow {
                 val read = joined.read
                 return if (joined.channel.isDm) {
                     val people = joined.channel.others(catalog.userId).map { id -> users[id] ?: TeamUser(id) }
-                    AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify, folderId)
+                    AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
                 } else {
-                    AgentFeedRow.Channel(joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify, joined.channel.defaultNotify, joined.membership.notifyInherited, folderId)
+                    AgentFeedRow.Channel(joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify, joined.channel.defaultNotify, joined.membership.notifyInherited)
                 }
             }
 
@@ -558,86 +429,17 @@ data class AgentFeed(
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
             }
-            // The folders after the places, as desktop stands them after its first section: each a card under
-            // its title, which stays while folded and while the folder is empty (§1.1: a folder may be).
-            if (folders != null) {
-                rows += AgentFeedRow.Section(AgentFeedSection.Folders)
-                for (folder in folders) {
-                    rows += AgentFeedRow.Section(AgentFeedSection.Pinned, folder.id)
-                    val header = rows.size
-                    var count = 0
-                    var unread = 0
-                    var mentions = 0
-                    for (item in folder.items) {
-                        // What it counts (§1.8), whether drawn or folded away.
-                        when (item.kind) {
-                            FolderItemKind.Task -> catalog.tasks[item.id]?.takeIf(::active)?.let { task ->
-                                if (!folder.collapsed) taskRows(task, null, folder.id)
-                                val agentId = (task["agent"] as? JsonObject)?.string("id")
-                                if (catalog.memberships[item.id]?.get("unread").let { it != null && it !is kotlinx.serialization.json.JsonNull } && agentId !in intents.read) unread++
-                                mentions += taskMentions[item.id] ?: 0
-                                count++
-                            }
-                            FolderItemKind.Bot -> catalog.bots[item.id]?.takeIf(::active)?.let { bot ->
-                                if (!folder.collapsed) botRows(bot, folder.id)
-                                val agentId = (bot["agent"] as? JsonObject)?.string("id")
-                                val muted = DesktopSettings.botMuted(catalog.settingValues, item.id)
-                                if (!muted && agentId != null && agentId !in intents.read && catalog.agents[agentId]?.let(AgentCatalog::decodeAgent)?.unread != null) unread++
-                                if (!muted) mentions += agentId?.let(reads::get)?.mentions ?: 0
-                                count++
-                            }
-                            FolderItemKind.Channel -> channels[item.id]?.let { joined ->
-                                if (!folder.collapsed) rows += channelRow(joined, folder.id)
-                                if (joined.read.unread > 0 || joined.read.markedUnread) unread++
-                                mentions += joined.read.mentions
-                                count++
-                            } ?: unjoined[item.id]?.let { channel ->
-                                // A public channel the person isn't in: read, as it has no read state of theirs (§1.8).
-                                if (!folder.collapsed) rows += AgentFeedRow.Channel(channel.id, channel.name.orEmpty(), channel.isPrivate, folderId = folder.id, joined = false)
-                                count++
-                            }
-                            FolderItemKind.Automaton -> catalog.automata?.get(item.id)?.takeIf { it["archivedAt"].let { at -> at == null || at is kotlinx.serialization.json.JsonNull } }?.let { automaton ->
-                                val agentId = automaton.string("agentId") ?: (automaton["agent"] as? JsonObject)?.string("id")
-                                val read = agentId?.let(reads::get)
-                                // Unread when it replied after the person last read it; never read, it has no read state (§3.4).
-                                val replied = (automaton["lastReplyAt"] as? JsonPrimitive)?.longOrNull
-                                val isUnread = agentId != null && agentId !in intents.read && replied != null && read?.readAt != null && replied > read.readAt
-                                if (!folder.collapsed) automatonRow(automaton, folder.id, isUnread)
-                                if (isUnread) unread++
-                                mentions += read?.mentions ?: 0
-                                count++
-                            }
-                            FolderItemKind.Space -> catalog.folderSpaces[item.id]?.let { space ->
-                                val title = space.string("title")?.takeIf { it.isNotBlank() } ?: return@let
-                                val published = (space["publishedVersion"] as? JsonPrimitive)?.longOrNull
-                                if (!folder.collapsed) rows += AgentFeedRow.FolderSpace(item.id, title, preview = published == null, folderId = folder.id)
-                                count++
-                            }
-                        }
-                    }
-                    rows.add(header, AgentFeedRow.PinGroupHeader(folder.id, folder.name, folder.icon, folder.collapsed, count, unread, mentions, folder.audience.shared, folder = true))
-                }
-            }
             // Channels and DMs after the places, above the bots, as iOS lists them (SidebarRows).
             if (messaging?.available == true) {
                 rows += AgentFeedRow.Section(AgentFeedSection.Channels)
-                messaging.named.filterNot { inAFolder(FolderItemKind.Channel, it.id) }.forEach { rows += channelRow(it, null) }
+                messaging.named.forEach { rows += channelRow(it) }
                 rows += AgentFeedRow.Section(AgentFeedSection.DirectMessages)
-                messaging.dms.filterNot { inAFolder(FolderItemKind.Channel, it.id) }.forEach { rows += channelRow(it, null) }
+                messaging.dms.forEach { rows += channelRow(it) }
             }
-            // With folders, Bots keeps its title (and its +) though they hold every bot.
-            if (folders != null) {
-                rows += AgentFeedRow.Section(AgentFeedSection.Bots)
-                bots.filterNot { inAFolder(FolderItemKind.Bot, it.string("id")) }.forEach { botRows(it) }
-            } else section(AgentFeedSection.Bots) { bots.forEach { botRows(it) } }
-            // Each group a card under its title, which stays while collapsed and the card has nothing else.
-            pins?.groups.orEmpty().forEach { group ->
-                rows += AgentFeedRow.Section(AgentFeedSection.Pinned, group.id)
-                val listed = groupTasks[group.id].orEmpty()
-                rows += AgentFeedRow.PinGroupHeader(group.id, group.name, group.icon, group.collapsed, listed.size)
-                if (!group.collapsed) listed.forEach { taskRows(it, group.id) }
-            }
-            section(AgentFeedSection.Tasks) { tasks.forEach { taskRows(it, null) } }
+            // Kept though every bot is hidden: its + may make the first ([withoutEmptyBots] drops it where it can't).
+            rows += AgentFeedRow.Section(AgentFeedSection.Bots)
+            bots.forEach(::botRows)
+            section(AgentFeedSection.Tasks) { tasks.forEach(::taskRows) }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
                     val id = project.string("id") ?: return@forEach
@@ -664,20 +466,19 @@ data class AgentFeed(
                     folderActivity(projectAt)
                 }
             }
-            return AgentFeed(loaded = true, rows = rows, pins = pins, spaces = spaces, folders = folders)
+            return AgentFeed(loaded = true, rows = rows, spaces = spaces)
         }
 
         /**
          * Recent's order: `max(agent.lastActivityAt, membership.returnedAt)`
-         * newest first, then by task ID (docs/pinned-tasks.md), [returned]
-         * standing in for a membership's `returnedAt` until the server's comes.
+         * newest first, then by task ID (docs/pinned-tasks.md).
          */
-        private fun byRecent(catalog: AgentCatalog, returned: Map<String, Long>): Comparator<JsonObject> {
+        private fun byRecent(catalog: AgentCatalog): Comparator<JsonObject> {
             fun recentAt(membership: JsonObject): Long {
                 val taskId = membership.string("taskId")
                 val agentId = (catalog.tasks[taskId]?.get("agent") as? JsonObject)?.string("id")
                 val active = (agentId?.let(catalog.agents::get)?.get("lastActivityAt") as? JsonPrimitive)?.longOrNull ?: 0
-                val back = returned[taskId] ?: (membership["returnedAt"] as? JsonPrimitive)?.longOrNull ?: 0
+                val back = (membership["returnedAt"] as? JsonPrimitive)?.longOrNull ?: 0
                 return maxOf(active, back)
             }
             return compareByDescending<JsonObject>(::recentAt).thenBy { it.string("taskId") }
@@ -693,6 +494,13 @@ data class AgentFeed(
             return next.copy(rows = next.rows.map { row -> old[row.key]?.takeIf { it == row } ?: row })
         }
     }
+}
+
+/** This feed without Bots' heading where nothing is under it: where the person may make no bot, an empty title says nothing. */
+fun AgentFeed.withoutEmptyBots(): AgentFeed {
+    val at = rows.indexOf(AgentFeedRow.Section(AgentFeedSection.Bots))
+    if (at < 0 || rows.getOrNull(at + 1).let { it != null && it !is AgentFeedRow.Section }) return this
+    return copy(rows = rows.filterIndexed { i, _ -> i != at })
 }
 
 /** The Chief of Staff's name as the computer calls it: the `chief_of_staff` bot's ([AgentFeedRow.Conversation.happy]); null until listed or unnamed. */

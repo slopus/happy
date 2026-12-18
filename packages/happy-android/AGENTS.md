@@ -703,8 +703,7 @@ win:
     with no conversation, and an archived channel the reader isn't in, are
     left out. Each opens where it lives: a task, bot or automaton its
     conversation; a channel or DM its page (one not joined to read, with
-    Join); a folder on home, unfolded and brought into view
-    (`AgentSession.revealFolder`, `folderReveal`); a message its
+    Join); a message its
     conversation on the message, lit, where `messageWindow` reads a window
     around one (`AgentHomeActions.onOpenMessage`).
   - Every found row is a title and desktop's meta under it (66 high): a
@@ -4016,8 +4015,8 @@ order. Happy CLI accounts have no drawer.
 
 Steve: every section of an agent connection's home keeps its title on a
 phone, as desktop's sidebar does (`HomeSectionTitle`, `AgentFeedSection.titled`:
-all but the places card; a pin group has its own title). A title is the pin
-groups' metrics (15 semibold, 36 high) with a 28 + at its end where it has
+all but the places card). A title (`HomeSectionSpec`: 15 semibold, 36 high)
+has a 28 + at its end where it has
 one (`HomeSectionAdds`): Bots asks the Chief of Staff for a new bot (desktop's
 Cloud `botCreate` words in its composer, wherever a Chief of Staff is listed
 and the person has `bots.manage`), Recent is New thread, Channels makes or
@@ -4033,71 +4032,11 @@ saying why, and a picked picture goes to the bot it was picked for
 takes its name and picture from `canRename` and its instructions from
 `editable`.
 
-### Folders
-
-A Happy Cloud server's folders (happy-cluster docs/sidebar-folders-mentions-presence.md
-§1), behind health's `capabilities.folders` (`AgentSession.foldersAvailable`);
-desktop has the same. They replace the pin groups there: `taskPins` is the
-server's projection of them and goes unread while folders show.
-`agent/Folders.kt` is the model and the changes, `ui/connection/FolderControls.kt`
-the menus, picker, editor and sharing; the title row is the pin groups'
-(`PinGroupHeaderRow` over `GroupHeaderControls`). Words are
-`strings_sidebar.xml` in every locale.
-
-- **Home:** after the places, a Folders title with its + (New folder), then
-  each folder as a card under its title in the person's own order: icon (a
-  folder glyph for none), name, a people mark when shared, ⋯ and the
-  chevron. A folder holds tasks, bots, channels and DMs drawn as their own
-  sections draw them, and they stand in none of those sections while in a
-  folder. An item in several folders is a row in each, each keyed with its
-  folder (`|in:<folderId>`), so its rows never share state. An empty folder
-  keeps its title. Folded, its title wears what waits inside (§1.8): `@N`
-  in red for the person's mentions, else the number of unread items.
-  An automaton is its own conversation's row (`GET /v0/automata`, kept
-  with `automaton.*`), unread when its `lastReplyAt` is after the person's
-  `conversationRead.readAt`; a Space a Places-style row opening it (its
-  draft with no published version), read with `GET /v0/spaces/{id}`; a
-  public channel the person isn't in a channel row whose hold offers Join
-  and whose page reads it with Join in the composer's place
-  (`ChannelView.preview`). These are read as the folders change
-  (`AgentSession.readFolderItems`); one the server hides isn't asked again.
-- **State:** `AgentCatalog.folders`, from the bootstrap, each answer and
-  `GET /v0/folders[/{id}]`; a copy is replaced only by one whose integer
-  `version` is not smaller. `folder.updated` at another version reads that
-  folder; `folder.hidden` drops it; `folders.place.updated` reorders and
-  folds. `task.left`, `automaton.shown`/`hidden`, `bot.access.changed`,
-  `messaging.member.updated` and `policies.*` read the whole list again,
-  once per burst. A cut-short folder (`truncated`) is read whole after the
-  snapshot. `conversationReads` (with `?after=` pages when the bootstrap
-  says it is incomplete, and `conversation.read.updated`) give the mention
-  counts.
-- **Changes:** `AgentSession.changeFolder` with a `FolderChange`: shown at
-  once over the server's list, sent in order with its `mutationId`, retried
-  with the same body, and kept shown until its answer is in. A move also
-  reads the folder it left; a new folder, and a place answer a later fold or
-  reorder overtook (`AgentCatalog.folderPlaces`), read the whole list. A
-  single folder read (or answer) begun before the person's folders moved
-  or what they see changed (`folderSight`, moved by the visibility events)
-  isn't taken: the whole list is read instead, so neither a hidden folder
-  nor a lost item comes back and a newly shared folder still comes. A move
-  into a new folder takes the item out of the old one only once the server
-  made it (`FolderChange.Create.from`); changes go through one worker, in
-  order. A
-  refusal drops the change, says why in home's notice and reads the list.
-- **Actions:** a folder title's tap folds it (`PATCH …/place`, the person's
-  own); its ⋯ or hold offers, to its manager (`canManage`), Edit folder…
-  (the pin group editor), Remove icon, Share with everyone, Share with
-  people… (the people picker; the owner always stays in), Make private and
-  Delete folder (confirmed), and to everyone Move up and Move down among
-  their folders. A held task, bot, channel or DM offers Add to folder… and,
-  in a folder, Move up, Move down, Move to folder…, Remove from it and, when
-  in several, Remove from all folders; the sheet ends with New folder….
-
 ### Hide subtasks
 
 `sidebar.hideSubtasks` (§11), a user setting on unless explicitly `false`,
 behind `capabilities.hideSubtasksSetting` (`AgentSession.hideSubtasksAvailable`).
-On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows anywhere;
+On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows;
 a parent with one at work still shows as delegating. Settings › Appearance
 has the switch (`AgentPagesTags.HIDE_SUBTASKS`), written with `setSetting`.
 
@@ -4113,7 +4052,7 @@ stays across a read that started before it; the bootstrap's `inboxUnread`
 is the count until the first read. Marking read shows at once; the asks go
 in order, one mutation ID for an entry's tries (three), and a "read all" is
 never retried (it would read what came since). What the person may see
-changing (`InboxStore.sightChanged`: a task left, a folder hidden, a channel's
+changing (`InboxStore.sightChanged`: a task left, a channel's
 membership, a policy) reads it again; where the event names the place, its
 entries go at once, and a read sent before the change is let go, so a lost
 channel's excerpt never comes back. A read that fails is tried again, ever
@@ -4121,46 +4060,26 @@ more slowly, until one is taken; an older page that fails waits for Show
 older. The page
 (`ui/inbox/`) is New (unread) and Earlier, each a card, older pages read at
 the list's end, ✓✓ for Mark all as read. A tap reads the entry and opens it:
-a channel's or conversation's message, lit where `messageWindow` says so; a
-shared folder back on home, brought into view. Tests: `InboxTest`, `InboxLayoutTest`.
+a channel's or conversation's message, lit where `messageWindow` says so. A
+`folder_shared` entry, left from when the server had folders, is no entry
+(`InboxEntry.parse` knows no such kind). Tests: `InboxTest`, `InboxLayoutTest`.
 
-### Pinned tasks and Recent
+### Recent, and no folders or pins
 
-A Happy Cloud server's pins (happy-cluster docs/pinned-tasks.md), private to
-the person; desktop and iOS have the same. `agent/TaskPins.kt` is the state and
-the changes, `ui/connection/PinGroups.kt` the titles, menus, picker and editor;
-words are `strings_pins.xml` in every locale.
-
-- **Home:** places, bots, then each pin group as its own card under a title
-  (icon, name, ⋯, chevron) in the server's order, then Recent's section over the
-  joined tasks in no group, then projects. Recent is ordered by
-  `max(agent.lastActivityAt, membership.returnedAt)`, newest first, then task
-  ID, so an unpinned task comes back on top. A bootstrap without `taskPins`
-  (a Happy Agent, an older server) keeps the list's `orderKey` order, no
-  groups, and no Pin. The compose action reads "New thread" either way.
-- **State:** `AgentCatalog.taskPins` is the server's whole state, the highest
-  `revision` seen, from the bootstrap (gaps read it again), each change's
-  answer and `task_pins.updated`; `task.membership.updated` brings a
-  membership's `returnedAt`. A change made here (`AgentSession.changePins`,
-  a `PinChange`) shows at once over that state with the `returnedAt` it
-  gives, goes out in order with its `mutationId`, and is tried again with
-  the same body until answered; a refusal drops it and says why in home's
-  notice. Pending changes live in memory only. New groups' IDs are made
-  here (`newGroup.id` always sent).
-- **Actions:** a held task row's preview has iOS's menu under the card
-  (`ChatPreviewOverlay(menu)`): Pin while in Recent, which opens the group
-  sheet (the groups, then New group…; a pick goes last in the group); in a
-  group Move up, Move down, Move to group… and Unpin. A title's tap folds or
-  unfolds the group (`PATCH collapsed`, so every device follows); its ⋯ or a
-  hold offers Edit group… (name, a glyph, None, or a photo from the photo
-  picker, sent as a square JPEG with `PUT …/image`), Remove image, Move up,
-  Move down and Delete group (confirmed; its tasks go back to Recent). No
-  drag to reorder yet.
-- **Glyphs:** a wire glyph is a bare Ionicons name, `ionicons:` or
-  `octicons:` and a name; it is drawn from the bundled Ionicons and Octicons
-  fonts by name (`ui/components/GlyphNames.kt`, generated from the fonts'
-  own tables), so it is the glyph desktop draws; anything unknown is
-  `folder-outline`.
+Steve took folders and pin groups off (the server sends `taskPins` empty and
+refuses pin writes), so the phone has neither: no folder or group rows,
+titles or menus, no Pin or Unpin on a task, and nothing reads `taskPins`,
+`folders`, `task_pins.updated` or the folder events. Don't bring them back
+from git history. Home is the places, Channels, Direct messages, Bots, then
+Recent over every task the person is in, then projects. On Happy Cloud
+(`AgentFeed.derive(recent = true)`) Recent is ordered by
+`max(agent.lastActivityAt, membership.returnedAt)`, newest first, then task
+ID; elsewhere (a Happy Agent) by the list's `orderKey`. A Space stays in the
+places card while open (`OpenSpace`), and automata have no home section
+(desktop's sidebar has none either): search finds them (`searchV2`'s
+`automaton`). A held draft task's preview menu ends with Discard draft.
+Words are `strings_pins.xml` (Recent, a message's Pin and Unpin, Draft,
+Discard draft) in every locale. Tests: `AgentFeedTest`, `ConversationReadsTest`.
 
 ### Plugins
 

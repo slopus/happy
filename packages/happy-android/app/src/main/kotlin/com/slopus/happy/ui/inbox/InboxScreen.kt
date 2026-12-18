@@ -257,10 +257,9 @@ private fun InboxEntryRow(item: InboxListItem.Entry, unreadWord: String, onClick
     }
 }
 
-/** A kind's glyph (iOS's): @ for a mention, a face for a reaction, a pin, a folder. */
+/** A kind's glyph (iOS's): @ for a mention, a face for a reaction, a pin. */
 private fun glyph(kind: InboxEntry.Kind): Ionicon = when (kind) {
     InboxEntry.Kind.Mention -> Ionicon.AtOutline
     InboxEntry.Kind.Reaction -> Ionicon.HappyOutline
     InboxEntry.Kind.Pin -> Ionicon.PinOutline
-    InboxEntry.Kind.FolderShared -> Ionicon.FolderOutline
 }

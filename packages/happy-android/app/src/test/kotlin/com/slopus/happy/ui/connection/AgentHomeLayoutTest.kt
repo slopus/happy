@@ -176,6 +176,31 @@ class AgentHomeLayoutTest {
     private fun show(feed: AgentFeed, status: AgentLinkStatus = AgentLinkStatus.Connected, dark: Boolean = false) =
         rule.setHappyContent(dark) { AgentHomeScreen("Studio", feed, status, accounts, actions) }
 
+    /** Every bot hidden on the desktop: Bots keeps its title and + where the person may make one, and says nothing where they may not. */
+    @Test
+    fun withEveryBotHiddenBotsKeepsItsPlusOnlyWhereABotCanBeMade() {
+        fun hidden(bot: String) = Wire.setting(com.slopus.happy.agent.DesktopSettings.BOT_PREFIX + bot, kotlinx.serialization.json.buildJsonObject { put("hidden", true) }, "v1")
+        val feed = feed(Wire.bootstrap(
+            bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))),
+            tasks = listOf(Wire.task("t1", "Fix login redirect", Wire.agent("at1"))),
+            memberships = listOf(Wire.membership("t1", "1")),
+            userSettings = listOf(hidden("b1")),
+        ))
+        var asked = 0
+        var canMake by androidx.compose.runtime.mutableStateOf(true)
+        rule.setHappyContent {
+            val shown = if (canMake) AgentHomeActions(onOpenConversation = {}, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {}, onNewBot = { asked++ }) else actions
+            AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts, shown)
+        }
+        rule.onAllNodesWithTag(AgentHomeTags.row("agent-ab1")).assertCountEquals(0)
+        rule.node(HomeSectionTags.add("bots")).performClick()
+        assertEquals(1, asked)
+        canMake = false
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(HomeSectionTags.title("bots")).assertCountEquals(0)
+        rule.node(HomeSectionTags.title("tasks")).assertExists()
+    }
+
     @Test
     fun aPolicyVaultKeepsTheNormalRowAndOpensItsDocuments() {
         val policy = AgentFeedRow.Surface("policy", "Policy", "vault", locked = true)

@@ -178,10 +178,6 @@ data class WireDesktopBootstrap(
     val feedUnread: Int? = null,
     /** The person's unread inbox entries (happy-cluster's §12); null from a server without an inbox. */
     val inboxUnread: Int? = null,
-    /** The person's pinned tasks (happy-cluster docs/pinned-tasks.md); null from a server without them. */
-    val taskPins: JsonObject? = null,
-    /** The person's folders in their sidebar order (docs/sidebar-folders-mentions-presence.md §1); null from a server without them. */
-    val folders: List<JsonObject>? = null,
     /** The person's reads of agent conversations with an unread mention or a read position (§3.3); null from a server without them. */
     val conversationReads: List<JsonObject>? = null,
     /** False when [conversationReads] was cut short: the rest come from `GET /v0/conversation-reads?after=`. */

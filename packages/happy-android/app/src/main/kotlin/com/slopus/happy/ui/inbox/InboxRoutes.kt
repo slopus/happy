@@ -64,7 +64,7 @@ private fun Inbox(graph: AppGraph, nav: NavHostController, route: InboxRoute) {
 
 /**
  * Where an entry opens (iOS `InboxViewController.open`): its conversation on its message, lit,
- * where the server reads a window around one; a shared folder on home, brought into view.
+ * where the server reads a window around one.
  */
 private fun NavHostController.openInboxEntry(session: AgentSession, entry: InboxEntry) {
     val connectionId = session.connectionId
@@ -74,14 +74,11 @@ private fun NavHostController.openInboxEntry(session: AgentSession, entry: Inbox
         is InboxPlace.Agent ->
             if (messageId != null) openMessage(connectionId, HappyLink.Message(HappyLink.MessagePlace.Agent(place.agentId), messageId))
             else openConversation(connectionId, place.agentId)
-        null -> entry.folderId?.let { folderId ->
-            popBackStack()
-            session.revealFolder(folderId)
-        }
+        null -> Unit
     }
 }
 
-/** The inbox's words, its entries' sentences named from what [session] holds: people, conversations, channels, folders. */
+/** The inbox's words, its entries' sentences named from what [session] holds: people, conversations, channels. */
 @Composable
 private fun rememberInboxWords(session: AgentSession?): InboxWords {
     val users = session?.team?.users?.collectAsStateWithLifecycle()?.value.orEmpty()
@@ -100,7 +97,6 @@ private fun rememberInboxWords(session: AgentSession?): InboxWords {
     val resources = androidx.compose.ui.platform.LocalResources.current
     return remember(users, feed, channels, references, dates, resources, more) {
         val conversations = feed?.rows.orEmpty().filterIsInstance<AgentFeedRow.Conversation>().mapNotNull { row -> row.title?.let { row.agentId to it } }.toMap()
-        val folders = feed?.rows.orEmpty().filterIsInstance<AgentFeedRow.PinGroupHeader>().filter { it.folder }.associate { it.id to it.name }
         fun actor(entry: InboxEntry): String =
             if (entry.actor.agent) conversations[entry.actor.id] ?: anAgent
             else users[entry.actor.id]?.name?.takeIf(String::isNotBlank) ?: someone
@@ -127,8 +123,6 @@ private fun rememberInboxWords(session: AgentSession?): InboxWords {
                         if (where != null) resources.getString(R.string.inbox_reacted_in, who, emoji, where) else resources.getString(R.string.inbox_reacted, who, emoji)
                     }
                     InboxEntry.Kind.Pin -> if (where != null) resources.getString(R.string.inbox_pinned_in, who, where) else resources.getString(R.string.inbox_pinned, who)
-                    InboxEntry.Kind.FolderShared -> entry.folderId?.let(folders::get)?.let { resources.getString(R.string.inbox_shared_folder, who, it) }
-                        ?: resources.getString(R.string.inbox_shared_a_folder, who)
                 }
             },
             excerpt = { entry ->

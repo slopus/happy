@@ -37,7 +37,7 @@ sealed interface InboxPlace {
 
 /**
  * One thing that concerns the reader directly (happy-cluster's §12, `InboxEntry`): a mention of
- * them, a reaction to or a pin of a message they wrote, or a folder shared with them. [read] is
+ * them, a reaction to or a pin of a message they wrote. [read] is
  * the server's, or a read asked here and not yet answered.
  */
 @Immutable
@@ -48,12 +48,11 @@ data class InboxEntry(
     val place: InboxPlace?,
     val messageId: String?,
     val emoji: String?,
-    val folderId: String?,
     val excerpt: String?,
     val createdAt: Long,
     val read: Boolean,
 ) {
-    enum class Kind(val wire: String) { Mention("mention"), Reaction("reaction"), Pin("pin"), FolderShared("folder_shared") }
+    enum class Kind(val wire: String) { Mention("mention"), Reaction("reaction"), Pin("pin") }
 
     companion object {
         /** The entry the wire names, or null for one this build doesn't know (a kind, a place, an actor). */
@@ -85,7 +84,6 @@ data class InboxEntry(
                 place = place,
                 messageId = o["messageId"].str,
                 emoji = o["emoji"].str,
-                folderId = o["folderId"].str,
                 excerpt = o["excerpt"].str,
                 createdAt = o["createdAt"].long ?: return null,
                 read = o["readAt"].long != null,
@@ -212,8 +210,8 @@ class InboxStore(
 
     /**
      * Takes away at once the entries of a place [event] says the reader lost, before the read that
-     * follows confirms it: a channel they left or were removed from, a task they left, a folder
-     * hidden from them, an automaton hidden. One still theirs comes back with that read.
+     * follows confirms it: a channel they left or were removed from, a task they left, an
+     * automaton hidden. One still theirs comes back with that read.
      */
     private fun lost(event: AgentEvent) {
         val data = event.data
@@ -228,10 +226,6 @@ class InboxStore(
             "task.left" -> {
                 val taskId = data["membership"].obj?.get("taskId").str ?: return
                 ({ (it.place as? InboxPlace.Agent)?.taskId == taskId })
-            }
-            "folder.hidden" -> {
-                val folderId = data["folderId"].str ?: return
-                ({ it.folderId == folderId })
             }
             "automaton.hidden" -> {
                 val automatonId = data["automaton"].obj?.get("id").str ?: data["automatonId"].str ?: return
@@ -421,14 +415,14 @@ class InboxStore(
         private const val REREAD_PAGES = 20
 
         /**
-         * What the person may see changed (as the catalog reads its folders again on them): a task left, a folder
-         * hidden or a tree moved, a channel's membership, an automaton or bot's access, a policy. Entries are filtered
+         * What the person may see changed: a task left, a channel's membership, an automaton or bot's
+         * access, a policy. Entries are filtered
          * at read time (§12), so one of a place they lost goes on the next read.
          */
         fun sightChanged(type: String): Boolean = type in SIGHT || type.startsWith("policies.")
 
         private val SIGHT = setOf(
-            "task.left", "folder.hidden", "folders.tree.updated", "automaton.hidden", "bot.access.changed", "messaging.member.updated",
+            "task.left", "automaton.hidden", "bot.access.changed", "messaging.member.updated",
         )
     }
 }

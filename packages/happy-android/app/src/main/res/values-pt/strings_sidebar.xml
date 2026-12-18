@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
-  section titles, folders, pages, mentions, seen by, typing, reactions, message links and pins.
+  section titles, mentions, seen by, typing, reactions, message links and pins.
   Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
@@ -9,30 +9,9 @@
     <string name="sidebar_new_bot_ask">"Ajude-me a criar um novo bot. Pergunte o que eu preciso antes de configurá-lo. Quero um bot que "</string>
     <string name="sidebar_rename_bot">Renomear bot</string>
     <string name="sidebar_bot_change_failed">Não foi possível alterar o bot. Tente novamente.</string>
-    <string name="folders_title">Pastas</string>
-    <string name="folders_new">Nova pasta</string>
-    <string name="folders_new_item">Nova pasta…</string>
-    <string name="folders_edit">Editar pasta</string>
-    <string name="folders_remove_icon">Remover ícone</string>
-    <string name="folders_share_everyone">Compartilhar com todos</string>
-    <string name="folders_share_people">Compartilhar com pessoas…</string>
-    <string name="folders_make_private">Tornar privada</string>
-    <string name="folders_delete">Excluir pasta</string>
-    <string name="folders_delete_title">Excluir “%1$s”?</string>
-    <string name="folders_delete_message">O que ela contém volta para sua seção, para todos que a veem.</string>
-    <string name="folders_add_to">Adicionar à pasta…</string>
-    <string name="folders_move_to">Mover para pasta…</string>
-    <string name="folders_remove_from">Remover de %1$s</string>
-    <string name="folders_remove_all">Remover de todas as pastas</string>
-    <string name="folders_add_title">Adicionar à pasta</string>
-    <string name="folders_move_title">Mover para pasta</string>
-    <string name="folders_share_title">Compartilhar pasta</string>
-    <string name="folders_share">Compartilhar</string>
-    <string name="folders_shared">Compartilhada</string>
-    <string name="folders_name">Nome da pasta</string>
     <string name="messaging_join_channel">Entrar em #%1$s</string>
     <string name="settings_hide_subtasks">Ocultar subtarefas</string>
-    <string name="settings_hide_subtasks_footer">As subtarefas ficam fora da barra lateral e das suas pastas. Abra-as a partir da conversa que as iniciou, da pesquisa ou de um link. Aplica-se a todos os seus dispositivos.</string>
+    <string name="settings_hide_subtasks_footer">As subtarefas ficam fora da barra lateral. Abra-as a partir da conversa que as iniciou, da pesquisa ou de um link. Aplica-se a todos os seus dispositivos.</string>
     <string name="search_kind_automaton">Autômato</string>
     <string name="search_kind_channel">Canal</string>
     <string name="inbox_new">Novos</string>
@@ -49,7 +28,5 @@
     <string name="inbox_reacted_in">%1$s reagiu %2$s à sua mensagem em %3$s</string>
     <string name="inbox_pinned">%1$s fixou sua mensagem</string>
     <string name="inbox_pinned_in">%1$s fixou sua mensagem em %2$s</string>
-    <string name="inbox_shared_folder">%1$s compartilhou a pasta %2$s com você</string>
-    <string name="inbox_shared_a_folder">%1$s compartilhou uma pasta com você</string>
     <string name="inbox_more">Mostrar anteriores</string>
 </resources>
