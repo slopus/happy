@@ -112,6 +112,12 @@ private final class CloudFrames: NSObject {
     }
 
     @objc private func tick() {
+        // A tick in the turn that just started an animation, before it
+        // commits, isn't a frame anyone sees: every presentation then
+        // reads its model, the animation's end (the keyboard's top for
+        // one frame where it is going, then back where it was).
+        let layers = [KeyboardMotionSampler.keyboardHost(in: window.windowScene)?.layer] + views.values.map { $0()?.layer }
+        guard !layers.contains(where: { $0.map(hostedUncommitted) ?? false }) else { return }
         var rects: [String: CGRect] = [:]
         var opacities: [String: Float] = [:]
         for (name, view) in views {
