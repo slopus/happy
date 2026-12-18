@@ -20,6 +20,9 @@ struct RecordBar: Equatable {
     var frame: CGRect
     var cornerRadius: CGFloat
     var ground: Ground = .grown
+    /// Where "Slide to cancel" and "Cancel" go: before the button, or
+    /// after it in a bar that runs on past it (`RecordOverlayLayout.Lane`).
+    var lane: RecordOverlayLayout.Lane = .beforeButton
 }
 
 /// What a cancel's bin stands in for while it plays, as Telegram's stands
@@ -120,6 +123,7 @@ final class RecordOverlay {
         clock.textColor = UIColor(Palette.text)
         barContent.addSubview(clock)
         cancelLabel.string = Strings.Record.slideToCancel
+        cancelLabel.minimumScaleFactor = 0.5
         cancelLine.addSubview(cancelArrow)
         cancelLine.addSubview(cancelLabel)
         cancelLine.isUserInteractionEnabled = false
@@ -207,6 +211,9 @@ final class RecordOverlay {
         isDismissing = false
         lockStart = nil
         shownClock = ""
+        // After the button the lane can be narrower than the label: it
+        // gets a narrower frame (`RecordOverlayLayout`) and smaller type.
+        cancelLabel.adjustsFontSizeToFitWidth = barShape.lane == .afterButton
         measure()
         window.isHidden = false
         root.frame = window.bounds
@@ -468,7 +475,8 @@ final class RecordOverlay {
             cancel: measured.cancel,
             cancelTranslation: isLocked ? 0 : gesture.cancelTranslation,
             lockness: lockness,
-            growth: growth
+            growth: growth,
+            lane: barShape.lane
         ))
     }
 
