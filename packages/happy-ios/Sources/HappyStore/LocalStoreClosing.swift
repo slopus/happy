@@ -37,4 +37,11 @@ extension LocalStore {
         lifecycle.markClosed()
         try writer.close()
     }
+
+    /// A read of the caller's own, refused with `LocalStoreError.closed`
+    /// once the store is closed. `writer.read` on a closed store reaches
+    /// a closed connection instead (`SQLITE_MISUSE`).
+    public func read<Value>(_ body: (Database) throws -> Value) throws -> Value {
+        try performRead(body)
+    }
 }
