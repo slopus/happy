@@ -1,0 +1,251 @@
+import Foundation
+@testable import HappyCore
+import HappyWire
+import XCTest
+
+/// The new sidebar's store: what was kept shows first, a change shows at
+/// once and goes out in order under one mutation ID for every attempt, the
+/// server's answer settles it, and an older read never puts back what a
+/// change moved.
+final class SidebarArrangementStoreTests: XCTestCase {
+    /// A server as the routes reach it: reads answer `layout`, changes are
+    /// recorded and answered by `answer`, or fail with what `failures` holds.
+    actor Server: SidebarArrangementRoutes {
+        var layout: JSONValue
+        var reads = 0
+        var sent: [SidebarArrangement.Request] = []
+        var failures: [Error] = []
+        var answer: (SidebarArrangement.Request) -> JSONValue
+
+        init(layout: JSONValue, answer: @escaping (SidebarArrangement.Request) -> JSONValue = { _ in .object([:]) }) {
+            self.layout = layout
+            self.answer = answer
+        }
+
+        func set(layout: JSONValue) { self.layout = layout }
+        func fail(_ errors: [Error]) { failures = errors }
+        func answering(_ answer: @escaping (SidebarArrangement.Request) -> JSONValue) { self.answer = answer }
+
+        func sidebarArrangement() async throws -> JSONValue {
+            reads += 1
+            return layout
+        }
+
+        func changeSidebarArrangement(_ request: SidebarArrangement.Request) async throws -> JSONValue {
+            sent.append(request)
+            if !failures.isEmpty { throw failures.removeFirst() }
+            return answer(request)
+        }
+    }
+
+    final class Keep: MessagingKeep, @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [String: JSONValue] = [:]
+        func read(_ key: String) async -> JSONValue? { lock.withLock { values[key] } }
+        func write(_ key: String, _ value: JSONValue) async { lock.withLock { values[key] = value } }
+    }
+
+    final class IDs: @unchecked Sendable {
+        private let lock = NSLock()
+        private var next = 0
+        func make() -> String { lock.withLock { next += 1; return "m\(next)" } }
+    }
+
+    private func eventually(_ timeout: Double = 3, _ condition: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let held = await condition()
+        XCTAssertTrue(held, "never came true", file: file, line: line)
+    }
+
+    private func store(_ server: Server, keep: Keep? = nil, ids: IDs = IDs()) -> SidebarArrangementStore {
+        SidebarArrangementStore(routes: server, keep: keep, makeID: { ids.make() }, sleep: { _ in await Task.yield() })
+    }
+
+    private var sidebar: JSONValue { SidebarArrangementTests.sidebar() }
+
+    func testNothingChangesBeforeTheLayoutIsKnown() async {
+        let server = Server(layout: .object([:]))
+        let store = store(server)
+        await store.start()
+        await eventually { await server.reads == 1 }
+        await store.itemRemove("task:crash")
+        let state = await store.current
+        XCTAssertFalse(state.loaded)
+        XCTAssertEqual(state.spaces.map(\.name), ["Home"], "the default Home meanwhile")
+        let sent = await server.sent
+        XCTAssertEqual(sent, [])
+    }
+
+    func testAChangeShowsAtOnceAndGoesOutInOrderOnceOnline() async {
+        let server = Server(layout: sidebar)
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        await store.itemPin("task:crash", kind: .list)
+        await store.itemRemove("task:landing")
+        let state = await store.current
+        XCTAssertEqual(state.space.widgets[0].items, ["nav:activity", "nav:artifacts", "task:crash"])
+        XCTAssertEqual(state.space.recents, [])
+        let none = await server.sent
+        XCTAssertEqual(none, [], "offline: kept, not sent")
+        await store.setOnline(true)
+        await eventually { await server.sent.count == 2 }
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.path), ["/v0/sidebar/entries/move", "/v0/sidebar/entries/remove"])
+        XCTAssertEqual(sent.map { $0.body["mutationId"] }, ["m1", "m2"])
+    }
+
+    func testARetrySendsTheSameMutationID() async {
+        let server = Server(layout: sidebar)
+        await server.fail([URLError(.timedOut), AgentClientError.status(503, code: nil, message: nil)])
+        let store = store(server)
+        await store.start()
+        await store.setOnline(true)
+        await eventually { await store.current.loaded }
+        await store.itemOpened("bot:research")
+        await eventually { await server.sent.count == 3 }
+        let ids = await server.sent.map { $0.body["mutationId"] }
+        XCTAssertEqual(ids, ["m1", "m1", "m1"])
+        let queued = await store.queued
+        XCTAssertEqual(queued, [])
+    }
+
+    func testARefusalGoesAndSaysWhy() async {
+        let server = Server(layout: sidebar)
+        await server.fail([AgentClientError.status(409, code: "too_many_pinned", message: "Too many")])
+        let store = store(server)
+        await store.start()
+        await store.setOnline(true)
+        await eventually { await store.current.loaded }
+        let readsBefore = await server.reads
+        await store.itemPin("task:crash", kind: .list)
+        await eventually { await store.current.failure != nil }
+        let state = await store.current
+        XCTAssertEqual(state.failure, "A pinned group holds at most 96 items.")
+        XCTAssertEqual(state.space.recents, ["task:landing", "task:crash"], "the server's layout shows again")
+        await eventually { await server.reads > readsBefore }
+    }
+
+    func testAnOlderReadNeverPutsBackWhatAChangeMoved() async {
+        let server = Server(layout: SidebarArrangementTests.sidebar(revision: 5))
+        await server.answering { _ in
+            var moved = SidebarArrangementTests.sidebar(revision: 6, extra: [])
+            // The server's answer: crash pinned.
+            if case .object(var object) = moved, case .array(var entries) = object["entries"] {
+                entries.removeAll { $0["item"] == "task:crash" && $0["spaceId"] == "home" }
+                entries.append(["spaceId": "home", "item": "task:crash", "widgetId": "pins", "orderKey": "z"])
+                object["entries"] = .array(entries)
+                moved = .object(object)
+            }
+            return moved
+        }
+        let store = store(server)
+        await store.start()
+        await store.setOnline(true)
+        await eventually { await store.current.loaded }
+        await store.itemPin("task:crash", kind: .list)
+        await eventually { await store.queued.isEmpty }
+        // A read begun before the change lands after it.
+        await server.set(layout: SidebarArrangementTests.sidebar(revision: 5))
+        await store.resync()
+        await eventually { await server.reads >= 2 }
+        try? await Task.sleep(for: .milliseconds(50))
+        let state = await store.current
+        XCTAssertEqual(state.space.widgets[0].items.last, "task:crash")
+    }
+
+    func testOnlyANewerRevisionReadsAgain() async {
+        let server = Server(layout: SidebarArrangementTests.sidebar(revision: 7))
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        let reads = await server.reads
+        await store.receive(["type": "sidebar.updated", "payload": ["revision": .number(7)]])
+        await store.receive(["type": "sidebar.updated", "payload": ["revision": .number(3)]])
+        try? await Task.sleep(for: .milliseconds(50))
+        let same = await server.reads
+        XCTAssertEqual(same, reads, "not above what is held")
+        await server.set(layout: SidebarArrangementTests.sidebar(revision: 8))
+        await store.receive(["type": "sidebar.updated", "payload": ["revision": .number(8), "mutationId": "x"]])
+        await eventually { await server.reads == reads + 1 }
+    }
+
+    func testASpaceMadeHereIsShownAndLaterChangesFollowTheServersName() async {
+        let server = Server(layout: sidebar) { request in
+            // The whole sidebar after it, with the space the server made and named.
+            guard request.path == "/v0/sidebar/spaces", case .object(var made) = SidebarArrangementTests.sidebar(revision: 4),
+                  case .array(var spaces) = made["spaces"] else { return .object([:]) }
+            spaces.append(["id": "s9", "name": "Space 3", "orderKey": "c", "widgets": .array([["id": "w9", "kind": "list", "orderKey": "a"]])])
+            made["spaces"] = .array(spaces)
+            made["spaceId"] = "s9"
+            return .object(made)
+        }
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        await store.spaceCreate()
+        var state = await store.current
+        XCTAssertEqual(state.spaces.map(\.name), ["Home", "Work", "Space 3"])
+        XCTAssertEqual(state.space.name, "Space 3", "the new space shows")
+        await store.spaceRename(state.spaceId, name: "  Ideas\u{7}  ")
+        await store.widgetCreate(.icons)
+        state = await store.current
+        XCTAssertEqual(state.space.name, "Ideas")
+        XCTAssertEqual(state.space.widgets.map(\.kind), [.list, .icons])
+        await store.setOnline(true)
+        await eventually { await server.sent.count == 3 }
+        let sent = await server.sent
+        XCTAssertEqual(sent.map(\.method), ["POST", "PATCH", "POST"])
+        XCTAssertEqual(sent.map(\.path), ["/v0/sidebar/spaces", "/v0/sidebar/spaces/s9", "/v0/sidebar/spaces/s9/widgets"])
+        XCTAssertEqual(sent[1].body["name"], "Ideas")
+        state = await store.current
+        XCTAssertEqual(state.spaceId, "s9", "the shown space follows its name")
+    }
+
+    func testTheLastSpaceIsNeverDeletedAndDeletingTheShownOneShowsTheNext() async {
+        let server = Server(layout: sidebar)
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        await store.spaceRemove("home")
+        var state = await store.current
+        XCTAssertEqual(state.spaces.map(\.id), ["work"])
+        XCTAssertEqual(state.spaceId, "work")
+        await store.spaceRemove("work")
+        state = await store.current
+        XCTAssertEqual(state.spaces.map(\.id), ["work"])
+        await store.spaceStep(1)
+        state = await store.current
+        XCTAssertEqual(state.spaceId, "work", "past the end goes nowhere")
+    }
+
+    func testWhatWasKeptShowsFirstAndItsQueueGoesOut() async {
+        let keep = Keep()
+        let server = Server(layout: sidebar)
+        let first = store(server, keep: keep)
+        await first.start()
+        await eventually { await first.current.loaded }
+        await first.spaceActivate("work")
+        await first.itemRemove("task:crash")
+        await first.stop()
+        await first.finish()
+
+        // Launched again offline, with the server unreachable.
+        let offline = Server(layout: .object([:]))
+        let second = store(offline, keep: keep, ids: IDs())
+        await second.start()
+        let state = await second.current
+        XCTAssertTrue(state.loaded)
+        XCTAssertEqual(state.spaceId, "work")
+        XCTAssertEqual(state.space.recents, [])
+        XCTAssertEqual(state.space.hidden, ["task:crash"])
+        await second.setOnline(true)
+        await eventually { await offline.sent.count == 1 }
+        let sent = await offline.sent
+        XCTAssertEqual(sent.first?.body, ["spaceId": "work", "item": "task:crash", "mutationId": "m1"])
+    }
+}

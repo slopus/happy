@@ -44,6 +44,12 @@ public struct HomeSnapshot: Equatable, Sendable {
     public var botKinds = false
     /// The server keeps "Hide subtasks" (`DesktopSettingKeys.hideSubtasks`).
     public var hidesSubtasksServed = false
+    /// The new sidebar's rows for the shown space, where the server lays the
+    /// sidebar out (`capabilities.sidebarLayout`, `SidebarArrangementRows`):
+    /// home draws these instead of `rows`; nil where it doesn't.
+    public var arranged: [Row]?
+    /// The new sidebar's spaces and the one shown, with it.
+    public var arrangement: SidebarArrangementStore.State?
     /// The capability flags the server's health says are on
     /// (`reactions`, `messagePins`, `typing`…): a feature shows only when its flag does.
     public var capabilities: Set<String> = []
@@ -63,6 +69,7 @@ public struct HomeSnapshot: Equatable, Sendable {
         func quieted(_ rows: [Row]) -> [Row] { rows.map { row in var row = row; if row.isSubtask { row.unread = false }; return row } }
         snapshot.rows = quieted(rows)
         snapshot.allRows = quieted(allRows)
+        snapshot.arranged = arranged.map { rows in quieted(rows).map { row in var row = row; row.tiles = quieted(row.tiles); return row } }
         return snapshot
     }
 }
@@ -106,6 +113,11 @@ public actor SyncEngine {
     public nonisolated let messaging: MessagingLibrary
     /// Happy Calls in the account's channels and DMs (`HappyCallsStore`).
     public nonisolated let calls: HappyCallsStore
+    /// The new sidebar's layout, where the server keeps one
+    /// (`capabilities.sidebarLayout`): followed while it does.
+    public nonisolated let arrangement: SidebarArrangementStore
+    private var arrangementState: SidebarArrangementStore.State?
+    private var arrangementFollowing: Task<Void, Never>?
     /// The messaging list as last heard, and who it was told the person is.
     private var messagingState = MessagingLibrary.State()
     private var messagingFollowing: Task<Void, Never>?
@@ -346,6 +358,7 @@ public actor SyncEngine {
         lookups = FeedLookups(routes: client, keep: keep)
         messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
+        arrangement = SidebarArrangementStore(routes: client, keep: keep)
         forward.engine = self
         keep.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
@@ -404,6 +417,7 @@ public actor SyncEngine {
         guard !backgrounded else { return }
         backgrounded = true
         if cloud { await messaging.setOnline(false) }
+        await arrangement.setOnline(false)
         // Only a verified stream is held: a held winner brings no hello to verify.
         // Unheld, its close ends what it looked at on the server.
         guard !stopped, runner != nil, snapshot.live, verified, eventStream != nil else { await viewers.setForeground(false); await pause(); return }
@@ -515,6 +529,7 @@ public actor SyncEngine {
         guard generation == pausedGeneration else { return false }
         await intents.setOnline(false)
         if cloud { await messaging.setOnline(false) }
+        await arrangement.setOnline(false)
         guard generation == pausedGeneration else { return false }
         await documents.closed()
         await viewers.closed()
@@ -592,6 +607,8 @@ public actor SyncEngine {
         await artifacts.stop()
         await messaging.finish()
         await calls.finish()
+        await arrangement.finish()
+        arrangementFollowing?.cancel()
         messagingFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
@@ -783,6 +800,7 @@ public actor SyncEngine {
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
                         if cloud { await messaging.resync() }
+                        if arrangementFollowing != nil { await arrangement.resync() }
                         if cloud { await calls.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
@@ -822,6 +840,7 @@ public actor SyncEngine {
                         await calls.receive(event)
                     }
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
+                    if arrangementFollowing != nil, ["sidebar.updated", "bot.created"].contains(event["type"]?.stringValue ?? "") { await arrangement.receive(event) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
                     if event["type"] == .string("git.updated"),
                        let id = event["payload"]?["workspaceId"]?.stringValue,
@@ -984,6 +1003,7 @@ public actor SyncEngine {
         beginMessageDelivery(generation)
         await intents.setOnline(deliveryAllowed)
         if cloud { await messaging.setOnline(deliveryAllowed) }
+        await arrangement.setOnline(deliveryAllowed)
         // Conversations send what waited for this.
         for listener in messageListeners.values { listener.continuation.yield(.allowed) }
         // On its own task: the picture it may read waits behind what home needs.
@@ -1370,7 +1390,14 @@ public actor SyncEngine {
             guard let viewer else { return }
             openedSpaces.restore(item, viewer: viewer)
             guard openedSpaces.items != old else { return }
-        } else { openedSpaces.open(item, viewer: viewer) }
+        } else {
+            openedSpaces.open(item, viewer: viewer)
+            // Opened from elsewhere: it joins the shown space's recents.
+            if arrangementFollowing != nil {
+                let arrangement = arrangement
+                Task { await arrangement.itemOpened("space:\(item.id)") }
+            }
+        }
         // An in-flight answer may predate this new authorization, even if
         // the label and scope of the shortcut are unchanged.
         if refreshingSpaces != nil { recheckOpenedSpaces() }
@@ -1450,6 +1477,8 @@ public actor SyncEngine {
                 if SidebarRows.drawsAgent(snapshot.allRows[index]), let agentId = snapshot.allRows[index].agentId { agentRows[agentId, default: []].append(index) }
             }
             snapshot.rows = Rows.visible(snapshot.allRows)
+            followArrangement(desktop.health?.supports(SidebarArrangementStore.capability) == true)
+            arrange()
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
@@ -1520,7 +1549,10 @@ public actor SyncEngine {
                 redrawn = true
             }
         }
-        if redrawn { publish(rowsMoved: false) }
+        if redrawn {
+            arrange()
+            publish(rowsMoved: false)
+        }
     }
 
     /// `rowsMoved`: rows may have come or gone, so the workspaces whose
@@ -1608,6 +1640,49 @@ public actor SyncEngine {
             changed = true
         }
         if changed { derive() }
+    }
+
+    // MARK: The new sidebar
+
+    /// Follows the layout while the server keeps one, and stops when it no
+    /// longer says it does: home draws its old list again.
+    private func followArrangement(_ served: Bool) {
+        if served, arrangementFollowing == nil, !stopped {
+            let arrangement = arrangement
+            let online = deliveryAllowed
+            arrangementFollowing = Task { [weak self] in
+                await arrangement.start()
+                await arrangement.setOnline(online)
+                for await state in await arrangement.states() {
+                    guard let self else { return }
+                    await self.arrangementChanged(state)
+                }
+            }
+        } else if !served, let following = arrangementFollowing {
+            following.cancel()
+            arrangementFollowing = nil
+            arrangementState = nil
+            let arrangement = arrangement
+            Task { await arrangement.stop() }
+        }
+    }
+
+    private func arrangementChanged(_ state: SidebarArrangementStore.State) {
+        guard arrangementFollowing != nil, state != arrangementState else { return }
+        arrangementState = state
+        arrange()
+        publish()
+    }
+
+    /// The shown space's rows from home's, once the layout is known.
+    private func arrange() {
+        guard arrangementFollowing != nil, let state = arrangementState, state.loaded else {
+            snapshot.arranged = nil
+            snapshot.arrangement = nil
+            return
+        }
+        snapshot.arrangement = state
+        snapshot.arranged = Rows.visible(SidebarArrangementRows.make(snapshot.allRows, space: state.space))
     }
 
     // MARK: Messaging

@@ -68,6 +68,9 @@ public struct Row: Equatable, Sendable, Identifiable {
         case search, create, section, separator, widget, space, session
         /// Not the document's: a quick action or a setting search found.
         case result
+        /// The new sidebar's icons widget: its items as a grid of tiles
+        /// (`tiles`), one row for all of them (`SidebarArrangementRows`).
+        case tiles
     }
 
     /// The mark in a row's leading lane.
@@ -185,6 +188,27 @@ public struct Row: Equatable, Sendable, Identifiable {
             self.messageId = messageId
         }
     }
+
+    /// Where the row stands in the new sidebar's shown space
+    /// (`SidebarArrangementRows`); nil outside it, and for a nested row.
+    public var arranged: Arranged?
+    public struct Arranged: Equatable, Sendable {
+        /// The item it stands for (`bot:<id>` …); nil for a widget's own
+        /// row: its tiles, or its empty place.
+        public var item: String?
+        /// The widget it is pinned in; nil in the recents.
+        public var widgetId: String?
+        /// The server placed it there; false for one drawn on top of the
+        /// recents until the server does.
+        public var placed: Bool
+        public init(item: String?, widgetId: String?, placed: Bool) {
+            self.item = item
+            self.widgetId = widgetId
+            self.placed = placed
+        }
+    }
+    /// An icons widget's items, as the tiles of its one row (`Kind.tiles`).
+    public var tiles: [Row] = []
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id

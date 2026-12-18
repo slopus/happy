@@ -1,0 +1,282 @@
+import Foundation
+
+/// Home's list as the new sidebar draws one space (desktop's
+/// `sidebarLayoutView`), cut from the rows `SidebarRows.make` draws so a
+/// row looks and behaves the same wherever it stands: a card per widget,
+/// in order (a list widget's rows, an icons widget's tiles), then the
+/// recents. None has a heading: pins and recents are told apart by where
+/// they stand. A bot or task carries its subtasks wherever it goes.
+///
+/// What the layout has no item for stays where it was: the places above
+/// (the inbox, Plugins, the chats and vaults the person is in), the
+/// projects below.
+public enum SidebarArrangementRows {
+    /// The heading-less gap between two cards.
+    static func gap(_ id: String) -> Row { Row(id: "arrangement:gap:\(id)", nodeId: "arrangement:gap:\(id)", kind: .separator, label: "") }
+
+    /// The row ID of an empty widget's place, which a carried row can land in.
+    public static func emptyId(_ widgetId: String) -> String { "arrangement:empty:\(widgetId)" }
+    /// The row ID of an icons widget's tiles.
+    public static func tilesId(_ widgetId: String) -> String { "arrangement:tiles:\(widgetId)" }
+
+    /// An empty widget's place: a carried row can land in it, and its menu
+    /// takes the widget away. Its `targetId` is the widget's kind.
+    static func empty(_ widgetId: String, kind: SidebarArrangement.WidgetKind) -> Row {
+        var row = Row(id: emptyId(widgetId), nodeId: emptyId(widgetId), kind: .space, label: kind == .icons ? "Pinned icons" : "Pinned list", mark: .glyph("pin"), targetKind: emptyKind)
+        row.targetId = kind.rawValue
+        row.arranged = Row.Arranged(item: nil, widgetId: widgetId, placed: true)
+        row.muted = true
+        return row
+    }
+
+    /// An empty widget's row's `targetKind`.
+    public static let emptyKind = "arrangementEmpty"
+
+    /// The item a top-level row stands for in the layout, if it has one.
+    public static func item(_ row: Row) -> String? {
+        guard row.depth == 0, row.kind == .space else { return nil }
+        if let opened = row.openSpace { return "space:\(opened.id)" }
+        switch row.targetKind {
+        case "bot": return row.targetId.map { "bot:\($0)" }
+        case "task": return row.targetId.map { "task:\($0)" }
+        case MessagingRows.channelKind: return row.targetId.map { "channel:\($0)" }
+        case "feed": return "nav:activity"
+        case "artifacts": return "nav:artifacts"
+        case "pipelines": return "nav:pipelines"
+        default: return nil
+        }
+    }
+
+    /// The items the server keeps in the recents on its own: bots, tasks,
+    /// channels and direct messages.
+    public static func listed(_ item: String) -> Bool {
+        item.hasPrefix("bot:") || item.hasPrefix("task:") || item.hasPrefix("channel:")
+    }
+
+    /// Every row the layout can draw, by item: the row and what nests under
+    /// it; the items the server lists on its own, in `rows`' order; and the
+    /// rows the layout has nothing to do with, above it and below it.
+    struct Entries {
+        var blocks: [String: [Row]] = [:]
+        var listed: [String] = []
+        var above: [Row] = []
+        var below: [Row] = []
+    }
+
+    static func entries(_ rows: [Row]) -> Entries {
+        var entries = Entries()
+        var index = 0
+        // Projects, and everything under their heading, stay below.
+        var reachedProjects = false
+        while index < rows.count {
+            let row = rows[index]
+            var end = index + 1
+            while end < rows.count, rows[end].depth > 0 { end += 1 }
+            let block = Array(rows[index..<end])
+            index = end
+            if row.id == "direct:projects" { reachedProjects = true }
+            if reachedProjects { entries.below += block; continue }
+            if let item = item(row) {
+                guard entries.blocks[item] == nil else { continue }
+                entries.blocks[item] = block
+                if listed(item) { entries.listed.append(item) }
+            } else if row.kind == .space, row.depth == 0 {
+                // A place the layout doesn't name: the inbox, Plugins, a chat or vault.
+                entries.above += block
+            }
+        }
+        return entries
+    }
+
+    /// The rows the shown space draws, from every row home has (folded ones
+    /// included; `Rows.visible` folds them after).
+    public static func make(_ rows: [Row], space: SidebarArrangement.Space) -> [Row] {
+        let entries = entries(rows)
+        var out: [Row] = []
+        func card(_ id: String, _ rows: [Row]) {
+            guard !rows.isEmpty else { return }
+            if !out.isEmpty { out.append(gap(id)) }
+            out += rows
+        }
+        func arranged(_ block: [Row], item: String, widgetId: String?, placed: Bool) -> [Row] {
+            var block = block
+            block[0].arranged = Row.Arranged(item: item, widgetId: widgetId, placed: placed)
+            return block
+        }
+        card("above", entries.above)
+        for widget in space.widgets {
+            let blocks = widget.items.compactMap { item in entries.blocks[item].map { (item, $0) } }
+            if blocks.isEmpty {
+                // An empty widget is still a place a carried row can land, and one to take away.
+                card(widget.id, [empty(widget.id, kind: widget.kind)])
+                continue
+            }
+            switch widget.kind {
+            case .list:
+                card(widget.id, blocks.flatMap { arranged($1, item: $0, widgetId: widget.id, placed: true) })
+            case .icons:
+                var tiles = Row(id: tilesId(widget.id), nodeId: tilesId(widget.id), kind: .tiles, label: "")
+                tiles.arranged = Row.Arranged(item: nil, widgetId: widget.id, placed: true)
+                tiles.tiles = blocks.map { arranged([$1[0]], item: $0, widgetId: widget.id, placed: true)[0] }
+                card(widget.id, [tiles])
+            }
+        }
+        let pinned = Set(space.widgets.flatMap(\.items))
+        let hidden = Set(space.hidden)
+        let placed = space.recents.filter { entries.blocks[$0] != nil }
+        let known = Set(placed)
+        // What the server has not placed yet is new: it goes on top, as the
+        // server will put it once it answers.
+        let unplaced = entries.listed.filter { !pinned.contains($0) && !known.contains($0) && !hidden.contains($0) }
+        card("recents", unplaced.flatMap { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: false) }
+            + placed.flatMap { arranged(entries.blocks[$0]!, item: $0, widgetId: nil, placed: true) })
+        if !entries.below.isEmpty {
+            if !out.isEmpty, entries.below.first?.kind != .section { out.append(gap("below")) }
+            out += entries.below
+        }
+        return out
+    }
+
+    /// The items `space` has taken out that home could draw: what search
+    /// finds to bring back.
+    public static func hidden(_ rows: [Row], space: SidebarArrangement.Space) -> [Row] {
+        let entries = entries(rows)
+        return space.hidden.compactMap { entries.blocks[$0]?.first }
+    }
+
+    // MARK: Moving
+
+    /// Where a carried item lands: a widget, or the recents for nil, at a
+    /// place among the items drawn there (0: first), counted without it.
+    public struct Target: Equatable, Sendable {
+        public var widgetId: String?
+        public var index: Int
+
+        public init(widgetId: String?, index: Int) {
+            self.widgetId = widgetId
+            self.index = index
+        }
+    }
+
+    /// The drawn items of each place, top first: each widget's, then the
+    /// recents'; an icons widget's from its tiles.
+    public static func places(_ rows: [Row]) -> [(widgetId: String?, items: [String])] {
+        var places: [(widgetId: String?, items: [String])] = []
+        var recents = false
+        func add(_ widgetId: String?, _ item: String?) {
+            if places.last.map({ $0.widgetId != widgetId }) ?? true { places.append((widgetId, [])) }
+            if let item { places[places.count - 1].items.append(item) }
+        }
+        for row in rows where row.depth == 0 {
+            guard let arranged = row.arranged else { continue }
+            if arranged.widgetId == nil { recents = true }
+            add(arranged.widgetId, arranged.item)
+            for tile in row.tiles { add(arranged.widgetId, tile.arranged?.item) }
+        }
+        if !recents { places.append((nil, [])) }
+        return places
+    }
+
+    /// `rows` with `item` taken from wherever it is drawn and set down at
+    /// `target`: a row's block among a list's rows or the recents, a tile
+    /// among an icons widget's, an empty widget's place filled. The rows
+    /// the list shows while a finger carries one, and after it lands.
+    /// Unchanged where `item` or the target isn't drawn.
+    public static func moved(_ rows: [Row], item: String, to target: Target) -> [Row] {
+        guard let lifted = lift(rows, item: item) else { return rows }
+        var rows = lifted.rows
+        var block = lifted.block
+        block[0].arranged = Row.Arranged(item: item, widgetId: target.widgetId, placed: true)
+        // Into an icons widget: a tile among its tiles.
+        if let at = rows.firstIndex(where: { $0.kind == .tiles && $0.arranged?.widgetId == target.widgetId && target.widgetId != nil }) {
+            var tile = block[0]
+            tile.depth = 0
+            rows[at].tiles.insert(tile, at: min(max(target.index, 0), rows[at].tiles.count))
+            return rows
+        }
+        let drawn = rows.indices.filter { index in
+            rows[index].depth == 0 && rows[index].arranged?.item != nil && rows[index].arranged?.widgetId == target.widgetId && rows[index].kind != .tiles
+        }
+        if drawn.isEmpty {
+            // An empty widget's place takes the row in its stead; the recents
+            // with nothing in them take it where they would start.
+            if let target = target.widgetId, let empty = rows.firstIndex(where: { $0.id == emptyId(target) }) {
+                if rows[empty].targetId == SidebarArrangement.WidgetKind.icons.rawValue {
+                    var tiles = Row(id: tilesId(target), nodeId: tilesId(target), kind: .tiles, label: "")
+                    tiles.arranged = Row.Arranged(item: nil, widgetId: target, placed: true)
+                    tiles.tiles = [block[0]]
+                    rows[empty] = tiles
+                } else {
+                    rows.replaceSubrange(empty...empty, with: block)
+                }
+                return rows
+            }
+            guard target.widgetId == nil else { return lifted.original }
+            let end = rows.firstIndex { $0.id == "direct:projects" || $0.id == "arrangement:gap:below" } ?? rows.count
+            let gap = gap("recents")
+            rows.insert(contentsOf: (rows.isEmpty || end == 0 ? [] : [gap]) + block, at: end)
+            return rows
+        }
+        let place = min(max(target.index, 0), drawn.count)
+        var at: Int
+        if place < drawn.count {
+            at = drawn[place]
+        } else {
+            at = drawn[drawn.count - 1] + 1
+            while at < rows.count, rows[at].depth > 0 { at += 1 }
+        }
+        rows.insert(contentsOf: block, at: at)
+        return rows
+    }
+
+    /// `rows` without `item`'s block (or tile), and the block; an emptied
+    /// widget leaves its empty place behind. Nil where `item` isn't drawn.
+    private static func lift(_ rows: [Row], item: String) -> (rows: [Row], block: [Row], original: [Row])? {
+        var rows = rows
+        let original = rows
+        if let index = rows.firstIndex(where: { $0.depth == 0 && $0.arranged?.item == item && $0.kind != .tiles }) {
+            var end = index + 1
+            while end < rows.count, rows[end].depth > 0 { end += 1 }
+            let block = Array(rows[index..<end])
+            rows.removeSubrange(index..<end)
+            if let widgetId = block[0].arranged?.widgetId, !rows.contains(where: { $0.depth == 0 && $0.arranged?.widgetId == widgetId && $0.arranged?.item != nil }) {
+                rows.insert(empty(widgetId, kind: .list), at: index)
+            }
+            return (rows, block, original)
+        }
+        for index in rows.indices where rows[index].kind == .tiles {
+            guard let tile = rows[index].tiles.firstIndex(where: { $0.arranged?.item == item }) else { continue }
+            let block = [rows[index].tiles.remove(at: tile)]
+            if rows[index].tiles.isEmpty, let widgetId = rows[index].arranged?.widgetId {
+                rows[index] = empty(widgetId, kind: .icons)
+            }
+            return (rows, block, original)
+        }
+        return nil
+    }
+
+    /// The move that puts `item` where it is drawn in `rows` (after a carry
+    /// set it down there): its widget, or the recents, after the nearest
+    /// item above it there that the server has placed, else first. Naming
+    /// an item the server has not placed would be refused. Nil where it
+    /// isn't drawn.
+    public static func move(_ rows: [Row], item: String) -> (widgetId: String?, after: SidebarArrangement.Op.Place)? {
+        for place in places(rows) {
+            guard let index = place.items.firstIndex(of: item) else { continue }
+            let placed = placedItems(rows)
+            let above = place.items[..<index].reversed().first { placed.contains($0) }
+            return (place.widgetId, above.map { .after($0) } ?? .first)
+        }
+        return nil
+    }
+
+    /// The drawn items the server has placed.
+    private static func placedItems(_ rows: [Row]) -> Set<String> {
+        var placed = Set<String>()
+        for row in rows where row.depth == 0 {
+            if let item = row.arranged?.item, row.arranged?.placed == true { placed.insert(item) }
+            for tile in row.tiles { if let item = tile.arranged?.item, tile.arranged?.placed == true { placed.insert(item) } }
+        }
+        return placed
+    }
+}

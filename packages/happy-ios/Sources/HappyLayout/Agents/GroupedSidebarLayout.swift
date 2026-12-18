@@ -66,8 +66,16 @@ extension SidebarLayout {
         }
 
         for (index, row) in rows.enumerated() {
-            let afterCard = index > 0 && inCard(rows[index - 1])
+            // Tiles stand on the ground, not in a card, but part from what follows as one does.
+            let afterCard = index > 0 && (inCard(rows[index - 1]) || rows[index - 1].kind == .tiles)
             switch row.kind {
+            case .tiles:
+                close(at: index)
+                let box = CGRect(x: cardX, y: y, width: cardWidth, height: height(row))
+                var frame = Frame(box: box)
+                frame.tiles = SidebarTilesLayout.frames(count: row.tileCount, box: box, scale: scale)
+                frames.append(frame)
+                y += box.height
             case .section:
                 close(at: index)
                 if afterCard { y += G.headingGap }

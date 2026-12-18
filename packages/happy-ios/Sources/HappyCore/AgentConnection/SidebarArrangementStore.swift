@@ -1,0 +1,477 @@
+import Foundation
+import HappyWire
+
+/// What the new sidebar's layout is read through and changed through, so
+/// tests and the harness can stand in for a server.
+public protocol SidebarArrangementRoutes: Sendable {
+    /// `GET /v0/sidebar`.
+    func sidebarArrangement() async throws -> JSONValue
+    /// One change (`SidebarArrangement.Op.request`); its answer is the whole
+    /// sidebar after it, with a creation's new ID.
+    func changeSidebarArrangement(_ request: SidebarArrangement.Request) async throws -> JSONValue
+}
+
+extension AgentClient: SidebarArrangementRoutes {
+    public func sidebarArrangement() async throws -> JSONValue {
+        try await decode(JSONValue.self, "GET", "/v0/sidebar")
+    }
+
+    public func changeSidebarArrangement(_ request: SidebarArrangement.Request) async throws -> JSONValue {
+        try await decode(JSONValue.self, request.method, request.path, json: request.body)
+    }
+}
+
+/// One member's new sidebar on one server, as the server lays it out and
+/// orders it (desktop's `happyAgentSidebarLayoutStore`). Every change
+/// applies to the shown space; it shows at once, is kept in the account's
+/// database with its mutation ID, sent in the order made under that one ID
+/// for all its attempts, and the server's answer settles it. What the server
+/// said last and what waits to be sent are kept, so home draws the layout
+/// from the first frame, offline too.
+///
+/// Reads follow `sidebar.updated`: an event naming a revision above the one
+/// held reads again, and only an answer whose revision is not older than
+/// the one held is kept, so a late read never puts back what a change moved.
+/// Raising what the person writes in is the server's: nothing here does it.
+public actor SidebarArrangementStore {
+    public struct State: Equatable, Sendable {
+        /// Whether the server's layout (or one kept from it) is held; until
+        /// then a default Home is drawn and nothing can be changed.
+        public var loaded = false
+        /// Every space, with the changes not yet answered laid over the
+        /// server's. Never empty.
+        public var spaces: [SidebarArrangement.Space] = SidebarArrangement.loading.spaces
+        /// The space shown: the person's own choice, the first by default.
+        public var spaceId: String = SidebarArrangement.loading.spaces[0].id
+        /// The last change the server refused, said for a moment.
+        public var failure: String?
+
+        public init() {}
+
+        public var space: SidebarArrangement.Space { spaces.first { $0.id == spaceId } ?? spaces[0] }
+    }
+
+    /// A change on its way, with the mutation ID every attempt sends.
+    struct Queued: Equatable, Sendable, Codable {
+        var op: SidebarArrangement.Op
+        var mutationId: String
+    }
+
+    /// What is kept between launches.
+    struct Kept: Codable {
+        var confirmed: SidebarArrangement?
+        var queue: [Queued]
+        var named: [String: String]
+        var spaceId: String?
+    }
+
+    /// The health flag of a server that keeps the layout.
+    public static let capability = "sidebarLayout"
+    static let resource = "sidebar.arrangement"
+    /// IDs given to a space or widget made here, until the server names it.
+    static let localPrefix = "local-"
+
+    public typealias Sleep = @Sendable (Duration) async throws -> Void
+
+    private let routes: any SidebarArrangementRoutes
+    private let keep: (any MessagingKeep)?
+    private let makeID: @Sendable () -> String
+    private let sleep: Sleep
+    private var confirmed: SidebarArrangement?
+    private var queue: [Queued] = []
+    /// What the server named the things made here, by the ID they were shown under.
+    private var named: [String: String] = [:]
+    private var spaceChosen: String?
+    private var failure: String?
+    private var state = State()
+    private var listeners: [UUID: AsyncStream<State>.Continuation] = [:]
+    private var running = false
+    private var keptRead = false
+    private var online = false
+    /// The newest revision the server announced; reads go on until they hold it.
+    private var announced = -1
+    private var reading = false
+    private var readAgain = false
+    private var writer: Task<Void, Never>?
+    private var saving: Task<Void, Never>?
+    private var failureClearing: Task<Void, Never>?
+
+    public init(routes: any SidebarArrangementRoutes, keep: (any MessagingKeep)?, makeID: @escaping @Sendable () -> String = ClientID.make,
+                sleep: @escaping Sleep = { try await Task.sleep(for: $0) }) {
+        self.routes = routes
+        self.keep = keep
+        self.makeID = makeID
+        self.sleep = sleep
+    }
+
+    public func states() -> AsyncStream<State> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: State.self, bufferingPolicy: .bufferingNewest(1))
+        listeners[id] = continuation
+        continuation.yield(state)
+        continuation.onTermination = { [weak self] _ in Task { await self?.unlisten(id) } }
+        return stream
+    }
+
+    public var current: State { state }
+
+    private func unlisten(_ id: UUID) { listeners[id] = nil }
+
+    // MARK: Life
+
+    /// Shows what was kept, then reads the server's layout. Sending waits
+    /// for `setOnline(true)`.
+    public func start() async {
+        #if DEBUG
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        #endif
+        guard !running else { return }
+        running = true
+        if !keptRead, let keep, let value = await keep.read(Self.resource),
+           let kept = try? JSONDecoder().decode(Kept.self, from: JSONEncoder().encode(value)) {
+            if confirmed == nil { confirmed = kept.confirmed }
+            if queue.isEmpty { queue = kept.queue }
+            named.merge(kept.named) { held, _ in held }
+            if spaceChosen == nil { spaceChosen = kept.spaceId }
+        }
+        keptRead = true
+        publish()
+        load()
+        write()
+    }
+
+    /// Stops reading and sending; what is held and queued stays for the next start.
+    public func stop() {
+        running = false
+        writer?.cancel()
+        writer = nil
+    }
+
+    public func finish() async {
+        stop()
+        await saving?.value
+        for listener in listeners.values { listener.finish() }
+        listeners = [:]
+    }
+
+    /// Reachable or not: changes are sent only while it is.
+    public func setOnline(_ online: Bool) {
+        self.online = online
+        if online { write() }
+    }
+
+    /// Connected again: the layout is read again, as anything could have
+    /// changed meanwhile.
+    public func resync() {
+        guard running else { return }
+        load()
+        write()
+    }
+
+    /// A stream event: `sidebar.updated` naming a revision above the one
+    /// held reads again; one naming none does too. A bot made by someone
+    /// else is placed by the next read.
+    public func receive(_ event: JSONValue) {
+        guard running, let type = event["type"]?.stringValue else { return }
+        switch type {
+        case "sidebar.updated":
+            if let revision = event["payload"]?["revision"]?.numberValue.map(Int.init) {
+                guard revision > (confirmed?.revision ?? -1) else { return }
+                announced = max(announced, revision)
+            }
+            load()
+        case "bot.created":
+            load()
+        default:
+            break
+        }
+    }
+
+    // MARK: Reading
+
+    private func load() {
+        guard running else { return }
+        guard !reading else { readAgain = true; return }
+        reading = true
+        let routes = routes
+        Task {
+            var wait = Duration.seconds(1)
+            while true {
+                let before = await self.revision
+                let answer = try? await routes.sidebarArrangement()
+                guard await self.landed(answer) else { return }
+                // A read from before the change announced: once more, a little later.
+                if await self.revision <= before, await self.behind {
+                    try? await self.sleep(wait)
+                    wait = min(wait * 2, .seconds(30))
+                }
+            }
+        }
+    }
+
+    private var revision: Int { confirmed?.revision ?? -1 }
+    private var behind: Bool { revision < announced }
+
+    /// Takes a read's answer; true when another read should follow.
+    private func landed(_ answer: JSONValue?) -> Bool {
+        if let answer, let read = SidebarArrangement.read(answer) { adopt(read) }
+        publish()
+        guard running, readAgain || behind else {
+            reading = false
+            return false
+        }
+        readAgain = false
+        return true
+    }
+
+    /// Keeps the server's layout when it is not older than the one held.
+    private func adopt(_ read: SidebarArrangement) {
+        if let confirmed, read.revision < confirmed.revision { return }
+        guard read != confirmed else { return }
+        confirmed = read
+        save()
+    }
+
+    // MARK: Writing
+
+    /// Sends the queued changes one at a time, in the order they were made.
+    private func write() {
+        guard running, online, writer == nil, !queue.isEmpty else { return }
+        writer = Task { await self.drain() }
+    }
+
+    private func drain() async {
+        var wait = Duration.seconds(1)
+        while running, online, let head = queue.first, !Task.isCancelled {
+            if head.op.names.contains(where: { $0.hasPrefix(Self.localPrefix) }) {
+                // It names a space or widget the server refused to make: nowhere to send it.
+                queue.removeFirst()
+                save()
+                publish()
+                continue
+            }
+            let request = head.op.request(mutationId: head.mutationId)
+            do {
+                let answer = try await routes.changeSidebarArrangement(request)
+                wait = .seconds(1)
+                settle(head, answer: answer)
+            } catch let error as AgentClientError where Self.refusal(error) {
+                // Refused for good: it goes, the server's layout shows again, and why is said.
+                guard queue.first == head else { continue }
+                queue.removeFirst()
+                say(Self.message(error))
+                save()
+                publish()
+                load()
+            } catch {
+                // Not heard: the same change, under the same mutation ID, a little later.
+                guard !Task.isCancelled else { break }
+                try? await sleep(wait)
+                wait = min(wait * 2, .seconds(30))
+            }
+        }
+        writer = nil
+        // Went offline or stopped meanwhile and came back: go on.
+        if running, online, !queue.isEmpty { write() }
+    }
+
+    private func settle(_ head: Queued, answer: JSONValue) {
+        guard queue.first == head else { return }
+        if let read = SidebarArrangement.read(answer) { adopt(read) }
+        // A creation answers with what the server named it; later changes follow it.
+        switch head.op {
+        case .spaceCreate(let local, _):
+            if let id = answer["spaceId"]?.stringValue {
+                named[local] = id
+                if spaceChosen == local { spaceChosen = id }
+            }
+        case .widgetCreate(_, let local, _):
+            if let id = answer["widgetId"]?.stringValue { named[local] = id }
+        default:
+            break
+        }
+        queue.removeFirst()
+        queue = queue.map { Queued(op: $0.op.renamed(idOf), mutationId: $0.mutationId) }
+        save()
+        publish()
+    }
+
+    private func idOf(_ id: String) -> String { named[id] ?? id }
+
+    /// A status the server will answer the same way however often it is asked.
+    static func refusal(_ error: AgentClientError) -> Bool {
+        if case .status(let status, _, _) = error { return (400..<500).contains(status) && status != 408 && status != 429 }
+        return false
+    }
+
+    static func message(_ error: AgentClientError) -> String {
+        if case .status(_, let code, let message) = error {
+            switch code {
+            case "last_space": return "A sidebar keeps at least one space."
+            case "too_many_spaces": return "A sidebar holds at most \(SidebarArrangement.Limits.spaces) spaces."
+            case "too_many_widgets": return "A space holds at most \(SidebarArrangement.Limits.widgets) pinned groups."
+            case "too_many_pinned": return "A pinned group holds at most \(SidebarArrangement.Limits.pinned) items."
+            default: if let message, !message.isEmpty { return message }
+            }
+        }
+        return "The sidebar could not be changed."
+    }
+
+    /// Says `failure` for a few seconds.
+    private func say(_ text: String) {
+        failure = text
+        failureClearing?.cancel()
+        failureClearing = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self.clearFailure(text)
+        }
+    }
+
+    private func clearFailure(_ text: String) {
+        guard failure == text else { return }
+        failure = nil
+        publish()
+    }
+
+    // MARK: Showing
+
+    /// What is shown: the server's layout with every queued change laid over it.
+    private var shown: SidebarArrangement {
+        queue.reduce(confirmed ?? .loading) { $0.applying($1.op) }
+    }
+
+    private func publish() {
+        let shown = shown
+        var next = State()
+        next.loaded = confirmed != nil
+        next.spaces = shown.spaces.isEmpty ? SidebarArrangement.loading.spaces : shown.spaces
+        next.spaceId = next.spaces.first { $0.id == spaceChosen }?.id ?? next.spaces[0].id
+        next.failure = failure
+        guard next != state else { return }
+        state = next
+        for listener in listeners.values { listener.yield(state) }
+    }
+
+    private func save() {
+        guard let keep, let value = try? JSONValue.decode(JSONEncoder().encode(Kept(confirmed: confirmed, queue: queue, named: named, spaceId: spaceChosen))) else { return }
+        let previous = saving
+        saving = Task {
+            await previous?.value
+            await keep.write(Self.resource, value)
+        }
+    }
+
+    /// Queues `op` and shows it at once; false for one that would change
+    /// nothing, or before the layout is known.
+    @discardableResult
+    private func enqueue(_ op: SidebarArrangement.Op) -> Bool {
+        guard confirmed != nil else { return false }
+        let shown = shown
+        guard shown.applying(op) != shown else { return false }
+        queue.append(Queued(op: op, mutationId: makeID()))
+        failure = nil
+        save()
+        publish()
+        write()
+        return true
+    }
+
+    private var shownSpace: SidebarArrangement.Space { state.space }
+
+    // MARK: Asking
+
+    public func spaceActivate(_ spaceId: String) {
+        guard state.spaces.contains(where: { $0.id == spaceId }), spaceChosen != spaceId else { return }
+        spaceChosen = spaceId
+        save()
+        publish()
+    }
+
+    /// The next space, or the previous one; past either end goes nowhere.
+    public func spaceStep(_ direction: Int) {
+        guard let index = state.spaces.firstIndex(where: { $0.id == state.spaceId }),
+              state.spaces.indices.contains(index + direction) else { return }
+        spaceActivate(state.spaces[index + direction].id)
+    }
+
+    /// Adds a space and shows it.
+    public func spaceCreate() {
+        let id = Self.localPrefix + makeID()
+        guard enqueue(.spaceCreate(spaceId: id, name: "Space \(state.spaces.count + 1)")) else { return }
+        spaceChosen = id
+        save()
+        publish()
+    }
+
+    public func spaceRename(_ spaceId: String, name: String) {
+        // As the server takes a name: trimmed, 64 characters at most, no control characters.
+        let cleaned = name.filter { !$0.unicodeScalars.allSatisfy(CharacterSet.controlCharacters.contains) }
+        let trimmed = String(cleaned.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
+        guard !trimmed.isEmpty else { return }
+        enqueue(.spaceRename(spaceId: spaceId, name: trimmed))
+    }
+
+    public func spaceMove(_ spaceId: String, after: String?) {
+        enqueue(.spaceMove(spaceId: spaceId, afterSpaceId: after))
+    }
+
+    /// Deletes a space, never the last; showing it, the next one shows.
+    public func spaceRemove(_ spaceId: String) {
+        let spaces = state.spaces
+        guard spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == spaceId }) else { return }
+        if state.spaceId == spaceId { spaceChosen = (spaces.indices.contains(index + 1) ? spaces[index + 1] : spaces[index - 1]).id }
+        enqueue(.spaceRemove(spaceId: spaceId))
+    }
+
+    public func widgetCreate(_ kind: SidebarArrangement.WidgetKind) {
+        enqueue(.widgetCreate(spaceId: shownSpace.id, widgetId: Self.localPrefix + makeID(), kind: kind))
+    }
+
+    public func widgetRemove(_ widgetId: String) {
+        enqueue(.widgetRemove(spaceId: shownSpace.id, widgetId: widgetId))
+    }
+
+    public func widgetMove(_ widgetId: String, after: String?) {
+        enqueue(.widgetMove(spaceId: shownSpace.id, widgetId: widgetId, afterWidgetId: after))
+    }
+
+    /// Pins an item at the end of the shown space's first widget of `kind`,
+    /// adding one when it has none.
+    public func itemPin(_ item: String, kind: SidebarArrangement.WidgetKind) {
+        let space = shownSpace
+        var widgetId = space.widgets.first { $0.kind == kind }?.id
+        if widgetId == nil {
+            let made = Self.localPrefix + makeID()
+            guard enqueue(.widgetCreate(spaceId: space.id, widgetId: made, kind: kind)) else { return }
+            widgetId = made
+        }
+        enqueue(.itemMove(spaceId: space.id, item: item, widgetId: widgetId, after: .stays))
+    }
+
+    /// To the top of the shown space's recents.
+    public func itemUnpin(_ item: String) {
+        enqueue(.itemMove(spaceId: shownSpace.id, item: item, widgetId: nil, after: .stays))
+    }
+
+    /// Out of the shown space's sidebar, until it is opened, moved or raised.
+    /// It only hides: the bot, task or channel is untouched.
+    public func itemRemove(_ item: String) {
+        enqueue(.itemRemove(spaceId: shownSpace.id, item: item))
+    }
+
+    /// Into a widget, or the recents for nil, at `place`.
+    public func itemMove(_ item: String, widgetId: String?, after place: SidebarArrangement.Op.Place) {
+        enqueue(.itemMove(spaceId: shownSpace.id, item: item, widgetId: widgetId, after: place))
+    }
+
+    /// An item was opened: it joins the top of the recents unless it
+    /// already stands in the space; one hidden there is shown again.
+    public func itemOpened(_ item: String) {
+        enqueue(.itemOpen(spaceId: shownSpace.id, item: item))
+    }
+
+    // MARK: Tests
+
+    var queued: [Queued] { queue }
+}
