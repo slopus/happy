@@ -321,6 +321,9 @@ struct SettingsRow {
     var spoken: String?
     /// Scale and wrap both lines when neither the title nor the detail may be truncated.
     var wrapsText = false
+    /// Scale and wrap only the line under the title (a warning's words
+    /// under its one-line heading); the title stays a stock one.
+    var wrapsDetail = false
 
     struct MenuItem {
         var title: String
@@ -383,6 +386,11 @@ final class SettingsCardView: UIView {
                     let words = SettingsLayout.titleWidth(spec, width: width)
                     spec.titleHeight = height(row.title, font: fonts.title, width: words)
                     spec.subtitleHeight = row.subtitle.map { height($0, font: fonts.subtitle, width: words) }
+                    return spec
+                }
+                if row.wrapsDetail, let line = row.subtitle {
+                    var spec = spec(row)
+                    spec.subtitleHeight = height(line, font: RowView.wrappingFonts(traits).subtitle, width: SettingsLayout.titleWidth(spec, width: width))
                     return spec
                 }
                 if row.subtitleLines != 1, let line = row.subtitle {
@@ -539,11 +547,13 @@ final class SettingsCardView: UIView {
                 label.isHidden = false
                 label.text = row.subtitle
                 // A destructive row's line is a refusal: said in red too.
-                label.textColor = row.wrapsText && !row.destructive ? .secondaryLabel : UIColor(row.destructive ? Palette.settingsDestructive : Palette.settingsSecondary)
-                // An art row's line wraps, at the person's text size.
-                label.font = fonts?.subtitle ?? Self.subtitleFont
-                label.numberOfLines = fonts == nil ? row.subtitleLines : 0
-                label.lineBreakMode = fonts != nil ? .byWordWrapping : row.subtitleLines == 1 && !row.subtitleCutsTail ? .byTruncatingMiddle : .byTruncatingTail
+                label.textColor = (row.wrapsText || row.wrapsDetail) && !row.destructive ? .secondaryLabel : UIColor(row.destructive ? Palette.settingsDestructive : Palette.settingsSecondary)
+                // An art row's line wraps, at the person's text size, as
+                // a wrapping detail does.
+                let detail = fonts?.subtitle ?? (row.wrapsDetail ? Self.wrappingFonts(traitCollection).subtitle : nil)
+                label.font = detail ?? Self.subtitleFont
+                label.numberOfLines = detail == nil ? row.subtitleLines : 0
+                label.lineBreakMode = detail != nil ? .byWordWrapping : row.subtitleLines == 1 && !row.subtitleCutsTail ? .byTruncatingMiddle : .byTruncatingTail
                 label.frame = local(frame)
             } else {
                 subtitle?.isHidden = true

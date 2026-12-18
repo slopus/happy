@@ -194,14 +194,17 @@ final class SubscriptionDetailViewController: SettingsPageViewController {
             }
             cards.append(actions.withHeader(Text.manage))
         }
-        // Only the page's prose wraps, at the person's text size. Every
-        // other row is a stock one: its title, value, dates and action on
-        // their own single lines, cut with an ellipsis where they must
-        // (Steve); VoiceOver reads them whole.
-        let prose: Set = ["subscription-notice", "subscription-feedback", "subscription-missing", "subscription-refused"]
+        // Only the page's prose wraps, at the person's text size: a
+        // warning's or message's words under its one-line heading, and the
+        // refusal that is all words. Every other row is a stock one: its
+        // title, value, dates and action on their own single lines, cut
+        // with an ellipsis where they must (Steve); VoiceOver reads them
+        // whole.
+        let prose: Set = ["subscription-notice", "subscription-feedback", "subscription-missing"]
         return cards.map { card in card.map { row in
             var row = row
-            row.wrapsText = prose.contains(row.id)
+            row.wrapsDetail = prose.contains(row.id)
+            row.wrapsText = row.id == "subscription-refused"
             return row
         } }
     }

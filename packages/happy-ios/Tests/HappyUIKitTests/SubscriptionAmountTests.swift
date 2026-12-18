@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 @testable import HappyCore
 @testable import HappyUI
+import HappyLayout
 import HappyWire
 import UIKit
 import XCTest
@@ -75,18 +76,21 @@ final class SubscriptionAmountTests: XCTestCase {
                     XCTAssertEqual(amount.frame.midY, title.frame.midY, accuracy: 1)
                 }
                 let notice = try XCTUnwrap(rows.first { $0.accessibilityIdentifier == "settings:subscription-notice" })
-                let lines = notice.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden }
+                let lines = notice.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden }.sorted { $0.frame.minY < $1.frame.minY }
                 XCTAssertEqual(lines.count, 2)
-                XCTAssertTrue(lines.allSatisfy { $0.numberOfLines == 0 })
-                if size.isAccessibilityCategory { XCTAssertTrue(lines.allSatisfy { $0.font.pointSize > 17 }) }
+                XCTAssertEqual(lines.first?.numberOfLines, 1)
+                XCTAssertEqual(lines.first?.font.pointSize, 17)
+                XCTAssertEqual(lines.last?.numberOfLines, 0)
+                if size.isAccessibilityCategory { XCTAssertGreaterThan(try XCTUnwrap(lines.last).font.pointSize, 17) }
             }
         }
     }
 
-    /// The rule holds across the page: only the notice, feedback and
-    /// missing prose wraps. Every other row's title, value, dates and
-    /// action keeps to its own lines, one line each at 17 and 13 pt, with
-    /// VoiceOver reading them whole, and each item's actions are on it.
+    /// The rule holds across the page: only the words of a notice,
+    /// feedback or missing message wrap and grow, under a one-line stock
+    /// heading. Every other row's title, value, dates and action keeps to
+    /// its own lines, one line each at 17 and 13 pt, with VoiceOver reading
+    /// them whole, and each item's actions are on it.
     func testOnlyTheDetailPagesProseWraps() async throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "subscriptions", withExtension: "json"))
         let get = try XCTUnwrap(JSONValue.decode(Data(contentsOf: url))["get"])
@@ -99,7 +103,7 @@ final class SubscriptionAmountTests: XCTestCase {
             "available": .object(["minor": .number(123_456_789)]),
             "cap": .object(["limit": .object(["minor": .number(100_000_000)]), "remaining": .object(["minor": .number(98_765_432)])]),
         ])))
-        let prose: Set = ["subscription-notice", "subscription-feedback", "subscription-missing", "subscription-refused"]
+        let prose: Set = ["subscription-notice", "subscription-feedback", "subscription-missing"]
         let actions = ["plan-1": ["retry", "cancel"], "plan-2": ["retry", "cancel"], "plan-3": ["enable", "cancel"],
                        "plan-4": ["cancel"], "plan-5": ["enable"], "plan-6": ["enable"], "plan-7": []]
         for (plan, offered) in actions {
@@ -123,12 +127,23 @@ final class SubscriptionAmountTests: XCTestCase {
                         let place = "\(id) of \(plan) at \(size.rawValue), \(width) pt"
                         XCTAssertTrue(page.scroll.contentSize.height >= row.frame.maxY, place)
                         let labels = row.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden && !($0.text ?? "").isEmpty }
-                        if prose.contains(id) {
-                            XCTAssertTrue(labels.allSatisfy { $0.numberOfLines == 0 }, place)
-                            continue
-                        }
                         let spoken = try XCTUnwrap(row.accessibilityLabel)
-                        for label in labels {
+                        var single = labels
+                        if prose.contains(id) {
+                            // The heading is a stock title; its words wrap
+                            // and grow, whole, and VoiceOver reads them all.
+                            let words = try XCTUnwrap(labels.max { $0.frame.minY < $1.frame.minY })
+                            single = labels.filter { $0 !== words }
+                            XCTAssertEqual(single.count, 1, place)
+                            XCTAssertEqual(words.numberOfLines, 0, place)
+                            XCTAssertEqual(words.lineBreakMode, .byWordWrapping, place)
+                            if size.isAccessibilityCategory { XCTAssertGreaterThan(words.font.pointSize, 17, place) } else { XCTAssertEqual(words.font.pointSize, 15, place) }
+                            let needed = words.sizeThatFits(CGSize(width: words.bounds.width, height: .greatestFiniteMagnitude))
+                            XCTAssertLessThanOrEqual(needed.height, words.bounds.height + 1, place)
+                            XCTAssertTrue(row.bounds.contains(words.frame), place)
+                            XCTAssertTrue(spoken.contains(try XCTUnwrap(words.text)), place)
+                        }
+                        for label in single {
                             let text = try XCTUnwrap(label.text)
                             let lines = text.components(separatedBy: "\n").count
                             XCTAssertEqual(label.numberOfLines, lines, place)
@@ -141,6 +156,45 @@ final class SubscriptionAmountTests: XCTestCase {
                     }
                 }
             }
+        }
+    }
+    /// A card's row views are reused: a stock row drawn where a wrapping
+    /// detail was keeps its own one-line, 13 pt line, and back again.
+    func testAWrappingDetailLeavesNoTraceOnAReusedRow() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 667))
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let card = SettingsCardView()
+        window.addSubview(card)
+        let words = "Add credit before the grace period ends to keep this number. Happy will retry automatically."
+        var warning = SettingsRow(id: "warning", title: "Not enough credit", accessory: .none, subtitle: words)
+        warning.wrapsDetail = true
+        let plain = SettingsRow(id: "plain", title: "Not enough credit", accessory: .none, subtitle: words)
+        func draw(_ row: SettingsRow) throws -> (title: UILabel, line: UILabel) {
+            let specs = SettingsCardView.specs([[row]], width: 375, traits: window.traitCollection)
+            let layout = SettingsLayout(width: 375, nameHeight: 0, subtitleHeight: 0, cards: specs, searching: true)
+            card.frame = layout.cards[0].frame
+            card.show([row], layout: layout.cards[0])
+            card.layoutIfNeeded()
+            let view = try XCTUnwrap(card.subviews.first { $0.accessibilityIdentifier == "settings:\(row.id)" })
+            let labels = view.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden }.sorted { $0.frame.minY < $1.frame.minY }
+            XCTAssertEqual(labels.count, 2)
+            XCTAssertEqual(view.accessibilityLabel, "Not enough credit, \(words)")
+            return (try XCTUnwrap(labels.first), try XCTUnwrap(labels.last))
+        }
+        for _ in 0..<2 {
+            let wrapped = try draw(warning)
+            XCTAssertEqual(wrapped.title.numberOfLines, 1)
+            XCTAssertEqual(wrapped.title.font.pointSize, 17)
+            XCTAssertEqual(wrapped.line.numberOfLines, 0)
+            XCTAssertGreaterThan(wrapped.line.font.pointSize, 17)
+            XCTAssertLessThanOrEqual(wrapped.line.sizeThatFits(CGSize(width: wrapped.line.bounds.width, height: .greatestFiniteMagnitude)).height, wrapped.line.bounds.height + 1)
+            let stock = try draw(plain)
+            XCTAssertEqual(stock.title.numberOfLines, 1)
+            XCTAssertEqual(stock.title.font.pointSize, 17)
+            XCTAssertEqual(stock.line.numberOfLines, 1)
+            XCTAssertEqual(stock.line.font.pointSize, 13)
         }
     }
 }
