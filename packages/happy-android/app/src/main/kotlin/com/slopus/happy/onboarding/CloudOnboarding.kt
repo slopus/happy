@@ -1,6 +1,7 @@
 package com.slopus.happy.onboarding
 
 import com.slopus.happy.chat.arr
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.num
@@ -29,6 +30,13 @@ data class CloudOnboarding(
     val chiefOfStaff: ChiefOfStaff? = null,
     /** Absent on older deployments. This answer belongs to this sign-in alone. */
     val desktopHandoff: DesktopHandoff? = null,
+    /**
+     * The person finished the signup chat with Happy's agent (`interview.completed`), which set the server up
+     * with them: completing lands them in their Chief of Staff with no intro page between ([OnboardingApi.complete]).
+     */
+    val interviewed: Boolean = false,
+    /** Whose face that chat had (`interview.avatar`), for analytics; null without one. */
+    val interviewAvatar: ChatAvatar? = null,
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
@@ -87,6 +95,8 @@ data class CloudOnboarding(
                 finished = json["finished"].bool ?: json["completed"].bool ?: false,
                 blocking = json["blocking"].strings.orEmpty(),
                 desktopHandoff = handoff,
+                interviewed = json["interview"].obj?.get("completed").bool == true,
+                interviewAvatar = json["interview"].obj?.takeIf { it["completed"].bool == true }?.let { ChatAvatar.from(it["avatar"].str) },
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
                 chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let {

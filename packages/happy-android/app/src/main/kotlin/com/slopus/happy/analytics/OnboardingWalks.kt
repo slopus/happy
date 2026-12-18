@@ -1,5 +1,6 @@
 package com.slopus.happy.analytics
 
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.OnboardingPlan
@@ -140,12 +141,12 @@ class OnboardingWalks(
      * phone showed an organization's gate in the walk.
      */
     @Synchronized
-    fun completed(connectionId: String, landsOn: LandsOn, now: Long) {
+    fun completed(connectionId: String, landsOn: LandsOn, now: Long, avatar: ChatAvatar? = null) {
         val walk = walk(connectionId, null)
         walks.remove(connectionId)
         if (generation() == null) return
         val part = if (walk?.organization == true) OnboardingPart.Organization else OnboardingPart.Person
-        record(AnalyticsEvent.OnboardingCompleted(part, landsOn, walk?.let { DurationBucket.of(now - it.startedAt) }), connectionId)
+        record(AnalyticsEvent.OnboardingCompleted(part, landsOn, walk?.let { DurationBucket.of(now - it.startedAt) }, avatar?.metric()), connectionId)
     }
 
     companion object {
@@ -169,3 +170,8 @@ class OnboardingWalks(
 /** A gate as analytics names it: the phone's own Continue on your computer is the computer step. */
 private fun gateId(gate: OnboardingGate): OnboardingGateId =
     if (gate.kind is OnboardingGate.Kind.ContinueOnComputer) OnboardingGateId.Computer else OnboardingGateId.of(gate.id)
+
+internal fun ChatAvatar.metric() = when (this) {
+    ChatAvatar.Founder -> InterviewAvatar.Founder
+    ChatAvatar.Happy -> InterviewAvatar.Happy
+}

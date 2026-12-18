@@ -3,6 +3,7 @@ package com.slopus.happy.ui.connection
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
@@ -67,6 +68,10 @@ data class OnboardingChatState(
     val completing: Boolean = false,
     /** Several tries in a row didn't reach the server: a quiet "Reconnecting…". */
     val reconnecting: Boolean = false,
+    /** The server takes words at any time (`text_open`), as an answer to its newest message; false from one before it. */
+    val textOpen: Boolean = false,
+    /** Whose face the agent's turns have; null from a server before the faces: no face, the transcript as it was. */
+    val avatar: ChatAvatar? = null,
 )
 
 /** What goes under the transcript now: nothing while an answer is on its way, the chat is completing, or something failed for good that isn't the answer's. */
@@ -76,6 +81,35 @@ val OnboardingChatState.shownInput: ChatInput
         problem == ChatProblem.Read || problem == ChatProblem.Limited -> ChatInput.None
         else -> input
     }
+
+/** Whether nothing more can be said here: the chat is finishing, or failed in a way words can't help. */
+private val OnboardingChatState.closed: Boolean
+    get() = completing || status == ChatStatus.Completed || problem == ChatProblem.Read || problem == ChatProblem.Limited
+
+/**
+ * The agent item words answer now: with open text the newest one, whatever
+ * the agent asks for, so a question can be typed under an open step's card
+ * or over its options; without, only a text input's.
+ */
+val OnboardingChatState.textReplyTo: String?
+    get() = when {
+        closed -> null
+        textOpen -> items.lastOrNull { it.role == ChatRole.Agent }?.id
+        else -> awaiting.takeIf { shownInput is ChatInput.Text }
+    }
+
+/** The field shows: with open text from the agent's first message on, and through an answer on its way, so it never comes and goes. */
+val OnboardingChatState.textShown: Boolean get() = if (textOpen) textReplyTo != null else shownInput is ChatInput.Text
+
+/** What is offered over the field, or alone: options or looks to pick, else nothing. */
+val OnboardingChatState.shownChoice: ChatInput
+    get() = shownInput.takeIf { it is ChatInput.Options || it is ChatInput.Theme } ?: ChatInput.None
+
+/** The field's placeholder the agent asked for, if it asks for words now. */
+val OnboardingChatState.placeholder: String? get() = (shownInput as? ChatInput.Text)?.placeholder
+
+/** The setup step the agent waits on now, if its input is a step's card. */
+val OnboardingChatState.awaitedStep: ChatInput.Step? get() = (input as? ChatInput.Step)?.takeIf { status == ChatStatus.Waiting }
 
 /** Where the answer on its way is kept, so it outlives the process and goes on when the chat opens again. */
 interface PendingAnswers {
@@ -219,8 +253,11 @@ class OnboardingChatModel(
             // The answer on its way is in the transcript already, or the chat has moved past what it answers (a read saw
             // it taken before its response came, or a response lost after the server took it): it is done, and its bubble
             // goes in the same update its item comes in, so the two never show together.
-            val pending = state.pending?.takeUnless { p -> answer.awaiting != p.replyTo || items.any { it.role == ChatRole.User && it.replyTo == p.replyTo } }
-            state.copy(items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending)
+            val pending = state.pending?.takeUnless { p -> settled(p, answer, items) }
+            state.copy(
+                items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
+                textOpen = answer.textOpen, avatar = answer.avatar ?: state.avatar,
+            )
         }
         if (state.value.pending == null) answers.clear(server)
         // Dropped here, the answer has nothing left to deliver: the delivery still trying stops. (Its own response clears
@@ -232,19 +269,31 @@ class OnboardingChatModel(
         }
     }
 
+    /**
+     * Whether the answer [p] on its way is over as of [answer]: its item is in [items], or the chat moved past what it
+     * answered. Words sent under open text answer the newest message whatever the agent waits on, so only their own
+     * item settles them; the step's own item (the server's, [ChatItem.step]) is nobody's answer.
+     */
+    private fun settled(p: PendingChatMessage, answer: OnboardingChat, items: List<ChatItem>): Boolean {
+        val words = (p.message as? ChatMessage.Text)?.text
+        if (answer.textOpen && words != null) {
+            return items.any { it.role == ChatRole.User && it.step == null && it.replyTo == p.replyTo && it.text == words }
+        }
+        return answer.awaiting != p.replyTo || items.any { it.role == ChatRole.User && it.step == null && it.replyTo == p.replyTo }
+    }
+
     /** Sends [text] typed in the field. */
     fun send(text: String) {
         val words = text.trim()
-        if (words.isNotEmpty()) send(ChatMessage.Text(words), words)
+        if (words.isNotEmpty()) send(ChatMessage.Text(words), words, state.value.textReplyTo)
     }
 
     /** Sends the option [id], labelled [label]. */
-    fun pick(id: String, label: String) = send(ChatMessage.Option(id), label)
+    fun pick(id: String, label: String) = send(ChatMessage.Option(id), label, state.value.awaiting)
 
-    private fun send(message: ChatMessage, label: String) {
+    private fun send(message: ChatMessage, label: String, replyTo: String?) {
         val current = state.value
-        val replyTo = current.awaiting ?: return
-        if (current.pending != null) return
+        if (replyTo == null || current.pending != null) return
         val pending = PendingChatMessage(replyTo, message, label)
         answers.save(server, pending)
         mutableState.update { it.copy(pending = pending, problem = it.problem.takeIf { p -> p == ChatProblem.Read }) }

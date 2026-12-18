@@ -23,6 +23,16 @@ import java.io.File
  * send boundary's [AnalyticsSchema] and the typed [AnalyticsEvent]s.
  */
 class AnalyticsCatalogTest {
+    @Test fun serverAvatarTagsOnlyInterviewExposureAndCompletion() {
+        for (avatar in InterviewAvatar.entries) {
+            val exposure = AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Interview, OnboardingSurface.FirstLaunch, avatar = avatar)
+            assertEquals("interview", exposure.properties["step"])
+            assertEquals(avatar.wire, exposure.properties["interview_avatar"])
+            assertEquals(avatar.wire, AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null, avatar).properties["interview_avatar"])
+        }
+        assertTrue("interview_avatar" !in AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null).properties)
+    }
+
     private val catalog = Json.parseToJsonElement(File("../../../docs/analytics-catalog.json").readText()).jsonObject
     private val shared = catalog.getValue("shared_enums").jsonObject
 
@@ -66,7 +76,7 @@ class AnalyticsCatalogTest {
 
     @Test
     fun everyAndroidEventAndOnlyThoseHaveTheCatalogsProperties() {
-        assertEquals(12, catalog.getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(13, catalog.getValue("version").jsonPrimitive.content.toInt())
         val events = catalog.getValue("events").jsonObject.filterValues { it.jsonObject.forAndroid() }
         assertEquals(events.keys, AnalyticsSchema.events.keys)
         for ((name, event) in events) {

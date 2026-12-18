@@ -683,6 +683,9 @@ class AgentSession internal constructor(
         if (heard != null) cloudSetupSaid(heard, connections.grant(connectionId)) else setupState.value = null
     }
 
+    /** Whether the person set this server up in the signup chat, as the server last said (else as it was kept). */
+    private fun interviewed(): Boolean = onboarding?.let { (it.answered.value ?: it.flow.value.onboarding)?.interviewed } == true
+
     /**
      * A Happy Cloud server's onboarding for this person, the flow over its
      * home, from what it last answered on this phone until read; null on
@@ -700,7 +703,8 @@ class AgentSession internal constructor(
                 },
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.
                 complete = { grant ->
-                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding).also {
+                    // After the signup chat the Chief of Staff starts at once: the chat was its introduction.
+                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding, chiefIntro = !interviewed()).also {
                         if (grant.generation == connections.grant(connectionId)) onboardingCompleted(it.agent)
                     }
                 },
