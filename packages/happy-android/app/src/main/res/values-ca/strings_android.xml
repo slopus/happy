@@ -27,7 +27,7 @@
     <string name="scan_close">Tanca</string>
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Tanca</string>
-    <string name="scan_hint">Escaneja la H de colors o un codi QR</string>
+    <string name="scan_hint">Centra la H de colors o el codi QR dins del marc.</string>
     <string name="scan_hold_steady">Mantén la càmera fixa</string>
     <string name="scan_h_failed">No s’ha pogut verificar la H. Prova un codi nou o escaneja el codi QR.</string>
     <string name="scan_open_settings">Obre els paràmetres</string>
