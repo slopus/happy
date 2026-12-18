@@ -68,6 +68,7 @@
     <string name="reference_unavailable_user">不可用的用户</string>
     <string name="reference_unavailable_surface">不可用的空间</string>
     <string name="reference_unavailable">不可用的引用</string>
+    <string name="reference_private_agent">私密对话</string>
 
     <string name="artifact_history">历史记录</string>
     <string name="artifact_history_version">版本 %1$s</string>

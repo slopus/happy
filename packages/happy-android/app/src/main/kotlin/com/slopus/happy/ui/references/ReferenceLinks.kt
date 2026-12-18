@@ -122,6 +122,7 @@ fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
         unavailableKinds = kinds,
         unavailableReference = resources.getString(R.string.reference_unavailable),
         untitledSurface = resources.getString(R.string.document_untitled),
+        privateAgent = resources.getString(R.string.reference_private_agent),
     )
 }
 

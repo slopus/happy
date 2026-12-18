@@ -32,9 +32,10 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * One connection's [References], live (iOS Store's `references`): the
- * entities from its [catalog], and the artifact titles and people's names
- * its messages named, read once each when a message is first built
- * ([read]) and kept for as long as the connection. An `artifact.updated`
+ * entities from its [catalog], and the artifact titles, people's names and
+ * agents the catalog doesn't hold that its messages named, read once each
+ * when a message is first built ([read]) and kept for as long as the
+ * connection. An `artifact.updated`
  * or `artifact.deleted` changes a title already read, and a new version
  * is read again, so a card's preview follows it.
  */
@@ -44,8 +45,10 @@ class ReferenceReader(
     events: Flow<AgentEvent>,
     /** `GET /v0/artifacts/:id`'s artifact. */
     private val readArtifact: suspend (String) -> JsonObject,
-    /** Names from the bootstrap team directory, by ID. */
+    /** `GET /v0/users?ids=`'s names, by ID, for at most a hundred IDs; one it leaves out is nobody's. */
     private val readUsers: suspend (List<String>) -> Map<String, String>,
+    /** `GET /v0/agents/:id`'s agent. */
+    private val readAgent: suspend (String) -> JsonObject,
     /** The team directory's names as they load: a name read before it came fills in when it does. */
     directory: Flow<Map<String, String>> = flowOf(emptyMap()),
     private val io: CoroutineContext = Dispatchers.IO,
@@ -56,9 +59,11 @@ class ReferenceReader(
     private val summaries = MutableStateFlow<Map<String, ArtifactSummary>>(emptyMap())
     private val users = MutableStateFlow<Map<String, String>>(emptyMap())
     private val missingUsers = MutableStateFlow<Set<String>>(emptySet())
+    private val agentTitles = MutableStateFlow<Map<String, References.AgentTitle>>(emptyMap())
     private val wordState = MutableStateFlow(ReferenceWords.English)
     private val artifactReads = HashSet<String>()
     private val userReads = HashSet<String>()
+    private val agentReads = HashSet<String>()
 
     private class Entities(
         val agents: Map<String, References.Entity>,
@@ -77,9 +82,12 @@ class ReferenceReader(
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(artifacts, summaries, ::Pair), combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
-    ) { entities, (artifacts, summaries), users, missing, words ->
-        References(entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words, surfaces = entities.surfaces)
+        combine(artifacts, summaries, agentTitles, ::Triple), combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
+    ) { entities, (artifacts, summaries, agentTitles), users, missing, words ->
+        References(
+            entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words,
+            surfaces = entities.surfaces, agentTitles = agentTitles,
+        )
     }
         .distinctUntilChanged()
         .flowOn(compute)
@@ -106,14 +114,16 @@ class ReferenceReader(
         wordState.value = words
     }
 
-    /** Reads the artifacts and people [text] names that haven't been read yet, once each. Any thread. */
+    /** Reads the artifacts, people and agents [text] names that haven't been read yet, once each. Any thread. */
     fun read(text: String) {
         if (!References.mayHold(text)) return
         val now = references.value
         val titles = now.unread(text)
         val people = now.unknownUsers(text).filter { it !in now.missingUsers }
+        val agents = now.unknownAgents(text)
         if (titles.isNotEmpty()) readArtifacts(titles)
         if (people.isNotEmpty()) readPeople(people)
+        if (agents.isNotEmpty()) readAgents(agents)
     }
 
     /** Reads [ids]' titles and summaries, whether or not they were read before; one read at a time each. */
@@ -150,18 +160,50 @@ class ReferenceReader(
         if (wanted.isEmpty()) return
         scope.launch(io) {
             val names = HashMap<String, String>()
+            val answered = ArrayList<String>()
             for (batch in wanted.chunked(100)) {
                 try {
                     names.putAll(readUsers(batch))
+                    answered += batch
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
+                    // Not read (offline, refused): nobody in it is taken for missing, and the next message asks again.
                 }
             }
             synchronized(userReads) { userReads.removeAll(wanted.toSet()) }
             users.update { held -> held + names.filterValues { it.isNotEmpty() } }
             // An answer that named nobody may be a computer without people; only one that named some says who it doesn't know.
-            if (names.isNotEmpty()) missingUsers.update { it + wanted.filter { id -> names[id].isNullOrEmpty() } }
+            if (names.isNotEmpty()) missingUsers.update { it + answered.filter { id -> names[id].isNullOrEmpty() } }
+        }
+    }
+
+    /**
+     * Reads [ids], agents the catalog doesn't hold, by ID: a title to open,
+     * private (`403 no_access`) or missing (`404`). Any other answer is
+     * forgotten, and the next message that names it asks again.
+     */
+    private fun readAgents(ids: List<String>) {
+        val wanted = synchronized(agentReads) { ids.filter(agentReads::add) }
+        if (wanted.isEmpty()) return
+        scope.launch(io) {
+            for (id in wanted) {
+                val read = try {
+                    References.AgentTitle.Ready(readAgent(id)["title"].str.orEmpty())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: AgentApiException) {
+                    when {
+                        e.status == 403 && e.code == "no_access" -> References.AgentTitle.Private
+                        e.status == 404 -> References.AgentTitle.Missing
+                        else -> null
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+                synchronized(agentReads) { agentReads.remove(id) }
+                if (read != null) agentTitles.update { it + (id to read) }
+            }
         }
     }
 

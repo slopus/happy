@@ -74,6 +74,7 @@
     <string name="reference_unavailable_user">недоступный пользователь</string>
     <string name="reference_unavailable_surface">недоступное пространство</string>
     <string name="reference_unavailable">недоступная ссылка</string>
+    <string name="reference_private_agent">Личный разговор</string>
 
     <string name="artifact_history">История</string>
     <string name="artifact_history_version">Версия %1$s</string>

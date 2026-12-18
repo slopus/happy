@@ -991,7 +991,12 @@ class AgentSession internal constructor(
         com.slopus.happy.references.ReferenceReader(
             scope, catalog, events,
             readArtifact = { checkSessionAllowed(); ArtifactClient(client).artifact(it) },
-            readUsers = { checkSessionAllowed(); team.names(it.toSet()) },
+            readUsers = { checkSessionAllowed(); TeamMembers.names(client, it) },
+            readAgent = { id ->
+                checkSessionAllowed()
+                client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(id)}")["agent"] as? JsonObject
+                    ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+            },
             directory = team.users.map { users -> users.mapNotNull { (id, user) -> user.name.takeIf(String::isNotEmpty)?.let { id to it } }.toMap() },
         )
     }

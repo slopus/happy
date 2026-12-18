@@ -20,9 +20,9 @@ import org.junit.Test
 
 /**
  * A connection's references as its messages need them read (iOS Store's
- * `readArtifacts`, `readUsers`): each title and name once, a 404 as
- * missing, a failure asked again, and a title and summary read following
- * its artifact's events. Its work runs in the test's `backgroundScope`, which
+ * `readArtifacts`, `readUsers`, desktop's agent titles): each title, name
+ * and agent once, a 404 as missing, a failure asked again, and a title and
+ * summary read following its artifact's events. Its work runs in the test's `backgroundScope`, which
  * `advanceUntilIdle` leaves alone, so each step is `runCurrent`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -33,6 +33,11 @@ class ReferenceReaderTest {
         val people = ArrayList<List<String>>()
         var names: Map<String, String> = emptyMap()
         var failing = false
+        /** Whether a read of these people fails. */
+        var peopleFail: (List<String>) -> Boolean = { false }
+        val agents = HashMap<String, String>()
+        val agentErrors = HashMap<String, Exception>()
+        val agentsAsked = ArrayList<String>()
 
         fun artifact(id: String): JsonObject {
             asked += id
@@ -43,7 +48,15 @@ class ReferenceReaderTest {
 
         fun users(ids: List<String>): Map<String, String> {
             people += ids
+            if (peopleFail(ids)) throw IllegalStateException("offline")
             return names.filterKeys { it in ids }
+        }
+
+        fun agent(id: String): JsonObject {
+            agentsAsked += id
+            agentErrors[id]?.let { throw it }
+            val body = agents[id] ?: throw AgentApiException(404, "not_found", "gone")
+            return Json.parseToJsonElement(body) as JsonObject
         }
     }
 
@@ -54,7 +67,7 @@ class ReferenceReaderTest {
         directory: MutableStateFlow<Map<String, String>> = MutableStateFlow(emptyMap()),
     ) =
         StandardTestDispatcher(testScheduler).let { dispatcher ->
-            ReferenceReader(backgroundScope, catalog, events, { fake.artifact(it) }, { fake.users(it) }, directory, io = dispatcher, compute = dispatcher)
+            ReferenceReader(backgroundScope, catalog, events, { fake.artifact(it) }, { fake.users(it) }, { fake.agent(it) }, directory, io = dispatcher, compute = dispatcher)
         }
 
     @Test
@@ -177,5 +190,119 @@ class ReferenceReaderTest {
         directory.value = mapOf("u1" to "Alex")
         runCurrent()
         assertEquals(References.View.Mention("@Alex", me = false), reader.references.value.view(HappyReferences.Reference("user", "u1")))
+    }
+
+    @Test
+    fun aMemberTheReaderSharesNothingWithReadsUnderTheirName() = runTest {
+        // Not among the bootstrap's teammates, but the server's: a member and an external user.
+        val fake = Fake().apply { names = mapOf("u9" to "Bo", "ext_k2m4" to "Cy") }
+        val reader = reader(fake, directory = MutableStateFlow(mapOf("u1" to "Ann")))
+        runCurrent()
+        val text = HappyReferences.linkTags("[Ann](happy://users/u1), [Bo](happy://users/u9) and [Cy](happy://users/ext_k2m4)", null)
+        reader.read(text)
+        runCurrent()
+        assertEquals("a teammate isn't asked for", listOf(listOf("u9", "ext_k2m4")), fake.people)
+        assertEquals(References.View.Mention("@Bo", me = false), reader.references.value.view(HappyReferences.Reference("user", "u9")))
+        assertEquals(References.View.Mention("@Cy", me = false), reader.references.value.view(HappyReferences.Reference("user", "ext_k2m4")))
+        assertEquals("@Ann, @Bo and @Cy", HappyReferences.plain(text, reader.references.value))
+    }
+
+    @Test
+    fun aBatchThatFailedTakesNobodyForMissingEvenWhenAnotherAnswered() = runTest {
+        val ids = (1..150).map { "u$it" }
+        val fake = Fake().apply {
+            names = mapOf("u1" to "Ann", "u120" to "Bo")
+            peopleFail = { batch -> "u101" in batch }
+        }
+        val reader = reader(fake)
+        runCurrent()
+        val text = ids.joinToString(" ") { "<happy-user id=\"$it\"/>" }
+        reader.read(text)
+        runCurrent()
+        assertEquals(listOf(ids.take(100), ids.drop(100)), fake.people)
+        val now = reader.references.value
+        assertEquals(References.View.Mention("@Ann", me = false), now.view(HappyReferences.Reference("user", "u1")))
+        assertEquals("the answered batch left u2 out", References.View.Text("an unavailable user"), now.view(HappyReferences.Reference("user", "u2")))
+        assertEquals(References.View.Mention("@…", me = false), now.view(HappyReferences.Reference("user", "u120")))
+        assertEquals(References.View.Mention("@…", me = false), now.view(HappyReferences.Reference("user", "u150")))
+        assertEquals(ids.take(100).toSet() - "u1", now.missingUsers)
+        // The failed batch alone is asked again, and named this time.
+        fake.peopleFail = { false }
+        reader.read(text)
+        runCurrent()
+        assertEquals(ids.drop(100), fake.people.last())
+        assertEquals(References.View.Mention("@Bo", me = false), reader.references.value.view(HappyReferences.Reference("user", "u120")))
+        assertEquals(References.View.Text("an unavailable user"), reader.references.value.view(HappyReferences.Reference("user", "u150")))
+    }
+
+    @Test
+    fun anIdTheServerAnsweredWithoutReadsAsUnavailable() = runTest {
+        val fake = Fake().apply { names = mapOf("u1" to "Ann") }
+        val reader = reader(fake)
+        runCurrent()
+        val text = HappyReferences.linkTags("[Ann](happy://users/u1) and [Gone](happy://users/u-gone)", null)
+        reader.read(text)
+        runCurrent()
+        assertEquals("@Ann and an unavailable user", HappyReferences.plain(text, reader.references.value))
+        assertEquals("an unavailable user", HappyReferences.markdown(HappyReferences.linkTags("[Gone](happy://users/u-gone)", null), reader.references.value))
+    }
+
+    @Test
+    fun anAgentTheCatalogDoesntHoldIsReadByItsId() = runTest {
+        val fake = Fake().apply {
+            agents["a-open"] = """{"id":"a-open","title":"Launch plan","workspaceId":"w1"}"""
+            agentErrors["a-private"] = AgentApiException(403, "no_access", "private")
+            agentErrors["a-refused"] = AgentApiException(403, "forbidden", "no")
+            agentErrors["a-offline"] = IllegalStateException("offline")
+        }
+        val reader = reader(fake)
+        runCurrent()
+        val text = listOf("a-open", "a-private", "a-gone", "a-refused", "a-offline").joinToString(" | ") { "<happy-agent id=\"$it\"/>" }
+        reader.read(text)
+        reader.read(text)
+        runCurrent()
+        assertEquals(listOf("a-open", "a-private", "a-gone", "a-refused", "a-offline"), fake.agentsAsked)
+        val now = reader.references.value
+        assertEquals(References.View.Link("Launch plan"), now.view(HappyReferences.Reference("agent", "a-open")))
+        assertEquals("one the reader may see opens its conversation", References.Entity("Launch plan", "a-open"), now.entity(HappyReferences.Reference("agent", "a-open")))
+        assertEquals(References.View.Text("Private conversation"), now.view(HappyReferences.Reference("agent", "a-private")))
+        assertEquals(null, now.entity(HappyReferences.Reference("agent", "a-private")))
+        assertEquals(References.View.Text("an unavailable agent"), now.view(HappyReferences.Reference("agent", "a-gone")))
+        assertEquals(
+            "[Launch plan](happy://agents/a-open) | Private conversation | an unavailable agent | an unavailable agent | an unavailable agent",
+            HappyReferences.markdown(text, now),
+        )
+        // A link reads the same, and a private one opens nothing.
+        assertEquals("Private conversation", HappyReferences.markdown("[x](happy://agents/a-private)", now))
+        assertEquals(null, now.resolve("happy://agents/a-private") { true })
+        assertEquals(HappyReferences.Reference("agent", "a-open"), now.resolve("happy://agents/a-open") { true })
+        // Read again by the next message: only what wasn't answered as there, private or missing.
+        fake.agentErrors.clear()
+        fake.agents["a-refused"] = """{"id":"a-refused","title":""}"""
+        reader.read(text)
+        runCurrent()
+        assertEquals(listOf("a-refused", "a-offline"), fake.agentsAsked.drop(5))
+        assertEquals(References.View.Link("Untitled agent"), reader.references.value.view(HappyReferences.Reference("agent", "a-refused")))
+        assertEquals(References.View.Text("an unavailable agent"), reader.references.value.view(HappyReferences.Reference("agent", "a-offline")))
+    }
+
+    @Test
+    fun anAgentTheCatalogHoldsIsNeverReadByItsId() = runTest {
+        val bot = buildJsonObject {
+            put("id", "b1")
+            put("name", "Chef")
+            put("agent", buildJsonObject { put("id", "ab") })
+        }
+        val fake = Fake()
+        val reader = reader(fake, MutableStateFlow(AgentCatalog(loaded = true, bots = mapOf("b1" to bot))))
+        runCurrent()
+        reader.read("<happy-agent id=\"ab\"/>")
+        runCurrent()
+        assertEquals(emptyList<String>(), fake.agentsAsked)
+        reader.setWords(ReferenceWords.English.copy(privateAgent = "Conversación privada"))
+        fake.agentErrors["p1"] = AgentApiException(403, "no_access", "private")
+        reader.read("<happy-agent id=\"p1\"/>")
+        runCurrent()
+        assertEquals(References.View.Text("Conversación privada"), reader.references.value.view(HappyReferences.Reference("agent", "p1")))
     }
 }

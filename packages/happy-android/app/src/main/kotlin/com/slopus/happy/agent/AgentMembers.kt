@@ -130,6 +130,17 @@ object TeamMembers {
         }
     }
 
+    /**
+     * [userIds]' names, at most a hundred a read (`GET /v0/users?ids=`):
+     * every member and external user of the server, shared tasks or not, ""
+     * for one without a name. An ID the answer leaves out is nobody's; a
+     * read that fails throws, so nobody is taken for missing by it.
+     */
+    suspend fun names(client: AgentClient, userIds: List<String>): Map<String, String> {
+        val answer = client.decode<JsonObject>("GET", "/v0/users?ids=" + userIds.joinToString(",") { AgentClient.escape(it) })
+        return TeamUser.parse(answer["users"] as? JsonArray).associate { it.id to it.name }
+    }
+
     /** The server's teams (`GET /v0/teams`). */
     suspend fun teams(client: AgentClient): List<ServerTeam> = client.decode<Teams>("GET", "/v0/teams").teams
 
