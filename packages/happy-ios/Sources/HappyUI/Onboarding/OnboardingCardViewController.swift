@@ -13,8 +13,9 @@ import UIKit
 /// (`GET /v0/promotions/card-bonus`), the step sells it (Steve,
 /// 2026-12-15): its headline as the title, the reward under it, and what
 /// the credit buys (`perks`) as a list that scrolls alone over a pinned Add
-/// card. Without it (a 404, any failure, claimed or not eligible) the step
-/// is calm: Add a card and a plain line. Its words wait for that answer, a
+/// card. Without it (a 404, any failure, claimed or not eligible) the words
+/// are calm, Add a card and a plain line, promising no credit; perks the
+/// server still sent (claimed, not eligible) stay listed (Kirill, 2026-12-16). Its words wait for that answer, a
 /// moment at most, so the calm words never flash before the offer. Add card opens Stripe's page in the app's own
 /// browser and waits; the browser closing, the app coming back or
 /// `payments.updated` syncs payments and reads onboarding again, and the
@@ -102,7 +103,8 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         let copy = offer.map { Text.cardBonus($0) }
         titleLabel.string = copy?.title ?? Text.cardTitle
         bodyLabel.string = copy?.body ?? Text.cardBody
-        perks.show(offer == nil ? [] : promotion?.perks ?? [])
+        // What credit buys shows whenever the server sends it; only the words promise the bonus (Kirill, 2026-12-16).
+        perks.show(promotion?.perks ?? [])
         relayout()
         reveal()
     }

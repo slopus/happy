@@ -1001,8 +1001,10 @@ class CardHost(
  * With the card bonus available it is a page that sells it (Steve,
  * 2026-12-15): the 🪩 mirror ball, the promotion's headline as the title,
  * what the credit gives as the body (from its reward), and its perks as a
- * list ([PerkList]) between them and Add card. Without one it is the calm
- * step: Add a card and why. Either way Skip for now is the bar's, as iOS's.
+ * list ([PerkList]) between them and Add card. Without one (claimed, not
+ * eligible) the words are the calm Add a card and why, promising no credit,
+ * but the perks the server sent still show what credit buys (Kirill,
+ * 2026-12-16). Either way Skip for now is the bar's, as iOS's.
  * If the server cannot take a required card, the person can retry, not skip.
  */
 @Composable
@@ -1077,7 +1079,8 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
         // The whole step scrolls, the mirror ball, title and words with the perks (Kirill, 2026-12-15).
         scrollsHeader = true,
     ) {
-        if (offer != null && offer.perks.isNotEmpty()) PerkList(offer.perks)
+        // What credit buys shows whenever the server sends it; only the words promise the bonus (Kirill, 2026-12-16).
+        host?.promotion?.perks?.takeIf { it.isNotEmpty() }?.let { PerkList(it) }
     }
 }
 

@@ -70,7 +70,7 @@ final class OnboardingCardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["With a card on file, adding credit later takes one step. You won’t be charged now."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."].exists)
         XCTAssertTrue(app.staticTexts["Add a card"].exists)
-        XCTAssertFalse(app.staticTexts["Image generation"].exists, "no perks without an offer")
+        XCTAssertTrue(app.staticTexts["Image generation"].exists, "perks still show what credit buys")
         shoot("card-plain")
     }
 

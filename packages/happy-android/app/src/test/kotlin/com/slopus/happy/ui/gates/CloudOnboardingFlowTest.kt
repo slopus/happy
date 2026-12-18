@@ -402,15 +402,15 @@ class CloudOnboardingFlowTest {
         assertEquals(perks, rule.node(OnboardingStepTags.PERKS).bounds)
     }
 
-    /** Claimed, not eligible, or no promotion at all: plain words, no credit promised. */
+    /** Claimed or not eligible: plain words, no credit promised, but the perks still show what credit buys. */
     @Test
     fun withoutAnAvailableBonusTheCardStepPromisesNothing() {
         showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Claimed)))
         rule.onNodeWithText("Add a card").assertIsDisplayed()
         rule.onNodeWithText("Keep a card on file so adding credit later takes one step. You won't be charged now.").assertIsDisplayed()
         rule.onAllNodesWithText("Get $10", substring = true).assertCountEquals(0)
-        rule.onNodeWithText("Image generation").assertDoesNotExist()
-        rule.onNodeWithTag(OnboardingStepTags.PERKS).assertDoesNotExist()
+        rule.onNodeWithTag(OnboardingStepTags.PERKS).assertExists()
+        rule.onNodeWithText("Image generation").assertExists()
     }
 
     /** `503 payments_unavailable`: the server takes no card now, so it says so and Skip for now stays. */
