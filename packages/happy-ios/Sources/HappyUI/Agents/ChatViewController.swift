@@ -1867,6 +1867,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             let store = session.store
             Task { await store.readUsers(people) }
         }
+        // And the agents they name that the lists don't hold.
+        let agents = fresh.flatMap { known.unreadAgents(in: $0.text) }
+        if !agents.isEmpty {
+            let store = session.store
+            Task { await store.readAgents(agents) }
+        }
         let copiedId = copied?.id
         let shown = proposals.shown
         let opened = opened
@@ -3383,6 +3389,10 @@ extension ChatViewController: MessageFocusing {
         focusIfReady()
         return true
     }
+}
+
+extension ChatViewController: NoAccessSaying {
+    func sayNoAccess() { sayUnavailable(unavailable, Strings.Chat.conversationNoAccess) }
 }
 
 extension ChatViewController: AgentChatTranscriptHost {

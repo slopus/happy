@@ -371,20 +371,24 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         replan()
     }
 
-    /// The artifacts and people the messages name that haven't been read,
-    /// read once each: an artifact's title and card, a person's name.
+    /// The artifacts, people and agents the messages name that haven't been
+    /// read, read once each: an artifact's title and card, a person's name,
+    /// an agent's title.
     private func readNamed() {
         var artifacts: [String] = []
         var users: [String] = []
+        var agents: [String] = []
         for message in feedState.messages where message.status == .active && !message.isService && !message.text.isEmpty {
             guard scannedTexts[message.id] != message.text else { continue }
             scannedTexts[message.id] = message.text
             artifacts += references.unread(in: message.text)
             users += references.unknownUsers(in: message.text)
+            agents += references.unreadAgents(in: message.text)
         }
         let store = session.store
         if !artifacts.isEmpty { Task { await store.readArtifacts(artifacts) } }
         if !users.isEmpty { Task { await store.readUsers(users) } }
+        if !agents.isEmpty { Task { await store.readAgents(agents) } }
     }
 
     private func feedChanged(_ state: ChannelFeed.State) {
@@ -1081,6 +1085,10 @@ extension ChannelViewController: MessageFocusing {
         focusIfReady()
         return true
     }
+}
+
+extension ChannelViewController: NoAccessSaying {
+    func sayNoAccess() { sayUnavailable(unavailable, Strings.Chat.conversationNoAccess) }
 }
 
 extension ChannelViewController: AgentChatTranscriptHost {

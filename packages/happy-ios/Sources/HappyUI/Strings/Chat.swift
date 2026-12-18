@@ -56,6 +56,9 @@ extension Strings {
         /// A link to a message that is deleted, or isn't this person's to
         /// read: desktop's banner (not in en.ts).
         public static let messageUnavailable = "This message isn’t available"
+        /// A link to a conversation that is there but private to the
+        /// reader, tapped (not in en.ts).
+        public static let conversationNoAccess = "You don’t have access to this conversation."
         /// A message's reactions, as VoiceOver reads them after it (not in en.ts).
         public static func reactions(_ list: String) -> String { "Reactions: \(list)" }
         /// The lift menu's quick reactions, and a chip's action (not in en.ts).

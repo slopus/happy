@@ -118,10 +118,17 @@ public actor Store {
     private var artifactApps: [String: Int] = [:]
     private var artifactPreviews: [String: References.Preview] = [:]
     private var artifactReads: Set<String> = []
-    /// People messages mention, as named, and those being read; the person reading.
+    /// Agents messages name that the lists don't hold, as read by ID; those
+    /// being read; and those whose read failed, asked again when the stream opens.
+    private var agentsRead: [String: References.AgentRead] = [:]
+    private var agentReads: Set<String> = []
+    private var agentsUnread: Set<String> = []
+    /// People messages mention, as named, and those being read; those whose
+    /// read failed, asked again when the stream opens; the person reading.
     private var userNames: [String: String] = [:]
     private var userReads: Set<String> = []
     private var usersMissing: Set<String> = []
+    private var usersUnread: Set<String> = []
     private var me: String?
     private var places = Places()
     private var placesReload: Task<Void, Never>?
@@ -175,6 +182,7 @@ public actor Store {
     @discardableResult
     public func externalResync(loadSidebar: Bool) async -> Bool {
         resync(from: nil)
+        readUnread()
         snapshot.live = true
         if loadSidebar {
             await load()
@@ -208,6 +216,7 @@ public actor Store {
             // Some feeds also recheck access after a gapless resume.
             for listener in typeListeners.values where listener.onResume { listener.continuation.yield(.resync(from: nil)) }
         }
+        readUnread()
         snapshot.live = true
         publish()
     }
@@ -621,24 +630,78 @@ public actor Store {
         let wanted = Array(Set(ids.filter { userNames[$0] == nil && !userReads.contains($0) && !usersMissing.contains($0) }))
         guard !wanted.isEmpty else { return }
         userReads.formUnion(wanted)
+        usersUnread.subtract(wanted)
         let client = client
         Task {
             var names: [String: String] = [:]
+            var answered: [String] = []
             for start in stride(from: 0, to: wanted.count, by: 100) {
                 let batch = Array(wanted[start..<min(start + 100, wanted.count)])
-                names.merge((try? await client.userNames(batch)) ?? [:]) { _, new in new }
+                guard let read = try? await client.userNames(batch) else { continue }
+                names.merge(read) { _, new in new }
+                answered += batch
             }
-            await usersRead(wanted, names)
+            await usersRead(wanted, answered: answered, names)
         }
     }
 
-    private func usersRead(_ asked: [String], _ names: [String: String]) {
+    /// `answered`: the IDs of the batches the server answered.
+    private func usersRead(_ asked: [String], answered: [String], _ names: [String: String]) {
         userReads.subtract(asked)
         // The reader's own name is the profile's; `/v0/users` may not hold it.
         for (id, name) in names where !name.isEmpty { userNames[id] = name }
-        // Omitted: no such person here. A failed read is asked again later.
-        if !names.isEmpty || asked.isEmpty { usersMissing.formUnion(asked.filter { userNames[$0] == nil }) }
+        // Left out of an answer: no such person here. A computer without
+        // people (standalone) answers no names, which marks no one; a batch
+        // that failed marks none of its IDs, which are asked again later.
+        if !names.isEmpty { usersMissing.formUnion(answered.filter { userNames[$0] == nil }) }
+        let answeredIds = Set(answered)
+        usersUnread.formUnion(asked.filter { !answeredIds.contains($0) && userNames[$0] == nil })
         publish()
+    }
+
+    /// Reads the agents messages name that the lists don't hold, once each:
+    /// there to open, private to the reader, or not there.
+    public func readAgents(_ ids: [String]) {
+        let wanted = Array(Set(ids.filter { agentsRead[$0] == nil && !agentReads.contains($0) }))
+        guard !wanted.isEmpty else { return }
+        agentReads.formUnion(wanted)
+        agentsUnread.subtract(wanted)
+        let client = client
+        Task {
+            for id in wanted {
+                let read: References.AgentRead?
+                do {
+                    let agent = try await client.agent(id)
+                    // An archived one is off the lists, and reads as they leave it.
+                    read = agent.isArchived ? .missing : .ready(title: agent.title ?? "")
+                } catch AgentClientError.status(403, let code, _) where code == "no_access" {
+                    read = .private
+                } catch AgentClientError.status(404, _, _) {
+                    // Servers before `no_access` answer this of a private one too.
+                    read = .missing
+                } catch {
+                    read = nil
+                }
+                await agentRead(id, read)
+            }
+        }
+    }
+
+    /// `read`: nil for a read that failed, asked again later.
+    private func agentRead(_ id: String, _ read: References.AgentRead?) {
+        agentReads.remove(id)
+        guard let read else {
+            agentsUnread.insert(id)
+            return
+        }
+        agentsRead[id] = read
+        publish()
+    }
+
+    /// The people and agents whose reads failed, asked again.
+    private func readUnread() {
+        readUsers(Array(usersUnread))
+        readAgents(Array(agentsUnread))
     }
 
     private func readProfile() {
@@ -877,6 +940,7 @@ public actor Store {
         references.users = userNames
         references.me = me
         references.missingUsers = usersMissing
+        references.agentsRead = agentsRead
         references.surfaces = Dictionary((bootstrapped?.surfaces ?? surfaces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // The conversations whose rows shimmer: links to them do too.
         references.busy = References.busy(in: snapshot.allRows)

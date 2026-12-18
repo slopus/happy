@@ -94,7 +94,11 @@ extension UIViewController {
             navigationController?.pushViewController(SurfaceScreens.make(session: session, surface: surface), animated: true)
             return
         }
-        guard let entity = references.entity(reference) else { return }
+        guard let entity = references.entity(reference) else {
+            // There, but not the reader's to see: said, and nothing opens.
+            if references.isPrivate(reference) { (self as? NoAccessSaying)?.sayNoAccess() }
+            return
+        }
         // A bot's or task's own conversation opens as its row opens it: renamed in its bar, its mark in the intro.
         let row = rows.first { $0.kind == .space && $0.agentId == entity.agentId }
         let intro: ChatViewController.Intro? = switch row?.mark {
@@ -107,6 +111,12 @@ extension UIViewController {
     }
 }
 
+/// A screen that says a link names a conversation the reader may not see.
+@MainActor
+protocol NoAccessSaying: AnyObject {
+    func sayNoAccess()
+}
+
 /// A conversation on screen, which a link to one of its own messages
 /// moves within instead of opening it again.
 @MainActor
@@ -116,13 +126,13 @@ protocol MessageFocusing: AnyObject {
 }
 
 extension UIViewController {
-    /// "This message isn't available", over the top of this screen,
-    /// until it is closed or the screen goes (`hideUnavailable`).
-    func sayUnavailable(_ toast: WarningToastView) {
+    /// "This message isn't available" (or `text`), over the top of this
+    /// screen, until it is closed or the screen goes (`hideUnavailable`).
+    func sayUnavailable(_ toast: WarningToastView, _ text: String = Strings.Chat.messageUnavailable) {
         if toast.superview !== view { view.addSubview(toast) }
         view.bringSubviewToFront(toast)
         toast.place(in: view.bounds, safeArea: view.safeAreaInsets)
-        toast.show(Strings.Chat.messageUnavailable)
+        toast.show(text)
     }
 
     /// From the screen's layout: the toast keeps its place.

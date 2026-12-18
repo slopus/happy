@@ -17,7 +17,7 @@ import UIKit
 /// which is presented full screen (`AppPageViewController`) in its place.
 /// A vault entry's version shows the same way (`Vault`), its files read
 /// through the vault's routes and its page on an origin with no bridge.
-final class ArtifactViewController: UIViewController, ChatMediaProviding {
+final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAccessSaying {
     /// A vault entry's version, as a version of an artifact: a file is
     /// its one file, an app its manifest.
     struct Vault {
@@ -293,8 +293,10 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         let store = session.store
         let artifacts = references.unread(in: text)
         let users = references.unknownUsers(in: text)
+        let agents = references.unreadAgents(in: text)
         if !artifacts.isEmpty { Task { await store.readArtifacts(artifacts) } }
         if !users.isEmpty { Task { await store.readUsers(users) } }
+        if !agents.isEmpty { Task { await store.readAgents(agents) } }
     }
 
     /// The Markdown with each picture it shows registered with the media
@@ -530,6 +532,9 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
             break
         }
     }
+
+    /// A document's link to a conversation the reader may not see.
+    func sayNoAccess() { show(alert: Strings.Chat.conversationNoAccess) }
 
     private func show(alert text: String) {
         let alert = UIAlertController(title: nil, message: text, preferredStyle: .alert)
