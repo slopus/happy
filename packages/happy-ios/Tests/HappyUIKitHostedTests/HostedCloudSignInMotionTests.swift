@@ -189,8 +189,14 @@ private final class CloudFrames: NSObject {
     }
 
     /// The first frame `name` moved on, sideways (a push or a pop) or up and down.
+    /// A pushed step is first drawn already on its way in: that frame is its
+    /// first move, not the next one, which a busy main thread can hold back
+    /// for several frames' time.
     func firstMove(_ name: String, sideways: Bool = false) -> Int? {
         let track = track(name)
+        if sideways, let first = track.first, let last = track.last, first.index > 0, moved(first.rect.minX, last.rect.minX) {
+            return first.index
+        }
         return track.indices.dropFirst().first { index in
             let a = track[index - 1].rect, b = track[index].rect
             return sideways ? moved(a.minX, b.minX) : moved(a.minY, b.minY)
