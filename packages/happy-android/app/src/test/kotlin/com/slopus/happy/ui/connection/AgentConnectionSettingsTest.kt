@@ -1,10 +1,13 @@
 package com.slopus.happy.ui.connection
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -18,11 +21,15 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -340,6 +347,34 @@ class AgentConnectionSettingsTest {
         assertTrue("the row grows for both lines", row.height > 56.dp)
         rule.onNodeWithText("Happy is open source").assertIsDisplayed()
         rule.onNodeWithText("Support by sending us boba, get 2 hours of calls with agents").assertIsDisplayed()
+    }
+
+    /**
+     * Settings rows never wrap (Steve): at twice the text on a 360 phone the
+     * boba row's title and its ask keep one line each, cut short, and
+     * TalkBack still reads the row whole.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun theBobaRowKeepsEachLineAtLargeText() {
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                AgentConnectionSettingsScreen(
+                    profile = SettingsProfile("agent-connection-1", "Studio", "Connected"),
+                    accounts = accounts,
+                    actions = actions,
+                    about = AboutInfo("1.8.0 (412)"),
+                    aboutActions = AboutActions(onSupport = { done += "support" }),
+                )
+            }
+        }
+        rule.node(AgentVoiceTags.SUPPORT).performScrollTo()
+        for (tag in listOf(AgentVoiceTags.SUPPORT_TITLE, AgentVoiceTags.SUPPORT_LINE)) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.node(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals("$tag on one line", 1, layouts.single().lineCount)
+        }
+        rule.onNodeWithContentDescription("Happy is open source. Support by sending us boba, get 2 hours of calls with agents").assertExists()
     }
 
     /** A subscriber's boba row thanks them and says where to manage it; it still opens Support Happy. */

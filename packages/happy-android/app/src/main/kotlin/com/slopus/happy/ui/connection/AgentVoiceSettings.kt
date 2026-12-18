@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
@@ -167,8 +168,9 @@ object SupportBobaSpec {
  * Support Happy, under Profile (iOS's `supportRow`): the boba on an
  * orange tile where the other rows' tiles are, held at the top; "Happy is open
  * source", and under it at the same size in the page's quieter grey what
- * sending boba is for, wrapping at the person's font size, the row growing
- * for them; then a chevron. A subscriber ([subscribed]) is thanked instead
+ * sending boba is for, each on one line, cut short at the person's font
+ * size (Settings rows never wrap, Steve) and read whole by TalkBack; then a
+ * chevron. A subscriber ([subscribed]) is thanked instead
  * and told where to manage it. The boba stays still here, the pose it was
  * drawn to rest in; it moves only on [SupportScreen], which the row opens.
  * TalkBack reads it as one button.
@@ -196,8 +198,8 @@ fun SupportBobaCard(onClick: () -> Unit, subscribed: Boolean = false) {
                 }
             }
             Column(Modifier.weight(1f).padding(top = SupportBobaSpec.titleTop)) {
-                Text(stringResource(if (subscribed) R.string.agent_voice_support_thanks_title else R.string.agent_voice_support_title), style = ItemSpec.title, color = colors.text, modifier = Modifier.testTag(AgentVoiceTags.SUPPORT_TITLE))
-                Text(stringResource(if (subscribed) R.string.agent_voice_support_manage else R.string.agent_voice_support_line), style = ItemSpec.title, color = colors.textSecondary, modifier = Modifier.testTag(AgentVoiceTags.SUPPORT_LINE))
+                Text(stringResource(if (subscribed) R.string.agent_voice_support_thanks_title else R.string.agent_voice_support_title), style = ItemSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentVoiceTags.SUPPORT_TITLE))
+                Text(stringResource(if (subscribed) R.string.agent_voice_support_manage else R.string.agent_voice_support_line), style = ItemSpec.title, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentVoiceTags.SUPPORT_LINE))
             }
             Icon(icon = Ionicon.ChevronForward, size = ItemSpec.chevronSize, color = colors.grouped.chevron, modifier = Modifier.padding(start = ItemSpec.rightSectionGap))
         }

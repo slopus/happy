@@ -115,6 +115,7 @@ fun AccountDevicesScreen(state: AccountDevicesState, now: Long, onBack: () -> Un
                                     device.title(resources),
                                     modifier = Modifier.testTag(AccountDevicesTags.device(device.id)),
                                     subtitle = device.subtitle(resources),
+                                    subtitleLines = 1,
                                     detail = if (device.current) stringResource(R.string.push_this_device) else lastUsed(resources, device.lastUsedAt, now),
                                     detailColor = if (device.current) colors.success else Color.Unspecified,
                                     icon = { SettingsTile(device.icon, SettingsTiles.gray) },

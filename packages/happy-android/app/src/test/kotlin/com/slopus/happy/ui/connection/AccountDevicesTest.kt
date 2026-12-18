@@ -1,9 +1,18 @@
 package com.slopus.happy.ui.connection
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,10 +27,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 
 @RunWith(AndroidJUnit4::class)
@@ -88,5 +99,30 @@ class AccountDevicesTest {
         rule.onNodeWithTag(AccountDevicesTags.FAILED).assertExists()
         rule.onNodeWithText("This server doesn't list devices.").assertIsDisplayed()
         rule.onNodeWithTag(AccountDevicesTags.EMPTY).assertDoesNotExist()
+    }
+
+    /**
+     * Settings rows never wrap (Steve): at twice the text on a 360 phone each
+     * device's name, details and status keep one line, cut short, the status
+     * at the row's end, and TalkBack still reads the details whole.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeTextKeepsEveryFieldOnOneLine() {
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                AccountDevicesScreen(AccountDevicesState.Read(AccountDevicesRead.Loaded(devices)), now, onBack = {})
+            }
+        }
+        val mac = devices[1]
+        val row = rule.node(AccountDevicesTags.device(mac.id)).bounds
+        for (label in listOf(mac.title(resources), mac.subtitle(resources)!!, "Active now")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals("$label on one line", 1, layouts.single().lineCount)
+        }
+        assertDp("status at the row's end", row.right - 16.dp, rule.onNodeWithText("Active now", useUnmergedTree = true).bounds.right)
+        rule.onNodeWithTag(AccountDevicesTags.device(mac.id)).assert(hasText(mac.subtitle(resources)!!))
     }
 }
