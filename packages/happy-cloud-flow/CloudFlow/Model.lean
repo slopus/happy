@@ -41,8 +41,9 @@ now starts on the waitlist. Its email travels with it, so no screen shows anothe
 structure Home where
   waitlist : Bool
   servers : List Server
-  /-- The onboarding chat is on: an account with no server gets a temporary one and its chat
-  in place of the name form (`onboarding_chat`). -/
+  /-- A server this account creates now starts with the onboarding chat in place of the name
+  form (`onboarding_chat`): the operator's setting, for an account with servers only where it
+  says accounts that have servers get the chat too. -/
   chat : Bool := false
   /-- The servers whose onboarding chat is still open (`onboarding_chat_open`). -/
   chats : List Server := []
@@ -307,7 +308,8 @@ def step (f : Flow) : Event → Out
     | _ => (f, [])
   | .createTapped =>
     match f.screen with
-    | .list h _ => go f (.naming h none)
+    -- With the chat on for this account, + makes a temporary server and opens its chat.
+    | .list h _ => if h.chat then issue f (.creatingChat h) .createChat else go f (.naming h none)
     | _ => (f, [])
   | .submitted n =>
     match f.screen with

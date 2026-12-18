@@ -16,7 +16,7 @@ open CloudFlow
 #print axioms same_form_reloaded
 #print axioms form_never_decides
 #print axioms create_only_on_submit
-#print axioms createChat_only_on_empty_list
+#print axioms createChat_only_when_on
 #print axioms keep_only_on_waitlisted_answer
 #print axioms open_only_when_ready
 #print axioms enter_only_when_let_in

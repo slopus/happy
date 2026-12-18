@@ -144,17 +144,19 @@ theorem form_of_naming (h : Home) (p : Option Problem) :
 
 /-- An account with no server and the list's + show the same form for the same answer. -/
 theorem same_form (n n' : Ticket) (t : Ticket) (r : Option Ticket) (h₁ h₂ : Home)
-    (hw : h₁.waitlist = h₂.waitlist) (he : h₁.servers = []) (hc : h₁.chat = false) :
+    (hw : h₁.waitlist = h₂.waitlist) (he : h₁.servers = []) (hc : h₁.chat = false)
+    (hc₂ : h₂.chat = false) :
     (step ⟨.loading t, n⟩ (.answer t (.home h₁))).1.screen.form
       = (step ⟨.list h₂ r, n'⟩ .createTapped).1.screen.form := by
-  simp [step, answered, go, listed, Screen.waits, Screen.form, he, hw, hc]
+  simp [step, answered, go, listed, Screen.waits, Screen.form, he, hw, hc, hc₂]
 
 /-- A list read again that comes back empty gives way to the same form too. -/
 theorem same_form_reloaded (n n' : Ticket) (t : Ticket) (r : Option Ticket) (h h₁ h₂ : Home)
-    (hw : h₁.waitlist = h₂.waitlist) (he : h₁.servers = []) (hc : h₁.chat = false) :
+    (hw : h₁.waitlist = h₂.waitlist) (he : h₁.servers = []) (hc : h₁.chat = false)
+    (hc₂ : h₂.chat = false) :
     (step ⟨.list h (some t), n⟩ (.answer t (.home h₁))).1.screen.form
       = (step ⟨.list h₂ r, n'⟩ .createTapped).1.screen.form := by
-  simp [step, answered, go, listed, Screen.waits, Screen.form, he, hw, hc]
+  simp [step, answered, go, listed, Screen.waits, Screen.form, he, hw, hc, hc₂]
 
 /-- What the server answers after the name is sent decides alone what happens next: the
 form that was shown changes nothing. A reserve that comes back active goes in; a plain
@@ -172,12 +174,13 @@ theorem create_only_on_submit (f : Flow) (e : Event) (name : Name) (t : Ticket) 
     .create name t ∈ (step f e).2 → ∃ h p, f.screen = .naming h p ∧ e = .submitted name := by
   flow_cases f e
 
-/-- A temporary server is asked for only by the awaited list read that has no server while
-the chat is on: never by a tap, Try again or Back, so an account gets one chat. -/
-theorem createChat_only_on_empty_list (f : Flow) (e : Event) (t : Ticket) :
+/-- A temporary server is asked for only while the list says the chat is on for the account:
+by the awaited list read that has no server, or by the list's +. Never by Try again or Back. -/
+theorem createChat_only_when_on (f : Flow) (e : Event) (t : Ticket) :
     .createChat t ∈ (step f e).2 →
-      ∃ t' h, f.screen.waits = some t' ∧ e = .answer t' (.home h) ∧ h.servers = [] ∧
-        h.chat = true := by
+      (∃ t' h, f.screen.waits = some t' ∧ e = .answer t' (.home h) ∧ h.servers = [] ∧
+        h.chat = true) ∨
+      (∃ h r, f.screen = .list h r ∧ e = .createTapped ∧ h.chat = true) := by
   flow_cases f e
 
 /-- A server is saved as waitlisted only in the step that takes the server's own awaited

@@ -58,7 +58,9 @@ Two things are never stored, so they can never disagree with the list:
 
 The onboarding chat (happy-cluster `docs/onboarding-chat.md`): `Home` carries `chat` (the
 list's `onboarding_chat`) and `chats` (its servers whose `onboarding_chat_open`). A list read
-with no server and `chat` on asks for a temporary server (`createChat`) and shows its chat; a
+with no server and `chat` on, or the list's + with `chat` on, asks for a temporary server
+(`createChat`) and shows its chat (`chat` is per account: the operator decides whether accounts
+that have servers get it); a
 refused or unanswered one is the name form, with why. A list of nothing but open chats shows the
 first one's chat; a list with others shows the list, where tapping an open chat's row opens it.
 Complete (`chatCompleted`, with the server under its real name) connects to it as to any server.
@@ -102,7 +104,7 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 | `same_form`, `same_form_reloaded` | An account with no server, a list that comes back empty and the list's + show the same name form for the same answer. |
 | `form_never_decides` | What the server answers decides what happens after the name is sent, never the form shown: a reserve that comes back active goes in, a plain create that comes back waitlisted is the waitlist. |
 | `create_only_on_submit` | Only the name form's button makes a server. Try again, Back and the waitlist never do. |
-| `createChat_only_on_empty_list` | A temporary server is asked for only by the awaited list read with no server while the chat is on: never by a tap, Try again or Back. |
+| `createChat_only_when_on` | A temporary server is asked for only while the list says the chat is on for the account: by the list read with no server, or by +. Never by Try again or Back. |
 | `made_is_listed`, `back_to_the_list` | A server just made is in the list at once, and Back from any of its screens is that list: never the sign-in, never the form to make it again. |
 | `reserved_only_once_kept` | You're on the waitlist shows only after the awaited answer that the sign-in is stored on the device. A save that failed is Try again, never the waitlist. |
 | `keep_only_on_waitlisted_answer` | A server is saved as waitlisted only in the step that takes the server's awaited answer that it is: never by a late reply, never after it answered active. |
