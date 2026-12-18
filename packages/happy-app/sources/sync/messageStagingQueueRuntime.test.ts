@@ -361,4 +361,40 @@ describe('wired selected-reference delivery', () => {
         })).rejects.toThrow('portable-fork-permission-policy-required');
         expect(messageStagingQueue.getSnapshot().messages).toHaveLength(0);
     });
+
+    it('steers running Antigravity sessions via generic capabilities.steer and blocks steering while permission is pending', async () => {
+        const { sessionSteer } = await import('./ops');
+        mocks.activeAccount = true;
+        vi.mocked(sessionSteer).mockReset().mockResolvedValue({ accepted: true, turnId: 'turn-agy', clientMessageId: 'agy-steer-1' });
+        mocks.state = {
+            socketStatus: 'connected',
+            applyPendingMessageSessions: () => {},
+            settings: {},
+            sessions: {
+                agy: {
+                    presence: 'online',
+                    metadata: { flavor: 'antigravity', capabilities: { steer: true } },
+                    agentState: { turnStatus: { status: 'running', turnId: 'turn-agy' }, requests: { p1: { tool: 'Bash' } } },
+                },
+            },
+        };
+        await messageStagingQueue.clear();
+        messageStagingQueue.enqueue({ id: 'agy-steer-1', sessionId: 'agy', text: '106083', modeMeta: {} });
+
+        // Permission pending -> blocked, message stays queued, steer RPC is NOT called.
+        await messageStagingQueue.steer('agy-steer-1');
+        expect(sessionSteer).not.toHaveBeenCalled();
+        expect(messageStagingQueue.getSnapshot().messages).toHaveLength(1);
+
+        // Once permission is resolved -> steer RPC executes with expectedTurnId.
+        mocks.state.sessions.agy.agentState.requests = {};
+        await messageStagingQueue.steer('agy-steer-1');
+        expect(sessionSteer).toHaveBeenCalledWith('agy', {
+            text: '106083',
+            expectedTurnId: 'turn-agy',
+            clientMessageId: 'agy-steer-1',
+            images: [],
+        });
+        expect(messageStagingQueue.getSnapshot().messages).toHaveLength(0);
+    });
 });

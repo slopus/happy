@@ -463,6 +463,7 @@ export type Metadata = {
     regenerateTitle?: boolean
     codexCredentialRecovery?: boolean
     artifactLeases?: 1 | typeof ARTIFACT_PROTOCOL
+    steer?: boolean
     codexSteer?: boolean
     codexAsyncQuestions?: boolean
     codexModelCatalogRefresh?: boolean

@@ -83,3 +83,44 @@ it('does not offer Send now for a historical source using the active target stat
     expect(onRemove).toHaveBeenCalledWith('historical');
     act(() => renderer.unmount());
 });
+
+it('shows agent-specific unsupported copy instead of CLI update prompt when the agent does not support steering', () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    let renderer: any;
+    act(() => {
+        renderer = TestRenderer.create(
+            <MessageStagingQueueView
+                messages={[{ id: 'm', sessionId: 's', text: 'queued', modeMeta: {}, status: 'queued' }]}
+                session={{ connected: true, state: 'running', supportsSteer: false, steerCapableAgent: false, turnId: 'turn-1' }}
+                onEdit={vi.fn()}
+                onSteer={vi.fn()}
+                onRemove={vi.fn()}
+            />,
+        );
+    });
+    const text = renderer.root.findAllByType('Text').map((node: any) => node.props.children);
+    expect(text).toContain('messageQueue.steerUnsupportedByAgent');
+    expect(text).not.toContain('messageQueue.steerUnavailable');
+    expect(renderer.root.findAllByType('Pressable')[0].props.disabled).toBe(true);
+    act(() => renderer.unmount());
+});
+
+it('disables steering and explains why when waiting on a permission prompt for Antigravity', () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    let renderer: any;
+    act(() => {
+        renderer = TestRenderer.create(
+            <MessageStagingQueueView
+                messages={[{ id: 'm', sessionId: 's', text: '106083', modeMeta: {}, status: 'queued' }]}
+                session={{ connected: true, state: 'permission_required', supportsSteer: true, steerCapableAgent: true, steerBlockedByPermission: true, turnId: 'turn-1' }}
+                onEdit={vi.fn()}
+                onSteer={vi.fn()}
+                onRemove={vi.fn()}
+            />,
+        );
+    });
+    const text = renderer.root.findAllByType('Text').map((node: any) => node.props.children);
+    expect(text).toContain('messageQueue.steerBlockedByPermission');
+    expect(renderer.root.findAllByType('Pressable')[0].props.disabled).toBe(true);
+    act(() => renderer.unmount());
+});

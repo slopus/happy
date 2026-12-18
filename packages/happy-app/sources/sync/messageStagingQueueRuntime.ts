@@ -58,7 +58,9 @@ export const messageStagingQueue = createMessageStagingQueue({
             state: resolved.state,
             turnId: session.agentState?.turnStatus?.turnId,
             terminal: ['completed', 'cancelled', 'failed'].includes(session.agentState?.turnStatus?.status ?? ''),
-            supportsSteer: session.metadata?.capabilities?.codexSteer === true,
+            supportsSteer: session.metadata?.capabilities?.steer === true || session.metadata?.capabilities?.codexSteer === true,
+            steerCapableAgent: session.metadata?.flavor === 'codex' || session.metadata?.flavor === 'antigravity',
+            steerBlockedByPermission: session.metadata?.flavor === 'antigravity' && resolved.state === 'permission_required',
         };
     },
     async prepare(message) {
@@ -162,7 +164,7 @@ export const messageStagingQueue = createMessageStagingQueue({
     async steer(message, expectedTurnId) {
         const credentials = sync.getCredentials();
         const images = await Promise.all((message.attachments ?? []).map(async attachment => {
-            if (attachment.kind && attachment.kind !== 'image') throw new Error('Only image attachments can steer a running Codex turn');
+            if (attachment.kind && attachment.kind !== 'image') throw new Error('Only image attachments can steer a running turn');
             const response = await fetch(attachment.uri);
             if (!response.ok) throw new Error('Image unavailable');
             const blob = await response.blob();

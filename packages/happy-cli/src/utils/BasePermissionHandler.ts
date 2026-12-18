@@ -51,6 +51,10 @@ export abstract class BasePermissionHandler {
     protected session: ApiSessionClient;
     private isResetting = false;
 
+    hasPendingRequests(): boolean {
+        return this.pendingRequests.size > 0;
+    }
+
     /**
      * Returns the log prefix for this handler.
      */

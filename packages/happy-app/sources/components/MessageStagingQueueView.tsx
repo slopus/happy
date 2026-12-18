@@ -21,8 +21,13 @@ export function MessageStagingQueueView(props: {
     const { theme } = useUnistyles();
     if (!props.messages.length) return null;
     const busy = props.session.connected && (props.session.state === 'running' || props.session.state === 'permission_required');
+    const unavailableReason = !props.session.supportsSteer
+        ? (props.session.steerCapableAgent === false ? t('messageQueue.steerUnsupportedByAgent') : t('messageQueue.steerUnavailable'))
+        : props.session.steerBlockedByPermission
+            ? t('messageQueue.steerBlockedByPermission')
+            : null;
     const unavailableHint = !props.session.connected ? t('messageQueue.waitingForConnection')
-        : busy && !props.session.supportsSteer ? t('messageQueue.steerUnavailable') : t('messageQueue.steerHint');
+        : busy && unavailableReason ? unavailableReason : t('messageQueue.steerHint');
     const sendNowLabel = busy ? t('messageQueue.steerDuringTurn') : t('messageQueue.steer');
     const sending = props.submissionSending || props.messages.some(m => m.status === 'sending' && !m.manualRecovery);
     const canSteer = (message: StagedMessage) => !sending
@@ -66,7 +71,7 @@ export function MessageStagingQueueView(props: {
                 </>}
             </View>)}
         </ScrollView>
-        {busy && !props.session.supportsSteer && <Text style={styles.hint}>{t('messageQueue.steerUnavailable')}</Text>}
+        {busy && unavailableReason && <Text style={styles.hint}>{unavailableReason}</Text>}
         <Text style={styles.hint}>{props.hint ?? t(props.session.connected ? 'messageQueue.hint' : 'messageQueue.waitingForConnection')}</Text>
     </View>;
 }

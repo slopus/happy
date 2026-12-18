@@ -535,6 +535,20 @@ async function withRetry<T>(
 }
 
 /**
+ * Antigravity CLI (`agy acp`) natively supports steering an active turn by
+ * sending a concurrent `session/prompt` starting in v1.5.0. Baseline ACP v1
+ * does not standardize mid-turn steering, so keep this gated to Antigravity.
+ */
+export function supportsAntigravitySteer(agentName: string, agentVersion?: string | null): boolean {
+  if (agentName !== 'antigravity' || typeof agentVersion !== 'string') return false;
+  const match = agentVersion.trim().match(/^v?(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 1 || (major === 1 && minor >= 5);
+}
+
+/**
  * ACP backend using the official @agentclientprotocol/sdk
  */
 export class AcpBackend implements AgentBackend {
@@ -542,8 +556,11 @@ export class AcpBackend implements AgentBackend {
   private process: ChildProcess | null = null;
   private connection: ClientSideConnection | null = null;
   private acpSessionId: string | null = null;
+  private agentVersion: string | null = null;
   private disposed = false;
   private acceptsImages = false;
+  private cancelling = false;
+  private steerTail: Promise<void> = Promise.resolve();
   /** Track active tool calls to prevent duplicate events */
   private activeToolCalls = new Set<string>();
   private toolCallStates = new Map<string, ToolCallState>();
@@ -946,6 +963,9 @@ export class AcpBackend implements AgentBackend {
         }
       );
       this.acceptsImages = initializeResponse.agentCapabilities?.promptCapabilities?.image === true;
+      this.agentVersion = typeof initializeResponse.agentInfo?.version === 'string'
+        ? initializeResponse.agentInfo.version
+        : null;
       logger.debug(`[AcpBackend] Initialize completed`);
       if (this.options.verbose) {
         logAcpBackendMuted(
@@ -1299,6 +1319,27 @@ export class AcpBackend implements AgentBackend {
   /** Native prompt completion is the cancellation acknowledgement, not session/cancel's write. */
   private activePrompt: Promise<unknown> | null = null;
 
+  supportsSteer(): boolean {
+    return supportsAntigravitySteer(this.options.agentName, this.agentVersion);
+  }
+
+  private getAgentDisplayName(): string {
+    return this.options.agentName === 'opencode'
+      ? 'OpenCode'
+      : this.options.agentName === 'antigravity'
+        ? 'Antigravity'
+        : this.options.agentName;
+  }
+
+  private validatePromptImages(images: readonly ImageAttachment[]): void {
+    if (images.length && !this.acceptsImages) {
+      throw new AcpImagePromptError(`This ACP agent does not support image input. Update ${this.getAgentDisplayName()} or switch to an agent with image support, then retry.`);
+    }
+    if (images.some(image => !image.mimeType.startsWith('image/') || image.data.length === 0)) {
+      throw new AcpImagePromptError('The image could not be read. Paste or select the image again and retry.');
+    }
+  }
+
   async sendPrompt(sessionId: SessionId, prompt: string, images: readonly ImageAttachment[] = []): Promise<void> {
     // Check if prompt contains change_title instruction (via optional callback)
     const promptHasChangeTitle = this.options.hasChangeTitleInstruction?.(prompt) ?? false;
@@ -1318,24 +1359,14 @@ export class AcpBackend implements AgentBackend {
       throw new Error('Session not started');
     }
 
-    const agentDisplayName = this.options.agentName === 'opencode'
-      ? 'OpenCode'
-      : this.options.agentName === 'antigravity'
-        ? 'Antigravity'
-        : this.options.agentName;
-
-    if (images.length && !this.acceptsImages) {
-      throw new AcpImagePromptError(`This ACP agent does not support image input. Update ${agentDisplayName} or switch to an agent with image support, then retry.`);
-    }
-    if (images.some(image => !image.mimeType.startsWith('image/') || image.data.length === 0)) {
-      throw new AcpImagePromptError('The image could not be read. Paste or select the image again and retry.');
-    }
+    const agentDisplayName = this.getAgentDisplayName();
+    this.validatePromptImages(images);
 
     this.emit({ type: 'status', status: 'running' });
     this.waitingForResponse = true;
     this.emittedPlanThisPrompt = false;
 
-    let nativePrompt: Promise<unknown> | null = null;
+    let currentPrompt: Promise<unknown> | null = null;
     try {
       logger.debug(`[AcpBackend] Sending prompt (length: ${prompt.length}): ${prompt.substring(0, 100)}...`);
       logger.debug(`[AcpBackend] Full prompt: ${prompt}`);
@@ -1355,9 +1386,19 @@ export class AcpBackend implements AgentBackend {
       };
 
       logger.debug(`[AcpBackend] Prompt request: text length=${prompt.length}, images=${images.length}`);
-      nativePrompt = this.connection.prompt(promptRequest);
-      this.activePrompt = nativePrompt;
-      const response = await nativePrompt;
+      currentPrompt = this.connection.prompt(promptRequest);
+      this.activePrompt = currentPrompt;
+      let response: unknown;
+      while (true) {
+        response = await currentPrompt;
+        if (this.activePrompt && this.activePrompt !== currentPrompt) {
+          // A mid-turn steer handed ownership of the running turn to a newer
+          // session/prompt request; stay attached to the turn until it settles.
+          currentPrompt = this.activePrompt;
+          continue;
+        }
+        break;
+      }
       const hadUnfinishedUpdateSteps = this.activeUpdateStepsCalls.size > 0;
       for (const callId of this.activeUpdateStepsCalls) {
         this.activeToolCalls.delete(callId);
@@ -1419,8 +1460,108 @@ export class AcpBackend implements AgentBackend {
       }
       this.activeUpdateStepsCalls.clear();
       this.antigravityUpdateSteps.abandonPending();
-      if (this.activePrompt === nativePrompt) this.activePrompt = null;
+      if (this.activePrompt === currentPrompt) this.activePrompt = null;
     }
+  }
+
+  /**
+   * Steer the currently running ACP turn without cancelling in-flight tools.
+   * Antigravity (`agy acp` >= 1.5.0) accepts a concurrent `session/prompt`,
+   * immediately resolves the previous prompt with `end_turn`, and keeps the
+   * new prompt pending until the steered turn finishes. If the server rejects
+   * the steer (for example while waiting on a permission response), restore
+   * the previous active prompt so the running turn continues uninterrupted.
+   */
+  async steerPrompt(sessionId: SessionId, prompt: string, images: readonly ImageAttachment[] = []): Promise<void> {
+    if (this.disposed) {
+      throw new Error('Backend has been disposed');
+    }
+    if (!this.connection || !this.acpSessionId) {
+      throw new Error('Session not started');
+    }
+    if (!this.supportsSteer()) {
+      throw new Error('Native steering is not supported by this ACP agent');
+    }
+    if (!prompt.trim() && images.length === 0) {
+      throw new Error('Steering input must not be empty.');
+    }
+    this.validatePromptImages(images);
+
+    const run = async (): Promise<void> => {
+      if (this.disposed || !this.connection || !this.acpSessionId) {
+        throw new Error('Session not started');
+      }
+      if (this.cancelling) {
+        throw new Error('Cannot steer while cancellation is in progress');
+      }
+      const previousPrompt = this.activePrompt;
+      if (!previousPrompt) {
+        throw new Error('No active ACP turn to steer');
+      }
+
+      const promptBlocks: ContentBlock[] = [
+        ...(prompt ? [{ type: 'text' as const, text: prompt }] : []),
+        ...images.map((image): ContentBlock => ({
+          type: 'image',
+          data: Buffer.from(image.data).toString('base64'),
+          mimeType: image.mimeType,
+        })),
+      ];
+      const promptRequest: PromptRequest = {
+        sessionId: this.acpSessionId,
+        prompt: promptBlocks,
+      };
+
+      logger.debug(`[AcpBackend] Steering active prompt: text length=${prompt.length}, images=${images.length}`);
+      const steeredPrompt = this.connection.prompt(promptRequest);
+      this.activePrompt = steeredPrompt;
+
+      const outcome = await Promise.race([
+        previousPrompt.then(
+          (res) => ({ kind: 'handed_off' as const, res }),
+          (err) => ({ kind: 'prev_failed' as const, err }),
+        ),
+        steeredPrompt.then(
+          () => ({ kind: 'steered_settled' as const }),
+          (err) => ({ kind: 'steered_failed' as const, err }),
+        ),
+      ]);
+
+      if (outcome.kind === 'steered_failed') {
+        if (this.activePrompt === steeredPrompt) {
+          this.activePrompt = previousPrompt;
+        }
+        throw outcome.err;
+      }
+      if (outcome.kind === 'prev_failed') {
+        if (this.activePrompt === steeredPrompt) {
+          this.activePrompt = null;
+        }
+        void steeredPrompt.catch(() => {});
+        throw outcome.err;
+      }
+      if (
+        outcome.kind === 'handed_off'
+        && outcome.res
+        && typeof outcome.res === 'object'
+        && 'stopReason' in outcome.res
+        && (outcome.res as { stopReason?: unknown }).stopReason === 'cancelled'
+      ) {
+        throw new Error('The active turn was cancelled before steering was accepted.');
+      }
+
+      // Keep the backend marked running if an idle timer was queued between chunks.
+      if (this.idleTimeout) {
+        clearTimeout(this.idleTimeout);
+        this.idleTimeout = null;
+      }
+      this.waitingForResponse = true;
+      this.emit({ type: 'status', status: 'running' });
+    };
+
+    const next = this.steerTail.then(run, run);
+    this.steerTail = next.then(() => undefined, () => undefined);
+    return next;
   }
 
   /**
@@ -1553,13 +1694,19 @@ export class AcpBackend implements AgentBackend {
     if (this.disposed || !this.connection || !this.acpSessionId) {
       throw new Error('ACP session is not available for cancellation');
     }
-    const prompt = this.activePrompt;
-    await this.connection.cancel({ sessionId: this.acpSessionId });
-    if (prompt) {
-      // A successful notification only requests cancellation. The worker remains
-      // busy until this exact prompt's native response settles.
-      await prompt;
+    this.cancelling = true;
+    try {
+      await this.connection.cancel({ sessionId: this.acpSessionId });
+      while (this.activePrompt) {
+        // A successful notification only requests cancellation. The worker remains
+        // busy until the latest active prompt (including any steered prompt) settles.
+        const prompt = this.activePrompt;
+        await prompt;
+        if (this.activePrompt === prompt) break;
+      }
       if (this.waitingForResponse) this.emitIdleStatus();
+    } finally {
+      this.cancelling = false;
     }
   }
 

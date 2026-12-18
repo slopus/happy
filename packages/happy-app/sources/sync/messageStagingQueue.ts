@@ -50,13 +50,15 @@ export type StagingSession = {
     turnId?: string;
     terminal?: boolean;
     supportsSteer?: boolean;
+    steerCapableAgent?: boolean;
+    steerBlockedByPermission?: boolean;
 };
 
 /** Keep unavailable actions out of both the view and the dispatcher. */
 export function canSendStagedMessageNow(message: Pick<StagedMessage, 'text' | 'attachmentsExpired' | 'transportEnvelope' | 'manualRecovery'>, session?: StagingSession): boolean {
     if (!session?.connected || message.attachmentsExpired || message.transportEnvelope || message.manualRecovery) return false;
     const busy = session.state === 'running' || session.state === 'permission_required';
-    return !busy || (session.supportsSteer === true && !!session.turnId && !message.text.trimStart().startsWith('/') && !message.text.startsWith(DISCUSSION_INSTRUCTIONS));
+    return !busy || (session.supportsSteer === true && !session.steerBlockedByPermission && !!session.turnId && !message.text.trimStart().startsWith('/') && !message.text.startsWith(DISCUSSION_INSTRUCTIONS));
 }
 
 type TurnBarrier = { turnId?: string; sawRunning: boolean; messageId?: string; motionProjectPath?: string };
@@ -177,7 +179,7 @@ export function createMessageStagingQueue(deps: {
             }
             const delivery = message.preparedText === undefined ? message : { ...message, text: message.preparedText };
             const active = deps.session(sid);
-            if (guide && (message.text.startsWith(DISCUSSION_INSTRUCTIONS) || !active?.supportsSteer || !active.turnId)) throw new Error('Native steering unavailable');
+            if (guide && (message.text.startsWith(DISCUSSION_INSTRUCTIONS) || !active?.supportsSteer || active.steerBlockedByPermission || !active.turnId)) throw new Error('Native steering unavailable');
             // Native steering joins the existing turn. Its completion releases
             // the barrier; it does not produce another turn/started event.
             await commit(state => ({ ...state, barriers: { ...state.barriers, [sid]: { turnId: active?.turnId, sawRunning: guide, messageId: message.id, ...(message.fileReference?.motion?.projectPath ? { motionProjectPath: message.fileReference.motion.projectPath } : {}) } } }));

@@ -4332,7 +4332,9 @@ function SessionViewLoaded({
                     messages={projectConversationStagedMessages(stagedSnapshot.messages, sessionId, conversationSessionIds).filter(message => message.id !== editingRecoveryId)}
                     executionSessionId={sessionId}
                     session={{ connected: !isDisconnected && socketStatus === 'connected', state: sessionStatus.state,
-                        supportsSteer: session.metadata?.capabilities?.codexSteer === true,
+                        supportsSteer: session.metadata?.capabilities?.steer === true || session.metadata?.capabilities?.codexSteer === true,
+                        steerCapableAgent: session.metadata?.flavor === 'codex' || session.metadata?.flavor === 'antigravity',
+                        steerBlockedByPermission: session.metadata?.flavor === 'antigravity' && sessionStatus.state === 'permission_required',
                         turnId: session.agentState?.turnStatus?.turnId }}
                     onSteer={id => {
                         const message = messageStagingQueue.getSnapshot().messages.find(item => item.id === id);

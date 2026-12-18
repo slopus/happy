@@ -29,6 +29,10 @@ export function createTurnWatchdog(onWarning: (tool?: string) => void, onStall: 
     get failed() { return failed; },
     pause,
     interrupt,
+    touch() {
+      warning.reset();
+      stall.reset();
+    },
     wait<T>(work: Promise<T>): Promise<T> {
       return Promise.race([work, interrupted]);
     },

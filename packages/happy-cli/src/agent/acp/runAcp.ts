@@ -31,6 +31,7 @@ import { createDelegationRetireHandler, finishDelegationRetirement } from '@/dae
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import type { RoleSaveObserver } from '@/delegation/roleSaveReceipt';
+import { createAcpSteerHandler, type AcpSteerRequest, type AcpSteerResponse } from './acpSteerRpc';
 import { createTurnWatchdog } from './turnWatchdog';
 import { projectPath } from '@/projectPath';
 import { BasePermissionHandler, type PendingRequest, type PermissionResponse, type PermissionResult } from '@/utils/BasePermissionHandler';
@@ -1003,6 +1004,8 @@ export async function runAcp(opts: {
   let bindInputHandlers: (() => void) | undefined;
   let bindPermissionModeHandler: (() => void) | undefined;
   let bindDelegationHandlers: (() => void) | undefined;
+  let bindSteerHandler: (() => void) | undefined;
+  let steerSupported = false;
   let unbindPermissionMetadata: (() => void) | undefined;
   let archivedBinder: ReturnType<typeof createSessionArchivedBinder> | undefined;
   const { session: initialSession, reconnectionHandle } = setupOfflineReconnection({
@@ -1020,6 +1023,7 @@ export async function runAcp(opts: {
       }
       bindPermissionModeHandler?.();
       bindDelegationHandlers?.();
+      bindSteerHandler?.();
       archivedBinder?.bind();
     },
   });
@@ -1217,6 +1221,7 @@ export async function runAcp(opts: {
   const ownsPermissionMetadata = (current: Metadata): boolean => current.flavor === 'antigravity'
     && (typeof current.hostPid !== 'number' || current.hostPid === metadata.hostPid);
   const hasPermissionPolicy = (metadata: Metadata): boolean => metadata.capabilities?.acpPermissionPolicy === true
+    && (!steerSupported || metadata.capabilities?.steer === true)
     && (permissionModeOverride === null ? metadata.acpPermissionMode !== 'bypassPermissions' : metadata.acpPermissionMode === permissionModeOverride)
     && (!readOnlyLocked || metadata.delegatedReadOnly === true);
   const publishPermissionPolicy = (force = false): void => {
@@ -1225,7 +1230,11 @@ export async function runAcp(opts: {
       || metadata.lifecycleState === 'archived' || metadata.lifecycleState === 'archiveRequested'
       || (!force && hasPermissionPolicy(metadata)) ? metadata : {
       ...metadata,
-      capabilities: { ...metadata.capabilities, acpPermissionPolicy: true },
+      capabilities: {
+        ...metadata.capabilities,
+        acpPermissionPolicy: true,
+        ...(steerSupported ? { steer: true } : {}),
+      },
       acpPermissionMode: readOnlyLocked ? 'default' : (permissionModeOverride ?? (metadata.acpPermissionMode === 'bypassPermissions' ? undefined : metadata.acpPermissionMode)),
       ...(readOnlyLocked ? { delegatedReadOnly: true } : {}),
     });
@@ -1802,7 +1811,7 @@ export async function runAcp(opts: {
               return current;
             }
             const merged = { ...mergeAcpSessionConfigIntoMetadata(current, { configOptions: configSnapshot }),
-              capabilities: { ...current.capabilities, acpPermissionPolicy: true }, acpPermissionMode: permissionMode };
+              capabilities: { ...current.capabilities, acpPermissionPolicy: true, ...(steerSupported ? { steer: true } : {}) }, acpPermissionMode: permissionMode };
             if (readOnly) {
               return { ...merged, delegatedReadOnly: true };
             }
@@ -1903,10 +1912,45 @@ export async function runAcp(opts: {
   });
   archivedBinder.bind();
 
+  const assertCanSteer = (expectedTurnId: string): void => {
+    if (shouldExit || !acpSessionId || !steerSupported) {
+      throw new Error('Steering is unavailable for this ACP session.');
+    }
+    const root = activeRoot;
+    const currentTurnId = session.getCurrentRootTurnId?.() ?? root?.turnId;
+    if (!root || !root.promptStarted || root.cancelled || root.cancellation || !root.turnId
+      || root.turnId !== expectedTurnId || currentTurnId !== expectedTurnId) {
+      throw new Error('The active turn changed before steering could be applied.');
+    }
+    if (permissionHandler.hasPendingRequests()) {
+      throw new Error('Cannot steer while waiting for a permission or question answer. Respond to the prompt first.');
+    }
+  };
+  const steerHandler = createAcpSteerHandler({
+    assertCanSteer,
+    steerTurn: async (text, expectedTurnId, images) => {
+      assertCanSteer(expectedTurnId);
+      await backend.steerPrompt(acpSessionId!, text, images);
+      activeRoot?.watchdog?.touch();
+      return { turnId: expectedTurnId };
+    },
+    sendMessage: (envelope) => session.sendSessionProtocolMessage(envelope),
+    uploadImageAttachment: (filePath) => session.uploadImageAttachment(filePath),
+  });
+  bindSteerHandler = () => {
+    if (!steerSupported) return;
+    session.rpcHandlerManager.registerHandler<AcpSteerRequest, AcpSteerResponse>('steer', steerHandler);
+  };
+
   try {
     try {
       const started = await backend.startSession();
       acpSessionId = started.sessionId;
+      steerSupported = backend.supportsSteer?.() === true;
+      if (steerSupported) {
+        bindSteerHandler?.();
+        publishPermissionPolicy(true);
+      }
       updateBackendReady();
       if (independent) await reportSessionStarted(await prepareIndependent());
     } catch (error) {

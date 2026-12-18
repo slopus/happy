@@ -70,6 +70,7 @@ export const MetadataSchema = z.object({
         acpPermissionPolicy: z.boolean().optional(),
         regenerateTitle: z.boolean().optional(),
         codexCredentialRecovery: z.boolean().optional(),
+        steer: z.boolean().optional(),
         codexSteer: z.boolean().optional(),
         codexAsyncQuestions: z.boolean().optional(),
         codexModelCatalogRefresh: z.boolean().optional(),
