@@ -15,6 +15,7 @@ import { getEnvironmentInfo } from '@/ui/doctor';
 import { configuration } from '@/configuration';
 import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
 import { initialMachineMetadata } from '@/daemon/run';
+import { claudeSessionServers } from './utils/claudeSessionServers';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
 import { startHookServer } from '@/claude/utils/startHookServer';
 import { generateHookSettingsFile, cleanupHookSettingsFile } from '@/claude/utils/generateHookSettings';
@@ -54,6 +55,7 @@ export interface StartOptions {
     claudeArgs?: string[]
     startedBy?: 'daemon' | 'terminal'
     noSandbox?: boolean
+    throng?: boolean
     /** JavaScript runtime to use for spawning Claude Code (default: 'node') */
     jsRuntime?: JsRuntime
 }
@@ -255,7 +257,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
                 claudeEnvVars: options.claudeEnvVars,
                 claudeArgs: options.claudeArgs,
                 model: options.model,
-                mcpServers: {},
+                mcpServers: claudeSessionServers(options.throng),
                 allowedTools: [],
                 sandboxConfig,
             });
@@ -968,12 +970,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
             currentSession = sessionInstance;
         },
         onAbort: resetCurrentModeDefaults,
-        mcpServers: {
-            'happy': {
-                type: 'http' as const,
-                url: happyServer.url,
-            }
-        },
+        mcpServers: claudeSessionServers(options.throng, happyServer.url),
         session,
         claudeEnvVars: options.claudeEnvVars,
         claudeArgs: options.claudeArgs,
