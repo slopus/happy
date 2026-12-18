@@ -74,6 +74,7 @@
     <string name="reference_unavailable_user">niedostępny użytkownik</string>
     <string name="reference_unavailable_surface">niedostępna przestrzeń</string>
     <string name="reference_unavailable">niedostępne odwołanie</string>
+    <string name="reference_private_agent">Prywatna rozmowa</string>
 
     <string name="artifact_history">Historia</string>
     <string name="artifact_history_version">Wersja %1$s</string>
