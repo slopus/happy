@@ -15,5 +15,5 @@
     <string name="private_task_delete_message">Zostanie usunięty na zawsze wraz z całą zawartością. Tego nie można cofnąć.</string>
     <string name="private_task_delete_failed">Nie udało się usunąć wątku</string>
     <string name="private_task_change_failed">Nie udało się zmienić wątku</string>
-    <string name="private_task_on">Wł.</string>
+    <string name="private_task_shared">Wspólny</string>
 </resources>

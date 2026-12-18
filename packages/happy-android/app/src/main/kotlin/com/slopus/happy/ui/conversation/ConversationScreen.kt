@@ -480,9 +480,9 @@ fun ConversationScreen(
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
                         if (state.created) viewers()
-                        // New work's Private, where its server makes private tasks.
+                        // New work's Shared | Private, where its server makes private tasks.
                         state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task }?.let { work ->
-                            PrivateToggle(work.choice.private, enabled = !work.locked) { on -> actions.onChoiceChange(work.choice.copy(private = on)) }
+                            TaskModeSwitch(work.choice.private, enabled = !work.locked) { private -> actions.onChoiceChange(work.choice.copy(private = private)) }
                         }
                         ConversationHeaderActions(state, actions, composes = roleCanCompose)
                     }

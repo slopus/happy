@@ -15,5 +15,5 @@
     <string name="private_task_delete_message">它将连同其中的所有内容被永久删除，且无法撤销。</string>
     <string name="private_task_delete_failed">无法删除此对话</string>
     <string name="private_task_change_failed">无法更改此对话</string>
-    <string name="private_task_on">开启</string>
+    <string name="private_task_shared">共享</string>
 </resources>

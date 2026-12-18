@@ -11,9 +11,10 @@ extension Strings {
             localized("native.privateTasks.\(key)", english)
         }
 
-        /// New work's switch at the bar's right, and the lock's name.
+        /// New work's two modes at the bar's right: everyone it is shared
+        /// with may read it, or only its owner.
+        static var shared: String { word("shared", "Shared") }
         static var toggle: String { word("toggle", "Private") }
-        static var on: String { word("on", "On") }
         static var off: String { word("off", "Off") }
         /// New work's words while Private is on.
         static var title: String { word("title", "Create a private thread") }

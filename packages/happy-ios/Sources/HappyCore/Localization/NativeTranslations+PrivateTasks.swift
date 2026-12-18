@@ -19,7 +19,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "It is deleted for good, with everything in it. This can’t be undone.",
             "native.privateTasks.deleteFailed": "Couldn’t delete this thread",
             "native.privateTasks.changeFailed": "Couldn’t change this thread",
-            "native.privateTasks.on": "On",
+            "native.privateTasks.shared": "Shared",
         ],
         "ru": [
             "native.privateTasks.toggle": "Приватно",
@@ -37,7 +37,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "Она будет удалена навсегда со всем содержимым. Это нельзя отменить.",
             "native.privateTasks.deleteFailed": "Не удалось удалить ветку",
             "native.privateTasks.changeFailed": "Не удалось изменить ветку",
-            "native.privateTasks.on": "Вкл.",
+            "native.privateTasks.shared": "Общая",
         ],
         "pl": [
             "native.privateTasks.toggle": "Prywatny",
@@ -55,7 +55,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "Zostanie usunięty na zawsze wraz z całą zawartością. Tego nie można cofnąć.",
             "native.privateTasks.deleteFailed": "Nie udało się usunąć wątku",
             "native.privateTasks.changeFailed": "Nie udało się zmienić wątku",
-            "native.privateTasks.on": "Wł.",
+            "native.privateTasks.shared": "Wspólny",
         ],
         "es": [
             "native.privateTasks.toggle": "Privado",
@@ -73,7 +73,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "Se elimina para siempre, con todo su contenido. No se puede deshacer.",
             "native.privateTasks.deleteFailed": "No se pudo eliminar el hilo",
             "native.privateTasks.changeFailed": "No se pudo cambiar el hilo",
-            "native.privateTasks.on": "Activado",
+            "native.privateTasks.shared": "Compartido",
         ],
         "it": [
             "native.privateTasks.toggle": "Privato",
@@ -91,7 +91,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "Viene eliminato per sempre, con tutto il suo contenuto. L’operazione non si può annullare.",
             "native.privateTasks.deleteFailed": "Impossibile eliminare il thread",
             "native.privateTasks.changeFailed": "Impossibile modificare il thread",
-            "native.privateTasks.on": "Attivato",
+            "native.privateTasks.shared": "Condiviso",
         ],
         "pt": [
             "native.privateTasks.toggle": "Privado",
@@ -109,7 +109,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "Ele é apagado para sempre, com tudo o que contém. Isso não pode ser desfeito.",
             "native.privateTasks.deleteFailed": "Não foi possível apagar o tópico",
             "native.privateTasks.changeFailed": "Não foi possível alterar o tópico",
-            "native.privateTasks.on": "Ligado",
+            "native.privateTasks.shared": "Compartilhado",
         ],
         "ca": [
             "native.privateTasks.toggle": "Privat",
@@ -127,7 +127,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "S’esborra per sempre, amb tot el que conté. No es pot desfer.",
             "native.privateTasks.deleteFailed": "No s’ha pogut esborrar el fil",
             "native.privateTasks.changeFailed": "No s’ha pogut canviar el fil",
-            "native.privateTasks.on": "Activat",
+            "native.privateTasks.shared": "Compartit",
         ],
         "zh-Hans": [
             "native.privateTasks.toggle": "私密",
@@ -145,7 +145,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "它将连同其中的所有内容被永久删除，且无法撤销。",
             "native.privateTasks.deleteFailed": "无法删除此对话",
             "native.privateTasks.changeFailed": "无法更改此对话",
-            "native.privateTasks.on": "开启",
+            "native.privateTasks.shared": "共享",
         ],
         "zh-Hant": [
             "native.privateTasks.toggle": "私密",
@@ -163,7 +163,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "它將連同其中的所有內容被永久刪除，且無法復原。",
             "native.privateTasks.deleteFailed": "無法刪除此對話",
             "native.privateTasks.changeFailed": "無法變更此對話",
-            "native.privateTasks.on": "開啟",
+            "native.privateTasks.shared": "共享",
         ],
         "ja": [
             "native.privateTasks.toggle": "プライベート",
@@ -181,7 +181,7 @@ extension TranslationCatalog {
             "native.privateTasks.deleteMessage": "中身ごと完全に削除されます。元に戻すことはできません。",
             "native.privateTasks.deleteFailed": "スレッドを削除できませんでした",
             "native.privateTasks.changeFailed": "スレッドを変更できませんでした",
-            "native.privateTasks.on": "オン",
+            "native.privateTasks.shared": "共有",
         ],
     ]
 }

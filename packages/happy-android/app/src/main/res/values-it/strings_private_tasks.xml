@@ -15,5 +15,5 @@
     <string name="private_task_delete_message">Viene eliminato per sempre, con tutto il suo contenuto. L’operazione non si può annullare.</string>
     <string name="private_task_delete_failed">Impossibile eliminare il thread</string>
     <string name="private_task_change_failed">Impossibile modificare il thread</string>
-    <string name="private_task_on">Attivato</string>
+    <string name="private_task_shared">Condiviso</string>
 </resources>

@@ -4,58 +4,58 @@ import HappyIcons
 import HappyLayout
 import UIKit
 
-/// New work's Private, at the bar's right where the server makes private
-/// tasks (`capabilities.privateTasks`): a lock and its word. Open, it is an
-/// ordinary task; closed, the task is its owner's alone, for good once its
-/// first message is in. A tap flips it.
+/// New work's mode at the bar's right where the server makes private tasks
+/// (`capabilities.privateTasks`): Shared | Private, a native segmented
+/// control, each with its glyph (people, a lock). Shared is an ordinary
+/// task; Private is its owner's alone, for good once its first message is
+/// in. VoiceOver reads each segment by its name alone.
 @MainActor
-final class PrivateSwitchItem: UIBarButtonItem {
-    private let button = UIButton(configuration: .plain())
+final class TaskModeItem: UIBarButtonItem {
+    let control: UISegmentedControl
 
-    /// Flipped by a tap, with the new state.
+    /// A mode picked, true for Private.
     var onChange: ((Bool) -> Void)?
 
-    var isOn = false {
-        didSet {
-            guard isOn != oldValue else { return }
-            show()
-        }
+    var isPrivate: Bool {
+        get { control.selectedSegmentIndex == 1 }
+        set { control.selectedSegmentIndex = newValue ? 1 : 0 }
     }
 
     override init() {
+        control = UISegmentedControl(items: [
+            Self.segment(Strings.PrivateTasks.shared, glyph: "people-outline"),
+            Self.segment(Strings.PrivateTasks.toggle, glyph: "lock-closed-outline"),
+        ])
         super.init()
-        button.accessibilityIdentifier = "new-work-private"
-        button.addAction(UIAction { [weak self] _ in
+        control.selectedSegmentIndex = 0
+        control.accessibilityIdentifier = "new-work-mode"
+        control.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             Haptics.play(.pick)
-            isOn.toggle()
-            onChange?(isOn)
-        }, for: .primaryActionTriggered)
-        customView = button
-        show()
+            onChange?(isPrivate)
+        }, for: .valueChanged)
+        control.sizeToFit()
+        customView = control
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    private func show() {
-        var configuration: UIButton.Configuration = isOn ? .tinted() : .plain()
-        configuration.cornerStyle = .capsule
-        configuration.image = .icon(.ionicons(isOn ? "lock-closed" : "lock-open-outline"), size: 17)
-        configuration.imagePadding = 6
-        configuration.title = Strings.PrivateTasks.toggle
-        configuration.baseForegroundColor = UIColor(Palette.headerTint)
-        configuration.baseBackgroundColor = UIColor(Palette.headerTint)
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 12)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = Fonts.ui(.semiBold, size: 15)
-            return attributes
-        }
-        button.configuration = configuration
-        button.accessibilityLabel = Strings.PrivateTasks.toggle
-        button.accessibilityValue = isOn ? Strings.PrivateTasks.on : Strings.PrivateTasks.off
-        button.accessibilityTraits = isOn ? [.button, .selected] : .button
-        button.sizeToFit()
+    /// A segment's glyph and name drawn as one template image, as a
+    /// segmented control shows a title or an image, not both; VoiceOver
+    /// reads the name.
+    private static func segment(_ title: String, glyph: String) -> UIImage {
+        let font = Fonts.ui(.semiBold, size: 13)
+        let icon = UIImage.icon(.ionicons(glyph), size: 14)
+        let text = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: UIColor.black])
+        let textSize = text.size()
+        let gap: CGFloat = 5
+        let size = CGSize(width: ceil(icon.size.width + gap + textSize.width), height: ceil(max(icon.size.height, textSize.height)))
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            icon.withTintColor(.black, renderingMode: .alwaysOriginal).draw(at: CGPoint(x: 0, y: (size.height - icon.size.height) / 2))
+            text.draw(at: CGPoint(x: icon.size.width + gap, y: (size.height - textSize.height) / 2))
+        }.withRenderingMode(.alwaysTemplate)
+        image.accessibilityLabel = title
+        return image
     }
 }
 

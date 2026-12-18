@@ -5,17 +5,17 @@ import UIKit
 import XCTest
 @testable import HappyUI
 
-/// New work made private: Private at the bar's right, the hear-no-evil
+/// New work made private: Shared | Private at the bar's right, the hear-no-evil
 /// monkey in the magic wand's place, "Create a private thread" over what
 /// it means in the task's note's place, and the self-destruct timer in the
 /// name's. The panel's room is kept either way, so Private moves nothing.
 @MainActor
 final class HostedPrivateWorkTests: XCTestCase {
-    func testPrivateSwapsTheWandForTheMonkeyAndMovesNothing() async throws {
+    func testPrivateSwapsTheWandForTheMonkeyAndSharedBringsItBack() async throws {
         let page = UIViewController()
         page.view.backgroundColor = UIColor(Palette.surface)
         page.navigationItem.largeTitleDisplayMode = .never
-        let item = PrivateSwitchItem()
+        let item = TaskModeItem()
         page.navigationItem.rightBarButtonItems = [item]
         let navigation = UINavigationController(rootViewController: page)
         HeaderBar.apply(to: navigation.navigationBar)
@@ -26,6 +26,11 @@ final class HostedPrivateWorkTests: XCTestCase {
         let panel = NewWorkPanel(mode: .work, offersBot: false)
         page.view.addSubview(panel)
         var chosen: [NewTask.Choice] = []
+        // Two named modes, Shared first and picked; each read by its name alone.
+        XCTAssertEqual(item.control.numberOfSegments, 2)
+        XCTAssertEqual(item.control.selectedSegmentIndex, 0)
+        XCTAssertEqual(item.control.imageForSegment(at: 0)?.accessibilityLabel, Strings.PrivateTasks.shared)
+        XCTAssertEqual(item.control.imageForSegment(at: 1)?.accessibilityLabel, Strings.PrivateTasks.toggle)
         panel.onChange = { chosen.append($0) }
         item.onChange = { on in panel.setPrivate(on) }
         window.layoutIfNeeded()
@@ -42,7 +47,7 @@ final class HostedPrivateWorkTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         keep(window, "new-work-shared")
 
-        item.isOn = true
+        item.isPrivate = true
         item.onChange?(true)
         place()
         XCTAssertEqual(panel.artScene, .monkeyHearNoEvil)
@@ -59,7 +64,7 @@ final class HostedPrivateWorkTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(2_500))
         keep(window, "new-work-private")
 
-        item.isOn = false
+        item.isPrivate = false
         item.onChange?(false)
         place()
         XCTAssertEqual(panel.artScene, .magicWand)

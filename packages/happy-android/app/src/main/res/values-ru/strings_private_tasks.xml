@@ -15,5 +15,5 @@
     <string name="private_task_delete_message">Она будет удалена навсегда со всем содержимым. Это нельзя отменить.</string>
     <string name="private_task_delete_failed">Не удалось удалить ветку</string>
     <string name="private_task_change_failed">Не удалось изменить ветку</string>
-    <string name="private_task_on">Вкл.</string>
+    <string name="private_task_shared">Общая</string>
 </resources>

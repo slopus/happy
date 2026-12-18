@@ -15,5 +15,5 @@
     <string name="private_task_delete_message">Ele é apagado para sempre, com tudo o que contém. Isso não pode ser desfeito.</string>
     <string name="private_task_delete_failed">Não foi possível apagar o tópico</string>
     <string name="private_task_change_failed">Não foi possível alterar o tópico</string>
-    <string name="private_task_on">Ligado</string>
+    <string name="private_task_shared">Compartilhado</string>
 </resources>

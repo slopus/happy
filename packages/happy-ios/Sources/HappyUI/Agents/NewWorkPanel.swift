@@ -27,11 +27,12 @@ import UIKit
 ///   (the picture's, the longest line's, three rows'), so the choice holds
 ///   still as it changes (Kirill).
 ///
-/// `.work` made private (`isPrivate`, the bar's Private switch where the
-/// server makes private tasks) says so in the task's note's place, its
-/// title over its lede, with the self-destruct timer in the name's place,
-/// and the hear-no-evil monkey stands in the magic wand's, played once as
-/// it comes. Its room is kept either way, so the switch moves nothing.
+/// `.work` made private (`isPrivate`, Private picked in the bar's
+/// Shared | Private where the server makes private tasks) says so in the
+/// task's note's place, its title over its lede, with the self-destruct
+/// timer in the name's place, and the hear-no-evil monkey stands in the
+/// magic wand's, played once as it comes. Its room is kept either way, so
+/// the mode moves nothing.
 ///
 /// A bot stands under the robot and a task under the magic wand, the
 /// empty states' 128 (`NewWorkLayout.Metrics.art`), or 77 for a legacy
@@ -126,7 +127,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
     /// A task's picture: the monkey while private.
     private var workArt: StateScene { isPrivate ? .monkeyHearNoEvil : .magicWand }
 
-    /// `.work`: Private on or off, as the bar's switch says; `playing`, the
+    /// `.work`: Shared or Private, as the bar's mode says; `playing`, the
     /// monkey plays once as it comes.
     func setPrivate(_ on: Bool, playing: Bool = true) {
         guard mode == .work, on != isPrivate else { return }
@@ -296,7 +297,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
     private let botNoteRoom = UILabel()
     private let taskNoteRoom = UILabel()
     /// A private task's words, under the timer: laid out for every kind,
-    /// so Private moves nothing either.
+    /// so Shared | Private moves nothing either.
     private let privateNoteRoom = UILabel()
     private var measuredRoom: Measurable {
         let bot = Self.measured(botNoteRoom), task = Self.measured(taskNoteRoom), secret = Self.measured(privateNoteRoom)

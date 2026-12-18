@@ -15,5 +15,5 @@
     <string name="private_task_delete_message">Se elimina para siempre, con todo su contenido. No se puede deshacer.</string>
     <string name="private_task_delete_failed">No se pudo eliminar el hilo</string>
     <string name="private_task_change_failed">No se pudo cambiar el hilo</string>
-    <string name="private_task_on">Activado</string>
+    <string name="private_task_shared">Compartido</string>
 </resources>

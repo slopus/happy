@@ -16,5 +16,5 @@
     <string name="private_task_delete_message">It is deleted for good, with everything in it. This can’t be undone.</string>
     <string name="private_task_delete_failed">Couldn’t delete this thread</string>
     <string name="private_task_change_failed">Couldn’t change this thread</string>
-    <string name="private_task_on">On</string>
+    <string name="private_task_shared">Shared</string>
 </resources>

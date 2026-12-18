@@ -1231,16 +1231,16 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Compose, at the bar's right.
     private lazy var composeItem = HeaderBar.composeItem { [weak self] in self?.compose() }
 
-    /// New work's Private, at the bar's right until its first send, where
-    /// the server makes private tasks.
-    private lazy var privateItem: PrivateSwitchItem = {
-        let item = PrivateSwitchItem()
+    /// New work's Shared | Private, at the bar's right until its first
+    /// send, where the server makes private tasks.
+    private lazy var privateItem: TaskModeItem = {
+        let item = TaskModeItem()
         item.onChange = { [weak self] on in self?.privateChanged(on) }
         return item
     }()
     private var offersPrivate = false
 
-    /// Private flipped: the panel shows it, and the task, a draft made
+    /// Shared or Private picked: the panel shows it, and the task, a draft made
     /// already, is told (its first message waits for that, `NewTask`).
     private func privateChanged(_ on: Bool) {
         guard let newWorkPanel, let newTask, !newWorkPanelGone else { return }
@@ -1257,7 +1257,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         Task { @MainActor [weak self] in
             guard await client.servesPrivateTasks(), let self, !newWorkPanelGone else { return }
             offersPrivate = true
-            privateItem.isOn = newTask?.choice.isPrivate == true
+            privateItem.isPrivate = newTask?.choice.isPrivate == true
             showHeader(animated: true)
         }
     }

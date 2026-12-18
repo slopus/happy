@@ -15,5 +15,5 @@
     <string name="private_task_delete_message">中身ごと完全に削除されます。元に戻すことはできません。</string>
     <string name="private_task_delete_failed">スレッドを削除できませんでした</string>
     <string name="private_task_change_failed">スレッドを変更できませんでした</string>
-    <string name="private_task_on">オン</string>
+    <string name="private_task_shared">共有</string>
 </resources>
