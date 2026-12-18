@@ -68,7 +68,8 @@
     <string name="reference_unavailable_user">利用できないユーザー</string>
     <string name="reference_unavailable_surface">利用できないスペース</string>
     <string name="reference_unavailable">利用できない参照</string>
-    <string name="reference_private_agent">プライベートな会話</string>
+    <string name="reference_no_access_agent">アクセス権のないエージェント</string>
+    <string name="reference_no_access_agent_note">この会話へのアクセス権がありません。</string>
 
     <string name="artifact_history">履歴</string>
     <string name="artifact_history_version">バージョン %1$s</string>

@@ -19,8 +19,8 @@ import kotlinx.serialization.json.JsonObject
  * bot, task or subtask it holds, an artifact as its current title, a person
  * as "@" and their name, set apart when it is the reader. An agent the
  * lists don't hold reads as it was read by its ID ([agentTitles]): its
- * title, "Private conversation" where the reader may not see it, else
- * inert. What else they don't hold (a project, a service, a kind this
+ * title, "an agent you don't have access to" where the reader may not see
+ * it (a link that says so when tapped, never "deleted"), else inert. What else they don't hold (a project, a service, a kind this
  * build doesn't know) is inert words that say what it was.
  */
 @Immutable
@@ -67,8 +67,11 @@ data class References(
     sealed interface View {
         val label: String
 
-        /** Opens: a name to tap. [reading] while an artifact's title is on its way. */
-        data class Link(override val label: String, val reading: Boolean = false) : View
+        /**
+         * Opens: a name to tap. [reading] while an artifact's title is on its way.
+         * [noAccess]: an agent that is there but not the reader's to see; a tap says so and goes nowhere.
+         */
+        data class Link(override val label: String, val reading: Boolean = false, val noAccess: Boolean = false) : View
         /** Opens nothing: plain words. */
         data class Text(override val label: String) : View
         /** A person named in the message: "@" and their name, set apart, and more so when it is the person reading ([me]). */
@@ -97,7 +100,7 @@ data class References(
                     subagents[reference.id]?.let { title -> return View.Text(title.trim().ifEmpty { words.subagent }) }
                     when (val read = agentTitles[reference.id]) {
                         is AgentTitle.Ready -> View.Link(read.title.trim().ifEmpty { words.untitledAgent })
-                        AgentTitle.Private -> View.Text(words.privateAgent)
+                        AgentTitle.Private -> View.Link(words.noAccessAgent, noAccess = true)
                         AgentTitle.Missing, null -> inert
                     }
                 } else {
@@ -245,8 +248,8 @@ data class ReferenceWords(
     val unavailableReference: String,
     /** A Surface with no name (desktop's). */
     val untitledSurface: String = "Untitled",
-    /** An agent that is there but not the reader's to see (desktop's). */
-    val privateAgent: String = "Private conversation",
+    /** An agent that is there but not the reader's to see, as running words. */
+    val noAccessAgent: String = "an agent you don't have access to",
 ) {
     fun unavailable(kind: String): String = unavailableKinds[kind] ?: unavailableReference
 
