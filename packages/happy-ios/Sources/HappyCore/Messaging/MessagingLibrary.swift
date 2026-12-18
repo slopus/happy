@@ -187,6 +187,8 @@ public actor MessagingLibrary {
         guard running else { return }
         listCursor = nil
         load()
+        // The people a failed read left unnamed are asked again.
+        askPeople()
         for feed in feeds.all { await feed.resync() }
     }
 
@@ -313,19 +315,28 @@ public actor MessagingLibrary {
         requestPeople(Array(wanted))
     }
 
-    /// People the screens name (members, authors) read when not known yet.
+    /// People the screens name (members, authors) read when not known yet,
+    /// a batch of at most 100 at a time. A batch that fails is forgotten,
+    /// and asked again by the next ask or resync: never left unnamed.
     public func requestPeople(_ ids: [String]) {
-        let missing = ids.filter { state.people[$0] == nil && !peopleAsked.contains($0) }
+        let missing = Array(Set(ids.filter { state.people[$0] == nil && !peopleAsked.contains($0) }))
         guard !missing.isEmpty else { return }
         peopleAsked.formUnion(missing)
         let routes = routes
         Task {
-            let users = (try? await routes.teamUsers(missing)) ?? []
-            self.learned(users)
+            var users: [TeamUser] = []
+            var failed: [String] = []
+            for start in stride(from: 0, to: missing.count, by: 100) {
+                let batch = Array(missing[start..<min(start + 100, missing.count)])
+                do { users += try await routes.teamUsers(batch) }
+                catch { failed += batch }
+            }
+            self.learned(users, failed: failed)
         }
     }
 
-    private func learned(_ users: [TeamUser]) {
+    private func learned(_ users: [TeamUser], failed: [String]) {
+        peopleAsked.subtract(failed)
         var changed = false
         for user in users where state.people[user.id] != user {
             state.people[user.id] = user

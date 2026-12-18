@@ -195,6 +195,35 @@ final class ReferenceReadsTests: XCTestCase {
         XCTAssertEqual(references.view(.init(kind: "user", id: "u-owner")), .mention("@…", me: false))
     }
 
+    func testADirectMessageNamesItsPeopleAndAFailedReadIsAskedAgain() async throws {
+        // DMs with 150 people, none in a team list the bootstrap named; the
+        // first batch of the read fails.
+        let ids = (0..<150).map { "u-\($0)" } + ["ext_guest"]
+        await server.set(people: Dictionary(uniqueKeysWithValues: ids.map { ($0, "Name \($0)") }))
+        await server.fail(1)
+        let library = MessagingLibrary(routes: AgentClient(transport: server, token: "t"), keep: nil)
+        await library.identify("me", people: [:])
+        await library.requestPeople(ids)
+        for _ in 0..<200 where await server.userReads.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(100))
+        let reads = await server.userReads
+        XCTAssertEqual(reads.map(\.answered), [false, true])
+        var people = await library.current.people
+        XCTAssertEqual(Set(people.keys), Set(reads[1].ids))
+        // A failed one is "Someone" for now, never for good: asked again, it is named.
+        let failed = reads[0].ids[0]
+        let dm = try JSONDecoder().decode(MessagingWire.Channel.self, from: Data(#"{"id":"d","kind":"dm","dmUserIds":["me","\#(failed)"]}"#.utf8))
+        XCTAssertEqual(MessagingRules.title(dm, me: "me", names: people.mapValues(\.name)), "Someone")
+        await library.requestPeople(ids)
+        for _ in 0..<200 where await library.current.people.count < ids.count { try await Task.sleep(for: .milliseconds(10)) }
+        people = await library.current.people
+        XCTAssertEqual(people.count, ids.count)
+        XCTAssertEqual(MessagingRules.title(dm, me: "me", names: people.mapValues(\.name)), "Name \(failed)")
+        // Those answered aren't asked again.
+        let asked = await server.userReads.dropFirst(2).flatMap(\.ids)
+        XCTAssertEqual(Set(asked), Set(reads[0].ids))
+    }
+
     func testAnAgentPrivateToTheReaderSaysTheReaderHasNoAccess() async throws {
         await server.set(agent: "a-private", .failure(.init(status: 403, code: "no_access")))
         await server.set(agent: "a-open", .success("Quarterly plan"))
