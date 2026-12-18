@@ -3,6 +3,7 @@ package com.slopus.happy.ui.connection
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
@@ -72,6 +73,7 @@ data class OnboardingChatState(
     val completing: Boolean = false,
     /** Several tries in a row didn't reach the server: a quiet "Reconnecting…". */
     val reconnecting: Boolean = false,
+    val avatar: ChatAvatar? = null,
     val setupUi: com.slopus.happy.genui.RenderDocument? = null,
     val questionUi: OnboardingQuestion? = null,
     val textReplyTo: String? = null,
@@ -242,7 +244,7 @@ class OnboardingChatModel(
             val known = state.items.mapTo(HashSet()) { it.id }
             val items = state.items + (answer.items + listOfNotNull(accepted)).distinctBy { it.id }.filter { it.id !in known }
             // Settle the pending answer and bind the next question in a single update.
-            state.copy(items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = null,
+            state.copy(items = items, avatar = answer.avatar, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = null,
                 questionUi = answer.questionUi, textReplyTo = answer.textReplyTo,
                 setupUi = answer.setupUi.takeIf { answer.status == ChatStatus.Completable && items.lastOrNull()?.role == ChatRole.Agent })
         }

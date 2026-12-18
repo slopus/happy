@@ -170,7 +170,7 @@ final class PhoneDrawer: NSObject {
     private var rightToLeft: Bool { navigation?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft }
 
     private func show(_ rows: [Row]) {
-        list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home)) + HomeViewController.external(agentHome?.interview == true))
+        list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home)) + HomeViewController.external(agentHome?.interview))
     }
 
     /// A place's root wears this where a pushed screen has back.

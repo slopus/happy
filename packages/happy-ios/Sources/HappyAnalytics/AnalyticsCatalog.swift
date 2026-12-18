@@ -36,9 +36,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case paywallPurchased(product: Product)
     case paywallRestored(product: Product)
     case paywallCancelled(product: Product)
-    case onboardingCompleted(part: OnboardingPart, landsOn: LandsOn, duration: DurationBucket?)
+    case onboardingCompleted(part: OnboardingPart, landsOn: LandsOn, duration: DurationBucket?, avatar: InterviewAvatar? = nil)
     case onboardingWayChosen(way: OnboardingWay, surface: WaySurface)
-    case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?, previous: Place? = nil)
+    case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?, previous: Place? = nil, avatar: InterviewAvatar? = nil)
     case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case signInStarted(method: SignInStartMethod, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case permissionResult(permission: Permission, result: PermissionResult, surface: PermissionSurface)
@@ -165,12 +165,14 @@ public enum AnalyticsEvent: Equatable, Sendable {
             ["product": .word(product)]
         case .teamServerSignedIn, .cloudWaitlistNoticeShown, .cloudWaitlistNoticeOpened, .cloudWaitlistNoticeDismissed:
             [:]
-        case .onboardingCompleted(let part, let landsOn, let duration):
+        case .onboardingCompleted(let part, let landsOn, let duration, let avatar):
             ["part": .word(part), "lands_on": .word(landsOn)].merging(duration.map { ["duration": .word($0)] } ?? [:]) { $1 }
+                .merging(avatar.map { ["interview_avatar": .string($0.rawValue)] } ?? [:]) { $1 }
         case .onboardingWayChosen(let way, let surface):
             ["way": .word(way), "surface": .word(surface)]
-        case .onboardingStepViewed(let step, let surface, let previous):
+        case .onboardingStepViewed(let step, let surface, let previous, let avatar):
             ["step": .word(step)].merging(surface.map { ["surface": .word($0)] } ?? [:]) { $1 }.merging(Self.previous(previous)) { $1 }
+                .merging(avatar.map { ["interview_avatar": .string($0.rawValue)] } ?? [:]) { $1 }
         case .signInCompleted(let method, let isNewAccount, let surface, let provider):
             ["method": .word(method), "surface": .word(surface)].merging(isNewAccount.map { ["is_new_account": .bool($0)] } ?? [:]) { $1 }
                 .merging(Self.provider(provider, happyCloud: method == .happyCloud)) { $1 }
@@ -549,7 +551,7 @@ extension AnalyticsEvent {
     /// and done never.
     public enum OnboardingStep: String, AnalyticsWord {
         case welcome, installDesktop = "install_desktop", pair, serverSignIn = "server_sign_in"
-        case signIn = "sign_in", email, emailCode = "email_code", servers, createServer = "create_server", waitlist
+        case signIn = "sign_in", email, emailCode = "email_code", servers, interview, createServer = "create_server", waitlist
         case setup, sandbox, subscriptions, getApp = "get_app", connectPhone = "connect_phone", notifications, done
         case qrSignIn = "qr_sign_in", invite, profile
         case restoreAccount = "restore_account", customServer = "custom_server"

@@ -1,5 +1,6 @@
 package com.slopus.happy.onboarding
 
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.decode
@@ -16,8 +17,9 @@ class OnboardingIncomplete(val blocking: List<String>) : Exception("onboarding_i
 
 /** A Happy Cloud server's onboarding routes (T09's contract v6). */
 object OnboardingApi {
-    suspend fun interview(client: AgentClient) =
-        com.slopus.happy.connection.chatItems(client.decode<JsonObject>("GET", "/v0/onboarding/interview"))
+    suspend fun interview(client: AgentClient) = client.decode<JsonObject>("GET", "/v0/onboarding/interview").let {
+        com.slopus.happy.connection.chatItems(it) to ChatAvatar.from(it["avatar"].str)
+    }
 
     suspend fun read(client: AgentClient): CloudOnboarding = CloudOnboarding.parse(client.decode<JsonObject>("GET", "/v0/onboarding"))
 

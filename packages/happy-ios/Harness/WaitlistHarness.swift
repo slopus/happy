@@ -321,6 +321,7 @@ actor WaitlistCloud: HTTPTransport {
                             items[2 * index + 1]["text"] = text
                             items[2 * index + 1]["option_id"] = nil
                         }
+                        if ProcessInfo.processInfo.arguments.contains("-happyAvatar") { value["avatar"] = "happy" }
                         value["text_reply_to"] = String(page * 2)
                         value["items"] = items
                         if posted {

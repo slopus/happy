@@ -309,7 +309,7 @@ final class OnboardingDriver {
                     chief.started = false
                     chiefIntro = chief
                 }
-                Analytics.shared.onboardingCompleted(connection: id, landing: completion.landingAgentId)
+                Analytics.shared.onboardingCompleted(connection: id, landing: completion.landingAgentId, avatar: answered?.interviewAvatar)
                 ended(ticket, agent: completion.landingAgentId)
             } catch {
                 guard !Task.isCancelled, let self, !stopped else { return }

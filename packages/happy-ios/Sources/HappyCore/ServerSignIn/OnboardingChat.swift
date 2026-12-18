@@ -95,6 +95,15 @@ public struct OnboardingChatAnswer: Decodable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey { case replyTo = "reply_to", outcome, item }
 }
 
+/// The account service assigns this once. Only an explicit `happy` uses the app avatar.
+public enum InterviewAvatar: String, CaseIterable, Decodable, Sendable {
+    case founder, happy
+
+    public init(from decoder: Decoder) throws {
+        self = (try? decoder.singleValueContainer().decode(String.self)) == "happy" ? .happy : .founder
+    }
+}
+
 /// One read of the chat (`GET …/onboarding-chat`), and the answer to a
 /// message sent, which also says what became of it (`answer`).
 public struct OnboardingChatRead: Decodable, Equatable, Sendable {
@@ -109,10 +118,12 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public var server: CloudServer
     public var cursor: String
     public var answer: OnboardingChatAnswer?
+    private var avatar: InterviewAvatar?
+    public var interviewer: InterviewAvatar { avatar ?? .founder }
     private var question: JSONValue?
     private var setup: JSONValue?
     private enum CodingKeys: String, CodingKey {
-        case status, items, input, awaiting, server, cursor, answer, textReplyTo = "text_reply_to", question = "question_ui", setup = "setup_ui"
+        case status, items, input, awaiting, server, cursor, answer, avatar, textReplyTo = "text_reply_to", question = "question_ui", setup = "setup_ui"
     }
     public var questionUI: OnboardingQuestion? {
         guard status == .waiting, let awaiting, !awaiting.isEmpty,
@@ -328,6 +339,7 @@ public struct OnboardingChatState: Equatable, Sendable {
 
     public var items: [OnboardingChatItem] = []
     public var questionUI: OnboardingQuestion?
+    public var avatar: InterviewAvatar?
     public var setupUI: ConnectionStack?
     /// nil until the first read answers.
     public var status: OnboardingChatStatus?
@@ -391,6 +403,7 @@ public struct OnboardingChatState: Equatable, Sendable {
         if case .send? = problem, textReplyTo != read.textReplyTo { problem = nil }
         textReplyTo = read.textReplyTo
         status = read.status
+        avatar = read.interviewer
         questionUI = read.questionUI
         setupUI = items.last?.role == .agent ? read.setupUI : nil
         input = read.status == .waiting ? read.input : .none

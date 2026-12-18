@@ -28,6 +28,7 @@ import com.slopus.happy.R
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.MarkdownSpan
 import com.slopus.happy.chat.markdown.parseMessageMarkdown
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatOption
 import com.slopus.happy.connection.ChatRole
@@ -52,7 +53,7 @@ import java.time.Instant
 
 /** Poll only while this server’s page is resumed. A rotation keeps its answer and model. */
 @Composable
-internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onCompleted: (CloudServer, ChatSetup?) -> Unit, onBack: () -> Unit, canGoBack: Boolean) {
+internal fun OnboardingChatPage(track: @Composable (ChatAvatar) -> Unit, api: OnboardingChatApi, server: CloudServer, onCompleted: (CloudServer, ChatSetup?) -> Unit, onBack: () -> Unit, canGoBack: Boolean) {
     val context = LocalContext.current.applicationContext
     val model = viewModel(key = "onboarding-chat-${server.id}") {
         OnboardingChatModel(api, server.id, PrefsPendingAnswers(context.getSharedPreferences(PrefsPendingAnswers.PREFS, android.content.Context.MODE_PRIVATE)))
@@ -62,6 +63,7 @@ internal fun OnboardingChatPage(api: OnboardingChatApi, server: CloudServer, onC
         onPauseOrDispose { model.hide() }
     }
     val state by model.state.collectAsStateWithLifecycle()
+    state.avatar?.let { track(it) }
     OnboardingChatScreen(
         state = state,
         onSend = model::send,
@@ -145,7 +147,7 @@ internal fun OnboardingChatScreen(
             replyTo != null && onSend(replyTo, words)
         }),
         external = true,
-        agentFace = { HappyTeamFace() },
+        agentFace = if (state.avatar == null && state.items.isEmpty()) null else ({ HappyTeamFace(state.avatar ?: ChatAvatar.Founder) }),
         showsBack = history || canGoBack,
         showsComposer = replyTo != null,
         placeholder = input?.placeholder ?: stringResource(R.string.session_input_placeholder),
@@ -154,8 +156,9 @@ internal fun OnboardingChatScreen(
 }
 
 @Composable
-internal fun HappyTeamFace() {
-    Image(painterResource(R.drawable.happy_team), contentDescription = null, modifier = Modifier.size(28.dp).clip(CircleShape).testTag("happy-team-face"))
+internal fun HappyTeamFace(avatar: ChatAvatar) {
+    val image = if (avatar == ChatAvatar.Happy) R.drawable.chief_of_staff else R.drawable.happy_team
+    Image(painterResource(image), contentDescription = null, modifier = Modifier.size(28.dp).clip(CircleShape).testTag("happy-team-face"))
 }
 
 /** The footer is part of the transcript, so long translated options fit even on a small phone. */

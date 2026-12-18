@@ -188,6 +188,19 @@ final class InterviewTests: XCTestCase {
         XCTAssertEqual(flow.pinned, "plugins")
     }
 
+    func testInterviewAvatarIsAssignedByServerAndFallsBackToFounder() throws {
+        let first = try fixture("q1")
+        XCTAssertEqual(try page(first).interviewer, .founder)
+        for value in ["happy", "founder", "other"] {
+            let expected: InterviewAvatar = value == "happy" ? .happy : .founder
+            var state = OnboardingChatState()
+            state.apply(try page(#"{"avatar":"\#(value)","# + first.dropFirst()))
+            XCTAssertEqual(state.avatar, expected)
+            let raw = #"{"gates":[],"interview":{"completed":true,"avatar":"\#(value)"}}"#
+            XCTAssertEqual(try JSONDecoder().decode(Onboarding.self, from: Data(raw.utf8)).interviewAvatar, expected)
+        }
+    }
+
     func testOnlyCreatorFlagShowsHistory() throws {
         func available(_ value: String) throws -> Bool {
             let body = #"{"finished":true,"gates":[],"interview":\#(value)}"#

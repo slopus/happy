@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.chat.markdown.MarkdownBlock
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatAnswer
 import com.slopus.happy.connection.ChatMessage
 import com.slopus.happy.connection.ChatOption
@@ -165,7 +166,7 @@ class InterviewTest {
             }
         }
         var chosen: Pair<CloudServer, ChatSetup?>? = null
-        rule.setHappyContent { OnboardingChatPage(api, temporary, { server, setup -> chosen = server to setup }, {}, false) }
+        rule.setHappyContent { OnboardingChatPage({}, api, temporary, { server, setup -> chosen = server to setup }, {}, false) }
         rule.node(ConversationComposerTags.INPUT).performTextInput("A garden")
         rule.node(ConversationComposerTags.PRIMARY).performClick()
         rule.onNodeWithText("Solo").performClick()
@@ -189,6 +190,22 @@ class InterviewTest {
 
     private fun sample(name: String) = File("../../happy-ios/Tests/HappyCoreTests/Fixtures/GenUI/interview-$name.json").readText()
     private fun parseSample(text: String) = onboardingChat(Json.parseToJsonElement(text).jsonObject, CloudServer("tap", "new-workspace", ""))
+
+    @Test fun serverAvatarDefaultsAndHappyOpening() {
+        fun first(avatar: String) = parseSample(sample("q1").replaceFirst("{", """{"avatar":"$avatar","text_reply_to":"0","""))
+        assertEquals(ChatAvatar.Founder, parseSample(sample("q1")).avatar)
+        assertEquals(ChatAvatar.Founder, first("unknown").avatar)
+        val question = first("happy")
+        assertEquals(ChatAvatar.Happy, question.avatar)
+        val completed = Json.parseToJsonElement("""{"gates":[],"interview":{"completed":true,"avatar":"happy"}}""").jsonObject
+        assertEquals(ChatAvatar.Happy, CloudOnboarding.parse(completed).interviewAvatar)
+        val state = OnboardingChatState(items = question.items, status = question.status, avatar = question.avatar,
+            awaiting = question.awaiting, input = question.input, questionUi = question.questionUi, textReplyTo = question.textReplyTo)
+        rule.setHappyContent { OnboardingChatScreen(state, onRetry = {}, onBack = {}) }
+        rule.onAllNodesWithTag("happy-team-face", useUnmergedTree = true).assertCountEquals(2)
+        rule.node("genui").assertIsDisplayed()
+        shot("android-happy-avatar")
+    }
 
     @Test fun tapQuestions() = tapThrough(false)
     @Test fun freeFormReplies() = tapThrough(false, typed = true)

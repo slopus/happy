@@ -82,8 +82,8 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     page<InterviewRoute> { entry ->
         val id = entry.toRoute<InterviewRoute>().connectionId
         val session = graph.agentSessions.session(id)
-        val available = session?.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.onboarding?.hasInterview == true
-        if (available && session != null) InterviewHistory(session.client) { nav.popBackStack() }
+        val avatar = session?.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.onboarding?.interviewAvatar
+        if (avatar != null && session != null) InterviewHistory(session.client, avatar) { nav.popBackStack() }
         else LaunchedEffect(entry) { nav.popBackStack() }
     }
     page<PairingRoute> { Pairing(graph, nav) }

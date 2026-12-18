@@ -40,6 +40,13 @@ sealed interface ChatInput {
     data class Options(val options: List<ChatOption>) : ChatInput
 }
 
+enum class ChatAvatar {
+    Founder, Happy;
+    companion object {
+        fun from(value: String?) = if (value == "happy") Happy else Founder
+    }
+}
+
 /**
  * One read of the chat: [items] after the cursor asked from, [cursor] to ask from next, and
  * [awaiting], the agent item the input answers (null when nothing is asked).
@@ -54,6 +61,7 @@ data class OnboardingChat(
     val setupUi: com.slopus.happy.genui.RenderDocument? = null,
     val questionUi: OnboardingQuestion? = null,
     val textReplyTo: String? = null,
+    val avatar: ChatAvatar = ChatAvatar.Founder,
 )
 
 /** What became of an answer: [Accepted] as [item], or [Superseded], the agent having moved past what it answered. */
@@ -207,7 +215,7 @@ internal fun onboardingChat(body: JsonObject, server: CloudServer): OnboardingCh
     // Input matters only while waiting.
     val waiting = status == ChatStatus.Waiting
     return OnboardingChat(status, items, if (waiting) input else ChatInput.None, server, body.text("cursor"), body.text("awaiting").takeIf { waiting }, setupUi(body),
-        questionUi(body, input), body.text("text_reply_to"))
+        questionUi(body, input), body.text("text_reply_to"), ChatAvatar.from(body.text("avatar")))
 }
 
 /** The creator's read-only copy uses the same message format as the account API. */

@@ -34,6 +34,7 @@ import com.slopus.happy.analytics.AnalyticsAccount
 import com.slopus.happy.analytics.CloudJoinVia
 import com.slopus.happy.analytics.OnboardingStep
 import com.slopus.happy.analytics.OnboardingStepShown
+import com.slopus.happy.analytics.metric
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.PolicyDocument
@@ -901,12 +902,14 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     var formHeld by rememberSaveable { mutableStateOf(false) }
     val holdsForm = profile == null && createFormShows(screen, formHeld)
     if (formHeld != holdsForm) formHeld = holdsForm
-    CloudStepShown(graph, account, OnboardingStep.Waitlist.takeIf { screen is Screen.Reserved })
+    if (screen !is Screen.Chatting) CloudStepShown(graph, account, OnboardingStep.Waitlist.takeIf { screen is Screen.Reserved })
     when {
         profile != null && screen is Screen.Entering -> CloudProfile(graph, driver.entry.value, profile, back)
         // The temporary server on its way: the chat's page already, the agent about to speak.
         screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onRetry = {}, onBack = back, canGoBack = !screen.home.onlyChats)
         screen is Screen.Chatting -> OnboardingChatPage(
+            track = { avatar -> OnboardingStepShown(OnboardingStep.Interview, surface = { graph.signInSurface() },
+                account = { AnalyticsAccount.HappyCloud(null, null, null) }, avatar = avatar.metric()) },
             api = network.second?.chat ?: CloudOnboardingChat(account),
             server = screen.server,
             onCompleted = { named, action ->

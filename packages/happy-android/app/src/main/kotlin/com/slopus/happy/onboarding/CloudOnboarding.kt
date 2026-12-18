@@ -1,5 +1,6 @@
 package com.slopus.happy.onboarding
 
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.long
@@ -30,8 +31,9 @@ data class CloudOnboarding(
     /** Absent on older deployments. This answer belongs to this sign-in alone. */
     val desktopHandoff: DesktopHandoff? = null,
     /** The signed-in member can read the completed Happy Team conversation. */
-    val hasInterview: Boolean = false,
+    val interviewAvatar: ChatAvatar? = null,
 ) {
+    val hasInterview: Boolean get() = interviewAvatar != null
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
     /**
@@ -89,7 +91,7 @@ data class CloudOnboarding(
                 finished = json["finished"].bool ?: json["completed"].bool ?: false,
                 blocking = json["blocking"].strings.orEmpty(),
                 desktopHandoff = handoff,
-                hasInterview = json["interview"].obj?.get("completed").bool == true,
+                interviewAvatar = json["interview"].obj?.takeIf { it["completed"].bool == true }?.let { ChatAvatar.from(it["avatar"].str) },
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
                 chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let {

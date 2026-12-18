@@ -302,6 +302,20 @@ final class AnalyticsIdentityTests: XCTestCase {
 
     // MARK: Onboarding
 
+    func testInterviewExposesOnceAndOnlyTagsItsOwnCompletion() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        let screen = NSObject()
+        analytics.onboardingStepViewed(.interview, on: screen, avatar: .happy)
+        analytics.onboardingStepViewed(.interview, on: screen, avatar: .happy)
+        analytics.onboardingCompleted(connection: "cloud", landing: nil, avatar: .happy)
+        analytics.onboardingCompleted(connection: "cloud", landing: nil)
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["event"]?.stringValue }, ["onboarding_step_viewed", "onboarding_completed", "onboarding_completed"])
+        XCTAssertEqual(events.map { $0["properties"]?.objectValue?["interview_avatar"]?.stringValue }, ["happy", "happy", nil])
+    }
+
     func testAGateIsViewedThenCompletedOnceWithHowLongItTook() async throws {
         let http = http()
         let analytics = started(http)

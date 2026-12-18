@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -158,6 +159,7 @@ fun AgentDrawer(
     onSettings: () -> Unit,
     /** Onboarding's: Logout in Settings' place, and no Home or places. */
     onLogout: (() -> Unit)? = null,
+    interviewAvatar: ChatAvatar? = null,
     onInterview: (() -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
@@ -188,7 +190,7 @@ fun AgentDrawer(
                     val key = row.panelKey() ?: continue
                     DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = ((row as? AgentFeedRow.Feed)?.unread ?: (row as? AgentFeedRow.Inbox)?.unread)?.takeIf { it > 0 })
                 }
-                if (onInterview != null) InterviewShortcut(selected == MainPanelKey.INTERVIEW, onInterview)
+                if (onInterview != null && interviewAvatar != null) InterviewShortcut(selected == MainPanelKey.INTERVIEW, interviewAvatar, onInterview)
                 val shortcuts = items.places.filterIsInstance<AgentFeedRow.OpenSpace>()
                 if (shortcuts.isNotEmpty()) {
                     HomeSectionTitle(AgentFeedSection.Spaces, adds = null, modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).padding(top = AgentHomeSpec.cardGap))
@@ -289,10 +291,10 @@ private fun DrawerItem(
 
 /** External, in both the drawer and the tablet sidebar. Same inset and 56 dp target as a place. */
 @Composable
-internal fun InterviewShortcut(selected: Boolean, onClick: () -> Unit) {
+internal fun InterviewShortcut(selected: Boolean, avatar: ChatAvatar, onClick: () -> Unit) {
     Text(stringResource(R.string.cloud_chat_external), style = AgentDrawerSpec.empty, color = HappyTheme.colors.textSecondary,
         modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
-    DrawerItem(stringResource(R.string.cloud_chat_team), { HappyTeamFace() },
+    DrawerItem(stringResource(R.string.cloud_chat_team), { HappyTeamFace(avatar) },
         selected, MainPanelKey.INTERVIEW, onClick)
 }
 
@@ -330,7 +332,7 @@ fun AgentDrawerHost(
     // Asked again once signed in again: a session ended has none.
     val session = remember(id, ended) { graph.agentSessions.session(id) }
     val open = connection != null && !ended && connection.access == com.slopus.happy.connection.ServerAccess.Active
-    val interview = open && session?.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.onboarding?.hasInterview == true
+    val interview = if (open) session?.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.onboarding?.interviewAvatar else null
     val live = session?.feed?.collectAsStateWithLifecycle()?.value
     val feed = com.slopus.happy.ui.spaces.withOpenedSpaces(live?.takeIf { open } ?: AgentFeed.Empty, id)
     val stack by nav.backStackEntries.collectAsState()
@@ -358,7 +360,7 @@ fun AgentDrawerHost(
         name = connection?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
         accounts = rememberAccountMenu(graph),
         items = items,
-        selected = if (interview && root == MainPanelKey.INTERVIEW) root else AgentDrawerItems.selected(root, feed),
+        selected = if (interview != null && root == MainPanelKey.INTERVIEW) root else AgentDrawerItems.selected(root, feed),
         onSwitchAccount = { close(); switchAccount(it) },
         onConnect = { close(); connect() },
         onHome = { close(); panel.showHome() },
@@ -370,7 +372,8 @@ fun AgentDrawerHost(
         },
         onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },
         onLogout = { loggingOut = true }.takeIf { onboarding },
-        onInterview = if (interview) ({
+        interviewAvatar = interview,
+        onInterview = if (interview != null) ({
             close()
             panel.drawerOpener.open(MainPanelKey.INTERVIEW) { nav.navigate(InterviewRoute(id)) }
         }) else null,

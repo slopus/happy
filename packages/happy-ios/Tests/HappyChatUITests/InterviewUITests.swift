@@ -53,6 +53,14 @@ final class InterviewUITests: XCTestCase {
         XCTAssertTrue(offered)
     }
 
+    func testHappyAvatar() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "waitlistKeep", "-reset", "-letIn", "-interview", "-tapQuestions", "-happyAvatar", "-gates", "profile:done,plugins,inference"]
+        app.launch()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Build an app")).firstMatch.waitForExistence(timeout: 18))
+        capture("ios-happy-avatar")
+    }
+
     func testFreeFormRepliesAndChatGPT() {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "waitlistKeep", "-reset", "-letIn", "-interview", "-tapQuestions", "-gates", "profile:done,plugins,inference"]

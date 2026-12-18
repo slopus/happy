@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -8,7 +9,10 @@ import UIKit
 /// responses below the newest row can cause actions. The composer only sends text.
 final class CloudOnboardingChatViewController: CloudFullscreenViewController, CloudFlowScreen, AgentInputCardDelegate {
     private typealias Words = Strings.CloudOnboardingChat
-    private static let sender = ChatPersonFace(userId: HomeViewController.interviewID, mark: .happyTeam)
+    private var sender: ChatPersonFace? {
+        state.avatar.map { ChatPersonFace(userId: HomeViewController.interviewID, mark: $0 == .happy ? .happy : .happyTeam) }
+    }
+    private var shownAvatar: InterviewAvatar?
     let context: AppContext
     private let api: (any OnboardingChatAPI)?
     private let store: OnboardingChatPendingStore
@@ -43,9 +47,10 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         super.init(nibName: nil, bundle: nil)
     }
 
-    init(context: AppContext, history: AgentClient) {
+    init(context: AppContext, history: AgentClient, avatar: InterviewAvatar) {
         self.context = context
         self.history = history
+        state.avatar = avatar
         api = nil
         store = .memory()
         super.init(nibName: nil, bundle: nil)
@@ -60,7 +65,6 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         followsTextSize()
         title = Words.team
         surface.installTitle(Words.team, on: navigationItem)
-        surface.header.titleView.showFace(Self.sender)
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.hidesBackButton = !offersBack
         view.accessibilityIdentifier = "cloud-onboarding-chat"
@@ -90,13 +94,14 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private func readHistory() {
         guard let history else { return }
         reading?.cancel()
-        state = OnboardingChatState()
+        state.problem = nil
         redraw()
         reading = Task { [weak self] in
             do {
-                let items = try await history.interview()
+                let copy = try await history.interview()
                 guard let self, !Task.isCancelled else { return }
-                state.items = items
+                state.items = copy.items
+                state.avatar = copy.avatar
                 state.status = .completed
             } catch {
                 guard let self, !Task.isCancelled else { return }
@@ -182,6 +187,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let old = self.state
         if let previous = old.composerReplyTo, previous != state.composerReplyTo { card.text = "" }
         self.state = state
+        if let avatar = state.avatar, old.avatar == nil { Analytics.shared.onboardingStepViewed(.interview, on: self, avatar: avatar) }
         if state != old { redraw() }
         if state.signedOut, !old.signedOut { driver?.send(.sessionEnded) }
     }
@@ -243,6 +249,10 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
 
     private func redraw() {
         guard isViewLoaded else { return }
+        if shownAvatar != state.avatar, let sender {
+            surface.header.titleView.showFace(sender)
+            shownAvatar = state.avatar
+        }
         buttons.forEach { $0.removeFromSuperview() }
         buttons = []
         controls.isUserInteractionEnabled = !handedOff && !state.completing
@@ -358,7 +368,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let footer = OnboardingChatLayout(width: width, maxContentWidth: maxWidth, sizes: sizes)
         for (button, frame) in zip(buttons, footer.frames) { button.setLayoutFrame(frame) }
         transcript.footer = buttons.isEmpty ? nil : (controls, footer.height)
-        let key = ChatPlanner.Key(width: width, maxContentWidth: maxWidth, environment: traitCollection.textEnvironment, agentFace: Self.sender)
+        let key = ChatPlanner.Key(width: width, maxContentWidth: maxWidth, environment: traitCollection.textEnvironment, agentFace: sender)
         guard width > 0, planned != key else { return }
         planned = key
         planning?.cancel()

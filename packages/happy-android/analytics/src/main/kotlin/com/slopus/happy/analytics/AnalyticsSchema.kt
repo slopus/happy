@@ -180,6 +180,7 @@ object AnalyticsSchema {
             "sign_in_provider" to provider,
         ),
         "onboarding_step_viewed" to mapOf(
+            "interview_avatar" to oneOf<InterviewAvatar>(optional = true),
             "step" to Field(Rule.OneOf(OnboardingStep.entries.map { it.wire }.toSet() + stepsNotSent)),
             "surface" to oneOf<OnboardingSurface>(optional = true),
             "previous_screen" to previous,
@@ -204,6 +205,7 @@ object AnalyticsSchema {
         ),
         "onboarding_gate_blocked" to mapOf("gate" to gate, "reason" to oneOf<GateBlock>()),
         "onboarding_completed" to mapOf(
+            "interview_avatar" to oneOf<InterviewAvatar>(optional = true),
             "part" to oneOf<OnboardingPart>(optional = true),
             "lands_on" to oneOf<LandsOn>(optional = true),
             "duration" to oneOf<DurationBucket>(optional = true),

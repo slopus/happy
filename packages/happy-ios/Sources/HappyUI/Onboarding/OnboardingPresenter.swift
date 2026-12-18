@@ -106,7 +106,7 @@ final class OnboardingPresenter {
 
     func render() {
         let flow = driver.flow
-        (home as? AgentHomeViewController)?.interview = session.isCloud && flow.onboarding?.hasInterview == true
+        (home as? AgentHomeViewController)?.interview = session.isCloud ? flow.onboarding?.interviewAvatar : nil
         if !flow.covered { cover?.removeFromSuperview(); cover = nil }
         guard let home, flow.top != .other else { return }
         if let onboarding = flow.onboarding, session.isCloud {
