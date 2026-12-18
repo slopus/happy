@@ -54,6 +54,9 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
     /// Present only for a manager and never taken from a chat result.
     public let sharing: Sharing?
     public let forkedFrom: Source?
+    /// The person may share it with people (`POST /v0/shares`): its owner
+    /// or a manager. Missing, from an older server, is no.
+    public let canShare: Bool?
 
     var valid: Bool {
         HappyLink.isInstanceID(id) && type == "html" && UUID(uuidString: version) != nil &&

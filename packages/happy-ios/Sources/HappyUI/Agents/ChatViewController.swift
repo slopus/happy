@@ -273,6 +273,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// the title keeps the bar's middle; a new task gets it once the
     /// computer has made it.
     private var viewers: ViewersFloat?
+    /// An automaton's conversation: Share in the header, and the automaton
+    /// named to the viewers stream while on screen.
+    private var automatonShare: AutomatonShare?
     /// The conversation's pinned messages, under the bar where the
     /// server keeps them.
     private var pinned: PinnedMessages?
@@ -619,6 +622,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         focusIfReady()
+        automatonShare?.appeared()
         // The edge's swipe is always back's, on every page.
         if pagesOn, !popWaits, let pop = navigationController?.interactivePopGestureRecognizer {
             popWaits = true
@@ -681,6 +685,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         unavailable.hide(animated: false)
+        automatonShare?.disappeared()
         #if DEBUG
         composeTrace?.event("didDisappear")
         if isMovingFromParent || navigationController == nil { composeTrace?.stop() }
@@ -1193,15 +1198,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// Compose, at the bar's right.
-    private lazy var composeItems = HeaderBar.trailing([
-        .compose: HeaderBar.composeItem { [weak self] in self?.compose() },
-    ])
+    private lazy var composeItem = HeaderBar.composeItem { [weak self] in self?.compose() }
 
     /// New work's header is Back alone until its first send
     /// (`ConversationHeader`); every other conversation's has its name and
     /// Compose.
     private func showHeader(animated: Bool) {
-        ConversationHeader.show(headerShown, title: header, items: mayWrite == true ? composeItems : [], on: navigationItem, animated: animated)
+        var items: [HeaderBar.Trailing: UIBarButtonItem] = mayWrite == true ? [.compose: composeItem] : [:]
+        if !previewing, let share = automatonShare?.barItem(from: self) { items[.share] = share }
+        ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), on: navigationItem, animated: animated)
         updateViewers(animated: animated)
     }
 
@@ -1210,6 +1215,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The viewers of `agentId`, over the header's edge, under the
     /// screen's other floating parts.
     private func followViewers(_ agentId: String) {
+        let share = AutomatonShare(session: session, agentId: agentId)
+        share.changed = { [weak self] in self?.showHeader(animated: true) }
+        automatonShare = share
+        if viewIfLoaded?.window != nil { share.appeared() }
         let viewers = ViewersFloat(session: session, target: .agent(agentId), ground: UIColor(Palette.surface))
         viewers.changed = { [weak self] in self?.updateViewers(animated: true) }
         self.viewers = viewers

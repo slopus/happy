@@ -36,10 +36,12 @@ extension Search {
     /// What a result fuses under: the thing it opens, so the sidebar's
     /// row for it and every result naming it are one. A task, a bot or an
     /// automaton is its conversation (`agent:<agentId>`, as its row is
-    /// keyed). Anything else is its own `key`.
+    /// keyed), a Space `space:<spaceId>`, as the phone keys its own.
+    /// Anything else is its own `key`.
     public static func fusionKey(_ result: Result) -> String {
         switch result.type {
         case "task", "bot", "automaton": result.agentId.map { "agent:\($0)" } ?? result.key
+        case "space": result.spaceId.map { "space:\($0)" } ?? result.key
         default: result.key
         }
     }

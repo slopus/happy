@@ -20,6 +20,12 @@ final class SpaceViewController: UIViewController {
     private var following: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private let back = UIButton(type: .system)
+    /// Share… and Share Link…, opposite Back.
+    private let actions = UIButton(type: .system)
+    /// Who else has this Space open (`ViewersSlotView`); while it is in the
+    /// window, the viewers stream names the Space.
+    private lazy var viewers = ViewersSlotView(session: session, target: .space(id), ground: UIColor(Palette.surface))
+    private lazy var viewersShown = ViewersAvailability(session: session)
     private let spinner = UIActivityIndicatorView(style: .medium)
 
     init(session: Session, id: String, preview: Bool, title: String? = nil) {
@@ -51,6 +57,24 @@ final class SpaceViewController: UIViewController {
         back.accessibilityIdentifier = "space-back"
         back.addAction(UIAction { [weak self] _ in self?.goBack() }, for: .touchUpInside)
         view.addSubview(back)
+        var actionsLook = UIButton.Configuration.glass()
+        actionsLook.cornerStyle = .capsule
+        actionsLook.image = UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
+        actionsLook.baseForegroundColor = .label
+        actions.configuration = actionsLook
+        actions.accessibilityLabel = W.controls
+        actions.accessibilityIdentifier = "space-actions"
+        actions.showsMenuAsPrimaryAction = true
+        actions.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.actionItems() ?? []) }])
+        actions.isHidden = true
+        view.addSubview(actions)
+        viewers.translatesAutoresizingMaskIntoConstraints = true
+        viewers.isHidden = !viewersShown.shown
+        viewersShown.changed = { [weak self] in
+            guard let self else { return }
+            viewers.isHidden = !viewersShown.shown
+        }
+        view.addSubview(viewers)
         var offered = session.snapshot.references.servesSpaces
         access = session.watch { [weak self] snapshot in
             let enabled = snapshot.references.servesSpaces
@@ -114,6 +138,8 @@ final class SpaceViewController: UIViewController {
         super.viewDidLayoutSubviews()
         let placement = layout
         back.frame = placement.back
+        actions.frame = placement.actions
+        viewers.frame = placement.viewers
         browser?.view.frame = view.bounds
         browser?.setSpaceInsets(placement.insets)
         spinner.setLayoutFrame(ArtifactMediaLayout.spinner(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)))
@@ -123,6 +149,19 @@ final class SpaceViewController: UIViewController {
         super.viewDidAppear(animated)
         becomeFirstResponder()
         remember()
+        // Shared with the person: open, it is new no longer.
+        Task { [engine = session.engine, id] in await engine.markShareSeen(.space(id)) }
+    }
+
+    /// Share… where the person may share this Space, and its link.
+    private func actionItems() -> [UIMenuElement] {
+        guard let edition, !isBeingDismissed else { return [] }
+        return ShareActions.actions(.space(id), title: edition.version.title, canShare: edition.space.canShare, preview: preview, session: session, from: self, source: actions)
+    }
+
+    /// The actions button shows once there is something in it.
+    private func updateActions() {
+        actions.isHidden = edition == nil || actionItems().isEmpty
     }
 
     /// Only the initial open affects recency. Recovery may restore this
@@ -144,6 +183,7 @@ final class SpaceViewController: UIViewController {
         browser?.removeFromParent()
         browser = nil
         edition = nil
+        updateActions()
     }
 
     private func unavailable(_ text: String) {
@@ -209,11 +249,14 @@ final class SpaceViewController: UIViewController {
             browser.setSpaceInsets(layout.insets)
             browser.view.frame = view.bounds
             view.insertSubview(browser.view, belowSubview: back)
+            view.bringSubviewToFront(viewers)
+            view.bringSubviewToFront(actions)
             browser.didMove(toParent: self)
             self.browser = browser
             view.setNeedsLayout()
         }
         self.edition = edition
+        updateActions()
         back.accessibilityValue = nil
         contentUnavailableConfiguration = nil
         remember()

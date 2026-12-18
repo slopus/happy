@@ -70,6 +70,9 @@ final class HomeViewController: UIViewController {
     /// once each for their pictures (`GET /v0/users`); those asked for.
     private var people: [String: TeamUser] = [:]
     private var peopleAsked: Set<String> = []
+    /// The Spaces the person joined, read as search opens, searched as it types.
+    private var spaceApps: [SpaceApp] = []
+    private var spacesReading: Task<Void, Never>?
 
     /// One of desktop's palette actions (`actionRows`), as a phone has them.
     private struct QuickAction {
@@ -99,9 +102,15 @@ final class HomeViewController: UIViewController {
         didSet { if placesInDrawer != oldValue { sidebar.apply(listed(snapshot.rows)) } }
     }
 
-    /// The rows home's list draws.
+    /// The rows home's list draws: a Space or an automaton shared with
+    /// the person says by whom while it is new, in the screens' language.
     private func listed(_ rows: [Row]) -> [Row] {
-        placesInDrawer ? Drawer.home(rows) : rows
+        (placesInDrawer ? Drawer.home(rows) : rows).map { row in
+            guard row.share?.new == true, row.detail == nil else { return row }
+            var row = row
+            row.detail = Strings.Shares.sharedBy(row.sharedByName)
+            return row
+        }
     }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
@@ -160,7 +169,7 @@ final class HomeViewController: UIViewController {
         sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onSwipe = { [weak self] row in self?.swiped(row) }
-        sidebar.menu = { [weak self] row in self?.messagingMenu(row) }
+        sidebar.menu = { [weak self] row in self?.messagingMenu(row) ?? self?.sharedMenu(row) }
         sidebar.spaceRemoval = { [weak self] row in self?.spaceRemoval(row) }
         sidebar.onAdd = { [weak self] row in self?.add(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
@@ -422,6 +431,7 @@ final class HomeViewController: UIViewController {
         search = Search()
         resultsView.clear()
         watchCatalogs()
+        readSpaces()
         showResults()
         // The status bar takes the results to their top, never home under them.
         sidebar.list.scrollsToTop = false
@@ -438,6 +448,8 @@ final class HomeViewController: UIViewController {
         search?.asking?.cancel()
         search = nil
         stopCatalogs()
+        spacesReading?.cancel()
+        spacesReading = nil
         let gone = { [weak self] in
             // Search opened again while it faded: it stays.
             guard let self, search == nil else { return }
@@ -497,9 +509,11 @@ final class HomeViewController: UIViewController {
     /// it. A sidebar row opens as the sidebar opens it. `best` is where the
     /// list stands among the other sections (`Search.foundBest`).
     private func foundResults(for query: String, remote answer: [HappyCore.Search.Result]?) -> (rows: [Row], runs: [String: () -> Void], best: Int) {
-        let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, query: query).prefix(HappyCore.Search.foundLimit))
+        let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, spaces: servesSpacesNow ? spaceApps : [],
+                                                 automata: agentHome.automata.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, query: query).prefix(HappyCore.Search.foundLimit))
         let names = searchNames()
-        let servesSpaces = session?.snapshot.references.servesSpaces == true
+        // A Space found opens only where the computer serves Spaces.
+        let servesSpaces = servesSpacesNow
         let remote = (answer ?? []).filter { $0.type != "space" || servesSpaces }.compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
         let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { (HappyCore.Search.fusionKey($0.result), $0.result.rank) })
         var rows: [Row] = []
@@ -519,6 +533,14 @@ final class HomeViewController: UIViewController {
                 case .artifact(let artifact):
                     row = Row(id: id, nodeId: id, kind: .result, label: artifact.title, mark: .glyph(artifact.live ? "globe-outline" : HappyCore.Search.artifactGlyph(artifact.type)))
                     runs[id] = { [weak self] in self?.openArtifact(id: artifact.id, type: artifact.type, title: artifact.title, row: id) }
+                case .space(let spaceId, let title, let preview):
+                    row = Row(id: id, nodeId: id, kind: .result, label: title, mark: .glyph("layers"))
+                    runs[id] = { [weak self] in self?.open(.space(id: spaceId, preview: preview, title: title), row: id) }
+                case .automaton(let automaton):
+                    row = Row(id: id, nodeId: id, kind: .result, label: automaton.name, mark: .glyph(Rows.automatonGlyph))
+                    if let agentId = automaton.agentId {
+                        runs[id] = { [weak self] in self?.open(.conversation(agentId: agentId, title: automaton.name), row: id) }
+                    }
                 }
                 // What the computer found in the content, where it found the thing too.
                 row.detail = one.remote.flatMap { remote[$0].shown.snippet } ?? local[index].detail
@@ -591,6 +613,7 @@ final class HomeViewController: UIViewController {
             if case .glyph(let glyph) = row.mark { return glyph }
             return Rows.surfaceGlyph(row.surfaceType)
         case "task", "bot", "agent": return "agents"
+        case "automaton": return Rows.automatonGlyph
         default:
             if case .glyph(let glyph) = row.mark { return glyph }
             return "agents"
@@ -802,6 +825,8 @@ final class HomeViewController: UIViewController {
     func open(_ row: Row, animated: Bool = true) {
         guard let session else { return }
         Task { await session.store.attentionInput() }
+        // Shared with the person: opened, it is new no longer.
+        if let share = row.share { Task { await session.engine.markShareSeen(share.item) } }
         // A quick action or a setting search found; the search stays for coming back.
         if row.kind == .result {
             view.window?.endEditing(true)
@@ -824,6 +849,10 @@ final class HomeViewController: UIViewController {
         case .space where row.openSpace != nil:
             guard let viewer = place(row) else { return }
             present(viewer, animated: animated)
+        case .space where row.targetKind == "space":
+            // A Space shared with the person: its published version.
+            guard let id = row.targetId, session.snapshot.references.servesSpaces else { return }
+            present(SpaceViewController(session: session, id: id, preview: false, title: row.label), animated: animated)
         case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
@@ -970,6 +999,29 @@ final class HomeViewController: UIViewController {
         case "feed": return FeedViewController(session: session)
         case "inbox": return InboxViewController(session: session)
         default: return nil
+        }
+    }
+
+    /// A row shared with the person: Share… where they may share it on,
+    /// and its link.
+    private func sharedMenu(_ row: Row) -> [[MenuItem]]? {
+        guard let share = row.share, let session, let host = parent ?? navigationController?.topViewController else { return nil }
+        let items = ShareActions.menuItems(share.item, title: row.label, canShare: share.canShare, agentId: share.agentId, session: session, from: host)
+        return items.isEmpty ? nil : [items]
+    }
+
+    /// Whether the computer serves Spaces, so a Space found can open.
+    private var servesSpacesNow: Bool { session?.snapshot.references.servesSpaces == true }
+
+    /// The Spaces the person joined, read once each time search opens, and
+    /// the results shown again with them.
+    private func readSpaces() {
+        spacesReading?.cancel()
+        guard let session, servesSpacesNow else { return }
+        spacesReading = Task { [weak self, client = session.client] in
+            guard let page = try? await client.spaceApps(query: "", joined: true), !Task.isCancelled, let self, search != nil else { return }
+            spaceApps = page.spaces
+            showResults()
         }
     }
 

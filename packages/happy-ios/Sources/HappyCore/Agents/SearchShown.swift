@@ -224,7 +224,7 @@ extension Search {
             guard let agentId = result.agentId else { return nil }
             let name = result.name ?? ""
             shown = Shown(title: name, detail: joined([agentKindLabel(result.type), result.username.map { "@\($0)" }, result.archived == true ? "Archived" : nil]),
-                          glyph: "agents", opens: .conversation(agentId: agentId, title: name))
+                          glyph: result.type == "automaton" ? Rows.automatonGlyph : "agents", opens: .conversation(agentId: agentId, title: name))
         case "channel":
             // An archived channel the reader isn't in can't be joined.
             guard let channelId = result.channelId, result.joined == true || result.archived != true else { return nil }
