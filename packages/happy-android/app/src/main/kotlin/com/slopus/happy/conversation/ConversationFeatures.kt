@@ -24,6 +24,8 @@ data class ConversationFeatures(
     val inbox: Boolean = false,
     /** `readReceipts`: one tick sent, two read, and who read a message when (§5.1-5.5). */
     val readReceipts: Boolean = false,
+    /** `shares`: Spaces and automata are shared with people (`/v0/shares`), and their viewers are kept. */
+    val shares: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -31,7 +33,7 @@ data class ConversationFeatures(
             fun flag(name: String) = capabilities?.get(name) == JsonPrimitive(true)
             return ConversationFeatures(
                 flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"),
-                searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"),
+                searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
             )
         }
     }

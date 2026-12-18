@@ -97,6 +97,25 @@ sealed interface AgentFeedRow {
         override val key get() = "dm-$channelId"
     }
 
+    /**
+     * A Space or an automaton someone shared with the person, in Recent by when it was shared
+     * (`GET /v0/shares`): [byName] is who shared it, as home names them; [new] until the person opens it.
+     * An automaton opens its conversation ([agentId]); a Space its published version.
+     */
+    data class Shared(
+        val item: com.slopus.happy.shares.ShareItem,
+        val title: String,
+        val byUserId: String,
+        val byName: String?,
+        val at: Long,
+        val new: Boolean,
+        val message: String? = null,
+        val agentId: String? = null,
+        val canShare: Boolean = false,
+    ) : AgentFeedRow {
+        override val key get() = "shared-${item.wire}"
+    }
+
     /** One conversation; its subtasks follow it, a level in. */
     data class Conversation(
         val agentId: String,
@@ -278,6 +297,8 @@ data class AgentFeed(
             hideSubtasks: Boolean = false,
             /** The inbox's unread (§12); null where the server keeps none, and home has no Inbox row. */
             inboxUnread: Int? = null,
+            /** What was shared with the person (`GET /v0/shares`), newest first: in Recent by when it was shared. */
+            shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -360,7 +381,7 @@ data class AgentFeed(
 
             val bots = catalog.bots.values.filter(::active).sortedWith(byOrderKey)
             val tasks = catalog.memberships.values.sortedWith(if (recent) byRecent(catalog) else byOrderKey)
-                .mapNotNull { membership -> membership.string("taskId")?.let(catalog.tasks::get)?.takeIf(::active) }
+                .mapNotNull { membership -> membership.string("taskId")?.let(catalog.tasks::get)?.takeIf(::active)?.let { it to recentAt(catalog, membership) } }
             // The worktrees bots' and tasks' subtasks work in: listed under those subtasks, not again under their project.
             val owned = HashSet<String>()
             fun collect(agentId: String) {
@@ -370,7 +391,7 @@ data class AgentFeed(
                     collect(id)
                 }
             }
-            (bots + tasks).forEach { owner -> (owner["agent"] as? JsonObject)?.string("id")?.let(::collect) }
+            (bots + tasks.map { it.first }).forEach { owner -> (owner["agent"] as? JsonObject)?.string("id")?.let(::collect) }
 
             /** A bot's row and its subtasks', as the Bots list draws it. */
             fun botRows(bot: JsonObject) {
@@ -439,7 +460,26 @@ data class AgentFeed(
             // Kept though every bot is hidden: its + may make the first ([withoutEmptyBots] drops it where it can't).
             rows += AgentFeedRow.Section(AgentFeedSection.Bots)
             bots.forEach(::botRows)
-            section(AgentFeedSection.Tasks) { tasks.forEach(::taskRows) }
+            fun sharedRow(entry: com.slopus.happy.shares.SharedEntry) {
+                // An automaton home already lists, or one with no conversation to open, isn't listed again.
+                if (entry.agentId != null && entry.agentId in shown) return
+                if (entry.item is com.slopus.happy.shares.ShareItem.Automaton && entry.agentId == null) return
+                rows += AgentFeedRow.Shared(
+                    entry.item, entry.title, entry.byUserId,
+                    byName = if (entry.byUserId == catalog.userId) null else users[entry.byUserId]?.name?.takeIf { it.isNotBlank() },
+                    at = entry.at, new = entry.new, message = entry.message, agentId = entry.agentId, canShare = entry.canShare,
+                )
+            }
+            section(AgentFeedSection.Tasks) {
+                // Shared things by when they were shared, among the tasks by their activity; first where Recent keeps the person's order.
+                val pending = shared.sortedByDescending { it.at }.toMutableList()
+                for ((task, at) in tasks) {
+                    if (recent) while (pending.isNotEmpty() && pending.first().at > at) sharedRow(pending.removeAt(0))
+                    else while (pending.isNotEmpty()) sharedRow(pending.removeAt(0))
+                    taskRows(task)
+                }
+                pending.forEach(::sharedRow)
+            }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
                     val id = project.string("id") ?: return@forEach
@@ -473,15 +513,15 @@ data class AgentFeed(
          * Recent's order: `max(agent.lastActivityAt, membership.returnedAt)`
          * newest first, then by task ID (docs/pinned-tasks.md).
          */
-        private fun byRecent(catalog: AgentCatalog): Comparator<JsonObject> {
-            fun recentAt(membership: JsonObject): Long {
-                val taskId = membership.string("taskId")
-                val agentId = (catalog.tasks[taskId]?.get("agent") as? JsonObject)?.string("id")
-                val active = (agentId?.let(catalog.agents::get)?.get("lastActivityAt") as? JsonPrimitive)?.longOrNull ?: 0
-                val back = (membership["returnedAt"] as? JsonPrimitive)?.longOrNull ?: 0
-                return maxOf(active, back)
-            }
-            return compareByDescending<JsonObject>(::recentAt).thenBy { it.string("taskId") }
+        private fun byRecent(catalog: AgentCatalog): Comparator<JsonObject> =
+            compareByDescending<JsonObject> { recentAt(catalog, it) }.thenBy { it.string("taskId") }
+
+        private fun recentAt(catalog: AgentCatalog, membership: JsonObject): Long {
+            val taskId = membership.string("taskId")
+            val agentId = (catalog.tasks[taskId]?.get("agent") as? JsonObject)?.string("id")
+            val active = (agentId?.let(catalog.agents::get)?.get("lastActivityAt") as? JsonPrimitive)?.longOrNull ?: 0
+            val back = (membership["returnedAt"] as? JsonPrimitive)?.longOrNull ?: 0
+            return maxOf(active, back)
         }
 
         private val byOrderKey = compareBy<JsonObject>({ it.string("orderKey") ?: "\uFFFF" }, { it.string("id") ?: it.string("taskId") })

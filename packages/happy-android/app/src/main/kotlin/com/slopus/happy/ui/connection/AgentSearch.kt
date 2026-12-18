@@ -286,6 +286,10 @@ data class AgentSearchSources(
     val artifacts: List<Artifact> = emptyList(),
     /** The active tasks the person isn't in, which home doesn't list (desktop's task directory). */
     val tasks: List<Task> = emptyList(),
+    /** The Spaces the phone holds (open ones and those shared with the person), found as the daemon finds them. */
+    val spaces: List<SearchHit.Space> = emptyList(),
+    /** The automata the person sees (`GET /v0/automata`), each opening its conversation. */
+    val automata: List<SearchHit.Automaton> = emptyList(),
 ) {
     data class Surface(val row: AgentFeedRow.Surface, val joined: Boolean, val updatedAt: Long = 0)
 
@@ -410,7 +414,9 @@ private class Local(
     /** What it is and where, under its title (desktop's own rows' meta). */
     val detail: String? = null,
     val updatedAt: Long = 0,
-    val result: (HomeCardPlace) -> AgentSearchResult,
+    /** What it is as the daemon would have said it, for what the phone draws no row of (a Space, an automaton). */
+    val hit: SearchHit? = null,
+    val result: (HomeCardPlace) -> AgentSearchResult?,
 ) {
     /** How well its name answers the query ([AgentSearch.rank]), once ranked. */
     var rank = 0
@@ -448,6 +454,14 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
         // The daemon finds a document by this key too, so one found here by its title isn't offered again for its words.
         val key = if (artifact.ref.type == CollaborativeType.DOCUMENT) "document:${artifact.ref.id}" else "artifact:${artifact.ref.id}"
         candidates += Local(key, artifact.ref.title, listOf(kind), 0, kind, artifact.updatedAt) { AgentSearchResult.Artifact(artifact.ref, it) }
+    }
+    // Spaces and automata have no home row: found here, they draw and open as the daemon's own results do.
+    if (feed.spaces) for (space in sources.spaces) {
+        candidates += Local(space.key, space.title, listOf(words.space), if (space.joined) 0 else 1, hit = space) { null }
+    }
+    for (automaton in sources.automata) {
+        if (automaton.archived || automaton.agentId == null) continue
+        candidates += Local(SearchHit.fusionKey(automaton), automaton.name, listOfNotNull(words.automaton, automaton.username), 0, hit = automaton) { null }
     }
     val folders = conversationFolders(feed)
     // The depth of the bot or task the rows under it are subtasks of, and the titles they add to what finds it.
@@ -579,8 +593,8 @@ fun agentSearchResults(
     val found = ArrayList<AgentSearchResult>()
     fused.forEachIndexed { index, one ->
         val place = HomeCardPlace(first = index == 0, last = index == fused.lastIndex)
-        val hit = one.remote
         val mine = one.local
+        val hit = one.remote ?: mine?.hit
         // A thing both found is the phone's row, with the words the daemon found it by under it.
         val snippet = hit?.let(::searchHitSnippet)
         found += AgentSearchResult.Found(

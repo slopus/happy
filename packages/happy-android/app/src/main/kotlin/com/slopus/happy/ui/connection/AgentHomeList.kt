@@ -47,6 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.slopus.happy.ui.spaces.guardRemovedSpace
@@ -126,6 +128,10 @@ object AgentHomeTags {
     const val ROW_MARK = "agentHome.rowMark"
     /** A draft task's "Draft" after its title. */
     const val ROW_DRAFT = "agentHome.rowDraft"
+    /** A shared thing's "New" while the person hasn't opened it. */
+    const val ROW_NEW = "agentHome.rowNew"
+    /** A shared thing's "Shared by …" under its title, while it is new. */
+    const val ROW_SHARED_BY = "agentHome.rowSharedBy"
     /** The Feed row's unread count. */
     const val ROW_COUNT = "agentHome.rowCount"
     const val ROW_DIVIDER = HomeCardTags.DIVIDER
@@ -467,7 +473,7 @@ internal fun AgentHomeCardRow(
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
-        height = AgentHomeSpec.rowHeight(),
+        height = if ((item.row as? AgentFeedRow.Shared)?.new == true) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
         dividerStart = titleStart(item.row),
         modifier = modifier,
         tag = tag,
@@ -487,9 +493,95 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
+            is AgentFeedRow.Shared -> SharedHomeRow(row, LocalSharedRowActions.current)
             is AgentFeedRow.Section -> Unit
         }
     }
+}
+
+/** What a shared row does: opens it, and its hold's Share… and Share link where it has them. */
+@Immutable
+class SharedRowActions(
+    val onOpen: (AgentFeedRow.Shared) -> Unit,
+    /** Share… on: null where the server has no shares. */
+    val onShare: ((AgentFeedRow.Shared) -> Unit)? = null,
+    /** Its link to the Android sharesheet; null where it has none. */
+    val link: (AgentFeedRow.Shared) -> String? = { null },
+    val onShareLink: (String) -> Unit = {},
+)
+
+/** The shared rows' actions, given by home; none where it gives none (tests, fixtures). */
+val LocalSharedRowActions = staticCompositionLocalOf<SharedRowActions?> { null }
+
+/** A shared thing's mark: a Space's layers on blue, an automaton's sparkles on purple. */
+@Composable
+internal fun SharedMark(item: com.slopus.happy.shares.ShareItem, size: Dp = AgentHomeSpec.mark) = when (item) {
+    is com.slopus.happy.shares.ShareItem.Space -> TileMark(Ionicon.LayersOutline, RowTile.Blue, size)
+    is com.slopus.happy.shares.ShareItem.Automaton -> TileMark(Ionicon.SparklesOutline, RowTile.Purple, size)
+}
+
+/**
+ * A Space or an automaton shared with the person, in Recent: its mark and title. While it is new
+ * (unopened) the title is semibold over "Shared by <name>", with a "New" pill at its end; opened,
+ * it is a plain one-line row. A hold offers Share… where the person may share it on, and its link.
+ */
+@Composable
+private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) {
+    val colors = HappyTheme.colors
+    var menu by remember { mutableStateOf(false) }
+    val link = actions?.link?.invoke(row)
+    val share = actions?.onShare?.takeIf { row.canShare }
+    val holdable = share != null || link != null
+    val title = row.title.ifBlank { stringResource(if (row.item is com.slopus.happy.shares.ShareItem.Space) R.string.spaces_space else R.string.search_kind_automaton) }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .combinedClickable(role = Role.Button, onLongClick = if (holdable) ({ menu = true }) else null) { actions?.onOpen?.invoke(row) }
+                .padding(start = AgentHomeSpec.markInset, end = AgentHomeSpec.paddingEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { SharedMark(row.item) }
+            Column(Modifier.padding(start = AgentHomeSpec.markGap).weight(1f)) {
+                Text(
+                    title,
+                    style = if (row.new) AgentHomeSpec.title.copy(fontWeight = FontWeight.SemiBold) else AgentHomeSpec.title,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(AgentHomeTags.ROW_TITLE),
+                )
+                if (row.new) {
+                    Text(
+                        row.byName?.let { stringResource(R.string.shares_shared_by, it) } ?: stringResource(R.string.shares_done),
+                        style = AgentHomeSpec.detail,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(AgentHomeTags.ROW_SHARED_BY),
+                    )
+                }
+            }
+            if (row.new) NewPill(Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_NEW))
+        }
+        com.slopus.happy.ui.components.HappyDropdownMenu(menu, { menu = false }) {
+            if (share != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share), { menu = false; share(row) })
+            if (link != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share_link), { menu = false; actions.onShareLink(link) })
+        }
+    }
+}
+
+/** "New" in a small filled capsule: the unread blue, white words, 12/16 semibold, 8 at the sides. */
+@Composable
+internal fun NewPill(modifier: Modifier = Modifier) {
+    val fill = if (HappyTheme.colors.dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    Text(
+        stringResource(R.string.shares_new),
+        style = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.SemiBold),
+        color = Color.White,
+        maxLines = 1,
+        modifier = modifier.clip(RoundedCornerShape(50)).background(fill).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 /**
@@ -559,6 +651,10 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.Inbox -> MainPanelKey.INBOX
     is AgentFeedRow.Channel -> MainPanelKey.channel(row.channelId)
     is AgentFeedRow.DirectMessage -> MainPanelKey.channel(row.channelId)
+    is AgentFeedRow.Shared -> when (row.item) {
+        is com.slopus.happy.shares.ShareItem.Space -> MainPanelKey.space(row.item.id)
+        is com.slopus.happy.shares.ShareItem.Automaton -> row.agentId?.let(MainPanelKey::conversation)
+    }
     else -> null
 }
 
@@ -568,7 +664,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
-        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage -> 0 to true
+        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp

@@ -4092,9 +4092,38 @@ Recent over every task the person is in, then projects. On Happy Cloud
 ID; elsewhere (a Happy Agent) by the list's `orderKey`. A Space stays in the
 places card while open (`OpenSpace`), and automata have no home section
 (desktop's sidebar has none either): search finds them (`searchV2`'s
-`automaton`). A held draft task's preview menu ends with Discard draft.
+`automaton`, and the phone's own from `GET /v0/automata`). What was shared
+with the person joins Recent (see "Sharing Spaces and automata"). A held draft task's preview menu ends with Discard draft.
 Words are `strings_pins.xml` (Recent, a message's Pin and Unpin, Draft,
 Discard draft) in every locale. Tests: `AgentFeedTest`, `ConversationReadsTest`.
+
+### Sharing Spaces and automata
+
+Behind health's `capabilities.shares` (`ConversationFeatures.shares`,
+`AgentSession.sharesAvailable`). `shares/Shares.kt` is the wire and
+`SharesStore`: `GET /v0/shares`, read on every connect, on `sidebar.updated` and
+when home resumes; `GET /v0/automata`, mapped by `agentId`, read on connect
+and on any `automaton.*`. Mobile never reads `GET /v0/sidebar`. Opening a
+shared item (`SharesStore.seen`) clears its New at once, and `POST
+/v0/shares/seen` goes once, with one mutation ID, only when the item was new. The
+viewers stream naming the item clears it on the server too.
+`AgentFeed.derive(shared)` puts an `AgentFeedRow.Shared` in Recent by its `at`
+(on Happy Cloud among the tasks by activity, elsewhere before them). A new
+row is 66 high, with "Shared by <name>" and a New pill; once opened it is a
+plain 48 row (`SharedRowLayoutTest`). Its hold offers Share… (only where the
+entry's `canShare` is true) and Share link (the Android sharesheet,
+`shareLink`). Share… (`ui/shares/ShareDialog`) is a searchable multi-select
+of the server's members, with an optional message, that posts `POST
+/v0/shares`. Each refusal (403, 404, 400, 409, other) has its own words. Share…
+also appears in the Spaces catalog's ⋮ (`Space.canShare`), in the Space
+window's top-end controls (`SpacePresence`), and in an automaton's
+conversation bar (`AutomatonBarActions`). Each place hides it when
+`canShare` is missing. While a Space or automaton is on screen, the viewers
+stream names `{type:"space"}` or `{type:"automaton"}`
+(`ViewerTarget.space`/`automaton`). The Space window shows the same
+`ViewersSlot`. Search finds open and shared Spaces and the automata locally
+(`AgentSearchSources.spaces`/`automata`), drawn and opened as the daemon's
+results are. Words are `strings_shares.xml` in every locale.
 
 ### Read receipts
 

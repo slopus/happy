@@ -86,6 +86,9 @@ internal fun SpacesScreen(
     onDraft: (Space, Boolean) -> Unit = { _, _ -> },
     onFork: (SpaceTarget) -> Unit = {},
     onMemory: (SpaceTarget) -> Unit = {},
+    /** Share… for a Space the reader may share; null where the server has no shares. */
+    onShareWith: ((Space) -> Unit)? = null,
+    onShareLink: ((Space) -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -132,7 +135,9 @@ internal fun SpacesScreen(
                                 key(space.version) {
                                     SpaceMenu(space, people, busy, preview = { onPreview(space) },
                                         share = { onShare(space, it) }, draft = { onDraft(space, it) },
-                                        fork = onFork, memory = onMemory)
+                                        fork = onFork, memory = onMemory,
+                                        shareWith = onShareWith?.takeIf { space.canShare && space.publishedVersion != null }?.let { { it(space) } },
+                                        shareLink = onShareLink?.takeIf { space.publishedVersion != null }?.let { { it(space) } })
                                 }
                             }
                         },

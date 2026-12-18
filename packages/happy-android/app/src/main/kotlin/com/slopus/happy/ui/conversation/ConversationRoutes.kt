@@ -618,7 +618,10 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             roleCanCompose = permissions.canWrite,
             // Opened at a message, it opens there and not where the reader left it.
             place = remember(conversation) { if (route.messageId == null) TranscriptPlace(session.scrollPlaces, conversation.agentId) else null },
-            viewers = { ViewersSlot(session, ViewerTarget.agent(conversation.agentId)) },
+            viewers = {
+                ViewersSlot(session, ViewerTarget.agent(conversation.agentId))
+                com.slopus.happy.ui.shares.AutomatonBarActions(session, conversation.agentId)
+            },
             receipts = receipts,
             typing = remember(typers, you, someone) { typers.map { reactorNames(session, you, someone)(com.slopus.happy.conversation.Reactor(false, it)) } },
             pinned = { PinnedBar(pinList, remember(conversation, you, someone) { PinActions({ id -> if (features.messageWindow) conversation.goTo(id) }, pinAuthors(session, you, someone)) }) },

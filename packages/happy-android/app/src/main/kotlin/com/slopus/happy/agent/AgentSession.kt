@@ -499,6 +499,16 @@ class AgentSession internal constructor(
     val inbox: com.slopus.happy.inbox.InboxStore? =
         if (client.cloud) com.slopus.happy.inbox.InboxStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope, me = { catalogState.value.userId }) else null
 
+    /** What was shared with the person and the automata they see, followed while health says `shares`. */
+    val shares = com.slopus.happy.shares.SharesStore(com.slopus.happy.shares.SharesClient { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope)
+
+    /** Health's `capabilities.shares`: Share… shows, and shared things join Recent. */
+    val sharesAvailable: StateFlow<Boolean> = client.conversationFeatures.map { it.shares }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** What was shared, while the server has shares. */
+    private val sharedEntries: Flow<List<com.slopus.happy.shares.SharedEntry>> =
+        combine(sharesAvailable, shares.state) { on, state -> if (on) state.entries else emptyList() }.distinctUntilChanged()
+
     /** The inbox's unread for home's row; null where the server keeps no inbox. */
     private val inboxUnread: Flow<Int?> =
         if (inbox == null) flowOf(null) else combine(client.conversationFeatures, inbox.state) { features, state -> if (features.inbox) state.unread else null }.distinctUntilChanged()
@@ -860,8 +870,8 @@ class AgentSession internal constructor(
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogWithIntents, subtasksHidden, ::Pair), combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(people, pluginsAvailable, pipelinesAvailable, combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple)) { users, plugins, pipelines, (channels, spaces, inbox) ->
-            FeedExtras(users, plugins, pipelines, channels, spaces, inbox)
+        combine(people, pluginsAvailable, pipelinesAvailable, combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), sharedEntries) { users, plugins, pipelines, (channels, spaces, inbox), shared ->
+            FeedExtras(users, plugins, pipelines, channels, spaces, inbox, shared)
         },
     ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
@@ -870,6 +880,7 @@ class AgentSession internal constructor(
             plugins = extras.plugins, pipelines = extras.pipelines, recent = client.cloud, messaging = extras.channels, spaces = extras.spaces,
             reads = catalog.reads(), hideSubtasks = subtasksHidden,
             inboxUnread = extras.inbox,
+            shared = extras.shared,
         )
     }
         .distinctUntilChanged()
@@ -1444,6 +1455,7 @@ class AgentSession internal constructor(
         feedLibrary.start()
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
         artifacts.start(events, verified = flowOf(false))
+        scope.launch { sharesAvailable.collectLatest { if (it) shares.follow() } }
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
@@ -2199,6 +2211,7 @@ private data class FeedExtras(
     val channels: com.slopus.happy.messaging.MessagingList?,
     val spaces: Boolean,
     val inbox: Int?,
+    val shared: List<com.slopus.happy.shares.SharedEntry>,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */
