@@ -6,9 +6,12 @@ import HappyWire
 /// the bots and tasks this phone holds. An agent reads as its conversation's
 /// name (a bot's or task's own as the bot's or task's), a workspace as the
 /// bot, task or subtask it holds, an artifact as its current title, a
-/// person as "@" and their name, set apart when it is the reader. What
-/// the lists don't hold (archived, a project, a service, a kind this build
-/// doesn't know) is inert words that say what it was.
+/// person as "@" and their name, set apart when it is the reader. An
+/// agent the lists don't hold is read by its ID (`agentsRead`): one the
+/// reader may not see reads as "an agent you don't have access to", a link
+/// that says so when tapped and opens nothing. What is read as
+/// not there (archived, a project, a service, a kind this build doesn't
+/// know) is inert words that say what it was.
 public struct References: Equatable, Sendable {
     /// Something a reference can open: a conversation.
     public struct Entity: Equatable, Sendable {
@@ -47,6 +50,22 @@ public struct References: Equatable, Sendable {
         }
     }
 
+    /// An agent the lists don't hold, as its read by ID answered
+    /// (`GET /v0/agents/:id`, desktop's `happyAgentAgentTitlesStore`):
+    /// absent until answered.
+    public enum AgentRead: Equatable, Sendable {
+        /// There to open, by its title.
+        case ready(title: String)
+        /// There, but private to the reader (`403 no_access`).
+        case `private`
+        /// Not there (`404`), or archived.
+        case missing
+    }
+
+    /// What an agent private to the reader reads as, running words like
+    /// the placeholders (desktop's `AGENT_PRIVATE`).
+    public static let privateAgent = "an agent you don't have access to"
+
     public enum View: Equatable, Sendable {
         /// Opens: a name to tap. `reading` while an artifact's title is on its way.
         case link(String, reading: Bool = false)
@@ -77,6 +96,8 @@ public struct References: Equatable, Sendable {
     /// The conversation's own subagents, by ID, as titled ("" untitled):
     /// a hidden one reads as its title, and opens nothing.
     public var subagents: [String: String] = [:]
+    /// The agents the lists don't hold, as read by their IDs.
+    public var agentsRead: [String: AgentRead] = [:]
     /// The people a message may mention, by user ID, as named.
     public var users: [String: String] = [:]
     /// The person reading: their mentions are set apart.
@@ -258,6 +279,21 @@ public struct References: Equatable, Sendable {
         HappyLink(.file(file)).url.map { !closedFiles.contains($0) } ?? false
     }
 
+    /// The agents `text` names, by tag or link, that neither the lists nor
+    /// the conversation's subagents hold and that haven't been read.
+    public func unreadAgents(in text: String) -> [String] {
+        var ids: [String] = []
+        func add(_ id: String) {
+            guard agents[id] == nil, subagents[id] == nil, agentsRead[id] == nil, !ids.contains(id) else { return }
+            ids.append(id)
+        }
+        if Self.holds(text, "<happy-agent") {
+            for case .reference(let reference, _) in HappyReferences.parse(text) where reference.kind == "agent" { add(reference.id) }
+        }
+        for id in linked(.agent, in: text) { add(id) }
+        return ids
+    }
+
     /// The people `text` mentions whose names haven't been read.
     public func unknownUsers(in text: String) -> [String] {
         var ids: [String] = []
@@ -286,11 +322,16 @@ public struct References: Equatable, Sendable {
                 return .link(title.isEmpty ? "Untitled artifact" : title)
             }
         case "agent", "workspace":
-            guard let entity = (reference.kind == "agent" ? agents : workspaces)[reference.id] else {
+            guard let entity = entity(reference) else {
+                guard reference.kind == "agent" else { return inert }
                 // desktop's `messageReferencesCreate`: a subagent is named, as "Subagent" untitled.
-                guard reference.kind == "agent", let title = subagents[reference.id] else { return inert }
-                let label = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                return .text(label.isEmpty ? "Subagent" : label)
+                if let title = subagents[reference.id] {
+                    let label = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return .text(label.isEmpty ? "Subagent" : label)
+                }
+                // Private to the reader, a link whose tap says so (`isPrivate`);
+                // unread, or read as not there, it is what it was.
+                return agentsRead[reference.id] == .private ? .link(Self.privateAgent) : inert
             }
             let label = entity.label.trimmingCharacters(in: .whitespacesAndNewlines)
             return .link(label.isEmpty ? "Untitled \(reference.kind)" : label)
@@ -313,10 +354,21 @@ public struct References: Equatable, Sendable {
         }
     }
 
+    /// Whether `reference` names an agent that is there but private to the
+    /// reader: a tap on it says so and opens nothing.
+    public func isPrivate(_ reference: HappyReferences.Reference) -> Bool {
+        reference.kind == "agent" && entity(reference) == nil && subagents[reference.id] == nil && agentsRead[reference.id] == .private
+    }
+
     /// The conversation a reference opens, for an agent or a workspace.
     public func entity(_ reference: HappyReferences.Reference) -> Entity? {
         switch reference.kind {
-        case "agent": agents[reference.id]
+        case "agent":
+            agents[reference.id] ?? {
+                // Read by its ID, it opens by its title; a hidden subagent opens nothing.
+                guard subagents[reference.id] == nil, case .ready(let title)? = agentsRead[reference.id] else { return nil }
+                return Entity(label: title, agentId: reference.id)
+            }()
         case "workspace": workspaces[reference.id]
         default: nil
         }
