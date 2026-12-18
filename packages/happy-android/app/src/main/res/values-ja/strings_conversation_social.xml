@@ -16,9 +16,20 @@
     <plurals name="conversation_typing_many">
         <item quantity="other">%d人が入力中…</item>
     </plurals>
-    <string name="conversation_seen">既読</string>
-    <string name="conversation_seen_by_one">%1$sが既読 · %2$s</string>
-    <plurals name="conversation_seen_by_many">
-        <item quantity="other">%1$sほか%2$d人が既読</item>
+    <string name="receipts_read">既読</string>
+    <string name="receipts_info">情報</string>
+    <string name="receipts_read_by_agent">エージェントが既読</string>
+    <string name="receipts_read_by_agent_at">エージェントが既読 · %1$s</string>
+    <string name="receipts_read_by">%1$sが既読</string>
+    <string name="receipts_read_by_at">%1$sが既読 · %2$s</string>
+    <string name="receipts_none">まだ読まれていません</string>
+    <string name="receipts_off">この会話では既読通知がオフになっています</string>
+    <string name="receipts_failed">このメッセージを読んだ人を読み込めませんでした</string>
+    <string name="receipts_conversation">既読通知</string>
+    <string name="receipts_conversation_footer">各メッセージを誰が読んだかを表示します。オフにすると、この会話の全員に既読通知が表示されなくなります。</string>
+    <string name="receipts_send">既読通知を送信</string>
+    <string name="receipts_send_footer">オフにすると、あなたがメッセージを読んだことが他の人に表示されません。</string>
+    <plurals name="receipts_more">
+        <item quantity="other">ほか%d人</item>
     </plurals>
 </resources>

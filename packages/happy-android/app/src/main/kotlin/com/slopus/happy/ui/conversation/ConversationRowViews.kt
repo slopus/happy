@@ -393,7 +393,6 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             is ConversationRow.Service -> ServiceRow(row, actions, content)
             is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
             is ConversationRow.ReactionBar -> ReactionBarRow(row, actions.reactions, actions.onOpenPerson, content)
-            is ConversationRow.Seen -> SeenRow(row, actions.onOpenPerson, content)
         }
     }
 }
@@ -543,14 +542,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
         // On the agent chat's plain page, white in the light, another member's bubble is the gray one: a DM's shape and depth on it.
         else -> com.slopus.happy.ui.chat.userMessageBubblePalette("gray", HappyTheme.colors.dark)
     }
-    // The mark says where it stands (iOS 3c24acf5c): the clock on its way, one check
-    // taken by the agent's API, two once a run took it, a red mark if refused.
-    val delivery = when (row.delivery) {
-        Delivery.Sending -> MessageDelivery.Sending
-        Delivery.Pending -> MessageDelivery.Received
-        Delivery.Sent -> MessageDelivery.Accepted
-        is Delivery.Failed -> MessageDelivery.Failed
-    }
+    val delivery = deliveryOf(row)
     val message = remember(row) {
         ChatMessage.UserText(id = row.key, localId = row.messageId, createdAt = row.createdAt, text = row.text,
             author = person?.let { com.slopus.happy.chat.SessionAuthor(it.id, it.name, it.own) })
@@ -635,7 +627,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                             shape = peer?.shape ?: androidx.compose.foundation.shape.RoundedCornerShape(PeerSpec.radius),
                             modifier = Modifier.peerWidth(peer?.maxWidth ?: Int.MAX_VALUE),
                             status = {
-                                if (person.own) MessageStatus(time, delivery, Color.White, deliveryScale()) else PeerTime(time, Color.White)
+                                if (person.own) MessageStatus(time, delivery, Color.White, deliveryScale(), accent = com.slopus.happy.ui.chat.DeliverySpec.readOnMedia) else PeerTime(time, Color.White)
                             },
                         ) { CompositionLocalProvider(LocalMediaBare provides true) { photos(row, actions, true) } }
                     } }
@@ -1203,5 +1195,22 @@ private fun FailureRow(row: ConversationRow.Failure, actions: ConversationRowAct
                     .padding(vertical = 4.dp),
             )
         }
+    }
+}
+
+/**
+ * The mark on the reader's own [row] (iOS 3c24acf5c): the clock on its way, one check taken by the
+ * agent's API, two once a run took it, a red mark if refused. Where the server keeps read receipts
+ * (§5) its state says it instead: one check sent, two the agent's, two in the accent once a person
+ * read it.
+ */
+internal fun deliveryOf(row: ConversationRow.User): MessageDelivery = when (row.delivery) {
+    Delivery.Sending -> MessageDelivery.Sending
+    is Delivery.Failed -> MessageDelivery.Failed
+    else -> when (row.receipt) {
+        null -> if (row.delivery == Delivery.Pending) MessageDelivery.Received else MessageDelivery.Accepted
+        com.slopus.happy.conversation.ReceiptState.Sent -> MessageDelivery.Received
+        com.slopus.happy.conversation.ReceiptState.Agent -> MessageDelivery.Accepted
+        com.slopus.happy.conversation.ReceiptState.People -> MessageDelivery.Read
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.unit.DpRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.chat.ChatMessage
@@ -83,12 +84,18 @@ class DeliveryMarkTest {
         var delivery by mutableStateOf(MessageDelivery.Sending)
         rule.setHappyContent { UserMessage(row("Ship it", delivery), gray, MessageCallbacks()) }
         val frames = ArrayList<Pair<DpRect, DpRect>>()
-        for (next in listOf(MessageDelivery.Sending, MessageDelivery.Received, MessageDelivery.Accepted, MessageDelivery.Failed, MessageDelivery.Sending)) {
+        for (next in listOf(MessageDelivery.Sending, MessageDelivery.Received, MessageDelivery.Accepted, MessageDelivery.Read, MessageDelivery.Failed, MessageDelivery.Sending)) {
             delivery = next
             rule.waitForIdle()
             frames += rule.node(MessageTags.USER_BUBBLE).bounds to rule.node(DeliveryTags.TIME).bounds
         }
         for (frame in frames) assertEquals(frames.first(), frame)
+    }
+
+    @Test
+    fun aMessageAPersonReadSaysSo() {
+        rule.setHappyContent { UserMessage(row("Seen?", MessageDelivery.Read), gray, MessageCallbacks()) }
+        rule.node(DeliveryTags.MARK).assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Read"))
     }
 
     @Test

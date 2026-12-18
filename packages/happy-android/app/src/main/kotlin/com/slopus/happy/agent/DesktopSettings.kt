@@ -34,6 +34,11 @@ object DesktopSettings {
 
     fun subtasksHidden(values: Map<String, JsonElement>): Boolean = values[HIDE_SUBTASKS] != JsonPrimitive(false)
 
+    /** Send read receipts (docs/sidebar-folders-mentions-presence.md §5.4): a boolean, on unless explicitly `false`. */
+    const val SEND_RECEIPTS = "receipts.send"
+
+    fun receiptsSent(values: Map<String, JsonElement>): Boolean = values[SEND_RECEIPTS] != JsonPrimitive(false)
+
     /** When this connection chimes for a finished conversation (desktop's happyAgentAttentionStore): `"focused"`, `"never"`, else always. */
     const val COMPLETION_SOUND = "happy-desktop.completionSound"
 

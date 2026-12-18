@@ -4096,6 +4096,40 @@ places card while open (`OpenSpace`), and automata have no home section
 Words are `strings_pins.xml` (Recent, a message's Pin and Unpin, Draft,
 Discard draft) in every locale. Tests: `AgentFeedTest`, `ConversationReadsTest`.
 
+### Read receipts
+
+Steve's read receipts v2 (happy-cluster docs/sidebar-folders-mentions-presence.md
+§5), behind health's `capabilities.readReceipts`. They replace v1's "Seen by"
+line, which is gone (no `ReadBoard`, `SeenRow` or `ConversationRow.Seen`; don't
+bring it back). `conversationReads` still says a read carries how far it got,
+which is what moves the reader's receipt.
+
+- **The server computes every state.** `ReceiptBoard` (`conversation/Receipts.kt`)
+  asks `…/receipts?messageIds=` (100 at a time) for the reader's own committed
+  messages on screen (`ConversationTranscript`'s `onOwnShown`), and nothing here
+  compares positions. It asks when followed, for new ones as they show, on a
+  reconnect, `receipts.updated` naming the conversation and `receipts.reset`, and
+  at most every 2 s on `conversation.seen` / `messaging.seen.updated` or when one
+  of the reader's messages leaves the queue for a run (`rememberReceipts`). Events
+  only say when to ask; one left out of an answer reads sent.
+- **Ticks** (`deliveryOf`): sent one check, `agent` two in the meta ink, `people`
+  two in the accent (`MessageDelivery.Read`: the bubble's indicator, white on a
+  filled bubble, `DeliverySpec.readOnMedia` over media). Only on the reader's own
+  messages; receipts off here (`enabled` false) shows one check.
+- **Who read it:** a held own message's Info (`receiptsInfo`, only while
+  `enabled`) opens `ReadBySheet`, asking `…/messages/{id}/reads` each time it
+  opens and again as the state moves: "Read by agent", "Read by Ann · 2:14 PM"
+  (no time where `at` is null), "+N more", "Not read yet".
+- **Switches:** the conversation's Read receipts (`PUT …/receipts`) on the agent
+  page (`ReceiptsCard`) and in a channel's or DM's settings, only where
+  `canChange`, shown at once and put back if refused; the person's Send read
+  receipts (`receipts.send`) in Appearance and Settings' search. The owner's
+  server settings (`receipts.enabled`, `readTimesDays`, `smallGroupMaxMembers`)
+  have no page here: the phone has no server-settings place.
+
+Words are in `strings_conversation_social.xml` in every locale. Tests:
+`ReceiptBoardTest`, `ReadReceiptsTest`, `DeliveryMarkTest`.
+
 ### Plugins
 
 A Happy Cloud server's plugins (happy-cluster API.md, "Plugins"; desktop's

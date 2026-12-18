@@ -520,6 +520,16 @@ class AgentSession internal constructor(
         scope.launch { setSetting(DesktopSettings.HIDE_SUBTASKS, JsonPrimitive(hidden)) }
     }
 
+    /** Whether the person shares when they read others' messages (§5.4); on unless turned off. */
+    val receiptsSent: StateFlow<Boolean> = catalogState.map { DesktopSettings.receiptsSent(it.settingValues) }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, true)
+
+    /** Shares or stops sharing the person's reads, here and on every device. */
+    fun setReceiptsSent(sent: Boolean) {
+        scope.launch { setSetting(DesktopSettings.SEND_RECEIPTS, JsonPrimitive(sent)) }
+    }
+
     /** The provider accounts' sign-ins (Settings › Inference), made when a page first asks. */
     val providerAccounts: ProviderAccounts by lazy { ProviderAccounts(AgentProviderSignIns(client), events, scope) }
 

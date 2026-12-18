@@ -25,12 +25,23 @@
         <item quantity="many">%d человек печатают…</item>
         <item quantity="other">%d человека печатают…</item>
     </plurals>
-    <string name="conversation_seen">Просмотрено</string>
-    <string name="conversation_seen_by_one">Просмотрено: %1$s · %2$s</string>
-    <plurals name="conversation_seen_by_many">
-        <item quantity="one">Просмотрено: %1$s и ещё %2$d</item>
-        <item quantity="few">Просмотрено: %1$s и ещё %2$d</item>
-        <item quantity="many">Просмотрено: %1$s и ещё %2$d</item>
-        <item quantity="other">Просмотрено: %1$s и ещё %2$d</item>
+    <string name="receipts_read">Прочитано</string>
+    <string name="receipts_info">Информация</string>
+    <string name="receipts_read_by_agent">Прочитано агентом</string>
+    <string name="receipts_read_by_agent_at">Прочитано агентом · %1$s</string>
+    <string name="receipts_read_by">Прочитано: %1$s</string>
+    <string name="receipts_read_by_at">Прочитано: %1$s · %2$s</string>
+    <string name="receipts_none">Ещё не прочитано</string>
+    <string name="receipts_off">Отчёты о прочтении в этом разговоре отключены</string>
+    <string name="receipts_failed">Не удалось загрузить, кто прочитал это сообщение</string>
+    <string name="receipts_conversation">Отчёты о прочтении</string>
+    <string name="receipts_conversation_footer">Показывать, кто прочитал каждое сообщение. Если выключить, отчёты о прочтении скроются для всех в этом разговоре.</string>
+    <string name="receipts_send">Отправлять отчёты о прочтении</string>
+    <string name="receipts_send_footer">Если выключено, другие не увидят, что вы прочитали их сообщения.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">ещё %d</item>
+        <item quantity="few">ещё %d</item>
+        <item quantity="many">ещё %d</item>
+        <item quantity="other">ещё %d</item>
     </plurals>
 </resources>

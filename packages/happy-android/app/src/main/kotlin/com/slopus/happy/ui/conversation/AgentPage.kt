@@ -123,6 +123,7 @@ import com.slopus.happy.ui.theme.happyTextStyle
 
 object AgentPageTags {
     const val SCREEN = "agentPage.screen"
+    const val RECEIPTS = "agentPage.receipts"
     const val SCROLL = "agentPage.scroll"
     const val ERROR = "agentPage.error"
     const val COPY_LINK = "agentPage.copyLink"
@@ -267,6 +268,8 @@ data class AgentPageState(
     val chatMode: Mode? = null,
     /** It is a bot the person may change (its `editable`): a row opens its settings. */
     val botSettings: Boolean = false,
+    /** Its read receipts as they apply to the reader (§5.4); its switch shows where they may change it. */
+    val receipts: com.slopus.happy.conversation.ReceiptPolicy? = null,
 )
 
 class AgentPageActions(
@@ -295,6 +298,8 @@ class AgentPageActions(
     val link: String? = null,
     /** The bot's settings ([com.slopus.happy.ui.bots.BotSettingsRoute]), where [AgentPageState.botSettings]. */
     val onOpenBotSettings: () -> Unit = {},
+    /** The conversation's read receipts switched on or off ([AgentPageState.receipts]). */
+    val onReceiptsChange: (Boolean) -> Unit = {},
 )
 
 /**
@@ -384,6 +389,10 @@ private fun Page(state: AgentPageState, name: String?, actions: AgentPageActions
     }
     state.chatMode?.let {
         Controls(it, actions)
+        Spacer(Modifier.height(AgentPageSpec.cardGap))
+    }
+    state.receipts?.takeIf { it.canChange }?.let {
+        ReceiptsCard(it.conversation, actions.onReceiptsChange)
         Spacer(Modifier.height(AgentPageSpec.cardGap))
     }
     SharedSections(state, actions)
@@ -1041,6 +1050,33 @@ private fun Controls(mode: Mode, actions: AgentPageActions) {
             )
         }
     }
+}
+
+/** The conversation's Read receipts switch, as [Controls]' row, over what it does. */
+@Composable
+private fun ReceiptsCard(on: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = HappyTheme.colors
+    val title = stringResource(R.string.receipts_conversation)
+    Card(AgentPageTags.RECEIPTS) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = AgentPageSpec.row)
+                .clickable(role = Role.Switch) { onChange(!on) }
+                .padding(end = AgentPageSpec.trailing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(AgentPageSpec.textX), contentAlignment = Alignment.Center) { GlyphTile(Ionicon.CheckmarkDoneOutline, RowTile.Green) }
+            Text(title, style = AgentPageSpec.title, color = colors.text, maxLines = 1, modifier = Modifier.weight(1f).padding(end = 12.dp))
+            com.slopus.happy.ui.components.HappySwitch(on, onChange, label = title)
+        }
+    }
+    Text(
+        stringResource(R.string.receipts_conversation_footer),
+        style = AgentPageSpec.heading,
+        color = colors.textSecondary,
+        modifier = Modifier.padding(horizontal = AgentPageSpec.side + AgentPageSpec.headingInset).padding(top = AgentPageSpec.headingGap),
+    )
 }
 
 /** One row, as [Controls]' is, opening an editable bot's settings: its name, picture and instructions. */

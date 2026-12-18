@@ -315,7 +315,9 @@ fun UserMessage(
                     slot,
                     status = {
                         val before = if (peer != null) PeerSpec.timeGap else DeliverySpec.gap
-                        DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale(), before = before) else PeerTime(time, ink, before = before) }
+                        // Read by a person (§5): the checks in the bubble's accent, white on a filled one.
+                        val accent = if (bubble.filled) Color.White else bubble.indicator
+                        DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale(), before = before, accent = accent) else PeerTime(time, ink, before = before) }
                     },
                     modifier = if (selectable) Modifier else lands,
                     trimTop = trimTop,

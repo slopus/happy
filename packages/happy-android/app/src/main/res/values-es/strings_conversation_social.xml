@@ -22,11 +22,22 @@
         <item quantity="many">%d personas están escribiendo…</item>
         <item quantity="other">%d personas están escribiendo…</item>
     </plurals>
-    <string name="conversation_seen">Visto</string>
-    <string name="conversation_seen_by_one">Visto por %1$s · %2$s</string>
-    <plurals name="conversation_seen_by_many">
-        <item quantity="one">Visto por %1$s y %2$d persona más</item>
-        <item quantity="many">Visto por %1$s y %2$d personas más</item>
-        <item quantity="other">Visto por %1$s y %2$d personas más</item>
+    <string name="receipts_read">Leído</string>
+    <string name="receipts_info">Info</string>
+    <string name="receipts_read_by_agent">Leído por el agente</string>
+    <string name="receipts_read_by_agent_at">Leído por el agente · %1$s</string>
+    <string name="receipts_read_by">Leído por %1$s</string>
+    <string name="receipts_read_by_at">Leído por %1$s · %2$s</string>
+    <string name="receipts_none">Aún sin leer</string>
+    <string name="receipts_off">Las confirmaciones de lectura están desactivadas en esta conversación</string>
+    <string name="receipts_failed">No se pudo cargar quién leyó este mensaje</string>
+    <string name="receipts_conversation">Confirmaciones de lectura</string>
+    <string name="receipts_conversation_footer">Muestra quién ha leído cada mensaje. Si lo desactivas, se ocultan las confirmaciones de lectura para todos en esta conversación.</string>
+    <string name="receipts_send">Enviar confirmaciones de lectura</string>
+    <string name="receipts_send_footer">Si está desactivado, los demás no verán cuándo has leído sus mensajes.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">%d más</item>
+        <item quantity="many">%d más</item>
+        <item quantity="other">%d más</item>
     </plurals>
 </resources>

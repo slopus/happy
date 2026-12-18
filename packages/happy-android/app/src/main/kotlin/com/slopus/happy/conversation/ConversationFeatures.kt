@@ -14,7 +14,7 @@ data class ConversationFeatures(
     /** `messagePins`. */
     val pins: Boolean = false,
     val typing: Boolean = false,
-    /** `conversationReads`: who has seen how far (§5). */
+    /** `conversationReads`: a read says how far it reached (§5.6), which moves the reader's receipt (§5.1). */
     val reads: Boolean = false,
     /** `conversationMentions`: a send names whom it mentions (§3.1). */
     val mentions: Boolean = false,
@@ -22,6 +22,8 @@ data class ConversationFeatures(
     val searchV2: Boolean = false,
     /** `inbox`: the reader's Activity inbox (§12). */
     val inbox: Boolean = false,
+    /** `readReceipts`: one tick sent, two read, and who read a message when (§5.1-5.5). */
+    val readReceipts: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -29,7 +31,7 @@ data class ConversationFeatures(
             fun flag(name: String) = capabilities?.get(name) == JsonPrimitive(true)
             return ConversationFeatures(
                 flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"),
-                searchV2 = flag("searchV2"), inbox = flag("inbox"),
+                searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"),
             )
         }
     }

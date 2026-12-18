@@ -201,8 +201,8 @@ internal fun ChannelScreen(
     pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
     /** The other people typing here by name ([com.slopus.happy.conversation.TypingBoard]), said in place of the status line. */
     typing: List<String> = emptyList(),
-    /** Who has seen the reader's newest message, said under it; null for nobody. */
-    seen: com.slopus.happy.conversation.SeenBy? = null,
+    /** The channel's read receipts (§5): one tick or two on the reader's messages, and who read each; null where the server keeps none. */
+    receipts: com.slopus.happy.conversation.ReceiptBoard? = null,
 ) {
     val colors = HappyTheme.colors
     var callConfirm by remember { mutableStateOf(false) }
@@ -307,7 +307,7 @@ internal fun ChannelScreen(
                                 ChannelTranscript(
                                     view, me, people, nameOf, listState, actions, Modifier, media, onAttachmentError, glass, keyboard, flight, bubble,
                                     bar = top, dock = dockHeight, onEdit = { editingId = it.id }, references = references,
-                                    calls = callHistory, joinedCallId = call?.active?.callId, pins = pins, seen = seen,
+                                    calls = callHistory, joinedCallId = call?.active?.callId, pins = pins, receiptBoard = receipts,
                                 )
                             }
                         }

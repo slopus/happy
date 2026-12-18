@@ -25,12 +25,23 @@
         <item quantity="many">%d osób pisze…</item>
         <item quantity="other">%d osoby piszą…</item>
     </plurals>
-    <string name="conversation_seen">Wyświetlono</string>
-    <string name="conversation_seen_by_one">Wyświetlono: %1$s · %2$s</string>
-    <plurals name="conversation_seen_by_many">
-        <item quantity="one">Wyświetlono: %1$s i jeszcze %2$d osoba</item>
-        <item quantity="few">Wyświetlono: %1$s i jeszcze %2$d osoby</item>
-        <item quantity="many">Wyświetlono: %1$s i jeszcze %2$d osób</item>
-        <item quantity="other">Wyświetlono: %1$s i jeszcze %2$d osoby</item>
+    <string name="receipts_read">Przeczytano</string>
+    <string name="receipts_info">Informacje</string>
+    <string name="receipts_read_by_agent">Przeczytane przez agenta</string>
+    <string name="receipts_read_by_agent_at">Przeczytane przez agenta · %1$s</string>
+    <string name="receipts_read_by">Przeczytane przez: %1$s</string>
+    <string name="receipts_read_by_at">Przeczytane przez: %1$s · %2$s</string>
+    <string name="receipts_none">Jeszcze nieprzeczytane</string>
+    <string name="receipts_off">Potwierdzenia odczytu są wyłączone w tej rozmowie</string>
+    <string name="receipts_failed">Nie udało się wczytać, kto przeczytał tę wiadomość</string>
+    <string name="receipts_conversation">Potwierdzenia odczytu</string>
+    <string name="receipts_conversation_footer">Pokazuj, kto przeczytał każdą wiadomość. Po wyłączeniu potwierdzenia odczytu znikną dla wszystkich w tej rozmowie.</string>
+    <string name="receipts_send">Wysyłaj potwierdzenia odczytu</string>
+    <string name="receipts_send_footer">Gdy to jest wyłączone, inni nie zobaczą, że przeczytano ich wiadomości.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">jeszcze %d</item>
+        <item quantity="few">jeszcze %d</item>
+        <item quantity="many">jeszcze %d</item>
+        <item quantity="other">jeszcze %d</item>
     </plurals>
 </resources>

@@ -261,7 +261,7 @@ internal fun ChannelTranscript(
     calls: com.slopus.happy.calls.CallHistorySnapshot? = null,
     joinedCallId: String? = null,
     pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
-    seen: com.slopus.happy.conversation.SeenBy? = null,
+    receiptBoard: com.slopus.happy.conversation.ReceiptBoard? = null,
 ) {
     val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId) {
         channelRows(
@@ -271,11 +271,10 @@ internal fun ChannelTranscript(
     }
     val folded = remember(listState) { FoldHold(listState) }
     var opened by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val someone = stringResource(R.string.messaging_someone)
-    val rows = remember(projected, opened, seen, people) {
-        val shown = projected.rows.map { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it }
-        com.slopus.happy.conversation.withSeen(shown, com.slopus.happy.ui.conversation.seenRow(seen, people.mapValues { it.value.name }, someone))
-    }
+    val unread = remember(projected, opened) { projected.rows.map { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it } }
+    val receipts = receiptBoard?.let { com.slopus.happy.ui.conversation.rememberReceipts(it, on = true, unread) }
+    var readsOf by remember(receiptBoard) { mutableStateOf<String?>(null) }
+    val rows = remember(unread, receipts) { com.slopus.happy.conversation.withReceipts(unread, receipts?.states, receipts?.enabled == true) }
     var placed by rememberSaveable(view.channel?.id) { mutableStateOf(false) }
     val opening = remember(view.channel?.id) { BooleanArray(1) }
     if (!placed && !opening[0] && view.loaded && rows.isNotEmpty()) {
@@ -328,13 +327,14 @@ internal fun ChannelTranscript(
         onOpenArtifact = actions.onOpenArtifact,
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
-        messageExtras = { messageId, _ ->
+        messageExtras = { messageId, own ->
             if (messages[messageId]?.deleted != false) null
             else {
                 val link = if (com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow) com.slopus.happy.ui.conversation.copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_COPY_LINK) else null
                 val pin = com.slopus.happy.ui.conversation.pinAction(messageId, pins, ChannelTags.MENU_PIN, actions.onSetPinned)
+                val info = receiptBoard?.let { com.slopus.happy.ui.conversation.receiptsInfo(it, messageId, own) { id -> readsOf = id } }
                 val reactions = actions.reactions?.let { com.slopus.happy.ui.conversation.liftReactions(messageId, { id -> latest.value[id]?.reactions }, it.onToggle) }
-                if (link == null && pin == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, pin), reactions)
+                if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, pin, info), reactions)
             }
         },
         reactions = actions.reactions,
@@ -383,11 +383,14 @@ internal fun ChannelTranscript(
             modifier = modifier.testTag(ChannelTags.TRANSCRIPT),
             focus = view.focus,
             newer = if (view.hasNewer) com.slopus.happy.ui.conversation.NewerEnd(view.loadingNewer, actions.onLoadNewer) else null,
+            onOwnShown = receiptBoard?.let { it::show },
         )
     }
     StickyDay(days, rows, listState, bar - com.slopus.happy.ui.components.GlassSpec.feather, keyboard, modifier)
     PictureViewerHost(pictures, store)
     MediaPreview(opener)
+    val board = receiptBoard
+    readsOf?.let { messageId -> if (board != null) com.slopus.happy.ui.conversation.ReadBySheet(board, messageId, nameOf) { readsOf = null } }
     deleting?.let { message ->
         HappyAlert(Alert(stringResource(R.string.messaging_delete_title), stringResource(R.string.messaging_delete_body), buttons = listOf(
             AlertButton(stringResource(R.string.common_cancel)),

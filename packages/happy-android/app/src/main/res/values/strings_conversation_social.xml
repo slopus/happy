@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Conversation social features (happy-cluster docs/sidebar-folders-mentions-presence.md): message links,
-  reactions, pins, typing and seen by, in agent chats and channels. Translated in values-*/
+  reactions, pins, typing and read receipts, in agent chats and channels. Translated in values-*/
   (AndroidStringsTranslatedTest).
 -->
 <resources>
@@ -24,10 +24,21 @@
         <item quantity="one">%d person is typing…</item>
         <item quantity="other">%d people are typing…</item>
     </plurals>
-    <string name="conversation_seen">Seen</string>
-    <string name="conversation_seen_by_one">Seen by %1$s · %2$s</string>
-    <plurals name="conversation_seen_by_many">
-        <item quantity="one">Seen by %1$s and %2$d other</item>
-        <item quantity="other">Seen by %1$s and %2$d others</item>
+    <string name="receipts_read">Read</string>
+    <string name="receipts_info">Info</string>
+    <string name="receipts_read_by_agent">Read by agent</string>
+    <string name="receipts_read_by_agent_at">Read by agent · %1$s</string>
+    <string name="receipts_read_by">Read by %1$s</string>
+    <string name="receipts_read_by_at">Read by %1$s · %2$s</string>
+    <string name="receipts_none">Not read yet</string>
+    <string name="receipts_off">Read receipts are off in this conversation</string>
+    <string name="receipts_failed">Couldn\'t load who read this message</string>
+    <string name="receipts_conversation">Read receipts</string>
+    <string name="receipts_conversation_footer">Show who has read each message. Turning this off hides read receipts for everyone in this conversation.</string>
+    <string name="receipts_send">Send read receipts</string>
+    <string name="receipts_send_footer">When this is off, others won\'t see when you\'ve read their messages.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">+%d more</item>
+        <item quantity="other">+%d more</item>
     </plurals>
 </resources>

@@ -110,6 +110,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val hidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
         val subtasksKept = session?.hideSubtasksAvailable?.collectAsStateWithLifecycle()?.value ?: false
         val subtasksHidden = session?.subtasksHidden?.collectAsStateWithLifecycle()?.value ?: false
+        val receiptsKept = session?.client?.conversationFeatures?.collectAsStateWithLifecycle()?.value?.readReceipts ?: false
+        val receiptsSent = session?.receiptsSent?.collectAsStateWithLifecycle()?.value ?: true
         val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
         val grouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
         val subtasks by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
@@ -135,6 +137,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 onMessageSound = graph.messageSound::set,
                 subtasksHidden = subtasksHidden.takeIf { subtasksKept },
                 onSubtasksHidden = { session?.setSubtasksHidden(it) },
+                receiptsSent = receiptsSent.takeIf { receiptsKept },
+                onReceiptsSent = { session?.setReceiptsSent(it) },
             )
         }
     }
@@ -238,6 +242,8 @@ object AgentPagesTags {
     const val HIDE_PROJECTS_ROW = "agentPages.hideProjectsRow"
     const val HIDE_SUBTASKS = "agentPages.hideSubtasks"
     const val HIDE_SUBTASKS_ROW = "agentPages.hideSubtasksRow"
+    const val SEND_RECEIPTS = "agentPages.sendReceipts"
+    const val SEND_RECEIPTS_ROW = "agentPages.sendReceiptsRow"
     const val GROUP_TOOL_CALLS = "agentPages.groupToolCalls"
     const val GROUP_TOOL_CALLS_ROW = "agentPages.groupToolCallsRow"
     const val SHOW_THINKING = "agentPages.showThinking"
@@ -304,8 +310,11 @@ fun AgentAppearanceScreen(
     /** Hide subtasks, where the server keeps it (§11); null where it doesn't, and no row. */
     subtasksHidden: Boolean? = null,
     onSubtasksHidden: (Boolean) -> Unit = {},
+    /** Send read receipts, where the server keeps receipts (§5.4); null where it doesn't, and no row. */
+    receiptsSent: Boolean? = null,
+    onReceiptsSent: (Boolean) -> Unit = {},
 ) {
-    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden)
+    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden, receiptsSent, onReceiptsSent)
     AgentPage(stringResource(R.string.settings_appearance), onBack) {
         for (section in sections) SettingsCard(section)
     }
@@ -331,6 +340,8 @@ fun agentAppearanceSections(
     onMessageSound: (Boolean) -> Unit = {},
     subtasksHidden: Boolean? = null,
     onSubtasksHidden: (Boolean) -> Unit = {},
+    receiptsSent: Boolean? = null,
+    onReceiptsSent: (Boolean) -> Unit = {},
 ): List<SettingsSection> = listOfNotNull(
     SettingsSection(
         listOf(
@@ -378,6 +389,23 @@ fun agentAppearanceSections(
                 ),
             ),
             footer = stringResource(R.string.settings_hide_subtasks_footer),
+        )
+    },
+    // The person's own, synced through their user settings (§5.4).
+    receiptsSent?.let { sent ->
+        SettingsSection(
+            listOf(
+                SettingsEntry(
+                    id = AgentPagesTags.SEND_RECEIPTS_ROW,
+                    title = stringResource(R.string.receipts_send),
+                    icon = { SettingsTile(Ionicon.CheckmarkDoneOutline, SettingsTiles.green) },
+                    toggle = sent,
+                    onToggle = onReceiptsSent,
+                    toggleTag = AgentPagesTags.SEND_RECEIPTS,
+                    chevron = false,
+                ),
+            ),
+            footer = stringResource(R.string.receipts_send_footer),
         )
     },
     SettingsSection(

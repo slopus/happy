@@ -80,6 +80,8 @@ object DeliveryTags {
  * stays 5 and the slot takes the rest.
  */
 object DeliverySpec {
+    /** Read by a person, over a picture: a pale blue that reads on the scrim, where the bubble's accent wouldn't. */
+    val readOnMedia = Color(0xFF9FD4FF)
     val gap = 5.dp
     val slot = 13.dp
     val overhang = 5.dp
@@ -236,7 +238,7 @@ fun BubbleFoot(
  * [DeliverySpec.overhang], into the bubble's padding.
  */
 @Composable
-fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Float, modifier: Modifier = Modifier, before: Dp = DeliverySpec.gap) {
+fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Float, modifier: Modifier = Modifier, before: Dp = DeliverySpec.gap, accent: Color = ink) {
     Layout(
         content = {
             Text(
@@ -247,7 +249,7 @@ fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Fl
                 overflow = TextOverflow.Clip,
                 modifier = Modifier.testTag(DeliveryTags.TIME),
             )
-            DeliveryMark(delivery, ink, scale, Modifier.testTag(DeliveryTags.MARK))
+            DeliveryMark(delivery, ink, scale, Modifier.testTag(DeliveryTags.MARK), accent)
         },
         modifier = modifier.testTag(DeliveryTags.STATUS),
     ) { (text, mark), constraints ->
@@ -269,7 +271,7 @@ fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Fl
  * pops; nothing composes or lays out.
  */
 @Composable
-fun DeliveryMark(delivery: MessageDelivery, ink: Color, scale: Float, modifier: Modifier = Modifier) {
+fun DeliveryMark(delivery: MessageDelivery, ink: Color, scale: Float, modifier: Modifier = Modifier, accent: Color = ink) {
     val reduceMotion = rememberReduceMotion()
     val sent = remember { Animatable(1f) }
     val read = remember { Animatable(1f) }
@@ -279,13 +281,14 @@ fun DeliveryMark(delivery: MessageDelivery, ink: Color, scale: Float, modifier: 
         previous[0] = delivery
         // The same message moving on pops what came; a mark shown again doesn't.
         if (before == null || reduceMotion) return@LaunchedEffect
-        val hadSent = before == MessageDelivery.Received || before == MessageDelivery.Accepted
-        val hasSent = delivery == MessageDelivery.Received || delivery == MessageDelivery.Accepted
+        val hadSent = before == MessageDelivery.Received || before == MessageDelivery.Accepted || before == MessageDelivery.Read
+        val hasSent = delivery == MessageDelivery.Received || delivery == MessageDelivery.Accepted || delivery == MessageDelivery.Read
         if (hasSent && !hadSent) {
             sent.snapTo(DeliverySpec.POP_SCALE)
             launch { sent.animateTo(1f, tween(DeliverySpec.POP_MS, easing = FastOutSlowInEasing)) }
         }
-        if (delivery == MessageDelivery.Accepted && before != MessageDelivery.Accepted) {
+        val twice = delivery == MessageDelivery.Accepted || delivery == MessageDelivery.Read
+        if (twice && before != MessageDelivery.Accepted && before != MessageDelivery.Read) {
             read.snapTo(DeliverySpec.POP_SCALE)
             read.animateTo(1f, tween(DeliverySpec.POP_MS, easing = FastOutSlowInEasing))
         }
@@ -307,6 +310,7 @@ fun DeliveryMark(delivery: MessageDelivery, ink: Color, scale: Float, modifier: 
     val said = when (delivery) {
         MessageDelivery.Sending -> stringResource(R.string.message_sending)
         MessageDelivery.Failed -> stringResource(R.string.chat_send_failed)
+        MessageDelivery.Read -> stringResource(R.string.receipts_read)
         else -> null
     }
     Spacer(
@@ -322,6 +326,10 @@ fun DeliveryMark(delivery: MessageDelivery, ink: Color, scale: Float, modifier: 
                     MessageDelivery.Accepted -> {
                         drawCheck(end, s, ink, sent.value, second = false)
                         drawCheck(end, s, ink, read.value, second = true)
+                    }
+                    MessageDelivery.Read -> {
+                        drawCheck(end, s, accent, sent.value, second = false)
+                        drawCheck(end, s, accent, read.value, second = true)
                     }
                     MessageDelivery.Failed -> drawFailed(end, s)
                 }

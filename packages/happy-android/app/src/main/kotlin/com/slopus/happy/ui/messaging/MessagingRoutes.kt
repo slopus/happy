@@ -258,12 +258,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val typing = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelTyping(session, route.channelId, holder.viewModelScope) }
     if (features.typing) LaunchedEffect(typing) { typing.follow() }
     val typers by typing.typing.collectAsStateWithLifecycle()
-    val reads = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelReads(session, route.channelId) }
-    if (features.reads) LaunchedEffect(reads) { reads.follow() }
-    val readList by reads.reads.collectAsStateWithLifecycle()
-    val self = me(session)
-    val mine = view.messages.lastOrNull { it.authorUserId == self && !it.deleted && !it.isService }
-    val seen = remember(readList, mine?.id, self) { com.slopus.happy.conversation.SeenBy.of(readList, self, mine?.id, mine?.createdAt ?: 0, seq = mine?.seq) }
+    val receipts = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelReceipts(session, route.channelId) }
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null
@@ -384,7 +379,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             com.slopus.happy.ui.conversation.PinnedBar(pinList, remember(names) { com.slopus.happy.ui.conversation.PinActions({ id -> if (features.messageWindow) holder.viewModelScope.launch { goTo(id) } }, names) })
         },
         pins = pinList,
-        seen = seen,
+        receipts = receipts.takeIf { features.readReceipts },
         typing = remember(typers, resources) { typers.map { session.team.users.value[it]?.name?.takeIf(String::isNotBlank) ?: resources.getString(R.string.messaging_someone) } },
     )
     } } }
@@ -457,6 +452,10 @@ private fun ChannelSettingsPage(session: AgentSession, source: MessagingSource, 
         nav.popBackStack()
         if (nav.currentBackStackEntry?.destination?.hasRoute<ChannelRoute>() == true) nav.popBackStack()
     }
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    val receipts = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelReceipts(session, route.channelId) }
+    if (features.readReceipts) LaunchedEffect(receipts) { receipts.askPolicy() }
+    val receiptPolicy by receipts.policy.collectAsStateWithLifecycle()
     val actions = remember(work, context, view.channel) {
         ChannelSettingsActions(
             onBack = { nav.popBackStack() },
@@ -473,10 +472,14 @@ private fun ChannelSettingsPage(session: AgentSession, source: MessagingSource, 
             onLeave = { work.run(context) { source.leave(route.channelId); leaveToHome() } },
             onArchive = { view.channel?.let { channel -> work.run(context) { source.update(channel, ChannelChange(archived = true)); leaveToHome() } } },
             onNoticeClosed = { work.notice = null },
+            onReceipts = { on -> work.run(context) { receipts.setEnabled(on) } },
         )
     }
     val permissions by session.permissions.collectAsStateWithLifecycle()
-    ChannelSettingsScreen(view, me(session), people(session), work.busy, work.notice, actions, serverOwner = permissions.owner)
+    ChannelSettingsScreen(
+        view, me(session), people(session), work.busy, work.notice, actions, serverOwner = permissions.owner,
+        receipts = receiptPolicy.takeIf { features.readReceipts },
+    )
 }
 
 @Composable

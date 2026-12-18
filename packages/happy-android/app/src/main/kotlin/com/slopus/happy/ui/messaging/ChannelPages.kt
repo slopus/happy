@@ -59,6 +59,7 @@ object ChannelPagesTags {
     const val NAME = "channelPages.name"
     const val TOPIC = "channelPages.topic"
     const val PRIVATE = "channelPages.private"
+    const val RECEIPTS = "channelPages.receipts"
     const val PEOPLE = "channelPages.people"
     const val DONE = "channelPages.done"
     const val SEARCH = "channelPages.search"
@@ -325,6 +326,8 @@ class ChannelSettingsActions(
     val onLeave: () -> Unit = {},
     val onArchive: () -> Unit = {},
     val onNoticeClosed: () -> Unit = {},
+    /** The channel's read receipts switched on or off. */
+    val onReceipts: (Boolean) -> Unit = {},
 )
 
 /**
@@ -342,6 +345,8 @@ fun ChannelSettingsScreen(
     notice: String?,
     actions: ChannelSettingsActions,
     serverOwner: Boolean = false,
+    /** Its read receipts as they apply to the reader (§5.4); the switch shows where they may change it. */
+    receipts: com.slopus.happy.conversation.ReceiptPolicy? = null,
 ) {
     val channel = view.channel ?: return Screen(header = { StackHeader(stringResource(R.string.messaging_details), actions.onBack) }) {}
     val joined = view.joined
@@ -438,6 +443,19 @@ fun ChannelSettingsScreen(
                         onClick = { if (!current && !busy) actions.onNotify(level) },
                         showChevron = false,
                         modifier = Modifier.testTag(ChannelPagesTags.notify(level)),
+                    )
+                }
+            }
+            receipts?.takeIf { it.canChange }?.let { policy ->
+                val title = stringResource(R.string.receipts_conversation)
+                ItemGroup(footer = stringResource(R.string.receipts_conversation_footer)) {
+                    Item(
+                        title = title,
+                        icon = { Icon(Ionicon.CheckmarkDoneOutline, 24.dp, HappyTheme.colors.text) },
+                        rightElement = { HappySwitch(policy.conversation, actions.onReceipts, enabled = !busy, label = title) },
+                        onClick = { if (!busy) actions.onReceipts(!policy.conversation) },
+                        showChevron = false,
+                        modifier = Modifier.testTag(ChannelPagesTags.RECEIPTS),
                     )
                 }
             }
