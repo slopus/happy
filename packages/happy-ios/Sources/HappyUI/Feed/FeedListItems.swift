@@ -24,6 +24,8 @@ struct FeedListInput: Sendable {
     var scale: CGFloat = 1
     var displayScale: CGFloat = 2
     var dark = false
+    /// The custom theme, so a change of it lays the list out again.
+    var theme: CustomTheme? = nil
     var words: FeedWords
     var dates: Strings.Artifacts.DateWords
     var now = Date()
@@ -264,6 +266,8 @@ struct FeedClustersInput: Sendable {
     var scale: CGFloat = 1
     var displayScale: CGFloat = 2
     var dark = false
+    /// The custom theme, so a change of it lays the list out again.
+    var theme: CustomTheme? = nil
     var words: FeedWords
     /// A switch's size, measured on the main thread.
     var switchSize = CGSize(width: 51, height: 31)

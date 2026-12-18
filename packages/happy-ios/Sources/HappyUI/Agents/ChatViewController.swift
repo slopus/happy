@@ -3390,7 +3390,7 @@ final class PreviewFadeView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         update()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.update()
         }
     }

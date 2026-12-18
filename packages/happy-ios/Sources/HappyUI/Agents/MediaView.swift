@@ -108,7 +108,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
         outline.layer.cornerCurve = .continuous
         outline.layer.borderWidth = 1
         addSubview(outline)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateOutline() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.updateOutline() }
         updateOutline()
     }
 

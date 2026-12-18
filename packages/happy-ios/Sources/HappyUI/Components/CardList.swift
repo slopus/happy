@@ -219,7 +219,7 @@ final class CardListRowView: ListRowView, UIContextMenuInteractionDelegate, UIGe
         tap.delegate = self
         addGestureRecognizer(tap)
         applyRow()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

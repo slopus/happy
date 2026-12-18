@@ -521,7 +521,9 @@ public final class AppCoordinator {
     /// stay put when a computer arrives.
     private func show(_ state: AccountController.State) {
         // Each account keeps its own theme; logout clears it to adaptive.
+        // The open server's settings decide from there on.
         ThemeController.apply(from: context, to: window)
+        ThemeController.follow(context)
         let session: AccountSession?
         if case .signedIn(let value) = state { session = value } else { session = nil }
         let identity = session.map(ObjectIdentifier.init)

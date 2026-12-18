@@ -318,7 +318,7 @@ private final class FileLineRowView: UIView {
         isUserInteractionEnabled = false
         contentMode = .redraw
         addSubview(bar)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.setNeedsDisplay()
         }
     }

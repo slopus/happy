@@ -441,11 +441,13 @@ extension RGBA {
 }
 
 extension ColorToken {
-    /// A dynamic colour's two appearances.
+    /// A dynamic colour's two appearances, under the custom theme of the
+    /// traits current now.
     init(_ color: UIColor) {
+        let theme = UITraitCollection.current.theme
         self.init(
-            light: RGBA(color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))),
-            dark: RGBA(color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)))
+            light: RGBA(color.resolvedColor(with: .appearance(dark: false, theme: theme))),
+            dark: RGBA(color.resolvedColor(with: .appearance(dark: true, theme: theme)))
         )
     }
 }

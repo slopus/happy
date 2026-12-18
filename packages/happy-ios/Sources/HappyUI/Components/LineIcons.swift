@@ -59,7 +59,7 @@ final class LineIconView: UIView {
         shape.lineJoin = .round
         layer.addSublayer(shape)
         applyColor()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColor() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColor() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

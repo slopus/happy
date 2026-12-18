@@ -101,7 +101,7 @@ final class MonitorViewController: UIViewController, UISearchResultsUpdating, UI
                 return true
             }
         }
-        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateInput()
         }
         headerWatch = session.watchHeader { [weak self] state in
@@ -187,6 +187,7 @@ final class MonitorViewController: UIViewController, UISearchResultsUpdating, UI
         input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
         input.displayScale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
         input.dark = traitCollection.userInterfaceStyle == .dark
+        input.theme = traitCollection.theme
         input.filter = filter
         input.sort = sort
         return input
@@ -200,6 +201,7 @@ final class MonitorViewController: UIViewController, UISearchResultsUpdating, UI
             input.scale = next.scale
             input.displayScale = next.displayScale
             input.dark = next.dark
+            input.theme = next.theme
             input.filter = next.filter
             input.sort = next.sort
         }

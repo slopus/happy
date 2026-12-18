@@ -203,6 +203,6 @@ final class SecondaryTokenTests: XCTestCase {
     func testDiffPaletteFromTheme() {
         XCTAssertEqual(DiffPalette.rowAdded.dark, RGBA(hex: "#12261E"))
         XCTAssertEqual(DiffPalette.Syntax.keyword.light, RGBA(hex: "#CF222E"))
-        XCTAssertEqual(DiffPalette.hunkBackground, ColorToken(light: RGBA(hex: "#F1F8FF")!, dark: RGBA(hex: "#161B22")!))
+        XCTAssertEqual(DiffPalette.hunkBackground, ColorToken(light: RGBA(hex: "#F1F8FF")!, dark: RGBA(hex: "#161B22")!, role: .diffHunkHeaderBg))
     }
 }

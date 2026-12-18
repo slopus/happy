@@ -17,7 +17,7 @@ final class StopGlyphView: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         layer.addSublayer(shape)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyFill()
         }
         applyFill()

@@ -45,6 +45,7 @@ final class HomeUltraListAdapter {
         var width: CGFloat
         var environment: HomeTextEnvironment
         var dark: Bool
+        var theme: CustomTheme? = nil
         var selected: String?
         var language = "en"
         var archiveModels: HomeArchiveModels? = nil
@@ -76,7 +77,7 @@ final class HomeUltraListAdapter {
             var entries: [HomeListRow.ID: Entry] = [:]
             var revisionSequence = previous?.revisionSequence ?? 0
             let catalog = TranslationCatalog.catalog(for: input.language)
-            let sameEnvironment = previous.map { $0.input.language == input.language && $0.input.width == input.width && $0.input.environment == input.environment && $0.input.dark == input.dark && $0.input.model.grouped == input.model.grouped && $0.input.model.avatarStyle == input.model.avatarStyle && $0.input.model.avatarMonochrome == input.model.avatarMonochrome } ?? false
+            let sameEnvironment = previous.map { $0.input.language == input.language && $0.input.width == input.width && $0.input.environment == input.environment && $0.input.dark == input.dark && $0.input.theme == input.theme && $0.input.model.grouped == input.model.grouped && $0.input.model.avatarStyle == input.model.avatarStyle && $0.input.model.avatarMonochrome == input.model.avatarMonochrome } ?? false
             let archiveStart = input.archiveModels?.hidden.ids.last.flatMap { input.model.ids.firstIndex(of: $0) }
             for (index, pair) in zip(input.model.ids, input.model.rows).enumerated() {
                 let (id, row) = pair
@@ -131,7 +132,8 @@ final class HomeUltraListAdapter {
             guard let self, self.active, let requested = self.requested,
                   result.input.width == requested.width,
                   result.input.environment == requested.environment,
-                  result.input.dark == requested.dark else { return false }
+                  result.input.dark == requested.dark,
+                  result.input.theme == requested.theme else { return false }
             self.plans = result; self.publish(); return true
         }
     )

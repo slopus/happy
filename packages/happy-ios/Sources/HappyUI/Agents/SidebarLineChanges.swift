@@ -101,7 +101,7 @@ final class SidebarLineChangesView: UIView {
         super.init(frame: frame)
         isOpaque = false
         contentMode = .redraw
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.setNeedsDisplay() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (view: Self, _) in view.setNeedsDisplay() }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override func draw(_ rect: CGRect) { SidebarLineChanges.draw(changes, in: bounds, scale: traitCollection.displayScale) }

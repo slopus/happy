@@ -43,12 +43,12 @@ extension Palette {
     /// own, the values desktop and Android use. The header's and the
     /// composer's edges fade into the ground. An agent's conversation
     /// keeps the page's plain `surface`.
-    public static let channelGround = ColorToken("#eef0f3", "#181818")
+    public static let channelGround = ColorToken("#eef0f3", "#181818", role: .grouppedBackground)
     public static let channelDoodle = ColorToken("#dce0e8", "#272727")
     /// The wallpaper's tile is this many points square.
     public static let channelTile: CGFloat = 320
     /// Another person's bubble there: neutral, white in light and grey in dark.
-    public static let otherBubble = ColorToken("#ffffff", "#2c2c2e")
+    public static let otherBubble = ColorToken("#ffffff", "#2c2c2e", role: .surface)
     /// The reader's own bubble in a channel or DM, filled so it reads
     /// apart from everyone else's grey: the blue desktop and Android fill
     /// theirs with, the same in light and dark, its words white on it and
@@ -81,7 +81,7 @@ extension Palette {
     /// Unread's blue.
     public static let separatorPill = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.8), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.4))
     public static let separatorText = ColorToken("#3c3c43", "#ffffff")
-    public static let unreadText = ColorToken("#006ee6", "#6cb4ff")
+    public static let unreadText = ColorToken("#006ee6", "#6cb4ff", role: .textLink)
     /// A reaction's chip under a message: the day pill's fill with a
     /// hairline, or, among the reader's own, Unread's blue wash and edge
     /// with its count in that blue.
@@ -110,6 +110,6 @@ extension Palette {
     public static let callRecording = ColorToken("#d92d20", "#ff6b5f")
     public static let callRecordingWash = ColorToken(light: RGBA(red: 0.85, green: 0.18, blue: 0.13, alpha: 0.1), dark: RGBA(red: 1, green: 0.42, blue: 0.37, alpha: 0.16))
     public static let callHangUp = ColorToken("#ff3b30", "#ff453a")
-    public static let callCard = ColorToken("#ffffff", "#2c2c2e")
+    public static let callCard = ColorToken("#ffffff", "#2c2c2e", role: .surface)
     public static let callHairline = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.1))
 }

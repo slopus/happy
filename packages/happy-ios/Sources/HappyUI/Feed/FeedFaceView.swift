@@ -29,7 +29,7 @@ final class FeedFaceView: UIView {
         seedling.isHidden = true
         addSubview(seedling)
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         guard case .mark(let mark, _) = face else { return }
         switch mark {
         case .none:

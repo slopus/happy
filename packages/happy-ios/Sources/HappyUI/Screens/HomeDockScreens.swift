@@ -453,7 +453,7 @@ final class HomeDockFocusViewController: UIViewController {
         ])
 
         applyShadow()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyShadow()
             self.applyFlash()
         }

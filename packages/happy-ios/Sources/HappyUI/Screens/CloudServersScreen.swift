@@ -1676,7 +1676,7 @@ final class CloudProviderButton: UIControl {
         // own button does, so none is cut short.
         traitOverrides.followsTextSize = false
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
     }
 
@@ -1798,7 +1798,7 @@ final class CloudProviderMarkView: UIView {
         super.init(frame: .zero)
         isOpaque = false
         contentMode = .redraw
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.setNeedsDisplay() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.setNeedsDisplay() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

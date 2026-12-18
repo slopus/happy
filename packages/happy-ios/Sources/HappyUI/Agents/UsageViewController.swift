@@ -126,7 +126,7 @@ final class UsageViewController: UIViewController, UIGestureRecognizerDelegate, 
         scroll.addGestureRecognizer(tap)
         activityGrid.onScroll = { [weak self] in self?.select(nil) }
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         show()
     }
 

@@ -100,7 +100,7 @@ final class TeamActivityViewController: UIViewController {
         }
         view.addSubview(spinner)
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         show()
     }
 
@@ -333,7 +333,7 @@ final class ActivityMonthView: UIView {
         backgroundColor = .clear
         contentMode = .redraw
         isAccessibilityElement = true
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.setNeedsDisplay() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.setNeedsDisplay() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

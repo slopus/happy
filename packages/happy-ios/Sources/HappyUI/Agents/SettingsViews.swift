@@ -216,7 +216,7 @@ final class ProfileCarouselView: UIView, UIScrollViewDelegate {
                 picture.tintColor = UIColor(Palette.settingsText)
                 picture.backgroundColor = UIColor(Palette.settingsAddFill)
             }
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.colorRing() }
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.colorRing() }
             colorRing()
         }
 

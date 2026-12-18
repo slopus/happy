@@ -69,7 +69,7 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
         addInteraction(menu)
         editMenu = menu
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
     }
 
     @available(*, unavailable)

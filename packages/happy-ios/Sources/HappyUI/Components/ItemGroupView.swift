@@ -35,7 +35,7 @@ final class GroupCardView: UIView {
         layer.cornerCurve = .continuous
         clipsToBounds = true
         updateBorder()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateBorder()
         }
     }

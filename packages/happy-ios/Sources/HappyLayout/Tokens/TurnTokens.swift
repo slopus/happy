@@ -9,12 +9,12 @@ extension Palette {
     /// `--activity-failed-line`: 40% `--status-error` into `--text`.
     public static let activityFailedLine = ColorToken("#661812", "#FFB5B0")
     /// A ticked checkbox's check (`--button-primary-tint`).
-    public static let questionCheck = ColorToken("#FFFFFF")
+    public static let questionCheck = ColorToken("#FFFFFF", role: .buttonPrimaryTint)
     /// `--input-background`, an empty checkbox's fill.
-    public static let questionBox = ColorToken("#F5F5F5", "#303030")
+    public static let questionBox = ColorToken("#F5F5F5", "#303030", role: .inputBackground)
     /// The secondary button's fill (`--surface-high`) and border (`--divider`).
-    public static let questionButton = ColorToken("#F8F8F8", "#171717")
-    public static let questionButtonBorder = ColorToken("#EAEAEA", "#292929")
+    public static let questionButton = ColorToken("#F8F8F8", "#171717", role: .surfaceHigh)
+    public static let questionButtonBorder = ColorToken("#EAEAEA", "#292929", role: .divider)
     /// A disabled button, and the checkboxes once the answer is on its way.
     public static let questionDisabledAlpha: CGFloat = 0.48
     public static let questionPendingAlpha: CGFloat = 0.55

@@ -9,11 +9,12 @@ import UltraView
 private struct ChatNodeDrawing: Drawing {
     let plan: ChatRowPlan
     let dark: Bool
+    let theme: CustomTheme?
     let scale: CGFloat
     let y: CGFloat
 
     func draw(in context: CGContext, bounds: CGRect) {
-        UITraitCollection(userInterfaceStyle: dark ? .dark : .light).performAsCurrent {
+        UITraitCollection.appearance(dark: dark, theme: theme).performAsCurrent {
             drawMarks(in: context, bounds: bounds)
         }
     }
@@ -116,16 +117,17 @@ final class ChatUltraRow: ListRow {
         if let preparedNode { node = preparedNode; return }
         let native = usesNativeDrawing
         let dark = adapter.list.traitCollection.userInterfaceStyle == .dark
+        let theme = adapter.list.traitCollection.theme
         let scale = adapter.list.traitCollection.displayScale
         node = NodeRow(identity: identity, revision: revision, measurer: adapter.measurer) {
-            Self.root(plan, native: native, dark: dark, scale: scale)
+            Self.root(plan, native: native, dark: dark, theme: theme, scale: scale)
         }
     }
 
     /// The plan's static marks, in vertical tiles. Its height is the tiles',
     /// not points of its own: a message's height follows its width, so a
     /// width change measures it again rather than keeping it in place.
-    private nonisolated static func root(_ plan: ChatRowPlan, native: Bool, dark: Bool, scale: CGFloat) -> UltraNode {
+    private nonisolated static func root(_ plan: ChatRowPlan, native: Bool, dark: Bool, theme: CustomTheme?, scale: CGFloat) -> UltraNode {
         var style = Style()
         style.minHeight = .points(plan.size.height)
         style.maxHeight = .points(plan.size.height)
@@ -140,7 +142,7 @@ final class ChatUltraRow: ListRow {
             tileStyle.height = .points(height)
             tileStyle.flexShrink = 0
             let tile = UltraNode(style: tileStyle)
-            tile.drawing = ChatNodeDrawing(plan: plan, dark: dark, scale: scale, y: y)
+            tile.drawing = ChatNodeDrawing(plan: plan, dark: dark, theme: theme, scale: scale, y: y)
             root.addChild(tile)
             y += height
         }
@@ -158,11 +160,12 @@ final class ChatUltraRow: ListRow {
         guard let replan, let adapter, !reveals, abs(width - plannedWidth) > 0.5 else { return node }
         let replanned = replanned
         let dark = adapter.list.traitCollection.userInterfaceStyle == .dark
+        let theme = adapter.list.traitCollection.theme
         let scale = adapter.list.traitCollection.displayScale
         return NodeRow(identity: identity, revision: revision, measurer: adapter.measurer) {
             let plan = replan(CGFloat(width))
             replanned.store(plan, width: width)
-            return Self.root(plan, native: Self.requiresNativeDrawing(plan), dark: dark, scale: scale)
+            return Self.root(plan, native: Self.requiresNativeDrawing(plan), dark: dark, theme: theme, scale: scale)
         }
     }
 
@@ -446,7 +449,7 @@ final class ChatUltraListAdapter {
             self?.land()
             self?.onScroll?()
         }
-        list.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { [weak self] (_: UltraListView, _) in
+        list.registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { [weak self] (_: UltraListView, _) in
             guard let self, let latest = self.latest else { return }
             self.rows.removeAll()
             self.apply(latest, animated: false)

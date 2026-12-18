@@ -53,7 +53,7 @@ final class ModelStage: UIView {
         camera.camera = SCNCamera()
         scene.rootNode.addChildNode(camera)
         view.pointOfView = camera
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             if self.look.backdrop == .theme { self.applyBackdrop() }
         }
     }

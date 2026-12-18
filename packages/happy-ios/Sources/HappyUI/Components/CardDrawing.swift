@@ -306,7 +306,7 @@ struct CardDrawing: Drawing, Equatable {
     }
 
     nonisolated func resolved(_ token: ColorToken) -> UIColor {
-        UIColor(dark ? token.dark : token.light)
+        UIColor(token.resolve(dark: dark, theme: ActiveTheme.current))
     }
 }
 #endif

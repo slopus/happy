@@ -252,8 +252,8 @@ final class MessagingLayoutTests: XCTestCase {
         XCTAssertEqual(Palette.personNames.first, ColorToken("#B93A32", "#FF8A80"))
         XCTAssertEqual(Palette.personNames.last, ColorToken("#B03C78", "#FF8FCB"))
         XCTAssertEqual(Palette.ownBubble, ColorToken("#006ee6"))
-        XCTAssertEqual(Palette.otherBubble, ColorToken("#ffffff", "#2c2c2e"))
-        XCTAssertEqual(Palette.channelGround, ColorToken("#eef0f3", "#181818"))
+        XCTAssertEqual(Palette.otherBubble, ColorToken("#ffffff", "#2c2c2e", role: .surface))
+        XCTAssertEqual(Palette.channelGround, ColorToken("#eef0f3", "#181818", role: .grouppedBackground))
         XCTAssertEqual(Palette.channelDoodle, ColorToken("#dce0e8", "#272727"))
         XCTAssertEqual(Palette.channelTile, 320)
         XCTAssertEqual(Palette.personName(hue: 0), Palette.personNames[0])
@@ -272,7 +272,7 @@ final class MessagingLayoutTests: XCTestCase {
         XCTAssertEqual(SeparatorPillLayout.stickyY(rest: 111, next: nil), 111)
         XCTAssertEqual(SeparatorPillLayout.stickyY(rest: 111, next: 200), 111)
         XCTAssertEqual(SeparatorPillLayout.stickyY(rest: 111, next: 130), 98)
-        XCTAssertEqual(Palette.unreadText, ColorToken("#006ee6", "#6cb4ff"))
+        XCTAssertEqual(Palette.unreadText, ColorToken("#006ee6", "#6cb4ff", role: .textLink))
     }
 
     /// A service line's words centred in the column, 24 in from its sides

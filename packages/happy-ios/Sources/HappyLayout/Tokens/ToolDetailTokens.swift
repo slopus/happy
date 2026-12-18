@@ -15,10 +15,10 @@ extension Palette {
     public static let toolFailedPill = ColorToken("#FDE8E7", "#3A1A18")
     public static let toolFailedInk = ColorToken("#C5221F", "#FF6B61")
     /// The header's glyph tile.
-    public static let toolTile = ColorToken("#F0F0F2", "#2C2C2E")
+    public static let toolTile = ColorToken("#F0F0F2", "#2C2C2E", role: .surfacePressed)
     /// A code block's ground inside a card.
-    public static let toolCode = ColorToken("#F6F6F8", "#141416")
-    public static let toolSeparator = ColorToken("#E2E2E6", "#38383A")
+    public static let toolCode = ColorToken("#F6F6F8", "#141416", role: .surfaceHigh)
+    public static let toolSeparator = ColorToken("#E2E2E6", "#38383A", role: .divider)
 }
 
 extension ChatTextStyles {

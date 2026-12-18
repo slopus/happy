@@ -13,7 +13,7 @@ extension Palette {
     /// Over the chat while the menu is up.
     public static let attachMenuDim = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.25), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.25))
     /// The sheet under the grid: `list.plainBackgroundColor`.
-    public static let attachMenuGround = ColorToken("#FFFFFF", "#000000")
+    public static let attachMenuGround = ColorToken("#FFFFFF", "#000000", role: .surface)
     /// A cell before its picture: `list.mediaPlaceholderColor` (night:
     /// white mixed 90% into #1C1C1D).
     public static let attachMenuCellPlaceholder = ColorToken("#EFEFF4", "#333334")
@@ -35,17 +35,17 @@ extension Palette {
     public static let attachMenuLens = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.075), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.1))
     /// The header's title (`navigationBar.primaryTextColor`); its album
     /// arrow is the same at 40%. Over a scrolled grid both turn white.
-    public static let attachMenuTitle = ColorToken("#000000", "#FFFFFF")
+    public static let attachMenuTitle = ColorToken("#000000", "#FFFFFF", role: .text)
     /// The fade at the top of a scrolled grid, under the glass buttons.
     public static let attachMenuTopEdge = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.45), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.45))
     /// A glyph on glass (`inputPanel.panelControlColor`): close, and ✓N
     /// and its count beside it.
-    public static let attachMenuControl = ColorToken("#000000", "#FFFFFF")
+    public static let attachMenuControl = ColorToken("#000000", "#FFFFFF", role: .text)
     /// The caption's text and placeholder (`inputPanel`).
-    public static let attachMenuCaption = ColorToken("#000000", "#FFFFFF")
+    public static let attachMenuCaption = ColorToken("#000000", "#FFFFFF", role: .inputText)
     public static let attachMenuCaptionPlaceholder = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.4), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.48))
     /// A note under the header (`list.freeTextColor`).
-    public static let attachMenuNote = ColorToken("#6D6D72", "#8D8E93")
+    public static let attachMenuNote = ColorToken("#6D6D72", "#8D8E93", role: .textSecondary)
     /// The camera's cell before its preview: black, its glyph white.
     public static let attachMenuCamera = ColorToken("#000000")
     public static let attachMenuCameraGlyph = ColorToken("#FFFFFF")

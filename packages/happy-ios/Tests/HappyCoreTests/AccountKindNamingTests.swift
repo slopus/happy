@@ -89,7 +89,9 @@ final class AccountKindNamingTests: XCTestCase {
         let storageNames: Set<String> = [#"legacy/\(accountID)"#]
         let walk = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var checked = 0
-        for case let file as URL in walk where file.pathExtension == "swift" && file.lastPathComponent != "TranslationCatalogs.swift" {
+        // ThemeTokens.swift names tokens as the code spells them, for the
+        // theme preview harness's map; nothing there is shown.
+        for case let file as URL in walk where file.pathExtension == "swift" && file.lastPathComponent != "TranslationCatalogs.swift" && file.lastPathComponent != "ThemeTokens.swift" {
             let source = try String(contentsOf: file, encoding: .utf8)
             for (offset, line) in source.components(separatedBy: "\n").enumerated() {
                 for literal in Self.literals(in: line) {

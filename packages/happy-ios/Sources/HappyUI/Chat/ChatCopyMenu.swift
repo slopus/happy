@@ -50,7 +50,7 @@ final class ChatCopyMenu: UIView {
         item.addTarget(self, action: #selector(copyText), for: .touchUpInside)
         card.addSubview(item)
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
         }
     }

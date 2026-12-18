@@ -34,7 +34,7 @@ final class ChatMermaidView: UIView {
         layer.cornerCurve = .circular
         clipsToBounds = true
         isAccessibilityElement = false
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.render(force: false)
         }
     }

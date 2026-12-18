@@ -9,14 +9,14 @@ import CoreGraphics
 extension Palette {
     /// The grid's shades are this at `UsageMetrics.levelAlpha` (desktop's
     /// `--text-link`), so the same five read in light and dark alike.
-    public static let usageActivity = ColorToken("#2baccc")
+    public static let usageActivity = ColorToken("#2baccc", role: .textLink)
     /// A day that spent nothing (`--surface-selected`).
-    public static let usageActivityNone = ColorToken("#eaeaea", "#2c2c2e")
+    public static let usageActivityNone = ColorToken("#eaeaea", "#2c2c2e", role: .surfaceSelected)
     /// A tapped cell's outline (`--text-secondary`).
-    public static let usageActivitySelected = ColorToken("#8e8e93", "#98989f")
+    public static let usageActivitySelected = ColorToken("#8e8e93", "#98989f", role: .textSecondary)
     /// The day's callout: its ground and hairline (`--surface`,
     /// `--modal-border`) and its shadow.
-    public static let usageCallout = ColorToken("#ffffff", "#2c2c2e")
+    public static let usageCallout = ColorToken("#ffffff", "#2c2c2e", role: .surface)
     public static let usageCalloutBorder = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.1), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.12))
     public static let usageCalloutShadow = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.12), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.4))
 }

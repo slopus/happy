@@ -15,7 +15,7 @@ extension Palette {
     /// Metadata and axis ticks (`--color-text-tertiary`).
     public static let genuiTertiary = ColorToken("#807d84", "#97939c")
     /// A code block's well (`--happy-code-background`).
-    public static let genuiCode = ColorToken("#f6f8fa", "#161b22")
+    public static let genuiCode = ColorToken("#f6f8fa", "#161b22", role: .surfaceHigh)
 }
 
 extension ChatTextStyles {
