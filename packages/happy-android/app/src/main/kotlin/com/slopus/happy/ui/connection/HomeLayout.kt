@@ -80,10 +80,10 @@ class HomeLayout internal constructor(
     private val scope: CoroutineScope,
     private val view: View,
 ) {
-    /** The store's state and home's entries, as last composed (home composes again whenever either changes). */
-    var state: SidebarLayoutStore.State = store.state.value
+    /** The store's state and home's entries, as last composed; home draws again whenever either changes. */
+    var state by mutableStateOf(store.state.value)
         internal set
-    var blocks: HomeLayoutBlocks = HomeLayoutBlocks(emptyMap(), emptyList())
+    var blocks by mutableStateOf(HomeLayoutBlocks(emptyMap(), emptyList()))
         internal set
     internal var words: HomeLayoutWords = HomeLayoutWords("", "", "", "")
     internal var reduced = false
@@ -264,7 +264,7 @@ class HomeLayout internal constructor(
                 itemKey == "section-tasks" -> HomeLayoutSection.RECENTS to 0
                 itemKey.startsWith("layout-empty-") -> itemKey.removePrefix("layout-empty-") to 0
                 itemKey.startsWith("layout-tiles-") -> continue
-                itemKey.startsWith("layout-") -> itemKey.removePrefix("layout-") to 0
+                itemKey.startsWith("layout-") -> itemKey.removePrefix("layout-").takeIf { id -> current.any { it.id == id } }?.let { it to 0 } ?: continue
                 else -> {
                     val key = keyOf(itemKey) ?: continue
                     if (key == carry.key) continue
