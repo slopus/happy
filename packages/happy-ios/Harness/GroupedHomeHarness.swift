@@ -525,6 +525,7 @@ final class GroupedHomeHarness {
             }.joined(separator: "\n")
             try? report.write(to: URL.documentsDirectory.appendingPathComponent("font-metrics.txt"), atomically: true, encoding: .utf8)
         }
+        ViewDump.schedule(window: window, arguments: arguments)
         lineCounts = arguments.contains("-lineCounts")
         longTitles = arguments.contains("-longTitles")
         statusMarks = arguments.contains("-statusMarks")
