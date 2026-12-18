@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>live</title>
+<style>
+  html, body { margin: 0; padding: 0; font: 3.5vh -apple-system, sans-serif; }
+  .row { box-sizing: border-box; height: 11vh; width: 100%; padding: 1.5vh 4vw; border-bottom: 1px solid #ccc; }
+  .row > * { box-sizing: border-box; width: 100%; height: 100%; font-size: 3.5vh; }
+  #t { background: #eef; } #p { background: #efe; }
+  .line { height: 10vh; padding: 0 4vw; border-bottom: 1px dashed #ddd; }
+</style>
+</head>
+<body>
+  <div class="row"><input id="t" placeholder="text"></div>
+  <div class="row"><input id="p" type="password" placeholder="password"></div>
+  <div class="row"><select id="s"><option value="none">Pick a city</option><option value="paris">Paris</option><option value="berlin">Berlin</option><option value="lisbon" disabled>Lisbon</option></select></div>
+  <div class="row"><button id="a">alert()</button></div>
+  <div class="row"><button id="c">confirm()</button></div>
+  <div class="row"><button id="q">prompt()</button></div>
+  <div class="row"><input id="f" type="file" accept="image/*"></div>
+  <div id="lines"></div>
+<script>
+  const state = { w: innerWidth, t: "", p: "", s: "none", a: "", c: "", q: "", f: "", y: 0, k: "", m: 0 };
+  const show = () => {
+    state.w = innerWidth;
+    const said = "|" + Object.entries(state).map(([k, v]) => k + "=" + v).join("|") + "|";
+    document.title = said;
+    history.replaceState(null, "", location.pathname + location.search + "#" + encodeURIComponent(said));
+  };
+  t.addEventListener("input", () => { state.t = t.value; show(); });
+  t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Tab" || e.key === "Backspace") { state.k = e.key; show(); } });
+  p.addEventListener("input", () => { state.p = p.value; show(); });
+  s.addEventListener("change", () => { state.s = s.value; show(); });
+  a.addEventListener("click", () => { alert("Hello from the page"); state.a = "done"; show(); });
+  c.addEventListener("click", () => { state.c = confirm("Keep going?") ? "yes" : "no"; show(); });
+  q.addEventListener("click", () => { state.q = prompt("What should we call you?", "") ?? "(cancel)"; show(); });
+  f.addEventListener("change", () => { state.f = f.files.length ? f.files[0].name + ":" + f.files[0].size : "(none)"; show(); });
+  document.addEventListener("contextmenu", () => { state.m += 1; show(); });
+  addEventListener("scroll", () => { state.y = Math.round(scrollY); show(); });
+  addEventListener("resize", show);
+  for (let i = 1; i <= 40; i++) { const d = document.createElement("div"); d.className = "line"; d.textContent = "Line " + i; lines.appendChild(d); }
+  show();
+</script>
+</body>
+</html>
