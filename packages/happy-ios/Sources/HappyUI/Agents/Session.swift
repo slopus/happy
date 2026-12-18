@@ -158,13 +158,21 @@ final class Session {
     static func forget(_ accountID: String) {
         MediaLibrary.forget(namespace: "agent/\(accountID)")
         // Its folder can hold a large media cache: deleted off the main thread.
-        Task.detached(priority: .utility) { OfflineFile.remove(accountID) }
-        guard let session = sessions.removeValue(forKey: accountID) else { return }
+        guard let session = sessions.removeValue(forKey: accountID) else {
+            Task.detached(priority: .utility) { OfflineFile.remove(accountID) }
+            return
+        }
         session.stop()
-        // The store belongs to the engine, not to the session, so only an
-        // unpairing stops it.
-        let store = session.store
+        // The store and the engine aren't the session's, so only an
+        // unpairing stops them. The folder goes once the engine has closed
+        // the database in it: deleted under an open SQLite file, every
+        // later read and write of it is a disk I/O error.
+        let store = session.store, engine = session.engine
         Task { await store.stop() }
+        Task.detached(priority: .utility) {
+            await engine.stop()
+            OfflineFile.remove(accountID)
+        }
     }
 
     /// What this session set going, stopped: the snapshots followed and

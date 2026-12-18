@@ -92,6 +92,9 @@ private final class Phone {
     let unregisters = InMemoryPushUnregisterStore()
     var settings: [String: InMemoryKeyValueStore] = [:]
     let network = Network()
+    /// Every launch, the killed ones included: one process holds them all,
+    /// so what a kill would have closed is still open until `end`.
+    private var launches: [AccountController] = []
 
     /// `killed`: its cleanups stop straight after being written down, as
     /// when the app is killed in the frame after the confirm.
@@ -113,7 +116,18 @@ private final class Phone {
             transport: HTTP(network: network), connector: Sockets(network: network),
             pushUnregisterStore: unregisters)
         if killed { account.holdRemoval = { await network.hold() } }
+        launches.append(account)
         return account
+    }
+
+    /// The end of the test: what was held goes, every launch's account
+    /// stops syncing, and only then the folders go. Deleted under a
+    /// session still syncing, its store reads as a disk I/O error for the
+    /// rest of the run.
+    func end() async {
+        network.release()
+        for account in launches { await account.session?.stop() }
+        try? FileManager.default.removeItem(at: directory)
     }
 }
 
@@ -187,11 +201,10 @@ final class HostedInstantSignOutTests: XCTestCase {
         let coordinator = AppCoordinator(window: window, context: context)
         coordinator.start()
         addTeardownBlock { @MainActor in
-            phone.network.release()
             window.rootViewController?.presentedViewController?.dismiss(animated: false)
             window.isHidden = true
             hostWindow?.makeKey()
-            try? FileManager.default.removeItem(at: phone.directory)
+            await phone.end()
         }
         let navigation = try XCTUnwrap(stack(in: window))
         var app = App(phone: phone, account: account, coordinator: coordinator, navigation: navigation, window: window, happy: happyIDs, agents: agentIDs)

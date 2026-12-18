@@ -25,10 +25,12 @@ class SettingsPageViewController: UIViewController, AnalyticsPlaced {
     /// while it is down.
     private var keyboardTop: CGFloat?
 
-    /// What the page shows, card by card: for the tests.
+    /// What the page shows, card by card: for the tests. Headers and
+    /// footers are placed in layout, so reading them lays out first: a
+    /// `reload` whose frame hasn't come yet reads as it will draw.
     var shownRowIDs: [[String]] { rows.map { $0.map(\.id) } }
-    var shownFooters: [String] { footers.texts }
-    var shownHeaders: [String] { headers.texts }
+    var shownFooters: [String] { view.layoutIfNeeded(); return footers.texts }
+    var shownHeaders: [String] { view.layoutIfNeeded(); return headers.texts }
     /// The row `id` as the page shows it.
     func shownRow(_ id: String) -> SettingsRow? { rows.joined().first { $0.id == id } }
     /// Runs the row `id`'s action, as a finger on it would.

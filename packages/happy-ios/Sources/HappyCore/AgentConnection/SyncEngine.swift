@@ -259,6 +259,7 @@ public actor SyncEngine {
     private var holding: Set<String> = []
     private var generation = 0
     private var stopped = false
+    private var stopping: Task<Void, Never>?
     private var cursor: String?
     private var dirty = false
     /// The team's members, as the newest bootstrap's `teammates` named
@@ -563,7 +564,17 @@ public actor SyncEngine {
         await client.transport.reset(.realtime)
     }
 
+    /// Stops everything and closes the database. Its owner and an unpairing
+    /// session may both ask, at once: each returns once the database is
+    /// closed, and only the first does the work.
     public func stop() async {
+        if let stopping { return await stopping.value }
+        let task = Task { await stopNow() }
+        stopping = task
+        await task.value
+    }
+
+    private func stopNow() async {
         stopped = true
         deliveryMeasurements.removeAll()
         refreshingSpaces?.cancel()

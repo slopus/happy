@@ -77,8 +77,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// What the page shows now, card by card, and where the profiles'
     /// strip is: for the tests, which read the page rather than the screen.
     var shownRowIDs: [[String]] { rows.map { $0.map(\.id) } }
-    /// The group names over the cards, top to bottom: for the tests.
-    var shownHeaders: [String] { headers.texts }
+    /// The group names over the cards, top to bottom: for the tests. They
+    /// are placed in layout, so this lays out first.
+    var shownHeaders: [String] { view.layoutIfNeeded(); return headers.texts }
     var shownRowTitles: [[String]] { rows.map { $0.map(\.title) } }
     var stripFrame: CGRect { settingsLayout.strip }
     /// The ids of the rows drawn with a tick.
