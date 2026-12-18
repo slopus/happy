@@ -158,6 +158,10 @@
     <string name="settings_appearance_theme_descriptions_adaptive">Segueix la configuració del sistema</string>
     <string name="settings_appearance_theme_descriptions_light">Usa sempre el tema clar</string>
     <string name="settings_appearance_theme_descriptions_dark">Usa sempre el tema fosc</string>
+    <string name="settings_appearance_theme_only_this_device">Només en aquest dispositiu</string>
+    <string name="settings_appearance_theme_set_for_this_device">Aquest dispositiu té el seu propi tema. Els altres dispositius segueixen la teva elecció general.</string>
+    <string name="settings_appearance_theme_set_for_android">Definit per a Android: els teus telèfons i tauletes Android fan servir aquest tema, sigui quin sigui el dels altres dispositius.</string>
+    <string name="settings_appearance_theme_set_for_mobile">Definit per a telèfons i tauletes: fan servir aquest tema, sigui quin sigui el de l\'escriptori.</string>
     <string name="settings_appearance_chat">Xat</string>
     <string name="settings_appearance_chat_description">Personalitza l\'aspecte dels missatges del xat</string>
     <string name="settings_appearance_usage_limit_show_remaining">Mostra la quota restant</string>

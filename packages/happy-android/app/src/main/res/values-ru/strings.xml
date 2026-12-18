@@ -162,6 +162,10 @@
     <string name="settings_appearance_theme_descriptions_adaptive">Следовать настройкам системы</string>
     <string name="settings_appearance_theme_descriptions_light">Всегда использовать светлую тему</string>
     <string name="settings_appearance_theme_descriptions_dark">Всегда использовать тёмную тему</string>
+    <string name="settings_appearance_theme_only_this_device">Только на этом устройстве</string>
+    <string name="settings_appearance_theme_set_for_this_device">У этого устройства своя тема. Остальные устройства следуют общему выбору.</string>
+    <string name="settings_appearance_theme_set_for_android">Задано для Android: ваши телефоны и планшеты на Android используют эту тему, какой бы ни была тема на других устройствах.</string>
+    <string name="settings_appearance_theme_set_for_mobile">Задано для телефонов и планшетов: они используют эту тему, какой бы ни была тема на компьютере.</string>
     <string name="settings_appearance_chat">Чат</string>
     <string name="settings_appearance_chat_description">Настройте внешний вид сообщений в чате</string>
     <string name="settings_appearance_usage_limit_show_remaining">Показывать остаток</string>

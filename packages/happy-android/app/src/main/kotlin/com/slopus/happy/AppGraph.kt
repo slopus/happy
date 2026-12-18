@@ -985,6 +985,9 @@ class AppGraph(
         appContext, openAgentId, isForeground, { agentSessions.session(it)?.client }, installationId, scope,
     ).also { it.start() }
 
+    /** The theme: the open connection's (`ui.theme`, its overrides and library), else this phone's. */
+    val theme = com.slopus.happy.config.ThemeSync(localSettings, openAgentId, { agentSessions.session(it) }, installationId::getOrCreate, scope)
+
     init {
         analyticsTarget?.let(::startAnalytics)
     }

@@ -638,7 +638,8 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val status = session?.status?.collectAsStateWithLifecycle()?.value ?: AgentLinkStatus.Connecting
     val personState = session?.profile?.state?.collectAsStateWithLifecycle()?.value ?: AgentProfileState()
     val personPhoto = rememberPhoto(session?.profile?.photo?.collectAsStateWithLifecycle()?.value)
-    val theme by graph.localSettings.themePreference.collectAsStateWithLifecycle()
+    val theme = graph.theme.resolution.collectAsStateWithLifecycle().value.preference
+    val themeLibrary = rememberThemeLibraryRows(graph, connectionId)
     val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
     val projectsHidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
     val subtasksKept = session?.hideSubtasksAvailable?.collectAsStateWithLifecycle()?.value ?: false
@@ -716,12 +717,13 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         aboutActions = rememberAboutActions(graph, nav),
         person = AgentPerson(personState.name, personPhoto, rememberPersonSeed(graph, connectionId)),
         appearance = agentAppearanceSections(
-            theme, graph.localSettings::setThemePreference, projectsHidden, { session?.setProjectsHidden(it) }, sound, { session?.setCompletionSound(it) },
+            theme, { graph.theme.pick(com.slopus.happy.ui.theme.ThemeChoice.of(it)) }, projectsHidden, { session?.setProjectsHidden(it) }, sound, { session?.setCompletionSound(it) },
             projectsAvailable = !cloud, toolCallsGrouped = toolCallsGrouped, onToolCallsGrouped = graph.toolCallsGrouped::set,
             subtasksHighlighted = subtasksHighlighted, onSubtasksHighlighted = graph.subtasksHighlighted::set,
             thinkingShown = thinkingShown, onThinkingShown = graph.thinkingShown::set,
             messageSound = messageSound.takeIf { session?.messaging != null }, onMessageSound = graph.messageSound::set,
             subtasksHidden = subtasksHidden.takeIf { subtasksKept }, onSubtasksHidden = { session?.setSubtasksHidden(it) },
+            library = themeLibrary,
         ).flatMap { it.rows },
         scroll = scroll,
         voice = rememberAgentVoiceSummary(graph.offers, graph.subscription),

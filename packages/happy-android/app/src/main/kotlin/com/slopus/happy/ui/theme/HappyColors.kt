@@ -2,6 +2,9 @@ package com.slopus.happy.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.slopus.happy.ui.chat.ChatColors
+import com.slopus.happy.ui.chat.DarkChatColors
+import com.slopus.happy.ui.chat.LightChatColors
 import kotlin.math.roundToInt
 
 // Ported from packages/happy-app/sources/theme.ts. Where theme.ts uses
@@ -86,6 +89,14 @@ data class HappyColors(
     val boxWarning: BoxColors,
     val boxError: BoxColors,
     val status: StatusColors,
+    /** The chat's own colours ([com.slopus.happy.ui.chat.ChatTheme]). */
+    val chat: ChatColors,
+    /**
+     * The active library theme's colours by role, for the palettes built
+     * where they are drawn ([RoleToken]); empty for the built-in themes.
+     * [ThemeRoleMap.themed] has already applied them to every field above.
+     */
+    val roles: Map<String, Color> = emptyMap(),
 )
 
 val LightColors = HappyColors(
@@ -140,6 +151,7 @@ val LightColors = HappyColors(
         error = Color(0xFFFF3B30),
         default = Color(0xFF8E8E93),
     ),
+    chat = LightChatColors,
 )
 
 val DarkColors = HappyColors(
@@ -193,5 +205,5 @@ val DarkColors = HappyColors(
         disconnected = Color(0xFF8E8E93),
         error = Color(0xFFFF453A),
         default = Color(0xFF8E8E93),
-    ),
+    ),    chat = DarkChatColors,
 )

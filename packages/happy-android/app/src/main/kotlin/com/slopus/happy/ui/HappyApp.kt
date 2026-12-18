@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -137,18 +138,27 @@ import kotlinx.serialization.Serializable
  * new account: home and Settings follow [AppGraph.openAccount].
  */
 @Composable
-fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {}, onDarkThemeChange: (Boolean) -> Unit = {}) {
-    val theme by graph.localSettings.themePreference.collectAsStateWithLifecycle()
+fun HappyApp(
+    graph: AppGraph,
+    onNavigationReady: (NavHostController) -> Unit = {},
+    onDarkThemeChange: (Boolean) -> Unit = {},
+    onWindowBackground: (Color) -> Unit = {},
+) {
+    val theme by graph.theme.resolution.collectAsStateWithLifecycle()
     val language by graph.language.language.collectAsStateWithLifecycle()
     val settings by graph.settings.settings.collectAsStateWithLifecycle()
     val animatedAvatars by graph.liveAvatars.enabled.collectAsStateWithLifecycle()
     val subtasksHighlighted by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
 
     // Avatar.tsx reads the avatar settings everywhere: the chat header and Settings as well as Home.
-    LocalizedContent(language.locale) { HappyTheme(preference = theme) { ProvideAvatarSettings(settings) { CompositionLocalProvider(LocalAnimatedAvatars provides animatedAvatars, com.slopus.happy.ui.connection.LocalSubtasksHighlighted provides subtasksHighlighted) {
+    LocalizedContent(language.locale) { HappyTheme(preference = theme.preference, custom = theme.theme) { ProvideAvatarSettings(settings) { CompositionLocalProvider(LocalAnimatedAvatars provides animatedAvatars, com.slopus.happy.ui.connection.LocalSubtasksHighlighted provides subtasksHighlighted) {
         val dark = HappyTheme.colors.dark
+        val window = HappyTheme.colors.grouped.background
         // In the frame that composes it, before that frame is drawn: the window's colour is the theme's from the first frame.
-        SideEffect { onDarkThemeChange(dark) }
+        SideEffect {
+            onDarkThemeChange(dark)
+            onWindowBackground(window)
+        }
 
         val open by graph.openAccount.collectAsStateWithLifecycle()
         val agent = (open as? OpenAccount.Agent)?.id

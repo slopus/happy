@@ -150,6 +150,10 @@
     <string name="settings_appearance_theme_descriptions_adaptive">跟随系统设置</string>
     <string name="settings_appearance_theme_descriptions_light">始终使用浅色主题</string>
     <string name="settings_appearance_theme_descriptions_dark">始终使用深色主题</string>
+    <string name="settings_appearance_theme_only_this_device">仅限此设备</string>
+    <string name="settings_appearance_theme_set_for_this_device">此设备使用自己的主题。你的其他设备遵循通用选择。</string>
+    <string name="settings_appearance_theme_set_for_android">已为 Android 设置：你的 Android 手机和平板都使用此主题，与其他设备无关。</string>
+    <string name="settings_appearance_theme_set_for_mobile">已为手机和平板设置：它们使用此主题，与桌面端无关。</string>
     <string name="settings_appearance_chat">聊天</string>
     <string name="settings_appearance_chat_description">自定义聊天消息外观</string>
     <string name="settings_appearance_usage_limit_show_remaining">显示剩余额度</string>

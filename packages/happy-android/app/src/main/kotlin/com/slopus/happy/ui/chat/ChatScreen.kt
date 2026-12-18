@@ -274,7 +274,7 @@ fun ChatScreen(
             onCancelQuestion = actions.onCancelQuestion,
         )
     }
-    val bubble = userMessageBubblePalette(bubbleColor, colors.dark)
+    val bubble = userMessageBubblePalette(bubbleColor, colors)
     val title = when {
         // A chat on its way to a machine has no name yet, and is emphatically not a deleted one.
         pending != null -> stringResource(R.string.session_new_chat)

@@ -280,10 +280,9 @@ private data class FileDiffColors(
     val contextText: Color, val hunkHeaderBg: Color, val hunkHeaderText: Color,
 )
 
-private fun c(hex: Long) = Color(hex or 0xFF000000)
-
-private val LightFileDiff = FileDiffColors(c(0xE6FFED), c(0x34D058), c(0x24292E), c(0xFFEEF0), c(0xD73A49), c(0x24292E), c(0x586069), c(0xF1F8FF), c(0x005CC5))
-private val DarkFileDiff = FileDiffColors(c(0x0D2E1F), c(0x3FB950), c(0xC9D1D9), c(0x3F1B23), c(0xF85149), c(0xC9D1D9), c(0x8B949E), c(0x161B22), c(0x58A6FF))
+private fun fileDiff(chat: com.slopus.happy.ui.chat.ChatColors) = with(chat) {
+    FileDiffColors(diffAddedBg, diffAddedBorder, diffAddedText, diffRemovedBg, diffRemovedBorder, diffRemovedText, diffContextText, diffHunkHeaderBg, diffHunkHeaderText)
+}
 
 /** theme.ts `glass.border`, the native bars' hairline. */
 private fun glassBorder(dark: Boolean) = if (dark) Color(1f, 1f, 1f, 0.14f) else Color(1f, 1f, 1f, 0.82f)
@@ -631,7 +630,7 @@ private fun Modifier.hairlineBelow(color: Color) = drawBehind {
 @Composable
 private fun DiffDisplay(diff: String) {
     val colors = HappyTheme.colors
-    val palette = if (colors.dark) DarkFileDiff else LightFileDiff
+    val palette = fileDiff(colors.chat)
     val bold = codeStyle.copy(fontWeight = FontWeight.SemiBold)
     Column {
         for (line in diff.split('\n')) {
