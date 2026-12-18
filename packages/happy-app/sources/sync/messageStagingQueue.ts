@@ -107,6 +107,7 @@ export function createMessageStagingQueue(deps: {
     prepare?: (message: StagedMessage) => Promise<{ text: string; displayText?: string; annotationReview?: AnnotationReview } | undefined>;
     send: (message: StagedMessage, rememberTransport: (envelope: string) => Promise<void>) => Promise<unknown>;
     steer: (message: StagedMessage, expectedTurnId: string) => Promise<unknown>;
+    confirmFromHistory?: (message: StagedMessage) => Promise<boolean> | undefined;
     discard?: (message: StagedMessage) => Promise<void>;
 }) {
     const restored = deps.load();
@@ -196,12 +197,15 @@ export function createMessageStagingQueue(deps: {
         } catch (error) {
             if (owner === generation) {
                 const barriers = { ...snapshot.barriers };
-                if (barrierCreated && !submitted) {
+                // A lost response can still be followed by a committed history row.
+                // Keep the turn barrier until the runner advances or the user takes/removes it.
+                const uncertain = (error as { deliveryUncertain?: boolean } | null)?.deliveryUncertain;
+                if (barrierCreated && !submitted && !(uncertain && snapshot.messages.some(m => m.id === message.id && m.transportEnvelope))) {
                     if (previousBarrier) barriers[sid] = previousBarrier;
                     else delete barriers[sid];
                 }
                 try {
-                    await commit(state => ({ ...state, barriers, messages: state.messages.map(m => m.id === message.id ? { ...m, status: 'failed', ...(submitted || (error as { deliveryUncertain?: boolean })?.deliveryUncertain ? { deliveryUncertain: true } : {}) } : m) }));
+                    await commit(state => ({ ...state, barriers, messages: state.messages.map(m => m.id === message.id ? { ...m, status: 'failed', ...(submitted || uncertain ? { deliveryUncertain: true } : {}) } : m) }));
                 } catch {
                     snapshot = { ...snapshot, messages: snapshot.messages.map(m => m.id === message.id ? { ...m, status: 'failed', deliveryUncertain: true } : m) };
                     for (const listener of listeners) listener();
@@ -213,7 +217,26 @@ export function createMessageStagingQueue(deps: {
         }
     }
 
+    const checking = new WeakSet<StagedMessage>();
+    async function reconcile(message: StagedMessage) {
+        const owner = generation;
+        checking.add(message);
+        try {
+            const proof = deps.confirmFromHistory?.(message);
+            if (!proof || !await proof || owner !== generation || !snapshot.messages.includes(message)) return;
+            // Recheck object identity inside the serialized write. A draft taken
+            // or replaced during decryption no longer belongs to this receipt.
+            await commit(state => ({ ...state, messages: state.messages.filter(row => row !== message) }));
+            if (owner === generation) refresh();
+        } catch { /* Missing evidence or failed persistence leaves the draft recoverable. */ }
+        finally { checking.delete(message); }
+    }
+
     function refresh() {
+        for (const message of snapshot.messages) {
+            if (message.status === 'failed' && message.transportEnvelope && !message.manualRecovery
+                && !checking.has(message)) void reconcile(message);
+        }
         for (const sid of new Set([...snapshot.messages.filter(m => !m.manualRecovery).map(m => m.sessionId), ...Object.keys(snapshot.barriers)])) {
             const session = deps.session(sid);
             if (!session?.connected) continue;

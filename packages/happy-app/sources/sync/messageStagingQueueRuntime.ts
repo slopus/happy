@@ -158,6 +158,7 @@ export const messageStagingQueue = createMessageStagingQueue({
         if (!accountRuntimeCurrent() || sync.getCredentials() !== credentials) throw new Error('Account changed');
         return sync.deliverStagedOutbox(message.sessionId, receipt.transportEnvelope);
     },
+    confirmFromHistory: message => sync.confirmStagedFromHistory(message),
     async discard(message) {
         if (message.transportEnvelope) await sync.discardBlockedStagedOutbox(message.sessionId, message.transportEnvelope);
     },

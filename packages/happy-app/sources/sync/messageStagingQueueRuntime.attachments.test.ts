@@ -29,6 +29,7 @@ vi.mock('@/utils/sessionUtils', () => ({ resolveSessionState: (session: any) => 
 vi.mock('./storage', () => ({ storage: { getState: () => mocks.state } }));
 vi.mock('./sync', () => ({ sync: { getCredentials: () => 'credentials',
     sendMessage: async (...args: any[]) => (await mocks.send(...args)) ?? { type: 'queued', sessionId: args[0], localIds: ['original-local-id'], transportEnvelope: 'session-key-sealed-original-bytes-ids-guard' },
+    confirmStagedFromHistory: async () => !!mocks.state.confirmed,
     deliverStagedOutbox: (...args: any[]) => mocks.deliver(...args),
     discardBlockedStagedOutbox: async () => {}, discardDeferredStagedOutbox: (...args: any[]) => mocks.discardDeferred(...args),
 } }));
@@ -121,6 +122,26 @@ describe('real Web queue attachment persistence wiring', () => {
         expect(mocks.deliver).toHaveBeenCalledOnce();
         expect((await reloaded.messageStagingQueue.take(restored.id))?.draftText).toBe('My exact original draft');
     });
+    it('removes a lost-response entry after a history echo and keeps it gone across reload', async () => {
+        const first = await import('./messageStagingQueueRuntime');
+        mocks.deliver.mockRejectedValueOnce(Object.assign(new Error('lost response'), { deliveryUncertain: true }));
+        await first.stageSessionMessage('s', 'side chat', [attachment()]);
+        mocks.state.sessions.s.state = 'completed';
+        first.messageStagingQueue.refresh();
+        await vi.waitFor(() => expect(first.messageStagingQueue.getSnapshot().messages[0]?.status).toBe('failed'));
+        expect(first.messageStagingQueue.getSnapshot().barriers.s.turnId).toBe('old');
+        mocks.state.confirmed = true;
+        mocks.state.sessions.s.agentState.turnStatus.turnId = 'new';
+        first.messageStagingQueue.refresh();
+        await vi.waitFor(() => expect(first.messageStagingQueue.getSnapshot()).toEqual({ messages: [], barriers: {} }));
+        await vi.waitFor(async () => expect(await storedFileCount()).toBe(0));
+        mocks.held.clear(); vi.resetModules();
+        const restored = await import('./messageStagingQueueRuntime');
+        await restored.initializeMessageStagingQueue();
+        expect(restored.messageStagingQueue.getSnapshot().messages).toEqual([]);
+        expect(mocks.deliver).toHaveBeenCalledOnce();
+    });
+
     it('reloads the actual persisted queue before dispatch and releases bytes after acceptance', async () => {
         const first = await import('./messageStagingQueueRuntime');
         const image = attachment();

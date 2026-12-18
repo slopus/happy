@@ -5194,6 +5194,43 @@ class Sync {
         });
     };
 
+    // Revisit an uncertain send only when history changes. Optimistic bubbles
+    // have no server sequence and are never used as delivery evidence.
+    private stagedHistoryChecks = new WeakMap<HistoryWindow, WeakSet<object>>();
+    public confirmStagedFromHistory = (staged: { sessionId: string; transportEnvelope?: string }): Promise<boolean> | undefined => {
+        const { sessionId, transportEnvelope } = staged;
+        const window = this.historyWindows.get(sessionId);
+        if (!transportEnvelope || !window?.messages.length || !accountRuntimeCurrent()) return;
+        const owner = this.encryption;
+        const encryption = owner.getSessionEncryption(sessionId);
+        if (!encryption) return;
+        const checked = this.stagedHistoryChecks.get(window) ?? new WeakSet<object>();
+        if (checked.has(staged)) return;
+        checked.add(staged);
+        this.stagedHistoryChecks.set(window, checked);
+        return encryption.decryptRaw(transportEnvelope).then(raw => {
+            const decoded = StagedOutboxTransportSchema.safeParse(raw);
+            if (!decoded.success || decoded.data.sessionId !== sessionId || owner !== this.encryption
+                || owner.getSessionEncryption(sessionId) !== encryption || !accountRuntimeCurrent()) return false;
+            const { messages } = decoded.data;
+            const matches = (candidate: HistoryWindow) => messages.every(original => candidate.messages.some(row =>
+                row.id && Number.isSafeInteger(row.seq) && row.seq > 0 && row.localId === original.localId
+                && row.content.t === 'encrypted' && row.content.c === original.content));
+            const latest = this.historyWindows.get(sessionId);
+            if (!latest || !(matches(window) || (latest !== window && matches(latest)))) return false;
+            const pending = this.pendingOutbox.get(sessionId);
+            if (pending) {
+                const retained = pending.filter(item => !item.blocked || !messages.some(original =>
+                    original.localId === item.localId && original.content === item.content));
+                pending.splice(0, pending.length, ...retained);
+                if (!pending.length) this.pendingOutbox.delete(sessionId);
+            }
+            const delivery = this.continuationDeliveries.get(sessionId);
+            if (delivery?.owner === owner && messages.some(original => original.localId === delivery.localId)) delivery.confirmed = true;
+            return true;
+        });
+    };
+
     /** Explicit take/remove can retire proven blocked bytes, never an uncertain in-flight request. */
     public discardBlockedStagedOutbox = async (sessionId: string, transportEnvelope: string): Promise<void> => {
         const owner = this.encryption;

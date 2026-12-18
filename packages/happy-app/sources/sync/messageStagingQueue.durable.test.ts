@@ -22,3 +22,36 @@ describe('durable staging transitions', () => {
         expect(queue.getSnapshot().messages).toHaveLength(0); expect(send).not.toHaveBeenCalled();
     });
 });
+
+describe('history reconciliation', () => {
+    it('retires a recovered send without resending or dropping the turn barrier', async () => {
+        const send = vi.fn();
+        const confirmFromHistory = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        const queue = createMessageStagingQueue({
+            load: () => ({ messages: [
+                { ...message('a'), status: 'sending', transportEnvelope: 'sealed' },
+                { ...message('b'), text: 'a', status: 'queued' },
+            ], barriers: { s: { messageId: 'a', sawRunning: false } } }),
+            save: vi.fn(), session: () => ({ connected: true, state: 'idle' }), send, steer: vi.fn(), confirmFromHistory,
+        });
+        queue.refresh(); await tick();
+        expect(queue.getSnapshot().messages[0].status).toBe('failed');
+        queue.refresh(); await tick();
+        expect(queue.getSnapshot().messages.map(m => m.id)).toEqual(['b']);
+        expect(queue.getSnapshot().barriers.s.messageId).toBe('a');
+        expect(send).not.toHaveBeenCalled();
+    });
+
+    it('does not let a late receipt remove a replacement from another queue generation', async () => {
+        let resolve!: (confirmed: boolean) => void;
+        const queue = createMessageStagingQueue({
+            load: () => ({ messages: [{ ...message('a'), status: 'failed', transportEnvelope: 'old' }], barriers: {} }),
+            save: vi.fn(), session: () => undefined, send: vi.fn(), steer: vi.fn(),
+            confirmFromHistory: () => new Promise<boolean>(done => { resolve = done; }),
+        });
+        queue.refresh();
+        queue.restore({ messages: [{ ...message('a'), status: 'failed', transportEnvelope: 'new' }], barriers: {} });
+        resolve(true); await tick();
+        expect(queue.getSnapshot().messages[0].transportEnvelope).toBe('new');
+    });
+});

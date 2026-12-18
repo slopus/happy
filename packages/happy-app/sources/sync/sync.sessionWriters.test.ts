@@ -1740,6 +1740,36 @@ describe('confirmed user-send navigation clock', () => {
         expect(mocks.apiRequest).toHaveBeenCalledTimes(calls);
         expect(subject.pendingOutbox.get(receipt.sessionId)[0].blocked).toBe('local-message-delivery-unconfirmed');
     });
+    it('reconciles lost POST responses only against complete server history with identical sealed bytes', async () => {
+        const sessionId = 'writer-session';
+        await sync.ensureSessionHydrated(sessionId);
+        const encryption = subject.encryption.getSessionEncryption(sessionId);
+        vi.spyOn(encryption, 'encryptRaw').mockImplementation(async (value: unknown) => JSON.stringify(value));
+        vi.spyOn(encryption, 'decryptRaw').mockImplementation(async (value: unknown) => JSON.parse(String(value)));
+        const receipt = await sync.sendMessage(sessionId, 'side chat', { deferSending: true });
+        const transportEnvelope = receipt.transportEnvelope!;
+        const staged = { sessionId, transportEnvelope };
+        mocks.apiRequest.mockRejectedValueOnce(new Error('lost response'));
+        await expect(sync.deliverStagedOutbox(sessionId, transportEnvelope)).rejects.toThrow();
+        const calls = mocks.apiRequest.mock.calls.length;
+        const payload = JSON.parse(transportEnvelope);
+        const original = payload.messages[0];
+        const row = { id: 'remote', seq: 2, localId: original.localId, content: { t: 'encrypted', c: original.content } };
+        for (const invalid of [{ ...row, seq: 0 }, { ...row, localId: 'other' }, { ...row, content: { t: 'encrypted', c: 'different' } }]) {
+            subject.historyWindows.set(sessionId, { messages: [invalid] });
+            expect(await sync.confirmStagedFromHistory(staged)).toBe(false);
+            expect(sync.confirmStagedFromHistory(staged)).toBeUndefined();
+        }
+        subject.historyWindows.set(sessionId, { messages: [row] });
+        const partial = JSON.stringify({ ...payload, messages: [original, { ...original, localId: 'missing' }] });
+        expect(await sync.confirmStagedFromHistory({ sessionId, transportEnvelope: partial })).toBe(false);
+        expect(await sync.confirmStagedFromHistory({ sessionId, transportEnvelope: JSON.stringify({ ...payload, sessionId: 'other' }) })).toBe(false);
+        expect(subject.pendingOutbox.get(sessionId)).toHaveLength(1);
+        expect(await sync.confirmStagedFromHistory(staged)).toBe(true);
+        expect(subject.pendingOutbox.has(sessionId)).toBe(false);
+        expect(mocks.apiRequest).toHaveBeenCalledTimes(calls);
+    });
+
     it('does not mistake an unknown blocked first context for actual historical-context delivery on an explicit new submission', async () => {
         await sync.ensureSessionHydrated('writer-session');
         const current = storage.getState().sessions['writer-session'];
