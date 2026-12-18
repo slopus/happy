@@ -50,6 +50,28 @@ final class DrawerTests: XCTestCase {
         XCTAssertEqual(home.map(\.id), ["direct:bots", "bot:cos", "session:cos-sub", "bot:helper", "direct:tasks", "task:t1", "direct:projects", "project:p1", "session:root"])
     }
 
+    func testOpenDuoMergesPlacesWithTheSameInlineProjects() throws {
+        let rows = try rows(pipelines: true)
+        let places = Drawer.items(rows, home: Drawer.homeRow(label: "Home")).dropFirst().map(\.id)
+        XCTAssertEqual(Drawer.sidebar(rows).map(\.id), places + Drawer.home(rows).map(\.id))
+        XCTAssertTrue(Drawer.sidebar(rows).contains { $0.id == "session:root" })
+    }
+
+    func testOpenDuoKeepsTheDrawerShortcutsAndOnlyOneBotsSection() throws {
+        var rows = try rows(pipelines: true)
+        let space = SpaceApp.Opened(id: "studio", title: "Studio", preview: false).row
+        let offset = try XCTUnwrap(rows.firstIndex { $0.id == "direct:tasks" })
+        rows.insert(contentsOf: Drawer.openedSection([space]), at: offset)
+        let drawer = Drawer.items(rows, home: Drawer.homeRow(label: "Home")).dropFirst()
+        let merged = Drawer.sidebar(rows).map(\.id)
+        XCTAssertTrue(drawer.filter { $0.kind == .space }.allSatisfy { merged.contains($0.id) })
+        XCTAssertEqual(merged.count, Set(merged).count)
+        XCTAssertFalse(merged.contains("drawer:bots"))
+        XCTAssertTrue(merged.joined(separator: "|").contains("bot:helper|open-spaces:heading|\(space.id)|direct:tasks"))
+        XCTAssertTrue(merged.contains("session:cos-sub"))
+        XCTAssertFalse(Drawer.home(rows).contains { $0.id == space.id })
+    }
+
     /// A group with nothing in it leaves no divider of its own.
     func testEmptyGroupsLeaveNoDividers() {
         func separator(_ id: String) -> Row { Row(id: id, nodeId: id, kind: .separator, label: "") }
