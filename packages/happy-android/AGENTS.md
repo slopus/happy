@@ -4096,6 +4096,53 @@ places card while open (`OpenSpace`), and automata have no home section
 with the person joins Recent (see "Sharing Spaces and automata"). A held draft task's preview menu ends with Discard draft.
 Words are `strings_pins.xml` (Recent, a message's Pin and Unpin, Draft,
 Discard draft) in every locale. Tests: `AgentFeedTest`, `ConversationReadsTest`.
+Where health says `capabilities.sidebarLayout`, the sidebar layout below
+replaces this order; the old pins stay gone.
+
+### Sidebar layout (spaces, pinned widgets, drag and drop)
+
+Steve's new sidebar (happy-cluster docs/sidebar-layout.md; desktop's
+`sidebar-layout` the reference), behind health's `capabilities.sidebarLayout`
+(`AgentSession.sidebarLayoutAvailable`, kept). Without it home is exactly as
+above. With it, home and the phone's drawer draw the server's layout.
+
+- **Data** (`sidebar/`): `SidebarLayout` parses `GET /v0/sidebar` and
+  applies each `SidebarOp` at once as desktop's `apply` does. The layout is
+  kept with the chosen space under `sidebar-layout`, so it draws offline.
+  `SidebarLayoutStore` reads on every HELLO and on a newer
+  `sidebar.updated`, and never takes an older revision. Writes go in order,
+  one at a time, each with one `mutationId` across its tries. A network
+  failure is tried again until it is taken. A 4xx drops the op, reads
+  again and says so (`failed`). New spaces and widgets carry `local-` ids
+  until the server names them.
+- **Blocks** (`ui/connection/HomeLayoutModel.kt`): the feed's rows become
+  item keys (`nav:activity` is Inbox, else Feed; bots, tasks, channels and
+  DMs are listed, and a subtask folds under its task's block). Listed items
+  the space hasn't placed show at the top of Recent. Hidden items show
+  nowhere, and Plugins stays in the places card.
+- **Screen** (`HomeLayout`, `HomeLayoutViews.kt`): the space strip is
+  "Name ⌄" (Rename, Add pinned list, Add pinned icons, Delete space, which
+  never deletes the last space), one dot per space, and + (New space, New
+  bot, channel actions). A horizontal swipe changes space when there is
+  one beside it, so the drawer's own swipe still works. List widgets are
+  cards of rows, icons widgets a grid of 4 tiles, and an empty widget is a
+  hint card whose ✕ removes it.
+- **Pins and removal:** a row's or tile's held menu (and the chat preview's)
+  starts with Pin / Pin as icon, or Unpin, then Remove from sidebar.
+  Removing only hides the item (`entries/remove`), never leaves the task,
+  and shows "Removed from sidebar · Undo" for 5 s. Opening a hidden or
+  unplaced item sends `entries/open`.
+- **Drag:** hold, then move, carries a row or tile, which takes the shape
+  of the section under it. A drop sends `entries/move`, with `afterItem`
+  the nearest item above that the server placed. The dropped order holds
+  until the server's matches it (at most 1.5 s), so nothing jumps.
+- **Fixture:** debug `ui.connection.SidebarFixturesActivity` runs the
+  real store over `SidebarFixtureServer` (in memory, the server's
+  refusals included), with extras `sidebar.space`, `sidebar.empty`,
+  `sidebar.raise` (an item the server adds), `sidebar.offline` and
+  `sidebar.latency`. It logs the server's layout after each write under the
+  tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
+  tests are `SidebarLayoutTest`.
 
 ### Sharing Spaces and automata
 

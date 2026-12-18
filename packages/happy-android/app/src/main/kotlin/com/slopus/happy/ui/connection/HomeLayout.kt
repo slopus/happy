@@ -253,8 +253,8 @@ class HomeLayout internal constructor(
             return widgetId to index
         }
         val info = list.layoutInfo
-        // A row is placed by its middle, a tile carried over rows by the finger.
-        val middle = if (carry.tile) pointer.y else pointer.y - carry.grab.y + carry.size.height / 2f
+        // A row is placed by its middle, anything drawn as the other form by the finger.
+        val middle = if (ghostTile() != carry.tile || carry.tile) pointer.y else pointer.y - carry.grab.y + carry.size.height / 2f
         var best: Pair<String, Int>? = null
         var distance = Float.MAX_VALUE
         for (item in info.visibleItemsInfo) {
@@ -333,8 +333,28 @@ class HomeLayout internal constructor(
     /** Where the carried entry is drawn, in the window, and whether it is carried at all. */
     internal fun ghostAt(): Offset? {
         val carry = carry ?: return null
-        return if (settling && settle.value.isSpecified()) settle.value else pointer - carry.grab + boxOrigin
+        if (settling && settle.value.isSpecified()) return settle.value
+        // Carried in its own form it stays where the finger took it; in the other, it is centred on the finger.
+        if (ghostTile() == carry.tile) return pointer - carry.grab + boxOrigin
+        val size = ghostSize()
+        return pointer + boxOrigin - Offset(if (carry.tile) 0f else size.width / 2f, size.height / 2f)
     }
+
+    /** The carried entry is drawn as a tile while it stands among icons, else as a row. */
+    internal fun ghostTile(): Boolean {
+        val carry = carry ?: return false
+        return sections.placeOf(carry.key)?.first?.icons ?: carry.tile
+    }
+
+    /** The carried entry's size in the form it is drawn in. */
+    internal fun ghostSize(): IntSize {
+        val carry = carry ?: return IntSize.Zero
+        if (ghostTile() == carry.tile) return carry.size
+        return if (carry.tile) IntSize(boxSize.width, rowHeight) else tiles.values.firstOrNull()?.let { IntSize(it.width.toInt(), it.height.toInt()) } ?: carry.size
+    }
+
+    /** A row's height on home, in px. */
+    internal var rowHeight = 0
 
     /** [rowKey]'s row or tile stands in for the carried entry: drawn empty, the room it will take. */
     fun hides(rowKey: String): Boolean = carry?.row?.key == rowKey
@@ -450,6 +470,7 @@ fun rememberHomeLayout(store: SidebarLayoutStore?, available: Boolean, list: Laz
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val layout = remember(store, list, scope, view) { HomeLayout(store, list, scope, view) }
+    layout.rowHeight = with(androidx.compose.ui.platform.LocalDensity.current) { AgentHomeSpec.rowHeight().roundToPx() }
     val state by store.state.collectAsStateWithLifecycle()
     layout.state = state
     layout.blocks = blocks

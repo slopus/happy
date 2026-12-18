@@ -270,7 +270,10 @@ class SidebarLayoutStore(
     /** Adds a space and shows it. */
     fun createSpace(name: String) {
         val spaceId = SidebarOp.LOCAL + newId()
-        if (enqueue(SidebarOp.CreateSpace(spaceId, name.trim().take(NAME_MAX)))) activate(spaceId)
+        // Shown from the moment it is drawn: its answer may come before this returns, and names it.
+        val previous = synchronized(lock) { chosen.also { chosen = spaceId } }
+        if (enqueue(SidebarOp.CreateSpace(spaceId, name.trim().take(NAME_MAX)))) keepChoice()
+        else synchronized(lock) { if (chosen == spaceId) chosen = previous }
     }
 
     fun renameSpace(spaceId: String, name: String) {

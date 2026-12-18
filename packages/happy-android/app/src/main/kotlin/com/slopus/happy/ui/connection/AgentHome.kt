@@ -553,7 +553,8 @@ fun AgentHomeScreen(
                     LayoutNotice(
                         layout,
                         Modifier
-                            .padding(start = AgentHomeSpec.fabMargin, end = if (sidebar == null) AgentHomeSpec.fabMargin + 136.dp else AgentHomeSpec.fabMargin)
+                            // Clear of compose (56 and the gap), and of the voice button where there is one.
+                            .padding(start = AgentHomeSpec.fabMargin, end = if (sidebar == null) AgentHomeSpec.fabMargin + (56.dp + AgentHomeSpec.fabGap) * (if (actions.onVoice != null && actions.canCompose) 2 else 1) else AgentHomeSpec.fabMargin)
                             .then(if (sidebar != null) Modifier.padding(bottom = SidebarSpec.listClearance()) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = AgentHomeSpec.fabMargin + 4.dp)),
                     )
                 }

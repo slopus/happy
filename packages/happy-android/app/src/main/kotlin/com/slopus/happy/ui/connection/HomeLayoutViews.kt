@@ -449,17 +449,18 @@ internal fun BoxScope.CarriedEntry(layout: HomeLayout, render: @Composable (Agen
             }
             .testTag(HomeLayoutTags.GHOST),
     ) {
-        if (carry.tile) {
+        val size = layout.ghostSize()
+        if (layout.ghostTile()) {
             Box(
                 Modifier
-                    .size(with(density) { carry.size.width.toDp() }, with(density) { carry.size.height.toDp() })
+                    .size(with(density) { size.width.toDp() }, with(density) { size.height.toDp() })
                     .shadow(8.dp, RoundedCornerShape(HomeLayoutSpec.tileRadius))
                     .clip(RoundedCornerShape(HomeLayoutSpec.tileRadius))
                     .background(colors.surfaceHigh),
                 contentAlignment = Alignment.Center,
             ) { TileFace(carry.row) }
         } else {
-            Box(Modifier.width(with(density) { carry.size.width.toDp() })) {
+            Box(Modifier.width(with(density) { size.width.toDp() })) {
                 Box(
                     Modifier
                         .contentMaxWidth(LocalWindowLayout.current)
