@@ -131,11 +131,12 @@ it in itself, and the split would put it over the sidebar
 
 Hiding gives the main panel the whole window (`.secondaryOnly`); showing
 brings the sidebar back (`.oneBesideSecondary`). The choice is kept per
-window in its scene session's `userInfo` (`happy.sidebarHidden`), so it
-survives relaunch and each window has its own. It is reapplied when the
-window expands again after being narrow, and kept through rotation by
-`preferredDisplayMode`. Mode changes the split makes itself while the
-window resizes or collapses are not taken for the person's choice.
+window in its scene session's `userInfo` (`happy.sidebarHidden`). On a Duo,
+it is also saved by scene ID, so the landscape choice survives relaunch.
+Folding to the outer display and opening again restores it. UIKit briefly switches
+columns as the Duo backgrounds, before the outer display's traits arrive.
+Mode changes while the scene is inactive or the window is resizing don't
+replace the choice; the shell reapplies it when the scene becomes active.
 
 ## Readable widths
 
