@@ -39,6 +39,15 @@ private final class Network: @unchecked Sendable {
         }
     }
 
+    /// Everything held goes, refused, and the network stays as it was.
+    func interrupt() {
+        let held = lock.withLock {
+            defer { waiting = [] }
+            return waiting
+        }
+        held.forEach { $0.resume() }
+    }
+
     /// The end of the test: everything held goes, refused.
     func release() {
         let held = lock.withLock {
@@ -92,9 +101,15 @@ private final class Phone {
     let unregisters = InMemoryPushUnregisterStore()
     var settings: [String: InMemoryKeyValueStore] = [:]
     let network = Network()
-    /// Every launch, the killed ones included: one process holds them all,
-    /// so what a kill would have closed is still open until `end`.
+    /// Every launch, the killed ones included: one process holds them all.
     private var launches: [AccountController] = []
+    /// Every Happy account session and agent engine a launch opened, until
+    /// `kill` closes them.
+    private var sessions: [AccountSession] = []
+    private var engines: [SyncEngine] = []
+    /// Where a killed launch's cleanup stops: it goes on only at `end`, as
+    /// it never would once the app is gone.
+    private let killedCleanups = Network()
 
     /// `killed`: its cleanups stop straight after being written down, as
     /// when the app is killed in the frame after the confirm.
@@ -115,20 +130,59 @@ private final class Phone {
             },
             transport: HTTP(network: network), connector: Sockets(network: network),
             pushUnregisterStore: unregisters)
-        if killed { account.holdRemoval = { await network.hold() } }
+        if killed {
+            let cleanups = killedCleanups
+            cleanups.blackHole = true
+            account.holdRemoval = { await cleanups.hold() }
+        }
+        account.sessionOpened = { [unowned self] in sessions.append($0) }
+        account.agentConnections.engineMade = { [unowned self] in engines.append($0) }
         launches.append(account)
         return account
     }
 
-    /// The end of the test: what was held goes, every launch's account
-    /// stops syncing, and only then the folders go. Deleted under a
-    /// session still syncing, its store reads as a disk I/O error for the
-    /// rest of the run.
+    /// What the app being killed closes: every database the launches so
+    /// far opened, an account's or agent's whose cleanup is held included.
+    /// Their folders are then deleted (by the relaunch or `end`) with
+    /// nothing open on them, as on a phone; deleted under an open store,
+    /// SQLite logs "vnode unlinked while in use" and fails the next read.
+    /// What they wait for on the network ends as the process would.
+    func kill() async {
+        let open = sessions, running = engines
+        sessions = []
+        engines = []
+        network.interrupt()
+        for session in open { await session.stop() }
+        await Task.detached { for session in open { try? session.store.close() } }.value
+        for engine in running { await engine.stop() }
+    }
+
+    /// The end of the test: every database is closed, what was held goes,
+    /// and only then the folders go.
     func end() async {
         network.release()
-        for account in launches { await account.session?.stop() }
+        await kill()
+        killedCleanups.release()
+        XCTAssertEqual(openFiles(under: [directory]), [], "a database the test deletes is still open")
         try? FileManager.default.removeItem(at: directory)
     }
+}
+
+/// The files this process has open under `folders` (Darwin's `F_GETPATH`
+/// on every descriptor), each folder's own included.
+private func openFiles(under folders: [URL]) -> [String] {
+    let prefixes = folders.map { folder in
+        // Real paths: a descriptor names /private/var, never /var.
+        let resolved = realpath(folder.path, nil).map { defer { free($0) }; return String(cString: $0) } ?? folder.path
+        return resolved.hasSuffix("/") ? resolved : resolved + "/"
+    }
+    var found: [String] = []
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    for descriptor in 0..<getdtablesize() where fcntl(descriptor, F_GETPATH, &buffer) != -1 {
+        let path = String(cString: buffer)
+        if prefixes.contains(where: { (path + "/").hasPrefix($0) }) { found.append(path) }
+    }
+    return found
 }
 
 /// Signing out of a Happy account and disconnecting an agent are instant:
@@ -385,6 +439,9 @@ final class HostedInstantSignOutTests: XCTestCase {
         }
         XCTAssertTrue(keychainHolds(), "the cleanup wasn't held: nothing is left for the relaunch to finish", line: line)
 
+        await phone.kill()
+        // What the relaunch deletes has nothing open on it, as after a kill.
+        XCTAssertEqual(openFiles(under: [folder] + [agentFolder].compactMap { $0 }), [], line: line)
         let relaunched = phone.launch()
         await relaunched.restore()
         XCTAssertFalse(relaunched.accounts.contains { $0.id == id }, "the account came back after a relaunch", line: line)

@@ -82,6 +82,9 @@ public final class AccountController {
     /// Where a removal's cleanup stands once it is written down; a test
     /// holds it here to stand for the app killed straight after.
     var holdRemoval: @Sendable () async -> Void = {}
+    /// Every Happy account session opened, as it opens; a test closes them
+    /// all to stand for the app killed, which closes their databases.
+    var sessionOpened: (AccountSession) -> Void = { _ in }
     /// How every account's pictures are fetched.
     var pictureFetch: AccountPictures.Fetch = { [downloader = PictureDownloader()] url, limit in
         await downloader.data(url, limit: limit)
@@ -1018,6 +1021,7 @@ public final class AccountController {
                                       filesDirectory: files, fileCacheDirectory: cacheDirectory)
         }.value
         if directory == nil { memoryStores[entry.id] = next.store }
+        sessionOpened(next)
         return next
     }
 

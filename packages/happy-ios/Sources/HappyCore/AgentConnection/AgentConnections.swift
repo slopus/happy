@@ -38,6 +38,9 @@ public final class AgentConnections {
     private var foreground = true
     private var loaded = false
     private var engines: [String: SyncEngine] = [:]
+    /// Every engine made, as it is made; a test stops them all to stand for
+    /// the app killed, which closes their databases.
+    var engineMade: (SyncEngine) -> Void = { _ in }
     /// Engines kept through the last suspension whose tunnels haven't
     /// looked for the computer again since (`resume`).
     private var suspended: Set<String> = []
@@ -372,6 +375,7 @@ public final class AgentConnections {
         let engine = SyncEngine(client: client, directory: OfflineFile.directory(for: id), cloud: HappyCloud.isCloud(server(for: id)), connectionID: id, streamHold: streamHold,
                                 heard: { [weak self] news in await self?.heard(news, from: id) })
         engines[id] = engine
+        engineMade(engine)
         if foreground && activeID == id {
             Task { await engine.start() }
             reportEnvironment(to: engine.client)
