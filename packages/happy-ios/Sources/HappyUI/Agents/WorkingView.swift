@@ -268,6 +268,12 @@ final class BrailleView: UIView {
             // opacity(t - phase): the dot's own time runs a phase behind.
             let lag = Double(phase) * Braille.frame / 1000
             wave.timeOffset = (cycle - lag).truncatingRemainder(dividingBy: cycle)
+            // Fixtures and screenshots (`ShimmerClock.frozenPhase`): held at
+            // that point of the loop, the same in every picture.
+            if let frozen = ShimmerClock.shared.frozenPhase {
+                wave.speed = 0
+                wave.timeOffset = (cycle - lag + frozen * cycle).truncatingRemainder(dividingBy: cycle)
+            }
             wave.isRemovedOnCompletion = false
             // Looping for as long as the agent works, at the shimmer's 30 Hz:
             // its steps are 100 ms.
