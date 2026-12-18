@@ -212,20 +212,24 @@ class OnboardingChatModel(
 
     private fun apply(answer: OnboardingChat, accepted: ChatItem? = null) {
         cursor = answer.cursor ?: cursor
+        val sending = state.value.pending != null
         mutableState.update { state ->
             val known = state.items.mapTo(HashSet()) { it.id }
             val items = state.items + (answer.items + listOfNotNull(accepted)).distinctBy { it.id }.filter { it.id !in known }
-            // The answer on its way is in the transcript already (a read saw it before its response came): it is done.
-            val pending = state.pending?.takeUnless { p -> answered(items, p.replyTo) }
+            // The answer on its way is in the transcript already, or the chat has moved past what it answers (a read saw
+            // it taken before its response came, or a response lost after the server took it): it is done, and its bubble
+            // goes in the same update its item comes in, so the two never show together.
+            val pending = state.pending?.takeUnless { p -> answer.awaiting != p.replyTo || items.any { it.role == ChatRole.User && it.replyTo == p.replyTo } }
             state.copy(items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending)
         }
         if (state.value.pending == null) answers.clear(server)
-    }
-
-    /** Whether a person's item follows the agent item [replyTo]. */
-    private fun answered(items: List<ChatItem>, replyTo: String): Boolean {
-        val at = items.indexOfFirst { it.id == replyTo }
-        return at >= 0 && items.drop(at + 1).any { it.role == ChatRole.User }
+        // Dropped here, the answer has nothing left to deliver: the delivery still trying stops. (Its own response clears
+        // the answer before it gets here, so it never stops itself.)
+        if (sending && state.value.pending == null) {
+            delivering?.cancel()
+            delivering = null
+            mutableState.update { it.copy(reconnecting = false) }
+        }
     }
 
     /** Sends [text] typed in the field. */

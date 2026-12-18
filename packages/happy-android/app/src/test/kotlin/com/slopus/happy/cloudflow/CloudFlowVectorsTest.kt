@@ -18,7 +18,7 @@ import org.junit.Test
 /**
  * Every trace of `packages/happy-cloud-flow/vectors/cloud_flow.json` (the
  * Lean model's own output, read from that folder through the test source
- * set, never a copy) replayed against [step]: the 36 named scenarios and
+ * set, never a copy) replayed against [step]: the 38 named scenarios and
  * the 200 random traces. After each event the effects and the whole flow
  * are compared with the model's, exactly, twice over: as values, and
  * written back as the JSON the model wrote.
@@ -36,7 +36,7 @@ class CloudFlowVectorsTest {
     @Test
     fun everyNamedScenarioIsTheModels() {
         val scenarios = vectors.getValue("scenarios").jsonArray
-        assertEquals(36, scenarios.size)
+        assertEquals(38, scenarios.size)
         for (scenario in scenarios) {
             val name = scenario.jsonObject.getValue("name").jsonPrimitive.content
             replay(name, scenario.jsonObject.getValue("steps").jsonArray)

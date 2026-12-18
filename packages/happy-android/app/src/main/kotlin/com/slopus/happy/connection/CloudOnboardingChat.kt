@@ -19,8 +19,11 @@ enum class ChatStatus { Working, Waiting, Completable, Completed }
 
 enum class ChatRole { Agent, User }
 
-/** One message of the transcript. It never changes once sent. A user's from an option carries the option's id, with its label as [text]. */
-data class ChatItem(val id: String, val role: ChatRole, val text: String, val optionId: String?, val createdAt: String)
+/**
+ * One message of the transcript. It never changes once sent. A user's from an option carries the option's id, with its label as [text];
+ * a user's [replyTo] is the agent item it answers (absent from servers before it).
+ */
+data class ChatItem(val id: String, val role: ChatRole, val text: String, val optionId: String?, val createdAt: String, val replyTo: String? = null)
 
 data class ChatOption(val id: String, val label: String)
 
@@ -201,6 +204,7 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
         text = item.text("text").orEmpty(),
         optionId = item.text("option_id"),
         createdAt = item.text("created_at").orEmpty(),
+        replyTo = item.text("reply_to"),
     )
 
     private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull

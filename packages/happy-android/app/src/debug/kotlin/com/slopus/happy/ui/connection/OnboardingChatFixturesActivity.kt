@@ -92,6 +92,8 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
 
     private val chat = MutableStateFlow(start(scene))
     private var sendFailures = if (scene == "error") 4 else 0
+    /** `lost`: the first answer is taken, then its response fails as a 503 would. */
+    private var losesResponse = scene == "lost"
     private var readRefusals = if (scene == "readerror") 1 else 0
     /** Answers taken, by the item they answered: the same body again gets the same item. */
     private val taken = mutableMapOf<String, ChatItem>()
@@ -135,10 +137,14 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
             is ChatMessage.Option -> (current.input as? ChatInput.Options)?.options?.firstOrNull { it.id == message.id }?.label
                 ?: throw OnboardingChatException(OnboardingChatException.Reason.InvalidAnswer)
         }
-        val user = item(ChatRole.User, text, (message as? ChatMessage.Option)?.id, current.items.size)
+        val user = item(ChatRole.User, text, (message as? ChatMessage.Option)?.id, current.items.size, replyTo)
         taken[replyTo] = user
         chat.value = Chat(ChatStatus.Working, current.items + user, ChatInput.None)
         reply(current.items.size + 1)
+        if (losesResponse) {
+            losesResponse = false
+            throw CloudException(CloudException.Reason.Unreachable)
+        }
         return ChatAnswer(answer(chat.value, 0), ChatOutcome.Accepted(user))
     }
 
@@ -180,8 +186,8 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
         private const val DONE = "You're all set:\n\n- Server: **acme**\n- Address: [acme.happy-clusters.com](https://acme.happy-clusters.com)\n- Set up for *building software*\n\nTap **Complete** and I'll open it for you."
         private val OPTIONS = listOf(ChatOption("code", "Building software"), ChatOption("research", "Research"), ChatOption("ops", "Operations"), ChatOption("other", "Something else"))
 
-        private fun item(role: ChatRole, text: String, option: String?, index: Int) =
-            ChatItem("i$index", role, text, option, "2026-12-17T09:${10 + index}:00Z")
+        private fun item(role: ChatRole, text: String, option: String?, index: Int, replyTo: String? = null) =
+            ChatItem("i$index", role, text, option, "2026-12-17T09:${10 + index}:00Z", replyTo)
 
         private fun start(scene: String): Chat {
             val hello = item(ChatRole.Agent, HELLO, null, 0)

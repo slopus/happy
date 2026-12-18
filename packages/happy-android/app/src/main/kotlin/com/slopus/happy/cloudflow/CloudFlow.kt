@@ -52,8 +52,10 @@ data class Home<out S, out A>(
     val servers: kotlin.collections.List<S>,
     val account: A,
     /**
-     * The onboarding chat is on: an account with no server gets a temporary
-     * one and its chat in place of the name form (`onboarding_chat`).
+     * A server this account creates now starts with the onboarding chat in
+     * place of the name form (`onboarding_chat`): the operator's setting, for
+     * an account with servers only where it says accounts that have servers
+     * get the chat too.
      */
     val chat: Boolean = false,
     /** The servers whose onboarding chat is still open (`onboarding_chat_open`). */
@@ -426,7 +428,8 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         else -> f to emptyList()
     }
     is Event.CreateTapped -> when (val sc = f.screen) {
-        is Screen.List -> go(f, Screen.Naming(sc.home, null))
+        // With the chat on for this account, + makes a temporary server and opens its chat.
+        is Screen.List -> if (sc.home.chat) issue(f, { t -> Screen.CreatingChat(sc.home, t) }, { t -> Effect.CreateChat(t) }) else go(f, Screen.Naming(sc.home, null))
         else -> f to emptyList()
     }
     is Event.Submitted -> when (val sc = f.screen) {
