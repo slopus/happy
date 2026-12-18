@@ -58,6 +58,7 @@ import com.slopus.happy.ui.settings.SettingsTags
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onNodeWithTag
@@ -375,6 +376,48 @@ class AgentConnectionSettingsTest {
             assertEquals("$tag on one line", 1, layouts.single().lineCount)
         }
         rule.onNodeWithContentDescription("Happy is open source. Support by sending us boba, get 2 hours of calls with agents").assertExists()
+    }
+
+    /**
+     * At twice the text on a 360 phone the person's name gives way: "Profile"
+     * stays whole on its line and the name is cut short, TalkBack reading
+     * both whole. At the normal size on a wider phone the name is whole too.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun theProfileTitleStaysWholeBesideALongName() {
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                AgentConnectionSettingsScreen(
+                    profile = SettingsProfile("agent-connection-1", "Studio", "Connected"),
+                    accounts = accounts,
+                    actions = actions,
+                    about = AboutInfo("1.8.0 (412)"),
+                    person = AgentPerson("Steve Korshakov"),
+                )
+            }
+        }
+        rule.node(AgentSettingsTags.PROFILE).performScrollTo()
+        fun layout(text: String): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag(AgentSettingsTags.PROFILE)), useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single()
+        }
+        assertFalse("Profile whole", layout("Profile").isLineEllipsized(0))
+        assertEquals(1, layout("Steve Korshakov").lineCount)
+        assertTrue("the name cut short", layout("Steve Korshakov").isLineEllipsized(0))
+        rule.onNode(hasTestTag(AgentSettingsTags.PROFILE) and hasText("Profile") and hasText("Steve Korshakov")).assertExists()
+    }
+
+    @Test
+    fun aProfileNameThatFitsIsWhole() {
+        show()
+        rule.node(AgentSettingsTags.PROFILE).performScrollTo()
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNode(hasText("Steve") and hasAnyAncestor(hasTestTag(AgentSettingsTags.PROFILE)), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse(layouts.single().isLineEllipsized(0))
     }
 
     /** A subscriber's boba row thanks them and says where to manage it; it still opens Support Happy. */

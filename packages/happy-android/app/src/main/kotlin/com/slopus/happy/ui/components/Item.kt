@@ -21,10 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.ui.theme.HappyTheme
@@ -95,11 +97,19 @@ fun Item(
     subtitleColor: Color = Color.Unspecified,
     /** Zero lets a long preference title wrap in full, including at large font sizes. */
     titleLines: Int = if (subtitle != null) 1 else 2,
+    /**
+     * The [detail] gives the title its one line: where both don't fit, the
+     * detail is cut short so the title keeps its width, up to half the text
+     * column. Off, a long detail takes the room it needs first.
+     */
+    detailGivesWay: Boolean = false,
 ) {
     val colors = HappyTheme.colors
     val interactive = onClick != null || onLongClick != null
     val showAccessory = interactive && showChevron && rightElement == null
     val interactionSource = remember { MutableInteractionSource() }
+    val givesWay = detailGivesWay && detail != null && rightElement == null
+    val titleWidth = if (givesWay) rememberTextMeasurer().measure(title, ItemSpec.title, maxLines = 1, softWrap = false).size.width else 0
 
     val clickModifier = if (interactive) {
         Modifier.combinedClickable(
@@ -156,7 +166,17 @@ fun Item(
         }
 
         Row(
-            modifier = Modifier.padding(start = ItemSpec.rightSectionGap),
+            modifier = Modifier
+                .then(
+                    if (givesWay) {
+                        Modifier.layout { measurable, constraints ->
+                            val room = constraints.maxWidth - minOf(titleWidth, constraints.maxWidth / 2)
+                            val placeable = measurable.measure(constraints.copy(maxWidth = room.coerceIn(0, constraints.maxWidth)))
+                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                        }
+                    } else Modifier,
+                )
+                .padding(start = ItemSpec.rightSectionGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (detail != null && rightElement == null) {
@@ -167,6 +187,7 @@ fun Item(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
+                        .then(if (givesWay) Modifier.weight(1f, fill = false) else Modifier)
                         .padding(end = if (showAccessory) ItemSpec.detailGap else 0.dp)
                         .testTag(ItemTags.DETAIL),
                 )

@@ -326,6 +326,8 @@ fun AgentConnectionSettingsScreen(
                     title = stringResource(R.string.settings_account_profile),
                     icon = { PersonPicture(person.photo, person.seed ?: profile.id, SettingsPageSpec.tile) },
                     detail = person.name.takeIf { it.isNotEmpty() },
+                    // A long name is cut short before "Profile" is.
+                    detailGivesWay = true,
                     onClick = actions.onProfile,
                 ),
                 // Devices follows Profile: both are the person's own account (desktop's Settings › Devices).

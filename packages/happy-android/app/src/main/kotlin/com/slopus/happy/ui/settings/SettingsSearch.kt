@@ -58,6 +58,8 @@ class SettingsEntry(
     val subtitle: String? = null,
     val subtitleLines: Int = 2,
     val detail: String? = null,
+    /** [Item]'s `detailGivesWay`: the detail is cut short before the title is. */
+    val detailGivesWay: Boolean = false,
     val titleColor: Color = Color.Unspecified,
     val chevron: Boolean = true,
     /** The chosen one of a choice: a check where the chevron would be. */
@@ -90,7 +92,7 @@ class SettingsEntry(
     val target: Screen? = null,
 ) {
     fun copy(onClick: (() -> Unit)? = this.onClick, chevron: Boolean = this.chevron, toggle: Boolean? = this.toggle) = SettingsEntry(
-        id, title, icon, subtitle, subtitleLines, detail, titleColor, chevron, checked, toggle, onToggle, toggleTag, loading, enabled, destructive, onClick, onLongClick, page, closesSearch,
+        id, title, icon, subtitle, subtitleLines, detail, detailGivesWay, titleColor, chevron, checked, toggle, onToggle, toggleTag, loading, enabled, destructive, onClick, onLongClick, page, closesSearch,
         control, target,
     )
 
@@ -148,6 +150,7 @@ fun SettingsRow(entry: SettingsEntry) {
         destructive = entry.destructive,
         showChevron = entry.chevron,
         titleColor = entry.titleColor,
+        detailGivesWay = entry.detailGivesWay,
     )
 }
 
