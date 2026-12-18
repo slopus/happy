@@ -321,8 +321,6 @@ struct SettingsRow {
     var spoken: String?
     /// Scale and wrap both lines when neither the title nor the detail may be truncated.
     var wrapsText = false
-    /// Let a switch title use more lines at the ordinary Settings font size.
-    var wrapsSwitchTitle = false
 
     struct MenuItem {
         var title: String
@@ -385,11 +383,6 @@ final class SettingsCardView: UIView {
                     let words = SettingsLayout.titleWidth(spec, width: width)
                     spec.titleHeight = height(row.title, font: fonts.title, width: words)
                     spec.subtitleHeight = row.subtitle.map { height($0, font: fonts.subtitle, width: words) }
-                    return spec
-                }
-                if row.wrapsSwitchTitle {
-                    var spec = spec(row)
-                    spec.titleHeight = height(row.title, font: RowView.titleFont, width: SettingsLayout.titleWidth(spec, width: width))
                     return spec
                 }
                 if row.subtitleLines != 1, let line = row.subtitle {
@@ -537,8 +530,8 @@ final class SettingsCardView: UIView {
             let fonts = row.wrapsText ? Self.wrappingFonts(traitCollection) : row.art == nil ? nil : Self.artFonts(traitCollection)
             title.text = row.title
             title.font = fonts?.title ?? (row.isCode ? Self.codeFont : Self.titleFont)
-            title.numberOfLines = row.isCode || fonts != nil || row.wrapsSwitchTitle ? 0 : 1
-            title.lineBreakMode = row.wrapsText || row.wrapsSwitchTitle ? .byWordWrapping : .byTruncatingTail
+            title.numberOfLines = row.isCode || fonts != nil ? 0 : 1
+            title.lineBreakMode = row.wrapsText ? .byWordWrapping : .byTruncatingTail
             title.textColor = UIColor(row.destructive ? Palette.settingsDestructive : row.dimmed ? Palette.settingsSecondary : row.icon?.tile == .action ? Palette.textLink : Palette.settingsText)
             title.frame = local(frames.title)
             if let frame = frames.subtitle {

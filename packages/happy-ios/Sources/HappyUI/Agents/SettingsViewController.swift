@@ -797,32 +797,32 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             themes.map { theme in
                 Row(id: "theme-\(theme)", title: Self.themeName(theme), value: theme == current ? "✓" : nil, accessory: .none, action: { [weak self] in self?.setTheme(theme) })
             },
-            HappyCloud.isCloud(context.account.agentConnections.server(for: id)) ? [] : [Row(appearanceSwitch: SettingsIndex.hideProjects, isOn: projectsHidden, toggled: { [weak self] on in
+            HappyCloud.isCloud(context.account.agentConnections.server(for: id)) ? [] : [Row(SettingsIndex.hideProjects, accessory: .toggle, isOn: projectsHidden, toggled: { [weak self] on in
                 guard let self, shown?.id == id, !HappyCloud.isCloud(context.account.agentConnections.server(for: id)),
                       let engine = context.account.agentConnections.syncEngine(for: id) else { return }
                 projectsHidden = on
                 Task { try? await engine.setProjectsHidden(on) }
             })],
             subtasksHidden.map { hidden in
-                [Row(appearanceSwitch: SettingsIndex.hideSubtasks, isOn: hidden, toggled: { [weak self] on in
+                [Row(SettingsIndex.hideSubtasks, accessory: .toggle, isOn: hidden, toggled: { [weak self] on in
                     guard let self, shown?.id == id, let engine = context.account.agentConnections.syncEngine(for: id) else { return }
                     subtasksHidden = on
                     Task { try? await engine.setSubtasksHidden(on) }
                 })].withFooter(Strings.SubtasksHidden.description)
             } ?? [],
-            [Row(appearanceSwitch: SettingsIndex.shimmerInLowPower, isOn: ShimmerClock.shared.shimmersInLowPower, toggled: { on in
+            [Row(SettingsIndex.shimmerInLowPower, accessory: .toggle, isOn: ShimmerClock.shared.shimmersInLowPower, toggled: { on in
                 ShimmerClock.shared.shimmersInLowPower = on
             })].withFooter(Strings.LowPowerShimmer.description),
             // This phone's: a chat open under Settings reads it as it comes back.
-            [Row(appearanceSwitch: SettingsIndex.groupToolCalls, isOn: context.account.localSettings.groupsToolCalls, toggled: { [weak self] on in
+            [Row(SettingsIndex.groupToolCalls, accessory: .toggle, isOn: context.account.localSettings.groupsToolCalls, toggled: { [weak self] on in
                 self?.context.account.localSettings.groupsToolCalls = on
             })].withFooter(Strings.ToolSections.description),
             // This phone's: a chat open under Settings reads it as it comes back.
-            [Row(appearanceSwitch: SettingsIndex.showThinking, isOn: context.account.localSettings.showsThinking, toggled: { [weak self] on in
+            [Row(SettingsIndex.showThinking, accessory: .toggle, isOn: context.account.localSettings.showsThinking, toggled: { [weak self] on in
                 self?.context.account.localSettings.showsThinking = on
             })].withFooter(Strings.ThinkingShown.description),
             // This phone's: home lays it on as it comes back.
-            [Row(appearanceSwitch: SettingsIndex.highlightSubtasks, isOn: context.account.localSettings.highlightsSubtasks, toggled: { [weak self] on in
+            [Row(SettingsIndex.highlightSubtasks, accessory: .toggle, isOn: context.account.localSettings.highlightsSubtasks, toggled: { [weak self] on in
                 self?.context.account.localSettings.highlightsSubtasks = on
             })].withFooter(Strings.SubtaskHighlight.description),
         ]
