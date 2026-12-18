@@ -234,6 +234,7 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.slopus.happy.hosted-uikit-tests
+        INFOPLIST_KEY_NSPrincipalClass: HostedTestObserver
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/HappyUIKitTestHost.app/HappyUIKitTestHost"
         BUNDLE_LOADER: "$(TEST_HOST)"
   HappyChatHarness:

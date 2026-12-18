@@ -49,4 +49,36 @@ final class TickRecorder: NSObject {
         link = nil
     }
 }
+
+/// After every test, the windows it left hidden leave the scene. XCTest
+/// keeps every test case alive to the end of the run, and with it each
+/// window its teardown hid, still on the scene: UIKit's focus updates and
+/// scene-wide passes walked every earlier test's chats, so later tests'
+/// frame timings paid for them (a still list waited up to 290 ms for a
+/// frame after a few dozen tests). Their screens stay as they were: some
+/// tests' shared state outlives them. The bundle's principal class, made
+/// once before the first test (`HostedListResizeTests` did the same for
+/// its own tests).
+@objc(HostedTestObserver)
+@MainActor
+final class HostedTestObserver: NSObject, @preconcurrency XCTestObservation {
+    /// The host's own windows, there before any test.
+    private var resident: Set<ObjectIdentifier> = []
+
+    override init() {
+        super.init()
+        resident = Set(Self.windows().map(ObjectIdentifier.init))
+        XCTestObservationCenter.shared.addTestObserver(self)
+    }
+
+    func testCaseDidFinish(_ testCase: XCTestCase) {
+        for window in Self.windows() where window.isHidden && !resident.contains(ObjectIdentifier(window)) && type(of: window) == UIWindow.self {
+            window.windowScene = nil
+        }
+    }
+
+    private static func windows() -> [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+    }
+}
 #endif
