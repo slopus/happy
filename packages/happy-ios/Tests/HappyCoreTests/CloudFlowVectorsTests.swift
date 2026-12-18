@@ -283,7 +283,7 @@ final class CloudFlowVectorsTests: XCTestCase {
         try Self.fields(vectors, ["scenarios", "random"])
         let scenarios = try XCTUnwrap(vectors["scenarios"]?.items)
         let random = try XCTUnwrap(vectors["random"]?.items)
-        XCTAssertEqual(scenarios.count, 36)
+        XCTAssertEqual(scenarios.count, 38)
         XCTAssertEqual(random.count, 200)
         var seen = Seen()
         var names: Set<String> = []
@@ -292,7 +292,7 @@ final class CloudFlowVectorsTests: XCTestCase {
             names.insert(name)
             try replay(try XCTUnwrap(scenario["steps"]?.items, name), name, seen: &seen)
         }
-        XCTAssertEqual(names.count, 36, "a scenario is named twice")
+        XCTAssertEqual(names.count, 38, "a scenario is named twice")
         for (index, trace) in random.enumerated() {
             let steps = try XCTUnwrap(trace.items, "random \(index)")
             XCTAssertEqual(steps.count, 50, "random \(index)")

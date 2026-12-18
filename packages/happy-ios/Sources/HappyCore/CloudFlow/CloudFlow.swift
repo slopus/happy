@@ -64,9 +64,10 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
     public struct Home: Equatable, Sendable {
         public var waitlist: Bool
         public var servers: [Server]
-        /// The onboarding chat is on: an account with no server gets a
-        /// temporary one and its chat in place of the name form
-        /// (`onboarding_chat`).
+        /// A server this account creates now starts with the onboarding chat
+        /// in place of the name form (`onboarding_chat`): the operator's
+        /// setting, for an account with servers only where it says accounts
+        /// that have servers get the chat too.
         public var chat: Bool
         /// The servers whose onboarding chat is still open (`onboarding_chat_open`).
         public var chats: [Server]
@@ -374,7 +375,8 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             }
         case .createTapped:
             switch f.screen {
-            case .list(let h, _): return go(f, .naming(h, problem: nil))
+            // With the chat on for this account, + makes a temporary server and opens its chat.
+            case .list(let h, _): return h.chat ? issue(f, { .creatingChat(h, $0) }, { .createChat($0) }) : go(f, .naming(h, problem: nil))
             default: return (f, [])
             }
         case .submitted(let n):
