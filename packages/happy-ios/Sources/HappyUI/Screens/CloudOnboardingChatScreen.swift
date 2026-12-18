@@ -298,7 +298,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let known = Set(old.items.map(\.id))
         for item in state.items where bubbles[item.id] == nil {
             // Taken: the bubble sent becomes the transcript's own.
-            if item.role == .user, let sent = pending, state.sending == nil, sent.words.attributedText.string == item.text, !known.contains(item.id) {
+            if item.role == .user, let sent = pending, state.sending == nil, !known.contains(item.id),
+               item.replyTo.map({ $0 == old.sending?.replyTo }) ?? (sent.words.attributedText.string == item.text) {
                 bubbles[item.id] = sent
                 pending = nil
                 sent.accessibilityIdentifier = "cloud-chat-user-\(item.id)"

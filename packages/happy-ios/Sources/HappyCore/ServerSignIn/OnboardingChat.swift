@@ -18,13 +18,16 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
     public var text: String
     /// The option a person's item picked.
     public var optionId: String?
+    /// The agent item a person's item answered; nil from a server that
+    /// doesn't say yet.
+    public var replyTo: String?
     public var createdAt: String
 
-    public init(id: String, role: Role, text: String, optionId: String? = nil, createdAt: String = "") {
-        self.id = id; self.role = role; self.text = text; self.optionId = optionId; self.createdAt = createdAt
+    public init(id: String, role: Role, text: String, optionId: String? = nil, replyTo: String? = nil, createdAt: String = "") {
+        self.id = id; self.role = role; self.text = text; self.optionId = optionId; self.replyTo = replyTo; self.createdAt = createdAt
     }
 
-    private enum CodingKeys: String, CodingKey { case id, role, text, optionId = "option_id", createdAt = "created_at" }
+    private enum CodingKeys: String, CodingKey { case id, role, text, optionId = "option_id", replyTo = "reply_to", createdAt = "created_at" }
 }
 
 /// What the agent is doing.
@@ -347,6 +350,16 @@ public struct OnboardingChatState: Equatable, Sendable {
     /// Complete shows under the last agent item.
     public var completable: Bool { status == .completable || status == .completed }
 
+    /// Whether `read` shows the answer on its way already landed: the
+    /// person's item answering the same message, or the chat moved past it
+    /// (it no longer waits on that message). Either way it is settled, so
+    /// the answer sent and the transcript's item never show together.
+    func settles(_ pending: OnboardingChatPendingStore.Pending, by read: OnboardingChatRead) -> Bool {
+        let answered = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo }
+        if read.items.contains(where: answered) || items.contains(where: answered) { return true }
+        return read.status != .waiting || read.awaiting != pending.replyTo
+    }
+
     /// `read` applied: its items added once each, the rest replaced.
     mutating func apply(_ read: OnboardingChatRead) {
         var known = Set(items.map(\.id))
@@ -533,29 +546,55 @@ public actor OnboardingChat {
         }
     }
 
+    /// Sends the answer until it is settled. A try that didn't reach the
+    /// server may still have landed (a commit answered 5xx), so between
+    /// tries a read asks: if it shows the answer landed, that settles it,
+    /// and it is never sent or shown twice.
     private func deliver(_ pending: OnboardingChatPendingStore.Pending, _ current: Int) async {
-        switch await tried(current, { try await api.sendOnboardingChat(server, replyTo: pending.replyTo, reply: pending.reply) }) {
-        case .success(let read)?:
-            // Accepted or superseded, it is settled: the read says what is
-            // now, in the same change, so the answer sent becomes the
-            // transcript's item without a moment between.
-            store.save(server, nil)
-            var next = state
-            next.sending = nil
-            next.apply(read)
-            cursor = read.cursor
-            state = next
-        case .failure(let error)?:
-            if case CloudAccountError.signInRequired = error { return ended() }
-            store.save(server, nil)
-            var next = state
-            next.sending = nil
-            next.problem = .send(.init(error))
-            if case .text(let words) = pending.reply { next.returned = words }
-            state = next
-        case nil: return
+        var failures = 0
+        while generation == current, !Task.isCancelled {
+            do {
+                let read = try await api.sendOnboardingChat(server, replyTo: pending.replyTo, reply: pending.reply)
+                guard generation == current else { return }
+                // Accepted or superseded, it is settled.
+                settle(with: read)
+                return finished(current)
+            } catch {
+                guard generation == current, !Task.isCancelled, !(error is CancellationError) else { return }
+                if case CloudAccountError.signInRequired = error { return ended() }
+                guard Self.transient(error) else {
+                    store.save(server, nil)
+                    var next = state
+                    next.sending = nil
+                    next.reconnecting = false
+                    next.problem = .send(.init(error))
+                    if case .text(let words) = pending.reply { next.returned = words }
+                    state = next
+                    return finished(current)
+                }
+                failures += 1
+                if failures >= Self.hintAfter { state.reconnecting = true }
+                if let read = try? await api.onboardingChat(server, after: cursor, wait: 0), generation == current,
+                   state.settles(pending, by: read) {
+                    settle(with: read)
+                    return finished(current)
+                }
+                try? await Task.sleep(for: .seconds(Self.backoff(failures - 1)))
+            }
         }
-        finished(current)
+    }
+
+    /// The answer on its way is over: its saved copy gone, and what `read`
+    /// says applied in the same change, so its bubble becomes the
+    /// transcript's item (or goes) without a moment between.
+    private func settle(with read: OnboardingChatRead) {
+        store.save(server, nil)
+        var next = state
+        next.sending = nil
+        next.reconnecting = false
+        next.apply(read)
+        cursor = read.cursor
+        state = next
     }
 
     private func completing(_ current: Int) async {

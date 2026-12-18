@@ -2483,7 +2483,7 @@ public enum CloudScreensPreview {
             driver.loads = { (.home(.init(waitlist: false, servers: [CloudFlowServer(server), temporary], chat: true, chats: [temporary], account: me)), nil) }
             navigation.setViewControllers([welcome, driver.begin()], animated: false)
             listed(.serverTapped(temporary))
-        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid":
+        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails":
             let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
             driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme")
             driver.chatPending = .memory()
@@ -2495,7 +2495,7 @@ public enum CloudScreensPreview {
             driver.loads = { (.home(.init(waitlist: false, servers: [], chat: true, account: me)), nil) }
             navigation.setViewControllers([welcome, driver.begin()], animated: false)
             // An answer typed as soon as the field shows, for the scenes about sending.
-            if scene == .reconnecting || scene == .invalid {
+            if scene == .reconnecting || scene == .invalid || scene == .commitFails {
                 Task { @MainActor in
                     for _ in 0..<100 {
                         try? await Task.sleep(for: .milliseconds(100))

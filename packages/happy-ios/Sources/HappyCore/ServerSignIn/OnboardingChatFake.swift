@@ -23,6 +23,9 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         case reconnecting
         /// An answer refused for good (`422 invalid_answer`).
         case invalid
+        /// The first answer is committed but answered 503, as a server
+        /// whose reply was lost: the next read shows the item.
+        case commitFails = "commitfails"
     }
 
     public let scene: Scene
@@ -74,16 +77,21 @@ public actor OnboardingChatFake: OnboardingChatAPI {
             throw URLError(.notConnectedToInternet)
         }
         if scene == .invalid { throw OnboardingChatError.invalidAnswer("Use letters and numbers only.") }
+        let lost = scene == .commitFails && failures == 0 && answered[replyTo] == nil
         if let item = answered[replyTo] { return read(after: 0, answer: .init(replyTo: replyTo, outcome: .accepted, item: item)) }
         guard status == .waiting, replyTo == awaiting else { return read(after: 0, answer: .init(replyTo: replyTo, outcome: .superseded)) }
         let item: OnboardingChatItem
         switch reply {
-        case .text(let text): item = say(.user, text)
-        case .option(let option): item = say(.user, option.label, option: option.id)
+        case .text(let text): item = say(.user, text, replyTo: replyTo)
+        case .option(let option): item = say(.user, option.label, option: option.id, replyTo: replyTo)
         }
         answered[replyTo] = item
         set(.working)
         Task { await self.answer(reply) }
+        if lost {
+            failures += 1
+            throw CloudAccountError.refused(status: 503, code: nil, message: nil)
+        }
         return read(after: 0, answer: .init(replyTo: replyTo, outcome: .accepted, item: item))
     }
 
@@ -100,8 +108,8 @@ public actor OnboardingChatFake: OnboardingChatAPI {
     }
 
     @discardableResult
-    private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil) -> OnboardingChatItem {
-        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option)
+    private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil, replyTo: String? = nil) -> OnboardingChatItem {
+        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option, replyTo: replyTo)
         items.append(item)
         return item
     }
@@ -132,7 +140,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         switch scene {
         case .working:
             set(.working)
-        case .text, .talk, .reconnecting, .invalid:
+        case .text, .talk, .reconnecting, .invalid, .commitFails:
             set(.waiting, Self.ask)
         case .options:
             say(.user, "Acme")
