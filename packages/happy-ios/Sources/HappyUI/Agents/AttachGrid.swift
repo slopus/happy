@@ -224,22 +224,34 @@ enum AttachMenuSignpost {
     struct Interval {
         let state: OSSignpostIntervalState
         let start: CFTimeInterval
+        let cpuStart: CFTimeInterval
     }
 
     static func begin(_ name: StaticString) -> Interval {
-        Interval(state: signposter.beginInterval(name), start: CACurrentMediaTime())
+        Interval(state: signposter.beginInterval(name), start: CACurrentMediaTime(), cpuStart: threadCPUTime())
     }
 
     static func end(_ name: StaticString, _ interval: Interval) {
         signposter.endInterval(name, interval.state)
         let took = CACurrentMediaTime() - interval.start
         longest = max(longest, took)
+        longestCPU = max(longestCPU, threadCPUTime() - interval.cpuStart)
         longestByName["\(name)", default: 0] = max(longestByName["\(name)", default: 0], took)
     }
 
     /// The longest interval since it was last reset.
     static var longest: CFTimeInterval = 0
+    /// The most main-thread CPU time one interval took since it was last
+    /// reset: its work, without the time a busy machine kept the thread off
+    /// a core.
+    static var longestCPU: CFTimeInterval = 0
     static var longestByName: [String: CFTimeInterval] = [:]
+
+    private static func threadCPUTime() -> CFTimeInterval {
+        var time = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+        return CFTimeInterval(time.tv_sec) + CFTimeInterval(time.tv_nsec) / 1_000_000_000
+    }
 }
 
 /// The grid's frames, straight from `AttachMenuGridLayout`.
