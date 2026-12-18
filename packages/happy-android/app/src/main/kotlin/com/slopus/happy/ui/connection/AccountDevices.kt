@@ -1,14 +1,6 @@
 package com.slopus.happy.ui.connection
 
 import android.content.res.Resources
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,14 +8,11 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -37,7 +26,6 @@ import com.slopus.happy.text.plural
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
-import com.slopus.happy.ui.components.ItemSpec
 import com.slopus.happy.ui.settings.SettingsTile
 import com.slopus.happy.ui.settings.SettingsTiles
 import com.slopus.happy.ui.theme.HappyTheme
@@ -121,7 +109,18 @@ fun AccountDevicesScreen(state: AccountDevicesState, now: Long, onBack: () -> Un
                         }
                     } else {
                         ItemGroup(footer = stringResource(R.string.devices_footer)) {
-                            DeviceRows(read.devices, now)
+                            val resources = LocalResources.current
+                            for (device in read.devices) {
+                                Item(
+                                    device.title(resources),
+                                    modifier = Modifier.testTag(AccountDevicesTags.device(device.id)),
+                                    subtitle = device.subtitle(resources),
+                                    detail = if (device.current) stringResource(R.string.push_this_device) else lastUsed(resources, device.lastUsedAt, now),
+                                    detailColor = if (device.current) colors.success else Color.Unspecified,
+                                    icon = { SettingsTile(device.icon, SettingsTiles.gray) },
+                                    showChevron = false,
+                                )
+                            }
                         }
                     }
                 else -> ItemGroup(Modifier.testTag(AccountDevicesTags.FAILED)) {
@@ -132,59 +131,6 @@ fun AccountDevicesScreen(state: AccountDevicesState, now: Long, onBack: () -> Un
                     }
                     Item(stringResource(words), titleLines = 0, showChevron = false)
                 }
-            }
-        }
-    }
-}
-
-/** At large text the name and metadata wrap. All rows move their status below if the widest would take half the text column. */
-@Composable
-private fun DeviceRows(devices: List<AccountDevice>, now: Long) {
-    val density = LocalDensity.current
-    val large = density.fontScale > 1f
-    val resources = LocalResources.current
-    val here = stringResource(R.string.push_this_device)
-    val statuses = devices.map { if (it.current) here else lastUsed(resources, it.lastUsedAt, now) }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val textWidth = maxWidth - ItemSpec.paddingHorizontal * 2 - ItemSpec.iconSize - ItemSpec.iconGap
-        val stack = large && with(density) {
-            val measurer = rememberTextMeasurer()
-            statuses.any { status ->
-                val width = measurer.measure(status, ItemSpec.detail, softWrap = false).size.width
-                width + ItemSpec.rightSectionGap.roundToPx() >= textWidth.roundToPx() / 2
-            }
-        }
-        Column {
-            devices.forEachIndexed { index, device -> DeviceRow(device, statuses[index], large, stack) }
-        }
-    }
-}
-
-@Composable
-private fun DeviceRow(device: AccountDevice, status: String, large: Boolean, stack: Boolean) {
-    val colors = HappyTheme.colors
-    val resources = LocalResources.current
-    val title = device.title(resources)
-    val subtitle = device.subtitle(resources)
-    val statusColor = if (device.current) colors.success else colors.textSecondary
-    val modifier = Modifier.fillMaxWidth().testTag(AccountDevicesTags.device(device.id))
-    if (!stack) {
-        Item(
-            title, modifier = modifier, subtitle = subtitle,
-            titleLines = if (large) 0 else if (subtitle != null) 1 else 2,
-            subtitleLines = if (large) 0 else 2, detail = status, detailColor = statusColor,
-            icon = { SettingsTile(device.icon, SettingsTiles.gray) }, showChevron = false,
-        )
-    } else {
-        Row(modifier.semantics(mergeDescendants = true) {}
-            .padding(horizontal = ItemSpec.paddingHorizontal, vertical = ItemSpec.paddingVertical)) {
-            Box(Modifier.padding(end = ItemSpec.iconGap).size(ItemSpec.iconSize), contentAlignment = Alignment.Center) {
-                SettingsTile(device.icon, SettingsTiles.gray)
-            }
-            Column {
-                Text(title, style = ItemSpec.title, color = colors.text)
-                if (subtitle != null) Text(subtitle, style = ItemSpec.subtitle, color = colors.textSecondary)
-                Text(status, style = ItemSpec.detail, color = statusColor)
             }
         }
     }

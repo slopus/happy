@@ -1,15 +1,9 @@
 package com.slopus.happy.ui.connection
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,14 +17,11 @@ import com.slopus.happy.ui.setHappyContent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 
 @RunWith(AndroidJUnit4::class)
@@ -97,36 +88,5 @@ class AccountDevicesTest {
         rule.onNodeWithTag(AccountDevicesTags.FAILED).assertExists()
         rule.onNodeWithText("This server doesn't list devices.").assertIsDisplayed()
         rule.onNodeWithTag(AccountDevicesTags.EMPTY).assertDoesNotExist()
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun aLargeStatusLeavesTheDeviceIdentityWhole() {
-        rule.setHappyContent {
-            CompositionLocalProvider(LocalDensity provides Density(3f, fontScale = 2f)) {
-                AccountDevicesScreen(AccountDevicesState.Read(AccountDevicesRead.Loaded(devices)), now, onBack = {})
-            }
-        }
-        val device = devices.first()
-        val words = listOf(device.title(resources), device.subtitle(resources)!!, "This device")
-        val lines = words.map { label ->
-            val node = rule.onNodeWithText(label, useUnmergedTree = true)
-            val layouts = mutableListOf<TextLayoutResult>()
-            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            val text = layouts.single()
-            val last = text.lineCount - 1
-            assertEquals("all characters laid out", label.length, text.getLineEnd(last, visibleEnd = true))
-            assertTrue("last line fits", text.getLineBottom(last) <= text.size.height + 1)
-            for (line in 0..last) {
-                assertFalse("$label ellipsized", text.isLineEllipsized(line))
-                assertTrue("line fits $label", text.getLineRight(line) <= text.size.width + 1)
-            }
-            node.bounds
-        }
-        for ((first, second) in lines.zipWithNext()) {
-            assertDp("same column", first.left, second.left)
-            assertTrue("no overlap", first.bottom <= second.top)
-        }
     }
 }
