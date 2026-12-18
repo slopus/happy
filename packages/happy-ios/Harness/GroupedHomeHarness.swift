@@ -198,6 +198,36 @@ private actor GroupedHomeTransport: AgentTransport {
         return (try? JSONSerialization.data(withJSONObject: ["runs": [run], "hasMore": false])) ?? Data()
     }
 
+    /// `-themeChat`: Landing page copy's conversation as the theme
+    /// preview's reference: a person's ask, a Markdown reply with bold, a
+    /// link and code, an edit's diff and a last word.
+    var themeChat = false
+    func setThemeChat(_ on: Bool) { themeChat = on }
+    private static var themeChatRuns: Data {
+        // Today at 9:40, so a screenshot reads the same whenever it is taken.
+        let at = ((Calendar.current.date(bySettingHour: 9, minute: 40, second: 0, of: Date()) ?? Date()).timeIntervalSince1970 * 1000).rounded()
+        let reply = "Saved **Gruvbox Dark** and switched to it. The [contrast report](https://happy.engineering) passes.\n\n```ts\nconst accent = theme.colors[\"text-link\"]\n// falls back to the base\n```"
+        let diff: [String: Any] = ["type": "file_diff", "files": [[
+            "path": "src/theme.ts", "kind": "update", "added": 2, "deleted": 1, "language": "ts", "hunks": [[
+                "oldStart": 3, "newStart": 3, "lines": [
+                    ["kind": "context", "text": "  base: \"dark\","],
+                    ["kind": "delete", "text": "  surface: \"#212121\","],
+                    ["kind": "add", "text": "  surface: \"#282828\","],
+                    ["kind": "add", "text": "  \"text-link\": \"#d79921\","],
+                ],
+            ]],
+        ]]]
+        let run: [String: Any] = ["id": "r1", "status": "completed", "startedAt": at, "endedAt": at + 10_000, "reason": "completed", "messages": [
+            ["id": "u1", "role": "user", "createdAt": at, "metadata": [:], "status": "accepted", "delivery": "queue", "runId": "r1", "mode": ["providerId": "claude", "modelId": "opus", "effort": "medium", "serviceTier": NSNull(), "permissionMode": "auto"], "content": [["type": "text", "text": "Make me a theme and put it on my phone."]]],
+            ["id": "m1", "role": "agent", "createdAt": at + 5_000, "metadata": [:], "content": [
+                ["type": "text", "text": reply],
+                ["type": "tool_call", "id": "t-edit", "name": "apply_patch", "status": "completed", "presentation": diff],
+                ["type": "text", "text": "Done."],
+            ]],
+        ]]
+        return (try? JSONSerialization.data(withJSONObject: ["runs": [run], "hasMore": false])) ?? Data()
+    }
+
     /// `-linkChips`: as `-shareLinks`, and Landing page copy's conversation
     /// links a task, a bot at work, an artifact, a task in bold, an agent
     /// this phone doesn't hold and another server's task, each read as what
@@ -285,14 +315,32 @@ private actor GroupedHomeTransport: AgentTransport {
 
     private var userSettings: [[String: Any]] {
         guard customTheme else { return [] }
+        // Exactly happy-desktop's happy-theme-preview/examples/gruvbox-dark.json,
+        // so the theme preview renders the same theme as these screens.
         let colors = [
             "groupped-background": "#1d2021", "groupped-section-title": "#a89984", "groupped-chevron": "#928374",
-            "surface": "#282828", "surface-high": "#32302f", "surface-highest": "#3c3836", "surface-selected": "#3c3836",
-            "surface-pressed": "#3c3836", "divider": "#3c3836", "header-background": "#1d2021", "header-tint": "#ebdbb2",
-            "text": "#ebdbb2", "text-secondary": "#a89984", "text-link": "#d79921", "input-background": "#32302f",
-            "input-text": "#ebdbb2", "input-placeholder": "#928374", "user-message-background": "#3c3836",
-            "user-message-text": "#ebdbb2", "button-primary-background": "#d79921", "button-primary-tint": "#1d2021",
-            "status-error": "#fb4934", "success": "#b8bb26",
+            "surface": "#282828", "surface-high": "#1d2021", "surface-highest": "#32302f",
+            "surface-selected": "#3c3836", "surface-pressed": "#3c3836", "divider": "#3c3836",
+            "header-background": "#282828", "header-tint": "#ebdbb2", "header-tint-secondary": "#a89984",
+            "text": "#ebdbb2", "text-secondary": "#a89984", "text-link": "#fabd2f",
+            "text-destructive": "#fe6f5c", "success": "#b8bb26", "warning-critical": "#fb4934",
+            "input-background": "#3c3836", "input-text": "#ebdbb2", "input-placeholder": "#928374",
+            "user-message-background": "#3c3836", "user-message-text": "#ebdbb2", "agent-message-text": "#ebdbb2",
+            "agent-event-text": "#a89984", "button-primary-background": "#fabd2f", "button-primary-tint": "#1d2021",
+            "button-secondary-tint": "#bdae93", "composer-send-background": "#fabd2f", "composer-send-icon": "#1d2021",
+            "switch-track-active": "#d79921", "switch-track-inactive": "#504945", "radio-active": "#fabd2f",
+            "radio-dot": "#fabd2f", "status-connected": "#b8bb26", "status-error": "#fb4934",
+            "code-keyword": "#fb4934", "code-string": "#b8bb26", "code-number": "#d3869b",
+            "code-type": "#fabd2f", "code-function": "#8ec07c", "code-variable": "#83a598",
+            "code-constant": "#d3869b", "code-operator": "#fe8019", "code-comment": "#928374",
+            "code-punctuation": "#a89984", "syntax-keyword": "#fb4934", "syntax-string": "#b8bb26",
+            "syntax-comment": "#928374", "syntax-number": "#d3869b", "syntax-function": "#8ec07c",
+            "syntax-default": "#ebdbb2", "diff-outline": "#3c3836", "diff-context-bg": "#282828",
+            "diff-context-text": "#a89984", "diff-line-number-bg": "#282828", "diff-line-number-text": "#7c6f64",
+            "diff-hunk-header-bg": "#32302f", "diff-hunk-header-text": "#83a598", "diff-added-bg": "#32361a",
+            "diff-added-border": "#b8bb26", "diff-added-text": "#ebdbb2", "diff-removed-bg": "#3c1f1e",
+            "diff-removed-border": "#fb4934", "diff-removed-text": "#ebdbb2", "terminal-background": "#1d2021",
+            "terminal-stdout": "#ebdbb2", "terminal-command": "#ebdbb2",
         ]
         let theme: [String: Any] = ["id": "gruvbox-dark", "name": "Gruvbox Dark", "base": "dark", "colors": colors]
         return [
@@ -418,6 +466,7 @@ private actor GroupedHomeTransport: AgentTransport {
                 return .init(status: 200, body: Data("{}".utf8))
             }
             if route.hasSuffix("/messages") {
+                if themeChat, agentId == "landing-agent" { return .init(status: 200, body: Self.themeChatRuns) }
                 if linkChips, agentId == "landing-agent" { return .init(status: 200, body: Self.linkChipsRuns) }
                 if shareLinks, agentId == "landing-agent" { return .init(status: 200, body: Self.shareLinksRuns) }
                 return .init(status: 200, body: Data(#"{"runs":[],"hasMore":false}"#.utf8))
@@ -628,6 +677,7 @@ final class GroupedHomeHarness {
         await transport.setLinkChips(linkChips)
         await transport.setTaskDrafts(ProcessInfo.processInfo.arguments.contains("-taskDrafts"))
         await transport.setCustomTheme(ProcessInfo.processInfo.arguments.contains("-customTheme"))
+        await transport.setThemeChat(ProcessInfo.processInfo.arguments.contains("-themeChat"))
         self.transport = transport
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/grouped-home",
@@ -666,7 +716,10 @@ final class GroupedHomeHarness {
             if let index = arguments.firstIndex(of: "-openChat"), arguments.indices.contains(index + 1) {
                 try? await Task.sleep(for: .seconds(2))
                 if let session = Session.session(for: connection.id, context: context) {
-                    navigation.pushViewController(ChatViewController(session: session, agentId: arguments[index + 1], title: "Landing page copy", spaceId: nil, intro: nil), animated: false)
+                    let chat = ChatViewController(session: session, agentId: arguments[index + 1], title: "Landing page copy", spaceId: nil, intro: nil)
+                    // `-openTraces`: the fixture's turn open on its work.
+                    if arguments.contains("-openTraces") { chat.openTurnForHarness("r1") }
+                    navigation.pushViewController(chat, animated: false)
                 }
             }
             // `-openArtifact <id>`: that Markdown artifact over home, the same way.

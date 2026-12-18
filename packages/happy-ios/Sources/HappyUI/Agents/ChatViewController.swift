@@ -1782,6 +1782,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         submit(questionId: ask.question.id)
     }
 
+    /// The harness's `-openTraces`: a finished turn already open on its
+    /// work when the chat first shows, as "View traces" leaves it.
+    func openTurnForHarness(_ turn: String) { expandedTurns.insert(turn) }
+
     /// Opens a finished turn on its work, or folds it again, the rows the
     /// reader is looking at staying where they are.
     private func toggleTurn(_ turn: String) {
