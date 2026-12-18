@@ -1,4 +1,6 @@
 import Foundation
+import HappyLayout
+import HappyWire
 
 /// The ticks on Link Your Computer. Scanning opens once both are ticked.
 public struct LinkChecklist: Codable, Equatable, Sendable {
@@ -79,6 +81,22 @@ public final class LocalSettings: Sendable {
     public var themePreference: ThemePreference {
         get { storage.string(forKey: Keys.themePreference).flatMap(ThemePreference.init(rawValue:)) ?? .adaptive }
         set { storage.set(newValue.rawValue, forKey: Keys.themePreference) }
+    }
+
+    /// The custom theme the active server's settings last chose for this
+    /// device (`ThemeSettings`), kept so launch and an offline start paint
+    /// it before the server's settings are read; nil when a built-in one
+    /// (`themePreference`) applies.
+    public var customTheme: CustomTheme? {
+        get {
+            guard let json = storage.string(forKey: Keys.customTheme),
+                  let value = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) else { return nil }
+            return ThemeSettings.theme(value)
+        }
+        set {
+            let data = newValue.flatMap { try? JSONEncoder().encode(ThemeSettings.json($0)) }
+            storage.set(data.map { String(decoding: $0, as: UTF8.self) }, forKey: Keys.customTheme)
+        }
     }
 
 
@@ -211,7 +229,7 @@ public final class LocalSettings: Sendable {
     }
 
     public func clear() {
-        for key in [Keys.linkComputerChecklist, Keys.themePreference, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, NewSessionDraft.storageKey] {
+        for key in [Keys.linkComputerChecklist, Keys.themePreference, Keys.customTheme, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, NewSessionDraft.storageKey] {
             storage.set(nil, forKey: key)
         }
     }
@@ -226,6 +244,7 @@ public final class LocalSettings: Sendable {
     private enum Keys {
         static let linkComputerChecklist = "linkComputerChecklist"
         static let themePreference = "themePreference"
+        static let customTheme = "customTheme"
         /// The chat's and Home's renderer picks, from when Appearance
         /// offered UICollectionView and UITableView beside UltraList.
         /// The migration card's flag answer, kept per account before; now in memory only.

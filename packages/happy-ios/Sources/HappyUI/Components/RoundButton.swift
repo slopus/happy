@@ -154,7 +154,7 @@ public final class RoundButton: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateBackground() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.updateBackground() }
     }
 
     @available(*, unavailable)

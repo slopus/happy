@@ -704,7 +704,7 @@ public final class AgentInputCardView: UIView {
         applyTextSize()
         apply(previous: nil)
         applyAppearance()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyAppearance()
         }
         registerForTraitChanges(UIView.textSizeTraits) { (self: Self, _) in
@@ -2086,7 +2086,7 @@ final class ComposerPrimaryButton: ComposerPressableButton {
         addSubview(spinner)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
         }
     }
@@ -2429,7 +2429,7 @@ final class AttachmentThumbnailView: UIView {
         addSubview(removeButton)
         accessibilityIdentifier = "composer-attachment"
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
         }
         load()

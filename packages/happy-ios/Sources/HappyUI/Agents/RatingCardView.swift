@@ -29,7 +29,7 @@ final class RatingCardView: UIView {
         gradient.locations = [0, 0.48, 1]
         sparkles.forEach { layer.addSublayer($0) }
         updateGradient()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: RatingCardView, _) in view.updateGradient() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (view: RatingCardView, _) in view.updateGradient() }
         addSubview(boba)
         title.text = Strings.Rating.title
         title.font = UIFontMetrics(forTextStyle: .title2).scaledFont(for: Fonts.ui(.bold, size: 25))

@@ -212,7 +212,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(appWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(appWillResignActive), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitHorizontalSizeClass.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitHorizontalSizeClass.self]) { (self: Self, _) in
             self.applyDetails()
             self.composerDelegate?.composerDidInvalidateHeight(self)
         }
@@ -1294,7 +1294,7 @@ final class ContextGaugeView: UIView {
         }
         progress.lineCap = .round
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
         }
     }

@@ -909,7 +909,7 @@ final class LibrarySelectedButton: UIControl {
         addSubview(number)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.setNeedsLayout() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.setNeedsLayout() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

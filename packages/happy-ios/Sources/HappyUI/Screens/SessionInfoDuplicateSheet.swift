@@ -576,7 +576,7 @@ private final class MaterialBlurView: UIVisualEffectView {
         self.dark = dark
         super.init(effect: nil)
         isUserInteractionEnabled = false
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.rebuild()
         }
     }

@@ -53,7 +53,7 @@ struct GenUIDrawing: Drawing {
     let body: @Sendable (CGRect) -> Void
 
     func draw(in context: CGContext, bounds: CGRect) {
-        UITraitCollection(userInterfaceStyle: dark ? .dark : .light).performAsCurrent {
+        UITraitCollection.appearance(dark: dark, theme: ActiveTheme.current).performAsCurrent {
             UIGraphicsPushContext(context)
             body(bounds)
             UIGraphicsPopContext()

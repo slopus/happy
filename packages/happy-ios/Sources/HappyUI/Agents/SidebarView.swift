@@ -99,7 +99,7 @@ final class SidebarView: UIScrollView {
         away.cancelsTouchesInView = false
         away.delegate = PressRecognizer.simultaneous
         addGestureRecognizer(away)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.connectors.fillColor = UIColor(Palette.rowText).withAlphaComponent(Metrics.connectorAlpha).resolvedColor(with: self.traitCollection).cgColor
         }
     }

@@ -93,6 +93,8 @@ let package = Package(
             name: "HappyCore",
             dependencies: [
                 "HappyCrypto", "HappyWire", "HappyStore",
+                // Themes: `CustomTheme` and its roles (Foundation only).
+                "HappyLayout",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "Tailcat", package: "tailcat-swift"),
                 .target(name: "CDecoders", condition: .when(platforms: [.linux])),

@@ -174,7 +174,7 @@ final class UsageGaugeView: UIView {
             layer.addSublayer(shape)
         }
         arc.lineCap = .round
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -249,7 +249,7 @@ final class PickerLineView: UIControl {
         bolt.image = Glyphs.image("flash", size: M.bolt).withRenderingMode(.alwaysTemplate)
         bolt.contentMode = .center
         configure()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         applyColors()
     }
 
@@ -503,7 +503,7 @@ final class PickerPanelView: UIView {
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.delaysContentTouches = false
         glass.contentView.addSubview(scrollView)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         applyColors()
     }
 

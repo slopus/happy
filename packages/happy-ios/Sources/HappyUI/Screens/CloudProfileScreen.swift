@@ -239,7 +239,7 @@ final class CloudPictureSlot: NSObject {
         button.addTarget(self, action: #selector(pick), for: .touchUpInside)
         for subview in [avatar, badge, button] { screen.scroll.addSubview(subview) }
         applyColors()
-        screen.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIViewController, _) in self?.applyColors() }
+        screen.registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { [weak self] (_: UIViewController, _) in self?.applyColors() }
         show()
     }
 

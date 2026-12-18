@@ -156,7 +156,7 @@ final class DiffFileView: UIView, UIScrollViewDelegate, UIGestureRecognizerDeleg
         longPress.isEnabled = false
         canvas.addGestureRecognizer(longPress)
         addInteraction(editMenu)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.redrawRows()
         }
     }

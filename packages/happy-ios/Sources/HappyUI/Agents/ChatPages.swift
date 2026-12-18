@@ -207,7 +207,7 @@ final class ChatPagesTabBar: UIView {
         dot.isHidden = true
         glass.contentView.addSubview(dot)
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.ink() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.ink() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

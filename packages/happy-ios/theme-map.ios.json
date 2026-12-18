@@ -1,0 +1,980 @@
+{
+  "version": 1,
+  "platform": "ios",
+  "roles": {
+    "agent-event-text": {
+      "tokens": [
+        "Palette.agentEventText"
+      ],
+      "light": "#666666",
+      "dark": "#8e8e93"
+    },
+    "agent-message-text": {
+      "tokens": [],
+      "light": "#000000",
+      "dark": "#ffffff"
+    },
+    "button-primary-background": {
+      "tokens": [
+        "Palette.primaryButton",
+        { "name": "Palette.roundButtonFill", "light": "#000000", "dark": "#f5f5f5" },
+        "SecondaryPalette.buttonPrimary"
+      ],
+      "light": "#000000",
+      "dark": "#000000"
+    },
+    "button-primary-disabled": {
+      "tokens": [
+        "Palette.composerSendDisabled",
+        "Palette.primaryButtonDisabled",
+        { "name": "Palette.roundButtonFillDisabled", "light": "#808080", "dark": "#7b7b7b" }
+      ],
+      "light": "#c0c0c0",
+      "dark": "#c0c0c0"
+    },
+    "button-primary-ripple": {
+      "tokens": [],
+      "light": "#ffffff29",
+      "dark": "#ffffff29"
+    },
+    "button-primary-tint": {
+      "tokens": [
+        "Palette.primaryButtonInk",
+        "Palette.questionCheck",
+        { "name": "Palette.roundButtonText", "light": "#ffffff", "dark": "#111111" },
+        "SecondaryPalette.buttonPrimaryTint"
+      ],
+      "light": "#ffffff",
+      "dark": "#ffffff"
+    },
+    "button-secondary-tint": {
+      "tokens": [
+        "Palette.buttonSecondaryTint"
+      ],
+      "light": "#666666",
+      "dark": "#8e8e93"
+    },
+    "code-active-line": {
+      "tokens": [],
+      "light": "#0000000a",
+      "dark": "#ffffff0d"
+    },
+    "code-caret": {
+      "tokens": [],
+      "light": "#000000",
+      "dark": "#ffffff"
+    },
+    "code-comment": {
+      "tokens": [],
+      "light": "#737373",
+      "dark": "#737373"
+    },
+    "code-constant": {
+      "tokens": [],
+      "light": "#d5a910",
+      "dark": "#ffd452"
+    },
+    "code-function": {
+      "tokens": [],
+      "light": "#693acf",
+      "dark": "#9d6afb"
+    },
+    "code-gutter": {
+      "tokens": [],
+      "light": "#737373",
+      "dark": "#737373"
+    },
+    "code-gutter-active": {
+      "tokens": [],
+      "light": "#525252",
+      "dark": "#a3a3a3"
+    },
+    "code-keyword": {
+      "tokens": [],
+      "light": "#d32a61",
+      "dark": "#ff678d"
+    },
+    "code-number": {
+      "tokens": [],
+      "light": "#1ca1c7",
+      "dark": "#68cdf2"
+    },
+    "code-operator": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.operator", "light": "#0550ae", "dark": "#79c0ff" }
+      ],
+      "light": "#08c0ef",
+      "dark": "#08c0ef"
+    },
+    "code-punctuation": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.punctuation", "light": "#1f2328", "dark": "#e6edf3" }
+      ],
+      "light": "#636363",
+      "dark": "#a3a3a3"
+    },
+    "code-reveal": {
+      "tokens": [],
+      "light": "#2baccc29",
+      "dark": "#2baccc3d"
+    },
+    "code-selection": {
+      "tokens": [],
+      "light": "#00000024",
+      "dark": "#ffffff2e"
+    },
+    "code-string": {
+      "tokens": [],
+      "light": "#199f43",
+      "dark": "#5ecc71"
+    },
+    "code-type": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.type", "light": "#953800", "dark": "#ffa657" }
+      ],
+      "light": "#a631be",
+      "dark": "#d568ea"
+    },
+    "code-variable": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.variable", "light": "#953800", "dark": "#ffa657" }
+      ],
+      "light": "#d47628",
+      "dark": "#ffa359"
+    },
+    "composer-send-background": {
+      "tokens": [
+        { "name": "Palette.composerSendFill", "light": "#000000", "dark": "#000000" }
+      ],
+      "light": "#c0c0c0",
+      "dark": "#c0c0c0"
+    },
+    "composer-send-icon": {
+      "tokens": [
+        { "name": "Palette.composerSendIcon", "light": "#ffffff", "dark": "#ffffff" }
+      ],
+      "light": "#000000",
+      "dark": "#000000"
+    },
+    "delete-action": {
+      "tokens": [],
+      "light": "#ff6b6b",
+      "dark": "#ff6b6b"
+    },
+    "diff-added-bg": {
+      "tokens": [
+        "DiffPalette.addedBackground",
+        { "name": "DiffPalette.rowAdded", "light": "#e6ffec", "dark": "#12261e" },
+        { "name": "Palette.diffRowAdded", "light": "#e6ffec", "dark": "#12261e" }
+      ],
+      "light": "#e6ffed",
+      "dark": "#0d2e1f"
+    },
+    "diff-added-border": {
+      "tokens": [
+        "DiffPalette.addedBorder",
+        { "name": "DiffPalette.markerAdded", "light": "#1a7f37", "dark": "#3fb950" },
+        { "name": "Palette.diffMarkerAdded", "light": "#1a7f37", "dark": "#3fb950" }
+      ],
+      "light": "#34d058",
+      "dark": "#3fb950"
+    },
+    "diff-added-text": {
+      "tokens": [
+        "DiffPalette.addedText"
+      ],
+      "light": "#24292e",
+      "dark": "#c9d1d9"
+    },
+    "diff-context-bg": {
+      "tokens": [],
+      "light": "#f6f8fa",
+      "dark": "#161b22"
+    },
+    "diff-context-text": {
+      "tokens": [
+        "DiffPalette.contextText",
+        { "name": "DiffPalette.sectionText", "light": "#6e7781", "dark": "#8b949e" },
+        { "name": "Palette.diffSectionText", "light": "#6e7781", "dark": "#8b949e" }
+      ],
+      "light": "#586069",
+      "dark": "#8b949e"
+    },
+    "diff-error": {
+      "tokens": [],
+      "light": "#dc3545",
+      "dark": "#f85149"
+    },
+    "diff-hunk-header-bg": {
+      "tokens": [
+        "DiffPalette.hunkBackground"
+      ],
+      "light": "#f1f8ff",
+      "dark": "#161b22"
+    },
+    "diff-hunk-header-text": {
+      "tokens": [
+        "DiffPalette.hunkText"
+      ],
+      "light": "#005cc5",
+      "dark": "#58a6ff"
+    },
+    "diff-inline-added-bg": {
+      "tokens": [
+        { "name": "DiffPalette.wordAdded", "light": "#abf2bc", "dark": "#1f6f2e" }
+      ],
+      "light": "#acffa6",
+      "dark": "#2a5a2a"
+    },
+    "diff-inline-added-text": {
+      "tokens": [],
+      "light": "#0a3f0a",
+      "dark": "#7aff7a"
+    },
+    "diff-inline-removed-bg": {
+      "tokens": [
+        { "name": "DiffPalette.wordRemoved", "light": "#ffc1c0", "dark": "#8b2c2f" }
+      ],
+      "light": "#ffcecb",
+      "dark": "#5a2a2a"
+    },
+    "diff-inline-removed-text": {
+      "tokens": [],
+      "light": "#5a0a05",
+      "dark": "#ff7a7a"
+    },
+    "diff-leading-space-dot": {
+      "tokens": [],
+      "light": "#e8e8e8",
+      "dark": "#2a2a2a"
+    },
+    "diff-line-number-bg": {
+      "tokens": [],
+      "light": "#f6f8fa",
+      "dark": "#161b22"
+    },
+    "diff-line-number-text": {
+      "tokens": [
+        "DiffPalette.lineNumber"
+      ],
+      "light": "#959da5",
+      "dark": "#6e7681"
+    },
+    "diff-outline": {
+      "tokens": [
+        { "name": "DiffPalette.gutterBorder", "light": "#d8dee4", "dark": "#21262d" },
+        { "name": "Palette.diffGutterBorder", "light": "#d8dee4", "dark": "#21262d" }
+      ],
+      "light": "#e0e0e0",
+      "dark": "#30363d"
+    },
+    "diff-removed-bg": {
+      "tokens": [
+        "DiffPalette.removedBackground",
+        { "name": "DiffPalette.rowRemoved", "light": "#ffebe9", "dark": "#25171c" },
+        { "name": "Palette.diffRowRemoved", "light": "#ffebe9", "dark": "#25171c" }
+      ],
+      "light": "#ffeef0",
+      "dark": "#3f1b23"
+    },
+    "diff-removed-border": {
+      "tokens": [
+        { "name": "DiffPalette.markerRemoved", "light": "#cf222e", "dark": "#f85149" },
+        "DiffPalette.removedBorder",
+        { "name": "Palette.diffMarkerRemoved", "light": "#cf222e", "dark": "#f85149" }
+      ],
+      "light": "#d73a49",
+      "dark": "#f85149"
+    },
+    "diff-removed-text": {
+      "tokens": [
+        "DiffPalette.removedText"
+      ],
+      "light": "#24292e",
+      "dark": "#c9d1d9"
+    },
+    "diff-success": {
+      "tokens": [],
+      "light": "#28a745",
+      "dark": "#3fb950"
+    },
+    "divider": {
+      "tokens": [
+        "Palette.contextMeterTrack",
+        "Palette.divider",
+        { "name": "Palette.documentRule", "light": "#d9d9d9", "dark": "#3d3d3d" },
+        { "name": "Palette.groupedSeparator", "light": "#e6e6ea", "dark": "#2e2e31" },
+        { "name": "Palette.itemDivider", "light": "#3c3c431f", "dark": "#ffffff14" },
+        { "name": "Palette.legacyDivider", "light": "#eaeaea", "dark": "#2a2a2a" },
+        "Palette.questionButtonBorder",
+        { "name": "Palette.settingsSeparator", "light": "#c8c7cc", "dark": "#38383a" },
+        { "name": "Palette.storeHairline", "light": "#d1d1d6", "dark": "#38383a" },
+        { "name": "Palette.toolSeparator", "light": "#e2e2e6", "dark": "#38383a" }
+      ],
+      "light": "#eaeaea",
+      "dark": "#292929"
+    },
+    "fab-background": {
+      "tokens": [],
+      "light": "#000000",
+      "dark": "#ffffff"
+    },
+    "fab-background-pressed": {
+      "tokens": [],
+      "light": "#1a1a1a",
+      "dark": "#f0f0f0"
+    },
+    "fab-icon": {
+      "tokens": [],
+      "light": "#ffffff",
+      "dark": "#000000"
+    },
+    "file-archive": {
+      "tokens": [],
+      "light": "#a16207",
+      "dark": "#d9a441"
+    },
+    "file-audio": {
+      "tokens": [],
+      "light": "#c026d3",
+      "dark": "#e879f9"
+    },
+    "file-code": {
+      "tokens": [],
+      "light": "#2563eb",
+      "dark": "#6ea8fe"
+    },
+    "file-config": {
+      "tokens": [],
+      "light": "#6b7280",
+      "dark": "#9ca3af"
+    },
+    "file-data": {
+      "tokens": [],
+      "light": "#b45309",
+      "dark": "#e0a458"
+    },
+    "file-directory": {
+      "tokens": [],
+      "light": "#64748b",
+      "dark": "#93a4b8"
+    },
+    "file-image": {
+      "tokens": [],
+      "light": "#0d9488",
+      "dark": "#4dd4c0"
+    },
+    "file-other": {
+      "tokens": [],
+      "light": "#6b7280",
+      "dark": "#9ca3af"
+    },
+    "file-path-text": {
+      "tokens": [],
+      "light": "#9a969e",
+      "dark": "#79747e"
+    },
+    "file-prose": {
+      "tokens": [],
+      "light": "#0e7490",
+      "dark": "#4cc9d9"
+    },
+    "file-secret": {
+      "tokens": [],
+      "light": "#b91c1c",
+      "dark": "#ff7b72"
+    },
+    "file-shell": {
+      "tokens": [],
+      "light": "#475569",
+      "dark": "#a3b3c7"
+    },
+    "file-style": {
+      "tokens": [],
+      "light": "#7c3aed",
+      "dark": "#b794f6"
+    },
+    "file-video": {
+      "tokens": [],
+      "light": "#db2777",
+      "dark": "#f472b6"
+    },
+    "git-added-text": {
+      "tokens": [
+        "Palette.gitAddedText",
+        "SecondaryPalette.gitAdded"
+      ],
+      "light": "#22c55e",
+      "dark": "#34c759"
+    },
+    "git-branch-text": {
+      "tokens": [
+        "Palette.gitBranchText"
+      ],
+      "light": "#6b7280",
+      "dark": "#8e8e93"
+    },
+    "git-file-count-text": {
+      "tokens": [],
+      "light": "#6b7280",
+      "dark": "#8e8e93"
+    },
+    "git-removed-text": {
+      "tokens": [
+        "Palette.gitRemovedText",
+        "SecondaryPalette.gitRemoved"
+      ],
+      "light": "#ef4444",
+      "dark": "#ff453a"
+    },
+    "git-status-deleted": {
+      "tokens": [],
+      "light": "#cf222e",
+      "dark": "#f85149"
+    },
+    "git-status-modified": {
+      "tokens": [],
+      "light": "#c2820a",
+      "dark": "#e3b341"
+    },
+    "git-status-new": {
+      "tokens": [],
+      "light": "#2ea043",
+      "dark": "#3fb950"
+    },
+    "git-status-renamed": {
+      "tokens": [],
+      "light": "#0969da",
+      "dark": "#58a6ff"
+    },
+    "groupped-background": {
+      "tokens": [
+        { "name": "Palette.attachGround", "light": "#f2f2f7", "dark": "#1c1c1e" },
+        "Palette.background",
+        { "name": "Palette.channelGround", "light": "#eef0f3", "dark": "#181818" },
+        { "name": "Palette.groupedBackground", "light": "#f2f2f7", "dark": "#000000" },
+        { "name": "Palette.settingsGround", "light": "#efeff4", "dark": "#000000" },
+        { "name": "Palette.storeTile", "light": "#f2f2f7", "dark": "#1c1c1e" }
+      ],
+      "light": "#f5f5f5",
+      "dark": "#1e1e1e"
+    },
+    "groupped-chevron": {
+      "tokens": [
+        { "name": "Palette.groupedChevron", "light": "#c7c7cc", "dark": "#505050" },
+        { "name": "SecondaryPalette.chevron", "light": "#c7c7cc", "dark": "#c7c7cc" }
+      ],
+      "light": "#49454f",
+      "dark": "#cac4d0"
+    },
+    "groupped-section-title": {
+      "tokens": [
+        { "name": "Palette.groupedSectionTitle", "light": "#8e8e93", "dark": "#8e8e93" }
+      ],
+      "light": "#49454f",
+      "dark": "#cac4d0"
+    },
+    "header-background": {
+      "tokens": [
+        { "name": "Palette.headerBackground", "light": "#ffffff", "dark": "#000000" }
+      ],
+      "light": "#ffffff",
+      "dark": "#212121"
+    },
+    "header-tint": {
+      "tokens": [
+        "Palette.headerTint"
+      ],
+      "light": "#18171c",
+      "dark": "#ffffff"
+    },
+    "header-tint-secondary": {
+      "tokens": [],
+      "light": "#666666",
+      "dark": "#8e8e93"
+    },
+    "input-background": {
+      "tokens": [
+        { "name": "Palette.inputBackground", "light": "#f5f5f5", "dark": "#1e1e1e" },
+        "Palette.questionBox"
+      ],
+      "light": "#f5f5f5",
+      "dark": "#303030"
+    },
+    "input-placeholder": {
+      "tokens": [
+        "Palette.inputPlaceholder",
+        "Palette.workingSeparator"
+      ],
+      "light": "#999999",
+      "dark": "#8e8e93"
+    },
+    "input-text": {
+      "tokens": [
+        "Palette.attachMenuCaption",
+        "Palette.inputText"
+      ],
+      "light": "#000000",
+      "dark": "#ffffff"
+    },
+    "modal-border": {
+      "tokens": [
+        "Palette.proposalBorder"
+      ],
+      "light": "#0000001a",
+      "dark": "#ffffff1a"
+    },
+    "overlay-backdrop": {
+      "tokens": [],
+      "light": "#0f0f0fbf",
+      "dark": "#0f0f0fbf"
+    },
+    "overlay-backdrop-soft": {
+      "tokens": [],
+      "light": "#0f0f0f1f",
+      "dark": "#00000066"
+    },
+    "overlay-panel": {
+      "tokens": [],
+      "light": "#0000007a",
+      "dark": "#0000007a"
+    },
+    "radio-active": {
+      "tokens": [
+        "Palette.radioActive",
+        "Palette.selectionKnob"
+      ],
+      "light": "#007aff",
+      "dark": "#0a84ff"
+    },
+    "radio-dot": {
+      "tokens": [],
+      "light": "#007aff",
+      "dark": "#0a84ff"
+    },
+    "radio-inactive": {
+      "tokens": [
+        "Palette.radioInactive"
+      ],
+      "light": "#c0c0c0",
+      "dark": "#48484a"
+    },
+    "review-accent": {
+      "tokens": [],
+      "light": "#a3690f",
+      "dark": "#c8924e"
+    },
+    "shadow-activity-card": {
+      "tokens": [],
+      "light": "#00000014",
+      "dark": "#00000080"
+    },
+    "shadow-color": {
+      "tokens": [],
+      "light": "#0000001a",
+      "dark": "#0000001a"
+    },
+    "shadow-elevated": {
+      "tokens": [],
+      "light": "#00000080",
+      "dark": "#00000080"
+    },
+    "shadow-floating": {
+      "tokens": [],
+      "light": "#00000073",
+      "dark": "#00000073"
+    },
+    "shadow-rail": {
+      "tokens": [],
+      "light": "#00000047",
+      "dark": "#00000047"
+    },
+    "shadow-subtle": {
+      "tokens": [],
+      "light": "#0000003d",
+      "dark": "#0000003d"
+    },
+    "status-connected": {
+      "tokens": [
+        "Palette.sessionStatusOnline",
+        "Palette.statusConnected"
+      ],
+      "light": "#34c759",
+      "dark": "#34c759"
+    },
+    "status-connecting": {
+      "tokens": [
+        "Palette.statusConnecting"
+      ],
+      "light": "#007aff",
+      "dark": "#ffffff"
+    },
+    "status-default": {
+      "tokens": [],
+      "light": "#8e8e93",
+      "dark": "#8e8e93"
+    },
+    "status-disconnected": {
+      "tokens": [
+        { "name": "Palette.sessionStatusDisconnected", "light": "#999999", "dark": "#999999" },
+        "Palette.statusDisconnected"
+      ],
+      "light": "#999999",
+      "dark": "#8e8e93"
+    },
+    "status-error": {
+      "tokens": [
+        "Palette.contextMeterCritical",
+        "Palette.notice",
+        "Palette.question",
+        "Palette.statusError",
+        "Palette.usageCritical"
+      ],
+      "light": "#ff3b30",
+      "dark": "#ff453a"
+    },
+    "success": {
+      "tokens": [
+        "Palette.success"
+      ],
+      "light": "#34c759",
+      "dark": "#32d74b"
+    },
+    "surface": {
+      "tokens": [
+        { "name": "Palette.attachFill", "light": "#ffffff", "dark": "#2c2c2e" },
+        { "name": "Palette.attachMenuGround", "light": "#ffffff", "dark": "#000000" },
+        { "name": "Palette.callCard", "light": "#ffffff", "dark": "#2c2c2e" },
+        "Palette.cardFill",
+        { "name": "Palette.documentGround", "light": "#ffffff", "dark": "#1f1f1f" },
+        { "name": "Palette.flatListBackground", "light": "#ffffff", "dark": "#000000" },
+        { "name": "Palette.groupedCard", "light": "#f6f6f8", "dark": "#1f1f21" },
+        { "name": "Palette.libraryGround", "light": "#ffffff", "dark": "#1c1c1e" },
+        { "name": "Palette.liftCard", "light": "#ffffff", "dark": "#1c1c1e" },
+        { "name": "Palette.otherBubble", "light": "#ffffff", "dark": "#2c2c2e" },
+        { "name": "Palette.settingsCard", "light": "#ffffff", "dark": "#1c1c1e" },
+        { "name": "Palette.storeGround", "light": "#ffffff", "dark": "#000000" },
+        { "name": "Palette.surface", "light": "#ffffff", "dark": "#161616" },
+        { "name": "Palette.usageCallout", "light": "#ffffff", "dark": "#2c2c2e" }
+      ],
+      "light": "#ffffff",
+      "dark": "#212121"
+    },
+    "surface-high": {
+      "tokens": [
+        "Palette.button",
+        { "name": "Palette.documentCodeFill", "light": "#f3f3f1", "dark": "#2a2a2a" },
+        { "name": "Palette.genuiCode", "light": "#f6f8fa", "dark": "#161b22" },
+        "Palette.questionButton",
+        { "name": "Palette.storeCard", "light": "#f6f6f8", "dark": "#141416" },
+        { "name": "Palette.surfaceHigh", "light": "#f8f8f8", "dark": "#1e1e1e" },
+        { "name": "Palette.toolCode", "light": "#f6f6f8", "dark": "#141416" }
+      ],
+      "light": "#f8f8f8",
+      "dark": "#171717"
+    },
+    "surface-highest": {
+      "tokens": [
+        { "name": "Palette.surfaceHighest", "light": "#f0f0f0", "dark": "#282828" }
+      ],
+      "light": "#f0f0f0",
+      "dark": "#292929"
+    },
+    "surface-inverse": {
+      "tokens": [],
+      "light": "#1c1c1e",
+      "dark": "#f2f2f7"
+    },
+    "surface-pressed": {
+      "tokens": [
+        { "name": "Palette.groupedCellHighlight", "light": "#d1d1d6", "dark": "#3a3a3c" },
+        { "name": "Palette.surfacePressed", "light": "#f0f0f2", "dark": "#242424" },
+        { "name": "Palette.surfacePressedOverlay", "light": "#d1d1d6", "dark": "#242424" },
+        "Palette.toolTile"
+      ],
+      "light": "#f0f0f2",
+      "dark": "#2c2c2e"
+    },
+    "surface-pressed-overlay": {
+      "tokens": [],
+      "light": "#00000000",
+      "dark": "#00000000"
+    },
+    "surface-ripple": {
+      "tokens": [
+        "Palette.rowPressed"
+      ],
+      "light": "#00000014",
+      "dark": "#ffffff14"
+    },
+    "surface-selected": {
+      "tokens": [
+        "Palette.cardChip",
+        "Palette.rowSelected",
+        { "name": "Palette.storePill", "light": "#eeeef0", "dark": "#2c2c2e" },
+        { "name": "Palette.surfaceSelected", "light": "#c6c6c8", "dark": "#242424" },
+        "Palette.usageActivityNone"
+      ],
+      "light": "#eaeaea",
+      "dark": "#2c2c2e"
+    },
+    "switch-thumb-active": {
+      "tokens": [],
+      "light": "#ffffff",
+      "dark": "#ffffff"
+    },
+    "switch-thumb-inactive": {
+      "tokens": [],
+      "light": "#767577",
+      "dark": "#767577"
+    },
+    "switch-track-active": {
+      "tokens": [
+        { "name": "Palette.switchOn", "light": "#34c759", "dark": "#34c759" }
+      ],
+      "light": "#1976d2",
+      "dark": "#1976d2"
+    },
+    "switch-track-inactive": {
+      "tokens": [],
+      "light": "#dddddd",
+      "dark": "#3a393f"
+    },
+    "syntax-bracket-1": {
+      "tokens": [
+        "Palette.syntaxBracket1"
+      ],
+      "light": "#ff6b6b",
+      "dark": "#ffd700"
+    },
+    "syntax-bracket-2": {
+      "tokens": [
+        "Palette.syntaxBracket2"
+      ],
+      "light": "#4ecdc4",
+      "dark": "#da70d6"
+    },
+    "syntax-bracket-3": {
+      "tokens": [
+        "Palette.syntaxBracket3"
+      ],
+      "light": "#45b7d1",
+      "dark": "#179fff"
+    },
+    "syntax-bracket-4": {
+      "tokens": [
+        "Palette.syntaxBracket4"
+      ],
+      "light": "#f7b731",
+      "dark": "#ff8c00"
+    },
+    "syntax-bracket-5": {
+      "tokens": [
+        "Palette.syntaxBracket5"
+      ],
+      "light": "#5f27cd",
+      "dark": "#00ff00"
+    },
+    "syntax-comment": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.comment", "light": "#6e7781", "dark": "#8b949e" },
+        "Palette.syntaxComment"
+      ],
+      "light": "#6b7280",
+      "dark": "#6a9955"
+    },
+    "syntax-default": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.plain", "light": "#1f2328", "dark": "#e6edf3" },
+        "Palette.syntaxDefault"
+      ],
+      "light": "#374151",
+      "dark": "#d4d4d4"
+    },
+    "syntax-function": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.function", "light": "#8250df", "dark": "#d2a8ff" },
+        "Palette.syntaxFunction"
+      ],
+      "light": "#9333ea",
+      "dark": "#dcdcaa"
+    },
+    "syntax-keyword": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.keyword", "light": "#cf222e", "dark": "#ff7b72" },
+        "Palette.syntaxKeyword"
+      ],
+      "light": "#1d4ed8",
+      "dark": "#569cd6"
+    },
+    "syntax-number": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.number", "light": "#0550ae", "dark": "#79c0ff" },
+        "Palette.syntaxNumber"
+      ],
+      "light": "#0891b2",
+      "dark": "#b5cea8"
+    },
+    "syntax-string": {
+      "tokens": [
+        { "name": "DiffPalette.Syntax.string", "light": "#0a3069", "dark": "#a5d6ff" },
+        "Palette.syntaxString"
+      ],
+      "light": "#059669",
+      "dark": "#ce9178"
+    },
+    "terminal-background": {
+      "tokens": [
+        "Palette.terminalPanel"
+      ],
+      "light": "#1e1e1e",
+      "dark": "#1e1e1e"
+    },
+    "terminal-command": {
+      "tokens": [
+        "Palette.terminalCommand"
+      ],
+      "light": "#e0e0e0",
+      "dark": "#e0e0e0"
+    },
+    "terminal-empty-output": {
+      "tokens": [
+        "Palette.terminalEmptyOutput"
+      ],
+      "light": "#6272a4",
+      "dark": "#7b7b93"
+    },
+    "terminal-error": {
+      "tokens": [
+        "Palette.terminalError"
+      ],
+      "light": "#ff5555",
+      "dark": "#ff6b6b"
+    },
+    "terminal-prompt": {
+      "tokens": [
+        "Palette.terminalPromptGreen"
+      ],
+      "light": "#34c759",
+      "dark": "#32d74b"
+    },
+    "terminal-selection": {
+      "tokens": [],
+      "light": "#d4d4d8",
+      "dark": "#45454b"
+    },
+    "terminal-stderr": {
+      "tokens": [
+        "Palette.terminalStderr"
+      ],
+      "light": "#ffb86c",
+      "dark": "#ffb86c"
+    },
+    "terminal-stdout": {
+      "tokens": [
+        "Palette.terminalStdout"
+      ],
+      "light": "#e0e0e0",
+      "dark": "#e0e0e0"
+    },
+    "text": {
+      "tokens": [
+        "Palette.attachMenuControl",
+        "Palette.attachMenuTitle",
+        "Palette.cardTitle",
+        "Palette.documentText",
+        "Palette.documentTool",
+        "Palette.holdInk",
+        "Palette.panelText",
+        "Palette.rowTextActive",
+        "Palette.settingsRing",
+        "Palette.settingsText",
+        "Palette.text",
+        "Palette.treeText"
+      ],
+      "light": "#000000",
+      "dark": "#ffffff"
+    },
+    "text-destructive": {
+      "tokens": [
+        { "name": "Palette.holdDestructive", "light": "#ff3b30", "dark": "#eb5545" },
+        { "name": "Palette.settingsDestructive", "light": "#ff3b30", "dark": "#ff453a" },
+        { "name": "Palette.textDestructive", "light": "#ff3b30", "dark": "#ff453a" }
+      ],
+      "light": "#f44336",
+      "dark": "#f48fb1"
+    },
+    "text-inverse": {
+      "tokens": [],
+      "light": "#ffffff",
+      "dark": "#1c1c1e"
+    },
+    "text-link": {
+      "tokens": [
+        { "name": "Palette.documentCheck", "light": "#1a7f99", "dark": "#5cc8e2" },
+        { "name": "Palette.documentLink", "light": "#1a7f99", "dark": "#5cc8e2" },
+        { "name": "Palette.documentToolActive", "light": "#1a7f99", "dark": "#5cc8e2" },
+        { "name": "Palette.mention", "light": "#1a7f99", "dark": "#5cc8e2" },
+        "Palette.rowNewDot",
+        { "name": "Palette.storePillInk", "light": "#007aff", "dark": "#0a84ff" },
+        "Palette.textLink",
+        "Palette.treeAccent",
+        { "name": "Palette.unreadText", "light": "#006ee6", "dark": "#6cb4ff" },
+        "Palette.usageActivity"
+      ],
+      "light": "#2baccc",
+      "dark": "#2baccc"
+    },
+    "text-secondary": {
+      "tokens": [
+        { "name": "Palette.attachMenuNote", "light": "#6d6d72", "dark": "#8d8e93" },
+        { "name": "Palette.browserFailureIcon", "light": "#8e8e93", "dark": "#8e8e93" },
+        "Palette.cardDetail",
+        "Palette.contextMeterInk",
+        { "name": "Palette.documentSecondary", "light": "#6b6b6b", "dark": "#a0a0a0" },
+        { "name": "Palette.libraryNoteText", "light": "#6d6d72", "dark": "#8d8e93" },
+        "Palette.mediaFailed",
+        { "name": "Palette.panelSecondary", "light": "#3c3c4399", "dark": "#ebebf599" },
+        "Palette.rowText",
+        { "name": "Palette.settingsSecondary", "light": "#8e8e93", "dark": "#98989f" },
+        { "name": "Palette.textSecondary", "light": "#8e8e93", "dark": "#8e8e93" },
+        "Palette.treeMuted",
+        { "name": "Palette.usageActivitySelected", "light": "#8e8e93", "dark": "#98989f" },
+        "Palette.usageArc",
+        "Palette.workingText"
+      ],
+      "light": "#49454f",
+      "dark": "#cac4d0"
+    },
+    "user-message-background": {
+      "tokens": [
+        "BubblePalette.gray.background",
+        "BubblePalette.gray.border",
+        "Palette.userBubble"
+      ],
+      "light": "#f0eee6",
+      "dark": "#2c2c2e"
+    },
+    "user-message-text": {
+      "tokens": [
+        "Palette.userMessageText"
+      ],
+      "light": "#000000",
+      "dark": "#ffffff"
+    },
+    "warning": {
+      "tokens": [
+        "Palette.warning"
+      ],
+      "light": "#8e8e93",
+      "dark": "#8e8e93"
+    },
+    "warning-critical": {
+      "tokens": [
+        "Palette.warningCritical"
+      ],
+      "light": "#ff3b30",
+      "dark": "#ff453a"
+    }
+  }
+}

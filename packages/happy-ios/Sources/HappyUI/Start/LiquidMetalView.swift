@@ -121,7 +121,7 @@ final class LiquidMetalView: UIView {
         for name in [UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification, ShaderMotion.changed] {
             center.addObserver(self, selector: #selector(updateLink), name: name, object: nil)
         }
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.render()
             self.fallback?.backgroundColor = self.fallbackColor.resolvedColor(with: self.traitCollection).cgColor
         }

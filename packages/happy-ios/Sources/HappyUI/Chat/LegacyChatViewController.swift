@@ -2471,7 +2471,7 @@ final class ChatScrimView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         update()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.update()
         }
     }
@@ -2513,7 +2513,7 @@ final class ChatScrollButton: UIControl {
         accessibilityLabel = "Scroll to bottom"
         accessibilityTraits = .button
         updateColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.updateColors()
         }
     }

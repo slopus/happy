@@ -56,9 +56,9 @@ extension Palette {
     /// The wide composer's send (`sendButton`): theme.colors.button.primary
     /// `background` with text (`sendButtonActive`), `disabled` without
     /// (`sendButtonInactive`), and its `tint` for the arrow and spinner.
-    public static let composerSendFill = ColorToken("#000000")
-    public static let composerSendDisabled = ColorToken("#C0C0C0")
-    public static let composerSendIcon = ColorToken("#FFFFFF")
+    public static let composerSendFill = ColorToken("#000000", role: .composerSendBackground)
+    public static let composerSendDisabled = ColorToken("#C0C0C0", role: .buttonPrimaryDisabled)
+    public static let composerSendIcon = ColorToken("#FFFFFF", role: .composerSendIcon)
     /// LocalBlurHalo's default `dimColor` over its blur, behind the
     /// suggestion list.
     public static let composerHaloDim = ColorToken(
@@ -66,13 +66,13 @@ extension Palette {
         dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.10)
     )
     /// theme.colors.radio.inactive.
-    public static let radioInactive = ColorToken("#C0C0C0", "#48484A")
+    public static let radioInactive = ColorToken("#C0C0C0", "#48484A", role: .radioInactive)
 
     /// useSessionStatus's colours: the same in both appearances.
-    public static let sessionStatusDisconnected = ColorToken("#999999")
+    public static let sessionStatusDisconnected = ColorToken("#999999", role: .statusDisconnected)
     public static let sessionStatusAttention = ColorToken("#FF9500")
     public static let sessionStatusThinking = ColorToken("#007AFF")
-    public static let sessionStatusOnline = ColorToken("#34C759")
+    public static let sessionStatusOnline = ColorToken("#34C759", role: .statusConnected)
 
     public static let composer: [ColorToken] = [
         composerFrostedOverlay, composerRim, composerControl, composerControlPressed, composerGlassControl, composerPrimaryInactive, composerStopFill, composerStopIcon,

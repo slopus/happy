@@ -72,7 +72,7 @@ final class SidebarProposalView: UIView {
 
         for view in [titleLabel, versionLabel, ground, keep, use, noticeLabel, statusLabel] { addSubview(view) }
         updateBorder()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateBorder() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.updateBorder() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -174,7 +174,7 @@ final class ProposalButton: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         update()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.update() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.update() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

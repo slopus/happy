@@ -14,7 +14,7 @@ final class ChannelWallpaperView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.apply() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.apply() }
         apply()
     }
 

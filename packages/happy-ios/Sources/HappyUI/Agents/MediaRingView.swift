@@ -78,7 +78,7 @@ final class MediaRingView: UIView {
             disc.addSubview(glyph)
         }
         updateColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.updateColors() }
     }
 
     @available(*, unavailable)

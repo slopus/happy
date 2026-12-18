@@ -8,13 +8,13 @@ import Foundation
 extension Palette {
     /// `--text-secondary`: the readout and the fill while there is room,
     /// drawn at `contextMeterAmpleOpacity`.
-    public static let contextMeterInk = ColorToken("#49454f", "#cac4d0")
+    public static let contextMeterInk = ColorToken("#49454f", "#cac4d0", role: .textSecondary)
     /// `--divider`: the track.
-    public static let contextMeterTrack = ColorToken("#eaeaea", "#292929")
+    public static let contextMeterTrack = ColorToken("#eaeaea", "#292929", role: .divider)
     /// `--box-warning-text`: compaction is close.
     public static let contextMeterCompact = ColorToken("#ff9500", "#ffab00")
     /// `--status-error`: the next turn compacts.
-    public static let contextMeterCritical = ColorToken("#ff3b30", "#ff453a")
+    public static let contextMeterCritical = ColorToken("#ff3b30", "#ff453a", role: .statusError)
 }
 
 public enum ContextMeterStyle {

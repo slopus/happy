@@ -148,7 +148,7 @@ struct HomeRowDrawing: Sendable {
     }
 
     nonisolated func resolved(_ token: ColorToken) -> UIColor {
-        UIColor(dark ? token.dark : token.light)
+        UIColor(token.resolve(dark: dark, theme: ActiveTheme.current))
     }
 
     /// `carded` draws home's rows in their inset cards (`HomeCardLayout`),

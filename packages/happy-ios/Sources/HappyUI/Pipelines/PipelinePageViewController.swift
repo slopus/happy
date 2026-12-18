@@ -103,7 +103,7 @@ class PipelinePageViewController<Input: PipelinePageInput>: UIViewController {
         )
         self.pipeline = pipeline
         follow(pipeline)
-        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateEnvironment()
         }
         headerWatch = session.watchHeader { [weak self] state in
@@ -189,6 +189,7 @@ class PipelinePageViewController<Input: PipelinePageInput>: UIViewController {
         env.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
         env.displayScale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
         env.dark = traitCollection.userInterfaceStyle == .dark
+        env.theme = traitCollection.theme
         env.now = Date()
         return env
     }

@@ -101,7 +101,7 @@ final class RecordButton: UIControl {
         accessibilityIdentifier = "record-button"
         applyMode()
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         dictation.onLevel = { [weak self] level in self?.overlay?.setLevel(level) }
         dictation.onTranscript = { [weak self] finalized, volatile in
             self?.onTranscript?(finalized, volatile)

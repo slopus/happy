@@ -37,7 +37,7 @@ final class QuestionDockView: UIView {
         question.numberOfLines = 0
         surface.addSubview(question)
         applyAppearance()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyAppearance() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyAppearance() }
     }
 
     @available(*, unavailable)

@@ -98,7 +98,7 @@ final class HomeDockView: UIView {
         addSubview(sendButton)
         applyPrompt()
         applyAppearance()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyAppearance()
         }
     }

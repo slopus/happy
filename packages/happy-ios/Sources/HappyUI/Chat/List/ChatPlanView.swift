@@ -79,7 +79,7 @@ final class ChatPlanView: UIView {
         super.init(frame: frame)
         backgroundColor = .clear
         // CGColor borders don't follow the appearance by themselves.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             guard let plan = self.plan else { return }
             self.plan = nil
             self.apply(plan)

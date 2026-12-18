@@ -122,7 +122,7 @@ final class VaultViewController: UIViewController {
             }
             if ancestors.isEmpty, folder.parentId != nil { locate() }
         }
-        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateInput()
         }
         NotificationCenter.default.addObserver(self, selector: #selector(dayChanged), name: .NSCalendarDayChanged, object: nil)
@@ -295,6 +295,7 @@ final class VaultViewController: UIViewController {
         input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
         input.displayScale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
         input.dark = traitCollection.userInterfaceStyle == .dark
+        input.theme = traitCollection.theme
         input.now = Date()
         input.writable = writable
         return input
@@ -309,6 +310,7 @@ final class VaultViewController: UIViewController {
             input.scale = next.scale
             input.displayScale = next.displayScale
             input.dark = next.dark
+            input.theme = next.theme
             input.now = next.now
             input.words = next.words
             input.writable = next.writable

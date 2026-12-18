@@ -152,7 +152,7 @@ final class SessionListViewController: UIViewController {
         registerForTraitChanges([UITraitDisplayScale.self, UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.requestTextEnvironment()
         }
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateUltraList() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.updateUltraList() }
         // As the iPad's sidebar the rows stand on the system's sidebar.
         registerForTraitChanges([SidebarColumnTrait.self]) { (self: Self, _) in self.ultraList.clearsGround = self.traitCollection.isSidebarColumn }
         ultraList.clearsGround = traitCollection.isSidebarColumn
@@ -374,7 +374,7 @@ final class SessionListViewController: UIViewController {
 
     private func updateUltraList() {
         guard isViewLoaded, let environment = textEnvironment else { return }
-        ultraList.update(.init(model: model, width: rendered.contentWidth, environment: environment, dark: traitCollection.userInterfaceStyle == .dark, selected: selectedSessionId, archiveModels: archiveModels, viewportHeight: view.bounds.height))
+        ultraList.update(.init(model: model, width: rendered.contentWidth, environment: environment, dark: traitCollection.userInterfaceStyle == .dark, theme: traitCollection.theme, selected: selectedSessionId, archiveModels: archiveModels, viewportHeight: view.bounds.height))
     }
 
     func setArchiveModels(_ models: HomeArchiveModels?, settings: HomeArchiveSettings?) {

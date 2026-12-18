@@ -670,7 +670,7 @@ final class RecordLockView: UIView {
             addSubview(view)
         }
         idle.loopMode = .autoReverse
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.paint() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.paint() }
         paint()
         update()
     }

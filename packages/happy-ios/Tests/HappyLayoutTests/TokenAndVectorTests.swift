@@ -24,7 +24,7 @@ final class DesignTokenTests: XCTestCase {
     }
 
     func testThemeValuesFromHappyApp() {
-        XCTAssertEqual(Palette.groupedBackground, ColorToken(light: RGBA(hex: "#F2F2F7")!, dark: .black))
+        XCTAssertEqual(Palette.groupedBackground, ColorToken(light: RGBA(hex: "#F2F2F7")!, dark: .black, role: .grouppedBackground))
         XCTAssertEqual(Palette.textDestructive.dark, RGBA(hex: "#FF453A"))
         XCTAssertEqual(Palette.surface.dark, RGBA(hex: "#161616"))
         XCTAssertEqual(Palette.roundButtonFill.dark, RGBA(hex: "#F5F5F5"))

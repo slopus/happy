@@ -26,7 +26,7 @@ final class ContextRingView: UIButton {
         tick.lineWidth = 1
         showsMenuAsPrimaryAction = true
         accessibilityIdentifier = "context-ring"
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

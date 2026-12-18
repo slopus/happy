@@ -10,8 +10,8 @@ import CoreGraphics
 
 public enum SecondaryPalette {
     /// theme.colors.gitAddedText / gitRemovedText (GitLineChanges).
-    public static let gitAdded = ColorToken("#22c55e", "#34C759")
-    public static let gitRemoved = ColorToken("#ef4444", "#FF453A")
+    public static let gitAdded = ColorToken("#22c55e", "#34C759", role: .gitAddedText)
+    public static let gitRemoved = ColorToken("#ef4444", "#FF453A", role: .gitRemovedText)
 
     // Fixed icon tints info.tsx and machine/[id].tsx pass to Ionicons.
     public static let blue = ColorToken("#007AFF")
@@ -26,7 +26,7 @@ public enum SecondaryPalette {
     /// CopyableItem's check and the resume command's icon.
     public static let copied = ColorToken("#30D158")
     /// The machine screen's session rows draw their own chevron in this.
-    public static let chevron = ColorToken("#C7C7CC")
+    public static let chevron = ColorToken("#C7C7CC", role: .grouppedChevron)
     /// "Machine not found".
     public static let notFound = ColorToken("#666666")
     /// file.tsx's binary file name.
@@ -41,8 +41,8 @@ public enum SecondaryPalette {
     /// BaseModal's backdrop dim, over its blur.
     public static let backdropDim = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.42), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.42))
     /// theme.colors.button.primary.
-    public static let buttonPrimary = ColorToken("#000000")
-    public static let buttonPrimaryTint = ColorToken("#FFFFFF")
+    public static let buttonPrimary = ColorToken("#000000", role: .buttonPrimaryBackground)
+    public static let buttonPrimaryTint = ColorToken("#FFFFFF", role: .buttonPrimaryTint)
     /// MobileGlassSurface's liquid sheen: a diagonal white gradient at
     /// `sheenLocations`, top left to bottom right.
     public static let sheen: [ColorToken] = [
@@ -74,43 +74,43 @@ public enum DuplicateSheetMaterial {
 /// theme.colors.diff: the renderer palette (components/diff) and the
 /// traditional colours file.tsx's diff mode uses.
 public enum DiffPalette {
-    public static let rowAdded = ColorToken("#E6FFEC", "#12261E")
-    public static let rowRemoved = ColorToken("#FFEBE9", "#25171C")
+    public static let rowAdded = ColorToken("#E6FFEC", "#12261E", role: .diffAddedBg)
+    public static let rowRemoved = ColorToken("#FFEBE9", "#25171C", role: .diffRemovedBg)
     public static let rowContext = ColorToken.clear
     public static let gutterAdded = ColorToken("#CCFFD8", "#1B4721")
     public static let gutterRemoved = ColorToken("#FFD7D5", "#78191B")
     public static let gutterContext = ColorToken.clear
-    public static let gutterBorder = ColorToken("#D8DEE4", "#21262D")
-    public static let lineNumber = ColorToken("#959DA5", "#6E7681")
-    public static let markerAdded = ColorToken("#1A7F37", "#3FB950")
-    public static let markerRemoved = ColorToken("#CF222E", "#F85149")
-    public static let wordAdded = ColorToken("#ABF2BC", "#1F6F2E")
-    public static let wordRemoved = ColorToken("#FFC1C0", "#8B2C2F")
-    public static let hunkBackground = ColorToken("#F1F8FF", "#161B22")
-    public static let hunkText = ColorToken("#005CC5", "#58A6FF")
-    public static let sectionText = ColorToken("#6E7781", "#8B949E")
+    public static let gutterBorder = ColorToken("#D8DEE4", "#21262D", role: .diffOutline)
+    public static let lineNumber = ColorToken("#959DA5", "#6E7681", role: .diffLineNumberText)
+    public static let markerAdded = ColorToken("#1A7F37", "#3FB950", role: .diffAddedBorder)
+    public static let markerRemoved = ColorToken("#CF222E", "#F85149", role: .diffRemovedBorder)
+    public static let wordAdded = ColorToken("#ABF2BC", "#1F6F2E", role: .diffInlineAddedBg)
+    public static let wordRemoved = ColorToken("#FFC1C0", "#8B2C2F", role: .diffInlineRemovedBg)
+    public static let hunkBackground = ColorToken("#F1F8FF", "#161B22", role: .diffHunkHeaderBg)
+    public static let hunkText = ColorToken("#005CC5", "#58A6FF", role: .diffHunkHeaderText)
+    public static let sectionText = ColorToken("#6E7781", "#8B949E", role: .diffContextText)
 
     // Traditional colours (file.tsx DiffDisplay).
-    public static let addedBackground = ColorToken("#E6FFED", "#0D2E1F")
-    public static let addedBorder = ColorToken("#34D058", "#3FB950")
-    public static let addedText = ColorToken("#24292E", "#C9D1D9")
-    public static let removedBackground = ColorToken("#FFEEF0", "#3F1B23")
-    public static let removedBorder = ColorToken("#D73A49", "#F85149")
-    public static let removedText = ColorToken("#24292E", "#C9D1D9")
-    public static let contextText = ColorToken("#586069", "#8B949E")
+    public static let addedBackground = ColorToken("#E6FFED", "#0D2E1F", role: .diffAddedBg)
+    public static let addedBorder = ColorToken("#34D058", "#3FB950", role: .diffAddedBorder)
+    public static let addedText = ColorToken("#24292E", "#C9D1D9", role: .diffAddedText)
+    public static let removedBackground = ColorToken("#FFEEF0", "#3F1B23", role: .diffRemovedBg)
+    public static let removedBorder = ColorToken("#D73A49", "#F85149", role: .diffRemovedBorder)
+    public static let removedText = ColorToken("#24292E", "#C9D1D9", role: .diffRemovedText)
+    public static let contextText = ColorToken("#586069", "#8B949E", role: .diffContextText)
 
     /// diff.syntax, by span kind.
     public enum Syntax {
-        public static let plain = ColorToken("#1F2328", "#E6EDF3")
-        public static let keyword = ColorToken("#CF222E", "#FF7B72")
-        public static let string = ColorToken("#0A3069", "#A5D6FF")
-        public static let comment = ColorToken("#6E7781", "#8B949E")
-        public static let number = ColorToken("#0550AE", "#79C0FF")
-        public static let function = ColorToken("#8250DF", "#D2A8FF")
-        public static let `operator` = ColorToken("#0550AE", "#79C0FF")
-        public static let punctuation = ColorToken("#1F2328", "#E6EDF3")
-        public static let type = ColorToken("#953800", "#FFA657")
-        public static let variable = ColorToken("#953800", "#FFA657")
+        public static let plain = ColorToken("#1F2328", "#E6EDF3", role: .syntaxDefault)
+        public static let keyword = ColorToken("#CF222E", "#FF7B72", role: .syntaxKeyword)
+        public static let string = ColorToken("#0A3069", "#A5D6FF", role: .syntaxString)
+        public static let comment = ColorToken("#6E7781", "#8B949E", role: .syntaxComment)
+        public static let number = ColorToken("#0550AE", "#79C0FF", role: .syntaxNumber)
+        public static let function = ColorToken("#8250DF", "#D2A8FF", role: .syntaxFunction)
+        public static let `operator` = ColorToken("#0550AE", "#79C0FF", role: .codeOperator)
+        public static let punctuation = ColorToken("#1F2328", "#E6EDF3", role: .codePunctuation)
+        public static let type = ColorToken("#953800", "#FFA657", role: .codeType)
+        public static let variable = ColorToken("#953800", "#FFA657", role: .codeVariable)
         public static let tag = ColorToken("#116329", "#7EE787")
         public static let attr = ColorToken("#0550AE", "#79C0FF")
     }

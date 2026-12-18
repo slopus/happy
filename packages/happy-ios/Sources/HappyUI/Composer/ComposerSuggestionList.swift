@@ -71,7 +71,7 @@ final class ComposerSuggestionListView: UIView {
         scrollView.delaysContentTouches = false
         surface.addSubview(scrollView)
         applyAppearance()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyAppearance()
         }
     }
@@ -217,7 +217,7 @@ final class ComposerSuggestionRowView: UIControl {
         pictureView.layer.cornerRadius = ComposerSuggestionRowLayout.Metrics.iconSize / 2
         isAccessibilityElement = true
         accessibilityTraits = .button
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyContent()
         }
         registerForTraitChanges(UIView.textSizeTraits) { (self: Self, _) in

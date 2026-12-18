@@ -1,0 +1,896 @@
+{
+  "version": 1,
+  "description": "Happy Theme v1: the color roles every Happy app (Desktop, iOS, Android) paints from. A theme is {id, name, base: light|dark, colors: {role: hex}}; every role not in colors takes the base default below. permission-*, box-error-* and box-warning-* are not roles and cannot be themed.",
+  "theme": {
+    "id": "lowercase letters, digits and dashes, 1-40 chars, unique in the library",
+    "name": "1-60 chars",
+    "base": [
+      "light",
+      "dark"
+    ],
+    "colors": "role -> #rgb, #rgba, #rrggbb or #rrggbbaa"
+  },
+  "roles": [
+    {
+      "role": "text",
+      "group": "text-and-accents",
+      "light": "#000000",
+      "dark": "#ffffff",
+      "description": "Main text."
+    },
+    {
+      "role": "text-destructive",
+      "group": "text-and-accents",
+      "light": "#f44336",
+      "dark": "#f48fb1",
+      "description": "Destructive text."
+    },
+    {
+      "role": "text-secondary",
+      "group": "text-and-accents",
+      "light": "#49454f",
+      "dark": "#cac4d0",
+      "description": "Quieter text: details, captions, placeholders of rows."
+    },
+    {
+      "role": "text-link",
+      "group": "text-and-accents",
+      "light": "#2baccc",
+      "dark": "#2baccc",
+      "description": "The accent: links, active and selected states."
+    },
+    {
+      "role": "delete-action",
+      "group": "text-and-accents",
+      "light": "#ff6b6b",
+      "dark": "#ff6b6b"
+    },
+    {
+      "role": "warning-critical",
+      "group": "text-and-accents",
+      "light": "#ff3b30",
+      "dark": "#ff453a",
+      "description": "Critical warning."
+    },
+    {
+      "role": "warning",
+      "group": "text-and-accents",
+      "light": "#8e8e93",
+      "dark": "#8e8e93",
+      "description": "Warning."
+    },
+    {
+      "role": "success",
+      "group": "text-and-accents",
+      "light": "#34c759",
+      "dark": "#32d74b",
+      "description": "Success."
+    },
+    {
+      "role": "surface",
+      "group": "surfaces",
+      "light": "#ffffff",
+      "dark": "#212121",
+      "description": "The main content panel, cards and sheets."
+    },
+    {
+      "role": "surface-ripple",
+      "group": "surfaces",
+      "light": "#00000014",
+      "dark": "#ffffff14",
+      "description": "Touch/press ripple."
+    },
+    {
+      "role": "surface-pressed",
+      "group": "surfaces",
+      "light": "#f0f0f2",
+      "dark": "#2c2c2e",
+      "description": "Pressed rows."
+    },
+    {
+      "role": "surface-selected",
+      "group": "surfaces",
+      "light": "#eaeaea",
+      "dark": "#2c2c2e",
+      "description": "Selected rows."
+    },
+    {
+      "role": "surface-pressed-overlay",
+      "group": "surfaces",
+      "light": "#00000000",
+      "dark": "#00000000"
+    },
+    {
+      "role": "surface-high",
+      "group": "surfaces",
+      "light": "#f8f8f8",
+      "dark": "#171717",
+      "description": "Recessed areas such as code blocks and secondary buttons."
+    },
+    {
+      "role": "surface-highest",
+      "group": "surfaces",
+      "light": "#f0f0f0",
+      "dark": "#292929",
+      "description": "The most recessed areas."
+    },
+    {
+      "role": "surface-inverse",
+      "group": "surfaces",
+      "light": "#1c1c1e",
+      "dark": "#f2f2f7"
+    },
+    {
+      "role": "text-inverse",
+      "group": "text-and-accents",
+      "light": "#ffffff",
+      "dark": "#1c1c1e"
+    },
+    {
+      "role": "divider",
+      "group": "surfaces",
+      "light": "#eaeaea",
+      "dark": "#292929",
+      "description": "Hairlines between areas."
+    },
+    {
+      "role": "shadow-color",
+      "group": "shadows",
+      "light": "#0000001a",
+      "dark": "#0000001a"
+    },
+    {
+      "role": "shadow-subtle",
+      "group": "shadows",
+      "light": "#0000003d",
+      "dark": "#0000003d"
+    },
+    {
+      "role": "shadow-rail",
+      "group": "shadows",
+      "light": "#00000047",
+      "dark": "#00000047"
+    },
+    {
+      "role": "shadow-floating",
+      "group": "shadows",
+      "light": "#00000073",
+      "dark": "#00000073"
+    },
+    {
+      "role": "shadow-elevated",
+      "group": "shadows",
+      "light": "#00000080",
+      "dark": "#00000080"
+    },
+    {
+      "role": "shadow-activity-card",
+      "group": "shadows",
+      "light": "#00000014",
+      "dark": "#00000080"
+    },
+    {
+      "role": "overlay-backdrop",
+      "group": "overlays",
+      "light": "#0f0f0fbf",
+      "dark": "#0f0f0fbf"
+    },
+    {
+      "role": "overlay-backdrop-soft",
+      "group": "overlays",
+      "light": "#0f0f0f1f",
+      "dark": "#00000066"
+    },
+    {
+      "role": "overlay-panel",
+      "group": "overlays",
+      "light": "#0000007a",
+      "dark": "#0000007a"
+    },
+    {
+      "role": "groupped-background",
+      "group": "surfaces",
+      "light": "#f5f5f5",
+      "dark": "#1e1e1e",
+      "description": "The floor of the app: sidebar, rails, settings and list backgrounds."
+    },
+    {
+      "role": "groupped-chevron",
+      "group": "surfaces",
+      "light": "#49454f",
+      "dark": "#cac4d0",
+      "description": "Row chevrons on the floor."
+    },
+    {
+      "role": "groupped-section-title",
+      "group": "surfaces",
+      "light": "#49454f",
+      "dark": "#cac4d0",
+      "description": "Section headings on the floor."
+    },
+    {
+      "role": "header-background",
+      "group": "surfaces",
+      "light": "#ffffff",
+      "dark": "#212121",
+      "description": "Panel and screen headers, navigation bars."
+    },
+    {
+      "role": "header-tint",
+      "group": "surfaces",
+      "light": "#18171c",
+      "dark": "#ffffff",
+      "description": "Header text and icons."
+    },
+    {
+      "role": "header-tint-secondary",
+      "group": "surfaces",
+      "light": "#666666",
+      "dark": "#8e8e93"
+    },
+    {
+      "role": "switch-track-active",
+      "group": "controls",
+      "light": "#1976d2",
+      "dark": "#1976d2",
+      "description": "An on switch."
+    },
+    {
+      "role": "switch-track-inactive",
+      "group": "controls",
+      "light": "#dddddd",
+      "dark": "#3a393f"
+    },
+    {
+      "role": "switch-thumb-active",
+      "group": "controls",
+      "light": "#ffffff",
+      "dark": "#ffffff"
+    },
+    {
+      "role": "switch-thumb-inactive",
+      "group": "controls",
+      "light": "#767577",
+      "dark": "#767577"
+    },
+    {
+      "role": "fab-background",
+      "group": "controls",
+      "light": "#000000",
+      "dark": "#ffffff"
+    },
+    {
+      "role": "fab-background-pressed",
+      "group": "controls",
+      "light": "#1a1a1a",
+      "dark": "#f0f0f0"
+    },
+    {
+      "role": "fab-icon",
+      "group": "controls",
+      "light": "#ffffff",
+      "dark": "#000000"
+    },
+    {
+      "role": "radio-active",
+      "group": "controls",
+      "light": "#007aff",
+      "dark": "#0a84ff"
+    },
+    {
+      "role": "radio-inactive",
+      "group": "controls",
+      "light": "#c0c0c0",
+      "dark": "#48484a"
+    },
+    {
+      "role": "radio-dot",
+      "group": "controls",
+      "light": "#007aff",
+      "dark": "#0a84ff"
+    },
+    {
+      "role": "modal-border",
+      "group": "overlays",
+      "light": "#0000001a",
+      "dark": "#ffffff1a"
+    },
+    {
+      "role": "button-primary-background",
+      "group": "controls",
+      "light": "#000000",
+      "dark": "#000000",
+      "description": "The main action button."
+    },
+    {
+      "role": "button-primary-tint",
+      "group": "controls",
+      "light": "#ffffff",
+      "dark": "#ffffff",
+      "description": "The main action button's label."
+    },
+    {
+      "role": "button-primary-ripple",
+      "group": "controls",
+      "light": "#ffffff29",
+      "dark": "#ffffff29"
+    },
+    {
+      "role": "button-primary-disabled",
+      "group": "controls",
+      "light": "#c0c0c0",
+      "dark": "#c0c0c0"
+    },
+    {
+      "role": "button-secondary-tint",
+      "group": "controls",
+      "light": "#666666",
+      "dark": "#8e8e93",
+      "description": "Secondary button label."
+    },
+    {
+      "role": "composer-send-background",
+      "group": "controls",
+      "light": "#c0c0c0",
+      "dark": "#c0c0c0",
+      "description": "The round send button."
+    },
+    {
+      "role": "composer-send-icon",
+      "group": "controls",
+      "light": "#000000",
+      "dark": "#000000",
+      "description": "The send button's arrow."
+    },
+    {
+      "role": "input-background",
+      "group": "controls",
+      "light": "#f5f5f5",
+      "dark": "#303030",
+      "description": "The composer and text fields."
+    },
+    {
+      "role": "input-text",
+      "group": "controls",
+      "light": "#000000",
+      "dark": "#ffffff",
+      "description": "Text typed into inputs."
+    },
+    {
+      "role": "input-placeholder",
+      "group": "controls",
+      "light": "#999999",
+      "dark": "#8e8e93",
+      "description": "Input placeholders."
+    },
+    {
+      "role": "review-accent",
+      "group": "chat",
+      "light": "#a3690f",
+      "dark": "#c8924e"
+    },
+    {
+      "role": "status-connected",
+      "group": "status",
+      "light": "#34c759",
+      "dark": "#34c759",
+      "description": "Connected dot."
+    },
+    {
+      "role": "status-connecting",
+      "group": "status",
+      "light": "#007aff",
+      "dark": "#ffffff"
+    },
+    {
+      "role": "status-disconnected",
+      "group": "status",
+      "light": "#999999",
+      "dark": "#8e8e93"
+    },
+    {
+      "role": "status-error",
+      "group": "status",
+      "light": "#ff3b30",
+      "dark": "#ff453a",
+      "description": "Error dot."
+    },
+    {
+      "role": "status-default",
+      "group": "status",
+      "light": "#8e8e93",
+      "dark": "#8e8e93"
+    },
+    {
+      "role": "diff-outline",
+      "group": "diff",
+      "light": "#e0e0e0",
+      "dark": "#30363d"
+    },
+    {
+      "role": "diff-success",
+      "group": "diff",
+      "light": "#28a745",
+      "dark": "#3fb950"
+    },
+    {
+      "role": "diff-error",
+      "group": "diff",
+      "light": "#dc3545",
+      "dark": "#f85149"
+    },
+    {
+      "role": "diff-added-bg",
+      "group": "diff",
+      "light": "#e6ffed",
+      "dark": "#0d2e1f"
+    },
+    {
+      "role": "diff-added-border",
+      "group": "diff",
+      "light": "#34d058",
+      "dark": "#3fb950"
+    },
+    {
+      "role": "diff-added-text",
+      "group": "diff",
+      "light": "#24292e",
+      "dark": "#c9d1d9"
+    },
+    {
+      "role": "diff-removed-bg",
+      "group": "diff",
+      "light": "#ffeef0",
+      "dark": "#3f1b23"
+    },
+    {
+      "role": "diff-removed-border",
+      "group": "diff",
+      "light": "#d73a49",
+      "dark": "#f85149"
+    },
+    {
+      "role": "diff-removed-text",
+      "group": "diff",
+      "light": "#24292e",
+      "dark": "#c9d1d9"
+    },
+    {
+      "role": "code-comment",
+      "group": "code",
+      "light": "#737373",
+      "dark": "#737373"
+    },
+    {
+      "role": "code-string",
+      "group": "code",
+      "light": "#199f43",
+      "dark": "#5ecc71"
+    },
+    {
+      "role": "code-number",
+      "group": "code",
+      "light": "#1ca1c7",
+      "dark": "#68cdf2"
+    },
+    {
+      "role": "code-keyword",
+      "group": "code",
+      "light": "#d32a61",
+      "dark": "#ff678d"
+    },
+    {
+      "role": "code-type",
+      "group": "code",
+      "light": "#a631be",
+      "dark": "#d568ea"
+    },
+    {
+      "role": "code-function",
+      "group": "code",
+      "light": "#693acf",
+      "dark": "#9d6afb"
+    },
+    {
+      "role": "code-variable",
+      "group": "code",
+      "light": "#d47628",
+      "dark": "#ffa359"
+    },
+    {
+      "role": "code-constant",
+      "group": "code",
+      "light": "#d5a910",
+      "dark": "#ffd452"
+    },
+    {
+      "role": "code-operator",
+      "group": "code",
+      "light": "#08c0ef",
+      "dark": "#08c0ef"
+    },
+    {
+      "role": "code-punctuation",
+      "group": "code",
+      "light": "#636363",
+      "dark": "#a3a3a3"
+    },
+    {
+      "role": "code-gutter",
+      "group": "code",
+      "light": "#737373",
+      "dark": "#737373"
+    },
+    {
+      "role": "code-gutter-active",
+      "group": "code",
+      "light": "#525252",
+      "dark": "#a3a3a3"
+    },
+    {
+      "role": "code-caret",
+      "group": "code",
+      "light": "#000000",
+      "dark": "#ffffff"
+    },
+    {
+      "role": "code-selection",
+      "group": "code",
+      "light": "#00000024",
+      "dark": "#ffffff2e"
+    },
+    {
+      "role": "code-active-line",
+      "group": "code",
+      "light": "#0000000a",
+      "dark": "#ffffff0d"
+    },
+    {
+      "role": "code-reveal",
+      "group": "code",
+      "light": "#2baccc29",
+      "dark": "#2baccc3d"
+    },
+    {
+      "role": "terminal-selection",
+      "group": "terminal",
+      "light": "#d4d4d8",
+      "dark": "#45454b"
+    },
+    {
+      "role": "diff-context-bg",
+      "group": "diff",
+      "light": "#f6f8fa",
+      "dark": "#161b22",
+      "description": "Diff background."
+    },
+    {
+      "role": "diff-context-text",
+      "group": "diff",
+      "light": "#586069",
+      "dark": "#8b949e"
+    },
+    {
+      "role": "diff-line-number-bg",
+      "group": "diff",
+      "light": "#f6f8fa",
+      "dark": "#161b22"
+    },
+    {
+      "role": "diff-line-number-text",
+      "group": "diff",
+      "light": "#959da5",
+      "dark": "#6e7681"
+    },
+    {
+      "role": "diff-hunk-header-bg",
+      "group": "diff",
+      "light": "#f1f8ff",
+      "dark": "#161b22"
+    },
+    {
+      "role": "diff-hunk-header-text",
+      "group": "diff",
+      "light": "#005cc5",
+      "dark": "#58a6ff"
+    },
+    {
+      "role": "diff-leading-space-dot",
+      "group": "diff",
+      "light": "#e8e8e8",
+      "dark": "#2a2a2a"
+    },
+    {
+      "role": "diff-inline-added-bg",
+      "group": "diff",
+      "light": "#acffa6",
+      "dark": "#2a5a2a"
+    },
+    {
+      "role": "diff-inline-added-text",
+      "group": "diff",
+      "light": "#0a3f0a",
+      "dark": "#7aff7a"
+    },
+    {
+      "role": "diff-inline-removed-bg",
+      "group": "diff",
+      "light": "#ffcecb",
+      "dark": "#5a2a2a"
+    },
+    {
+      "role": "diff-inline-removed-text",
+      "group": "diff",
+      "light": "#5a0a05",
+      "dark": "#ff7a7a"
+    },
+    {
+      "role": "user-message-background",
+      "group": "chat",
+      "light": "#f0eee6",
+      "dark": "#2c2c2e",
+      "description": "The person's own chat bubbles."
+    },
+    {
+      "role": "user-message-text",
+      "group": "chat",
+      "light": "#000000",
+      "dark": "#ffffff",
+      "description": "Text in the person's own bubbles."
+    },
+    {
+      "role": "agent-message-text",
+      "group": "chat",
+      "light": "#000000",
+      "dark": "#ffffff",
+      "description": "The agent's message text."
+    },
+    {
+      "role": "agent-event-text",
+      "group": "chat",
+      "light": "#666666",
+      "dark": "#8e8e93"
+    },
+    {
+      "role": "syntax-keyword",
+      "group": "code",
+      "light": "#1d4ed8",
+      "dark": "#569cd6"
+    },
+    {
+      "role": "syntax-string",
+      "group": "code",
+      "light": "#059669",
+      "dark": "#ce9178"
+    },
+    {
+      "role": "syntax-comment",
+      "group": "code",
+      "light": "#6b7280",
+      "dark": "#6a9955"
+    },
+    {
+      "role": "syntax-number",
+      "group": "code",
+      "light": "#0891b2",
+      "dark": "#b5cea8"
+    },
+    {
+      "role": "syntax-function",
+      "group": "code",
+      "light": "#9333ea",
+      "dark": "#dcdcaa"
+    },
+    {
+      "role": "syntax-bracket-1",
+      "group": "code",
+      "light": "#ff6b6b",
+      "dark": "#ffd700"
+    },
+    {
+      "role": "syntax-bracket-2",
+      "group": "code",
+      "light": "#4ecdc4",
+      "dark": "#da70d6"
+    },
+    {
+      "role": "syntax-bracket-3",
+      "group": "code",
+      "light": "#45b7d1",
+      "dark": "#179fff"
+    },
+    {
+      "role": "syntax-bracket-4",
+      "group": "code",
+      "light": "#f7b731",
+      "dark": "#ff8c00"
+    },
+    {
+      "role": "syntax-bracket-5",
+      "group": "code",
+      "light": "#5f27cd",
+      "dark": "#00ff00"
+    },
+    {
+      "role": "syntax-default",
+      "group": "code",
+      "light": "#374151",
+      "dark": "#d4d4d4"
+    },
+    {
+      "role": "git-branch-text",
+      "group": "git",
+      "light": "#6b7280",
+      "dark": "#8e8e93"
+    },
+    {
+      "role": "git-file-count-text",
+      "group": "git",
+      "light": "#6b7280",
+      "dark": "#8e8e93"
+    },
+    {
+      "role": "git-added-text",
+      "group": "git",
+      "light": "#22c55e",
+      "dark": "#34c759"
+    },
+    {
+      "role": "git-removed-text",
+      "group": "git",
+      "light": "#ef4444",
+      "dark": "#ff453a"
+    },
+    {
+      "role": "git-status-new",
+      "group": "git",
+      "light": "#2ea043",
+      "dark": "#3fb950"
+    },
+    {
+      "role": "git-status-modified",
+      "group": "git",
+      "light": "#c2820a",
+      "dark": "#e3b341"
+    },
+    {
+      "role": "git-status-renamed",
+      "group": "git",
+      "light": "#0969da",
+      "dark": "#58a6ff"
+    },
+    {
+      "role": "git-status-deleted",
+      "group": "git",
+      "light": "#cf222e",
+      "dark": "#f85149"
+    },
+    {
+      "role": "file-code",
+      "group": "files",
+      "light": "#2563eb",
+      "dark": "#6ea8fe"
+    },
+    {
+      "role": "file-data",
+      "group": "files",
+      "light": "#b45309",
+      "dark": "#e0a458"
+    },
+    {
+      "role": "file-style",
+      "group": "files",
+      "light": "#7c3aed",
+      "dark": "#b794f6"
+    },
+    {
+      "role": "file-image",
+      "group": "files",
+      "light": "#0d9488",
+      "dark": "#4dd4c0"
+    },
+    {
+      "role": "file-video",
+      "group": "files",
+      "light": "#db2777",
+      "dark": "#f472b6"
+    },
+    {
+      "role": "file-audio",
+      "group": "files",
+      "light": "#c026d3",
+      "dark": "#e879f9"
+    },
+    {
+      "role": "file-shell",
+      "group": "files",
+      "light": "#475569",
+      "dark": "#a3b3c7"
+    },
+    {
+      "role": "file-secret",
+      "group": "files",
+      "light": "#b91c1c",
+      "dark": "#ff7b72"
+    },
+    {
+      "role": "file-archive",
+      "group": "files",
+      "light": "#a16207",
+      "dark": "#d9a441"
+    },
+    {
+      "role": "file-prose",
+      "group": "files",
+      "light": "#0e7490",
+      "dark": "#4cc9d9"
+    },
+    {
+      "role": "file-config",
+      "group": "files",
+      "light": "#6b7280",
+      "dark": "#9ca3af"
+    },
+    {
+      "role": "file-directory",
+      "group": "files",
+      "light": "#64748b",
+      "dark": "#93a4b8"
+    },
+    {
+      "role": "file-other",
+      "group": "files",
+      "light": "#6b7280",
+      "dark": "#9ca3af"
+    },
+    {
+      "role": "file-path-text",
+      "group": "files",
+      "light": "#9a969e",
+      "dark": "#79747e"
+    },
+    {
+      "role": "terminal-background",
+      "group": "terminal",
+      "light": "#1e1e1e",
+      "dark": "#1e1e1e",
+      "description": "Terminal background."
+    },
+    {
+      "role": "terminal-prompt",
+      "group": "terminal",
+      "light": "#34c759",
+      "dark": "#32d74b"
+    },
+    {
+      "role": "terminal-command",
+      "group": "terminal",
+      "light": "#e0e0e0",
+      "dark": "#e0e0e0"
+    },
+    {
+      "role": "terminal-stdout",
+      "group": "terminal",
+      "light": "#e0e0e0",
+      "dark": "#e0e0e0"
+    },
+    {
+      "role": "terminal-stderr",
+      "group": "terminal",
+      "light": "#ffb86c",
+      "dark": "#ffb86c"
+    },
+    {
+      "role": "terminal-error",
+      "group": "terminal",
+      "light": "#ff5555",
+      "dark": "#ff6b6b"
+    },
+    {
+      "role": "terminal-empty-output",
+      "group": "terminal",
+      "light": "#6272a4",
+      "dark": "#7b7b93"
+    }
+  ]
+}

@@ -124,7 +124,7 @@ private actor GroupedHomeTransport: AgentTransport {
     private func desktop() -> [String: Any] {
         [
             "cursor": "c1", "health": health(), "profile": ["userId": NSNull()],
-            "userSettings": [],
+            "userSettings": userSettings,
             "bots": lengthened(bots), "tasks": lengthened(marked(tasks)),
             "taskMemberships": joined.map { task -> [String: Any] in
                 let id = task["id"] as! String
@@ -278,6 +278,28 @@ private actor GroupedHomeTransport: AgentTransport {
     }
 
     func setTaskDrafts(_ on: Bool) { taskDrafts = on }
+    /// `-customTheme`: the person's settings hold a saved Gruvbox Dark
+    /// theme and choose it, as an agent's `personal_save_theme` leaves them.
+    private var customTheme = false
+    func setCustomTheme(_ on: Bool) { customTheme = on }
+
+    private var userSettings: [[String: Any]] {
+        guard customTheme else { return [] }
+        let colors = [
+            "groupped-background": "#1d2021", "groupped-section-title": "#a89984", "groupped-chevron": "#928374",
+            "surface": "#282828", "surface-high": "#32302f", "surface-highest": "#3c3836", "surface-selected": "#3c3836",
+            "surface-pressed": "#3c3836", "divider": "#3c3836", "header-background": "#1d2021", "header-tint": "#ebdbb2",
+            "text": "#ebdbb2", "text-secondary": "#a89984", "text-link": "#d79921", "input-background": "#32302f",
+            "input-text": "#ebdbb2", "input-placeholder": "#928374", "user-message-background": "#3c3836",
+            "user-message-text": "#ebdbb2", "button-primary-background": "#d79921", "button-primary-tint": "#1d2021",
+            "status-error": "#fb4934", "success": "#b8bb26",
+        ]
+        let theme: [String: Any] = ["id": "gruvbox-dark", "name": "Gruvbox Dark", "base": "dark", "colors": colors]
+        return [
+            ["key": "ui.themes", "value": ["version": 1, "themes": [theme]], "updatedAt": Self.now, "version": "1"],
+            ["key": "ui.theme", "value": "custom:gruvbox-dark", "updatedAt": Self.now, "version": "1"],
+        ]
+    }
 
     private func tell(_ type: String, _ payload: [String: Any]) {
         sequence += 1
@@ -605,6 +627,7 @@ final class GroupedHomeHarness {
         await transport.setShareLinks(shareLinks)
         await transport.setLinkChips(linkChips)
         await transport.setTaskDrafts(ProcessInfo.processInfo.arguments.contains("-taskDrafts"))
+        await transport.setCustomTheme(ProcessInfo.processInfo.arguments.contains("-customTheme"))
         self.transport = transport
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/grouped-home",
@@ -625,6 +648,16 @@ final class GroupedHomeHarness {
             window.rootViewController = ShellViewController(context: context, phone: navigation)
             window.layoutIfNeeded()
             let arguments = ProcessInfo.processInfo.arguments
+            // The open server's themes, as `AppCoordinator` follows them.
+            ThemeController.follow(context)
+            // `-openAppearance`: Settings › Appearance over home.
+            if arguments.contains("-openAppearance") {
+                try? await Task.sleep(for: .seconds(2))
+                let settings = SettingsViewController(context: context, computer: connection.id)
+                navigation.pushViewController(settings, animated: false)
+                try? await Task.sleep(for: .seconds(1))
+                settings.openAppearanceForHarness()
+            }
             // `-recordFrames SECONDS`: what the window draws, for a video off a phone.
             if let index = arguments.firstIndex(of: "-recordFrames"), arguments.indices.contains(index + 1), let seconds = Double(arguments[index + 1]) {
                 recorder = FrameRecorder(window: window, seconds: seconds, top: nil)

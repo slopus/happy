@@ -150,6 +150,7 @@ final class SidebarList: UIView {
         var rows: [Row]
         var width: CGFloat
         var dark: Bool
+        var theme: CustomTheme?
         var displayScale: CGFloat
         var selected: String?
         var notice: String?
@@ -243,7 +244,7 @@ final class SidebarList: UIView {
         addSubview(edge)
         edge.addSubview(list)
         observation = pipeline.observation
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in self.update() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in self.update() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -326,7 +327,7 @@ final class SidebarList: UIView {
         guard band.width > 0 else { return }
         let traits = traitCollection
         let input = Input(
-            rows: rows, width: band.width, dark: traits.userInterfaceStyle == .dark,
+            rows: rows, width: band.width, dark: traits.userInterfaceStyle == .dark, theme: traits.theme,
             displayScale: traits.displayScale > 0 ? traits.displayScale : 3,
             selected: selectedRowId, notice: notice
         )
@@ -357,7 +358,7 @@ final class SidebarList: UIView {
             let row = input.rows[slot.row]
             let drawing = SidebarItemDrawing(
                 row: row, frame: SidebarLayout.local(result.frames[slot.row], top: slot.frame.minY),
-                selected: row.id == input.selected, dark: input.dark, displayScale: input.displayScale
+                selected: row.id == input.selected, dark: input.dark, theme: input.theme, displayScale: input.displayScale
             )
             var entry = Entry(row: row, size: slot.frame.size, box: slot.box, top: below + slot.frame.minY, drawing: drawing, revision: 0, titleRun: drawing.shimmers ? drawing.titleAdvance() : nil)
             if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size {

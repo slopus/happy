@@ -560,7 +560,7 @@ class ChatTextView: UIView {
         isAccessibilityElement = true
         accessibilityTraits = .staticText
         // Dynamic colours resolve when drawn.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.setNeedsDisplay()
         }
     }
@@ -609,7 +609,7 @@ final class ChatTiledTextView: ChatTextView {
         }
         layer.drawsAsynchronously = false
         drawn.traits = traitCollection
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.drawn.traits = self.traitCollection
             self.retile()
         }
@@ -686,7 +686,7 @@ final class ChatOffMainTextView: ChatTextView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         // Another appearance: drawn again at once, with the rest of the screen.
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.forget()
         }
     }

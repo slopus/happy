@@ -21,6 +21,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
     var frame: SidebarLayout.Frame
     var selected: Bool
     var dark: Bool
+    var theme: CustomTheme? = nil
     /// The screen's pixels per point, for whole-pixel text boxes.
     var displayScale: CGFloat
 
@@ -30,7 +31,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
     /// minute; drawn again for that, it would be measured and drawn anew
     /// for nothing.
     static func == (a: Self, b: Self) -> Bool {
-        a.frame == b.frame && a.selected == b.selected && a.dark == b.dark && a.displayScale == b.displayScale
+        a.frame == b.frame && a.selected == b.selected && a.dark == b.dark && a.theme == b.theme && a.displayScale == b.displayScale
             && a.row.kind == b.row.kind && a.row.label == b.row.label && a.row.unread == b.row.unread
             && a.row.isNew == b.row.isNew && a.row.status == b.row.status && a.row.collapsed == b.row.collapsed
             && a.row.hasHiddenSessions == b.row.hasHiddenSessions && a.row.lineChanges == b.row.lineChanges
@@ -55,7 +56,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
         // The tokens' dynamic colours resolve for this row's appearance.
-        UITraitCollection(userInterfaceStyle: dark ? .dark : .light).performAsCurrent { drawContent() }
+        UITraitCollection.appearance(dark: dark, theme: theme).performAsCurrent { drawContent() }
     }
 
     private func drawContent() {
@@ -139,9 +140,9 @@ struct SidebarItemDrawing: Drawing, Equatable {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
         let ground = selected ? Palette.groupedCellHighlight : Palette.groupedCard
-        let band = Shimmer.highlight(.sheen, ink: titleInk, ground: ground)
+        let band = Shimmer.highlight(.sheen, ink: titleInk.applying(theme), ground: ground.applying(theme))
         let ink = UIColor(dark ? band.dark : band.light)
-        UITraitCollection(userInterfaceStyle: dark ? .dark : .light).performAsCurrent {
+        UITraitCollection.appearance(dark: dark, theme: theme).performAsCurrent {
             SidebarTypography.draw(title(ink), in: CGRect(origin: .zero, size: frame.label.size), scale: displayScale)
         }
     }

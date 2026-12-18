@@ -59,7 +59,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             }
             return true
         })
-        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in self.update() }
+        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in self.update() }
         var offered = session.snapshot.references.servesSpaces
         access = session.watch { [weak self] snapshot in
             let enabled = snapshot.references.servesSpaces
@@ -134,6 +134,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
         input.displayScale = max(1, traitCollection.displayScale)
         input.dark = traitCollection.userInterfaceStyle == .dark
+        input.theme = traitCollection.theme
         pipeline?.update { [input] in $0 = input }
     }
 

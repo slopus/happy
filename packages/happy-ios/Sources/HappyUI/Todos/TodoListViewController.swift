@@ -133,7 +133,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
                 return true
             }
         }
-        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateInput()
         }
         accessWatch = session.watchAccess { [weak self] in
@@ -210,6 +210,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
         input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
         input.displayScale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
         input.dark = traitCollection.userInterfaceStyle == .dark
+        input.theme = traitCollection.theme
         input.completedShown = completedShown
         input.editingID = editingID
         input.settling = settling
@@ -225,6 +226,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
             input.scale = next.scale
             input.displayScale = next.displayScale
             input.dark = next.dark
+            input.theme = next.theme
             input.completedShown = next.completedShown
             input.editingID = next.editingID
             input.settling = next.settling

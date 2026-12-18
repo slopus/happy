@@ -341,7 +341,7 @@ final class GenUIBlockView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: GenUIBlockView, _) in view.redraw() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (view: GenUIBlockView, _) in view.redraw() }
         interaction.redraw = { [weak self] in self?.redraw() }
     }
 

@@ -92,7 +92,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
             // Read whenever the screen opens, connected or not.
             await feed.refresh()
         }
-        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateInput()
         }
         NotificationCenter.default.addObserver(self, selector: #selector(dayChanged), name: .NSCalendarDayChanged, object: nil)
@@ -209,6 +209,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
         input.displayScale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
         input.dark = traitCollection.userInterfaceStyle == .dark
+        input.theme = traitCollection.theme
         input.query = searchController.searchBar.text ?? ""
         input.now = Date()
         return input
@@ -223,6 +224,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
             input.scale = next.scale
             input.displayScale = next.displayScale
             input.dark = next.dark
+            input.theme = next.theme
             input.query = next.query
             input.now = next.now
             input.words = next.words

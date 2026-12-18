@@ -55,7 +55,7 @@ final class ChatJumpButton: UIControl {
         accessibilityIdentifier = "jump-latest"
         accessibilityValue = Strings.jumpIdle
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
