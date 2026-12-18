@@ -82,5 +82,66 @@ final class SubscriptionAmountTests: XCTestCase {
             }
         }
     }
+
+    /// The rule holds across the page: only the notice, feedback and
+    /// missing prose wraps. Every other row's title, value, dates and
+    /// action keeps to its own lines, one line each at 17 and 13 pt, with
+    /// VoiceOver reading them whole, and each item's actions are on it.
+    func testOnlyTheDetailPagesProseWraps() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "subscriptions", withExtension: "json"))
+        let get = try XCTUnwrap(JSONValue.decode(Data(contentsOf: url))["get"])
+        let server = try Fixture(subscriptions: JSONEncoder().encode(get))
+        let source = BillingSubscriptions(client: AgentClient(transport: server, token: "fixture"), connected: { true })
+        source.refresh()
+        let deadline = Date().addingTimeInterval(TestTime.budget(3))
+        while source.busy && Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        let account = try XCTUnwrap(PaymentsAccount.read(.object([
+            "available": .object(["minor": .number(123_456_789)]),
+            "cap": .object(["limit": .object(["minor": .number(100_000_000)]), "remaining": .object(["minor": .number(98_765_432)])]),
+        ])))
+        let prose: Set = ["subscription-notice", "subscription-feedback", "subscription-missing", "subscription-refused"]
+        let actions = ["plan-1": ["retry", "cancel"], "plan-2": ["retry", "cancel"], "plan-3": ["enable", "cancel"],
+                       "plan-4": ["cancel"], "plan-5": ["enable"], "plan-6": ["enable"], "plan-7": []]
+        for (plan, offered) in actions {
+            for width in [320, 375, 440] as [CGFloat] {
+                let page = SubscriptionDetailViewController(id: plan, server: "Studio", source: source, account: { account }, refresh: {})
+                let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 667))
+                window.rootViewController = page
+                window.isHidden = false
+                defer { window.isHidden = true }
+                for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                    window.traitOverrides.preferredContentSizeCategory = size
+                    page.view.updateTraitsIfNeeded()
+                    window.layoutIfNeeded()
+                    page.view.layoutIfNeeded()
+                    let rows = page.scroll.subviews.flatMap(\.subviews).filter { $0.accessibilityIdentifier?.hasPrefix("settings:subscription") == true }
+                    let ids = rows.compactMap { $0.accessibilityIdentifier?.replacingOccurrences(of: "settings:", with: "") }
+                    XCTAssertEqual(ids.filter { id in ["retry", "cancel", "enable"].contains { id == "subscription-\($0)" } },
+                                   offered.map { "subscription-\($0)" }, "\(plan)")
+                    for row in rows {
+                        let id = try XCTUnwrap(row.accessibilityIdentifier).replacingOccurrences(of: "settings:", with: "")
+                        let place = "\(id) of \(plan) at \(size.rawValue), \(width) pt"
+                        XCTAssertTrue(page.scroll.contentSize.height >= row.frame.maxY, place)
+                        let labels = row.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden && !($0.text ?? "").isEmpty }
+                        if prose.contains(id) {
+                            XCTAssertTrue(labels.allSatisfy { $0.numberOfLines == 0 }, place)
+                            continue
+                        }
+                        let spoken = try XCTUnwrap(row.accessibilityLabel)
+                        for label in labels {
+                            let text = try XCTUnwrap(label.text)
+                            let lines = text.components(separatedBy: "\n").count
+                            XCTAssertEqual(label.numberOfLines, lines, place)
+                            XCTAssertLessThanOrEqual(label.font.pointSize, 17, place)
+                            XCTAssertGreaterThanOrEqual(label.bounds.height, CGFloat(lines) * label.font.lineHeight - 1, place)
+                            XCTAssertLessThan(label.bounds.height, CGFloat(lines + 1) * label.font.lineHeight, place)
+                            XCTAssertTrue(spoken.contains(text), place)
+                            XCTAssertTrue(row.bounds.contains(label.frame), place)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 #endif

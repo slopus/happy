@@ -156,12 +156,12 @@ final class SubscriptionDetailViewController: SettingsPageViewController {
         case nil: Text.unknown
         default: item.autoRenew ? Text.on : Text.off
         }
-        details.append(Row(id: "subscription-status", title: renewal, accessory: .none, subtitle: dates.joined(separator: "\n"), subtitleLines: 0))
+        details.append(Row(id: "subscription-status", title: renewal, accessory: .none, subtitle: dates.joined(separator: "\n"), subtitleLines: dates.count))
         var prior: String?
         if let approved = item.authorizedPrice, approved != item.price, item.status != .ended {
             prior = Text.approved + " · " + Text.monthly(Payments.text(approved))
         }
-        details.append(Row(id: "subscription-price", title: Description.price(item), accessory: .none, subtitle: prior, subtitleLines: 0))
+        details.append(Row(id: "subscription-price", title: Description.price(item), accessory: .none, subtitle: prior))
         var cards = [details]
         if let reason = Description.reason(item) ?? item.notice.map({ _ in Text.title }) {
             var issue = [Row(id: "subscription-notice", title: reason, accessory: .none, subtitle: item.notice, subtitleLines: 0)]
@@ -194,12 +194,14 @@ final class SubscriptionDetailViewController: SettingsPageViewController {
             }
             cards.append(actions.withHeader(Text.manage))
         }
-        // An amount's row is a stock one: its title on one line beside
-        // the value, never wrapped (Steve); VoiceOver reads it whole.
-        let amounts: Set = ["subscription-credit", "subscription-cap"]
+        // Only the page's prose wraps, at the person's text size. Every
+        // other row is a stock one: its title, value, dates and action on
+        // their own single lines, cut with an ellipsis where they must
+        // (Steve); VoiceOver reads them whole.
+        let prose: Set = ["subscription-notice", "subscription-feedback", "subscription-missing", "subscription-refused"]
         return cards.map { card in card.map { row in
             var row = row
-            row.wrapsText = !amounts.contains(row.id)
+            row.wrapsText = prose.contains(row.id)
             return row
         } }
     }
