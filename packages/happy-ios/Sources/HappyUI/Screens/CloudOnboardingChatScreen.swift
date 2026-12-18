@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -31,6 +32,19 @@ import UIKit
 /// down (`CloudStageKeyboard`); a tap on the transcript puts it away too.
 /// Reduce Motion: fades only, and the dots pulse instead of hopping.
 ///
+/// Setup steps (happy-cluster docs/onboarding-chat.md, "Setup steps"): an
+/// agent's message may offer one step's card (`SetupStepCardView`), a
+/// bigger bubble of its own under its words. The card stays with that
+/// message and turns into its finished state where it is; the chat's own
+/// item saying what the step came to is never a bubble. With open text
+/// (`text_open`) the text bar is always there, whatever the agent offers
+/// beside it, and options sit over it. An answer never moves what is above
+/// it: the transcript keeps reaching as far down as it did until what
+/// comes after fills that room (`held`).
+///
+/// Where the chat says whose face the agent has (`avatar`), it shows beside
+/// the first bubble of each of the agent's turns.
+///
 /// While the flow makes the temporary server (`creatingChat`) it shows the
 /// typing indicator alone. The chat is read while this screen is on screen
 /// and in front, and never otherwise. Laid out by `OnboardingChatLayout`.
@@ -60,7 +74,32 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private let field = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let text = UITextField()
     private let send = UIButton(type: .system)
+    /// Setup steps' cards, by the agent item that offered each.
+    private var cards: [String: SetupStepCardView] = [:]
+    /// The agent's face, one for each of its turns in sight.
+    private var faces: [UIImageView] = []
+    /// Does the setup steps the cards offer, and says where each stands
+    /// between the chat's reads. Nil: the cards show what the transcript says.
+    var stepHost: (any SetupStepHost)? {
+        didSet {
+            stepHost?.changed = { [weak self] in self?.redraw() }
+            // A look picked before the phone had signed in to the server.
+            if let look = pickedLook { stepHost?.keep(look) }
+            redraw()
+        }
+    }
+    /// Makes the host for the chat's server, once the phone has signed in to it there.
+    var hosts: (@MainActor (CloudServer) async -> (any SetupStepHost)?)?
+    private var pickedLook: OnboardingChatInput.Look?
+    /// How far down the transcript and footer reached, from the first row's
+    /// top, when the person answered: they reach that far until what comes
+    /// after fills it, so an answer moves nothing above it.
+    private(set) var held: CGFloat?
+    private(set) var reach: CGFloat = 0
     private var options: [RoundButton] = []
+    /// The theme picker, in the options' place, and the looks it shows.
+    private var themes: OnboardingThemePicker?
+    private var shownLooks: [OnboardingChatInput.Look]?
     private var shownOptions: [OnboardingChatInput.Option] = []
     /// What shows, as last drawn: the layout reads these, never `isHidden`,
     /// so a view fading out keeps its place until it has gone.
@@ -204,6 +243,12 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         if isViewLoaded { placeBack() }
         guard let server, chat == nil else { return redraw() }
         self.server = server
+        if stepHost == nil, let hosts {
+            Task { [weak self] in
+                guard let host = await hosts(server), let self, stepHost == nil else { return }
+                stepHost = host
+            }
+        }
         let chat = OnboardingChat(server: server.id, api: api, store: store) { [weak self] state in
             Task { @MainActor in self?.changed(state) }
         }
@@ -229,6 +274,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         dispatchPrecondition(condition: .onQueue(.main))
         let old = self.state
         self.state = state
+        // The chat's first page: who the person meets, once per arrival.
+        if old.status == nil, state.status != nil { Analytics.shared.onboardingStepViewed(.interview, on: self, avatar: state.avatar) }
         update(from: old, animated: viewIfLoaded?.window != nil)
         if state.signedOut, !old.signedOut { driver?.send(.sessionEnded) }
     }
@@ -245,18 +292,21 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
 
     private func sendTyped() {
         let words = (text.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, shows.bar, let chat else { return }
+        guard !words.isEmpty, shows.bar, state.textReplyTo != nil, let chat else { return }
         launch = field.convert(field.bounds, to: view)
+        held = reach
         text.text = ""
         edited()
         // Gone at once, not a beat later when the chat says it is sending.
-        UIView.animate(withDuration: 0.15) { self.bar.alpha = 0 }
+        // With open text the bar stays: the person may write at any point.
+        if !state.textOpen { UIView.animate(withDuration: 0.15) { self.bar.alpha = 0 } }
         Task { await chat.send(.text(words)) }
     }
 
     private func picked(_ option: OnboardingChatInput.Option, from button: UIView) {
-        guard let chat else { return }
+        guard let chat, state.sending == nil else { return }
         launch = button.convert(button.bounds, to: view)
+        held = reach
         Task { await chat.send(.option(option)) }
     }
 
@@ -274,7 +324,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     @objc private func transcriptTapped() { view.endEditing(true) }
 
     @objc private func edited() {
-        let empty = (text.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // Words go out once the one before them has landed.
+        let empty = (text.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || state.textReplyTo == nil
         send.isEnabled = !empty
         send.alpha = empty ? 0.4 : 1
     }
@@ -295,13 +346,20 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         var revealed: [UIView] = []
         var taken: ChatBubble?
 
+        // A step's card follows its step, wherever in the transcript it is.
+        let steps = state.setupCards(live: stepHost?.live ?? [:], acts: stepHost != nil)
+        for (id, card) in cards { if let step = steps[id] { card.apply(step, animated: animated) } }
         let known = Set(old.items.map(\.id))
         for item in state.items where bubbles[item.id] == nil {
+            // What a step came to is said by its card, where the card is.
+            if item.role == .user, item.step != nil { continue }
             // Taken: the bubble sent becomes the transcript's own.
             if item.role == .user, let sent = pending, state.sending == nil, !known.contains(item.id),
                item.replyTo.map({ $0 == old.sending?.replyTo }) ?? (sent.words.attributedText.string == item.text) {
                 bubbles[item.id] = sent
                 pending = nil
+                // The transcript's own words for it (a look picked reads as the chat wrote it).
+                if sent.words.attributedText.string != item.text { sent.set(item.text) }
                 sent.accessibilityIdentifier = "cloud-chat-user-\(item.id)"
                 taken = sent
                 continue
@@ -311,6 +369,15 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             bubble.accessibilityIdentifier = "cloud-chat-\(item.role.rawValue)-\(item.id)"
             scroll.addSubview(bubble)
             bubbles[item.id] = bubble
+            if let step = steps[item.id] {
+                let card = SetupStepCardView()
+                card.apply(step)
+                card.onAction = { [weak self] card, action in self?.act(action, on: card) }
+                scroll.addSubview(card)
+                cards[item.id] = card
+                // Once its message has landed, as the options do.
+                if animated, !first { revealed.append(card) }
+            }
             guard animated, !first else { continue }
             if item.role == .agent { grown.append(bubble) } else { faded.append(bubble) }
         }
@@ -337,7 +404,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         now.hint = state.reconnecting && (state.sending != nil || state.completing)
         now.complete = state.completable
         let input = state.shownInput
-        if case .text = input { now.bar = true }
+        now.bar = state.textShown
         shows = now
 
         if let shown = state.problem {
@@ -345,7 +412,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             problem.offersRetry = { if case .read = shown { true } else { false } }()
         }
         complete.isLoading = state.completing || handedOff
-        if case .text(let placeholder) = input {
+        if now.bar {
+            let placeholder: String? = if case .text(let asked) = input { asked } else { nil }
             text.attributedPlaceholder = NSAttributedString(string: placeholder ?? Strings.CloudOnboardingChat.placeholder,
                                                             attributes: [.foregroundColor: UIColor(Palette.startTextSecondary).withAlphaComponent(0.5)])
             if let returned = state.returned, (text.text ?? "").isEmpty { text.text = returned }
@@ -367,6 +435,30 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             }
             shownOptions = offered
             revealed += options
+        }
+        var looks: [OnboardingChatInput.Look]?
+        if case .theme(let listed) = input { looks = listed }
+        if looks != shownLooks {
+            if let themes { gone.append(themes) }
+            themes = looks.map { looks in
+                let picker = OnboardingThemePicker(looks: looks, current: ThemeController.current(in: context))
+                // Trying one takes the whole app there, at once.
+                picker.onTry = { [weak self] look in
+                    guard let self, let preference = look.choice.preference else { return }
+                    ThemeController.show(preference, in: context, animated: true)
+                }
+                picker.onPick = { [weak self, weak picker] look in
+                    guard let self, let picker, state.sending == nil else { return }
+                    if let preference = look.choice.preference { ThemeController.show(preference, in: context, animated: true) }
+                    pickedLook = look
+                    stepHost?.keep(look)
+                    picked(look.option, from: picker.pick)
+                }
+                footer.addSubview(picker)
+                return picker
+            }
+            shownLooks = looks
+            if let themes { revealed.append(themes) }
         }
         // Options, nothing to give, or Complete: the keyboard has nothing
         // to type into. An answer on its way, and the agent writing after
@@ -481,13 +573,28 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         }
     }
 
+    /// A card's control was pressed: its step is the host's to do or skip.
+    private func act(_ action: SetupStepAction, on card: SetupStepCard) {
+        guard !handedOff, !state.completing else { return }
+        view.endEditing(true)
+        stepHost?.perform(action, on: card, from: self)
+    }
+
     /// The transcript's rows, top to bottom, with their views.
-    private func rows(textWidth: CGFloat, column: CGFloat) -> [(OnboardingChatLayout.Row, UIView)] {
+    /// `turns`: the rows that begin a turn though the agent spoke last: its
+    /// words after a step's result, which the step's card says.
+    private func rows(textWidth: CGFloat, column: CGFloat, card: CGFloat) -> (rows: [(OnboardingChatLayout.Row, UIView)], turns: Set<Int>) {
         var rows: [(OnboardingChatLayout.Row, UIView)] = []
+        var turns: Set<Int> = []
+        var resulted = false
         for item in state.items {
+            if item.role == .user, item.step != nil { resulted = true }
             guard let bubble = bubbles[item.id] else { continue }
+            if resulted { turns.insert(rows.count) }
+            resulted = false
             let size = bubble.textSize(width: textWidth)
             rows.append((item.role == .agent ? .agent(size) : .user(size), bubble))
+            if let step = cards[item.id] { rows.append((.card(step.size(width: card)), step)) }
         }
         if let pending { rows.append((.user(pending.textSize(width: textWidth)), pending)) }
         if shows.hint, !shows.complete { rows.append((.note(hint.sizeThatFits(CGSize(width: column, height: 40))), hint)) }
@@ -495,7 +602,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         if shows.problem { rows.append((.problem(problem.size(width: column)), problem)) }
         if shows.complete { rows.append((.complete(complete.sizeThatFits(CGSize(width: min(column, Self.pill), height: 50))), complete)) }
         if shows.hint, shows.complete { rows.append((.problem(CGSize(width: column, height: hint.lineHeight)), hint)) }
-        return rows
+        return (rows, turns)
     }
 
     override func viewDidLayoutSubviews() {
@@ -504,17 +611,45 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let safe = LayoutInsets(view.safeAreaInsets)
         let column = OnboardingChatLayout.column(width: size.width, safeArea: safe)
 
+        // The rows first: how far down the transcript reaches says how tall the footer is.
+        let gutter = OnboardingChatLayout.gutter(face: state.avatar != nil)
+        textWidth = OnboardingChatLayout.textWidth(column: column.width)
+        let (rows, turns) = rows(textWidth: textWidth, column: column.width, card: OnboardingChatLayout.cardWidth(column: column.width, gutter: gutter))
+        let content = OnboardingChatLayout.transcript(rows.map(\.0), column: column, gutter: gutter, turns: turns).height
+
         // The footer: what the agent waits for; the bar keeps its room.
+        // With open text the options sit over the bar, which is always there.
         let barLayout = OnboardingChatLayout.textBar(column: column, field: OnboardingChatLayout.Metrics.field)
+        let labels = options.map { $0.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 50)) }
         var footerHeight = barLayout.height
-        if !options.isEmpty {
-            let placed = OnboardingChatLayout.options(options.map { $0.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 50)) }, column: column)
+        var frames: [CGRect] = []
+        if let themes {
+            // The picker in the options' place: over the bar with open text.
+            let own = OnboardingThemePicker.height(count: themes.looks.count, column: column)
+            footerHeight = state.textOpen ? OnboardingChatLayout.openFooter(over: own) : max(footerHeight, own)
+            put(themes, CGRect(x: 0, y: 0, width: size.width, height: own)) { themes.layout(column: column) }
+        } else if state.textOpen {
+            // The tallest bubble an option would make: its room is kept, so tapping one moves nothing.
+            let answer = options.map { ChatBubble.height(of: $0.title, width: textWidth) }.max() ?? 0
+            let open = OnboardingChatLayout.openFooter(options: labels, column: column, answer: answer)
+            footerHeight = open.height
+            frames = open.frames
+        } else if !options.isEmpty {
+            let placed = OnboardingChatLayout.options(labels, column: column)
             footerHeight = max(footerHeight, placed.height)
-            for (button, frame) in zip(options, placed.frames) { put(button, frame) }
+            frames = placed.frames
         }
+        // An answer just given: the room its options had is kept until what
+        // comes after fills it, so nothing above moves.
+        if let kept = held {
+            if kept - content > footerHeight { footerHeight = kept - content } else { held = nil }
+        }
+        reach = content + footerHeight
+        for (button, frame) in zip(options, frames) { put(button, frame) }
         let screen = OnboardingChatLayout.screen(size: size, safeArea: safe, keyboardTop: draggedTop ?? keyboardTop, footer: footerHeight)
         footer.setLayoutFrame(screen.footer)
-        bar.setLayoutFrame(CGRect(x: 0, y: 0, width: size.width, height: barLayout.height))
+        // The bar on the floor, whatever is over it.
+        bar.setLayoutFrame(CGRect(x: 0, y: footerHeight - barLayout.height, width: size.width, height: barLayout.height))
         field.setLayoutFrame(barLayout.field)
         send.setLayoutFrame(barLayout.send)
         text.setLayoutFrame(OnboardingChatLayout.typed(in: barLayout.field, send: barLayout.send))
@@ -523,14 +658,13 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let wasBottom = scroll.contentSize.height - scroll.bounds.height
         let pinned = scroll.contentOffset.y >= wasBottom - 4
         scroll.setLayoutFrame(screen.transcript)
-        textWidth = OnboardingChatLayout.textWidth(column: column.width)
-        let rows = rows(textWidth: textWidth, column: column.width)
-        let placed = OnboardingChatLayout.transcript(rows.map(\.0), column: column, room: max(0, screen.transcript.height - barBottom))
+        let placed = OnboardingChatLayout.transcript(rows.map(\.0), column: column, room: max(0, screen.transcript.height - barBottom), gutter: gutter, turns: turns)
         for ((_, view), place) in zip(rows, placed.rows) {
             put(view, place.frame) {
                 (view as? ChatBubble)?.place(text: place.text.offsetBy(dx: -place.frame.minX, dy: -place.frame.minY))
             }
         }
+        place(faces: gutter > 0 ? OnboardingChatLayout.faces(rows.map(\.0), placed: placed.rows, column: column, turns: turns) : [])
         scroll.contentInset.top = barBottom
         scroll.verticalScrollIndicatorInsets.top = barBottom
         scroll.contentSize = CGSize(width: size.width, height: placed.height)
@@ -541,6 +675,23 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         }
         rowCount = rows.count
         keyboard.refresh()
+    }
+
+    /// The agent's face beside each of its turns. One more comes in where
+    /// it goes; the others move with their rows.
+    private func place(faces frames: [CGRect]) {
+        while faces.count > frames.count { faces.removeLast().removeFromSuperview() }
+        while faces.count < frames.count {
+            let face = UIImageView(image: state.avatar == .happy ? ClayIconImages.chiefOfStaff : UIImage.happy("happy-team.jpg"))
+            face.contentMode = .scaleAspectFill
+            face.clipsToBounds = true
+            face.layer.cornerRadius = OnboardingChatLayout.Metrics.face / 2
+            face.isAccessibilityElement = false
+            face.accessibilityIdentifier = "cloud-chat-face"
+            scroll.insertSubview(face, at: 0)
+            faces.append(face)
+        }
+        for (face, frame) in zip(faces, frames) { put(face, frame) }
     }
 
     /// Moves `view` to `frame` by its centre and size, so a transform
@@ -663,6 +814,13 @@ private final class ChatBubble: UIView, UITextViewDelegate {
     func textSize(width: CGFloat) -> CGSize {
         let rect = attributed.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
         return CGSize(width: min(width, ceil(rect.width)), height: ceil(rect.height))
+    }
+
+    /// How tall the person's bubble saying `text` is, its words no wider than `width`.
+    static func height(of text: String, width: CGFloat) -> CGFloat {
+        let words = TextStyles.startSlideBody.attributedString(text, color: .black)
+        let rect = words.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+        return ceil(rect.height) + OnboardingChatLayout.Metrics.padding.vertical
     }
 
     /// Before it grows in: its words where they will rest, so the bubble

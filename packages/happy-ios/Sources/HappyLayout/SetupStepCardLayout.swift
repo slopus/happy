@@ -1,0 +1,91 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// A setup step's card in Happy Cloud's onboarding chat: a bigger bubble of
+/// the agent's, on the same glass with the same corners, under the words
+/// that offered it. One anatomy for every step and every phase (pending,
+/// working, done, skipped):
+///
+///     [tile]  Title
+///             Status line
+///     What the step's one tap does, in a line or two.
+///     [ Primary action          ]  Later       (or what it came to, in the same box)
+///
+/// Its height depends on its width and its words alone, never on the
+/// phase: the foot is one 44 pt box that holds the actions while the step
+/// is open and its result once it is over, so a card turns into its
+/// finished state where it is and nothing around it moves.
+public struct SetupStepCardLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let padding: CGFloat = 14
+        /// The bubbles' own corners.
+        public static let radius: CGFloat = OnboardingChatLayout.Metrics.radius
+        public static let tile: CGFloat = 40
+        public static let tileRadius: CGFloat = 12
+        public static let tileGap: CGFloat = 12
+        public static let titleLine: CGFloat = 22
+        public static let statusLine: CGFloat = 18
+        public static let bodyLine: CGFloat = 20
+        /// The body at its longest; more is cut with an ellipsis.
+        public static let bodyLines = 3
+        public static let bodyGap: CGFloat = 10
+        public static let footGap: CGFloat = 12
+        public static let foot: CGFloat = 44
+        /// Between the primary action and the one beside it.
+        public static let gap: CGFloat = 0
+        /// The second action is a word: it keeps this much around it.
+        public static let secondaryPadding: CGFloat = RoundButtonMetrics.of(.normal).paddingHorizontal
+        /// The result's glyph, and its inset in the foot.
+        public static let resultGlyph: CGFloat = 18
+        public static let resultInset: CGFloat = 14
+        public static let resultGap: CGFloat = 8
+        public static let resultLongLine: CGFloat = 16
+    }
+
+    public let size: CGSize
+    public let tile, title, status, body, foot: CGRect
+    /// The open step's actions, in `foot`; `secondary` is nil without one.
+    public let primary: CGRect
+    public let secondary: CGRect?
+    /// The finished step's result, in `foot`.
+    public let resultGlyph, resultText: CGRect
+    /// The result when it is too long for one line: two smaller ones, in the same box.
+    public let resultLong: CGRect
+
+    /// How wide the body's words may be in a card `width` wide.
+    public static func bodyWidth(_ width: CGFloat) -> CGFloat { max(0, width - 2 * Metrics.padding) }
+
+    /// `body`: the body's height at `bodyWidth` (at most `bodyLines` of
+    /// it show). `secondary`: the second action's words' width, the widest
+    /// it has in any phase, so the primary beside it never changes either;
+    /// nil: none, and the primary takes the foot.
+    public init(width: CGFloat, body bodyHeight: CGFloat, secondary words: CGFloat? = nil) {
+        typealias M = Metrics
+        let inner = max(0, width - 2 * M.padding)
+        tile = CGRect(x: M.padding, y: M.padding, width: M.tile, height: M.tile)
+        let textX = tile.maxX + M.tileGap
+        let textWidth = max(0, width - M.padding - textX)
+        title = CGRect(x: textX, y: M.padding, width: textWidth, height: M.titleLine)
+        status = CGRect(x: textX, y: title.maxY, width: textWidth, height: M.statusLine)
+        let lines = min(CGFloat(M.bodyLines), max(1, (bodyHeight / M.bodyLine).rounded(.up)))
+        body = CGRect(x: M.padding, y: tile.maxY + M.bodyGap, width: inner, height: lines * M.bodyLine)
+        foot = CGRect(x: M.padding, y: body.maxY + M.footGap, width: inner, height: M.foot)
+        if let words {
+            // A word beside the pill, at most 40% of the foot.
+            let second = min((words + 2 * M.secondaryPadding).rounded(.up), (inner * 0.4).rounded(.down))
+            secondary = CGRect(x: foot.maxX - second, y: foot.minY, width: second, height: M.foot)
+            primary = CGRect(x: foot.minX, y: foot.minY, width: max(0, inner - second - M.gap), height: M.foot)
+        } else {
+            secondary = nil
+            primary = foot
+        }
+        // In the foot's own coordinates.
+        resultGlyph = CGRect(x: M.resultInset, y: (M.foot - M.resultGlyph) / 2, width: M.resultGlyph, height: M.resultGlyph)
+        resultText = CGRect(x: resultGlyph.maxX + M.resultGap, y: (M.foot - M.bodyLine) / 2,
+                            width: max(0, inner - M.resultInset - resultGlyph.maxX - M.resultGap), height: M.bodyLine)
+        resultLong = CGRect(x: resultText.minX, y: (M.foot - 2 * M.resultLongLine) / 2, width: resultText.width, height: 2 * M.resultLongLine)
+        size = CGSize(width: width, height: foot.maxY + M.padding)
+    }
+}

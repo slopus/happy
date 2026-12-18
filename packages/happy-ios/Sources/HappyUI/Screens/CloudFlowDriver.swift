@@ -291,7 +291,21 @@ final class CloudFlowDriver {
     /// is one server's.
     private func chatScreen(_ server: CloudFlowServer?) -> CloudOnboardingChatViewController {
         if let chat = shown.last as? CloudOnboardingChatViewController, chat.server == nil || chat.server?.id == server?.server.id { return chat }
-        return made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats, store: chatPending))
+        let chat = made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats, store: chatPending))
+        chat.hosts = { [weak self] server in await self?.stepHost(for: server) }
+        return chat
+    }
+
+    /// The chat's setup steps are done on its server, so the phone signs in
+    /// to it while it chats (`CloudScreens.joinForChat`). Nil where it
+    /// can't yet (a waitlisted server, a played chat): the cards then show
+    /// what the transcript says, their actions dimmed.
+    private func stepHost(for server: CloudServer) async -> (any SetupStepHost)? {
+        if let make = CloudScreens.makeStepHost { return make(server) }
+        guard chats == nil, let id = await CloudScreens.joinForChat(server, context: context, makeFlow: makeFlow),
+              let session = Session.session(for: id, context: context) else { return nil }
+        entered[server.id] = id
+        return ClientStepHost(client: session.client, context: context, handle: HappyCloud.handle(server.name), connection: id, engine: session.engine)
     }
 
     /// The API of a chat with no account: every call is the session ended.

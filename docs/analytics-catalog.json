@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -363,6 +363,7 @@
       "step_email",
       "step_email_code",
       "step_servers",
+      "step_interview",
       "step_create_server",
       "step_waitlist",
       "step_install_desktop",
@@ -502,6 +503,7 @@
       "step_email",
       "step_email_code",
       "step_servers",
+      "step_interview",
       "step_create_server",
       "step_waitlist",
       "step_install_desktop",
@@ -1830,7 +1832,7 @@
         "ios",
         "android"
       ],
-      "fires": "An onboarding step became the top visible screen: once per arrival, not again while the person stays on it, on a re-render, or on coming back from the background; leaving the step and coming back is a new arrival. A server's own gates are onboarding_gate_viewed, never this. Desktop local setup: setup, sandbox (Windows), subscriptions, get_app (the one page for the phone: download, pair or skip), sent only after the welcome is acknowledged. Getting in, on every client: welcome (desktop's welcome with its two ways, the phones' Start), sign_in (Happy Cloud's sign-in, its providers), email (the address a code goes to), email_code (the code typed in), servers (the Happy Cloud account's servers to join), create_server, waitlist (a server waiting its turn, shown in place of the app or the next step). Phones only: install_desktop (getting Happy for the computer), pair (the scanner or link entry opened from Start or adding an account), server_sign_in (a team server's address and sign-in), qr_sign_in (a computer signing this phone in), invite (an invite link), profile (iOS only, before entering a server), restore_account (restoring a Happy CLI account by its secret key) and custom_server (a Happy CLI server's address). server_sign_in is a team server's address and sign-in on desktop too. surface is sent with every getting-in step and with nothing else, read as sign_in_completed reads it: first_launch with no account on this device, add_account with one, sign_in_again for a session that ended being signed in to again. connect_phone, notifications and done are never sent. previous_screen: the place shown just before this arrival (place), on every step.",
+      "fires": "An onboarding step became the top visible screen: once per arrival, not again while the person stays on it, on a re-render, or on coming back from the background; leaving the step and coming back is a new arrival. A server's own gates are onboarding_gate_viewed, never this. Desktop local setup: setup, sandbox (Windows), subscriptions, get_app (the one page for the phone: download, pair or skip), sent only after the welcome is acknowledged. Getting in, on every client: welcome (desktop's welcome with its two ways, the phones' Start), sign_in (Happy Cloud's sign-in, its providers), email (the address a code goes to), email_code (the code typed in), servers (the Happy Cloud account's servers to join), interview (the first successful signup chat page, once per arrival, with interview_avatar from the server), create_server, waitlist (a server waiting its turn, shown in place of the app or the next step). Phones only: install_desktop (getting Happy for the computer), pair (the scanner or link entry opened from Start or adding an account), server_sign_in (a team server's address and sign-in), qr_sign_in (a computer signing this phone in), invite (an invite link), profile (iOS only, before entering a server), restore_account (restoring a Happy CLI account by its secret key) and custom_server (a Happy CLI server's address). server_sign_in is a team server's address and sign-in on desktop too. surface is sent with every getting-in step and with nothing else, read as sign_in_completed reads it: first_launch with no account on this device, add_account with one, sign_in_again for a session that ended being signed in to again. connect_phone, notifications and done are never sent. previous_screen: the place shown just before this arrival (place), on every step.",
       "properties": {
         "step": {
           "enum": [
@@ -1847,6 +1849,7 @@
             "email",
             "email_code",
             "servers",
+            "interview",
             "create_server",
             "waitlist",
             "install_desktop",
@@ -1863,6 +1866,13 @@
           "optional": true,
           "note": "getting-in steps only"
         },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        },
         "previous_screen": {
           "enum": "place",
           "optional": true,
@@ -1877,7 +1887,7 @@
         "ios",
         "android"
       ],
-      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this device showed an organization gate (scope server in GET /v0/onboarding) during this walk, else person. lands_on: read from that 200 response alone, whatever the app then shows: chief_of_staff when it names a landingAgentId, home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
+      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this device showed an organization gate (scope server in GET /v0/onboarding) during this walk, else person. lands_on: read from that 200 response alone, whatever the app then shows: chief_of_staff when it names a landingAgentId, home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration. Send interview_avatar only for an onboarding with a completed signup interview.",
       "properties": {
         "part": {
           "enum": "onboarding_part",
@@ -1887,6 +1897,13 @@
           "enum": [
             "chief_of_staff",
             "home"
+          ],
+          "optional": true
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
           ],
           "optional": true
         },
@@ -2468,6 +2485,7 @@
             "email",
             "email_code",
             "servers",
+            "interview",
             "create_server",
             "waitlist",
             "install_desktop",

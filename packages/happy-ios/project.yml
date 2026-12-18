@@ -253,6 +253,9 @@ targets:
         buildPhase: resources
       - path: Tests/HappyCoreTests/Fixtures/subscriptions.json
         buildPhase: resources
+      # The onboarding chat's recorded conversation (-chatScript phone).
+      - path: Tests/HappyCoreTests/Fixtures/onboarding-chat-phone.json
+        buildPhase: resources
     dependencies:
       - package: HappyIOS
         product: HappyKit

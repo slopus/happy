@@ -10,6 +10,8 @@ extension Strings {
         static let placeholder = "Message"
         static let send = "Send"
         static let complete = "Complete"
+        /// The theme picker's pill, naming the look tried.
+        static func useTheme(_ name: String) -> String { "Use \(name)" }
         static let tryAgain = "Try again"
         /// A server in Your servers whose chat is still open.
         static let listedTitle = "New server"

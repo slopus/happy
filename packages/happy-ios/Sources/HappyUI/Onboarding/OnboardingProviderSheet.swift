@@ -30,6 +30,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     /// onboarding again.
     private let added: (String?) -> Void
     /// The server has no such sign-in: it is offered no more.
+    var startPrivatePlan = false
     var unavailable: ((CloudSignIn.CLI) -> Void)?
     /// The onboarding gate that opened it, if one did.
     var gate: AnalyticsEvent.OnboardingGate?
@@ -445,6 +446,10 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         placeAppeared(analyticsScreen)
+        if startPrivatePlan {
+            startPrivatePlan = false
+            if way == .plan, saveTo == .mine { startSignIn() }
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {

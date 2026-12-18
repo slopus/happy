@@ -678,6 +678,9 @@ actor ClusterServer: AgentTransport {
         if !nameless, self.gates?.contains(where: { $0.id == "profile" && $0.done == true }) != false { profileName = "Steve" }
     }
 
+    /// A gate finished somewhere else (another device paired the computer).
+    func finishGate(_ id: String) { mark(id) }
+
     private func mark(_ id: String) {
         guard let index = gates?.firstIndex(where: { $0.id == id }) else { return }
         gates?[index].done = true
@@ -689,6 +692,9 @@ actor ClusterServer: AgentTransport {
     private var onboarding: String {
         if githubActive { mark("plugins") }
         let gates = gates ?? []
+        // `-interview`: the server was named in the onboarding chat, by the agent with this face.
+        let arguments = ProcessInfo.processInfo.arguments
+        let interview = arguments.contains("-interview") ? #","interview":{"completed":true,"avatar":"\#(arguments.contains("-happyAvatar") ? "happy" : "founder")"}"# : ""
         func data(_ gate: Gate) -> String {
             switch gate.id {
             case "adminBot":
@@ -707,7 +713,7 @@ actor ClusterServer: AgentTransport {
         }
         let blocking = gates.filter(\.blocking).map { "\"\($0.id)\"" }
         let chief = #"{"name":"\#(botName)","botId":"cos","agentId":"\#(ClusterChat.agentId)","canTalk":true,"started":\#(chiefStarted)}"#
-        return #"{"finished":\#(!gates.contains(where: \.pending)),"completed":true,"owners":[{"userId":"olga","name":"Olga"}],"blocking":[\#(blocking.joined(separator: ","))],"gates":[\#(views.joined(separator: ","))],"steps":{"chiefOfStaff":\#(chief)}}"#
+        return #"{"finished":\#(!gates.contains(where: \.pending)),"completed":true,"owners":[{"userId":"olga","name":"Olga"}],"blocking":[\#(blocking.joined(separator: ","))],"gates":[\#(views.joined(separator: ","))],"steps":{"chiefOfStaff":\#(chief)}\#(interview)}"#
     }
 
     private var profile: String {

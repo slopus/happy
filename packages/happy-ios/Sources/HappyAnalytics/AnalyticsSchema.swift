@@ -124,11 +124,13 @@ public enum AnalyticsSchema {
             "paywall_restored": product,
             "paywall_cancelled": product,
             "onboarding_completed": [
+                "interview_avatar": Property(kind: .words(InterviewAvatar.allCases.map(\.rawValue)), optional: true),
                 "part": .words(E.OnboardingPart.self, optional: true), "lands_on": .words(E.LandsOn.self, optional: true),
                 "duration": .words(E.DurationBucket.self, optional: true),
             ],
             "onboarding_way_chosen": ["way": .words(E.OnboardingWay.self), "surface": .words(E.WaySurface.self)],
             "onboarding_step_viewed": [
+                "interview_avatar": Property(kind: .words(InterviewAvatar.allCases.map(\.rawValue)), optional: true),
                 "step": .words(E.OnboardingStep.self), "surface": .words(E.OnboardingSurface.self, optional: true), "previous_screen": previous,
             ],
             "sign_in_completed": [

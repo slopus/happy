@@ -35,7 +35,7 @@ final class WaitlistHarness {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("waitlist-harness", isDirectory: true)
     }
 
-    private func say(_ step: String) { print("TOUR \(step)"); fflush(stdout) }
+    func say(_ step: String) { print("TOUR \(step)"); fflush(stdout) }
 
     private func open(window: UIWindow, arguments: [String]) async {
         if arguments.contains("-push") { WaitlistPushTaps.shared.install() }
@@ -44,10 +44,31 @@ final class WaitlistHarness {
             UserDefaults(suiteName: "engineering.happy.announcements")?.removePersistentDomain(forName: "engineering.happy.announcements")
         }
         try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-        let cloud = WaitlistCloud(active: arguments.contains("-letIn"))
+        func value(_ flag: String) -> String? { arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
+        // `-chatScript phone`: the onboarding chat played from the recorded
+        // conversation, with its setup steps' cards; `-chatScript card -card
+        // <gate> [-focus github|gitlab] -phase pending|working|done|skipped`:
+        // one card in one phase. `-chatUpTo <n>` starts with the lines up to
+        // the n-th said and `-chatHold` keeps the agent from going on;
+        // `-stepWorking <gate>` shows that step's card working.
+        var script: OnboardingChatScript?
+        if let name = value("-chatScript") {
+            let phase = value("-phase") ?? "pending"
+            let lines = name == "card" ? OnboardingChatScript.card(step: value("-card") ?? "computer", focus: value("-focus"), phase: phase)
+                : OnboardingChatScript.recording("onboarding-chat-" + name)
+            let played = OnboardingChatScript(lines: lines, upTo: name == "card" ? lines.count - 1 : value("-chatUpTo").flatMap(Int.init),
+                                              holds: arguments.contains("-chatHold"), avatar: arguments.contains("-happyAvatar") ? "happy" : "founder",
+                                              pace: value("-chatPace").flatMap(Double.init) ?? (arguments.contains("-chatAuto") ? 3.4 : 1.4))
+            script = played
+            // `-phase waiting`: the person's part done, the card waiting on the computer.
+            let working = value("-stepWorking") ?? (name == "card" && (phase == "working" || phase == "waiting") ? value("-card") ?? "computer" : nil)
+            let host = ScriptStepHost(script: played, working: working, waits: phase == "waiting", holds: arguments.contains("-chatHold") || name == "card")
+            CloudScreens.makeStepHost = { _ in host }
+        }
+        let cloud = WaitlistCloud(active: arguments.contains("-letIn"), script: script)
         // `-gates`: the server's onboarding, as the cluster harness takes it
         // (`profile:done,avatar,mobileApp`): its next step opens once let in.
-        let daemon = ClusterServer(gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil })
+        let daemon = ClusterServer(installed: !arguments.contains("-interview"), gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil })
         // The already open account has finished onboarding. Only the newly
         // admitted server takes the steps provided by the fixture.
         let other = ClusterServer()
@@ -69,6 +90,19 @@ final class WaitlistHarness {
         self.account = account
         account.agentConnections.tokens = OAuthTokenClient(http: cloud)
         let context = AppContext(account: account, variant: .development, version: "waitlist-harness")
+        // `-realSteps`: the cards do their steps for real against the stand-in
+        // server's gates (`-gates`): Skip is its skip route, GitHub its plugin
+        // sign-in, and a gate that turns done elsewhere (`-gateDone <gate>
+        // -gateDoneAfter <s>`) turns its card done. The played chat is told
+        // what the gates did, as the real one sees them itself.
+        if arguments.contains("-realSteps"), let script {
+            ClientStepHost.interval = .seconds(1)
+            let host = BridgedStepHost(ClientStepHost(client: AgentClient(transport: daemon, token: "harness"), context: context, handle: "hello"), script: script)
+            CloudScreens.makeStepHost = { _ in host }
+            if let gate = value("-gateDone"), let seconds = value("-gateDoneAfter").flatMap(Double.init) {
+                Task { try? await Task.sleep(for: .seconds(seconds)); await daemon.finishGate(gate); self.say("GATE DONE \(gate)") }
+            }
+        }
         await account.restore()
         func top() -> UIViewController? {
             var top = window.rootViewController
@@ -164,6 +198,35 @@ final class WaitlistHarness {
         // on the waitlist and has none, so the handle's form is its screen.
         let driver = CloudScreens.driver(for: context)
         driver.makeFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
+        if arguments.contains("-interview") {
+            // Use the app's shell so switching to the named account actually opens its gates.
+            let coordinator = AppCoordinator(window: window, context: context)
+            self.coordinator = coordinator
+            coordinator.start()
+            guard let phone = (window.rootViewController as? ShellViewController)?.phone else { return }
+            for _ in 0..<100 where phone.topViewController == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            phone.pushViewController(driver.begin(), animated: false)
+            // `-chatAuto`: the person's side of the recording, played through
+            // the screen's own controls (an option's button, the composer, a
+            // card's actions), saying `TOUR SHOT <name>` and holding still at
+            // each moment for a screenshot, and `TOUR HOLD` with how far the
+            // rows above moved when an answer was given (0 is none).
+            if arguments.contains("-chatAuto"), let name = value("-chatScript") {
+                await autoplay(OnboardingChatScript.recording("onboarding-chat-" + name), window: window, top: top)
+                return
+            }
+            // `-chatComplete`: Complete tapped once it is offered, as a finger would.
+            if arguments.contains("-chatComplete") {
+                for _ in 0..<200 {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard let complete = find("cloud-chat-complete", in: window) as? RoundButton else { continue }
+                    try? await Task.sleep(for: .milliseconds(600))
+                    complete.onTap?()
+                    break
+                }
+            }
+            return
+        }
         let navigation = UINavigationController(rootViewController: StartViewController(context: context))
         navigation.pushViewController(driver.begin(), animated: false)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -249,7 +312,8 @@ actor WaitlistCloud: HTTPTransport {
     private(set) var accessRequests = 0
     /// The handle is reserved: the account's list has its server.
     private var made = false
-    init(active: Bool) { self.active = active }
+    private let script: OnboardingChatScript?
+    init(active: Bool, script: OnboardingChatScript? = nil) { self.active = active; self.script = script }
     /// The operator lets the server in (`set_server_access active`).
     func letIn() { active = true }
 
@@ -267,6 +331,31 @@ actor WaitlistCloud: HTTPTransport {
         let origin = HappyCloud.server(named: "hello")
         if url.hasPrefix(HappyCloud.api) {
             accountsRequests += 1
+            // The same sign-in and workspace as the waitlist test, with the temporary
+            // server about to be named and both setup suggestions on its last turn.
+            if ProcessInfo.processInfo.arguments.contains("-interview") {
+                let temporary = #"{"id":"s1","name":"new-abcdefghijklmnopqrstuvwxyz","url":"","role":"owner","onboarding_chat_open":true}"#
+                switch (request.method, path) {
+                case ("GET", "/v1/servers") where !made:
+                    return json(200, #"{"servers":[],"server_waitlist":false,"onboarding_chat":true,"account":{"id":"a1","email":"alex@example.com"}}"#)
+                case ("POST", "/v1/servers"):
+                    return json(201, #"{"server":\#(temporary)}"#)
+                case ("GET", "/v1/servers/s1/onboarding-chat") where script != nil, ("POST", "/v1/servers/s1/onboarding-chat/messages") where script != nil:
+                    guard let script else { break }
+                    let answer: Data
+                    if request.method == "POST" {
+                        answer = await script.send(try JSONDecoder().decode([String: String].self, from: request.body ?? Data()), server: temporary)
+                    } else {
+                        let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                        answer = await script.read(after: query.first { $0.name == "after" }?.value, wait: query.first { $0.name == "wait" }?.value.flatMap(Int.init) ?? 0, server: temporary)
+                    }
+                    return HTTPResponse(status: 200, body: answer, headers: ["Content-Type": "application/json"])
+                case ("POST", "/v1/servers/s1/onboarding-chat/complete"):
+                    made = true
+                    return json(200, #"{"server":{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}}"#)
+                default: break
+                }
+            }
             switch (request.method, path) {
             case ("GET", "/v1/me"): return json(200, #"{"account":{"id":"a1","email":"alex@example.com"}}"#)
             // The list, the waitlist's setting and the account, in one answer.
