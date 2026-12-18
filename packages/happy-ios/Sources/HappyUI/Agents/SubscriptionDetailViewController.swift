@@ -128,21 +128,6 @@ final class SubscriptionDetailViewController: SettingsPageViewController {
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .refresh, primaryAction: UIAction { _ in refresh() })
     }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.reload() }
-    }
-
-    /// The trailing value is a fixed, single line. At accessibility sizes
-    /// give the amount the full-width, scaling line below its title.
-    private func amountRow(_ id: String, _ title: String, _ amount: Money) -> Row {
-        let text = Payments.text(amount)
-        if traitCollection.preferredContentSizeCategory.isAccessibilityCategory {
-            return Row(id: id, title: title, accessory: .none, subtitle: text)
-        }
-        return Row(id: id, title: title, value: text, accessory: .none)
-    }
-
     func updated() {
         if let offered, offered != source.item(id) {
             confirmation?.dismiss(animated: true)
@@ -181,9 +166,9 @@ final class SubscriptionDetailViewController: SettingsPageViewController {
         if let reason = Description.reason(item) ?? item.notice.map({ _ in Text.title }) {
             var issue = [Row(id: "subscription-notice", title: reason, accessory: .none, subtitle: item.notice, subtitleLines: 0)]
             if item.inGrace, let account = account() {
-                issue.append(amountRow("subscription-credit", Text.serverCredit, account.available))
+                issue.append(Row(id: "subscription-credit", title: Text.serverCredit, value: Payments.text(account.available), accessory: .none))
                 if let cap = account.cap {
-                    issue.append(amountRow("subscription-cap", Text.remaining, cap.remaining))
+                    issue.append(Row(id: "subscription-cap", title: Text.remaining, value: Payments.text(cap.remaining), accessory: .none))
                 }
             }
             cards.append(issue)
