@@ -50,7 +50,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -103,6 +105,11 @@ object QrScannerSpec {
     val torchSize = 56.dp
     val torchIcon = 26.dp
     val torchBottom = 32.dp
+    /** The least between the hint and the torch under it. */
+    val torchGap = 16.dp
+    val progressGap = 16.dp
+    /** [PrismProgress]'s height: its seven-piece H and its line. */
+    val progressHeight = 54.dp
     val scrim = Color(0x80000000)
     val menuMinWidth = 220.dp
     val menuIcon = 22.dp
@@ -125,7 +132,12 @@ object QrScannerSpec {
  * a 56 round torch button (white 20%, white 26 bolt, filled while on) sits
  * centred 32 above the navigation bar; in a window wider than tall, where
  * the hint takes the room below, it sits centred 32 in from the end (past
- * a side navigation bar or cutout) instead. Without the camera permission: no
+ * a side navigation bar or cutout) instead. Upright, the hint (at its
+ * height for the words and font size) keeps 16 above the torch and the
+ * torch its 32 above the navigation bar: in a short window the square rises
+ * (never over the close button or the explanation), then shrinks, never
+ * below 120; where even that leaves no room, the torch moves up into the
+ * close button's row, centred, at its 44. Without the camera permission: no
  * scrim, the message (17/24, white, centred, 32 in) and Open Settings 24
  * under it, centred vertically. [torchOn] is null when the camera has no
  * flash.
@@ -165,10 +177,32 @@ fun QrScannerScreen(
                 val explanationTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + QrScannerSpec.closeTop + QrScannerSpec.closeSize + QrScannerSpec.explanationGap
                 // The square under the explanation: centred where it fits, else 24 below it, smaller where the room under it runs short.
                 val lowest = if (explanation != null) explanationTop + explained + QrScannerSpec.hintGap else 0.dp
-                val side = viewfinderSide(maxWidth, maxHeight).let { side ->
+                val square = viewfinderSide(maxWidth, maxHeight).let { side ->
                     if (explanation == null) side else minOf(side, maxHeight - QrScannerSpec.explainedRoomBelow - lowest).coerceAtLeast(QrScannerSpec.viewfinderMin)
                 }
-                val top = maxOf((maxHeight - side) / 2, lowest)
+                // Upright, what goes under the square keeps clear of the torch and the navigation bar: the hint (or the H's progress) at its
+                // height for the words and font size, then the torch. The square rises, then shrinks, for them; where even 120 leaves no
+                // room for the torch, the torch goes up beside the close button instead.
+                val upright = maxWidth <= maxHeight
+                val words = rememberTextMeasurer()
+                val hintHeight = with(LocalDensity.current) {
+                    val width = (maxWidth - QrScannerSpec.hintPadding * 2).roundToPx().coerceAtLeast(0)
+                    listOf(R.string.scan_hint, R.string.scan_h_failed).maxOf { id ->
+                        words.measure(stringResource(id), QrScannerSpec.hint, constraints = Constraints(maxWidth = width)).size.height.toDp()
+                    }
+                }
+                val under = maxOf(QrScannerSpec.hintGap + hintHeight, QrScannerSpec.progressGap + QrScannerSpec.progressHeight) +
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val torchRoom = QrScannerSpec.torchGap + QrScannerSpec.torchSize + QrScannerSpec.torchBottom
+                // Risen, the square still keeps under the close button.
+                val highest = maxOf(lowest, explanationTop)
+                val placeWithTorch = placeViewfinder(square, maxHeight, highest, under + torchRoom)
+                val torchUp = upright && torchOn != null && !placeWithTorch.fits
+                val (top, side) = when {
+                    !upright -> maxOf((maxHeight - square) / 2, lowest) to square
+                    torchOn != null && !torchUp -> placeWithTorch.top to placeWithTorch.side
+                    else -> placeViewfinder(square, maxHeight, highest, under).let { it.top to it.side }
+                }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val s = side.toPx()
                     val hole = RoundRect(
@@ -207,7 +241,7 @@ fun QrScannerScreen(
                         .border(QrScannerSpec.viewfinderStroke, Color.White, RoundedCornerShape(QrScannerSpec.viewfinderRadius)),
                 )
                 if (prismPages in 1..4) {
-                    PrismProgress(prismPages, Modifier.align(Alignment.TopCenter).offset(y = top + side + 16.dp))
+                    PrismProgress(prismPages, Modifier.align(Alignment.TopCenter).offset(y = top + side + QrScannerSpec.progressGap))
                 } else {
                     Text(
                         text = stringResource(if (prismFailed) R.string.scan_h_failed else R.string.scan_hint),
@@ -229,18 +263,23 @@ fun QrScannerScreen(
                         contentDescription = stringResource(if (torchOn) R.string.scan_torch_off else R.string.scan_torch_on),
                         role = Role.Switch,
                         onClick = onTorch,
-                        modifier = if (maxWidth > maxHeight) {
-                            Modifier
+                        modifier = when {
+                            !upright -> Modifier
                                 .align(Alignment.CenterEnd)
                                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.End))
                                 .padding(end = QrScannerSpec.torchBottom)
-                        } else {
-                            Modifier
+                                .size(QrScannerSpec.torchSize)
+                            torchUp -> Modifier
+                                .align(Alignment.TopCenter)
+                                .windowInsetsPadding(WindowInsets.statusBars)
+                                .padding(top = QrScannerSpec.closeTop)
+                                .size(QrScannerSpec.closeSize)
+                            else -> Modifier
                                 .align(Alignment.BottomCenter)
                                 .windowInsetsPadding(WindowInsets.navigationBars)
                                 .padding(bottom = QrScannerSpec.torchBottom)
+                                .size(QrScannerSpec.torchSize)
                         }
-                            .size(QrScannerSpec.torchSize)
                             .testTag(QrScannerTags.TORCH),
                     )
                 }
@@ -307,6 +346,20 @@ private fun ScannerWaysMenu(open: Boolean, ways: List<ScannerWay>, serverLabel: 
         }
     }
     if (help) GetHelpAlert(onDismiss = { help = false })
+}
+
+/** Where the square goes: its [top] and [side], and whether what is under it [fits] above the window's end. */
+internal data class ViewfinderPlace(val top: Dp, val side: Dp, val fits: Boolean)
+
+/**
+ * The square of [side] in a window [height] tall, no higher than [lowest], with [under] kept below it: centred where
+ * that fits, else risen, else smaller, never below 120.
+ */
+internal fun placeViewfinder(side: Dp, height: Dp, lowest: Dp, under: Dp): ViewfinderPlace {
+    val limit = height - under
+    val top = maxOf(minOf((height - side) / 2, limit - side), lowest)
+    val fitted = minOf(side, limit - top).coerceAtLeast(QrScannerSpec.viewfinderMin)
+    return ViewfinderPlace(top, fitted, top + fitted <= limit)
 }
 
 /** The square's side in a window of [width] × [height]. */

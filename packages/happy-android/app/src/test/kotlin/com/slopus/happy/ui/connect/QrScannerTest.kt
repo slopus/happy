@@ -9,6 +9,7 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.core.app.ActivityOptionsCompat
@@ -231,5 +233,60 @@ class QrScannerTest {
         assertEquals(260.dp, viewfinderSide(411.dp, 891.dp))
         assertEquals(204.dp, viewfinderSide(300.dp, 891.dp))
         assertEquals(120.dp, viewfinderSide(891.dp, 300.dp))
+    }
+
+    /**
+     * A 360 × 592 window, a 360 × 640 phone above its three-button navigation
+     * bar: the two-line hint keeps 16 above the torch, the square rising and
+     * shrinking under the explanation for it.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h592dp-xxhdpi")
+    fun aShortWindowKeepsTheHintAboveTheTorch() {
+        rule.setHappyContent(dark = true) {
+            QrScannerScreen(CameraAccess.Granted, torchOn = false, onTorch = {}, onBack = {}, onOpenSettings = {}, explanation = EXPLANATION) {}
+        }
+        val explanation = rule.node(QrScannerTags.EXPLANATION).bounds
+        val square = rule.node(QrScannerTags.VIEWFINDER).bounds
+        val hint = rule.node(QrScannerTags.HINT).bounds
+        val torch = rule.node(QrScannerTags.TORCH).bounds
+        assertTrue("the square under the explanation", square.top >= explanation.bottom + 24.dp - 0.5.dp)
+        assertTrue("the hint ends at ${hint.bottom}, 16 above the torch at ${torch.top}", hint.bottom + 16.dp <= torch.top + 0.5.dp)
+        assertBox("torch", torch, 152.dp, 504.dp, 56.dp, 56.dp)
+    }
+
+    /** At twice the text there is no room under the square for the torch: it joins the close button's row, centred. */
+    @Test
+    @Config(qualifiers = "w360dp-h592dp-xxhdpi")
+    fun atLargeTextTheTorchGoesUpBesideTheClose() {
+        var torches = 0
+        rule.setHappyContent(dark = true) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                QrScannerScreen(CameraAccess.Granted, torchOn = false, onTorch = { torches++ }, onBack = {}, onOpenSettings = {},
+                    ways = listOf(ScannerWay.EnterLink), explanation = EXPLANATION) {}
+            }
+        }
+        val close = rule.node(QrScannerTags.CLOSE).bounds
+        assertBox("torch", rule.node(QrScannerTags.TORCH).bounds, 158.dp, close.top, 44.dp, 44.dp)
+        val explanation = rule.node(QrScannerTags.EXPLANATION).bounds
+        val square = rule.node(QrScannerTags.VIEWFINDER).bounds
+        val hint = rule.node(QrScannerTags.HINT).bounds
+        assertTrue("the square under the explanation", square.top >= explanation.bottom + 24.dp - 0.5.dp)
+        assertTrue("the hint ends at ${hint.bottom}, in the window", hint.bottom <= 592.dp + 0.5.dp)
+        rule.onNodeWithContentDescription("Turn on flashlight").performClick()
+        assertEquals(1, torches)
+        rule.node(QrScannerTags.MORE).assertExists()
+    }
+
+    @Test
+    fun theSquareIsCentredWhereItFitsElseRisesThenShrinks() {
+        assertEquals(ViewfinderPlace(315.5.dp, 260.dp, true), placeViewfinder(260.dp, 891.dp, 0.dp, 174.dp))
+        assertEquals(ViewfinderPlace(150.dp, 260.dp, true), placeViewfinder(260.dp, 600.dp, 100.dp, 190.dp))
+        assertEquals(ViewfinderPlace(200.dp, 210.dp, true), placeViewfinder(260.dp, 600.dp, 200.dp, 190.dp))
+        assertEquals(ViewfinderPlace(400.dp, 120.dp, false), placeViewfinder(260.dp, 600.dp, 400.dp, 190.dp))
+    }
+
+    private companion object {
+        const val EXPLANATION = "Pair this phone while you set up Local Happy on your computer, or later in Settings › Mobile access."
     }
 }
