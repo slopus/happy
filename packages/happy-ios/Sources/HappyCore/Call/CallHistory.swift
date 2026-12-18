@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(OSLog)
+import OSLog
+#endif
 
 /// How a call ended, as the next call's recap says it. Only a call that
 /// went live has one.
@@ -188,25 +191,49 @@ public struct OfflineCallHistoryStore: CallHistoryStore {
 /// unlocked, never backed up, and gone with the account's data.
 public struct FileCallHistoryStore: CallHistoryStore {
     private let url: URL
+    private let failed: @Sendable (Error) -> Void
 
-    public init(url: URL) {
+    /// `failed` hears every write that didn't land; by default it is logged.
+    public init(url: URL, failed: @escaping @Sendable (Error) -> Void = FileCallHistoryStore.log) {
         self.url = url
+        self.failed = failed
     }
 
     /// After the writes already asked for.
     public func read() -> Data? { OfflineCallHistoryStore.queue.sync { try? Data(contentsOf: url) } }
 
     public func write(_ data: Data) {
-        OfflineCallHistoryStore.queue.async { [url] in
-            #if canImport(Darwin)
-            try? data.write(to: url, options: [.atomic, .completeFileProtection])
-            var excluded = url
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try? excluded.setResourceValues(values)
-            #else
-            try? data.write(to: url, options: .atomic)
-            #endif
+        OfflineCallHistoryStore.queue.async { [url, failed] in
+            do { try Self.save(data, to: url) } catch { failed(error) }
         }
     }
+
+    /// Complete protection is the phone's: a Mac (a test host, an account
+    /// without a keybag) refuses its class with EPERM, so it is asked for
+    /// only on iOS. Backup exclusion is best effort; the file is written.
+    static func save(_ data: Data, to url: URL) throws {
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+        #if canImport(Darwin)
+        var excluded = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? excluded.setResourceValues(values)
+        #endif
+    }
+
+    public static let log: @Sendable (Error) -> Void = { error in
+        #if canImport(OSLog)
+        logger.error("Call history was not saved: \(String(describing: error), privacy: .public)")
+        #else
+        print("Call history was not saved: \(error)")
+        #endif
+    }
+
+    #if canImport(OSLog)
+    private static let logger = Logger(subsystem: "app.happy", category: "CallHistory")
+    #endif
 }

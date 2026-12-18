@@ -256,6 +256,23 @@ final class CallHappyCLITests: XCTestCase {
         XCTAssertEqual(store.read(), Data("[1]".utf8), "read after the writes already asked for")
         XCTAssertEqual(FileCallHistoryStore(url: url).read(), Data("[1]".utf8))
     }
+
+    func testAHappyAccountsHistorySaysAWriteDidNotLand() throws {
+        let url = TestScratch.directory.appendingPathComponent("missing-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("call-history.json")
+        let failures = Failures()
+        let store = FileCallHistoryStore(url: url, failed: { failures.add($0) })
+        store.write(Data("[1]".utf8))
+        XCTAssertNil(store.read())
+        XCTAssertEqual(failures.count, 1, "a lost write is heard, never silent")
+    }
+}
+
+private final class Failures: @unchecked Sendable {
+    private let lock = NSLock()
+    private var errors: [Error] = []
+    func add(_ error: Error) { lock.withLock { errors.append(error) } }
+    var count: Int { lock.withLock { errors.count } }
 }
 
 /// `FakeCallTargets` as a Happy account's: what new work it refuses.

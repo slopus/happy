@@ -150,10 +150,9 @@ public actor OfflineFile {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? url.setResourceValues(values)
-            try? data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtection])
-            #else
-            try? data.write(to: folder.appendingPathComponent(name), options: .atomic)
             #endif
+            // Its files are call history today, so a lost write is logged as one.
+            do { try FileCallHistoryStore.save(data, to: folder.appendingPathComponent(name)) } catch { FileCallHistoryStore.log(error) }
         }
     }
 
