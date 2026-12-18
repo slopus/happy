@@ -18,10 +18,12 @@ final class SubscriptionAmountTests: XCTestCase {
         func close() async {}
     }
 
-    /// Settings rows never put a value on a second line: the credit and
-    /// cap stay whole on one line at the row's trailing end, beside their
-    /// titles, at every text size and width.
-    func testGraceAmountsStayWholeOnTheirRowAtEverySize() async throws {
+    /// Settings rows never wrap a title or a value (Steve): the credit and
+    /// cap are stock rows at every text size and width, the title one
+    /// 17 pt line, cut with an ellipsis where it must, beside the whole
+    /// amount, at the native row height; VoiceOver reads both in full. The
+    /// notice above them still wraps at the person's text size.
+    func testGraceAmountRowsStayOneLineAtEverySize() async throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "subscriptions", withExtension: "json"))
         let get = try XCTUnwrap(JSONValue.decode(Data(contentsOf: url))["get"])
         let server = try Fixture(subscriptions: JSONEncoder().encode(get))
@@ -34,6 +36,7 @@ final class SubscriptionAmountTests: XCTestCase {
             "cap": .object(["limit": .object(["minor": .number(100_000_000)]), "remaining": .object(["minor": .number(98_765_432)])]),
         ])))
         let amounts = ["subscription-credit": account.available, "subscription-cap": try XCTUnwrap(account.cap).remaining]
+        let titles = ["subscription-credit": Strings.ServerSubscriptions.serverCredit, "subscription-cap": Strings.ServerSubscriptions.remaining]
         for width in [320, 375, 440] as [CGFloat] {
             let page = SubscriptionDetailViewController(id: "plan-1", server: "Studio", source: source, account: { account }, refresh: {})
             let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 667))
@@ -52,7 +55,16 @@ final class SubscriptionAmountTests: XCTestCase {
                     XCTAssertEqual(labels.count, 2, "\(id) at \(size.rawValue), \(width) pt")
                     let amount = try XCTUnwrap(labels.first { $0.text == Payments.text(money) })
                     let title = try XCTUnwrap(labels.first { $0 !== amount })
-                    XCTAssertEqual(row.accessibilityLabel, "\(try XCTUnwrap(title.text)), \(Payments.text(money))")
+                    let words = try XCTUnwrap(titles[id])
+                    XCTAssertEqual(title.text, words)
+                    XCTAssertEqual(row.accessibilityLabel, "\(words), \(Payments.text(money))")
+                    XCTAssertEqual(row.bounds.height, 52, "\(id) at \(size.rawValue), \(width) pt")
+                    XCTAssertEqual(title.numberOfLines, 1)
+                    XCTAssertEqual(title.lineBreakMode, .byTruncatingTail)
+                    XCTAssertEqual(title.font.pointSize, 17)
+                    XCTAssertEqual(title.bounds.height, ceil(title.font.lineHeight), accuracy: 1)
+                    XCTAssertLessThanOrEqual(title.frame.maxX, amount.frame.minX)
+                    XCTAssertTrue(row.bounds.contains(title.frame))
                     XCTAssertEqual(amount.numberOfLines, 1)
                     XCTAssertEqual(amount.bounds.height, ceil(amount.font.lineHeight), accuracy: 1)
                     XCTAssertEqual(amount.font.pointSize, 17)
@@ -62,6 +74,11 @@ final class SubscriptionAmountTests: XCTestCase {
                     XCTAssertGreaterThan(amount.frame.minX, title.frame.maxX)
                     XCTAssertEqual(amount.frame.midY, title.frame.midY, accuracy: 1)
                 }
+                let notice = try XCTUnwrap(rows.first { $0.accessibilityIdentifier == "settings:subscription-notice" })
+                let lines = notice.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden }
+                XCTAssertEqual(lines.count, 2)
+                XCTAssertTrue(lines.allSatisfy { $0.numberOfLines == 0 })
+                if size.isAccessibilityCategory { XCTAssertTrue(lines.allSatisfy { $0.font.pointSize > 17 }) }
             }
         }
     }

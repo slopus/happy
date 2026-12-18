@@ -194,9 +194,12 @@ final class SubscriptionDetailViewController: SettingsPageViewController {
             }
             cards.append(actions.withHeader(Text.manage))
         }
+        // An amount's row is a stock one: its title on one line beside
+        // the value, never wrapped (Steve); VoiceOver reads it whole.
+        let amounts: Set = ["subscription-credit", "subscription-cap"]
         return cards.map { card in card.map { row in
             var row = row
-            row.wrapsText = true
+            row.wrapsText = !amounts.contains(row.id)
             return row
         } }
     }
