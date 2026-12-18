@@ -694,6 +694,8 @@ ${chalk.bold('To clean up runaway processes:')} Use ${chalk.cyan('happy doctor c
           console.error(chalk.red(`Invalid --claude-env format: ${envArg}. Expected KEY=VALUE`))
           process.exit(1)
         }
+      } else if (arg === '--throng' && (args.indexOf('--') === -1 || i < args.indexOf('--'))) {
+        options.throng = true
       } else if (arg === '--chrome') {
         chromeOverride = true
         // We'll add --chrome to claudeArgs after resolving settings default
@@ -754,6 +756,7 @@ ${chalk.bold('Examples:')}
   happy resume cmmij8      Resume a previous session by Happy session ID
   happy --yolo             Start with bypassing permissions
                             happy sugar for --dangerously-skip-permissions
+  happy --throng           Install and launch Throng via mise for this Claude session
   happy --chrome           Enable Chrome browser access for this session
   happy --no-chrome        Disable Chrome even if default is on
   happy --no-sandbox       Disable Happy sandbox for this session
