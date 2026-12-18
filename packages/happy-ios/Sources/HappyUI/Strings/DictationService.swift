@@ -18,6 +18,22 @@ extension Strings {
         static var urlMessage: String { "The base URL of an OpenAI-compatible service. Recordings go to /v1/audio/transcriptions there." }
         static var urlInvalid: String { "Enter an https:// address, or http:// to a device on your local network." }
         static var model: String { "Model" }
+        static var modelOther: String { "Other…" }
+        static var modelsNeedURL: String { "Set a server URL to see models." }
+        static var modelsLoading: String { "Loading models…" }
+        static var modelsEmpty: String { "No transcription models listed. Enter a name." }
+        static var modelUnlisted: String { "Not listed by the server" }
+        static var modelWarning: String { "The server doesn’t list this model. It may use a different model or reject the recording." }
+        static var testUnlisted: String { "Model not listed by the server" }
+        static func modelsFailure(_ error: TranscriptionFailure) -> String {
+            switch error {
+            case .unauthorized: "Check the API key to see models."
+            case .rejected(404): "No model list here (404). Enter a name."
+            case .timedOut: "Model list timed out. Enter a name."
+            case .malformed: "Can’t read the model list. Enter a name."
+            default: "Can’t fetch models. Enter a name."
+            }
+        }
         static var modelMessage: String { "The model name the service expects, for example whisper-1." }
         static var key: String { "API key" }
         static var keySet: String { "Set" }

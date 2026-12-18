@@ -18,6 +18,15 @@ Settings › Agents › Dictation (this device's, for every account here):
   is not doubled). `https` only, or `http` to this device or the local
   network (`localhost`, `*.local`, private, loopback and CGNAT addresses).
 - **Model**: the `model` field, `whisper-1` unless changed.
+  Opening Dictation or editing the address or key fetches `GET <base>/v1/models`
+  with the same `/v1` rule and origin-bound key, even when dictation runs on
+  the phone. This sends no audio. The list request has a five-second timeout
+  and is never logged. Choose a server ID or use *Other…* to type one.
+  The current name stays checked and is marked if missing from the list.
+  Only on `api.openai.com` does the menu narrow the long list to names
+  containing `whisper` or `transcribe`. Other hosts can use any names.
+  Without an address or usable choices, a short hint explains why the row
+  opens the text editor directly.
 - **API key**: optional, sent as `Authorization: Bearer …`. Kept in the
   Keychain as the app's own item (service `happy-ios:transcription`,
   `AfterFirstUnlockThisDeviceOnly`), never shown again, never logged, not
@@ -29,6 +38,9 @@ Settings › Agents › Dictation (this device's, for every account here):
   says whether the service answered as one should; the row keeps the
   answer (*Works*, *Failed*) while those settings stay unchanged. It runs only on that
   tap, also while *On this iPhone* is chosen; it carries no recording.
+  It waits for a pending list and retries a failed lookup. Even a successful
+  probe warns if the model is missing from the full server list, including
+  an empty list. A service can silently fall back to another model.
   The silence goes as a WAV, while recordings go as AAC in an M4A file
   (`audio/mp4`, which OpenAI's API accepts): a service that can't read M4A
   (whisper.cpp's server without `--convert`) can pass the test, and its

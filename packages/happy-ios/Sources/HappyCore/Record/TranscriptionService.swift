@@ -30,11 +30,20 @@ public struct TranscriptionService: Equatable, Sendable {
 
     public static let defaultModel = "whisper-1"
 
-    public var endpoint: URL {
+    public var endpoint: URL { endpoint("audio/transcriptions") }
+    public var modelsEndpoint: URL { endpoint("models") }
+
+    private func endpoint(_ resource: String) -> URL {
         var base = baseURL.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        let path = base.hasSuffix("/v1") ? "/audio/transcriptions" : "/v1/audio/transcriptions"
-        return URL(string: base + path) ?? baseURL
+        if !base.hasSuffix("/v1") { base += "/v1" }
+        return URL(string: "\(base)/\(resource)") ?? baseURL
+    }
+
+    fileprivate var headers: [String: String] {
+        var headers = ["Accept": "application/json"]
+        if let key = apiKey, !key.isEmpty { headers["Authorization"] = "Bearer \(key)" }
+        return headers
     }
 
     /// The base URL as typed, if it is one the app sends audio to: https,
@@ -229,7 +238,29 @@ public enum TranscriptionFailure: Error, Equatable, Sendable {
     case cancelled
 }
 
-/// One upload to an OpenAI-compatible transcription endpoint.
+/// Keep the full set for checking custom names, even on OpenAI where
+/// the picker hides chat models. A successful empty list is meaningful.
+public struct TranscriptionModels: Sendable {
+    public let ids: Set<String>
+    public let choices: [String]
+
+    init(body: Data, baseURL: URL) throws(TranscriptionFailure) {
+        struct List: Decodable {
+            struct Model: Decodable { let id: String }
+            let data: [Model]
+        }
+        guard let list = try? JSONDecoder().decode(List.self, from: body) else { throw .malformed }
+        let names = list.data.map { $0.id.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard names.allSatisfy({ !$0.isEmpty && $0.rangeOfCharacter(from: .controlCharacters) == nil }) else { throw .malformed }
+        ids = Set(names)
+        let openAI = baseURL.host?.lowercased() == "api.openai.com"
+        choices = ids.filter { id in
+            !openAI || id.lowercased().contains("whisper") || id.lowercased().contains("transcribe")
+        }.sorted()
+    }
+}
+
+/// Requests to an OpenAI-compatible transcription endpoint.
 public struct TranscriptionClient: Sendable {
     public static let defaultTimeout: Duration = .seconds(60)
 
@@ -246,20 +277,31 @@ public struct TranscriptionClient: Sendable {
     /// An empty string means the service heard nothing.
     public func transcribe(_ audio: Data, fileName: String, mimeType: String, language: String?, service: TranscriptionService) async throws(TranscriptionFailure) -> String {
         let request = Self.request(audio, fileName: fileName, mimeType: mimeType, language: language, service: service, boundary: "happy-\(UUID().uuidString)")
-        let response: HTTPResponse
+        let body = try await send(request, timeout: timeout)
+        struct Answer: Decodable { var text: String }
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: body) else { throw .malformed }
+        return answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public func models(_ service: TranscriptionService) async throws(TranscriptionFailure) -> TranscriptionModels {
+        let request = HTTPRequest(method: "GET", url: service.modelsEndpoint, headers: service.headers)
+        let body = try await send(request, timeout: min(timeout, .seconds(5)))
+        return try TranscriptionModels(body: body, baseURL: service.baseURL)
+    }
+
+    private func send(_ request: HTTPRequest, timeout: Duration) async throws(TranscriptionFailure) -> Data {
         do {
-            response = try await send(request)
+            let response = try await response(request, timeout: timeout)
+            return try Self.body(response)
         } catch let failure as TranscriptionFailure {
             throw failure
         } catch {
             throw Self.failure(error)
         }
-        return try Self.text(response)
     }
 
-    private func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+    private func response(_ request: HTTPRequest, timeout: Duration) async throws -> HTTPResponse {
         let transport = transport
-        let timeout = timeout
         return try await withThrowingTaskGroup(of: HTTPResponse?.self) { group in
             group.addTask { try await transport.send(request) }
             group.addTask {
@@ -284,20 +326,14 @@ public struct TranscriptionClient: Sendable {
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\nContent-Type: \(mimeType)\r\n\r\n".utf8))
         body.append(audio)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        var headers = [
-            "Content-Type": "multipart/form-data; boundary=\(boundary)",
-            "Accept": "application/json",
-        ]
-        if let key = service.apiKey, !key.isEmpty { headers["Authorization"] = "Bearer \(key)" }
+        var headers = service.headers
+        headers["Content-Type"] = "multipart/form-data; boundary=\(boundary)"
         return HTTPRequest(method: "POST", url: service.endpoint, headers: headers, body: body)
     }
 
-    static func text(_ response: HTTPResponse) throws(TranscriptionFailure) -> String {
+    private static func body(_ response: HTTPResponse) throws(TranscriptionFailure) -> Data {
         switch response.status {
-        case 200..<300:
-            struct Answer: Decodable { var text: String }
-            guard let answer = try? JSONDecoder().decode(Answer.self, from: response.body) else { throw .malformed }
-            return answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        case 200..<300: return response.body
         case 401, 403: throw .unauthorized
         case 408, 504: throw .timedOut
         case 413: throw .tooLarge

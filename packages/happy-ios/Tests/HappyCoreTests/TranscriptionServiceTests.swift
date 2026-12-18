@@ -158,6 +158,65 @@ final class TranscriptionClientTests: XCTestCase {
     private let service = TranscriptionService(baseURL: URL(string: "https://stt.example.com")!, model: "whisper-1", apiKey: "secret")
     private let route = "POST /v1/audio/transcriptions"
 
+    func testModelsUseTheConfiguredOriginAndNeverSendAudio() async throws {
+        let settings = DictationSettings(storage: InMemoryKeyValueStore(), keys: TranscriptionKeyStore(backend: KeepingKeychain()))
+        settings.serviceURL = "https://stt.example.com/stt/v1/"
+        try settings.setKey("first")
+        let http = FakeHTTP()
+        let client = TranscriptionClient(transport: http)
+        let get = "GET /stt/v1/models"
+        http.onRaw(get, #"{"object":"list","data":[{"id":"parakeet"},{"id":"cohere","created":0},{"id":"cohere"}]}"#)
+        let models = try await client.models(XCTUnwrap(settings.configuredService))
+        XCTAssertEqual(models.choices, ["cohere", "parakeet"])
+        let request = try XCTUnwrap(http.requests(get).first)
+        XCTAssertEqual(request.url.absoluteString, "https://stt.example.com/stt/v1/models")
+        XCTAssertEqual(request.headers["Authorization"], "Bearer first")
+        XCTAssertNil(request.body)
+        settings.serviceURL = "https://stt.example.com:8443/stt/"
+        _ = try await client.models(XCTUnwrap(settings.configuredService))
+        let changed = try XCTUnwrap(http.requests(get).last)
+        XCTAssertEqual(changed.url.port, 8443)
+        XCTAssertNil(changed.headers["Authorization"])
+    }
+
+    func testOnlyOpenAIHasFilteredChoicesAndChecksAgainstEveryID() async throws {
+        let http = FakeHTTP()
+        http.onRaw("GET /v1/models", #"{"data":[{"id":"chat"},{"id":"whisper-1"},{"id":"gpt-4o-transcribe"}]}"#)
+        let client = TranscriptionClient(transport: http)
+        var openAI = service
+        openAI.baseURL = URL(string: "https://api.openai.com/v1")!
+        let models = try await client.models(openAI)
+        XCTAssertEqual(models.choices, ["gpt-4o-transcribe", "whisper-1"])
+        XCTAssertTrue(models.ids.contains("chat"))
+        let custom = try await client.models(service)
+        XCTAssertTrue(custom.choices.contains("chat"))
+    }
+
+    func testEmptyModelsAreDistinctFromFailures() async throws {
+        let get = "GET /v1/models"
+        let http = FakeHTTP()
+        http.onRaw(get, #"{"data":[]}"#)
+        let empty = try await TranscriptionClient(transport: http).models(service)
+        XCTAssertTrue(empty.ids.isEmpty)
+        let cases: [(Int, String, TranscriptionFailure)] = [
+            (302, "", .rejected(302)), (401, "", .unauthorized), (404, "", .rejected(404)),
+            (200, "{}", .malformed), (200, #"{"data":[{"id":" "}]}"#, .malformed),
+            (200, #"{"data":[{"id":"a\r\nb"}]}"#, .malformed),
+        ]
+        for (status, body, expected) in cases {
+            let http = FakeHTTP()
+            http.onRaw(get, body, status: status)
+            do {
+                _ = try await TranscriptionClient(transport: http).models(service)
+                XCTFail("Expected a list failure")
+            } catch { XCTAssertEqual(error, expected) }
+        }
+        do {
+            _ = try await TranscriptionClient(transport: StalledHTTP(), timeout: .milliseconds(50)).models(service)
+            XCTFail("Expected a timeout")
+        } catch { XCTAssertEqual(error, .timedOut) }
+    }
+
     func testSendsTheRecordingAsMultipartWithTheKey() async throws {
         let http = FakeHTTP()
         http.onRaw(route, #"{"text":" Bitte den Merge Request rebasen. "}"#)

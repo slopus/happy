@@ -25,22 +25,86 @@ extension SettingsIndex {
 final class DictationSettingsViewController: SettingsPageViewController {
     typealias Text = Strings.DictationService
     private let settings: DictationSettings
+    private let client: TranscriptionClient
+    private var models: TranscriptionModels?
+    private var modelHint: String?
+    private(set) var modelLoad: Task<Void, Never>?
     private var testing = false
     /// The last test's answer, for the settings it was made with.
-    private var tested: (service: TranscriptionService, works: Bool)?
+    private var tested: (service: TranscriptionService, works: Bool, unlisted: Bool)?
     /// Shown beside Test Connection while those settings are still the ones set.
-    private var testAnswer: String? {
+    private var testAnswer: (value: String, warning: String?)? {
         guard let tested, tested.service == settings.configuredService else { return nil }
-        return tested.works ? Text.testWorks : Text.testFailed
+        return (tested.works ? Text.testWorks : Text.testFailed, tested.unlisted ? Text.testUnlisted : nil)
     }
     /// One for every probe: a URLSession keeps its delegate.
     private static let probeTransport = NoRedirectURLSessionTransport(requestTimeout: 20)
     /// The pick changed: Agents' row says which one is in use.
     var onChange: (() -> Void)?
 
-    init(settings: DictationSettings = .shared) {
+    init(settings: DictationSettings = .shared, transport: any HTTPTransport = DictationSettingsViewController.probeTransport) {
         self.settings = settings
+        client = TranscriptionClient(transport: transport, timeout: .seconds(20))
         super.init(title: Text.title)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        loadModels()
+    }
+
+    private func loadModels() {
+        modelLoad?.cancel()
+        modelLoad = nil
+        models = nil
+        tested = nil
+        guard let service = settings.configuredService else {
+            modelHint = Text.modelsNeedURL
+            return reload()
+        }
+        modelHint = Text.modelsLoading
+        reload()
+        modelLoad = Task { [weak self, client] in
+            let list: TranscriptionModels?
+            let hint: String?
+            do throws(TranscriptionFailure) {
+                let result = try await client.models(service)
+                list = result
+                hint = result.choices.isEmpty ? Text.modelsEmpty : nil
+            } catch {
+                list = nil
+                hint = Text.modelsFailure(error)
+            }
+            guard !Task.isCancelled, let self else { return }
+            modelLoad = nil
+            models = list
+            modelHint = hint
+            reload()
+        }
+    }
+
+    private func modelRow() -> SettingsRow {
+        let current = settings.model
+        guard let models, !models.choices.isEmpty else {
+            return SettingsRow(id: "dictation-model", title: Text.model, value: current, subtitle: modelHint,
+                               subtitleLines: 0, action: { [weak self] in self?.editModel() })
+        }
+        let missing = !models.ids.contains(current)
+        var row = SettingsRow(id: "dictation-model", title: Text.model, value: current, accessory: .none,
+                              subtitle: missing ? Text.modelUnlisted : nil, subtitleLines: 0)
+        row.pullDown = { [weak self] in
+            let names = [current] + models.choices.filter { $0 != current }
+            var actions = names.map { name in
+                UIAction(title: name, subtitle: name == current && missing ? Text.modelUnlisted : nil,
+                         state: name == current ? .on : .off) { [weak self] _ in
+                    self?.settings.model = name
+                    self?.reload()
+                }
+            }
+            actions.append(UIAction(title: Text.modelOther) { [weak self] _ in self?.editModel() })
+            return UIMenu(children: actions)
+        }
+        return row
     }
 
     override func makeRows() -> [[SettingsRow]] {
@@ -55,11 +119,13 @@ final class DictationSettingsViewController: SettingsPageViewController {
             })
         }
         let host = TranscriptionService.baseURL(settings.serviceURL)?.host
+        let answer = testAnswer
         let service = [
             Row(id: "dictation-url", title: Text.url, value: host ?? Text.urlNotSet, action: { [weak self] in self?.editURL() }),
-            Row(id: "dictation-model", title: Text.model, value: settings.model, action: { [weak self] in self?.editModel() }),
+            modelRow(),
             Row(id: "dictation-key", title: Text.key, value: settings.hasKey ? Text.keySet : Text.keyNotSet, action: { [weak self] in self?.editKey() }, dimmed: host == nil),
-            Row(id: "dictation-test", title: testing ? Text.testing : Text.test, value: testAnswer, accessory: .none,
+            Row(id: "dictation-test", title: testing ? Text.testing : Text.test, value: answer?.value, accessory: .none,
+                subtitle: answer?.warning, subtitleLines: 0,
                 action: { [weak self] in self?.test() }, dimmed: host == nil || testing),
         ]
         let sends = Row(id: "dictation-sends", title: Text.sendsRightAway, accessory: .toggle, isOn: settings.sendsRightAway, toggled: { [weak self] on in
@@ -91,7 +157,7 @@ final class DictationSettingsViewController: SettingsPageViewController {
             settings.serviceURL = trimmed
             // No address, no service: the phone again.
             if trimmed.isEmpty { settings.backend = .device }
-            reload()
+            loadModels()
             onChange?()
         }
     }
@@ -117,13 +183,13 @@ final class DictationSettingsViewController: SettingsPageViewController {
         if settings.hasKey {
             alert.addAction(UIAlertAction(title: Text.keyRemove, style: .destructive) { [weak self] _ in
                 try? self?.settings.setKey(nil)
-                self?.reload()
+                self?.loadModels()
             })
         }
         alert.addAction(UIAlertAction(title: Text.save, style: .default) { [weak self, weak alert] _ in
             guard let self, let key = alert?.textFields?.first?.text, !key.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             do { try settings.setKey(key) } catch { say(Text.key, Text.keyFailed) }
-            reload()
+            loadModels()
         })
         present(alert, animated: true)
     }
@@ -134,26 +200,30 @@ final class DictationSettingsViewController: SettingsPageViewController {
         guard !testing, let service = settings.configuredService else { return }
         testing = true
         reload()
-        Task { [weak self] in
+        if models == nil && modelLoad == nil { loadModels() }
+        Task { [weak self, client, modelLoad] in
             let result: TranscriptionFailure?
             do throws(TranscriptionFailure) {
-                try await TranscriptionClient(transport: Self.probeTransport, timeout: .seconds(20)).check(service)
+                try await client.check(service)
                 result = nil
             } catch {
                 result = error
             }
+            await modelLoad?.value
             guard let self else { return }
             testing = false
-            reload()
-            tested = (service, result == nil)
-            reload()
+            defer { reload() }
             // Edited meanwhile: this answer is for settings no longer shown;
             // an editor or alert up: the row says it, no alert over it.
             guard settings.configuredService == service else {
                 if presentedViewController == nil { say(Text.test, Text.testOutdated) }
                 return
             }
-            if presentedViewController == nil { say(Text.test, result.map(Text.failure) ?? Text.testOK) }
+            let missing = models?.ids.contains(service.model) == false
+            tested = (service, result == nil, missing)
+            var message = result.map(Text.failure) ?? Text.testOK
+            if missing { message += "\n\n" + Text.modelWarning }
+            if presentedViewController == nil, view.window != nil { say(Text.test, message) }
         }
     }
 
