@@ -68,7 +68,8 @@
     <string name="reference_unavailable_user">無法使用的使用者</string>
     <string name="reference_unavailable_surface">無法使用的空間</string>
     <string name="reference_unavailable">無法使用的參照</string>
-    <string name="reference_private_agent">私密對話</string>
+    <string name="reference_no_access_agent">你無權存取的代理</string>
+    <string name="reference_no_access_agent_note">你無權存取此對話。</string>
 
     <string name="artifact_history">歷史記錄</string>
     <string name="artifact_history_version">版本 %1$s</string>

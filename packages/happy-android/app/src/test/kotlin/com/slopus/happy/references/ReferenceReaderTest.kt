@@ -265,16 +265,18 @@ class ReferenceReaderTest {
         val now = reader.references.value
         assertEquals(References.View.Link("Launch plan"), now.view(HappyReferences.Reference("agent", "a-open")))
         assertEquals("one the reader may see opens its conversation", References.Entity("Launch plan", "a-open"), now.entity(HappyReferences.Reference("agent", "a-open")))
-        assertEquals(References.View.Text("Private conversation"), now.view(HappyReferences.Reference("agent", "a-private")))
+        // There, but not the reader's: tappable words that never say deleted, and open no conversation.
+        assertEquals(References.View.Link("an agent you don't have access to", noAccess = true), now.view(HappyReferences.Reference("agent", "a-private")))
         assertEquals(null, now.entity(HappyReferences.Reference("agent", "a-private")))
         assertEquals(References.View.Text("an unavailable agent"), now.view(HappyReferences.Reference("agent", "a-gone")))
         assertEquals(
-            "[Launch plan](happy://agents/a-open) | Private conversation | an unavailable agent | an unavailable agent | an unavailable agent",
+            "[Launch plan](happy://agents/a-open) | [an agent you don't have access to](happy://agents/a-private) | an unavailable agent | an unavailable agent | an unavailable agent",
             HappyReferences.markdown(text, now),
         )
-        // A link reads the same, and a private one opens nothing.
-        assertEquals("Private conversation", HappyReferences.markdown("[x](happy://agents/a-private)", now))
-        assertEquals(null, now.resolve("happy://agents/a-private") { true })
+        assertEquals("Launch plan | an agent you don't have access to | an unavailable agent | an unavailable agent | an unavailable agent", HappyReferences.plain(text, now))
+        // A link reads the same, and is the app's to handle (it says so), not a conversation to open.
+        assertEquals("[an agent you don't have access to](happy://agents/a-private)", HappyReferences.markdown("[x](happy://agents/a-private)", now))
+        assertEquals(HappyReferences.Reference("agent", "a-private"), now.resolve("happy://agents/a-private") { true })
         assertEquals(HappyReferences.Reference("agent", "a-open"), now.resolve("happy://agents/a-open") { true })
         // Read again by the next message: only what wasn't answered as there, private or missing.
         fake.agentErrors.clear()
@@ -299,10 +301,41 @@ class ReferenceReaderTest {
         reader.read("<happy-agent id=\"ab\"/>")
         runCurrent()
         assertEquals(emptyList<String>(), fake.agentsAsked)
-        reader.setWords(ReferenceWords.English.copy(privateAgent = "Conversación privada"))
+        reader.setWords(ReferenceWords.English.copy(noAccessAgent = "un agente al que no tienes acceso"))
         fake.agentErrors["p1"] = AgentApiException(403, "no_access", "private")
         reader.read("<happy-agent id=\"p1\"/>")
         runCurrent()
-        assertEquals(References.View.Text("Conversación privada"), reader.references.value.view(HappyReferences.Reference("agent", "p1")))
+        assertEquals(References.View.Link("un agente al que no tienes acceso", noAccess = true), reader.references.value.view(HappyReferences.Reference("agent", "p1")))
+    }
+
+    @Test
+    fun aMentionInTheReadersOwnBotChatReadsUnderTheNameOfSomeoneWithNoPartInIt() = runTest {
+        // The reader's Chief of Staff: theirs alone, and the team directory knows only them.
+        val chief = buildJsonObject {
+            put("id", "b-chief")
+            put("name", "Chief of Staff")
+            put("agent", buildJsonObject { put("id", "a-chief") })
+        }
+        val catalog = MutableStateFlow(AgentCatalog(userId = "me", loaded = true, bots = mapOf("b-chief" to chief)))
+        val fake = Fake().apply { names = mapOf("u9" to "Bo", "ext_k2m4" to "Cy") }
+        val reader = reader(fake, catalog, directory = MutableStateFlow(mapOf("me" to "Kirill")))
+        runCurrent()
+        val builder = com.slopus.happy.conversation.ConversationRowBuilder().apply {
+            references = reader.references.value
+            named = reader::read
+            here = { true }
+        }
+        val reply = com.slopus.happy.conversation.Message(
+            "m1", "agent", 1,
+            listOf(com.slopus.happy.conversation.Block.Text("Asked [Bo](happy://users/u9) and <happy-user id=\"ext_k2m4\"/> for <happy-user id=\"me\"/>.")),
+        )
+        // As drawn: the row's Markdown, a mention under its live name.
+        fun text() = ((builder.rows(reply, "a-chief", null, false).single() as com.slopus.happy.conversation.ConversationRow.Text).blocks.single() as com.slopus.happy.chat.markdown.MarkdownBlock.Text)
+            .content.joinToString("") { it.text }
+        assertEquals("Asked @… and @… for @Kirill.", text())
+        runCurrent()
+        assertEquals("people with no part in the chat are asked for by ID, an external user among them", listOf(listOf("u9", "ext_k2m4")), fake.people)
+        builder.references = reader.references.value
+        assertEquals("Asked @Bo and @Cy for @Kirill.", text())
     }
 }

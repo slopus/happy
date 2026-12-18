@@ -84,7 +84,8 @@
     <string name="reference_unavailable_user">an unavailable user</string>
     <string name="reference_unavailable_surface">an unavailable surface</string>
     <string name="reference_unavailable">an unavailable reference</string>
-    <string name="reference_private_agent">Private conversation</string>
+    <string name="reference_no_access_agent">an agent you don\'t have access to</string>
+    <string name="reference_no_access_agent_note">You don\'t have access to this conversation.</string>
 
     <!-- An artifact's version history (ui/artifacts/ArtifactHistory.kt) -->
     <string name="artifact_history">History</string>

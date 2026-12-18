@@ -72,7 +72,8 @@
     <string name="reference_unavailable_user">un usuario no disponible</string>
     <string name="reference_unavailable_surface">un espacio no disponible</string>
     <string name="reference_unavailable">una referencia no disponible</string>
-    <string name="reference_private_agent">Conversación privada</string>
+    <string name="reference_no_access_agent">un agente al que no tienes acceso</string>
+    <string name="reference_no_access_agent_note">No tienes acceso a esta conversación.</string>
 
     <string name="artifact_history">Historial</string>
     <string name="artifact_history_version">Versión %1$s</string>

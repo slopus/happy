@@ -23,7 +23,8 @@ import com.slopus.happy.ui.conversation.openConversation
  * ChatViewController's `open(link:)`), read from the link's own address: a
  * Happy URL or a share link naming what this connection holds opens it, an
  * artifact at the version it pinned, a Surface, and a conversation as its
- * row would; a mention opens nothing; any other Happy URL or share link goes
+ * row would; an agent the reader has no access to says so and opens
+ * nothing; a mention opens nothing; any other Happy URL or share link goes
  * to [HappyLinks], which says when its server isn't connected. Anything else
  * is the caller's.
  */
@@ -89,6 +90,10 @@ class ReferenceOpener(
             nav.navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, reference.id, name))
             return
         }
+        if (reference.kind == "agent" && references.agentTitles[reference.id] == References.AgentTitle.Private) {
+            android.widget.Toast.makeText(nav.context, R.string.reference_no_access_agent_note, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val entity = references.entity(reference) ?: return
         nav.openConversation(connectionId, entity.agentId)
     }
@@ -122,7 +127,7 @@ fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
         unavailableKinds = kinds,
         unavailableReference = resources.getString(R.string.reference_unavailable),
         untitledSurface = resources.getString(R.string.document_untitled),
-        privateAgent = resources.getString(R.string.reference_private_agent),
+        noAccessAgent = resources.getString(R.string.reference_no_access_agent),
     )
 }
 
