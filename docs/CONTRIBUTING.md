@@ -76,6 +76,8 @@ pnpm --filter happy test
 pnpm --filter happy cli:install   # Build + link this workspace as the global `happy` + restart daemon
 ```
 
+For an optional review before pushing, run `pnpm review:cli` from the root of a clean branch with an up-to-date `origin/main`. Throng sends the committed text diff (up to 80 KB) to your signed-in Claude Code and Codex CLIs while TypeScript checks Happy CLI. Inspect the diff for sensitive data first. Both providers may charge for usage. The JSON verdict includes findings and the type-check result. This does not resolve or replace the PR's Codex review.
+
 `cli:install` replaces the `happy` binary installed from npm with a symlink to this workspace.
 It reuses `~/.happy/` (auth, sessions) — no separate dev home. To undo:
 

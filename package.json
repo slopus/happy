@@ -3,6 +3,7 @@
     "private": true,
     "scripts": {
         "cli": "pnpm --filter happy cli",
+        "review:cli": "node --import ./scripts/test-scratch.mjs ./node_modules/@mattbusel/throng-review/cli.mjs -- node ./node_modules/typescript/bin/tsc --noEmit --project packages/happy-cli",
         "release": "node ./scripts/release.cjs",
         "postinstall": "node ./scripts/postinstall.cjs",
         "env:new": "tsx packages/dev-environments/environments.ts new",
@@ -44,6 +45,7 @@
         ]
     },
     "devDependencies": {
+        "@mattbusel/throng-review": "https://github.com/Mattbusel/throng/releases/download/review-npm-v0.1.0/mattbusel-throng-review-0.1.0.tgz",
         "tsx": "^4.20.6"
     },
     "packageManager": "pnpm@10.11.0"
