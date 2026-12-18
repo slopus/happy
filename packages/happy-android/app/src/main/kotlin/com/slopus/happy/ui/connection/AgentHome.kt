@@ -1039,7 +1039,7 @@ private fun SignedInAgentHome(
     val newBotAsk = stringResource(R.string.sidebar_new_bot_ask)
     val session = remember(id) { graph.agentSessions.session(id) } ?: return
     val botActions = com.slopus.happy.ui.bots.rememberBotRowActions(session)
-    val people by session.team.users.collectAsStateWithLifecycle()
+    val people by session.people.collectAsStateWithLifecycle()
     val home by session.feed.collectAsStateWithLifecycle()
     val feed = com.slopus.happy.ui.spaces.withOpenedSpaces(home, id)
     val status by session.status.collectAsStateWithLifecycle()
