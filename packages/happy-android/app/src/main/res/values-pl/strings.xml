@@ -162,6 +162,10 @@
     <string name="settings_appearance_theme_descriptions_adaptive">Dopasuj do ustawień systemu</string>
     <string name="settings_appearance_theme_descriptions_light">Zawsze używaj jasnego motywu</string>
     <string name="settings_appearance_theme_descriptions_dark">Zawsze używaj ciemnego motywu</string>
+    <string name="settings_appearance_theme_only_this_device">Tylko na tym urządzeniu</string>
+    <string name="settings_appearance_theme_set_for_this_device">To urządzenie ma własny motyw. Pozostałe urządzenia korzystają z ogólnego wyboru.</string>
+    <string name="settings_appearance_theme_set_for_android">Ustawione dla Androida: Twoje telefony i tablety z Androidem używają tego motywu niezależnie od innych urządzeń.</string>
+    <string name="settings_appearance_theme_set_for_mobile">Ustawione dla telefonów i tabletów: używają tego motywu niezależnie od komputera.</string>
     <string name="settings_appearance_chat">Czat</string>
     <string name="settings_appearance_chat_description">Dostosuj wygląd wiadomości czatu</string>
     <string name="settings_appearance_usage_limit_show_remaining">Pokaż pozostały limit</string>

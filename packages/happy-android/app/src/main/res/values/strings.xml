@@ -154,6 +154,10 @@
     <string name="settings_appearance_theme_descriptions_adaptive">Match system settings</string>
     <string name="settings_appearance_theme_descriptions_light">Always use light theme</string>
     <string name="settings_appearance_theme_descriptions_dark">Always use dark theme</string>
+    <string name="settings_appearance_theme_only_this_device">Only on this device</string>
+    <string name="settings_appearance_theme_set_for_this_device">This device keeps its own theme. Your other devices follow your general choice.</string>
+    <string name="settings_appearance_theme_set_for_android">Set for Android: your Android phones and tablets use this theme, whatever your other devices use.</string>
+    <string name="settings_appearance_theme_set_for_mobile">Set for phones and tablets: they use this theme, whatever the desktop uses.</string>
     <string name="settings_appearance_chat">Chat</string>
     <string name="settings_appearance_chat_description">Customize chat message appearance</string>
     <string name="settings_appearance_usage_limit_show_remaining">Show Quota Remaining</string>

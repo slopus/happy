@@ -540,7 +540,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
         person == null || person.own -> own
         actions.wallpaper -> peerBubblePalette(HappyTheme.colors)
         // On the agent chat's plain page, white in the light, another member's bubble is the gray one: a DM's shape and depth on it.
-        else -> com.slopus.happy.ui.chat.userMessageBubblePalette("gray", HappyTheme.colors.dark)
+        else -> com.slopus.happy.ui.chat.userMessageBubblePalette("gray", HappyTheme.colors)
     }
     val delivery = deliveryOf(row)
     val message = remember(row) {

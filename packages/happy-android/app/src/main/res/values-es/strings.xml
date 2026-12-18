@@ -158,6 +158,10 @@
     <string name="settings_appearance_theme_descriptions_adaptive">Seguir configuración del sistema</string>
     <string name="settings_appearance_theme_descriptions_light">Usar siempre tema claro</string>
     <string name="settings_appearance_theme_descriptions_dark">Usar siempre tema oscuro</string>
+    <string name="settings_appearance_theme_only_this_device">Solo en este dispositivo</string>
+    <string name="settings_appearance_theme_set_for_this_device">Este dispositivo tiene su propio tema. Tus otros dispositivos siguen tu elección general.</string>
+    <string name="settings_appearance_theme_set_for_android">Definido para Android: tus teléfonos y tabletas Android usan este tema, sin importar el de tus otros dispositivos.</string>
+    <string name="settings_appearance_theme_set_for_mobile">Definido para teléfonos y tabletas: usan este tema, sin importar el del escritorio.</string>
     <string name="settings_appearance_chat">Chat</string>
     <string name="settings_appearance_chat_description">Personaliza la apariencia de los mensajes del chat</string>
     <string name="settings_appearance_usage_limit_show_remaining">Mostrar cuota restante</string>

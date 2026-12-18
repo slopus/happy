@@ -76,12 +76,6 @@ internal fun BashFullView(tool: ToolCall) {
     }
 }
 
-private object TerminalColors {
-    val command = Color(0xFFE0E0E0)
-    fun error(dark: Boolean) = if (dark) Color(0xFFFF6B6B) else Color(0xFFFF5555)
-    fun emptyOutput(dark: Boolean) = if (dark) Color(0xFF7B7B93) else Color(0xFF6272A4)
-}
-
 /**
  * CommandView.tsx, as the detail page draws it: the terminal background,
  * radius 8, padding 16; the prompt (mono 14/20 semibold, prompt colour)
@@ -101,7 +95,6 @@ internal fun CommandView(
     commandLanguage: String?,
 ) {
     val chat = ChatTheme.colors
-    val dark = HappyTheme.colors.dark
     val commandStyle = happyTextStyle(fontSize = 14, lineHeight = 20, family = AppMono)
     val outputStyle = happyTextStyle(fontSize = 13, lineHeight = 18, family = AppMono)
     Column(
@@ -116,16 +109,16 @@ internal fun CommandView(
             Column {
                 Row {
                     if (prompt.isNotEmpty()) Text("$prompt ", style = commandStyle.copy(fontWeight = FontWeight.SemiBold), color = chat.terminalPrompt)
-                    Terminal(command, commandStyle, TerminalColors.command, commandLanguage, Modifier.weight(1f))
+                    Terminal(command, commandStyle, chat.terminalCommand, commandLanguage, Modifier.weight(1f))
                 }
                 if (!stdout.isNullOrBlank()) Terminal(stdout, outputStyle, chat.terminalStdout, "shell-session", Modifier.padding(top = 8.dp))
                 if (!stderr.isNullOrBlank()) Terminal(stderr, outputStyle, chat.terminalStderr, "shell-session", Modifier.padding(top = 8.dp))
-                if (error != null) Text(error, style = outputStyle, color = TerminalColors.error(dark), modifier = Modifier.padding(top = 8.dp))
+                if (error != null) Text(error, style = outputStyle, color = chat.terminalError, modifier = Modifier.padding(top = 8.dp))
                 if (stdout.isNullOrEmpty() && stderr.isNullOrEmpty() && error == null && !hideEmptyOutput) {
                     Text(
                         "[Command completed with no output]",
                         style = outputStyle.copy(fontStyle = FontStyle.Italic),
-                        color = TerminalColors.emptyOutput(dark),
+                        color = chat.terminalEmptyOutput,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }

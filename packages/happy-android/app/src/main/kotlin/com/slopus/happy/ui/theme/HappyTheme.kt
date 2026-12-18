@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -80,14 +81,16 @@ object HappyTheme {
 @Composable
 fun HappyTheme(
     preference: ThemePreference = ThemePreference.Adaptive,
+    /** A library theme ([ThemeRoleMap.themed]): its base decides light or dark, over [preference]. */
+    custom: CustomTheme? = null,
     content: @Composable () -> Unit,
 ) {
-    val dark = when (preference) {
+    val dark = custom?.dark ?: when (preference) {
         ThemePreference.Adaptive -> isSystemInDarkTheme()
         ThemePreference.Light -> false
         ThemePreference.Dark -> true
     }
-    val colors = if (dark) DarkColors else LightColors
+    val colors = remember(custom, dark) { ThemeRoleMap.themed(custom, dark) }
     val scheme = happyColorScheme(colors)
     CompositionLocalProvider(LocalHappyColors provides colors) {
         // One clock for every shimmer under the theme: a screen of working rows is one frame loop.

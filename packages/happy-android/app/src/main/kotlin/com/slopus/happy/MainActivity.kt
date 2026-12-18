@@ -25,6 +25,7 @@ import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.start.StartWarmup
 import com.slopus.happy.ui.theme.AppNightMode
 import com.slopus.happy.ui.theme.paintWindow
+import androidx.compose.ui.graphics.toArgb
 import androidx.profileinstaller.ProfileInstaller
 import androidx.navigation.NavHostController
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -108,7 +109,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val shown by graph.collectAsState()
             shown?.let { CompositionLocalProvider(LocalAfterStart provides afterStart) {
-                HappyApp(it, onNavigationReady = ::navigationReady, onDarkThemeChange = ::showTheme)
+                HappyApp(it, onNavigationReady = ::navigationReady, onDarkThemeChange = ::showTheme, onWindowBackground = ::showWindow)
             } }
         }
     }
@@ -138,12 +139,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private var shownDark: Boolean? = null
+    private var shownWindow: Int? = null
 
     /** [HappyApp]'s theme, before its first frame is drawn and on every change ([paintWindow]). */
     private fun showTheme(dark: Boolean) {
         if (shownDark == dark) return
         shownDark = dark
-        paintWindow(dark)
+        paintWindow(dark, shownWindow ?: AppNightMode.windowBackground(dark))
+    }
+
+    /** The theme's window colour: a library theme's grouped background ([paintWindow]). */
+    private fun showWindow(color: androidx.compose.ui.graphics.Color) {
+        val argb = color.toArgb()
+        if (shownWindow == argb) return
+        shownWindow = argb
+        shownDark?.let { paintWindow(it, argb) }
     }
 
     /** Both homes and the first screen report it once their rows (or loader) are drawn. */

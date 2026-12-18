@@ -63,17 +63,21 @@ data class DiffPalette(
 
 private fun c(hex: Long) = Color(hex or 0xFF000000)
 
-val LightDiffPalette = DiffPalette(
-    rowAdd = c(0xE6FFEC), rowDel = c(0xFFEBE9), gutterAdd = c(0xCCFFD8), gutterDel = c(0xFFD7D5),
-    lineNumber = c(0x959DA5), markerAdd = c(0x1A7F37), markerDel = c(0xCF222E),
-    hunkBg = c(0xF1F8FF), hunkText = c(0x005CC5), sectionText = c(0x6E7781), plain = c(0x1F2328),
-)
+/** The chat's patch palette: the renderer's colours ([com.slopus.happy.ui.diff.DiffTokens]) in [colors]. */
+fun chatDiffPalette(colors: com.slopus.happy.ui.theme.HappyColors): DiffPalette {
+    val tokens = com.slopus.happy.ui.diff.DiffTokens
+    return DiffPalette(
+        rowAdd = tokens.rowAdd.of(colors), rowDel = tokens.rowDel.of(colors),
+        gutterAdd = if (colors.dark) c(0x1B4721) else c(0xCCFFD8), gutterDel = if (colors.dark) c(0x78191B) else c(0xFFD7D5),
+        lineNumber = tokens.lineNumber.of(colors), markerAdd = tokens.markerAdd.of(colors), markerDel = tokens.markerDel.of(colors),
+        hunkBg = tokens.hunkBg.of(colors), hunkText = tokens.hunkText.of(colors), sectionText = tokens.sectionText.of(colors),
+        plain = if (colors.dark) c(0xE6EDF3) else c(0x1F2328),
+    )
+}
 
-val DarkDiffPalette = DiffPalette(
-    rowAdd = c(0x12261E), rowDel = c(0x25171C), gutterAdd = c(0x1B4721), gutterDel = c(0x78191B),
-    lineNumber = c(0x6E7681), markerAdd = c(0x3FB950), markerDel = c(0xF85149),
-    hunkBg = c(0x161B22), hunkText = c(0x58A6FF), sectionText = c(0x8B949E), plain = c(0xE6EDF3),
-)
+val LightDiffPalette = chatDiffPalette(com.slopus.happy.ui.theme.LightColors)
+
+val DarkDiffPalette = chatDiffPalette(com.slopus.happy.ui.theme.DarkColors)
 
 /** What a diff is drawn from: a unified patch, or a before/after pair. */
 @Immutable
