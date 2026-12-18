@@ -106,6 +106,11 @@ for (const file of files) {
   if (!source.startsWith('oss://') && args.includes('--content-type')) {
     state[key].contentType = flag('--content-type');
   }
+  if (!source.startsWith('oss://') && args.includes('--content-encoding')) {
+    state[key].contentEncoding = flag('--content-encoding');
+    const bytes = fs.readFileSync(recursive ? path.join(source, file.relative) : source);
+    state[key].decodedMd5 = crypto.createHash('md5').update(require('node:zlib').gunzipSync(bytes)).digest('hex');
+  }
   if (source.startsWith('oss://') && selection) {
     fs.appendFileSync(process.env.FAKE_ALIYUN_LOG, `COPIED ${key}\n`);
     if (process.env.FAKE_CORRUPT_COPY_KEY === key) state[key].md5 = '0'.repeat(32);

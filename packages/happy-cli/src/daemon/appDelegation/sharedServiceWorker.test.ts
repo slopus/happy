@@ -111,7 +111,7 @@ rl.createInterface({input:process.stdin}).on('line',line=>{const m=JSON.parse(li
  expect(outputWrites.at(-1)!.body.status).toBe('completed');
  for(let index=1;index<outputWrites.length;index++)expect(outputWrites[index].body.sequence).toBeGreaterThan(outputWrites[index-1].body.sequence);
  if(image){const heartbeat=calls.find(call=>call.path.endsWith('/turns/turn')&&call.body.output&&!call.body.status)!;expect(heartbeat).toBeDefined();const partial=decryptLegacy(decodeBase64(heartbeat.body.output),f.key);expect(partial).toMatchObject({historyComplete:false,text:'Summary answer'});expect(partial.messages).toBeUndefined();expect(Buffer.byteLength(heartbeat.body.output)).toBeLessThan(2048);expect(Buffer.byteLength(published!.body.output)).toBeGreaterThan(1024*1024);expect(decryptLegacy(decodeBase64(published!.body.output),f.key).messages.at(-1).images).toEqual([image]);}
- await worker.tickHistory();const history=calls.find(call=>call.path.endsWith('/history/binding'))!.body;const snapshot=decryptLegacy(decodeBase64(history.ciphertext),f.key);expect(snapshot.messages.map((message:{text:string})=>message.text)).toEqual(['A short topic.','Summary answer']);if(image)expect(snapshot.messages[0].images).toEqual([image]);
+ expect(await worker.tickHistory()).toBe(true);const history=calls.find(call=>call.path.endsWith('/history/binding'))!.body;const snapshot=decryptLegacy(decodeBase64(history.ciphertext),f.key);expect(snapshot.messages.map((message:{text:string})=>message.text)).toEqual(['A short topic.','Summary answer']);if(image)expect(snapshot.messages[0].images).toEqual([image]);
  const nativeCalls=(await readFile(audit,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
  expect(nativeCalls.filter(call=>call.method === 'turn/start')).toHaveLength(0);
  expect(nativePrompt).toContain('Summarize the supplied topic');
@@ -138,6 +138,33 @@ it('compacts an over-cap native snapshot explicitly without losing its terminal 
  expect(decryptLegacy(decodeBase64(output),key)).toEqual({direction:'output',text:'Native execution completed.',messages:[],snapshotError:'snapshot-too-large'});
  const history=encodeNativeServiceSnapshot({direction:'session-history',sessionId:'native',active:false,messages},key);
  expect(decryptLegacy(decodeBase64(history),key)).toMatchObject({sessionId:'native',active:false,messages:[],snapshotError:'snapshot-too-large'});
+});
+
+it('only throttles successful announcements and renews liveness between idle claims', async () => {
+ const root = await mkdtemp(join(tmpdir(), 'shared-announce-'));
+ roots.push(root);
+ const control = new AbortController(), calls: string[] = [];
+ const worker = createSharedServiceWorker({
+  machine, recoveryRoot: root, lifetime: control.signal, codexBinary: 'unused', claudeBinary: 'unused',
+  api: {} as Parameters<typeof createSharedServiceWorker>[0]['api'],
+  request: async <T>(path: string): Promise<T> => {
+   calls.push(path.split('/').at(-1)!);
+   if (calls.length === 1) throw new Error('offline');
+   return { probe: null, job: null } as T;
+  },
+ });
+ vi.useFakeTimers({ toFake: ['Date'], now: 0 });
+ try {
+  await expect(worker.tick()).rejects.toThrow('offline');
+  for (const now of [0, 100, 10_000, 20_000]) {
+   vi.setSystemTime(now);
+   expect(await worker.tick()).toBe(false);
+  }
+  expect(calls).toEqual(['announce', 'announce', 'claim', 'claim', 'claim', 'announce', 'claim']);
+ } finally {
+  control.abort();
+  vi.useRealTimers();
+ }
 });
 
 it('claims Codex work while a Claude login check is blocked and never publishes after shutdown',async()=>{

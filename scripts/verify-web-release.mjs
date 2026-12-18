@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const [origin, indexPath, mode, browserOriginArgument] = process.argv.slice(2);
 
@@ -93,15 +94,23 @@ function computeExpectedChecksums(bytes) {
     return { size: bytes.length, md5, etags: [md5, multipartEtag] };
 }
 
-function assertUncompressedHeadMetadata(label, response, localBytes) {
-    if (response.headers.get('content-encoding')) return false;
+function assertHeadMetadata(label, response, localBytes, pathname = '') {
+    const precompressed = /\.(?:[cm]?js|css)$/i.test(pathname);
+    const encoding = response.headers.get('content-encoding');
+    if (precompressed && encoding?.toLowerCase() !== 'gzip') {
+        throw new Error(`${label} expected Content-Encoding: gzip, got ${encoding || '(missing)'}`);
+    }
+    if (!precompressed && encoding) return false;
     const remoteEtag = normalizeEtag(response.headers.get('etag'));
+    const rawLength = response.headers.get('content-length');
+    if (precompressed && (!remoteEtag || rawLength === null)) {
+        throw new Error(`${label} missing strong ETag or Content-Length for gzip object`);
+    }
     if (!remoteEtag) return false;
-    const expected = computeExpectedChecksums(localBytes);
+    const expected = computeExpectedChecksums(precompressed ? gzipSync(localBytes) : localBytes);
     if (!expected.etags.includes(remoteEtag)) {
         throw new Error(`${label} ETag mismatch: expected ${expected.etags.join(' or ')}, got ${remoteEtag}`);
     }
-    const rawLength = response.headers.get('content-length');
     if (rawLength === null) return false;
     const contentLength = Number(rawLength);
     if (!Number.isFinite(contentLength) || contentLength !== expected.size) {
@@ -139,8 +148,8 @@ async function fetchRequired(label, url, init) {
 
 async function fetchHeadRequired(label, url, init) {
     const headers = new Headers(init?.headers);
-    // Request raw object headers on HEAD (0 body bytes) so OSS returns exact
-    // Content-Length and strong ETag even for compressible types like CSS/JSON.
+    // Avoid dynamic compression. Already gzipped objects retain their stored
+    // Content-Encoding, Content-Length and ETag on an identity HEAD.
     if (!headers.has('accept-encoding')) headers.set('accept-encoding', 'identity');
     return fetchRequired(label, url, { ...init, method: 'HEAD', headers });
 }
@@ -397,7 +406,7 @@ for (const family of ['Ionicons', 'Octicons']) {
     assertMime(family, fontPath, response);
     assertCachePolicy(family, assetUrlForFile(fontPath).slice(normalizedOrigin.length), response);
     assertBrowserFontCors(family, response);
-    assertUncompressedHeadMetadata(family, response, await readFile(fontPath));
+    assertHeadMetadata(family, response, await readFile(fontPath));
 }
 
 // The secondary canvas does not own unrelated app feature assets or routes.
@@ -408,7 +417,7 @@ if (!secondaryCanvasMode) {
     const representativeImageResponse = await fetchHeadRequired('representative image asset', representativeImageUrl);
     assertMime('representative image asset', representativeImagePath, representativeImageResponse);
     assertCachePolicy('representative image asset', representativeImageUrl.slice(normalizedOrigin.length), representativeImageResponse);
-    assertUncompressedHeadMetadata('representative image asset', representativeImageResponse, await readFile(representativeImagePath));
+    assertHeadMetadata('representative image asset', representativeImageResponse, await readFile(representativeImagePath));
 
     const skinDirectory = join(distDirectory, 'desktop-skins');
     const skinFiles = await listFiles(skinDirectory).catch((error) => {
@@ -436,7 +445,7 @@ if (!secondaryCanvasMode) {
         const headResponse = await fetchHeadRequired('desktop skin background', url);
         assertMime('desktop skin background', pathname, headResponse);
         assertCachePolicy('desktop skin background', pathname, headResponse);
-        if (!assertUncompressedHeadMetadata(`desktop skin background ${pathname}`, headResponse, localBytes)) {
+        if (!assertHeadMetadata(`desktop skin background ${pathname}`, headResponse, localBytes)) {
             const response = await fetchRequired('desktop skin background', url);
             assertMime('desktop skin background', pathname, response);
             assertCachePolicy('desktop skin background', pathname, response);
@@ -456,7 +465,7 @@ if (!secondaryCanvasMode) {
         const headResponse = await fetchHeadRequired(`audio asset ${soundPath}`, url);
         assertMime(`audio asset ${soundPath}`, soundPath, headResponse);
         assertCachePolicy(`audio asset ${soundPath}`, `/${soundPath}`, headResponse);
-        if (!assertUncompressedHeadMetadata(`audio asset ${soundPath}`, headResponse, expectedBytes)) {
+        if (!assertHeadMetadata(`audio asset ${soundPath}`, headResponse, expectedBytes)) {
             const response = await fetchRequired(`audio asset ${soundPath}`, url);
             assertMime(`audio asset ${soundPath}`, soundPath, response);
             assertCachePolicy(`audio asset ${soundPath}`, `/${soundPath}`, response);
@@ -487,7 +496,7 @@ if (immutableMode) {
         assertMime(reference, pathname, response);
         assertCachePolicy(reference, pathname, response);
         const localBytes = await readLocalAssetIfPresent(pathname);
-        if (localBytes) assertUncompressedHeadMetadata(reference, response, localBytes);
+        if (localBytes) assertHeadMetadata(reference, response, localBytes, pathname);
     }
     console.log(`OK immutable OSS release ${expectedRevision} is safe to activate`);
 } else {
@@ -508,11 +517,11 @@ if (immutableMode) {
         const browserFont = secondaryCanvasMode && /\.(?:ttf|woff2?|otf)$/i.test(pathname);
         const response = await fetchHeadRequired(reference, `${normalizedOrigin}${reference}`,
             browserFont ? { headers: { Origin: browserOrigin } } : undefined);
-        assertMime(reference, secondaryCanvasMode ? pathname : reference, response);
+        assertMime(reference, pathname, response);
         assertCachePolicy(reference, reference, response);
         if (browserFont) assertBrowserFontCors(reference, response);
         const localBytes = await readLocalAssetIfPresent(pathname);
-        if (localBytes) assertUncompressedHeadMetadata(reference, response, localBytes);
+        if (localBytes) assertHeadMetadata(reference, response, localBytes, pathname);
     }
 
     if (secondaryCanvasMode) {

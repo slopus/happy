@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { listObjects } = require('./oss-upload-sync.cjs');
+const { listObjects, fileChecksums, matches } = require('./oss-upload-sync.cjs');
 
 const BUCKET = 'happy-app-ota-jacky';
 const ORIGIN = `https://${BUCKET}.oss-cn-hangzhou.aliyuncs.com`;
@@ -23,7 +23,7 @@ const revision = text => {
 };
 const htmlRevision = text => revision(text.match(/<meta\s+name=["']paws-release-revision["']\s+content=["']([^"']+)["']/)?.[1] || '');
 
-function buildPlan(snapshot) {
+async function buildPlan(snapshot, readAsset) {
   const { current, objects, rollbacks, entries } = snapshot;
   revision(current);
   const byKey = new Map();
@@ -54,6 +54,22 @@ function buildPlan(snapshot) {
     if (match) rollbackPrefixes.add(match.Key.slice(0, -'.paws-release-revision'.length));
   }
   const protectedKeys = new Set();
+  // A shared URL may still be pinned by raw releases during the gzip rollout.
+  // Bind the GET to the listed alias before comparing its decoded bytes.
+  const decoded = new Map();
+  async function matchesLegacyAsset(object, alias) {
+    if (!alias || !readAsset || !/\.(?:[cm]?js|css)$/i.test(alias.Key)) return false;
+    if (!decoded.has(alias.Key)) {
+      const response = await readAsset(alias.Key);
+      const stored = { Size: response.headers.get('content-length'), ETag: response.headers.get('etag') };
+      if (response.status !== 200 || response.headers.get('content-encoding')?.toLowerCase() !== 'gzip' || !sameObject(alias, stored)) {
+        throw new Error(`Protected dependency gzip metadata mismatch: ${alias.Key}`);
+      }
+      const bytes = Buffer.from(await response.arrayBuffer());
+      decoded.set(alias.Key, { size: bytes.length, ...fileChecksums(bytes) });
+    }
+    return matches(object, decoded.get(alias.Key));
+  }
   for (const sha of keep) {
     const prefix = `web/releases/${sha}/`;
     const release = releases.get(sha);
@@ -63,7 +79,10 @@ function buildPlan(snapshot) {
       protectedKeys.add(object.Key);
       const relative = object.Key.slice(prefix.length);
       if (PUBLIC_PREFIXES.some(p => relative.startsWith(p)) && !relative.endsWith('/')) {
-        if (!sameObject(object, byKey.get(relative))) throw new Error(`Protected dependency differs or is absent: ${relative}`);
+        const alias = byKey.get(relative);
+        if (!sameObject(object, alias) && !await matchesLegacyAsset(object, alias)) {
+          throw new Error(`Protected dependency differs or is absent: ${relative}`);
+        }
         protectedKeys.add(relative);
       }
     }
@@ -136,6 +155,10 @@ function createClient(options = {}) {
     async text(key) {
       return fetchTextWithRetry(`${ORIGIN}/${key}`, key, options);
     },
+    asset: key => fetch(`${ORIGIN}/${key.split('/').map(encodeURIComponent).join('/')}`, {
+      headers: { 'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity' },
+      redirect: 'error', signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
+    }),
     delete: requestFile => aliyun('delete-multiple-objects', ['--delete', `file://${requestFile}`]),
   };
 }
@@ -174,7 +197,7 @@ async function runCleanup(client, { apply = false, reportDirectory, checkDeploym
     marker: revision(await client.text(`web/releases/${sha}/.paws-release-revision`)),
     html: await client.text(`web/releases/${sha}/index.html`),
   };
-  const plan = buildPlan({ current, objects, rollbacks, entries });
+  const plan = await buildPlan({ current, objects, rollbacks, entries }, client.asset);
   // The rollback HTML must agree with the marker; preserving a mismatched
   // marker/index pair would offer a broken rollback after pruning dependencies.
   for (const prefix of plan.rollbackPrefixes) {

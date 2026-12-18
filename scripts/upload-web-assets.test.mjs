@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -88,6 +89,49 @@ test('uploads immutable release once, then copies live assets inside OSS', async
     } finally {
         await rm(fixture.directory, { recursive: true, force: true });
     }
+});
+
+test('uploads gzip JS and CSS at the original keys without changing dist or unrelated objects', async () => {
+    const fixture = await createFixture();
+    try {
+        const assets = [
+            ['_expo/static/app.js', 'application/javascript'],
+            ['assets/style.css', 'text/css'],
+            ['assets/module.mjs', 'application/javascript'],
+            ['worker.js', 'application/javascript'],
+            ['theme.css', 'text/css'],
+        ];
+        const bytes = Buffer.from('/* Paws 资源 */\n'.repeat(1000));
+        for (const [name] of assets) await writeFile(join(fixture.dist, name), bytes);
+        const previous = 'a'.repeat(40);
+        const legacy = { size: bytes.length, md5: createHash('md5').update(bytes).digest('hex') };
+        const legacyKey = `web/releases/${previous}/_expo/static/app.js`;
+        await writeFile(fixture.statePath, JSON.stringify({
+            'web/current/.paws-release-revision': { size: 40, text: previous, md5: createHash('md5').update(previous).digest('hex') },
+            [legacyKey]: legacy,
+            '_expo/static/app.js': legacy,
+        }));
+        const result = await runUpload(fixture);
+        assert.equal(result.status, 0, result.stderr);
+        const state = JSON.parse(await readFile(fixture.statePath, 'utf8'));
+        assert.deepEqual(state[legacyKey], legacy);
+        for (const [name, type] of assets) {
+            assert.deepEqual(await readFile(join(fixture.dist, name)), bytes);
+            for (const key of [name, `web/releases/${revision}/${name}`]) {
+                const object = state[key];
+                assert.equal(object.contentType, type, key);
+                assert.equal(object.contentEncoding, 'gzip', key);
+                assert.equal(object.decodedMd5, createHash('md5').update(bytes).digest('hex'), key);
+                assert.equal(object.size, gzipSync(bytes).length);
+                assert.ok(object.size < bytes.length);
+                assert.equal(object.cacheControl, key.includes('/') ? 'public,max-age=31536000,immutable' : 'no-cache');
+            }
+        }
+        assert.ok(!Object.keys(state).some(key => key.endsWith('.gz')));
+        for (const name of ['assets/fonts/Ionicons.abc.ttf', 'canvaskit.wasm', 'metadata.json', 'index.html']) {
+            assert.equal(state[`web/releases/${revision}/${name}`].contentEncoding, undefined);
+        }
+    } finally { await rm(fixture.directory, { recursive: true, force: true }); }
 });
 
 test('retry reuses an already verified immutable release', async () => {
@@ -199,7 +243,8 @@ test('rejects a missing second desktop skin before invoking OSS', async () => {
 test('large bundles use bounded multipart uploads and reuse only matching checksums', async () => {
     const fixture = await createFixture();
     try {
-        await writeFile(join(fixture.dist, '_expo', 'static', 'app.js'), Buffer.alloc(9 * 1024 * 1024, 65));
+        const bundle = randomBytes(8.5 * 1024 * 1024);
+        await writeFile(join(fixture.dist, '_expo', 'static', 'app.js'), bundle);
         const first = await runUpload(fixture);
         assert.equal(first.status, 0, first.stderr);
         assert.match(first.log, /--bigfile-threshold 8Mi --part-size 1Mi --parallel 4/);
@@ -211,7 +256,7 @@ test('large bundles use bounded multipart uploads and reuse only matching checks
         assert.equal(retry.status, 0, retry.stderr);
         assert.match(retry.stdout, /0 uploaded/);
         assert.doesNotMatch(retry.log, /ossutil cp -r \/tmp\/paws-oss-upload-/);
-        state[key].md5 = createHash('md5').update(Buffer.alloc(9 * 1024 * 1024, 65)).digest('hex');
+        state[key].md5 = createHash('md5').update(gzipSync(bundle)).digest('hex');
         await writeFile(fixture.statePath, JSON.stringify(state));
         const legacy = await runUpload(fixture);
         assert.equal(legacy.status, 0, legacy.stderr);
@@ -245,7 +290,7 @@ test('a new release copies only changed public objects and retains old asset URL
         assert.deepEqual(copied.sort(), ['COPIED _expo/static/[route] #chunk.js', 'COPIED _expo/static/app.js']);
         const final = JSON.parse(await readFile(fixture.statePath, 'utf8'));
         assert.ok(final['assets/retained-old.png']);
-        assert.equal(final['_expo/static/app.js'].md5, createHash('md5').update('changed').digest('hex'));
+        assert.equal(final['_expo/static/app.js'].md5, createHash('md5').update(gzipSync('changed')).digest('hex'));
         assert.equal(final['_expo/static/app.js'].cacheControl, 'public,max-age=31536000,immutable');
     } finally { await rm(fixture.directory, { recursive: true, force: true }); }
 });
@@ -266,7 +311,7 @@ test('a new immutable release uploads only changed bytes and copies matching pri
         await writeFile(fixture.logPath, '');
         const result = await runUpload(fixture);
         assert.equal(result.status, 0, result.stderr);
-        assert.match(result.stdout, /2 uploaded \(48 B\), \d+ copied inside OSS/);
+        assert.ok(result.stdout.includes(`2 uploaded (${41 + gzipSync('changed').length} B)`));
         const state = JSON.parse(await readFile(fixture.statePath, 'utf8'));
         for (const name of ['assets/fonts/Ionicons.abc.ttf', '_expo/static/large.js', 'canvaskit.wasm',
             'dsh-image-canvas/canvas.js', 'dsh-image-canvas/canvas.css', 'dsh-image-canvas/assets/fonts/test.woff2']) {
@@ -291,7 +336,7 @@ test('a prior object with equal size but different bytes is uploaded, never reus
         assert.equal(result.status, 0, result.stderr);
         assert.ok(!result.log.includes(`COPIED web/releases/${next}/_expo/static/app.js`));
         const state = JSON.parse(await readFile(fixture.statePath, 'utf8'));
-        assert.equal(state[`web/releases/${next}/_expo/static/app.js`].md5, createHash('md5').update('new').digest('hex'));
+        assert.equal(state[`web/releases/${next}/_expo/static/app.js`].md5, createHash('md5').update(gzipSync('new')).digest('hex'));
     } finally { await rm(fixture.directory, { recursive: true, force: true }); }
 });
 

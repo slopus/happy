@@ -26,7 +26,7 @@ function clientCatalog(catalog: CapabilityCatalog | null, executionPresets?: boo
 }
 export function sharedAIServiceRoutes(app: Fastify, services: SharedAIServices) {
  const { database, store, grants, turns, probes } = services;
- const history = createSessionHistory(database, store);
+ const history = createSessionHistory(database, store, services.notifyWork);
  const observation = new TurnObservation();
  app.register(async instance => {
   const routes = instance.withTypeProvider<ZodTypeProvider>();

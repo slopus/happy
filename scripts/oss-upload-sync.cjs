@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { gzipSync } = require('node:zlib');
 const { execFileSync } = require('node:child_process');
 
 const aliyunBin = process.env.ALIYUN_BIN || 'aliyun';
@@ -57,8 +58,7 @@ function localFiles(directory) {
   return files;
 }
 
-function fileChecksums(file) {
-  const bytes = fs.readFileSync(file);
+function fileChecksums(bytes) {
   const md5 = crypto.createHash('md5').update(bytes).digest('hex');
   if (bytes.length <= multipartThreshold) return { md5 };
   // OSS 的分片 ETag 是各分片大写 MD5 文本拼接后的 MD5，加上分片数量。
@@ -68,6 +68,20 @@ function fileChecksums(file) {
   }
   const multipartETag = crypto.createHash('md5').update(parts.join('')).digest('hex') + '-' + parts.length;
   return { md5, multipartETag };
+}
+
+// Keep the original key and dist intact. Compare the exact bytes OSS stores,
+// including when considering a copy from a prior, uncompressed Web release.
+function describeFile(source, filePath, options) {
+  const relativePath = path.relative(source, filePath).split(path.sep).join('/');
+  const raw = fs.readFileSync(filePath);
+  const gzipType = options.gzipWebAssets && (/\.[cm]?js$/i.test(relativePath) ? 'application/javascript'
+    : /\.css$/i.test(relativePath) ? 'text/css' : undefined);
+  const bytes = gzipType ? gzipSync(raw) : raw;
+  return {
+    path: filePath, relativePath, size: bytes.length, ...fileChecksums(bytes),
+    gzipType, compressed: gzipType ? bytes : undefined,
+  };
 }
 
 function matches(object, file) {
@@ -111,14 +125,8 @@ function syncDirectory(sourceDirectory, bucket, prefix, options = {}) {
   if (!prefix.endsWith('/')) throw new Error(`OSS prefix must end with /: ${prefix}`);
   const source = path.resolve(sourceDirectory);
   const files = localFiles(source).map((filePath) => {
-    const relativePath = path.relative(source, filePath).split(path.sep).join('/');
-    return {
-      path: filePath,
-      relativePath,
-      key: prefix + relativePath,
-      size: fs.statSync(filePath).size,
-      ...fileChecksums(filePath),
-    };
+    const file = describeFile(source, filePath, options);
+    return { ...file, key: prefix + file.relativePath };
   });
   const existing = listObjects(bucket, prefix);
   let missing = [];
@@ -151,13 +159,20 @@ function syncDirectory(sourceDirectory, bucket, prefix, options = {}) {
     }
   }
 
-  if (missing.length) {
+  // ossutil applies the same HTTP properties to every object in a batch.
+  const batches = new Map();
+  for (const file of missing) {
+    if (!batches.has(file.gzipType)) batches.set(file.gzipType, []);
+    batches.get(file.gzipType).push(file);
+  }
+  for (const [gzipType, batch] of batches) {
     const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'paws-oss-upload-'));
     try {
-      for (const file of missing) {
+      for (const file of batch) {
         const stagedPath = path.join(staging, file.relativePath);
         fs.mkdirSync(path.dirname(stagedPath), { recursive: true });
-        fs.copyFileSync(file.path, stagedPath);
+        if (file.compressed) fs.writeFileSync(stagedPath, file.compressed);
+        else fs.copyFileSync(file.path, stagedPath);
       }
       const args = [
         'ossutil', 'cp', '-r', `${staging}/`, `oss://${bucket}/${prefix}`,
@@ -165,7 +180,8 @@ function syncDirectory(sourceDirectory, bucket, prefix, options = {}) {
         '--endpoint', endpoint, '--addressing-style', addressingStyle,
       ];
       if (options.cacheControl) args.push('--cache-control', options.cacheControl);
-      if (options.contentType) args.push('--content-type', options.contentType);
+      if (gzipType) args.push('--content-type', gzipType, '--content-encoding', 'gzip');
+      else if (options.contentType) args.push('--content-type', options.contentType);
       aliyun(args, true);
     } finally {
       fs.rmSync(staging, { recursive: true, force: true });
@@ -216,12 +232,7 @@ function syncPublicDirectory(sourceDirectory, bucket, sourcePrefix, destinationP
     throw new Error('OSS prefixes must end with /');
   }
   const source = path.resolve(sourceDirectory);
-  const files = localFiles(source).map(filePath => ({
-    path: filePath,
-    relativePath: path.relative(source, filePath).split(path.sep).join('/'),
-    size: fs.statSync(filePath).size,
-    ...fileChecksums(filePath),
-  }));
+  const files = localFiles(source).map(filePath => describeFile(source, filePath, options));
   const existing = listObjects(bucket, destinationPrefix);
   const changed = files.filter(file => !matches(existing.get(destinationPrefix + file.relativePath), file));
   if (changed.length) {
@@ -260,4 +271,4 @@ function syncPublicDirectory(sourceDirectory, bucket, sourcePrefix, destinationP
   return { copiedFiles: changed.length, reusedFiles: files.length - changed.length };
 }
 
-module.exports = { syncDirectory, syncPublicDirectory, listObjects };
+module.exports = { syncDirectory, syncPublicDirectory, listObjects, fileChecksums, matches };

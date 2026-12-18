@@ -33,6 +33,8 @@ export interface SharedServiceJob { record: TurnRecord; lease: string; input: st
 interface Probe { id: string; lease: string; target: ServiceTarget; deadline: number }
 type Authority = { kind: 'probe'|'turn'; id: string; lease: string };
 type Request = <T>(path: string, body: unknown) => Promise<T>;
+// Server liveness lasts 45s. Leave room for a missed wake and a slow request.
+const ANNOUNCE_INTERVAL_MS = 15_000;
 export function serviceMachineKey(machine: Machine) {
  // Separate cryptographic purpose from the owner's normal machine/message key.
  return nacl.box.keyPair.fromSecretKey(createHash('sha256').update('paws-ai-services-machine-box/1\0').update(machine.encryptionKey).digest());
@@ -58,15 +60,20 @@ export function createSharedServiceWorker(context: { machine: Machine; request: 
  const native=context.nativeSessionHooks ? createNativeSessionRuntime({ hooks:context.nativeSessionHooks,root:join(context.recoveryRoot,'native'),machineId:machine.id }) : null;
  const path=`ai-service-worker/${encodeURIComponent(machine.id)}`;
  let authority: Authority | null=null;
- let claudeIdentity: { identityId:string; observedAt:number } | null=null;
+ type ClaudeIdentity = { identityId: string; observedAt: number } | null;
+ let claudeIdentity: ClaudeIdentity = null;
  let identityCheckedAt=0;
  let identityRefresh:Promise<void>|null=null;
  let policyData: { policy:AppPolicy; ref:BusinessPromptRef; prompt:string } | null=null;
  let announcing:Promise<void>=Promise.resolve();
+ let lastAnnouncement: { at: number; identity: ClaudeIdentity } | undefined;
  const announce=()=>{
   const next=announcing.then(async()=>{
    lifetime.throwIfAborted();
-   await request(`${path}/announce`,{protocol:'ai-services/1',nativeSessions:!!context.nativeSessionHooks,publicKey:Buffer.from(serviceMachineKey(machine).publicKey).toString('base64'),claudeIdentity});
+   const at = Date.now(), identity = claudeIdentity;
+   if (lastAnnouncement && lastAnnouncement.identity === identity && at - lastAnnouncement.at < ANNOUNCE_INTERVAL_MS) return;
+   await request(`${path}/announce`,{protocol:'ai-services/1',nativeSessions:!!context.nativeSessionHooks,publicKey:Buffer.from(serviceMachineKey(machine).publicKey).toString('base64'),claudeIdentity:identity});
+   lastAnnouncement = { at, identity };
   });
   announcing=next.catch(()=>{});return next;
  };
@@ -158,10 +165,10 @@ export function createSharedServiceWorker(context: { machine: Machine; request: 
   } finally { if (heartbeat) clearInterval(heartbeat);clearTimeout(textFlush); await flushing; authority=null; policyData=null; lifetime.removeEventListener('abort',abort); }
  }
  return {
-  async tickHistory():Promise<void> {
-   if(!native)return;
+  async tickHistory():Promise<boolean> {
+   if(!native)return false;
    const {history}=await request<{history:null|{id:string;sessionId:string;binding:ExecutionBinding;grantId:string;ownerId:string;scope:ServiceGrantScope;envelope:string;requestId:string}}>(`${path}/history/claim`,{});
-   if(!history)return;
+   if(!history)return false;
    const bundle=decodeBase64(history.envelope),keys=serviceMachineKey(machine);
    const opened=nacl.box.open(bundle.slice(56),bundle.slice(32,56),bundle.slice(0,32),keys.secretKey);
    if(!opened)throw new Error('permission-denied');
@@ -172,6 +179,7 @@ export function createSharedServiceWorker(context: { machine: Machine; request: 
    let ciphertext=encodeNativeServiceSnapshot({protocol:'ai-services/1',direction:'session-history',grantId:history.grantId,appId:binding.appId,serviceId:binding.serviceId,bindingId:binding.id,requestId:history.requestId,...snapshot},key);
    try{await request(`${path}/history/${history.id}`,{requestId:history.requestId,sessionId:history.sessionId,ciphertext});}
    catch(error){if(!(error instanceof Error)||error.message!=='snapshot-too-large')throw error;ciphertext=encodeNativeServiceSnapshot({protocol:'ai-services/1',direction:'session-history',grantId:history.grantId,appId:binding.appId,serviceId:binding.serviceId,bindingId:binding.id,requestId:history.requestId,sessionId:history.sessionId,active:snapshot.active},key,true);await request(`${path}/history/${history.id}`,{requestId:history.requestId,sessionId:history.sessionId,ciphertext});}
+   return true;
   },
   async tick():Promise<boolean> {
    lifetime.throwIfAborted();

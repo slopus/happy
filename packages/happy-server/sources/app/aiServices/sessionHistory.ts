@@ -7,7 +7,7 @@ import { lockServiceQuota, serviceTransaction } from '@/app/aiServices/transacti
 import { deny, AIServiceError, AIServicePayloadTooLargeError } from '@/app/aiServices/errors';
 
 /** Broker fresh grant-encrypted history. Each request retains its own response until all live readers have timed out. */
-export function createSessionHistory(database: PrismaClient, store: AIServiceStore) {
+export function createSessionHistory(database: PrismaClient, store: AIServiceStore, notifyWork?: (ownerId: string, machineId: string) => void) {
     return {
         async read(principal: ServicePrincipal, bindingId: string) {
             if (principal.kind === 'owner') deny('permission-denied');
@@ -24,13 +24,15 @@ export function createSessionHistory(database: PrismaClient, store: AIServiceSto
                 if (!await tx.appChatWorker.findFirst({ where: { machineId: binding.machineId, accountId: principal.ownerId, activeUntil: { gt: new Date() }, serviceProtocol: 'ai-services/1' } })) deny('machine-offline');
                 // Readers arriving before completion share the request. Completed responses are never overwritten.
                 const existing = await tx.aIServiceHistoryRequest.findFirst({ where: { bindingId, state: { in: ['queued', 'running'] }, deadline: { gt: new Date() } }, orderBy: { createdAt: 'asc' } });
-                if (existing) return { pending: false as const, ...existing };
+                if (existing) return { pending: false as const, notify: false, ...existing };
                 await lockServiceQuota(tx, auth.grant.id);
                 if (await tx.aIServiceHistoryRequest.count({ where: { bindingId } }) >= 100) deny('resource-busy');
                 const created = await tx.aIServiceHistoryRequest.create({ data: { id: randomUUID(), bindingId, sessionId: row.sessionId, deadline: new Date(Date.now() + 20000) } });
-                return { pending: false as const, ...created };
+                return { pending: false as const, notify: true, ...created };
             });
             if (request.pending) return { sessionId: null, requestId: null, ciphertext: null, active: request.active, ...(request.phase ? { phase: request.phase } : {}) };
+            // Only the creator wakes the machine, after the request is visible to claim().
+            if (request.notify) notifyWork?.(principal.ownerId, binding.machineId);
             while (Date.now() < request.deadline.getTime()) {
                 const row = await database.aIServiceHistoryRequest.findUniqueOrThrow({ where: { id: request.id } });
                 if (row.state === 'failed') deny(ServiceErrorCodeSchema.safeParse(row.error).data ?? 'execution-interrupted');

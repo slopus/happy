@@ -20,7 +20,11 @@ export type { BoundRuntimeContext, BoundCredentialLease, BoundWorkspace, BoundTu
 export function startAppChatWorker(token: string, machine: Machine, nativeSessionHooks?: NativeSessionHooks, subscribeWake?: (wake: () => void) => (() => void)): () => void {
     const lifetime = new AbortController();
     const wake = createWorkerWake(lifetime.signal);
-    const unsubscribeWake = subscribeWake?.(() => wake.notify());
+    const historyWake = nativeSessionHooks && createWorkerWake(lifetime.signal);
+    const unsubscribeWake = subscribeWake?.(() => {
+        wake.notify();
+        historyWake?.notify();
+    });
     lifetime.signal.addEventListener('abort', () => unsubscribeWake?.(), { once: true });
     const configuredBinary = process.env.HAPPY_CODEX_PATH?.trim();
     const claudeBinary = process.env.HAPPY_CLAUDE_PATH?.trim() || 'claude';
@@ -59,21 +63,21 @@ export function startAppChatWorker(token: string, machine: Machine, nativeSessio
             if (!release) await new Promise(resolve => setTimeout(resolve, 1000));
         }
         if (!release) return;
-        let historyBusy=false;
-        const historyTimer=setInterval(()=>{if(historyBusy||lifetime.signal.aborted)return;historyBusy=true;void shared.tickHistory().catch(error=>{
-            const value=error instanceof Error ? error : undefined;
-            const code=(value as Error & {code?:unknown})?.code ?? value?.message;
-            logger.debug('[APP CHAT] Native history sync failed',{
-                errorCode:typeof code==='string' && /^[A-Za-z0-9_-]{1,80}$/.test(code) ? code : 'history-sync-failed',
-                stackFrames:value?.stack?.split('\n').slice(1,4).filter(line=>/^\s+at /.test(line)),
-            });
-        }).finally(()=>{historyBusy=false;});},1000);
-        try { while (!lifetime.signal.aborted) {
-            try {
-                if (await shared.tick()) continue;
-            } catch { /* Failed claim leaves no running turn; retry after bounded delay. */ }
-            await wake.wait();
-        } } finally { clearInterval(historyTimer); await release(); }
+        try {
+            // History must stay responsive during a long turn. Each queue has a
+            // single consumer, and both stop before we give up the machine lock.
+            await Promise.all([
+                wake.run(shared.tick),
+                historyWake?.run(shared.tickHistory, error => {
+                    const value = error instanceof Error ? error : undefined;
+                    const code = (value as Error & { code?: unknown })?.code ?? value?.message;
+                    logger.debug('[APP CHAT] Native history sync failed', {
+                        errorCode: typeof code === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(code) ? code : 'history-sync-failed',
+                        stackFrames: value?.stack?.split('\n').slice(1, 4).filter(line => /^\s+at /.test(line)),
+                    });
+                }),
+            ]);
+        } finally { await release(); }
     })();
     return () => { lifetime.abort();  };
 }

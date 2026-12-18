@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -122,6 +123,7 @@ async function runVerifier({
     webFontContentType = 'font/woff',
     webFontCors = true,
     includeEtags = false,
+    omitEncodingPath = null,
     corruptEtagPath = null,
     corruptLengthPath = null,
     redirectAssetsToOss = false,
@@ -184,13 +186,19 @@ async function runVerifier({
         || url === '/canvaskit.wasm'
         || url === '/metadata.json'
     );
-    const applyEtagHeaders = (url, response, body) => {
-        if (!includeEtags) return;
+    const applyEtagHeaders = (url, response, body, required = false) => {
+        if (!includeEtags && !required) return;
         const buffer = Buffer.isBuffer(body) ? body : Buffer.from(body);
         const matchesCorruptEtag = corruptEtagPath && url === corruptEtagPath;
         const matchesCorruptLength = corruptLengthPath && url === corruptLengthPath;
         response.setHeader('ETag', matchesCorruptEtag ? '"00000000000000000000000000000000"' : ossEtag(buffer));
         response.setHeader('Content-Length', String(matchesCorruptLength ? buffer.length + 7 : buffer.length));
+    };
+    const sendGzip = (request, response, body) => {
+        const encoded = gzipSync(body);
+        if (request.url !== omitEncodingPath) response.setHeader('Content-Encoding', 'gzip');
+        applyEtagHeaders(request.url, response, encoded, true);
+        response.end(request.method === 'HEAD' ? undefined : encoded);
     };
     const serveAsset = async (request, response, corsOrigin) => {
         if (request.url?.endsWith('.ttf') || request.url?.endsWith('.woff')) {
@@ -231,36 +239,28 @@ async function runVerifier({
             response.statusCode = botsAssetFailure === 'missing' ? 404 : 200;
             response.setHeader('Content-Type', botsAssetFailure === 'html' ? 'text/html' : request.url.endsWith('.css') ? 'text/css' : 'application/javascript');
             response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-            const body = 'bots source build';
-            applyEtagHeaders(request.url, response, body);
-            response.end(request.method === 'HEAD' ? undefined : body);
+            sendGzip(request, response, 'bots source build');
             return true;
         }
         if (request.url === '/_expo/app.mjs') {
             response.statusCode = 200;
             response.setHeader('Content-Type', moduleContentType);
             response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-            const body = 'export const app = true;';
-            applyEtagHeaders(request.url, response, body);
-            response.end(request.method === 'HEAD' ? undefined : body);
+            sendGzip(request, response, 'export const app = true;');
             return true;
         }
         if (request.url === '/_expo/app.css') {
             response.statusCode = 200;
             response.setHeader('Content-Type', styleContentType);
             response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-            const body = '.app { display: block; }';
-            applyEtagHeaders(request.url, response, body);
-            response.end(request.method === 'HEAD' ? undefined : body);
+            sendGzip(request, response, '.app { display: block; }');
             return true;
         }
         if (request.url === '/_expo/app.js') {
             response.statusCode = 200;
             response.setHeader('Content-Type', scriptContentType);
             response.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-            const body = appJsBytes ?? 'app';
-            applyEtagHeaders(request.url, response, body);
-            response.end(request.method === 'HEAD' ? undefined : body);
+            sendGzip(request, response, appJsBytes ?? 'app');
             return true;
         }
         if (request.url === '/canvaskit.wasm' || request.url === '/metadata.json' || request.url?.startsWith('/.well-known/')) {
@@ -325,7 +325,9 @@ async function runVerifier({
                 response.flushHeaders();
                 return;
             }
-            response.end(file === 'canvas.css' && canvasFailure === 'bytes' ? 'different css' : `canvas fixture ${file}`);
+            const body = file === 'canvas.css' && canvasFailure === 'bytes' ? 'different css' : `canvas fixture ${file}`;
+            if (file === 'canvas.js' || file === 'canvas.css') sendGzip(request, response, body);
+            else response.end(body);
             return;
         }
         if (await serveAsset(request, response, origin)) return;
@@ -780,6 +782,15 @@ test('verifies static assets via HEAD with identity encoding and zero GET body d
     }
 });
 
+test('rejects missing gzip encoding before activation and after redirects', async () => {
+    for (const mode of ['immutable', 'live']) {
+        const result = await runVerifier({ mode, includeAppCss: true, redirectAssetsToOss: mode === 'live',
+            omitEncodingPath: mode === 'live' ? '/_expo/app.css' : '/_expo/app.js' });
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /Content-Encoding.*gzip/i);
+    }
+});
+
 test('rejects tampered ETag or Content-Length on HEAD without falling back to GET', async () => {
     const firstSkin = assetManifest.skins[0];
     const skinPath = `/desktop-skins/${firstSkin.assetId}/${firstSkin.filename}`;
@@ -799,7 +810,7 @@ test('rejects tampered ETag or Content-Length on HEAD without falling back to GE
 });
 
 test('verifies >8 MiB OSS multipart ETag on HEAD with zero GET requests', async () => {
-    const largeBundle = Buffer.alloc(9 * 1024 * 1024 + 17, 0x61);
+    const largeBundle = randomBytes(8.5 * 1024 * 1024);
     const okResult = await runVerifier({
         mode: 'live',
         includeEtags: true,

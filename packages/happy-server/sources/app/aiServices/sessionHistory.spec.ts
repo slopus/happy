@@ -8,7 +8,7 @@ import { createSessionHistory } from './sessionHistory';
 let context: Awaited<ReturnType<typeof createTestDatabase>>, serial = 0;
 beforeAll(async () => { context = await createTestDatabase(); }, 120000);
 afterAll(async () => { await context.database.$disconnect(); await context.pg.close(); });
-async function fixture() {
+async function fixture(notifyWork?: (ownerId: string, machineId: string) => void) {
  const db=context.database, ownerId=`history-owner-${++serial}`, machineId=`history-machine-${serial}`, profileId=`history-profile-${serial}`;
  await db.account.create({data:{id:ownerId,publicKey:ownerId}});
  await db.machine.create({data:{id:machineId,accountId:ownerId,metadata:'cipher'}});
@@ -18,17 +18,20 @@ async function fixture() {
  await db.appChatWorker.create({data:{machineId,accountId:ownerId,protocol:3,serviceProtocol:'ai-services/1',nativeSessions:true,servicePublicKey:Buffer.from(nacl.box.keyPair().publicKey).toString('base64'),activeUntil:new Date(Date.now()+60000)}});
  const service=await store.createService(ownerId,{name:'History',config:{...target,modelId:null,reasoning:{mode:'default'}}});
  const grants=createServiceGrants(db,store), receipt=await grants.issueServiceGrant(ownerId,'relationship-advisor',service.id,{appId:'relationship-advisor',serviceId:service.id,targets:[target],permissions:['chat'],expiresAt:null});
- const principal=await grants.authenticate(receipt.credential),history=createSessionHistory(db,store),turns=createServiceTurns(db,store);
+ const principal=await grants.authenticate(receipt.credential),history=createSessionHistory(db,store,notifyWork),turns=createServiceTurns(db,store);
  async function bind(mapped=true) { const binding=await store.resolveBinding(principal,'relationship-advisor',service.id,{});if(mapped) await db.aIServiceBinding.update({where:{id:binding.id},data:{sessionId:`session-${binding.id}`}});return binding; }
  async function claim() { for(let i=0;i<100;i++){const job=await history.claim(ownerId,machineId);if(job)return job;await new Promise(r=>setTimeout(r,5));}throw new Error('history job not queued'); }
  return {db,store,service,ownerId,machineId,principal,receipt,history,turns,bind,claim};
 }
 it('coalesces first readers and retains responses across replacement before consumption', async()=>{
- const f=await fixture(),b=await f.bind();
+ const hints: string[][] = [];
+ const f=await fixture((owner, machine) => hints.push([owner, machine])),b=await f.bind();
  const oldReads=[f.history.read(f.principal,b.id),f.history.read(f.principal,b.id)];
  const first=await f.claim();
+ expect(hints).toEqual([[f.ownerId, f.machineId]]);
  await f.history.publish(f.ownerId,f.machineId,b.id,{requestId:first.requestId,sessionId:first.sessionId,ciphertext:'a'.repeat(80)});
  const nextRead=f.history.read(f.principal,b.id),next=await f.claim();
+ expect(hints).toHaveLength(2);
  expect(next.requestId).not.toBe(first.requestId);
  await f.history.publish(f.ownerId,f.machineId,b.id,{requestId:next.requestId,sessionId:next.sessionId,ciphertext:'b'.repeat(80)});
  expect((await Promise.all(oldReads)).map(r=>r.ciphertext)).toEqual(['a'.repeat(80),'a'.repeat(80)]);
@@ -71,11 +74,13 @@ it.each(['disabled','revoked','missing-envelope'] as const)('retires a %s queue 
  expect((await valid).ciphertext).toBe('v'.repeat(80));
 },30000);
 it('exposes admitted work before attachment and explicitly retires protocol 4 accepted turns',async()=>{
- const f=await fixture(),b=await f.bind(false),turn=await f.turns.startBoundTurn(f.principal,b.id,'request',{ciphertext:'i'.repeat(80)});
+ const hints: string[] = [];
+ const f=await fixture((_, machine) => hints.push(machine)),b=await f.bind(false),turn=await f.turns.startBoundTurn(f.principal,b.id,'request',{ciphertext:'i'.repeat(80)});
  expect(await f.history.read(f.principal,b.id)).toMatchObject({sessionId:null,active:true,phase:'connecting'});
  const job=await f.turns.claim(f.ownerId,f.machineId);
  await f.turns.publish(f.ownerId,f.machineId,turn.id,{lease:job!.lease,phase:'preparing'});
  expect(await f.history.read(f.principal,b.id)).toMatchObject({sessionId:null,active:true,phase:'preparing'});
+ expect(hints).toEqual([]);
  await f.db.session.create({data:{id:`attached-${b.id}`,accountId:f.ownerId,tag:`app-service:${b.id}`,metadata:'encrypted'}});
  await f.turns.attachSession(f.ownerId,f.machineId,turn.id,{lease:job!.lease,sessionId:`attached-${b.id}`});
  const attached=f.history.read(f.principal,b.id),historyJob=await f.claim();

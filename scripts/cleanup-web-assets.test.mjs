@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import { parse } from 'yaml';
 import { buildPlan, fetchTextWithRetry, runCleanup } from './cleanup-web-assets.cjs';
@@ -56,10 +57,10 @@ function fixture() {
   return { objects, add, calls, client, snapshot, reportDirectory, cleanup: () => rmSync(reportDirectory, { recursive: true, force: true }) };
 }
 
-test('keeps current plus four distinct rollback versions and dynamic/shared dependencies', () => {
+test('keeps current plus four distinct rollback versions and dynamic/shared dependencies', async () => {
   const f = fixture();
   try {
-    const plan = buildPlan(f.snapshot());
+    const plan = await buildPlan(f.snapshot());
     assert.deepEqual(plan.keep, [6, 5, 4, 3, 2].map(sha));
     assert.ok(plan.protected.some(r => r.Key === '_expo/static/js/v2-lazy.js'));
     assert.ok(plan.protected.some(r => r.Key === 'assets/shared.png'));
@@ -68,12 +69,46 @@ test('keeps current plus four distinct rollback versions and dynamic/shared depe
   } finally { f.cleanup(); }
 });
 
-test('current stays protected even after rolling back to an older version; duplicates do not count', () => {
+test('current stays protected even after rolling back to an older version; duplicates do not count', async () => {
   const f = fixture();
   try {
     const s = f.snapshot();s.current = sha(1);s.rollbacks.push({ ...s.rollbacks.at(-1) });
-    assert.deepEqual(buildPlan(s).keep, [1, 5, 4, 3, 2].map(sha));
+    assert.deepEqual((await buildPlan(s)).keep, [1, 5, 4, 3, 2].map(sha));
   } finally { f.cleanup(); }
+});
+
+test('a gzip alias can serve older raw releases only if the stored and decoded checksums agree', async () => {
+  for (const failure of [null, 'content', 'etag', 'encoding']) {
+    const f = fixture();
+    try {
+      const key = '_expo/static/js/shared.js';
+      const original = Buffer.from('const same = 1;'.repeat(80));
+      const encoded = gzipSync(failure === 'content' ? Buffer.alloc(original.length) : original);
+      for (const n of [4, 5, 6]) f.add(`web/releases/${sha(n)}/${key}`, n === 6 ? encoded : original);
+      f.add(key, encoded);
+      let reads = 0;
+      f.client.asset = async name => {
+        assert.equal(name, key);
+        reads++;
+        // fetch exposes decoded bytes and the original response headers.
+        return new Response(gunzipSync(encoded), { headers: {
+          'Content-Encoding': failure === 'encoding' ? 'identity' : 'gzip',
+          'Content-Length': String(encoded.length),
+          ETag: failure === 'etag' ? 'other' : f.objects.get(key).ETag,
+        } });
+      };
+      const run = runCleanup(f.client, { ...f, apply: true });
+      if (failure) {
+        await assert.rejects(run, /Protected dependency/);
+        assert.equal(f.calls.length, 0);
+      } else {
+        await run;
+        assert.ok(f.objects.has(key));
+        assert.ok(f.objects.has(`web/releases/${sha(4)}/${key}`));
+      }
+      assert.equal(reads, 1);
+    } finally { f.cleanup(); }
+  }
 });
 
 test('dry-run writes a plan and performs no deletion', async () => {

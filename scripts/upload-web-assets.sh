@@ -57,18 +57,6 @@ if ! command -v aliyun >/dev/null 2>&1 || ! aliyun ossutil --help >/dev/null 2>&
     exit 1
 fi
 
-upload_directory() {
-    local source_dir="$1"
-    local destination="$2"
-    local cache_control="$3"
-
-    if [[ -d "$source_dir" ]]; then
-        echo "==> 校验并补传 $source_dir 到 $destination"
-        node scripts/oss-upload-sync.cjs "$source_dir" "$OSS_BUCKET" \
-            "${destination#"oss://$OSS_BUCKET/"}" "$cache_control" --reuse-previous-web-release
-    fi
-}
-
 upload_file() {
     local source_file="$1"
     local destination="$2"
@@ -77,7 +65,15 @@ upload_file() {
 
     if [[ -f "$source_file" ]]; then
         echo "==> 上传 $source_file 到 $destination"
-        if [[ -n "$content_type" ]]; then
+        if [[ "$source_file" =~ \.([cCmM]?[jJ][sS]|[cC][sS][sS])$ ]]; then
+            # Root aliases must keep the release's gzip bytes, MIME and encoding.
+            aliyun ossutil cp "oss://$OSS_BUCKET/web/releases/$RELEASE_REVISION/${source_file#"$DIST_DIR/"}" \
+                "$destination" --force --copy-props metadata \
+                --endpoint "$OSS_UPLOAD_ENDPOINT" --addressing-style "$OSS_ADDRESSING_STYLE"
+            aliyun ossutil set-props "$destination" --cache-control "$cache_control" \
+                --metadata-directive update --force \
+                --endpoint "$OSS_UPLOAD_ENDPOINT" --addressing-style "$OSS_ADDRESSING_STYLE"
+        elif [[ -n "$content_type" ]]; then
             aliyun ossutil cp "$source_file" "$destination" --force \
                 --cache-control "$cache_control" --content-type "$content_type" \
                 --endpoint "$OSS_UPLOAD_ENDPOINT" --addressing-style "$OSS_ADDRESSING_STYLE"
@@ -90,23 +86,21 @@ upload_file() {
 }
 
 echo "==> 上传完整不可变 Web release ${RELEASE_REVISION:0:12}"
-upload_directory \
-    "$DIST_DIR" \
-    "oss://$OSS_BUCKET/web/releases/$RELEASE_REVISION/" \
-    "$IMMUTABLE_CACHE_CONTROL"
 
-# One listing per public prefix (plus pagination), local checksum comparison,
-# then copy only the delta. Do not recursively inspect every object via cp.
-node - "$DIST_DIR" "$OSS_BUCKET" "$RELEASE_REVISION" <<'NODE'
+# Use the same compressed representation for release and public checksums.
+# Only the Web upload opts in. Other users of the sync helper keep raw bytes.
+node - "$DIST_DIR" "$OSS_BUCKET" "$RELEASE_REVISION" "$IMMUTABLE_CACHE_CONTROL" <<'NODE'
 const fs = require('node:fs');
 const path = require('node:path');
-const { syncPublicDirectory } = require('./scripts/oss-upload-sync.cjs');
-const [dist, bucket, revision] = process.argv.slice(2);
+const { syncDirectory, syncPublicDirectory } = require('./scripts/oss-upload-sync.cjs');
+const [dist, bucket, revision, cacheControl] = process.argv.slice(2);
+const prefix = `web/releases/${revision}/`;
+syncDirectory(dist, bucket, prefix, { cacheControl, reusePreviousWebRelease: true, gzipWebAssets: true });
 for (const directory of ['_expo', 'assets', 'desktop-skins']) {
     const source = path.join(dist, directory);
     if (!fs.existsSync(source)) continue;
-    syncPublicDirectory(source, bucket, `web/releases/${revision}/${directory}/`, `${directory}/`,
-        directory === 'desktop-skins' ? { contentType: 'image/webp', cacheControl: 'public,max-age=31536000,immutable' } : {});
+    syncPublicDirectory(source, bucket, `${prefix}${directory}/`, `${directory}/`,
+        directory === 'desktop-skins' ? { contentType: 'image/webp', cacheControl } : { gzipWebAssets: true });
 }
 NODE
 
