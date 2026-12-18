@@ -276,8 +276,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The conversation's pinned messages, under the bar where the
     /// server keeps them.
     private var pinned: PinnedMessages?
-    /// Who has seen the reader's newest message, where the server says.
-    private var seen: SeenByFollower?
+    /// How far each of the reader's own messages has been read, where
+    /// the server keeps read receipts.
+    private var receipts: ReceiptsFollower?
+    /// The reader's own messages the server holds, by row, as last shown:
+    /// what receipts are asked about when their rows are on screen.
+    private var ownMessages: [String: String] = [:]
+    /// Those of them still waiting for the agent, as last shown.
+    private var ownWaiting: Set<String> = []
     private var typing: TypingFollower?
 
     init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false,
@@ -337,7 +343,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 if let self {
                     followViewers(id)
                     followPins()
-                    followSeen()
+                    followReceipts()
                     followTyping()
                     showHeader(animated: true)
                 }
@@ -362,7 +368,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         introView.accessibilityIdentifier = "intro"
         ultra.host = self
         ultra.onReachedOldest = { [weak self] in self?.loadOlder() }
-        ultra.onRowShown = { [weak self] id in self?.reportFailure(id) }
+        ultra.onRowShown = { [weak self] id in
+            self?.reportFailure(id)
+            self?.wantReceipts()
+        }
         if pagesOn { setUpPages() } else { view.addSubview(ultra) }
         if !previewing {
             // The header's own edge: the ground at the top, easing out
@@ -372,7 +381,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if let viewers { view.addSubview(viewers.slot) }
         }
         followPins()
-        followSeen()
+        followReceipts()
         followTyping()
         // Back, the title, and Compose alone, a glass circle as Back is:
         // the permission mode is on the detail the title opens. New work
@@ -701,7 +710,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             headerWatch?.invalidate()
             proposals.stop()
             pinned?.stop()
-            seen?.stop()
+            receipts?.stop()
             typing?.stop()
             // The list lets go of its rows, and of this screen with them.
             ultra.deactivate()
@@ -920,6 +929,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         card.blur()
         let detail = SessionDetailViewController(session: session, agentId: agentId, title: title ?? "", spaceId: spaceId)
         detail.permissionChoice = { [weak self] in self?.permissionChoice }
+        detail.receipts = receipts
         navigationController?.pushViewController(detail, animated: true)
     }
 
@@ -1221,13 +1231,39 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         pinned.start()
     }
 
-    /// Seen by, once the conversation exists on a server that keeps reads.
-    private func followSeen() {
-        guard seen == nil, !previewing, isViewLoaded, !media.agentId.isEmpty, session.home.serves("conversationReads") else { return }
-        let seen = SeenByFollower(session: session, conversation: .agent(media.agentId))
-        seen.changed = { [weak self] in self?.replan() }
-        self.seen = seen
-        seen.start()
+    /// Read receipts, once the conversation exists on a server that keeps them.
+    private func followReceipts() {
+        guard receipts == nil, !previewing, isViewLoaded, !media.agentId.isEmpty, session.home.serves("readReceipts") else { return }
+        let receipts = ReceiptsFollower(session: session, conversation: .agent(media.agentId))
+        receipts.changed = { [weak self] in self?.replan() }
+        self.receipts = receipts
+        receipts.start()
+        replan()
+    }
+
+    /// The reader's own messages among `items`: asked after on screen, and
+    /// asked after again soon when one joins a run.
+    private func noteOwnMessages(_ items: [ChatItem]) {
+        guard let receipts else { return }
+        var own: [String: String] = [:]
+        var waiting = Set<String>()
+        for item in items where item.receipt != nil {
+            let messageId = String(item.id.prefix { $0 != "/" })
+            own[item.id] = messageId
+            if item.delivery == .pending { waiting.insert(messageId) }
+        }
+        let taken = !ownWaiting.subtracting(waiting).isDisjoint(with: own.values)
+        ownMessages = own
+        ownWaiting = waiting
+        if taken { receipts.nudge() }
+        wantReceipts()
+    }
+
+    /// Asks after the reader's own messages on screen.
+    private func wantReceipts() {
+        guard let receipts else { return }
+        let shown = ultra.onScreen.ids
+        receipts.want(Array(Set(ownMessages.filter { shown.contains($0.key) }.values)).sorted())
     }
 
     /// Who else is typing, in the header, once the conversation exists
@@ -1238,18 +1274,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         typing.changed = { [weak self] in self?.updateHeaderStatus() }
         self.typing = typing
         typing.start()
-    }
-
-    /// Who has seen the reader's newest message the server holds, among `items`, and its row.
-    private func seenBy(_ items: [ChatItem]) -> (SeenBy, Int)? {
-        guard let seen, !seen.all.isEmpty else { return nil }
-        let me = session.home.userId
-        guard let index = items.lastIndex(where: { item in
-            guard case .user = item.role, item.author == nil || item.author == me, !AgentWire.Message.isLocal(item.id) else { return false }
-            return item.delivery == .sent || item.delivery == .pending
-        }) else { return nil }
-        let messageId = String(items[index].id.prefix { $0 != "/" })
-        return SeenBy.of(seen.all, me: me, messageId: messageId, writtenAt: items[index].time).map { ($0, index) }
     }
 
     /// The faces fade in under the title while someone is here or was
@@ -1341,7 +1365,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// this screen is up.
     private func follow(_ home: HomeSnapshot) {
         followPins()
-        followSeen()
+        followReceipts()
         followTyping()
         let busy = References.busy(in: home.allRows)
         if busy != homeBusy {
@@ -1707,7 +1731,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
         }
         var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
-        if let seen, let (who, index) = seenBy(shown) { shown[index].seenBy = seen.words(who) }
+        if let receipts {
+            let me = session.home.userId
+            for index in shown.indices {
+                let item = shown[index]
+                guard case .user = item.role, item.author == nil || item.author == me, !AgentWire.Message.isLocal(item.id),
+                      item.delivery == .sent || item.delivery == .pending else { continue }
+                shown[index].receipt = receipts.receipt(String(item.id.prefix { $0 != "/" }))
+            }
+        }
         return shown
     }
 
@@ -1811,6 +1843,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         updateDock()
         let items = shownItems
+        noteOwnMessages(items)
         // A turn that just ended folds its work away in place.
         if let before = planned?.items {
             let ended = Set(before.compactMap { if case .turnEnd = $0.role { $0.id } else { nil } })
@@ -2303,6 +2336,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard UserProfileViewController.offered(session) else { return }
         let user = session.viewerPeople.user(userId) ?? TeamUser(id: userId, name: "")
         navigationController?.pushViewController(UserProfileViewController(session: session, user: user), animated: true)
+    }
+
+    /// Info on a held message of the reader's: who read it.
+    private func receiptsItem(forPlan id: String) -> MenuItem? {
+        guard let receipts, let messageId = ownMessages[id] else { return nil }
+        return receipts.infoItem(messageId, host: self) { [weak self] userId in self?.openPerson(userId) }
     }
 
     /// Pin or Unpin on a held message the server holds.
@@ -2847,9 +2886,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         switch action {
         case .react(let messageId, let emoji):
             react(messageId, emoji: emoji)
-        case .openSeen:
-            guard let seen, let (who, _) = seenBy(shownItems) else { return }
-            seen.showList(who, from: self) { [weak self] userId in self?.openPerson(userId) }
         case .copyMessage(let id, let text):
             UIPasteboard.general.string = text
             showCopied(id)
@@ -3442,7 +3478,7 @@ extension ChatViewController: AgentChatTranscriptHost {
                     plan: plan, selection: selection,
                     canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                     setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                    host: self, actions: [link(forPlan: plan.id), pinItem(forPlan: plan.id)].compactMap { $0 },
+                    host: self, actions: [link(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 },
                     reactions: liftReactions(forPlan: plan.id)
                 )
                 if MessageLiftOverlay.present(source, in: window) != nil { return }

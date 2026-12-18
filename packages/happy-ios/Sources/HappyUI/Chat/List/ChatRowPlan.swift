@@ -391,8 +391,6 @@ enum ChatRowAction: Equatable, Sendable {
     case openCall(String)
     /// A reaction's chip: the reader's own `emoji` on the message, added or taken back.
     case react(messageId: String, emoji: String)
-    /// "Seen by …" under the reader's newest message: who has seen it.
-    case openSeen(messageId: String)
 
     // Long presses
 

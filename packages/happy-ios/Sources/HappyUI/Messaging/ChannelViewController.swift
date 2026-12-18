@@ -88,7 +88,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var following: [Task<Void, Never>] = []
     /// The latest planning pass: only its rows are shown.
     private var planning: Task<Void, Never>?
-    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>, calls: [HappyCallEntry], reads: [SeenRead])?
+    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>, calls: [HappyCallEntry], receipts: ConversationReceipts.Shown)?
     /// Happy Calls here: the header's call button, the strip under the
     /// header, and the channel's calls among its messages.
     private lazy var calls = HappyCallChannel(store: session.engine.calls, channelId: channelId, me: { [weak self] in self?.session.home.userId })
@@ -165,6 +165,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         transcript.accessibilityIdentifier = "channel-list"
         transcript.host = self
         transcript.onReachedOldest = { [weak self] in self?.loadOlder() }
+        transcript.onRowShown = { [weak self] _ in self?.wantReceipts() }
         view.addSubview(transcript)
         sticky.isUserInteractionEnabled = false
         sticky.isHidden = true
@@ -181,7 +182,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         view.addSubview(headerScrim)
         view.addSubview(calls.strip)
         followPins()
-        followSeen()
+        followReceipts()
         followTyping()
         calls.host = self
         calls.title = { [weak self] in self?.header.titleView.text ?? "" }
@@ -310,7 +311,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         if isMovingFromParent || navigationController?.isBeingDismissed == true {
             calls.stop()
             pinned?.stop()
-            seen?.stop()
+            receipts?.stop()
             typing?.stop()
             // A window read far back is let go: the channel opens on its newest next time.
             Task { [feed] in await feed.returnToNewest() }
@@ -517,9 +518,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard isViewLoaded, feedState.loaded, dividerDecided, transcriptWidth > 0 else { return }
         let key = planKey
         let callEntries = calls.entries
-        let reads = seen?.all ?? []
-        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened, planned.calls == callEntries, planned.reads == reads { return }
-        planned = (feedState, key, opened, callEntries, reads)
+        let shownReceipts = receipts?.shown ?? .init()
+        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened, planned.calls == callEntries, planned.receipts == shownReceipts { return }
+        planned = (feedState, key, opened, callEntries, shownReceipts)
+        wantReceipts()
         var files: [String: MessagingWire.File] = [:]
         for message in feedState.messages { for file in message.attachments { files[file.digest] = file } }
         channelMedia.files = files
@@ -527,9 +529,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let (feed, me, first, opened, planner) = (feedState, session.home.userId, firstUnread, opened, planner)
         planning?.cancel()
         planning = Task { [weak self] in
-            let othersRead = reads.filter { $0.userId != me }.compactMap(\.readSeq).max()
-            var items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first, calls: callEntries, othersRead: othersRead) }.value
-            if let self, let seen = self.seen, let (who, index) = self.seenBy(items) { items[index].seenBy = seen.words(who) }
+            let receipt = self?.receipts.map { follower in { (id: String) in follower.receipt(id) } }
+            let states = receipt.map { receipt in Dictionary(uniqueKeysWithValues: feed.messages.filter { $0.authorUserId == me && $0.status == .active && !$0.isService }.map { ($0.id, receipt($0.id)) }) }
+            let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first, calls: callEntries, receipts: states) }.value
             let plans = await planner.plans(items, key: key, copied: nil, opened: opened)
             guard !Task.isCancelled, let self else { return }
             shownItems = items
@@ -622,7 +624,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var contentTop: CGFloat = 0
     /// The channel's pinned messages, under the bar where the server keeps them.
     private var pinned: PinnedMessages?
-    private var seen: SeenByFollower?
+    private var receipts: ReceiptsFollower?
     private var typing: TypingFollower?
 
     /// Who else is typing, in the header, where the server relays it.
@@ -634,24 +636,21 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         typing.start()
     }
 
-    /// Seen by, where the server keeps reads.
-    private func followSeen() {
-        guard seen == nil, session.home.serves("conversationReads") else { return }
-        let seen = SeenByFollower(session: session, conversation: .channel(channelId))
-        seen.changed = { [weak self] in self?.replan() }
-        self.seen = seen
-        seen.start()
+    /// Read receipts, where the server keeps them.
+    private func followReceipts() {
+        guard receipts == nil, session.home.serves("readReceipts") else { return }
+        let receipts = ReceiptsFollower(session: session, conversation: .channel(channelId))
+        receipts.changed = { [weak self] in self?.replan() }
+        self.receipts = receipts
+        receipts.start()
     }
 
-    /// Who has seen the reader's newest message among `items`, and its row.
-    private func seenBy(_ items: [ChatItem]) -> (SeenBy, Int)? {
-        guard let seen, !seen.all.isEmpty else { return nil }
+    /// Asks after the reader's own messages on screen.
+    private func wantReceipts() {
+        guard let receipts else { return }
         let me = session.home.userId
-        guard let index = items.lastIndex(where: { item in
-            guard case .user = item.role, item.author == me else { return false }
-            return item.delivery == .sent || item.delivery == .pending
-        }), let message = feedState.messages.first(where: { $0.id == items[index].id }) else { return nil }
-        return SeenBy.of(seen.all, me: me, messageId: message.id, writtenAt: message.createdAt, seq: message.seq).map { ($0, index) }
+        let shown = transcript.onScreen.ids
+        receipts.want(feedState.messages.filter { $0.authorUserId == me && !$0.isService && $0.status == .active && shown.contains($0.id) }.map(\.id))
     }
 
     private func followPins() {
@@ -943,7 +942,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard let message = feedState.messages.first(where: { $0.id == id }), message.status == .active else { return [] }
         let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id))
         let pin = message.isService ? nil : pinned?.item(for: message.id)
-        return [link, pin].compactMap { $0 } + ownActions(message)
+        let info = message.authorUserId == session.home.userId && !message.isService
+            ? receipts?.infoItem(message.id, host: self) { [weak self] userId in self?.openProfile(userId) } : nil
+        return [link, pin, info].compactMap { $0 } + ownActions(message)
     }
 
     /// What a held message's reaction bar offers, where the server takes
@@ -1062,7 +1063,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     /// The channel's page: its members, topic and settings.
     private func openSettings() {
-        navigationController?.pushViewController(ChannelSettingsViewController(session: session, channelId: channelId), animated: true)
+        navigationController?.pushViewController(ChannelSettingsViewController(session: session, channelId: channelId, receipts: receipts), animated: true)
     }
 }
 
@@ -1135,9 +1136,6 @@ extension ChannelViewController: AgentChatTranscriptHost {
             calls.open(callId)
         case .react(let messageId, let emoji):
             react(messageId, emoji: emoji)
-        case .openSeen:
-            guard let seen, let (who, _) = seenBy(shownItems) else { return }
-            seen.showList(who, from: self) { [weak self] userId in self?.openProfile(userId) }
         case .openArtifact(let artifact):
             openArtifact(artifact, session: session)
         default:

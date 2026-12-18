@@ -151,5 +151,7 @@ public enum MessageDelivery: Equatable, Sendable {
     case sending
     case received
     case accepted
+    /// Two checks in the read ink: a person other than its author read it.
+    case read
     case failed
 }

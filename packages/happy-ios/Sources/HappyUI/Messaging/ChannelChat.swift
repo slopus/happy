@@ -25,9 +25,9 @@ enum ChannelChat {
     /// `calls`, the channel's Happy Calls the oldest first, each stand among
     /// the messages by when it started; those before the oldest message
     /// held wait until older history is read.
-    /// `othersRead`: how far another member has read (the furthest
-    /// `readSeq`): the reader's own messages up to it have two checks.
-    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: [HappyCallEntry] = [], othersRead: Int? = nil, now: Date = Date(),
+    /// `receipts`: how far each of the reader's own messages has been read,
+    /// where the server keeps read receipts; nil where it doesn't.
+    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: [HappyCallEntry] = [], receipts: [String: ReadReceipt]? = nil, now: Date = Date(),
                                   calendar: Calendar = .current) -> [ChatItem] {
         var items: [ChatItem] = []
         var previous: MessagingWire.Message?
@@ -75,9 +75,9 @@ enum ChannelChat {
                 if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
                 pieces += files.filter { !$0.isVisual }.map { .file($0) }
             }
-            let read = othersRead.map { message.seq <= $0 } ?? false
-            var item = ChatItem(id: message.id, role: .user, pieces: pieces, delivery: message.authorUserId == me && !read ? .pending : .sent,
-                                time: message.createdAt, author: message.authorUserId)
+            var item = ChatItem(id: message.id, role: .user, pieces: pieces, delivery: .sent, time: message.createdAt, author: message.authorUserId)
+            // The server holds it: one check, two once read where receipts say so.
+            if message.authorUserId == me { item.receipt = deleted ? .sent : receipts?[message.id] ?? .sent }
             item.mentions = deleted ? [] : message.mentions
             item.edited = message.editedAt != nil && !deleted
             item.deleted = deleted

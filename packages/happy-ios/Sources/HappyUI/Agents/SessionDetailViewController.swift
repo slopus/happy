@@ -67,6 +67,11 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
     /// pick, asked of the chat under this screen each layout; nil opened
     /// from anywhere else. Its modes open as a pull-down from the row.
     var permissionChoice: (() -> PermissionModeChoice?)?
+    /// The conversation's read receipts, as its chat follows them: their
+    /// switch, where the reader may change it.
+    var receipts: ReceiptsFollower? {
+        didSet { receipts?.policyChanged = { [weak self] in self?.view.setNeedsLayout() } }
+    }
     /// The cards under the tiles: the chat's controls.
     private lazy var sections = ProfileSections(in: scroll)
     private let mediaHeading = DetailTileView.heading()
@@ -447,6 +452,9 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         if row?.isHappy == true, session.isCloud { shownSections.append(ProfileSection(id: "providers", rows: [providersRow()])) }
         if let row, row.targetKind == "bot", row.editable || row.canRename, let botId = row.targetId {
             shownSections.append(ProfileSection(id: "bot", rows: [editBotRow(botId, mark: row.mark)]))
+        }
+        if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.view.setNeedsLayout() }) {
+            shownSections.append(ProfileSection(id: "receipts", rows: [row]))
         }
         sections.show(shownSections)
         let layout = SessionDetailLayout(

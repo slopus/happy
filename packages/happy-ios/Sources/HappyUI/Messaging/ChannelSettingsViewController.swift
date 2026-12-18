@@ -21,10 +21,14 @@ final class ChannelSettingsViewController: SettingsPageViewController {
     private var members: [MessagingWire.Member] = []
     private var people: [String: TeamUser] = [:]
     private var following: [Task<Void, Never>] = []
+    /// The channel's read receipts, as its screen follows them: their
+    /// switch, where the reader may change it.
+    private let receipts: ReceiptsFollower?
 
-    init(session: Session, channelId: String) {
+    init(session: Session, channelId: String, receipts: ReceiptsFollower? = nil) {
         self.session = session
         self.channelId = channelId
+        self.receipts = receipts
         library = session.engine.messaging
         super.init(title: Strings.Messaging.settings)
     }
@@ -34,6 +38,7 @@ final class ChannelSettingsViewController: SettingsPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "channel-settings"
+        receipts?.policyChanged = { [weak self] in self?.reload() }
         let library = library
         following.append(Task { [weak self] in
             for await state in await library.states() {
@@ -112,6 +117,7 @@ final class ChannelSettingsViewController: SettingsPageViewController {
             })
         }
         cards.append([notify])
+        if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.reload() }) { cards.append([row]) }
 
         var people: [SettingsRow] = members.map { member in
             var row = SettingsRow(id: "member-\(member.userId)", title: name(member.userId), icon: ("person-outline", .gray),

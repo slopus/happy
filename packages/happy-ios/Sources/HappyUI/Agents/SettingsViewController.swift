@@ -106,6 +106,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var projectsHidden = false
     /// "Hide subtasks", where the server keeps it: nil where it doesn't.
     private var subtasksHidden: Bool?
+    /// "Send read receipts", where the server keeps read receipts: nil where it doesn't.
+    private var receiptsSent: Bool?
     /// Whether the shown computer serves provider sign-in; read from its
     /// health each time it is shown.
     private var providerSignIn = false
@@ -417,6 +419,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         connectionSettingsWatch?.cancel(); connectionSettingsWatch = nil
         projectsHidden = false
         subtasksHidden = nil
+        receiptsSent = nil
         pluginsServed = false
         devicesServed = false
         devicesServedRead?.cancel(); devicesServedRead = nil
@@ -456,9 +459,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 let preferences = ModelPreferences(snapshot.settings)
                 let plugins = snapshot.allRows.contains { $0.targetKind == "plugins" }
                 let subtasks = snapshot.hidesSubtasksServed ? DesktopSettingKeys.subtasksHidden(snapshot.settings) : nil
-                guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed || subtasks != subtasksHidden else { continue }
+                let sent = snapshot.serves("readReceipts") ? ReceiptSettingKeys.sends(snapshot.settings) : nil
+                guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed || subtasks != subtasksHidden || sent != receiptsSent else { continue }
                 projectsHidden = hidden
                 subtasksHidden = subtasks
+                receiptsSent = sent
                 modelPreferences = preferences
                 pluginsServed = plugins
                 rebuild()
@@ -809,6 +814,25 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                     subtasksHidden = on
                     Task { try? await engine.setSubtasksHidden(on) }
                 })].withFooter(Strings.SubtasksHidden.description)
+            } ?? [],
+            receiptsSent.map { sent in
+                [Row(SettingsIndex.sendReadReceipts, accessory: .toggle, isOn: sent, toggled: { [weak self] on in
+                    guard let self, shown?.id == id, let engine = context.account.agentConnections.syncEngine(for: id) else { return }
+                    receiptsSent = on
+                    Task { [weak self] in
+                        do {
+                            try await engine.setSetting(ReceiptSettingKeys.send, value: .bool(on))
+                        } catch {
+                            // Kept as it was: say so rather than seem to have stopped sharing.
+                            guard let self, receiptsSent == on else { return }
+                            receiptsSent = !on
+                            rebuild()
+                            let alert = UIAlertController(title: Strings.Receipts.changeFailed, message: nil, preferredStyle: .alert)
+                            alert.addAction(UIAlertAction(title: Strings.Receipts.ok, style: .cancel))
+                            present(alert, animated: true)
+                        }
+                    }
+                })].withFooter(Strings.Receipts.sendFooter)
             } ?? [],
             [Row(SettingsIndex.shimmerInLowPower, accessory: .toggle, isOn: ShimmerClock.shared.shimmersInLowPower, toggled: { on in
                 ShimmerClock.shared.shimmersInLowPower = on

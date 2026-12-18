@@ -229,27 +229,7 @@ actor ChatPlanner {
     static func plan(_ item: ChatItem, key: Key, copied: String?, opened: Bool = false, syntax: CodeSyntaxService, proposals: [String: ProposalShown] = [:]) -> ChatRowPlan {
         var made = body(item, key: key, copied: copied, opened: opened, syntax: syntax, proposals: proposals)
         if !item.reactions.isEmpty, let messageId = item.reactionsOn { made = reacted(made, chips: item.reactions, messageId: messageId, key: key) }
-        if let seen = item.seenBy { made = seenBy(made, words: seen, messageId: String(item.id.prefix { $0 != "/" }), key: key) }
         return made
-    }
-
-    /// `plan` with "Seen by …" under it, against the message's edge as the
-    /// reactions are, in the secondary ink: a tap lists who has seen it.
-    static func seenBy(_ plan: ChatRowPlan, words: String, messageId: String, key: Key) -> ChatRowPlan {
-        typealias M = SeenLineLayout.Metrics
-        let text = MeasuredText(ChatTextStyle(.system(.regular), size: M.textSize).string(words, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: key.environment), maxLines: 1)
-        let message = plan.selection?.frame ?? CGRect(origin: .zero, size: plan.size)
-        let column = ChatColumn(rowWidth: key.width, maxContentWidth: key.maxContentWidth)
-        let trailing = plan.mine && MessageLiftLayout.side(of: message, in: key.width) == .trailing
-        let room = trailing ? message.maxX - column.x : column.x + column.width - message.minX
-        let line = SeenLineLayout(label: text.layout(width: room).size, edge: trailing ? message.maxX : message.minX, room: room, trailing: trailing, top: plan.size.height)
-        var items = plan.items
-        items.append(.text(text.layout(for: line.label), line.label))
-        let hits = [ChatHit(frame: line.label.insetBy(dx: -8, dy: -6), action: .openSeen(messageId: messageId))] + plan.hits
-        return ChatRowPlan(id: plan.id, size: CGSize(width: plan.size.width, height: plan.size.height + line.height), items: items, hits: hits,
-                           alpha: plan.alpha, accessibilityLabel: [plan.accessibilityLabel, words].compactMap { $0 }.joined(separator: ". "),
-                           proposals: plan.proposals, toggles: plan.toggles, flight: plan.flight, mine: plan.mine, fromAnotherPerson: plan.fromAnotherPerson,
-                           revealable: plan.revealable, selection: plan.selection)
     }
 
     /// `plan` with the message's reactions under it (`ReactionStripLayout`):
@@ -387,12 +367,17 @@ actor ChatPlanner {
             // taken out; one that failed is sent again with a tap.
             let uploading = item.delivery == .sending || failure
             // Telegram's outgoing status: the clock until the computer has
-            // it, a check once it does, two once the agent took it into a run.
-            let delivery: MessageDelivery = switch item.delivery {
-            case .sending: .sending
-            case .pending: .received
-            case .sent: .accepted
-            case .failed: .failed
+            // it, a check once it does, two once the agent took it into a
+            // run. Where the server keeps read receipts they say instead:
+            // two once the agent read it, two in the read ink once a
+            // person did.
+            let delivery: MessageDelivery = switch (item.delivery, item.receipt) {
+            case (.sending, _): .sending
+            case (.failed, _): .failed
+            case (_, .people?): .read
+            case (_, .agent?): .accepted
+            case (_, .sent?), (.pending, nil): .received
+            case (.sent, nil): .accepted
             }
             let onMedia = body == nil
             let ink = onMedia ? Palette.deliveryOnMedia : other ? Palette.textSecondary : own ? Palette.ownBubbleQuiet : Palette.deliveryInk
@@ -532,7 +517,7 @@ actor ChatPlanner {
                 hits.append(ChatHit(frame: blocksShown.reduce(CGRect.null) { $0.union($1) }, action: .copyMenu(item.text), hold: true))
             }
             let cardTitle = linked.map { $0.artifact.title.isEmpty ? Strings.untitledArtifact : $0.artifact.title }
-            let label = ([other ? people?.name(item.author) ?? "" : "", text] + files.map(\.item.name) + [cardTitle ?? "", failure ? Strings.sendFailed : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
+            let label = ([other ? people?.name(item.author) ?? "" : "", text] + files.map(\.item.name) + [cardTitle ?? "", failure ? Strings.sendFailed : "", other ? "" : item.receipt.map(Strings.Receipts.label) ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
             let shape = (layout.bubble ?? layout.mediaBubble).map { bubbleBox($0, block: 0) }
                 ?? ChatBox(frame: blocksShown.reduce(CGRect.null) { $0.union($1) })
             let flight = ChatRowFlight(bubble: shape, text: layout.text, status: layout.delivery, media: !pictures.isEmpty)
