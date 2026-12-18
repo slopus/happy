@@ -52,6 +52,11 @@ gateways.
   the composer's text or pictures differ, when the words come back, from
   what was there when the wait began; then everything stays a draft (an
   edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
+- While the agent works, the empty composer's button is Stop, as
+  before; the microphone lies over it unseen. A tap still stops the
+  agent; a press held for 0.35 seconds starts dictating the next message
+  instead, with the same gestures, for either backend
+  (`RecordButton.holdsFirst`). VoiceOver finds Stop there.
 - With a service, nothing is recognized while speaking. The recording is
   written to a temporary AAC file (`happy-dictation-*.m4a`); after the
   stop it is uploaded once as multipart (`file`, `model`,
@@ -74,7 +79,11 @@ gateways.
   an unreadable answer, a recording that couldn't be written whole) is
   said plainly and nothing goes into the chat. The service may have
   received the audio by then; only a recording that failed on the phone
-  is never uploaded. *Try on This
+  is never uploaded. A 404 says to check the server URL or a VPN the
+  service needs: a server name that leads elsewhere without the VPN (a
+  Tailscale address, say) is the usual cause. *Try Again* sends the same
+  recording to the service once more, once the alert is gone, and its
+  words come as the recording's would have. *Try on This
   iPhone* recognizes the same recording on the device once the alert is
   gone, and its words come as a draft (or, with Speech Recognition
   denied, the way to Settings); the app never switches on its own.

@@ -58,11 +58,13 @@ final class HostedDictationSettingsTests: XCTestCase {
     }
 
     func testFailuresSayWhatToDoWithoutTheKeyOrAddress() {
-        let failures: [TranscriptionFailure] = [.unreachable, .timedOut, .unauthorized, .tooLarge, .serverError(502), .rejected(400), .malformed, .cancelled]
+        let failures: [TranscriptionFailure] = [.unreachable, .timedOut, .unauthorized, .tooLarge, .serverError(502), .rejected(400), .malformed, .cancelled, .rejected(404)]
         let messages = failures.map(Strings.DictationService.failure)
         XCTAssertEqual(Set(messages).count, failures.count)
         XCTAssertTrue(messages[0].contains("can’t be reached"))
         XCTAssertTrue(messages[4].contains("502"))
+        // A 404 is most often the wrong address, or a VPN that is off.
+        XCTAssertTrue(messages[8].contains("server URL") && messages[8].contains("VPN"))
     }
 }
 #endif

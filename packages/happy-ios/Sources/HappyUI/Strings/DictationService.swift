@@ -31,7 +31,7 @@ extension Strings {
         static var testWorks: String { "Works" }
         static var testFailed: String { "Failed" }
         static var testOutdated: String { "The settings changed during the test. Test again." }
-        static var serviceFooter: String { "Works with any service that offers OpenAI’s audio transcription API, including one you host yourself. If it fails, nothing goes into the chat; you can try again on this iPhone." }
+        static var serviceFooter: String { "Works with any service that offers OpenAI’s audio transcription API, including one you host yourself. If it fails, nothing goes into the chat; you can send the recording again, or try it on this iPhone." }
         static var sendsRightAway: String { "Send Right Away" }
         /// The microphone's VoiceOver hint when a service's words come as a draft.
         static var dictateToDraftHint: String { "Hold to talk, let go to get the words as a draft. Slide left to cancel, up to keep talking hands-free." }
@@ -47,6 +47,8 @@ extension Strings {
         static var cancelTranscribing: String { "Cancel transcription" }
         static var cancelTranscribingHint: String { "Tap to stop waiting; the recording is discarded." }
         static var failedTitle: String { "Transcription failed" }
+        /// The same recording to the service once more.
+        static var retryService: String { "Try Again" }
         static var retryOnDevice: String { "Try on This iPhone" }
         static var discard: String { "Discard" }
         static var recordingFailed: String { "The recording couldn’t be saved, so nothing was sent." }
@@ -58,6 +60,9 @@ extension Strings {
             case .unauthorized: "The transcription service refused the API key."
             case .tooLarge: "The recording is too long for the transcription service."
             case .serverError(let status): "The transcription service had a problem (\(status))."
+            // Often not the service at all: a server name that leads
+            // elsewhere while the VPN it needs is off.
+            case .rejected(404): "Nothing at this address takes recordings (404). Check the server URL, or whether a VPN the service needs is on."
             case .rejected(let status): "The transcription service refused the recording (\(status))."
             case .malformed: "The transcription service’s answer couldn’t be read."
             case .cancelled: "The transcription was cancelled."

@@ -481,10 +481,14 @@ public final class AgentInputCardView: UIView {
                 recordButton.center = CGPoint(x: primaryHost.bounds.midX, y: primaryHost.bounds.midY)
             }
             showsRecord = nil
+            recordButton?.onTap = { [weak self] in self?.primaryTapped() }
             updateRecord(animated: false)
         }
     }
     private var showsRecord: Bool?
+    /// The microphone lies over Stop, without its glyph: a tap is Stop's,
+    /// a hold dictates (`RecordButton.holdsFirst`).
+    private var holdsRecord = false
 
     /// The action row, add to the microphone, in the card's space: the
     /// recording bar stretches out of the microphone across it, under the
@@ -496,7 +500,22 @@ public final class AgentInputCardView: UIView {
     /// The recording is over: send takes the microphone's place if the
     /// words it left are to be sent, as typing them would have.
     func recordEnded() {
+        configurePrimary()
         updateRecord(animated: window != nil)
+    }
+
+    /// The round button as the configuration says, except while the
+    /// microphone records or waits for its words: then it is the
+    /// microphone's fill only, never Stop under the spinner (a recording
+    /// held from Stop while the agent works).
+    private func configurePrimary() {
+        let config = configuration
+        primaryButton.configure(
+            action: recordButton?.isRecording == true ? .record : config.primaryAction,
+            style: config.primaryStyle,
+            busy: config.isPrimaryBusy,
+            accessibilityLabel: config.primaryAccessibilityLabel
+        )
     }
 
     /// Dictation writes into the text while the recording circle stands
@@ -1552,12 +1571,7 @@ public final class AgentInputCardView: UIView {
         if config.refusesControls || config.zenMode { menuPresenter?.close(); menuPresenter = nil }
         else { menuPresenter?.update(chips: menuChips) }
 
-        primaryButton.configure(
-            action: config.primaryAction,
-            style: config.primaryStyle,
-            busy: config.isPrimaryBusy,
-            accessibilityLabel: config.primaryAccessibilityLabel
-        )
+        configurePrimary()
         updateRecord(animated: previous != nil && window != nil)
         if let desktop = config.desktop {
             desktopControls.configure(
@@ -1609,18 +1623,30 @@ public final class AgentInputCardView: UIView {
     /// fill (`AgentInputPrimaryGlyphMotion`), and back. Only empty to not
     /// and back changes it, so typing doesn't; a change caught halfway
     /// turns back from where it is. A recording under way keeps the
-    /// microphone.
+    /// microphone. Stop, while the agent works, keeps it too, unseen over
+    /// Stop: a hold there dictates the next message, a tap stops.
     private func updateRecord(animated: Bool) {
         guard let recordButton else { return }
         let shows = configuration.primaryAction == .record || recordButton.isRecording
-        guard shows != showsRecord else { return }
+        let holds = !shows && configuration.primaryAction == .stop
+        let holdsChanged = holds != holdsRecord
+        holdsRecord = holds
+        recordButton.holdsFirst = holds
+        primaryButton.isUserInteractionEnabled = !shows && !holds
+        recordButton.isUserInteractionEnabled = shows || holds
+        guard shows != showsRecord else {
+            // Over Stop it must be there to be pressed; its glyph is hidden.
+            if holdsChanged, !shows {
+                recordButton.layer.removeAllAnimations()
+                recordButton.alpha = holds ? 1 : 0
+            }
+            return
+        }
         let first = showsRecord == nil
         showsRecord = shows
-        primaryButton.isUserInteractionEnabled = !shows
-        recordButton.isUserInteractionEnabled = shows
-        guard animated, !first else {
+        guard animated, !first, !holds else {
             recordButton.layer.removeAllAnimations()
-            recordButton.alpha = shows ? 1 : 0
+            recordButton.alpha = shows || holds ? 1 : 0
             return
         }
         AgentInputPrimaryGlyphMotion.fade(recordButton, in: shows)
@@ -1719,6 +1745,7 @@ public final class AgentInputCardView: UIView {
 extension AgentInputCardView: RecordButtonHosting {
     func recordButton(_ button: RecordButton, isRecording: Bool) {
         fadeRow(recording: isRecording)
+        configurePrimary()
         // The microphone's fill is send's: it goes with the microphone's
         // glyph as the bar grows out of the button, and comes back with it.
         UIView.animate(

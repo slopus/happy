@@ -82,6 +82,21 @@ final class RecordButton: UIControl {
     /// Whether the chat this button belongs to is the one the person sees:
     /// not covered, not leaving. A service's words arrive only then.
     var isShown: () -> Bool = { true }
+    /// Over the composer's Stop while the agent works: the button shows
+    /// nothing of its own and Stop stays what a tap does (`onTap`); only a
+    /// press held `holdDelay` records, so a follow-up can be dictated.
+    var holdsFirst = false {
+        didSet {
+            isAccessibilityElement = !holdsFirst
+            // Stop gone (a draft synced, the agent done): a press under way
+            // neither stops nor records.
+            if !holdsFirst { dropPendingHold() }
+            showGlyph()
+        }
+    }
+    /// A tap while `holdsFirst`: the host's own button's.
+    var onTap: (() -> Void)?
+    static let holdDelay: TimeInterval = 0.35
 
     private let style: Style
     private let glyph: IconView
@@ -103,6 +118,9 @@ final class RecordButton: UIControl {
     private var transcribing = false
     /// The failure's question, while it is up.
     private weak var failureAlert: UIAlertController?
+    /// A press over Stop not yet held long enough: where and when the
+    /// finger went down, and where it is now.
+    private var pendingHold: (down: CGPoint, time: TimeInterval, point: CGPoint, timer: Timer)?
 
     init(style: Style) {
         self.style = style
@@ -157,6 +175,14 @@ final class RecordButton: UIControl {
         }
     }
 
+    /// At rest the microphone shows, except over Stop (`holdsFirst`).
+    private func showGlyph() {
+        guard phase == .idle else { return }
+        let alpha: CGFloat = holdsFirst ? 0 : 1
+        guard glyph.alpha != alpha else { return }
+        UIView.animate(withDuration: RecordMotion.Metrics.disappearDuration) { self.glyph.alpha = alpha }
+    }
+
     private func applyColors() {
         glyph.tintColor = UIColor(Palette.text)
         spinner.color = UIColor(Palette.text)
@@ -187,7 +213,35 @@ final class RecordButton: UIControl {
             stopTranscribing()
             return false
         }
-        guard phase == .idle, gesture.accepts(at: touch.timestamp), canRecord() else { return false }
+        guard phase == .idle else { return false }
+        let point = touch.location(in: self)
+        guard holdsFirst else { return press(at: point, time: touch.timestamp) }
+        let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.held() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pendingHold = (point, touch.timestamp, point, timer)
+        return true
+    }
+
+    /// Held long enough over Stop: the recording starts as a press would
+    /// have, timed from when the finger went down.
+    private func held() {
+        guard let hold = pendingHold else { return }
+        pendingHold = nil
+        guard press(at: hold.down, time: hold.time) else { return }
+        // Where the finger is by now counts already, and a flick is timed
+        // from here and now, not from the touch-down: the finger has been
+        // there since its last move.
+        lastSample = (hold.point, ProcessInfo.processInfo.systemUptime)
+        let outcome = gesture.move(CGPoint(x: hold.point.x - origin.x, y: hold.point.y - origin.y))
+        overlay?.update(gesture)
+        if outcome == .cancel { following = false; finish(.cancel) } else if outcome == .lock { following = false; lock() }
+    }
+
+    /// A press that may record: true once it does.
+    private func press(at point: CGPoint, time: TimeInterval) -> Bool {
+        guard gesture.accepts(at: time), canRecord() else { return false }
         // A voice call has the microphone.
         if CallController.shared.holdsMicrophone {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
@@ -221,10 +275,10 @@ final class RecordButton: UIControl {
             refuse(Strings.Record.unavailableTitle, Strings.Record.unavailableMessage, settings: false)
             return false
         }
-        origin = touch.location(in: self)
-        lastSample = (origin, touch.timestamp)
+        origin = point
+        lastSample = (origin, time)
         velocity = .zero
-        gesture.begin(at: touch.timestamp)
+        gesture.begin(at: time)
         following = true
         phase = .holding
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -233,6 +287,10 @@ final class RecordButton: UIControl {
     }
 
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        if pendingHold != nil {
+            pendingHold?.point = touch.location(in: self)
+            return super.continueTracking(touch, with: event)
+        }
         guard super.continueTracking(touch, with: event), following, phase == .holding else { return false }
         let point = touch.location(in: self)
         sample(point, at: touch.timestamp)
@@ -254,6 +312,13 @@ final class RecordButton: UIControl {
 
     override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
         super.endTracking(touch, with: event)
+        // Let go over Stop before it was held: Stop's tap.
+        if let hold = pendingHold {
+            hold.timer.invalidate()
+            pendingHold = nil
+            if touch.map({ point(inside: $0.location(in: self), with: event) }) ?? true { onTap?() }
+            return
+        }
         guard following, phase == .holding else { return }
         following = false
         let point = touch?.location(in: self) ?? origin
@@ -270,6 +335,11 @@ final class RecordButton: UIControl {
     /// kept, hands-free, as Telegram locks.
     override func cancelTracking(with event: UIEvent?) {
         super.cancelTracking(with: event)
+        if let hold = pendingHold {
+            hold.timer.invalidate()
+            pendingHold = nil
+            return
+        }
         guard following, phase == .holding else { return }
         following = false
         lock()
@@ -323,7 +393,7 @@ final class RecordButton: UIControl {
         onRecording?(false)
         hosting?.recordButton(self, isRecording: false)
         UIView.animate(withDuration: RecordMotion.Metrics.disappearDuration) {
-            self.glyph.alpha = 1
+            self.glyph.alpha = self.holdsFirst ? 0 : 1
         }
         if ending == .cancel {
             delivery.revoke()
@@ -381,7 +451,7 @@ final class RecordButton: UIControl {
             onDiscard?()
         case .failed(let failure):
             UINotificationFeedbackGenerator().notificationOccurred(.error)
-            offerRetry(failure, ticket: ticket, retried: retried)
+            offerRetry(failure, ending: ending, ticket: ticket, retried: retried)
         case .deviceUnavailable:
             dictation.discardPending()
             rest()
@@ -405,6 +475,7 @@ final class RecordButton: UIControl {
         spinner.stopAnimating()
         glyph.isHidden = false
         phase = .idle
+        showGlyph()
         applyMode()
         accessibilityValue = nil
         if transcribing {
@@ -413,9 +484,11 @@ final class RecordButton: UIControl {
         }
     }
 
-    /// The service failed: say why, and offer the phone only as a choice.
-    /// A retry's words come as a draft, to read before sending.
-    private func offerRetry(_ failure: TranscriptionFailure, ticket: Int, retried: Bool) {
+    /// The service failed: say why, and offer the service again or the
+    /// phone, only as choices. The service's second try ends as the
+    /// recording did; the phone's words come as a draft, to read before
+    /// sending.
+    private func offerRetry(_ failure: TranscriptionFailure, ending: Delivery, ticket: Int, retried: Bool) {
         guard var top = window?.rootViewController else {
             dictation.discardPending()
             rest()
@@ -425,24 +498,39 @@ final class RecordButton: UIControl {
         while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
         let alert = UIAlertController(title: Strings.DictationService.failedTitle, message: Strings.DictationService.failure(failure), preferredStyle: .alert)
         let keepsAudio = dictation.pendingAudio != nil
+        // Once the alert is gone: until then it covers the chat, and an
+        // answer at once (Speech Recognition denied) would be dropped, its
+        // own alert with nowhere to go.
+        func afterAlert(_ alert: UIAlertController?, _ retry: @escaping () -> Void) {
+            if let coordinator = alert?.transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { _ in retry() }
+            } else {
+                retry()
+            }
+        }
+        if keepsAudio {
+            alert.addAction(UIAlertAction(title: Strings.DictationService.retryService, style: .default) { [weak self, weak alert] _ in
+                guard let self, delivery.accepts(ticket) else { return }
+                afterAlert(alert) { [weak self] in
+                    guard let self, delivery.accepts(ticket) else { return }
+                    Task { [weak self] in
+                        guard let self else { return }
+                        let outcome = await dictation.retryService()
+                        settle(outcome, ending: ending, ticket: ticket, retried: retried)
+                    }
+                }
+            })
+        }
         if keepsAudio, !retried {
             alert.addAction(UIAlertAction(title: Strings.DictationService.retryOnDevice, style: .default) { [weak self, weak alert] _ in
                 guard let self, delivery.accepts(ticket) else { return }
-                // Once the alert is gone: until then it covers the chat, and
-                // an answer at once (Speech Recognition denied) would be
-                // dropped, its own alert with nowhere to go.
-                let retry = { [weak self] in
+                afterAlert(alert) { [weak self] in
                     guard let self, delivery.accepts(ticket) else { return }
                     Task { [weak self] in
                         guard let self else { return }
                         let outcome = await dictation.retryOnDevice()
                         settle(outcome, ending: .draft, ticket: ticket, retried: true)
                     }
-                }
-                if let coordinator = alert?.transitionCoordinator {
-                    coordinator.animate(alongsideTransition: nil) { _ in retry() }
-                } else {
-                    retry()
                 }
             })
         }
@@ -471,6 +559,7 @@ final class RecordButton: UIControl {
     /// nothing delivered. On the phone the words still go as a draft, as
     /// before.
     func hostWillDisappear() {
+        dropPendingHold()
         if let alert = failureAlert {
             // The question goes with the host: as Discard.
             failureAlert = nil
@@ -492,7 +581,14 @@ final class RecordButton: UIControl {
     /// Off the screen mid-recording: on the phone the words are kept, as a
     /// draft. A recording for a service, or its wait, ends: nothing is
     /// uploaded that the person didn't stop, nothing arrives unseen.
+    /// A press over Stop that hasn't recorded yet ends with nothing.
+    private func dropPendingHold() {
+        pendingHold?.timer.invalidate()
+        pendingHold = nil
+    }
+
     @objc private func resigned() {
+        dropPendingHold()
         if transcribing || dictation.usesService { return hostWillDisappear() }
         if phase == .holding || phase == .locked { finish(.draft) }
     }
@@ -503,6 +599,7 @@ final class RecordButton: UIControl {
     /// come back to a chat no longer shown.
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window == nil { dropPendingHold() }
         if window == nil, transcribing || failureAlert != nil { hostWillDisappear() }
         if window == nil, phase == .holding || phase == .locked { finish(dictation.usesService ? .cancel : .draft) }
         if window != nil {

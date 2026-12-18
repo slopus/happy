@@ -261,13 +261,30 @@ final class Dictation {
             discardPending()
             return .recordingFailed
         }
-        let seconds = startedAt.map { Date().timeIntervalSince($0) } ?? 0
-        let language = multilingual ? nil : Self.candidates(multilingual: false).first?.language.languageCode?.identifier
+        recordedSeconds = startedAt.map { Date().timeIntervalSince($0) } ?? 0
         // A stop before the first sound: no file was ever made.
         guard FileManager.default.fileExists(atPath: url.path) else {
             discardPending()
             return .text("")
         }
+        return await send(url, to: service)
+    }
+
+    /// How long the last recording for a service ran: its upload's timeout.
+    private var recordedSeconds: TimeInterval = 0
+
+    /// The kept recording, sent to the same service once more, because the
+    /// person asked after it failed (the VPN back on, say).
+    func retryService() async -> Outcome {
+        guard let service, let url = pendingAudio, FileManager.default.fileExists(atPath: url.path) else { return .failed(.cancelled) }
+        return await send(url, to: service)
+    }
+
+    /// The recording at `url` to `service`; kept afterwards only while a
+    /// retry may still be asked for.
+    private func send(_ url: URL, to service: TranscriptionService) async -> Outcome {
+        let seconds = recordedSeconds
+        let language = multilingual ? nil : Self.candidates(multilingual: false).first?.language.languageCode?.identifier
         let audio: Data
         do {
             audio = try Data(contentsOf: url)
@@ -296,8 +313,8 @@ final class Dictation {
         let outcome = await upload.value
         if self.upload == upload { self.upload = nil }
         DictationLog.note("service \(Self.describe(outcome)) after \(Int(Date().timeIntervalSince(started) * 1000)) ms, \(audio.count) bytes")
-        // Kept only while a retry on the phone may still be asked for, and
-        // only if a cancel hasn't already taken it.
+        // Kept only while a retry (on the phone, or the service again) may
+        // still be asked for, and only if a cancel hasn't already taken it.
         switch outcome {
         case .failed(.cancelled), .text: if pendingAudio == url { discardPending() }
         case .failed, .deviceUnavailable, .recordingFailed, .speechDenied: break
