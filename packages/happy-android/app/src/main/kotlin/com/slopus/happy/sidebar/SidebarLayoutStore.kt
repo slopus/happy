@@ -1,0 +1,349 @@
+package com.slopus.happy.sidebar
+
+import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.AgentApiException
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.chat.long
+import com.slopus.happy.chat.obj
+import com.slopus.happy.chat.str
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * One member's new sidebar on one server, as the server lays it out and
+ * orders it (happy-cluster docs/sidebar-layout.md; desktop's
+ * happyAgentSidebarLayoutStore). Every action applies to the shown space; it
+ * shows at once, is sent in the order it was made under one mutation ID for
+ * all its tries, and the server's answer settles it. An answer or a read is
+ * kept only when its revision is not older than what is held, and the last one
+ * is kept on the phone ([keep]) to draw at once next time, offline too.
+ *
+ * Live while [follow]ed: read on every connection's `hello`, and again on a
+ * `sidebar.updated` naming a newer revision, until a read holds it. A change
+ * the network keeps from the server waits and is sent again, under the same
+ * mutation ID, until one is answered; one the server refuses is let go, said
+ * ([State.failed]), and what the server holds is read again.
+ */
+class SidebarLayoutStore(
+    private val call: suspend (method: String, path: String, body: JsonElement?) -> JsonObject,
+    private val events: SharedFlow<AgentEvent>,
+    private val scope: CoroutineScope,
+    /** The last layout kept on the phone, with the space it showed. */
+    private val kept: suspend () -> JsonObject? = { null },
+    private val keep: suspend (JsonObject) -> Unit = {},
+    private val newId: () -> String = AgentClient::newId,
+    private val retryAfter: Long = 1_000,
+) {
+    @Immutable
+    data class State(
+        /** The server's layout, read now or kept from before; until then the Home every member starts with. */
+        val loaded: Boolean = false,
+        /** Every space in the order they are swiped through, the changes not yet answered laid over the server's. Never empty. */
+        val spaces: List<SidebarSpace> = SidebarLayout.Starting.spaces,
+        /** The space shown: the phone's own choice. */
+        val space: SidebarSpace = spaces.first(),
+        /** The last change the server refused, until dismissed or the next change. */
+        val failed: Boolean = false,
+    )
+
+    private class Queued(val op: SidebarOp, val mutationId: String)
+
+    private val lock = Any()
+    private var confirmed: SidebarLayout? = null
+    private var confirmedJson: JsonObject? = null
+    /** The newest revision the server announced; reads go on until they hold it. */
+    private var announced = -1L
+    private var queue: List<Queued> = emptyList()
+    private var chosen: String? = null
+    private var failed = false
+    /** What the server named the spaces and widgets made here, by the ID they were shown under. */
+    private val named = HashMap<String, String>()
+    /** A writer is sending the queue. */
+    private var writing = false
+
+    private val stateFlow = MutableStateFlow(State())
+    val state: StateFlow<State> = stateFlow.asStateFlow()
+
+    private val rereads = Channel<Unit>(Channel.CONFLATED)
+    /** A connection came back: a change waiting on the network is sent again at once. */
+    private val wakes = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        scope.launch {
+            val stored = try {
+                kept()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            val layout = SidebarLayout.parse(stored["sidebar"]) ?: return@launch
+            synchronized(lock) {
+                if (confirmed != null) return@launch
+                confirmed = layout
+                confirmedJson = stored["sidebar"].obj
+                if (chosen == null) chosen = stored["space"].str
+            }
+            publish()
+        }
+    }
+
+    /** Follows the layout until cancelled. */
+    suspend fun follow() = coroutineScope {
+        launch {
+            for (ask in rereads) readUntilCurrent()
+        }
+        events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
+            .filter { it.type == AgentEvent.HELLO || it.type == UPDATED }
+            .collect { event ->
+                if (event.type == AgentEvent.HELLO) {
+                    wakes.trySend(Unit)
+                    rereads.trySend(Unit)
+                    return@collect
+                }
+                val revision = event.data["revision"].long
+                if (revision != null) synchronized(lock) {
+                    if (revision <= (confirmed?.revision ?: -1)) return@collect
+                    announced = maxOf(announced, revision)
+                }
+                rereads.trySend(Unit)
+            }
+    }
+
+    /** Reads `GET /v0/sidebar` until what is held is the newest revision announced, ever more slowly while a read comes back older. */
+    private suspend fun readUntilCurrent() {
+        var wait = retryAfter
+        while (true) {
+            val before = synchronized(lock) { confirmed?.revision ?: -1 }
+            val read = try {
+                call("GET", SidebarOp.PATH, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            read?.let(::adopt)
+            publish()
+            val (held, wanted) = synchronized(lock) { (confirmed?.revision ?: -1) to announced }
+            if (read != null && held >= wanted) return
+            if (read != null && held > before) continue
+            delay(wait)
+            wait = minOf(wait * 2, retryAfter * 30)
+        }
+    }
+
+    /** Keeps [answer] when it is a layout no older than what is held. */
+    private fun adopt(answer: JsonObject) {
+        val layout = SidebarLayout.parse(answer) ?: return
+        val stored = synchronized(lock) {
+            val held = confirmed
+            if (held != null && layout.revision < held.revision) return
+            confirmed = layout
+            confirmedJson = answer
+            if (held != null && held.revision == layout.revision) return
+            keptNow()
+        }
+        scope.launch { runCatching { keep(stored) } }
+    }
+
+    private fun keptNow(): JsonObject = JsonObject(buildMap {
+        confirmedJson?.let { put("sidebar", JsonObject(it.filterKeys { key -> key != "cursor" })) }
+        chosen?.let { put("space", JsonPrimitive(it)) }
+    })
+
+    private fun shown(): SidebarLayout = queue.fold(confirmed ?: SidebarLayout.Starting) { layout, queued -> layout.apply(queued.op) }
+
+    private fun publish() {
+        synchronized(lock) {
+            val before = stateFlow.value
+            val spaces = shown().spaces.map { space -> before.spaces.firstOrNull { it.id == space.id }?.takeIf { it == space } ?: space }
+            val space = spaces.firstOrNull { it.id == chosen } ?: spaces.first()
+            stateFlow.value = State(loaded = confirmed != null, spaces = if (spaces == before.spaces) before.spaces else spaces, space = space, failed = failed)
+        }
+    }
+
+    /** Queues [op] unless it would change nothing or the layout isn't known yet; whether it was. */
+    private fun enqueue(op: SidebarOp): Boolean {
+        synchronized(lock) {
+            if (confirmed == null) return false
+            val shown = shown()
+            if (shown.apply(op) == shown) return false
+            queue = queue + Queued(op, newId())
+            failed = false
+        }
+        publish()
+        val start = synchronized(lock) { !writing.also { writing = true } }
+        if (start) scope.launch { write() }
+        return true
+    }
+
+    /** Sends the queued changes one at a time, in the order they were made. */
+    private suspend fun write() {
+        while (true) {
+            val head = synchronized(lock) { queue.firstOrNull() ?: null.also { writing = false } } ?: return
+            if (head.op.unnamed) {
+                // It names a space or widget the server refused to make: nowhere to send it.
+                synchronized(lock) { queue = queue.drop(1) }
+                publish()
+                continue
+            }
+            val request = synchronized(lock) { head.op.request(head.mutationId) { id -> named[id] ?: id } }
+            var wait = retryAfter
+            var answer: JsonObject? = null
+            var refused = false
+            while (true) {
+                try {
+                    answer = call(request.method, request.path, request.body)
+                    break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: AgentApiException) {
+                    if (e.status in 400..499) {
+                        refused = true
+                        break
+                    }
+                } catch (_: Exception) {
+                    // The network: the change waits, shown, and goes again under its mutation ID.
+                }
+                withTimeoutOrNull(wait) { wakes.receive() }
+                wait = minOf(wait * 2, retryAfter * 30)
+            }
+            answer?.let(::adopt)
+            synchronized(lock) {
+                // A creation answers with what the server named it; later changes follow it.
+                val op = head.op
+                if (op is SidebarOp.CreateSpace) answer?.get("spaceId")?.str?.let { id ->
+                    named[op.spaceId] = id
+                    if (chosen == op.spaceId) chosen = id
+                }
+                if (op is SidebarOp.CreateWidget) answer?.get("widgetId")?.str?.let { named[op.widgetId] = it }
+                queue = queue.drop(1).map { Queued(it.op.renamed { id -> named[id] ?: id }, it.mutationId) }
+                if (refused) failed = true
+            }
+            // What the server holds after a change it refused is read again.
+            if (refused) rereads.trySend(Unit)
+            publish()
+        }
+    }
+
+    private fun shownSpace(): SidebarSpace = stateFlow.value.space
+
+    /** Shows [spaceId]. */
+    fun activate(spaceId: String) {
+        synchronized(lock) {
+            if (chosen == spaceId || stateFlow.value.spaces.none { it.id == spaceId }) return
+            chosen = spaceId
+        }
+        publish()
+        keepChoice()
+    }
+
+    /** Shows the next space, or the previous one; past either end, nothing. Whether it moved. */
+    fun step(direction: Int): Boolean {
+        val state = stateFlow.value
+        val next = state.spaces.getOrNull(state.spaces.indexOf(state.space) + direction) ?: return false
+        activate(next.id)
+        return true
+    }
+
+    /** The space shown is the phone's own, kept with the layout. */
+    private fun keepChoice() {
+        val stored = synchronized(lock) { if (confirmedJson == null) return else keptNow() }
+        scope.launch { runCatching { keep(stored) } }
+    }
+
+    /** Adds a space and shows it. */
+    fun createSpace(name: String) {
+        val spaceId = SidebarOp.LOCAL + newId()
+        if (enqueue(SidebarOp.CreateSpace(spaceId, name.trim().take(NAME_MAX)))) activate(spaceId)
+    }
+
+    fun renameSpace(spaceId: String, name: String) {
+        val trimmed = name.trim().take(NAME_MAX)
+        if (trimmed.isNotEmpty()) enqueue(SidebarOp.RenameSpace(spaceId, trimmed))
+    }
+
+    fun moveSpace(spaceId: String, afterSpaceId: String?) {
+        enqueue(SidebarOp.MoveSpace(spaceId, afterSpaceId))
+    }
+
+    /** Deletes a space, never the last; the one shown gives way to its neighbour first. */
+    fun removeSpace(spaceId: String) {
+        val state = stateFlow.value
+        if (state.spaces.size <= 1) return
+        if (state.space.id == spaceId) {
+            val index = state.spaces.indexOf(state.space)
+            (state.spaces.getOrNull(index + 1) ?: state.spaces.getOrNull(index - 1))?.let { synchronized(lock) { chosen = it.id } }
+        }
+        enqueue(SidebarOp.RemoveSpace(spaceId))
+    }
+
+    fun addWidget(kind: SidebarWidgetKind) {
+        enqueue(SidebarOp.CreateWidget(shownSpace().id, SidebarOp.LOCAL + newId(), kind))
+    }
+
+    fun removeWidget(widgetId: String) {
+        enqueue(SidebarOp.RemoveWidget(shownSpace().id, widgetId))
+    }
+
+    fun moveWidget(widgetId: String, afterWidgetId: String?) {
+        enqueue(SidebarOp.MoveWidget(shownSpace().id, widgetId, afterWidgetId))
+    }
+
+    /** Pins [item] at the end of the shown space's first widget of [kind], adding one where it has none. */
+    fun pin(item: String, kind: SidebarWidgetKind) {
+        val space = shownSpace()
+        val widgetId = space.widgets.firstOrNull { it.kind == kind }?.id
+            ?: (SidebarOp.LOCAL + newId()).takeIf { enqueue(SidebarOp.CreateWidget(space.id, it, kind)) }
+            ?: return
+        enqueue(SidebarOp.MoveItem(space.id, item, widgetId))
+    }
+
+    /** To the top of the shown space's recents. */
+    fun unpin(item: String) {
+        enqueue(SidebarOp.MoveItem(shownSpace().id, item, null))
+    }
+
+    /** Takes [item] out of the shown space: it only leaves the sidebar, the task, bot or channel untouched. */
+    fun remove(item: String) {
+        enqueue(SidebarOp.RemoveItem(shownSpace().id, item))
+    }
+
+    /** Into [widgetId], or the recents for null, after [afterItem] or first for null. Whether anything moved. */
+    fun move(item: String, widgetId: String?, afterItem: String?): Boolean =
+        enqueue(SidebarOp.MoveItem(shownSpace().id, item, widgetId, afterItem, placed = true))
+
+    /** [item] was opened: it joins the top of the recents unless it already stands in the shown space; one hidden there shows again. */
+    fun opened(item: String) {
+        enqueue(SidebarOp.OpenItem(shownSpace().id, item))
+    }
+
+    fun dismissFailure() {
+        synchronized(lock) {
+            if (!failed) return
+            failed = false
+        }
+        publish()
+    }
+
+    companion object {
+        const val UPDATED = "sidebar.updated"
+        const val RESOURCE = "sidebar-layout"
+        const val NAME_MAX = 64
+    }
+}

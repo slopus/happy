@@ -1,0 +1,369 @@
+package com.slopus.happy.sidebar
+
+import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.ui.connection.AgentHomeItem
+import com.slopus.happy.ui.connection.HomeLayoutBlocks
+import com.slopus.happy.ui.connection.HomeLayoutSection
+import com.slopus.happy.ui.connection.homeLayoutAfter
+import com.slopus.happy.ui.connection.homeLayoutItems
+import com.slopus.happy.ui.connection.homeLayoutSections
+import com.slopus.happy.ui.connection.moved
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SidebarLayoutTest {
+    private fun space(
+        widgets: List<SidebarWidget> = listOf(SidebarWidget("w1", SidebarWidgetKind.List, listOf("nav:activity", "bot:a"))),
+        recents: List<String> = listOf("task:1", "task:2", "channel:c"),
+        hidden: List<String> = emptyList(),
+    ) = SidebarSpace("s1", "Home", widgets, recents, hidden)
+
+    private fun layout(vararg spaces: SidebarSpace) = SidebarLayout(spaces.toList(), 5)
+
+    @Test fun readsTheServersOrderAndLeavesOutWhatItCannotPlace() {
+        val wire = Json.parseToJsonElement(
+            """
+            {"spaces":[
+               {"id":"s2","name":"Work","orderKey":"b","widgets":[]},
+               {"id":"s1","name":"Home","orderKey":"a","widgets":[
+                  {"id":"w2","kind":"icons","orderKey":"b"},{"id":"w1","kind":"list","orderKey":"a"},{"id":"w9","kind":"shelf","orderKey":"c"}]}],
+             "entries":[
+               {"spaceId":"s1","item":"task:2","widgetId":null,"orderKey":"b"},
+               {"spaceId":"s1","item":"task:1","widgetId":null,"orderKey":"a"},
+               {"spaceId":"s1","item":"bot:a","widgetId":"w1","orderKey":"a"},
+               {"spaceId":"s1","item":"nav:settings","widgetId":"w1","orderKey":"b"},
+               {"spaceId":"s1","item":"bot:b","widgetId":"w9","orderKey":"a"},
+               {"spaceId":"s2","item":"bot:a","widgetId":"w1","orderKey":"a"},
+               {"spaceId":"s1","item":"channel:c","widgetId":"w2","orderKey":"a"}],
+             "hidden":[{"spaceId":"s1","item":"task:3"}],
+             "revision":12,"cursor":"x"}
+            """,
+        )
+        val read = SidebarLayout.parse(wire)!!
+        assertEquals(12L, read.revision)
+        assertEquals(listOf("s1", "s2"), read.spaces.map { it.id })
+        val home = read.spaces[0]
+        assertEquals(listOf("w1", "w2"), home.widgets.map { it.id })
+        assertEquals(listOf("bot:a"), home.widgets[0].items)
+        assertEquals(listOf("channel:c"), home.widgets[1].items)
+        assertEquals(listOf("task:1", "task:2"), home.recents)
+        assertEquals(listOf("task:3"), home.hidden)
+        // An entry naming a widget of another space stands nowhere.
+        assertEquals(emptyList<String>(), read.spaces[1].recents)
+        assertNull(SidebarLayout.parse(JsonPrimitive("no")))
+    }
+
+    @Test fun itemKeysAreTheServersGrammarAlone() {
+        assertEquals("bot:a1", SidebarItem.read("bot:a1"))
+        assertEquals("nav:pipelines", SidebarItem.read("nav:pipelines"))
+        assertNull(SidebarItem.read("nav:settings"))
+        assertNull(SidebarItem.read("folder:x"))
+        assertNull(SidebarItem.read("task:"))
+        assertNull(SidebarItem.read(":x"))
+    }
+
+    @Test fun movesLandAfterTheItemNamedOrFirst() {
+        val start = layout(space())
+        val after = start.apply(SidebarOp.MoveItem("s1", "task:1", null, "channel:c", placed = true))
+        assertEquals(listOf("task:2", "channel:c", "task:1"), after.spaces[0].recents)
+        val first = start.apply(SidebarOp.MoveItem("s1", "channel:c", null, null, placed = true))
+        assertEquals(listOf("channel:c", "task:1", "task:2"), first.spaces[0].recents)
+        // Across: from the recents into a widget, after one of its items.
+        val pinned = start.apply(SidebarOp.MoveItem("s1", "task:2", "w1", "nav:activity", placed = true))
+        assertEquals(listOf("nav:activity", "task:2", "bot:a"), pinned.spaces[0].widgets[0].items)
+        assertEquals(listOf("task:1", "channel:c"), pinned.spaces[0].recents)
+        // After something that isn't there: refused, as the server's 409.
+        assertSame(start, start.apply(SidebarOp.MoveItem("s1", "task:1", "w1", "task:9", placed = true)))
+    }
+
+    @Test fun pinningGoesLastUnpinningFirstAndAMoveInPlaceIsNothing() {
+        val start = layout(space())
+        val pinned = start.apply(SidebarOp.MoveItem("s1", "task:2", "w1"))
+        assertEquals(listOf("nav:activity", "bot:a", "task:2"), pinned.spaces[0].widgets[0].items)
+        val unpinned = pinned.apply(SidebarOp.MoveItem("s1", "bot:a", null))
+        assertEquals(listOf("bot:a", "task:1", "channel:c"), unpinned.spaces[0].recents)
+        assertSame(start, start.apply(SidebarOp.MoveItem("s1", "task:1", null)))
+    }
+
+    @Test fun removingHidesUntilOpenedOrMoved() {
+        val start = layout(space())
+        val removed = start.apply(SidebarOp.RemoveItem("s1", "bot:a"))
+        assertEquals(listOf("nav:activity"), removed.spaces[0].widgets[0].items)
+        assertEquals(listOf("bot:a"), removed.spaces[0].hidden)
+        assertSame(removed, removed.apply(SidebarOp.RemoveItem("s1", "bot:a")))
+        val opened = removed.apply(SidebarOp.OpenItem("s1", "bot:a"))
+        assertEquals("bot:a", opened.spaces[0].recents.first())
+        assertTrue(opened.spaces[0].hidden.isEmpty())
+        // Opening what stands in the space moves nothing.
+        assertSame(start, start.apply(SidebarOp.OpenItem("s1", "task:2")))
+        // A move shows a hidden one where it is put.
+        val moved = removed.apply(SidebarOp.MoveItem("s1", "bot:a", null))
+        assertEquals("bot:a", moved.spaces[0].recents.first())
+        assertTrue(moved.spaces[0].hidden.isEmpty())
+    }
+
+    @Test fun aWidgetGoneGivesItsItemsToTheTopOfTheRecents() {
+        val gone = layout(space()).apply(SidebarOp.RemoveWidget("s1", "w1"))
+        assertTrue(gone.spaces[0].widgets.isEmpty())
+        assertEquals(listOf("nav:activity", "bot:a", "task:1", "task:2", "channel:c"), gone.spaces[0].recents)
+    }
+
+    @Test fun theLastSpaceStaysAndLimitsHold() {
+        val one = layout(space())
+        assertSame(one, one.apply(SidebarOp.RemoveSpace("s1")))
+        val two = one.apply(SidebarOp.CreateSpace("local-x", "Work"))
+        assertEquals(listOf("s1", "local-x"), two.spaces.map { it.id })
+        assertEquals(SidebarLayout.DEFAULT_PINS, two.spaces[1].widgets.single().items)
+        assertEquals(listOf("s1"), two.apply(SidebarOp.RemoveSpace("local-x")).spaces.map { it.id })
+        val full = SidebarLayout(List(24) { space().copy(id = "s$it") }, 1)
+        assertSame(full, full.apply(SidebarOp.CreateSpace("local-y", "More")))
+    }
+
+    @Test fun requestsSayWhereAndNameWhatTheServerNamed() {
+        val idOf = { id: String -> if (id == "local-w") "w7" else id }
+        val placed = SidebarOp.MoveItem("s1", "task:1", "local-w", null, placed = true).request("m1", idOf)
+        assertEquals("POST", placed.method)
+        assertEquals("/v0/sidebar/entries/move", placed.path)
+        assertEquals("w7", (placed.body["widgetId"] as JsonPrimitive).content)
+        assertEquals(JsonNull, placed.body["afterItem"])
+        assertEquals("m1", (placed.body["mutationId"] as JsonPrimitive).content)
+        val unpin = SidebarOp.MoveItem("s1", "task:1", null).request("m2", idOf)
+        assertEquals(JsonNull, unpin.body["widgetId"])
+        assertFalse(unpin.body.containsKey("afterItem"))
+        assertEquals("/v0/sidebar/spaces/s1", SidebarOp.RemoveSpace("s1").request("m3", idOf).path)
+        assertEquals("DELETE", SidebarOp.RemoveWidget("s1", "local-w").request("m4", idOf).method)
+        assertEquals("/v0/sidebar/widgets/w7", SidebarOp.RemoveWidget("s1", "local-w").request("m4", idOf).path)
+        assertTrue(SidebarOp.MoveItem("local-s", "task:1", null).unnamed)
+        assertFalse(SidebarOp.MoveItem("local-s", "task:1", null).renamed { "s9" }.unnamed)
+    }
+
+    private fun feed(): AgentFeed = AgentFeed(
+        loaded = true,
+        rows = listOf(
+            AgentFeedRow.Section(AgentFeedSection.Places),
+            AgentFeedRow.Feed(0),
+            AgentFeedRow.Artifacts,
+            AgentFeedRow.Plugins,
+            AgentFeedRow.Section(AgentFeedSection.Channels),
+            AgentFeedRow.Channel("c", "general"),
+            AgentFeedRow.Section(AgentFeedSection.Bots),
+            AgentFeedRow.Conversation("ag-a", "Researcher", ConversationKind.Bot, 0, botId = "a"),
+            AgentFeedRow.Conversation("ag-a1", "Sub", ConversationKind.Subtask, 1, parentId = "ag-a"),
+            AgentFeedRow.Section(AgentFeedSection.Tasks),
+            AgentFeedRow.Conversation("ag-1", "One", ConversationKind.Task, 0, taskId = "1"),
+            AgentFeedRow.Conversation("ag-2", "Two", ConversationKind.Task, 0, taskId = "2"),
+            AgentFeedRow.Conversation("ag-3", "Three", ConversationKind.Task, 0, taskId = "3"),
+            AgentFeedRow.Section(AgentFeedSection.Projects),
+            AgentFeedRow.Folder("p", "Project", 0),
+        ),
+    )
+
+    @Test fun homesRowsAreTheLayoutsEntriesWithTheirNestedRows() {
+        val blocks = HomeLayoutBlocks.of(feed())
+        assertEquals(listOf("agent-ag-a", "agent-ag-a1"), blocks.blocks["bot:a"]!!.map { it.key })
+        assertEquals("feed", blocks.blocks["nav:activity"]!!.single().key)
+        assertEquals(listOf("channel:c", "bot:a", "task:1", "task:2", "task:3"), blocks.listed)
+        assertEquals(listOf(AgentFeedRow.Plugins), blocks.places)
+        assertEquals(2, blocks.projects.size)
+        assertEquals("bot:a", blocks.keyOfRow["agent-ag-a1"])
+    }
+
+    @Test fun whatTheServerHasNotPlacedComesFirstAndHiddenStaysOut() {
+        val blocks = HomeLayoutBlocks.of(feed())
+        val space = space(recents = listOf("task:1", "channel:c"), hidden = listOf("task:2"))
+        val sections = homeLayoutSections(space, blocks)
+        assertEquals(listOf("w1", HomeLayoutSection.RECENTS), sections.map { it.id })
+        assertEquals(listOf("nav:activity", "bot:a"), sections[0].keys)
+        assertEquals(listOf("task:3", "task:1", "channel:c"), sections[1].keys)
+        // Dropped under the unplaced one, the move is said against the placed ones: first.
+        val dropped = sections.moved("channel:c", HomeLayoutSection.RECENTS, 1)
+        assertNull(homeLayoutAfter(space, dropped[1], "channel:c"))
+        val last = sections.moved("bot:a", HomeLayoutSection.RECENTS, 3)
+        assertEquals("channel:c", homeLayoutAfter(space, last[1], "bot:a"))
+    }
+
+    @Test fun aSpacesCardsAreItsWidgetsThenItsRecents() {
+        val blocks = HomeLayoutBlocks.of(feed())
+        val space = space(
+            widgets = listOf(
+                SidebarWidget("w1", SidebarWidgetKind.Icons, listOf("bot:a", "channel:c")),
+                SidebarWidget("w2", SidebarWidgetKind.List, emptyList()),
+            ),
+            recents = listOf("task:1", "task:2", "task:3"),
+        )
+        val items = homeLayoutItems(homeLayoutSections(space, blocks), blocks, places = true)
+        assertEquals(
+            listOf(
+                "section-places", "plugins",
+                "layout-w1", "layout-tiles-w1",
+                "layout-w2", "layout-empty-w2",
+                "section-tasks", "agent-ag-1", "agent-ag-2", "agent-ag-3",
+                "section-projects", "folder-p",
+            ),
+            items.map { it.key },
+        )
+        assertEquals(listOf("agent-ag-a", "channel-c"), (items[3] as AgentHomeItem.Tiles).rows.map { it.key })
+        val rows = items.filterIsInstance<AgentHomeItem.Row>().associateBy { it.key }
+        assertTrue(rows.getValue("agent-ag-1").first && !rows.getValue("agent-ag-1").last)
+        assertTrue(rows.getValue("agent-ag-3").last)
+        // A carried entry travels without its nested rows.
+        val list = space(recents = listOf("bot:a", "task:1"), widgets = emptyList())
+        val carried = homeLayoutItems(homeLayoutSections(list, blocks), blocks, places = false, folded = "bot:a")
+        assertFalse(carried.any { it.key == "agent-ag-a1" })
+        assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks, places = false).any { it.key == "agent-ag-a1" })
+    }
+
+    // The store over the server in memory.
+
+    /** Background work (the store's reads and writes) runs on its own clock: let it all happen. */
+    private fun TestScope.settle() {
+        advanceTimeBy(10_000)
+        runCurrent()
+    }
+
+    private class Rig(scope: TestScope, implicit: List<String> = listOf("bot:a", "task:1", "task:2")) {
+        val server = SidebarFixtureServer(implicit)
+        var kept: JsonObject? = null
+        var ids = 0
+        val store = SidebarLayoutStore(server::call, server.events, scope.backgroundScope, kept = { kept }, keep = { kept = it }, newId = { "id${++ids}" }, retryAfter = 100)
+        val following = scope.backgroundScope.launch { store.follow() }
+    }
+
+    @Test fun readsOnHelloAndKeepsWhatItRead() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        val state = rig.store.state.value
+        assertTrue(state.loaded)
+        assertEquals(listOf("bot:a", "task:1", "task:2"), state.space.recents)
+        assertEquals(SidebarLayout.DEFAULT_PINS, state.space.widgets.single().items)
+        assertEquals(rig.server.held.revision, SidebarLayout.parse(rig.kept!!["sidebar"])!!.revision)
+    }
+
+    @Test fun aMoveShowsAtOnceAndTheAnswerMovesNothing() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.latency = 500
+        assertTrue(rig.store.move("task:2", null, null))
+        val shown = rig.store.state.value.space
+        assertEquals(listOf("task:2", "bot:a", "task:1"), shown.recents)
+        settle()
+        assertEquals(shown, rig.store.state.value.space)
+        assertEquals(listOf("task:2", "bot:a", "task:1"), rig.server.held.spaces[0].recents)
+        // Moved where it already is, nothing is sent.
+        val sent = rig.server.asked.size
+        assertFalse(rig.store.move("task:2", null, null))
+        assertEquals(sent, rig.server.asked.size)
+    }
+
+    @Test fun changesGoInOrderAndFollowWhatTheServerNamed() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.latency = 300
+        rig.store.pin("task:1", SidebarWidgetKind.Icons)
+        val local = rig.store.state.value.space.widgets.last()
+        assertTrue(local.id.startsWith(SidebarOp.LOCAL))
+        assertEquals(listOf("task:1"), local.items)
+        rig.store.move("bot:a", local.id, "task:1")
+        settle()
+        val icons = rig.server.held.spaces[0].widgets.last()
+        assertEquals(SidebarWidgetKind.Icons, icons.kind)
+        assertEquals(listOf("task:1", "bot:a"), icons.items)
+        assertEquals(icons, rig.store.state.value.space.widgets.last())
+        // Each change once, in order, the second naming the server's widget.
+        assertEquals(listOf("/v0/sidebar/spaces/home/widgets", "/v0/sidebar/entries/move", "/v0/sidebar/entries/move"), rig.server.asked.map { it.second })
+        assertEquals(icons.id, (rig.server.asked[2].third!!["widgetId"] as JsonPrimitive).content)
+    }
+
+    @Test fun offlineAChangeWaitsShownAndGoesOnceUnderItsMutationId() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.offline = true
+        rig.store.remove("task:1")
+        runCurrent()
+        assertEquals(listOf("task:1"), rig.store.state.value.space.hidden)
+        advanceTimeBy(5_000)
+        assertFalse(rig.store.state.value.failed)
+        assertEquals(listOf("task:1"), rig.store.state.value.space.hidden)
+        rig.server.offline = false
+        rig.server.events.emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap())))
+        settle()
+        assertEquals(listOf("task:1"), rig.server.held.spaces[0].hidden)
+        assertEquals(1, rig.server.asked.size)
+    }
+
+    @Test fun aRefusalIsSaidAndWhatTheServerHoldsIsReadAgain() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.store.createSpace("Work")
+        settle()
+        val work = rig.store.state.value.space
+        assertEquals("Work", work.name)
+        assertFalse(work.id.startsWith(SidebarOp.LOCAL))
+        // Someone else deleted it meanwhile: renaming it is refused, and the store reads again.
+        rig.server.call("DELETE", "/v0/sidebar/spaces/${work.id}", null)
+        rig.store.renameSpace(work.id, "Play")
+        settle()
+        assertTrue(rig.store.state.value.failed)
+        assertEquals(listOf("home"), rig.store.state.value.spaces.map { it.id })
+        rig.store.dismissFailure()
+        assertFalse(rig.store.state.value.failed)
+    }
+
+    @Test fun anUpdateWithANewerRevisionIsReadAndAnOlderOneIsNot() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.raise("task:2")
+        settle()
+        assertEquals("task:2", rig.store.state.value.space.recents.first())
+        val reads = rig.server.reads
+        rig.server.events.emit(AgentEvent(null, SidebarLayoutStore.UPDATED, Json.parseToJsonElement("""{"revision":1}""").jsonObject))
+        settle()
+        assertEquals(reads, rig.server.reads)
+    }
+
+    @Test fun theLastSpaceIsNeverDeletedAndADeletedShownSpaceGivesWayToItsNeighbour() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.store.removeSpace("home")
+        assertTrue(rig.server.asked.isEmpty())
+        rig.store.createSpace("Work")
+        settle()
+        val work = rig.store.state.value.space.id
+        rig.store.removeSpace(work)
+        assertEquals("home", rig.store.state.value.space.id)
+        settle()
+        assertEquals(listOf("home"), rig.server.held.spaces.map { it.id })
+    }
+
+    @Test fun keptLayoutDrawsBeforeTheFirstRead() = runTest {
+        val first = Rig(this)
+        runCurrent()
+        first.store.move("task:2", null, null)
+        settle()
+        val kept = first.kept
+        val again = SidebarLayoutStore({ _, _, _ -> throw java.io.IOException("offline") }, first.server.events, backgroundScope, kept = { kept })
+        runCurrent()
+        assertTrue(again.state.value.loaded)
+        assertEquals("task:2", again.state.value.space.recents.first())
+    }
+}

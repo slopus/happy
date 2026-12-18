@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">Закрепить значком</string>
+    <string name="sidebar_layout_remove">Убрать из боковой панели</string>
+    <string name="sidebar_layout_rename_space">Переименовать пространство</string>
+    <string name="sidebar_layout_space_name">Название пространства</string>
+    <string name="sidebar_layout_add_list">Добавить закреплённый список</string>
+    <string name="sidebar_layout_add_icons">Добавить закреплённые значки</string>
+    <string name="sidebar_layout_delete_space">Удалить пространство</string>
+    <string name="sidebar_layout_new_space">Новое пространство</string>
+    <string name="sidebar_layout_space_default">Пространство %1$d</string>
+    <string name="sidebar_layout_remove_list">Убрать закреплённый список</string>
+    <string name="sidebar_layout_remove_icons">Убрать закреплённые значки</string>
+    <string name="sidebar_layout_empty_list">Удерживайте строку и перетащите сюда, чтобы закрепить</string>
+    <string name="sidebar_layout_empty_icons">Перетащите сюда, чтобы закрепить значком</string>
+    <string name="sidebar_layout_failed">Не удалось изменить боковую панель</string>
+    <string name="sidebar_layout_removed">Убрано из боковой панели</string>
+    <string name="sidebar_layout_undo">Отменить</string>
+    <string name="sidebar_layout_new">Создать</string>
+    <string name="sidebar_layout_space_options">Параметры: %1$s</string>
+    <string name="sidebar_layout_spaces">Пространства</string>
+</resources>

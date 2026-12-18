@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">アイコンとして固定</string>
+    <string name="sidebar_layout_remove">サイドバーから削除</string>
+    <string name="sidebar_layout_rename_space">スペース名を変更</string>
+    <string name="sidebar_layout_space_name">スペース名</string>
+    <string name="sidebar_layout_add_list">固定リストを追加</string>
+    <string name="sidebar_layout_add_icons">固定アイコンを追加</string>
+    <string name="sidebar_layout_delete_space">スペースを削除</string>
+    <string name="sidebar_layout_new_space">新しいスペース</string>
+    <string name="sidebar_layout_space_default">スペース %1$d</string>
+    <string name="sidebar_layout_remove_list">固定リストを削除</string>
+    <string name="sidebar_layout_remove_icons">固定アイコンを削除</string>
+    <string name="sidebar_layout_empty_list">行を長押ししてここにドラッグすると固定されます</string>
+    <string name="sidebar_layout_empty_icons">ここにドラッグするとアイコンとして固定されます</string>
+    <string name="sidebar_layout_failed">サイドバーを変更できませんでした</string>
+    <string name="sidebar_layout_removed">サイドバーから削除しました</string>
+    <string name="sidebar_layout_undo">元に戻す</string>
+    <string name="sidebar_layout_new">新規</string>
+    <string name="sidebar_layout_space_options">%1$s のオプション</string>
+    <string name="sidebar_layout_spaces">スペース</string>
+</resources>

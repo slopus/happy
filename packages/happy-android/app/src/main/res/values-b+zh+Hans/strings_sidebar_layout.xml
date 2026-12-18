@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">固定为图标</string>
+    <string name="sidebar_layout_remove">从侧边栏移除</string>
+    <string name="sidebar_layout_rename_space">重命名空间</string>
+    <string name="sidebar_layout_space_name">空间名称</string>
+    <string name="sidebar_layout_add_list">添加固定列表</string>
+    <string name="sidebar_layout_add_icons">添加固定图标</string>
+    <string name="sidebar_layout_delete_space">删除空间</string>
+    <string name="sidebar_layout_new_space">新建空间</string>
+    <string name="sidebar_layout_space_default">空间 %1$d</string>
+    <string name="sidebar_layout_remove_list">移除固定列表</string>
+    <string name="sidebar_layout_remove_icons">移除固定图标</string>
+    <string name="sidebar_layout_empty_list">按住一行并拖到这里即可固定</string>
+    <string name="sidebar_layout_empty_icons">拖到这里即可固定为图标</string>
+    <string name="sidebar_layout_failed">无法更改侧边栏</string>
+    <string name="sidebar_layout_removed">已从侧边栏移除</string>
+    <string name="sidebar_layout_undo">撤销</string>
+    <string name="sidebar_layout_new">新建</string>
+    <string name="sidebar_layout_space_options">%1$s 选项</string>
+    <string name="sidebar_layout_spaces">空间</string>
+</resources>

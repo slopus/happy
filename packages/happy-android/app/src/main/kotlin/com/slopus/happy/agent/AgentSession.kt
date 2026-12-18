@@ -517,6 +517,17 @@ class AgentSession internal constructor(
     private val hideSubtasksAvailability = keptCapability(HIDE_SUBTASKS_AVAILABLE)
     val hideSubtasksAvailable: StateFlow<Boolean> get() = hideSubtasksAvailability.available
 
+    /** Whether the server lays out the new sidebar (docs/sidebar-layout.md): bootstrap health's `capabilities.sidebarLayout`. */
+    private val sidebarLayoutAvailability = keptCapability(SIDEBAR_LAYOUT_AVAILABLE)
+    val sidebarLayoutAvailable: StateFlow<Boolean> get() = sidebarLayoutAvailability.available
+
+    /** The person's new sidebar, its spaces, pins and recents, followed while health says `sidebarLayout`; kept on the phone. */
+    val sidebarLayout = com.slopus.happy.sidebar.SidebarLayoutStore(
+        { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope,
+        kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.sidebar.SidebarLayoutStore.RESOURCE) } },
+        keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.sidebar.SidebarLayoutStore.RESOURCE, value) } },
+    )
+
     /** Hide subtasks as the person set it, on any device: on unless set off (§11), and off where the server doesn't keep it. */
     val subtasksHidden: StateFlow<Boolean> = combine(catalogState.map { DesktopSettings.subtasksHidden(it.settingValues) }, hideSubtasksAvailable) { hidden, kept -> hidden && kept }
         .distinctUntilChanged()
@@ -1457,6 +1468,7 @@ class AgentSession internal constructor(
         artifacts.start(events, verified = flowOf(false))
         scope.launch { sharesAvailable.collectLatest { if (it) shares.follow() } }
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
+        scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
                 if (rejection.intent.kind == SURFACE_JOIN) {
@@ -1735,6 +1747,7 @@ class AgentSession internal constructor(
         taskDraftsAvailability.noteHealth(info.taskDrafts)
         val capabilities = bootstrap.health?.get("capabilities") as? JsonObject
         hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
+        sidebarLayoutAvailability.noteHealth(capabilities?.get("sidebarLayout") == JsonPrimitive(true))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
@@ -2188,6 +2201,7 @@ class AgentSession internal constructor(
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
+        const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"
         const val CALLS_AVAILABLE = "calls-available"
         /** The person wrote in a chat: its push alerts go (happy-cluster's private event). */
         const val PUSH_NOTIFICATION_CLEARED = "push.notification.cleared"

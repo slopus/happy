@@ -101,7 +101,13 @@ class MessagingRowActions(
     val onNotify: (channelId: String, NotifyLevel?) -> Unit,
     /** `messaging.channels.create`: the person may make channels. */
     val canCreate: Boolean = true,
-)
+) {
+    /** These actions with [also] told of every channel or DM opened. */
+    fun withOpen(also: (channelId: String) -> Unit) = MessagingRowActions(
+        { channelId -> also(channelId); onOpen(channelId) },
+        onCreate, onBrowse, onNewDm, onMarkRead, onMarkUnread, onLeave, onNotify, canCreate,
+    )
+}
 
 /** A channel's row: `#` (a lock when private) in the mark's lane, its name, and its unread count or dot. */
 @Composable
@@ -176,6 +182,9 @@ private fun MessagingRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+    // In the new sidebar the hold leads with where the row stands; carrying it closes the menu.
+    val layout = com.slopus.happy.ui.connection.LocalHomeLayout.current
+    if (layout != null) androidx.compose.runtime.LaunchedEffect(layout, layout.carried) { menu = false }
     val isUnread = unread > 0 || marked
     val state = when {
         mentions > 0 -> pluralStringResource(R.plurals.messaging_mention_count, mentions, mentions)
@@ -222,7 +231,8 @@ private fun MessagingRow(
             }
         }
         if (actions != null) {
-            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, defaultNotify, inherited, dm, actions)
+            val layoutActions = remember(menu, layout) { if (menu) layout?.holdActions(if (dm) "dm-$channelId" else "channel-$channelId").orEmpty() else emptyList() }
+            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, defaultNotify, inherited, dm, actions, layoutActions)
         }
     }
 }
@@ -261,6 +271,8 @@ private fun ChannelMenu(
     inherited: Boolean = false,
     dm: Boolean,
     actions: MessagingRowActions,
+    /** The new sidebar's Pin, Unpin and Remove from sidebar, first. */
+    layoutActions: List<com.slopus.happy.ui.connection.HoldAction> = emptyList(),
 ) {
     var levels by remember { mutableStateOf(false) }
     val close = {
@@ -270,6 +282,9 @@ private fun ChannelMenu(
     val colors = HappyTheme.colors
     HappyDropdownMenu(expanded = expanded, onDismissRequest = close, modifier = Modifier.testTag(MessagingTags.MENU)) {
         if (!levels) {
+            for (action in layoutActions) {
+                HappyMenuItem(action.title, { close(); action.run() }, leading = { Icon(action.icon, 20.dp, colors.text) })
+            }
             if (unread) {
                 HappyMenuItem(stringResource(R.string.messaging_mark_read), { close(); actions.onMarkRead(channelId) }, Modifier.testTag(MessagingTags.MARK_READ), leading = { Icon(Ionicon.CheckmarkDoneOutline, 20.dp, colors.text) })
             } else {

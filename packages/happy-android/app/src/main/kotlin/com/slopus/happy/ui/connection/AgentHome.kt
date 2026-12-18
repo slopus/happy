@@ -297,6 +297,8 @@ fun AgentHomeScreen(
     search: (suspend (String) -> SearchAnswer?)? = null,
     /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures search's People wear. */
     people: Map<String, TeamUser> = emptyMap(),
+    /** The new sidebar's layout (docs/sidebar-layout.md) where the server keeps one: home is drawn and arranged from it. */
+    layout: HomeLayout? = null,
 ) {
     val colors = HappyTheme.colors
     val reduceMotion = rememberReduceMotion()
@@ -329,7 +331,9 @@ fun AgentHomeScreen(
         if (atStart) listState.scrollToItem(0)
     }
 
-    val items = remember(shownFeed) { agentHomeItems(shownFeed) }
+    val ownItems = remember(shownFeed) { agentHomeItems(shownFeed) }
+    // With the layout, the shown space's cards: home's own places (but those the drawer holds), its widgets, its recents.
+    val items = if (layout != null) homeLayoutItems(layout.sections, layout.blocks, places = !drawer, folded = layout.folded) else ownItems
     // New work takes the screen, so the search gives it back first (iOS); everything else leaves it for coming back.
     val compose = {
         closeSearch()
@@ -401,6 +405,8 @@ fun AgentHomeScreen(
         // other than the network keeps it away (a pairing to redo, an update, a sign-in), which says so.
         !feed.loaded && !status.needsAction -> HomePhase.Loading
         !feed.loaded -> HomePhase.Unavailable
+        // The layout's strip is the way to everything, so it is never an empty page.
+        layout != null -> HomePhase.List
         // Fixed places alone are no home yet: the first chat is. Channels and DMs are, though empty: their
         // titles carry the + that starts one.
         shownFeed.rows.all { (it is AgentFeedRow.Section && !it.section.actionable) || it.homePage } -> HomePhase.Empty
@@ -499,6 +505,7 @@ fun AgentHomeScreen(
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
                             adds = actions.sectionAdds,
+                            layout = layout,
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -523,6 +530,10 @@ fun AgentHomeScreen(
                                     if (banner != null) item(key = "banner", contentType = "banner") {
                                         Banner(banner, action, if (reduceMotion) Modifier else Modifier.animateItem(BANNER_FADE_IN, BANNER_PLACEMENT, BANNER_FADE_OUT))
                                     }
+                                    // The spaces' strip over the shown space's cards, which slide under it between spaces.
+                                    if (layout != null) item(key = "layout-strip", contentType = "layout-strip") {
+                                        SpaceStrip(layout, actions.sectionAdds, Modifier.padding(top = AgentHomeSpec.contentTop))
+                                    }
                                 }
                                 header
                             },
@@ -536,6 +547,15 @@ fun AgentHomeScreen(
                 }
                 if (sidebar == null && feed.loaded && !searching && actions.canCompose) {
                     ComposeFab(actions.onCompose, AgentHomeTags.COMPOSE, stringResource(R.string.agent_search_new_task), onVoice = actions.onVoice)
+                }
+                // An entry taken out (Undo) or a change refused, at the foot: beside the compose button, or over the sidebar's foot.
+                if (layout != null && !searching) {
+                    LayoutNotice(
+                        layout,
+                        Modifier
+                            .padding(start = AgentHomeSpec.fabMargin, end = if (sidebar == null) AgentHomeSpec.fabMargin + 136.dp else AgentHomeSpec.fabMargin)
+                            .then(if (sidebar != null) Modifier.padding(bottom = SidebarSpec.listClearance()) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = AgentHomeSpec.fabMargin + 4.dp)),
+                    )
                 }
                 // While search is open the sidebar's field holds still at its rest, Cancel beside it, whatever the list did.
                 if (sidebar != null && searching) {
@@ -610,7 +630,16 @@ fun AgentHomeScreen(
             }
         } }
         // Over the bar too: the whole screen blurs under a held row's preview.
-        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> actions.holdActions(row) + draftActions(row) }, content = preview)
+        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> layout?.holdActions(row.key).orEmpty() + actions.holdActions(row) + draftActions(row) }, content = preview)
+        // Carrying a held row closes its preview: the row goes with the finger instead.
+        if (layout != null) {
+            val carried = layout.carried
+            val seen = remember { intArrayOf(carried) }
+            LaunchedEffect(carried) {
+                if (seen[0] != carried) chatPreview.close()
+                seen[0] = carried
+            }
+        }
     }
 }
 
@@ -1077,10 +1106,19 @@ private fun SignedInAgentHome(
     val billing = billingAvailable && permissions.allows(com.slopus.happy.agent.Permission.PAYMENTS_MANAGE)
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val push = servesPush(graph, id)
-    val (messaging, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
+    val (messagingRows, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
+    val listState = rememberAgentHomeListState(graph, id)
+    // The new sidebar where the server keeps one: home's rows as its entries, and its layout over them.
+    val layoutAvailable by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()
+    val blocks = remember(feed) { HomeLayoutBlocks.of(feed) }
+    val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks)
+    val currentLayout by rememberUpdatedState(layout)
+    // Opening what stands nowhere in the space shown, or was taken out of it, brings it to the top of its recents.
+    val opening = remember { { key: String? -> key?.let { currentLayout?.opened(it) }; Unit } }
+    val messaging = remember(messagingRows) { messagingRows?.withOpen { channelId -> opening(com.slopus.happy.sidebar.SidebarItem.channel(channelId)) } }
     val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, onOpenInbox, onOpenMessage) {
         AgentHomeActions(
-            onOpenConversation = onOpenConversation,
+            onOpenConversation = { agentId -> opening(currentLayout?.keyOfConversation(agentId)); onOpenConversation(agentId) },
             onCompose = onCompose,
             onComposeWithPicture = onComposeWithPicture,
             onSettings = onSettings,
@@ -1088,14 +1126,15 @@ private fun SignedInAgentHome(
             onSwitchAccount = switchAccount,
             onAdd = { add?.scan() },
             onConnect = connect,
-            onOpenArtifacts = onOpenArtifacts,
-            onOpenSpace = onOpenSpace,
+            onOpenArtifacts = { opening(com.slopus.happy.sidebar.SidebarItem.ARTIFACTS); onOpenArtifacts() },
+            onOpenSpace = { spaceId, preview -> opening(com.slopus.happy.sidebar.SidebarItem.space(spaceId)); onOpenSpace(spaceId, preview) },
             onOpenPlugins = onOpenPlugins,
-            onOpenPipelines = onOpenPipelines,
+            onOpenPipelines = { opening(com.slopus.happy.sidebar.SidebarItem.PIPELINES); onOpenPipelines() },
             onOpenSurface = onOpenSurface,
             onOpenArtifact = onOpenArtifact,
-            onOpenFeed = onOpenFeed,
-            onOpenInbox = onOpenInbox,
+            // Activity is the inbox where the server keeps one, else the Feed ([HomeLayoutBlocks]).
+            onOpenFeed = { if (currentLayout?.activity() is AgentFeedRow.Feed) opening(com.slopus.happy.sidebar.SidebarItem.ACTIVITY); onOpenFeed() },
+            onOpenInbox = { if (currentLayout?.activity() is AgentFeedRow.Inbox) opening(com.slopus.happy.sidebar.SidebarItem.ACTIVITY); onOpenInbox() },
             // On the message where the server reads a window around one; else the conversation, as it always opened.
             onOpenMessage = { place: com.slopus.happy.agent.HappyLink.MessagePlace, messageId: String ->
                 when {
@@ -1160,7 +1199,7 @@ private fun SignedInAgentHome(
             link = link,
             notice = notice ?: messagingNotice,
             preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
-            listState = rememberAgentHomeListState(graph, id),
+            listState = listState,
             searchSources = remember(session) {
                 { read ->
                     val extras = searchExtras
@@ -1173,6 +1212,7 @@ private fun SignedInAgentHome(
             },
             search = remember(session) { { query -> session.search(query) } },
             people = people,
+            layout = layout,
         )
     }
 }

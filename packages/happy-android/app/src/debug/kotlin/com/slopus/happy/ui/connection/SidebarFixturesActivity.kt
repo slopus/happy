@@ -1,0 +1,163 @@
+package com.slopus.happy.ui.connection
+
+import android.content.Intent
+import android.os.Bundle
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.sidebar.SidebarFixtureServer
+import com.slopus.happy.sidebar.SidebarLayoutStore
+import com.slopus.happy.sidebar.SidebarSpace
+import com.slopus.happy.sidebar.SidebarWidget
+import com.slopus.happy.sidebar.SidebarWidgetKind
+import com.slopus.happy.ui.home.AccountMenu
+import com.slopus.happy.ui.home.AccountMenuEntry
+import com.slopus.happy.ui.messaging.MessagingRowActions
+import com.slopus.happy.ui.theme.HappyTheme
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+
+/**
+ * Debug builds only: an agent connection's home drawn from the new sidebar's
+ * layout (docs/sidebar-layout.md) over happy-cluster's sidebar routes in
+ * memory ([SidebarFixtureServer]): two spaces, Home with a pinned list and
+ * pinned icons over its recents, Work with its defaults. Everything works as
+ * on a server: holds, pins, carrying, removing with Undo, spaces made,
+ * renamed and deleted. Every change the server takes is logged
+ * (`sidebar-fixture`), with what it then holds.
+ *
+ * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.SidebarFixturesActivity`;
+ * `--es sidebar.space work` opens on Work, `--ez sidebar.empty true` with
+ * nothing pinned on Home. Sent again (`-f 0x20000000`), `--es sidebar.raise task:t3`
+ * is new activity in an entry, `--ez sidebar.offline true|false` drops or
+ * restores the connection (a change waits, shown, and goes once it is back),
+ * `--ei sidebar.latency 1500` holds every answer back.
+ */
+class SidebarFixturesActivity : ComponentActivity() {
+    private val server = SidebarFixtureServer(IMPLICIT)
+    private lateinit var store: SidebarLayoutStore
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val empty = intent.getBooleanExtra("sidebar.empty", false)
+        server.seed(
+            listOf(
+                SidebarSpace(
+                    "home", "Home",
+                    if (empty) listOf(SidebarWidget("w-home", SidebarWidgetKind.List, emptyList()))
+                    else listOf(
+                        SidebarWidget("w-home", SidebarWidgetKind.List, listOf("nav:activity", "nav:artifacts", "task:t2")),
+                        SidebarWidget("w-icons", SidebarWidgetKind.Icons, listOf("bot:chief", "bot:research", "channel:general", "nav:pipelines")),
+                    ),
+                    listOf("task:t1", "task:t3", "channel:design", "bot:notes", "channel:dm1", "task:t4"),
+                ),
+                SidebarSpace("work", "Work", listOf(SidebarWidget("w-work", SidebarWidgetKind.List, listOf("nav:activity", "nav:artifacts"))), emptyList()),
+            ),
+        )
+        store = SidebarLayoutStore(server::call, server.events, lifecycleScope)
+        lifecycleScope.launch { store.follow() }
+        lifecycleScope.launch {
+            server.events.collect { event ->
+                val held = server.held
+                Log.i(TAG, "${event.type} ${event.data} -> ${held.spaces.joinToString(" | ") { space -> "${space.name}: " + space.widgets.joinToString(" ") { "[${it.kind.wire} ${it.items.joinToString(",")}]" } + " recents=" + space.recents.joinToString(",") + " hidden=" + space.hidden.joinToString(",") }}")
+            }
+        }
+        handle(intent)
+        intent.getStringExtra("sidebar.space")?.let { space -> lifecycleScope.launch { store.state.collect { if (it.loaded) store.activate(space) } } }
+        setContent {
+            HappyTheme {
+                val list = rememberLazyListState()
+                val blocks = remember { HomeLayoutBlocks.of(FEED) }
+                val layout = rememberHomeLayout(store, true, list, blocks)
+                LaunchedEffect(Unit) { Log.i(TAG, "ready") }
+                AgentHomeScreen(
+                    "Acme",
+                    FEED,
+                    AgentLinkStatus.Connected,
+                    ACCOUNTS,
+                    AgentHomeActions(
+                        onOpenConversation = { Log.i(TAG, "open agent $it"); layout?.keyOfConversation(it)?.let(layout::opened) },
+                        onCompose = { Log.i(TAG, "compose") },
+                        onSettings = {},
+                        onSettingsRow = {},
+                        onSwitchAccount = {},
+                        onAdd = {},
+                        onOpenArtifacts = { Log.i(TAG, "open artifacts") },
+                        onOpenInbox = { Log.i(TAG, "open inbox") },
+                        onOpenPipelines = { Log.i(TAG, "open pipelines") },
+                        messaging = MessagingRowActions({ Log.i(TAG, "open channel $it") }, {}, {}, {}, {}, {}, {}, { _, _ -> }),
+                        onNewBot = { Log.i(TAG, "new bot") },
+                    ),
+                    preview = { row -> Box(Modifier.fillMaxSize().padding(16.dp)) { Text(row.title.orEmpty()) } },
+                    listState = list,
+                    layout = layout,
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent) {
+        intent.getStringExtra("sidebar.raise")?.let(server::raise)
+        if (intent.hasExtra("sidebar.offline")) {
+            server.offline = intent.getBooleanExtra("sidebar.offline", false)
+            Log.i(TAG, "offline=${server.offline}")
+            if (!server.offline) server.events.tryEmit(com.slopus.happy.agent.AgentEvent(null, com.slopus.happy.agent.AgentEvent.HELLO, kotlinx.serialization.json.JsonObject(emptyMap())))
+        }
+        if (intent.hasExtra("sidebar.latency")) server.latency = intent.getIntExtra("sidebar.latency", 0).toLong()
+    }
+
+    private companion object {
+        const val TAG = "sidebar-fixture"
+        val ACCOUNTS = AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true)))
+        val IMPLICIT = listOf("bot:chief", "bot:research", "bot:notes", "task:t1", "task:t2", "task:t3", "task:t4", "channel:general", "channel:design", "channel:dm1")
+
+        val FEED = AgentFeed(
+            loaded = true,
+            rows = listOf(
+                AgentFeedRow.Section(AgentFeedSection.Places),
+                AgentFeedRow.Inbox(3),
+                AgentFeedRow.Artifacts,
+                AgentFeedRow.Plugins,
+                AgentFeedRow.Pipelines,
+                AgentFeedRow.Section(AgentFeedSection.Channels),
+                AgentFeedRow.Channel("general", "general", unread = 4),
+                AgentFeedRow.Channel("design", "design", private = true),
+                AgentFeedRow.Section(AgentFeedSection.DirectMessages),
+                AgentFeedRow.DirectMessage("dm1", listOf(TeamUser("u-ada", "Ada Lovelace"))),
+                AgentFeedRow.Section(AgentFeedSection.Bots),
+                AgentFeedRow.Conversation("a-chief", "Chief of Staff", ConversationKind.Bot, 0, happy = true, botId = "chief", seed = "chief"),
+                AgentFeedRow.Conversation("a-research", "Researcher", ConversationKind.Bot, 0, unread = true, botId = "research", seed = "research"),
+                AgentFeedRow.Conversation("a-notes", "Release Notes", ConversationKind.Bot, 0, botId = "notes", seed = "notes"),
+                AgentFeedRow.Section(AgentFeedSection.Tasks),
+                AgentFeedRow.Conversation("a-t1", "Fix the login redirect", ConversationKind.Task, 0, working = true, delegating = true, taskId = "t1", seed = "t1"),
+                AgentFeedRow.Conversation("a-t1s", "Reproduce on Safari", ConversationKind.Subtask, 1, working = true, parentId = "a-t1"),
+                AgentFeedRow.Conversation("a-t2", "Ship the Android sidebar", ConversationKind.Task, 0, blocked = true, taskId = "t2", seed = "t2"),
+                AgentFeedRow.Conversation("a-t3", "Write the release notes", ConversationKind.Task, 0, taskId = "t3", seed = "t3"),
+                AgentFeedRow.Conversation("a-t4", "Onboarding copy", ConversationKind.Task, 0, taskId = "t4", seed = "t4", draft = true),
+            ),
+        )
+    }
+}

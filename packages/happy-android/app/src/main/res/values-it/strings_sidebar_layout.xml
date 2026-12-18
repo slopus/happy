@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">Fissa come icona</string>
+    <string name="sidebar_layout_remove">Rimuovi dalla barra laterale</string>
+    <string name="sidebar_layout_rename_space">Rinomina spazio</string>
+    <string name="sidebar_layout_space_name">Nome dello spazio</string>
+    <string name="sidebar_layout_add_list">Aggiungi elenco fissato</string>
+    <string name="sidebar_layout_add_icons">Aggiungi icone fissate</string>
+    <string name="sidebar_layout_delete_space">Elimina spazio</string>
+    <string name="sidebar_layout_new_space">Nuovo spazio</string>
+    <string name="sidebar_layout_space_default">Spazio %1$d</string>
+    <string name="sidebar_layout_remove_list">Rimuovi elenco fissato</string>
+    <string name="sidebar_layout_remove_icons">Rimuovi icone fissate</string>
+    <string name="sidebar_layout_empty_list">Tieni premuta una riga e trascinala qui per fissarla</string>
+    <string name="sidebar_layout_empty_icons">Trascina qui per fissare come icona</string>
+    <string name="sidebar_layout_failed">Impossibile modificare la barra laterale</string>
+    <string name="sidebar_layout_removed">Rimosso dalla barra laterale</string>
+    <string name="sidebar_layout_undo">Annulla</string>
+    <string name="sidebar_layout_new">Nuovo</string>
+    <string name="sidebar_layout_space_options">Opzioni di %1$s</string>
+    <string name="sidebar_layout_spaces">Spazi</string>
+</resources>

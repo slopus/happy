@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">Fixa com a icona</string>
+    <string name="sidebar_layout_remove">Treu de la barra lateral</string>
+    <string name="sidebar_layout_rename_space">Canvia el nom de l’espai</string>
+    <string name="sidebar_layout_space_name">Nom de l’espai</string>
+    <string name="sidebar_layout_add_list">Afegeix una llista fixada</string>
+    <string name="sidebar_layout_add_icons">Afegeix icones fixades</string>
+    <string name="sidebar_layout_delete_space">Suprimeix l’espai</string>
+    <string name="sidebar_layout_new_space">Espai nou</string>
+    <string name="sidebar_layout_space_default">Espai %1$d</string>
+    <string name="sidebar_layout_remove_list">Treu la llista fixada</string>
+    <string name="sidebar_layout_remove_icons">Treu les icones fixades</string>
+    <string name="sidebar_layout_empty_list">Mantén premuda una fila i arrossega-la aquí per fixar-la</string>
+    <string name="sidebar_layout_empty_icons">Arrossega aquí per fixar com a icona</string>
+    <string name="sidebar_layout_failed">No s’ha pogut canviar la barra lateral</string>
+    <string name="sidebar_layout_removed">S’ha tret de la barra lateral</string>
+    <string name="sidebar_layout_undo">Desfés</string>
+    <string name="sidebar_layout_new">Nou</string>
+    <string name="sidebar_layout_space_options">Opcions de %1$s</string>
+    <string name="sidebar_layout_spaces">Espais</string>
+</resources>

@@ -1,0 +1,198 @@
+package com.slopus.happy.ui.connection
+
+import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.sidebar.SidebarItem
+import com.slopus.happy.sidebar.SidebarSpace
+import com.slopus.happy.sidebar.SidebarWidget
+import com.slopus.happy.sidebar.SidebarWidgetKind
+
+/**
+ * Every entry the new sidebar can draw, by its item key, built from home's own
+ * rows so a row looks and behaves the same wherever it stands (desktop's
+ * sidebarLayoutEntriesOf): each entry's row with the rows nested under it,
+ * which travel with it. [listed] are those the server keeps in the recents on
+ * its own (bots, tasks, channels and direct messages), in home's order; one it
+ * has not placed yet is drawn on top of the recents until it has. [places] are
+ * home's own pages the layout has no item for (Plugins), drawn above it where
+ * home lists places; [projects] stay their own section under the recents.
+ */
+@Immutable
+data class HomeLayoutBlocks(
+    val blocks: Map<String, List<AgentFeedRow>>,
+    val listed: List<String>,
+    val places: List<AgentFeedRow> = emptyList(),
+    val projects: List<AgentFeedRow> = emptyList(),
+) {
+    /** The entry a row belongs to: its own, or the one it is nested under. */
+    val keyOfRow: Map<String, String> = buildMap { for ((key, block) in blocks) for (row in block) put(row.key, key) }
+
+    companion object {
+        fun of(feed: AgentFeed): HomeLayoutBlocks {
+            val blocks = LinkedHashMap<String, MutableList<AgentFeedRow>>()
+            val listed = ArrayList<String>()
+            val places = ArrayList<AgentFeedRow>()
+            val projects = ArrayList<AgentFeedRow>()
+            var section: AgentFeedSection? = null
+            var open: MutableList<AgentFeedRow>? = null
+            fun start(key: String, row: AgentFeedRow, lists: Boolean) {
+                if (key in blocks) {
+                    open = null
+                    return
+                }
+                open = mutableListOf(row).also { blocks[key] = it }
+                if (lists) listed += key
+            }
+            // Desktop's Activity is the inbox where the server keeps one, else the Feed.
+            val inbox = feed.rows.any { it is AgentFeedRow.Inbox }
+            for (row in feed.rows) {
+                if (row is AgentFeedRow.Section) {
+                    section = row.section
+                    open = null
+                    if (section == AgentFeedSection.Projects) projects += row
+                    continue
+                }
+                if (section == AgentFeedSection.Projects) {
+                    projects += row
+                    continue
+                }
+                when (row) {
+                    is AgentFeedRow.Inbox -> start(SidebarItem.ACTIVITY, row, false)
+                    is AgentFeedRow.Feed -> if (inbox) places += row else start(SidebarItem.ACTIVITY, row, false)
+                    AgentFeedRow.Artifacts -> start(SidebarItem.ARTIFACTS, row, false)
+                    AgentFeedRow.Pipelines -> start(SidebarItem.PIPELINES, row, false)
+                    is AgentFeedRow.OpenSpace -> start(SidebarItem.space(row.id), row, false)
+                    is AgentFeedRow.Channel -> start(SidebarItem.channel(row.channelId), row, true)
+                    is AgentFeedRow.DirectMessage -> start(SidebarItem.channel(row.channelId), row, true)
+                    is AgentFeedRow.Conversation -> when {
+                        row.depth > 0 -> open?.add(row)
+                        row.botId != null -> start(SidebarItem.bot(row.botId), row, true)
+                        row.taskId != null -> start(SidebarItem.task(row.taskId), row, true)
+                        else -> open = null
+                    }
+                    else -> {
+                        open = null
+                        if (row.homePlace) places += row
+                    }
+                }
+            }
+            return HomeLayoutBlocks(blocks, listed, places, projects)
+        }
+
+        private val AgentFeedRow.homePlace: Boolean get() = this == AgentFeedRow.Plugins
+    }
+}
+
+/** One card of a space: a widget's pinned items, or the recents ([widget] null). [keys] in the order drawn. */
+@Immutable
+data class HomeLayoutSection(val widget: SidebarWidget?, val keys: List<String>) {
+    val id: String get() = widget?.id ?: RECENTS
+    val icons: Boolean get() = widget?.kind == SidebarWidgetKind.Icons
+
+    companion object {
+        const val RECENTS = "recents"
+    }
+}
+
+/**
+ * The cards one space draws (desktop's sidebarLayoutView): one per widget, in
+ * order, then the recents. Only entries home has a row for are drawn. In the
+ * recents, what the server lists on its own but has not placed yet (a task
+ * made a moment ago) comes first, as the server will put it; anything the
+ * person took out of the space stays out.
+ */
+fun homeLayoutSections(space: SidebarSpace, blocks: HomeLayoutBlocks): List<HomeLayoutSection> {
+    val pinned = space.widgets.flatMapTo(HashSet()) { it.items }
+    val placed = space.recents.filter { it in blocks.blocks }
+    val known = placed.toHashSet()
+    val hidden = space.hidden.toHashSet()
+    val fresh = blocks.listed.filter { it !in pinned && it !in known && it !in hidden }
+    return space.widgets.map { widget -> HomeLayoutSection(widget, widget.items.filter { it in blocks.blocks }) } +
+        HomeLayoutSection(null, fresh + placed)
+}
+
+/**
+ * Where an entry dropped into [section] at its place there lands, said against
+ * what the server holds there (desktop's sidebarLayoutAfterOf): the nearest
+ * entry above it the server has placed, skipping the moved one and any it has
+ * not placed yet, or first (null). Naming an unplaced one would be refused.
+ */
+fun homeLayoutAfter(space: SidebarSpace, section: HomeLayoutSection, moved: String): String? {
+    val held = section.widget?.let { widget -> space.widgets.firstOrNull { it.id == widget.id }?.items } ?: space.recents
+    val at = section.keys.indexOf(moved)
+    for (index in at - 1 downTo 0) {
+        val key = section.keys[index]
+        if (key != moved && key in held) return key
+    }
+    return null
+}
+
+/** [sections] with [key] taken out of wherever it stands and put in [sectionId] at [index]. */
+fun List<HomeLayoutSection>.moved(key: String, sectionId: String, index: Int): List<HomeLayoutSection> {
+    val without = map { if (key in it.keys) it.copy(keys = it.keys - key) else it }
+    return without.map { section ->
+        if (section.id != sectionId) section
+        else section.copy(keys = section.keys.toMutableList().apply { add(index.coerceIn(0, size), key) })
+    }
+}
+
+/** The section [key] stands in, and where. */
+fun List<HomeLayoutSection>.placeOf(key: String): Pair<HomeLayoutSection, Int>? {
+    for (section in this) {
+        val at = section.keys.indexOf(key)
+        if (at >= 0) return section to at
+    }
+    return null
+}
+
+/**
+ * Home's list for one space: [places] the layout has no item for (where home
+ * lists places), each widget's card (rows, or a grid of tiles for icons, or
+ * a quiet card saying how to fill an empty one), the recents under their
+ * title, then the projects. [folded]'s nested rows are left out: an entry
+ * being carried travels alone.
+ */
+fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks, places: Boolean, folded: String? = null): List<AgentHomeItem> {
+    val out = ArrayList<AgentHomeItem>()
+    fun rows(keys: List<String>) {
+        for (key in keys) {
+            val block = blocks.blocks[key] ?: continue
+            if (key == folded) out += AgentHomeItem.Row(block.first(), first = false, last = false)
+            else block.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
+        }
+    }
+    if (places && blocks.places.isNotEmpty()) {
+        out += AgentHomeItem.Gap(AgentFeedSection.Places, first = true)
+        blocks.places.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
+    }
+    for (section in sections) {
+        val widget = section.widget
+        if (widget == null) {
+            out += AgentHomeItem.Gap(AgentFeedSection.Tasks, first = out.isEmpty())
+            rows(section.keys)
+            continue
+        }
+        out += AgentHomeItem.LayoutGap(widget.id, first = out.isEmpty())
+        when {
+            section.keys.isEmpty() -> out += AgentHomeItem.LayoutEmpty(widget.id, widget.kind)
+            widget.kind == SidebarWidgetKind.Icons -> out += AgentHomeItem.Tiles(widget.id, section.keys.mapNotNull { blocks.blocks[it]?.first() })
+            else -> rows(section.keys)
+        }
+    }
+    var projectSection = false
+    for (row in blocks.projects) {
+        if (row is AgentFeedRow.Section) {
+            projectSection = true
+            out += AgentHomeItem.Gap(row.section, first = out.isEmpty())
+        } else if (projectSection) {
+            out += AgentHomeItem.Row(row, first = false, last = false)
+        }
+    }
+    for (index in out.indices) {
+        val item = out[index] as? AgentHomeItem.Row ?: continue
+        out[index] = item.copy(first = out.getOrNull(index - 1) !is AgentHomeItem.Row, last = out.getOrNull(index + 1) !is AgentHomeItem.Row)
+    }
+    return out
+}

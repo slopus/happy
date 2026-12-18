@@ -24,6 +24,11 @@
         <activity
             android:name=".ui.messaging.ReferencesFixturesActivity"
             android:exported="true" />
+        <!-- Home drawn from the new sidebar's layout over the sidebar routes in memory (ui/connection/SidebarFixturesActivity). -->
+        <activity
+            android:name=".ui.connection.SidebarFixturesActivity"
+            android:exported="true"
+            android:launchMode="singleTop" />
         <!-- The header's viewers over an in-memory computer (ui/viewers/ViewersFixturesActivity). -->
         <activity
             android:name=".ui.viewers.ViewersFixturesActivity"

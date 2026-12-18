@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">Przypnij jako ikonę</string>
+    <string name="sidebar_layout_remove">Usuń z paska bocznego</string>
+    <string name="sidebar_layout_rename_space">Zmień nazwę przestrzeni</string>
+    <string name="sidebar_layout_space_name">Nazwa przestrzeni</string>
+    <string name="sidebar_layout_add_list">Dodaj przypiętą listę</string>
+    <string name="sidebar_layout_add_icons">Dodaj przypięte ikony</string>
+    <string name="sidebar_layout_delete_space">Usuń przestrzeń</string>
+    <string name="sidebar_layout_new_space">Nowa przestrzeń</string>
+    <string name="sidebar_layout_space_default">Przestrzeń %1$d</string>
+    <string name="sidebar_layout_remove_list">Usuń przypiętą listę</string>
+    <string name="sidebar_layout_remove_icons">Usuń przypięte ikony</string>
+    <string name="sidebar_layout_empty_list">Przytrzymaj wiersz i przeciągnij go tutaj, aby przypiąć</string>
+    <string name="sidebar_layout_empty_icons">Przeciągnij tutaj, aby przypiąć jako ikonę</string>
+    <string name="sidebar_layout_failed">Nie udało się zmienić paska bocznego</string>
+    <string name="sidebar_layout_removed">Usunięto z paska bocznego</string>
+    <string name="sidebar_layout_undo">Cofnij</string>
+    <string name="sidebar_layout_new">Nowe</string>
+    <string name="sidebar_layout_space_options">Opcje: %1$s</string>
+    <string name="sidebar_layout_spaces">Przestrzenie</string>
+</resources>
