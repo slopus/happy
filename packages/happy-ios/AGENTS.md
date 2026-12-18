@@ -701,6 +701,26 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     tier's change (`ViewerTiers.nextChange`).
   - No haptic on an arrival: `Haptics` plays only for the person's own
     acts.
+- **Sharing Spaces and automata** (Steve, every client; `capabilities.shares`,
+  `HappyCore/Agents/Shares.swift`, `HappyUI/Shares/`). Share… opens a
+  searchable people picker with an optional message (`ShareViewController`,
+  `POST /v0/shares`); it shows only where the item's `canShare` is true
+  (missing is no) and the server shares, and a refusal says why. Share Link…
+  is the system share sheet. Both are in the Space viewer's ⋯ button, the
+  Spaces list's menu, a shared row's menu, and an automaton conversation's
+  header (`AutomatonShare`). Where the new sidebar draws home
+  (`capabilities.sidebarLayout`), what was shared is said by its entries'
+  `shared` (`SidebarArrangement.shared`, `SidebarArrangementRows.sharing`);
+  only where the old list draws it is `GET /v0/shares` read (after each home
+  read, on `sidebar.updated` and on foreground) and merged into Tasks'
+  Recent by when it was shared (`SidebarRows.make(shares:)`). Either way it
+  is bold with a dot and "Shared by <name>" while new; opening it clears that at once (`SyncEngine.markShareSeen`, which
+  posts `/v0/shares/seen`). Automata are read from `GET /v0/automata` by
+  their conversation (`HomeSnapshot.automata`). While a Space or an
+  automaton is on screen the viewers stream names it (`ViewerTarget.space`,
+  `.automaton`); the Space viewer draws its viewers beside the ⋯ button.
+  Search finds joined Spaces and the automata the phone holds, fused with
+  the computer's results (`space:<id>`, `agent:<agentId>`).
 - **Speed (Regular, Fast, Ultrafast)** is the effort chip's list's
   Speed heading, shown only when the selected model's menu has two
   choices or more (`ModelMenus.speeds`). Its menu is the daemon's

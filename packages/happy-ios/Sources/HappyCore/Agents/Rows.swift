@@ -180,6 +180,12 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// mention's conversation (a subtask's, for a task; none for a
     /// channel's, which is its own) and message.
     public var mentionAt: MentionAt?
+    /// A Space or an automaton someone shared with the person, listed in
+    /// Recent (`Shares`): new until opened, with who shared it.
+    public var share: Shares.Entry?
+    /// The name of whoever shared it, as the team directory has it; nil
+    /// while unknown.
+    public var sharedByName: String?
     public struct MentionAt: Equatable, Sendable {
         public var agentId: String?
         public var messageId: String
@@ -355,6 +361,9 @@ public enum Rows {
     }
 
     /// A moment to its minute, so a change within the minute redraws nothing.
+    /// An automaton's glyph, in search and in Recent.
+    public static let automatonGlyph = "flash-outline"
+
     static func minute(_ ms: Double) -> Double { (ms / 60_000).rounded(.down) * 60_000 }
 
     static func sessionTree(_ agents: [AgentWire.Agent]) -> [SidebarDocumentEdits.SessionTree] {

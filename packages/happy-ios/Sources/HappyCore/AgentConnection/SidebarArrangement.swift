@@ -62,14 +62,44 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         }
     }
 
+    /// Someone shared an item with the person (`capabilities.shares`): an
+    /// entry's `shared`, by item, whichever space it stands in.
+    public struct Shared: Equatable, Sendable, Codable {
+        public var byUserId: String
+        /// When it was shared, in epoch milliseconds.
+        public var at: Double
+        public var message: String?
+        /// Not yet opened by the person.
+        public var new: Bool
+        public var title: String?
+
+        public init(byUserId: String, at: Double, message: String? = nil, new: Bool, title: String? = nil) {
+            self.byUserId = byUserId
+            self.at = at
+            self.message = message
+            self.new = new
+            self.title = title
+        }
+
+        /// An entry's `shared`, as far as it can be read.
+        static func read(_ value: JSONValue?) -> Shared? {
+            guard let value, let byUserId = value["byUserId"]?.stringValue, let at = value["at"]?.numberValue else { return nil }
+            return Shared(byUserId: byUserId, at: at, message: value["message"]?.stringValue, new: value["new"]?.boolValue ?? false, title: value["title"]?.stringValue)
+        }
+    }
+
     /// Every space, in the order they are swiped through, and the revision
     /// the server's copy was read at.
     public var spaces: [Space]
     public var revision: Int
+    /// What was shared with the person, by item; nil from a server (or a
+    /// copy kept from one) that says nothing of it.
+    public var shared: [String: Shared]?
 
-    public init(spaces: [Space], revision: Int) {
+    public init(spaces: [Space], revision: Int, shared: [String: Shared]? = nil) {
         self.spaces = spaces
         self.revision = revision
+        self.shared = shared
     }
 
     /// How many spaces, widgets and pins the server allows; past them a
@@ -125,9 +155,11 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         spaces.sort { $0.key < $1.key }
         // Each place's items with their keys, by space and widget ("" the recents).
         var placed: [String: [Keyed<String>]] = [:]
+        var shared: [String: Shared] = [:]
         for entry in entriesValue {
             guard let item = entry["item"]?.stringValue, isItem(item), let spaceId = entry["spaceId"]?.stringValue,
                   let key = entry["orderKey"]?.stringValue else { continue }
+            if let mark = Shared.read(entry["shared"]) { shared[item] = mark }
             let widgetId: String?
             switch entry["widgetId"] {
             case .null?: widgetId = nil
@@ -153,7 +185,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 widget.items = items(space.id, widget.id)
                 return widget
             }, recents: items(space.id, nil), hidden: hidden[space.id] ?? [])
-        }, revision: Int(revision))
+        }, revision: Int(revision), shared: shared.isEmpty ? nil : shared)
     }
 
     // MARK: Changes

@@ -21,9 +21,10 @@ public enum SidebarRows {
     /// and Direct messages sections (`MessagingRows`), after the places.
     /// `brought`: tasks opened here and being joined or restored
     /// (`TaskAccess`), with when: listed, live and first in Tasks, until
-    /// the server says.
+    /// the server says. `shares`: what was shared with the person, newest
+    /// first (`Shares`), merged into Tasks' Recent by when it was shared.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
-                            messaging: [Row] = [], brought: [String: Double] = [:]) -> [Row] {
+                            messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = []) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
@@ -37,7 +38,9 @@ public enum SidebarRows {
         func live(_ task: DesktopSnapshot.Owner) -> Bool { !task.isArchived || brought[task.id] != nil }
         // Tasks: the person's joined ones, the latest first (`Recent`) where
         // the server orders them so, else in the person's own order.
-        let tasks = (desktop.recentTasks ? Recent.order(memberships, tasks: tasksByID, raised: brought) : memberships.compactMap { tasksByID[$0.taskId] }).filter(live)
+        let ranked = desktop.recentTasks ? Recent.ranked(memberships, tasks: tasksByID, raised: brought) : nil
+        let tasks = (ranked?.map(\.task) ?? memberships.compactMap { tasksByID[$0.taskId] }).filter(live)
+        let taskAt = Dictionary((ranked ?? []).map { ($0.task.id, $0.at) }, uniquingKeysWith: { first, _ in first })
         let bots = (desktop.bots ?? []).filter { !$0.isArchived }
         func collect(_ agent: AgentWire.Agent) {
             for child in agent.subtasks ?? [] {
@@ -150,9 +153,24 @@ public enum SidebarRows {
         if !openedSpaces.isEmpty {
             rows += Drawer.openedSection(openedSpaces.map(\.row))
         }
+        // A Space already opened here is listed there, unless it is new.
+        let opened = Set(openedSpaces.map(\.id))
+        var pendingShares = shares.filter { share in
+            if case .space(let id) = share.item { return share.new || !opened.contains(id) }
+            return true
+        }
+        func flushShares(after at: Double?) {
+            while let share = pendingShares.first, at.map({ share.at > $0 }) ?? true {
+                pendingShares.removeFirst()
+                rows.append(sharedRow(share, users: users))
+            }
+        }
         if desktop.tasks != nil {
             heading("direct:tasks", "Tasks", add: .task)
             for task in tasks {
+                // Newer than this task: listed above it; with the person's
+                // own order, all of them first.
+                flushShares(after: ranked == nil ? nil : taskAt[task.id] ?? 0)
                 guard let agent = task.agent else { continue }
                 let at = rows.count
                 agentRow(agent, depth: 0, label: task.name, owner: task, kind: "task")
@@ -162,6 +180,10 @@ public enum SidebarRows {
                     rows[at].mentionAt = taskMentionAt[task.id]
                 }
             }
+            flushShares(after: nil)
+        } else if !pendingShares.isEmpty {
+            heading("direct:shared", "Recent", add: nil)
+            flushShares(after: nil)
         }
         if !DesktopSettingKeys.projectsHidden(settings) {
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
@@ -181,6 +203,26 @@ public enum SidebarRows {
             }
         }
         return rows
+    }
+
+    /// A Space's or an automaton's row in Recent for what was shared with
+    /// the person: a Space opens its viewer, an automaton its conversation.
+    static func sharedRow(_ share: Shares.Entry, users: [String: TeamUser]) -> Row {
+        let id = "shared:\(share.item.key)"
+        var row: Row
+        switch share.item {
+        case .space(let spaceId):
+            row = Row(id: id, nodeId: id, kind: .space, label: share.title.isEmpty ? "Space" : share.title, mark: .glyph("layers"), targetKind: "space")
+            row.targetId = spaceId
+        case .automaton(let automatonId):
+            row = Row(id: id, nodeId: id, kind: .space, label: share.title.isEmpty ? "Automaton" : share.title, mark: .glyph(Rows.automatonGlyph), agentId: share.agentId, targetKind: "automaton")
+            row.targetId = automatonId
+        }
+        row.isNew = share.new
+        row.share = share
+        row.sharedByName = users[share.byUserId]?.name
+        row.activityTime = Rows.minute(share.at)
+        return row
     }
 
     /// Each task's agent, with the time the one above it is ordered by

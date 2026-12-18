@@ -11,6 +11,15 @@ final class BrowserLayoutTests: XCTestCase {
         XCTAssertEqual(landscape.back, CGRect(x: 752, y: 8, width: 44, height: 44))
         XCTAssertEqual(landscape.insets, LayoutInsets(top: 60, left: 42, bottom: 20, right: 62))
     }
+
+    func testSpaceActionsAndViewersSitAtTheOtherEndLevelWithBack() {
+        let portrait = SpacePageLayout(width: 402, safe: .init(top: 62, bottom: 34), rightToLeft: false)
+        XCTAssertEqual(portrait.actions, CGRect(x: 342, y: 70, width: 44, height: 44))
+        XCTAssertEqual(portrait.viewers, CGRect(x: 246, y: 74, width: 88, height: 36))
+        let landscape = SpacePageLayout(width: 874, safe: .init(top: -1, left: 42, bottom: 20, right: 62), rightToLeft: true)
+        XCTAssertEqual(landscape.actions, CGRect(x: 58, y: 8, width: 44, height: 44))
+        XCTAssertEqual(landscape.viewers, CGRect(x: 110, y: 12, width: 88, height: 36))
+    }
     func testPageRunsUnderTheHeaderToTheBottomEdge() {
         let result = BrowserLayout(size: CGSize(width: 402, height: 874), top: 116)
         XCTAssertEqual(result.web, CGRect(x: 0, y: 0, width: 402, height: 874))

@@ -40,6 +40,9 @@ public enum SidebarArrangementRows {
         case "bot": return row.targetId.map { "bot:\($0)" }
         case "task": return row.targetId.map { "task:\($0)" }
         case MessagingRows.channelKind: return row.targetId.map { "channel:\($0)" }
+        // A Space or an automaton shared with the person (`SidebarRows.sharedRow`).
+        case "space": return row.targetId.map { "space:\($0)" }
+        case "automaton": return row.targetId.map { "automaton:\($0)" }
         case "feed": return "nav:activity"
         case "artifacts": return "nav:artifacts"
         case "pipelines": return "nav:pipelines"
@@ -140,6 +143,42 @@ public enum SidebarArrangementRows {
             out += entries.below
         }
         return out
+    }
+
+    /// `rows` with a row for each shared Space or automaton that home draws
+    /// nowhere else, before the projects so the layout can place it, and
+    /// every row of a shared item marked as `shared` says: new, and by whom.
+    /// `seen`: items opened here that the server may not have marked yet.
+    /// An automaton is drawn only where its conversation is known.
+    public static func sharing(_ rows: [Row], shared: [String: SidebarArrangement.Shared], users: [String: TeamUser] = [:], automata: [String: Automaton] = [:],
+                               seen: Set<String> = []) -> [Row] {
+        guard !shared.isEmpty else { return rows }
+        var rows = rows
+        let drawn = Set(rows.compactMap(item))
+        let byId = Dictionary(automata.values.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func entry(_ key: String, _ mark: SidebarArrangement.Shared) -> Shares.Entry? {
+            guard let item = Shares.Item(key) else { return nil }
+            var agentId: String?
+            var canShare = false
+            if case .automaton(let id) = item {
+                agentId = byId[id]?.agentId
+                canShare = byId[id]?.canShare == true
+            }
+            let entry = Shares.Entry(item: item, title: mark.title ?? "", byUserId: mark.byUserId, at: mark.at, message: mark.message,
+                                     new: mark.new && !seen.contains(key), agentId: agentId, canShare: canShare)
+            return entry.opens ? entry : nil
+        }
+        let added = shared.keys.sorted().filter { !drawn.contains($0) }.compactMap { key in shared[key].flatMap { entry(key, $0) } }
+            .map { SidebarRows.sharedRow($0, users: users) }
+        let at = rows.firstIndex { $0.id == "direct:projects" } ?? rows.count
+        rows.insert(contentsOf: added, at: at)
+        for index in rows.indices where rows[index].depth == 0 && rows[index].share == nil {
+            guard let key = item(rows[index]), let mark = shared[key], let share = entry(key, mark) else { continue }
+            rows[index].share = share
+            rows[index].isNew = share.new
+            rows[index].sharedByName = users[share.byUserId]?.name
+        }
+        return rows
     }
 
     /// `rows` without the places above the space's widgets: on the phone

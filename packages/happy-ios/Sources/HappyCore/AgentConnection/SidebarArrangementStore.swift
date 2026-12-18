@@ -45,6 +45,8 @@ public actor SidebarArrangementStore {
         public var spaceId: String = SidebarArrangement.loading.spaces[0].id
         /// The last change the server refused, said for a moment.
         public var failure: String?
+        /// What was shared with the person, by item (an entry's `shared`).
+        public var shared: [String: SidebarArrangement.Shared] = [:]
 
         public init() {}
 
@@ -351,6 +353,7 @@ public actor SidebarArrangementStore {
         next.spaces = shown.spaces.isEmpty ? SidebarArrangement.loading.spaces : shown.spaces
         next.spaceId = next.spaces.first { $0.id == spaceChosen }?.id ?? next.spaces[0].id
         next.failure = failure
+        next.shared = shown.shared ?? [:]
         guard next != state else { return }
         state = next
         for listener in listeners.values { listener.yield(state) }
