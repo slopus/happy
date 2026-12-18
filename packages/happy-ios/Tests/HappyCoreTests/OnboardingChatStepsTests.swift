@@ -63,7 +63,7 @@ final class OnboardingChatStepsTests: XCTestCase {
         XCTAssertEqual(OnboardingChatInput.Look.standard.map(\.choice), [.system, .light, .dark])
         XCTAssertEqual(OnboardingChatInput.Look.standard.map(\.choice.rawValue), ["system", "light", "dark"])
         XCTAssertNil(OnboardingChatInput.Look.choice("midnight"))
-        XCTAssertEqual(OnboardingChatInput.Look(id: "dark", label: "Dark").option, .init(id: "dark", label: "Dark"))
+        XCTAssertEqual(OnboardingChatInput.Look(id: "dark", label: "Dark").option, .init(id: "dark", label: "Picked the Dark theme"))
     }
 
     func testAnAnswerMayBeBoundToNoAgentItem() throws {

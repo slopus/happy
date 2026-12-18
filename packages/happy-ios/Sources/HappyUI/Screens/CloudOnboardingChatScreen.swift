@@ -243,12 +243,6 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         if isViewLoaded { placeBack() }
         guard let server, chat == nil else { return redraw() }
         self.server = server
-        if stepHost == nil, let hosts {
-            Task { [weak self] in
-                guard let host = await hosts(server), let self, stepHost == nil else { return }
-                stepHost = host
-            }
-        }
         let chat = OnboardingChat(server: server.id, api: api, store: store) { [weak self] state in
             Task { @MainActor in self?.changed(state) }
         }
@@ -276,8 +270,26 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         self.state = state
         // The chat's first page: who the person meets, once per arrival.
         if old.status == nil, state.status != nil { Analytics.shared.onboardingStepViewed(.interview, on: self, avatar: state.avatar) }
+        wantHost(for: state)
         update(from: old, animated: viewIfLoaded?.window != nil)
         if state.signedOut, !old.signedOut { driver?.send(.sessionEnded) }
+    }
+
+    /// The steps' host is asked for only once the chat has something for
+    /// it, a step's card or the theme input: a server before the steps
+    /// never has, so nothing of its chat changes (the host signs the phone
+    /// in to the chat's server while it chats).
+    private var askedHost = false
+    private func wantHost(for state: OnboardingChatState) {
+        guard !askedHost, stepHost == nil, let hosts, let server else { return }
+        var needs = state.items.contains { $0.role == .agent && $0.offersStep != nil }
+        if case .theme = state.input { needs = true }
+        guard needs else { return }
+        askedHost = true
+        Task { [weak self] in
+            guard let host = await hosts(server), let self, stepHost == nil else { return }
+            stepHost = host
+        }
     }
 
     private func completed(_ named: CloudServer) {

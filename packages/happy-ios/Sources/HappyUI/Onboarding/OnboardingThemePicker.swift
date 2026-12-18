@@ -4,8 +4,8 @@ import HappyLayout
 import UIKit
 
 /// The onboarding chat's theme picker, in the options' place under the
-/// agent's words: the looks in a row, each a swatch on the chat's glass
-/// with its name, radio-like. Touching one tries it, and the whole app
+/// agent's words: the looks in a row on one ground of the chat's glass (an
+/// agent bubble's, and its radius), each a swatch with its name, radio-like. Touching one tries it, and the whole app
 /// takes it at once (`onTry`); the pill under them picks the one tried
 /// (`onPick`), which answers the agent as an option does. It is one size
 /// whatever is tried (`OnboardingChatLayout.themes`).
@@ -15,6 +15,7 @@ final class OnboardingThemePicker: UIView {
     var onTry: ((OnboardingChatInput.Look) -> Void)?
     var onPick: ((OnboardingChatInput.Look) -> Void)?
 
+    private let ground = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     private let cells: [UIControl]
     private let swatches: [ThemeSwatch]
     private let names: [StyledLabel]
@@ -34,6 +35,11 @@ final class OnboardingThemePicker: UIView {
         }
         super.init(frame: .zero)
         accessibilityIdentifier = "cloud-chat-themes"
+        ground.isUserInteractionEnabled = false
+        ground.layer.cornerRadius = OnboardingChatLayout.Metrics.radius
+        ground.layer.cornerCurve = .continuous
+        ground.clipsToBounds = true
+        addSubview(ground)
         for (index, cell) in cells.enumerated() {
             cell.addSubview(swatches[index])
             cell.addSubview(names[index])
@@ -82,6 +88,7 @@ final class OnboardingThemePicker: UIView {
     /// footer's, and its own. (Never by its frame: it slides in on a transform.)
     func layout(column: CGRect) {
         let placed = OnboardingChatLayout.themes(count: looks.count, column: column)
+        ground.setLayoutFrame(placed.ground)
         for (index, cell) in cells.enumerated() {
             let frame = placed.cells[index]
             cell.setLayoutFrame(frame)

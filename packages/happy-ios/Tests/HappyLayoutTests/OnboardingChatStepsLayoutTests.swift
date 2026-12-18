@@ -73,12 +73,14 @@ final class OnboardingChatStepsLayoutTests: XCTestCase {
     func testTheThemePickerIsOneSizeWhateverIsTried() {
         let placed = L.themes(count: 3, column: column)
         XCTAssertEqual(placed.cells.count, 3)
-        XCTAssertEqual(placed.cells[0], CGRect(x: 16, y: 8, width: 123, height: 76))
-        XCTAssertEqual(placed.swatches[0], CGRect(x: 52, y: 8, width: 52, height: 52))
-        XCTAssertEqual(placed.names[0], CGRect(x: 16, y: 66, width: 123, height: 18))
-        XCTAssertEqual(placed.pick, CGRect(x: 16, y: 96, width: 370, height: 44))
-        XCTAssertEqual(placed.height, 152)
-        XCTAssertEqual(L.openFooter(over: placed.height), 152 - 12 + L.restingFooter)
+        // The looks' glass: the column wide, 14 over and under the looks.
+        XCTAssertEqual(placed.ground, CGRect(x: 16, y: 8, width: 370, height: 104))
+        XCTAssertEqual(placed.cells[0], CGRect(x: 16, y: 22, width: 123, height: 76))
+        XCTAssertEqual(placed.swatches[0], CGRect(x: 52, y: 22, width: 52, height: 52))
+        XCTAssertEqual(placed.names[0], CGRect(x: 16, y: 80, width: 123, height: 18))
+        XCTAssertEqual(placed.pick, CGRect(x: 16, y: 124, width: 370, height: 44))
+        XCTAssertEqual(placed.height, 180)
+        XCTAssertEqual(L.openFooter(over: placed.height), 180 - 12 + L.restingFooter)
         XCTAssertEqual(L.themes(count: 0, column: column).cells, [])
     }
 }

@@ -124,7 +124,10 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
             }
         }
         public var choice: ThemeChoice { Self.choice(id) ?? .system }
-        public var option: Option { Option(id: id, label: label) }
+        /// The look as the option it is answered with: its id, and the words
+        /// the server writes for the pick, so the bubble on its way is the
+        /// one that stays.
+        public var option: Option { Option(id: id, label: "Picked the \(label) theme") }
 
         /// What a server that lists none offers.
         public static let standard = [Look(id: "system", label: "System"), Look(id: "light", label: "Light"), Look(id: "dark", label: "Dark")]

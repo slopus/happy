@@ -71,6 +71,8 @@ public enum OnboardingChatLayout {
             public static let nameGap: CGFloat = 6
             public static let name: CGFloat = 18
             public static let pickGap: CGFloat = 12
+            /// Over and under the looks, inside their glass.
+            public static let padding: CGFloat = 14
         }
     }
 
@@ -272,22 +274,24 @@ public enum OnboardingChatLayout {
 
     /// The theme picker in the footer, in the options' place: the looks in
     /// one row of equal cells (a swatch over its name) across the column,
-    /// and under them the pill that picks the one tried. It is one size
-    /// whatever is tried.
-    public static func themes(count: Int, column: CGRect) -> (height: CGFloat, cells: [CGRect], swatches: [CGRect], names: [CGRect], pick: CGRect) {
+    /// on one glass ground as wide as the column, and under it the pill
+    /// that picks the one tried. It is one size whatever is tried.
+    public static func themes(count: Int, column: CGRect) -> (height: CGFloat, ground: CGRect, cells: [CGRect], swatches: [CGRect], names: [CGRect], pick: CGRect) {
         typealias T = Metrics.Theme
         let n = max(1, count)
         let cell = (column.width / CGFloat(n)).rounded(.down)
-        let top = Metrics.footerPadding.top
+        let look = T.swatch + T.nameGap + T.name
+        let ground = CGRect(x: column.minX, y: Metrics.footerPadding.top, width: column.width, height: T.padding + look + T.padding)
+        let top = ground.minY + T.padding
         var cells: [CGRect] = [], swatches: [CGRect] = [], names: [CGRect] = []
         for index in 0..<max(0, count) {
-            let frame = CGRect(x: column.minX + CGFloat(index) * cell, y: top, width: cell, height: T.swatch + T.nameGap + T.name)
+            let frame = CGRect(x: column.minX + CGFloat(index) * cell, y: top, width: cell, height: look)
             cells.append(frame)
             swatches.append(CGRect(x: (frame.midX - T.swatch / 2).rounded(), y: top, width: T.swatch, height: T.swatch))
             names.append(CGRect(x: frame.minX, y: top + T.swatch + T.nameGap, width: cell, height: T.name))
         }
-        let pick = CGRect(x: column.minX, y: top + T.swatch + T.nameGap + T.name + T.pickGap, width: column.width, height: Metrics.optionHeight)
-        return (pick.maxY + Metrics.footerPadding.bottom, cells, swatches, names, pick)
+        let pick = CGRect(x: column.minX, y: ground.maxY + T.pickGap, width: column.width, height: Metrics.optionHeight)
+        return (pick.maxY + Metrics.footerPadding.bottom, ground, cells, swatches, names, pick)
     }
 
     /// The text bar's whole room in the footer: what the transcript always
