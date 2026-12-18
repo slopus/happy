@@ -742,9 +742,9 @@ split contract (v1, frozen 2026-11-15).
   `HostedComputerSignInTests`.
 - **Animated H in the same scanner** (`PrismPrefix`, `PrismFace`). A
   stable page zero can wake Desktop's animation with an anonymous
-  `POST /v2/auth/sign-in-request/prism/wake` carrying the integer `face`,
+  `POST /v2/auth/sign-in-request/wake` carrying the integer `face`,
   at most once every four seconds. Its response is ignored. After all four
-  pages and their checksum pass, `POST /v2/auth/sign-in-request/prism`
+  pages and their checksum pass, `POST /v2/auth/sign-in-request/lookup`
   carries the ten-character `prefix`. Both use `HappyCloud.accounts`
   without redirects, cookies, cache or credentials. The scanner accepts a
   200 with a canonical 32-byte `publicKey` only if the first ten base64url

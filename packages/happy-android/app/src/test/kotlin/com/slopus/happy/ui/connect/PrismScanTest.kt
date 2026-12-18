@@ -28,7 +28,8 @@ class PrismScanTest {
     private val computer = FakeComputer()
     private val relay = AgentOrigin.parse("https://relay.example")
     private val cluster = AgentOrigin.parse("https://cluster.example")
-    private val path = "/v2/auth/sign-in-request/prism"
+    private val path = "/v2/auth/sign-in-request/lookup"
+    private val wakePath = "/v2/auth/sign-in-request/wake"
     private val prefix = Base64.getUrlEncoder().withoutPadding().encodeToString(
         MessageDigest.getInstance("SHA-256").digest("happy-prism:v1\n".toByteArray() + Base64.getUrlDecoder().decode(computer.key)),
     ).take(10)
@@ -51,9 +52,9 @@ class PrismScanTest {
         assertEquals(0, attempts)
         session.prism(PrismReading(1, wakeFace = 0))
         withTimeout(5000) { first.await() }
-        assertEquals(listOf("$path/wake"), servers.paths())
+        assertEquals(listOf(wakePath), servers.paths())
         val asked = servers.asked.single()
-        assertEquals(relay.value + path + "/wake", asked.url)
+        assertEquals(relay.value + wakePath, asked.url)
         assertNull(asked.auth)
         assertTrue(asked.body == buildJsonObject { put("face", 0) })
         now += 3999

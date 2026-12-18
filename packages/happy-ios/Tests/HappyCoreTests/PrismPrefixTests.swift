@@ -4,7 +4,7 @@ import HappyWire
 import XCTest
 
 final class PrismPrefixTests: XCTestCase {
-    private let route = "POST /v2/auth/sign-in-request/prism"
+    private let route = "POST /v2/auth/sign-in-request/lookup"
     // Independent SHA-256 vector for the domain, one LF and bytes 0…31.
     private let prefix = PrismPrefix("kVg7gfuAWy")!
     private let key = CanonicalBase64URL.encode(Data(0..<32))
@@ -29,7 +29,7 @@ final class PrismPrefixTests: XCTestCase {
             XCTAssertEqual(http.requests.count, 1)
             let request = try XCTUnwrap(http.requests.first)
             XCTAssertEqual(request.method, "POST")
-            XCTAssertEqual(request.url.absoluteString, HappyCloud.accounts + "/v2/auth/sign-in-request/prism/wake")
+            XCTAssertEqual(request.url.absoluteString, HappyCloud.accounts + "/v2/auth/sign-in-request/wake")
             XCTAssertTrue(try request.jsonBody([String: Int].self) == ["face": number])
             XCTAssertEqual(request.headers, ["Content-Type": "application/json", "Accept": "application/json", "Cache-Control": "no-store"])
         }
@@ -45,7 +45,7 @@ final class PrismPrefixTests: XCTestCase {
         XCTAssertEqual(http.requests.count, 1)
         let request = try XCTUnwrap(http.requests.first)
         XCTAssertEqual(request.method, "POST")
-        XCTAssertEqual(request.url.absoluteString, HappyCloud.accounts + "/v2/auth/sign-in-request/prism")
+        XCTAssertEqual(request.url.absoluteString, HappyCloud.accounts + "/v2/auth/sign-in-request/lookup")
         XCTAssertEqual(request.headers, ["Content-Type": "application/json", "Accept": "application/json", "Cache-Control": "no-store"])
         XCTAssertTrue(try request.jsonBody([String: String].self) == ["prefix": "kVg7gfuAWy"])
     }
