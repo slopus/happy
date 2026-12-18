@@ -37,6 +37,40 @@ class AgentFeedTest {
         assertEquals(listOf("a1", "a2", "a3"), recent(cloud = false))
     }
 
+    /**
+     * What was shared with the person (`GET /v0/shares`) joins Recent by when it was shared, among
+     * the tasks by their activity on Happy Cloud and before them elsewhere, named by who shared it;
+     * an automaton with no conversation to open isn't listed.
+     */
+    @Test
+    fun sharedThingsJoinRecentByWhenTheyWereShared() {
+        fun active(id: String, at: Long) = Wire.agent(id).let { JsonObject(it + ("lastActivityAt" to JsonPrimitive(at))) }
+        val snapshot = Wire.bootstrap(
+            tasks = listOf(Wire.task("t1", "One", active("a1", 10)), Wire.task("t2", "Two", active("a2", 30))),
+            memberships = listOf(Wire.membership("t1", "1"), Wire.membership("t2", "2")),
+        )
+        val space = "abcdefghijklmnopqrstuvwx"
+        val shared = listOf(
+            com.slopus.happy.shares.SharedEntry(com.slopus.happy.shares.ShareItem.Space(space), "Board", "u2", at = 20, new = true, canShare = true),
+            com.slopus.happy.shares.SharedEntry(com.slopus.happy.shares.ShareItem.Automaton("au1"), "Digest", "u2", at = 40, agentId = "aa1"),
+            com.slopus.happy.shares.SharedEntry(com.slopus.happy.shares.ShareItem.Automaton("au2"), "Nowhere", "u2", at = 50),
+        )
+        val users = mapOf("u2" to TeamUser("u2", "Ada"))
+        fun recent(cloud: Boolean) = AgentFeed.derive(catalog(snapshot), recent = cloud, shared = shared, users = users).rows
+            .dropWhile { it != AgentFeedRow.Section(AgentFeedSection.Tasks) }.drop(1)
+            .takeWhile { it !is AgentFeedRow.Section }
+            .map { it.key }
+        assertEquals(listOf("shared-automaton:au1", "agent-a2", "shared-space:$space", "agent-a1"), recent(cloud = true))
+        assertEquals(listOf("shared-automaton:au1", "shared-space:$space", "agent-a1", "agent-a2"), recent(cloud = false))
+        val row = AgentFeed.derive(catalog(snapshot), recent = true, shared = shared, users = users).rows.filterIsInstance<AgentFeedRow.Shared>().first { it.item is com.slopus.happy.shares.ShareItem.Space }
+        assertEquals("Ada", row.byName)
+        assertTrue(row.new)
+        assertTrue(row.canShare)
+        // Nothing shared and no task: no Recent at all.
+        assertFalse(AgentFeed.derive(catalog(Wire.bootstrap())).rows.contains(AgentFeedRow.Section(AgentFeedSection.Tasks)))
+        assertTrue(AgentFeed.derive(catalog(Wire.bootstrap()), shared = shared.take(1)).rows.contains(AgentFeedRow.Section(AgentFeedSection.Tasks)))
+    }
+
     @Test
     fun lineCountsBelongToTheExactWorkspaceAndDisappearWhenCleanOrUnavailable() {
         val snapshot = Wire.bootstrap(

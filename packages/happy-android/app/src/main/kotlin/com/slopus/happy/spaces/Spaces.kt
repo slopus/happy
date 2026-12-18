@@ -31,6 +31,8 @@ data class Space(
     val draftVersion: Int?,
     val joined: Boolean? = null,
     val sharing: Sharing? = null,
+    /** The reader may share it with people (`POST /v0/shares`); missing on an older server, which offers no Share…. */
+    val canShare: Boolean = false,
 ) {
     @Serializable
     data class Sharing(val kind: String, val userIds: List<String> = emptyList())

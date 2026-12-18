@@ -56,11 +56,19 @@ fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
         val happyLinks = LocalHappyLinks.current
         SpaceWindow(back = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }) { insets ->
             SpaceHost(graph, route.connectionId) { session, client, revision, _ ->
-                SpaceEntry(route, session, client, revision, computerName(graph, route.connectionId), insets, entry.savedStateHandle) { url ->
-                    if (nav.currentBackStackEntry == entry && happyLinks?.open(url, route.connectionId) != true) {
-                        nav.openBrowser(route.connectionId, url)
-                    }
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val link = remember(route.id, route.connectionId) {
+                    com.slopus.happy.ui.connection.shareLink(graph, route.connectionId, com.slopus.happy.agent.HappyLink.Space(route.id))
                 }
+                SpaceEntry(
+                    route, session, client, revision, computerName(graph, route.connectionId), insets, entry.savedStateHandle,
+                    onOpenElsewhere = { url ->
+                        if (nav.currentBackStackEntry == entry && happyLinks?.open(url, route.connectionId) != true) {
+                            nav.openBrowser(route.connectionId, url)
+                        }
+                    },
+                    link = link?.let { { com.slopus.happy.ui.shares.shareLinkSheet(context, it) } },
+                )
             }
         }
     }
@@ -95,13 +103,16 @@ private fun SpaceHost(
 @Composable
 internal fun ArtifactSpaces(graph: AppGraph, nav: NavHostController, connectionId: String, query: String) {
     SpaceHost(graph, connectionId) { session, client, revision, refresh ->
-        SpacesEntry(nav, connectionId, session, client, revision, refresh, query)
+        SpacesEntry(graph, nav, connectionId, session, client, revision, refresh, query)
     }
 }
 
 @Composable
-private fun SpacesEntry(nav: NavHostController, connectionId: String, session: AgentSession, client: SpacesClient, revision: Int, refresh: () -> Unit, query: String) {
+private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: String, session: AgentSession, client: SpacesClient, revision: Int, refresh: () -> Unit, query: String) {
     val people by session.team.users.collectAsStateWithLifecycle()
+    val sharesAvailable by session.sharesAvailable.collectAsStateWithLifecycle()
+    val shareLauncher = com.slopus.happy.ui.shares.rememberShareLauncher(session)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
@@ -157,6 +168,11 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
             nav.openSpace(SpaceRoute(connectionId, fork.id, preview = true))
         } },
         onMemory = { memory = it },
+        onShareWith = if (sharesAvailable) { space -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(com.slopus.happy.shares.ShareItem.Space(space.id), space.title)) } else null,
+        onShareLink = { space ->
+            com.slopus.happy.ui.connection.shareLink(graph, connectionId, com.slopus.happy.agent.HappyLink.Space(space.id))
+                ?.let { com.slopus.happy.ui.shares.shareLinkSheet(context, it) }
+        },
         onMore = { joined -> if (!loading && !busy) {
             loading = true
             if (joined) joinedDepth++ else discoverDepth++
@@ -175,6 +191,8 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
 private fun SpaceEntry(
     route: SpaceRoute, session: AgentSession, client: SpacesClient, revision: Int, computer: String, insets: SpaceInsets, entry: SavedStateHandle,
     onOpenElsewhere: (String) -> Unit,
+    /** The Space's link to the Android sharesheet; null where it has none. */
+    link: (() -> Unit)? = null,
 ) {
     val status by session.status.collectAsStateWithLifecycle()
     var state by remember(route) { mutableStateOf(SpaceReadState()) }
@@ -224,6 +242,7 @@ private fun SpaceEntry(
                 BrowserPage.artifact({ authority -> BrowserProxy.Scope.Space(session.client, authority, shown) }, shown.space.id, "index.html")
             },
         )
+        SpacePresence(session, shown.space, shown.preview, onShareLink = if (shown.preview) null else link)
     }
 }
 

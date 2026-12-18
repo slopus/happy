@@ -381,6 +381,8 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Inbox -> inboxTitle
                 is AgentFeedRow.Channel -> "#${row.name}"
                 is AgentFeedRow.DirectMessage -> row.people.joinToString(", ") { it.name }.ifBlank { null }
+                // Found as a Space or an automaton ([AgentSearchSources.spaces], [AgentSearchSources.automata]).
+                is AgentFeedRow.Shared -> null
                 is AgentFeedRow.Section -> null
             }
         }
@@ -1122,7 +1124,32 @@ private fun SignedInAgentHome(
             holdActions = botActions::actions,
         )
     }
-    CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
+    val sharesAvailable by session.sharesAvailable.collectAsStateWithLifecycle()
+    val shareLauncher = com.slopus.happy.ui.shares.rememberShareLauncher(session)
+    val context = LocalContext.current
+    // Home coming back reads what was shared again.
+    androidx.lifecycle.compose.LifecycleResumeEffect(session, sharesAvailable) {
+        if (sharesAvailable) session.shares.refresh()
+        onPauseOrDispose {}
+    }
+    val sharedRows = remember(session, graph, id, sharesAvailable, onOpenSpace, onOpenConversation, shareLauncher, context) {
+        SharedRowActions(
+            onOpen = { row ->
+                session.shares.seen(row.item)
+                when (row.item) {
+                    is com.slopus.happy.shares.ShareItem.Space -> onOpenSpace(row.item.id, false)
+                    is com.slopus.happy.shares.ShareItem.Automaton -> row.agentId?.let(onOpenConversation)
+                }
+            },
+            onShare = { row: AgentFeedRow.Shared -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(row.item, row.title)) }.takeIf { sharesAvailable },
+            link = { row -> sharedLink(graph, id, row.item, row.agentId) },
+            onShareLink = { link -> com.slopus.happy.ui.shares.shareLinkSheet(context, link) },
+        )
+    }
+    // Search finds the Spaces the phone holds and the automata the person sees, which home lists no row of.
+    val shareState by session.shares.state.collectAsStateWithLifecycle()
+    val searchExtras by rememberUpdatedState(searchExtras(feed, shareState, sharesAvailable))
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows) {
         AgentHomeScreen(
             name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
             feed = feed,
@@ -1135,7 +1162,11 @@ private fun SignedInAgentHome(
             preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
             listState = rememberAgentHomeListState(graph, id),
             searchSources = remember(session) {
-                { read -> withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value, { key -> session.cachedResource(key) ?: read[key] }) } }
+                { read ->
+                    val extras = searchExtras
+                    withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value, { key -> session.cachedResource(key) ?: read[key] }) }
+                        .copy(spaces = extras.first, automata = extras.second)
+                }
             },
             searchReads = remember(session) {
                 { withContext(Dispatchers.IO) { AgentSearchSources.reads(session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) } } }
@@ -1144,6 +1175,34 @@ private fun SignedInAgentHome(
             people = people,
         )
     }
+}
+
+/**
+ * What search finds beyond the catalog ([AgentSearchSources.spaces], [AgentSearchSources.automata]):
+ * the Spaces open in [feed] and those shared with the person, and the automata they see.
+ */
+internal fun searchExtras(
+    feed: AgentFeed,
+    shares: com.slopus.happy.shares.SharesStore.State,
+    available: Boolean,
+): Pair<List<SearchHit.Space>, List<SearchHit.Automaton>> {
+    val spaces = LinkedHashMap<String, SearchHit.Space>()
+    for (row in feed.rows) if (row is AgentFeedRow.OpenSpace) {
+        spaces[row.id] = SearchHit.Space("space:${row.id}", 1, row.id, row.title, "html", publishedVersion = if (row.preview) null else 1, joined = true)
+    }
+    if (!available) return spaces.values.toList() to emptyList()
+    for (entry in shares.entries) {
+        val item = entry.item as? com.slopus.happy.shares.ShareItem.Space ?: continue
+        if (item.id !in spaces) spaces[item.id] = SearchHit.Space(item.wire, 1, item.id, entry.title, "html", publishedVersion = 1, joined = true)
+    }
+    val automata = shares.automata.values.map { SearchHit.Automaton("automaton:${it.id}", 1, it.id, it.name, it.username, it.archived, it.agentId) }
+    return spaces.values.filter { it.title.isNotBlank() } to automata
+}
+
+/** What leaves the app for a shared [item] on connection [id]: a Space's link, an automaton's conversation's. */
+internal fun sharedLink(graph: com.slopus.happy.AppGraph, id: String, item: com.slopus.happy.shares.ShareItem, agentId: String?): String? = when (item) {
+    is com.slopus.happy.shares.ShareItem.Space -> shareLink(graph, id, com.slopus.happy.agent.HappyLink.Space(item.id))
+    is com.slopus.happy.shares.ShareItem.Automaton -> agentId?.let { shareLink(graph, id, com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, it)) }
 }
 
 /**
