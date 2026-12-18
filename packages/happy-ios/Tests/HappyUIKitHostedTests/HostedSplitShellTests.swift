@@ -345,10 +345,26 @@ final class HostedSplitShellTests: XCTestCase {
 
     // MARK: Hiding the sidebar
 
+    func testBackgroundAndResizingDoNotCountAsSidebarChoices() {
+        XCTAssertTrue(ShellViewController.acceptsSidebarChoice(active: true, beside: true, moving: false))
+        XCTAssertFalse(ShellViewController.acceptsSidebarChoice(active: false, beside: true, moving: false), "UIKit changes columns before the Duo reports its outer display")
+        XCTAssertFalse(ShellViewController.acceptsSidebarChoice(active: true, beside: true, moving: true))
+        XCTAssertFalse(ShellViewController.acceptsSidebarChoice(active: true, beside: false, moving: false), "the overlay and single stack have no landscape choice to save")
+    }
+
     func testTheSidebarHidesAndComesBackAndTheWindowRemembers() async throws {
         let app = try await app()
         let shell = app.shell
         let split = try XCTUnwrap(shell.split)
+        let session = try XCTUnwrap(app.window.windowScene?.session)
+        let key = ShellViewController.sidebarHiddenKey
+        let defaultsKey = ShellViewController.sidebarDefaultsKey(sceneID: session.persistentIdentifier)
+        let oldSessionChoice = session.userInfo?[key] as? Bool
+        let oldOnDiskChoice = UserDefaults.standard.object(forKey: defaultsKey) as? Bool
+        defer {
+            session.userInfo?[key] = oldSessionChoice
+            UserDefaults.standard.set(oldOnDiskChoice, forKey: defaultsKey)
+        }
         let home = try XCTUnwrap(home(shell))
         home.push(.session(id: "seeded-main"), context: app.context)
         try await settle(shell)
@@ -373,8 +389,13 @@ final class HostedSplitShellTests: XCTestCase {
         XCTAssertTrue(shell.wearsToggle(chat), "the button stays to bring it back")
         XCTAssertEqual(shell.main.viewControllers, [chat], "hiding moved nothing")
         XCTAssertEqual(shell.stack.first, home)
-        XCTAssertEqual(app.window.windowScene?.session.userInfo?["happy.sidebarHidden"] as? Bool, true, "the window keeps the choice")
-        XCTAssertEqual(split.preferredDisplayMode, .secondaryOnly)
+        XCTAssertEqual(session.userInfo?[key] as? Bool, true, "the window keeps the choice")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            session.userInfo?[key] = nil
+            XCTAssertTrue(shell.sidebarHidden, "a new process can read the scene's choice without its in-memory session info")
+        } else {
+            XCTAssertEqual(split.preferredDisplayMode, .secondaryOnly)
+        }
         try await capture(app, "sidebar-hidden")
 
         // Narrowed and widened again, it stays hidden.
@@ -388,8 +409,10 @@ final class HostedSplitShellTests: XCTestCase {
         split.toggleSidebar(nil)
         try await until("shown") { split.displayMode == .oneBesideSecondary }
         XCTAssertTrue(shell.showsSidebar)
-        XCTAssertEqual(app.window.windowScene?.session.userInfo?["happy.sidebarHidden"] as? Bool, false)
-        app.window.windowScene?.session.userInfo?["happy.sidebarHidden"] = nil
+        XCTAssertEqual(session.userInfo?[key] as? Bool, false)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertNil(UserDefaults.standard.object(forKey: defaultsKey), "showing again clears the saved hide")
+        }
         withExtendedLifetime(app.coordinator) {}
     }
 
