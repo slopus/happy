@@ -44,6 +44,20 @@ public enum SidebarTilesLayout {
         CGRect(x: tile.midX - mark / 2, y: tile.midY - mark / 2, width: mark, height: mark)
     }
 
+    /// The square in a tile's top right where what its item's row says
+    /// stands (a working signal, a question, a new item's dot), `badgeInset`
+    /// in from its corner.
+    public static let badgeInset: CGFloat = 4
+    public static func badge(in tile: CGRect) -> CGRect {
+        let side = Metrics.trailing
+        return CGRect(x: tile.maxX - side - badgeInset, y: tile.minY + badgeInset, width: side, height: side)
+    }
+
+    /// `size` in the middle of `box`.
+    public static func centered(_ size: CGSize, in box: CGRect) -> CGRect {
+        CGRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2, width: size.width, height: size.height)
+    }
+
     /// The tile under `point`, if any.
     public static func index(at point: CGPoint, frames: [CGRect]) -> Int? {
         frames.firstIndex { $0.contains(point) }

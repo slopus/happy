@@ -96,13 +96,25 @@ final class HomeViewController: UIViewController {
     /// projects without the places and Surfaces (`Drawer.home`), which are
     /// the drawer's.
     var placesInDrawer = false {
-        didSet { if placesInDrawer != oldValue { sidebar.apply(listed(snapshot.rows)) } }
+        didSet { if placesInDrawer != oldValue { sidebar.apply(listed(shownRows)) } }
     }
 
-    /// The rows home's list draws.
+    /// The rows home's list draws: the new sidebar's while the server
+    /// keeps a layout (`HomeSnapshot.arranged`), else home's own.
+    private var shownRows: [Row] = []
+
+    /// The rows home's list draws; with the drawer beside it, without the
+    /// places the drawer lists.
     private func listed(_ rows: [Row]) -> [Row] {
-        placesInDrawer ? Drawer.home(rows) : rows
+        guard placesInDrawer else { return rows }
+        return agentHome.arranged != nil ? SidebarArrangementRows.withoutAbove(rows) : Drawer.home(rows)
     }
+
+    /// The new sidebar's state while home draws it; nil: the old list.
+    var arrangement: SidebarArrangementStore.State? { agentHome.arranged != nil ? agentHome.arrangement : nil }
+    /// The new sidebar came or went, or its spaces changed: the bar's
+    /// spaces menu follows (`spacesMenu`).
+    var onArrangement: (() -> Void)?
 
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
@@ -160,7 +172,7 @@ final class HomeViewController: UIViewController {
         sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onSwipe = { [weak self] row in self?.swiped(row) }
-        sidebar.menu = { [weak self] row in self?.messagingMenu(row) }
+        sidebar.menu = { [weak self] row in self?.menu(row) }
         sidebar.spaceRemoval = { [weak self] row in self?.spaceRemoval(row) }
         sidebar.onAdd = { [weak self] row in self?.add(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
@@ -233,6 +245,8 @@ final class HomeViewController: UIViewController {
         sidebar.images = session?.images
         resultsView.list.images = session?.images
         sidebar.apply([])
+        shownRows = []
+        sidebar.onArrange = nil
         sidebar.opensAt = keptPlace()
         snapshot = Snapshot()
         agentHome = HomeSnapshot()
@@ -262,8 +276,10 @@ final class HomeViewController: UIViewController {
     func applyConnection(_ home: HomeSnapshot) {
         connectionHome = home
         agentHomeQuiets = session?.localSettings.highlightsSubtasks != true
+        let previousArrangement = arrangement
         agentHome = home.quietingSubtasks(agentHomeQuiets)
         let previous = snapshot.rows
+        let previousShown = shownRows
         snapshot = Snapshot()
         snapshot.availability = agentHome.loaded ? .available : .loading
         snapshot.live = agentHome.live
@@ -274,12 +290,24 @@ final class HomeViewController: UIViewController {
         // blocks Happy) is said in place of whatever the link last failed with.
         snapshot.error = (networkProblem == nil ? agentHome.error : networkProblem.flatMap(Strings.Connectivity.notice))
             ?? agentHome.notice.map { $0.isEmpty ? Strings.refused : $0 }
+            ?? arrangement?.failure
         onSnapshot?(snapshot)
-        if previous != snapshot.rows {
-            sidebar.apply(listed(snapshot.rows))
-            if shownBeside != nil { updateSelection() }
-            onRows?(snapshot.rows)
+        shownRows = agentHome.arranged ?? agentHome.rows
+        // The new sidebar's rows move among its widgets and leave it; the
+        // old list's bots and tasks move among their peers and leave the
+        // person's list.
+        if (agentHome.arranged != nil) != (sidebar.onArrange != nil) {
+            sidebar.onArrange = agentHome.arranged == nil ? nil : { [weak self] item, widgetId, after in
+                guard let store = self?.session?.engine.arrangement else { return }
+                Task { await store.itemMove(item, widgetId: widgetId, after: after) }
+            }
         }
+        if previousShown != shownRows {
+            sidebar.apply(listed(shownRows))
+            if shownBeside != nil { updateSelection() }
+        }
+        if previous != snapshot.rows { onRows?(snapshot.rows) }
+        if previousArrangement != arrangement { onArrangement?() }
         if search != nil { showResults() }
         warmUp()
         applyChrome()
@@ -325,6 +353,13 @@ final class HomeViewController: UIViewController {
     /// task": it goes from the person's list and stays for everyone else.
     /// A bot is archived, as desktop's row menu archives it.
     private func swiped(_ row: Row) {
+        // In the new sidebar a swipe only takes the item out of it: a task
+        // is never left, a bot never archived.
+        if arrangement != nil {
+            guard let item = row.arranged?.item, let store = session?.engine.arrangement else { return }
+            Task { await store.itemRemove(item) }
+            return
+        }
         guard let engine = session?.engine, let kind = row.targetKind, let id = row.targetId else { return }
         if kind == "task" {
             Task { await engine.leave(kind: kind, id: id) }
@@ -802,6 +837,12 @@ final class HomeViewController: UIViewController {
     func open(_ row: Row, animated: Bool = true) {
         guard let session else { return }
         Task { await session.store.attentionInput() }
+        // Opened, an item the new sidebar has taken out or not placed yet
+        // comes back on top of its recents; one with a place stays there.
+        if arrangement != nil, let item = row.arranged?.item ?? SidebarArrangementRows.item(row) {
+            let store = session.engine.arrangement
+            Task { await store.itemOpened(item) }
+        }
         // A quick action or a setting search found; the search stays for coming back.
         if row.kind == .result {
             view.window?.endEditing(true)
@@ -886,6 +927,77 @@ final class HomeViewController: UIViewController {
             }
             show(picker, for: row, animated: true)
         default: break
+        }
+    }
+
+    /// A held row's menu: in the new sidebar, where it stands first (Pin,
+    /// Pin as icon, Unpin, Remove from sidebar, as desktop's), then what
+    /// else it has; an empty widget's takes the widget away.
+    private func menu(_ row: Row) -> [[MenuItem]]? {
+        let messaging = messagingMenu(row)
+        guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }
+        typealias S = Strings.SidebarArrangement
+        if row.targetKind == SidebarArrangementRows.emptyKind, let widgetId = row.arranged?.widgetId {
+            let icons = row.targetId == SidebarArrangement.WidgetKind.icons.rawValue
+            return [[MenuItem(title: icons ? S.removeIcons : S.removeList, icon: "trash-outline", destructive: true) {
+                Task { await store.widgetRemove(widgetId) }
+            }]]
+        }
+        guard let item = row.arranged?.item else { return messaging }
+        var place: [MenuItem]
+        if row.arranged?.widgetId != nil {
+            place = [MenuItem(title: S.unpin, icon: "pin-off") { Task { await store.itemUnpin(item) } }]
+        } else {
+            place = [
+                MenuItem(title: S.pin, icon: "pin") { Task { await store.itemPin(item, kind: .list) } },
+                MenuItem(title: S.pinAsIcon, icon: "apps-outline") { Task { await store.itemPin(item, kind: .icons) } },
+            ]
+        }
+        place.append(MenuItem(title: S.remove, icon: "close-circle-outline", destructive: true) { Task { await store.itemRemove(item) } })
+        return [place] + (messaging ?? [])
+    }
+
+    /// The bar's spaces menu while the new sidebar shows: each space to
+    /// show and a new one, then the shown one's own (rename it, add a
+    /// pinned list or icons, delete it, never the last), as desktop's
+    /// space bar and space menu offer them.
+    func spacesMenu() -> UIMenu? {
+        guard let state = arrangement, let store = session?.engine.arrangement else { return nil }
+        typealias S = Strings.SidebarArrangement
+        func image(_ name: String) -> UIImage { Glyphs.image(name, size: 20) }
+        let spaces = state.spaces.map { space in
+            UIAction(title: space.name, state: space.id == state.spaceId ? .on : .off) { _ in Task { await store.spaceActivate(space.id) } }
+        }
+        let create = UIAction(title: S.newSpace, image: image("add-outline")) { _ in Task { await store.spaceCreate() } }
+        let shown = state.space
+        let rename = UIAction(title: S.rename, image: image("pencil-outline")) { [weak self] _ in self?.renameSpace(shown) }
+        let addList = UIAction(title: S.addList, image: image("list-outline")) { _ in Task { await store.widgetCreate(.list) } }
+        let addIcons = UIAction(title: S.addIcons, image: image("apps-outline")) { _ in Task { await store.widgetCreate(.icons) } }
+        let delete = UIAction(title: S.delete, image: image("trash-outline"), attributes: state.spaces.count > 1 ? .destructive : [.destructive, .disabled]) { [weak self] _ in
+            self?.deleteSpace(shown)
+        }
+        return UIMenu(title: shown.name, children: [
+            UIMenu(options: .displayInline, children: spaces + [create]),
+            UIMenu(options: .displayInline, children: [rename, addList, addIcons]),
+            UIMenu(options: .displayInline, children: [delete]),
+        ])
+    }
+
+    private func renameSpace(_ space: SidebarArrangement.Space) {
+        guard let store = session?.engine.arrangement, let host = parent ?? navigationController?.topViewController else { return }
+        Task { @MainActor in
+            guard let name = await Alerts.prompt(Strings.SidebarArrangement.rename, placeholder: Strings.SidebarArrangement.name, text: space.name,
+                                                 keyboard: .default, capitalization: .sentences, confirmTitle: Strings.SidebarArrangement.save, on: host) else { return }
+            await store.spaceRename(space.id, name: name)
+        }
+    }
+
+    private func deleteSpace(_ space: SidebarArrangement.Space) {
+        guard let store = session?.engine.arrangement, let host = parent ?? navigationController?.topViewController else { return }
+        Task { @MainActor in
+            guard await Alerts.confirm(Strings.SidebarArrangement.deleteConfirm(space.name), Strings.SidebarArrangement.deleteBody,
+                                       confirmTitle: Strings.SidebarArrangement.delete, destructive: true, on: host) else { return }
+            await store.spaceRemove(space.id)
         }
     }
 

@@ -88,14 +88,18 @@ public enum SidebarArrangementRows {
         return entries
     }
 
+    /// The row ID of the shown space's name, over its widgets.
+    public static let headingId = "arrangement:space"
+
     /// The rows the shown space draws, from every row home has (folded ones
-    /// included; `Rows.visible` folds them after).
-    public static func make(_ rows: [Row], space: SidebarArrangement.Space) -> [Row] {
+    /// included; `Rows.visible` folds them after). `heading`: the space's
+    /// name over its widgets, where there is more than one to tell apart.
+    public static func make(_ rows: [Row], space: SidebarArrangement.Space, heading: String? = nil) -> [Row] {
         let entries = entries(rows)
         var out: [Row] = []
         func card(_ id: String, _ rows: [Row]) {
             guard !rows.isEmpty else { return }
-            if !out.isEmpty { out.append(gap(id)) }
+            if let last = out.last, last.kind != .section { out.append(gap(id)) }
             out += rows
         }
         func arranged(_ block: [Row], item: String, widgetId: String?, placed: Bool) -> [Row] {
@@ -104,6 +108,7 @@ public enum SidebarArrangementRows {
             return block
         }
         card("above", entries.above)
+        if let heading { out.append(Row(id: headingId, nodeId: headingId, kind: .section, label: heading)) }
         for widget in space.widgets {
             let blocks = widget.items.compactMap { item in entries.blocks[item].map { (item, $0) } }
             if blocks.isEmpty {
@@ -135,6 +140,13 @@ public enum SidebarArrangementRows {
             out += entries.below
         }
         return out
+    }
+
+    /// `rows` without the places above the space's widgets: on the phone
+    /// they are the drawer's.
+    public static func withoutAbove(_ rows: [Row]) -> [Row] {
+        guard let start = rows.firstIndex(where: { $0.id == headingId || $0.arranged != nil || $0.id == "direct:projects" }) else { return [] }
+        return Array(rows[start...])
     }
 
     /// The items `space` has taken out that home could draw: what search

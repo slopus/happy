@@ -70,6 +70,17 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertEqual(SidebarArrangementRows.hidden(home, space: space).map(\.id), ["direct:artifacts"])
     }
 
+    /// Among several spaces the shown one's name heads its widgets; on the
+    /// phone the places above them are the drawer's.
+    func testTheSpacesNameHeadsItsWidgets() {
+        let rows = SidebarArrangementRows.make(home, space: space, heading: "Home")
+        XCTAssertEqual(Array(rows.map(\.id).prefix(5)), ["direct:inbox", "surface:groceries", SidebarArrangementRows.headingId, "direct:feed", "task:crash"])
+        XCTAssertEqual(rows[2].kind, .section)
+        XCTAssertEqual(rows[2].label, "Home")
+        XCTAssertEqual(Array(SidebarArrangementRows.withoutAbove(rows).map(\.id).prefix(2)), [SidebarArrangementRows.headingId, "direct:feed"])
+        XCTAssertEqual(Array(SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(home, space: space)).map(\.id).prefix(2)), ["direct:feed", "task:crash"])
+    }
+
     func testAHiddenListedItemIsNotDrawnUntilItComesBack() {
         var hiding = space
         hiding.hidden.append("task:fresh")

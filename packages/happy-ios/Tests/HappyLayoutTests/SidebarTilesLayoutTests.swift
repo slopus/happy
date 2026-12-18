@@ -36,8 +36,12 @@ final class SidebarTilesLayoutTests: XCTestCase {
         XCTAssertEqual(SidebarTilesLayout.height(count: 9), 172)
     }
 
-    func testTheMarkStandsInTheMiddle() {
-        XCTAssertEqual(SidebarTilesLayout.mark(in: CGRect(x: 16, y: 100, width: 84, height: 52)), CGRect(x: 44, y: 112, width: 28, height: 28))
+    func testTheMarkStandsInTheMiddleAndTheBadgeInTheCorner() {
+        let tile = CGRect(x: 0, y: 0, width: 84, height: 52)
+        XCTAssertEqual(SidebarTilesLayout.mark(in: tile.offsetBy(dx: 16, dy: 100)), CGRect(x: 44, y: 112, width: 28, height: 28))
+        let side = Metrics.trailing
+        XCTAssertEqual(SidebarTilesLayout.badge(in: tile), CGRect(x: 80 - side, y: 4, width: side, height: side))
+        XCTAssertEqual(SidebarTilesLayout.centered(CGSize(width: 6, height: 6), in: CGRect(x: 10, y: 10, width: 20, height: 20)), CGRect(x: 17, y: 17, width: 6, height: 6))
     }
 
     /// In reading order on the line under it: after every tile whose

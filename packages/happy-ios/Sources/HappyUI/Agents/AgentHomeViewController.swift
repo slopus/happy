@@ -191,6 +191,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             self?.sidebarSearch.end()
         }
         v2.onListScroll = { [weak self] in self?.placeSearchField() }
+        v2.onArrangement = { [weak self] in self?.arrangementChanged() }
         switcher = AccountSwitcher(context: context, controller: self)
         if usesDrawer { v2.placesInDrawer = true }
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
@@ -397,11 +398,14 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         navigationItem.leftBarButtonItems = usesDrawer ? [menuItem] : [switcher.barItem]
         let upTheSide = hasVerticalBar && !sidebar && !showsSignedOut
         switcher.buttonsAside = upTheSide
+        shownSpaces = v2.arrangement != nil && !showsSignedOut
+        let spaces = shownSpaces ? spacesItem : nil
         if upTheSide {
-            // Down the vertical bar under ☰: the call, search, compose.
-            navigationItem.rightBarButtonItems = mayWrite ? [composeItem, railSearchItem, callItem] : [railSearchItem]
+            // Down the vertical bar under ☰: the call, spaces, search, compose.
+            navigationItem.rightBarButtonItems = (mayWrite ? [composeItem, railSearchItem] : [railSearchItem]) + [spaces].compactMap { $0 } + (mayWrite ? [callItem] : [])
         } else {
             navigationItem.rightBarButtonItems = HeaderBar.trailing([
+                .spaces: spaces,
                 .call: mayWrite ? callItem : nil,
                 .settings: usesDrawer || sidebar ? nil : settingsItem,
             ].compactMapValues { $0 })
@@ -436,6 +440,25 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     func open(_ row: Row) { v2.open(row) }
 
     private lazy var settingsItem = HeaderBar.settingsItem { [weak self] in self?.openSettings() }
+
+    /// The new sidebar's spaces (`HomeViewController.spacesMenu`), while
+    /// the server keeps a layout.
+    private lazy var spacesItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: .icon(.ionicons("layers-outline"), size: 22), menu: nil)
+        item.accessibilityLabel = Strings.SidebarArrangement.spaces
+        item.accessibilityIdentifier = "spaces"
+        return item
+    }()
+
+    /// The spaces menu shown in the bar, and whether there is one.
+    private func arrangementChanged() {
+        let menu = v2.spacesMenu()
+        spacesItem.menu = menu
+        if (menu != nil) != shownSpaces { updateBar() }
+    }
+
+    /// Whether the bar shows the spaces menu.
+    private var shownSpaces = false
     /// Alone at the left, on the bar's glass, which morphs into Back.
     private lazy var menuItem = HeaderBar.menuItem { [weak self] in self?.drawer?.open() }
 

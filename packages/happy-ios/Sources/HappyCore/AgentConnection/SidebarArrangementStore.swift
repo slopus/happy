@@ -96,8 +96,11 @@ public actor SidebarArrangementStore {
     private var saving: Task<Void, Never>?
     private var failureClearing: Task<Void, Never>?
 
+    /// The real wait, stored once (`AsyncDefaultArgumentTests`).
+    public static let taskSleep: Sleep = { try await Task.sleep(for: $0) }
+
     public init(routes: any SidebarArrangementRoutes, keep: (any MessagingKeep)?, makeID: @escaping @Sendable () -> String = ClientID.make,
-                sleep: @escaping Sleep = { try await Task.sleep(for: $0) }) {
+                sleep: @escaping Sleep = SidebarArrangementStore.taskSleep) {
         self.routes = routes
         self.keep = keep
         self.makeID = makeID

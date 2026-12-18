@@ -1682,7 +1682,7 @@ public actor SyncEngine {
             return
         }
         snapshot.arrangement = state
-        snapshot.arranged = Rows.visible(SidebarArrangementRows.make(snapshot.allRows, space: state.space))
+        snapshot.arranged = Rows.visible(SidebarArrangementRows.make(snapshot.allRows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil))
     }
 
     // MARK: Messaging

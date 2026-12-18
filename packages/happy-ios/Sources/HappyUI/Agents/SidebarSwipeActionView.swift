@@ -31,7 +31,8 @@ final class SidebarSwipeActionView: UIView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     /// A shortcut's and a task's swipe remove the row from the person's
-    /// list; a bot's archives it.
+    /// list, as every swipe in the new sidebar takes its item out of it; a
+    /// bot's archives it.
     func configure(_ row: Row) {
         let label = Self.title(row)
         guard title.text != label else { return }
@@ -42,7 +43,7 @@ final class SidebarSwipeActionView: UIView {
     /// What `row`'s swipe action says.
     static func title(_ row: Row) -> String { removes(row) ? Strings.remove : Strings.archive }
 
-    private static func removes(_ row: Row) -> Bool { row.openSpace != nil || row.targetKind == "task" }
+    private static func removes(_ row: Row) -> Bool { row.openSpace != nil || row.targetKind == "task" || row.arranged?.item != nil }
 
     /// The title's size.
     var titleSize: CGSize {

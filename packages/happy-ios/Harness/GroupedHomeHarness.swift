@@ -116,7 +116,7 @@ private actor GroupedHomeTransport: AgentTransport {
 
     /// `GET /v0/health`'s answer, which the bootstrap carries too.
     private func health() -> [String: Any] {
-        var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true, "taskDrafts": taskDrafts]]
+        var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true, "taskDrafts": taskDrafts, "sidebarLayout": sidebar != nil]]
         if shareLinks || linkChips { health["instanceId"] = Self.instanceId }
         return health
     }
@@ -349,6 +349,147 @@ private actor GroupedHomeTransport: AgentTransport {
         ]
     }
 
+    // MARK: The new sidebar
+
+    /// The new sidebar's layout as the server keeps it (`-sidebarLayout`;
+    /// docs/sidebar-layout.md in happy-cluster): Home pins Activity and a
+    /// task in a list and two bots as icons, has hidden Artifacts, and
+    /// lists the rest in its recents; Work pins the nav items alone. Each
+    /// change is the phone's own optimistic apply, answered with the whole
+    /// sidebar and announced as `sidebar.updated`; a creation is named
+    /// here and found again by its mutation ID.
+    private var sidebar: SidebarArrangement?
+    private var sidebarCreated: [String: [String: Any]] = [:]
+    private var sidebarNames = 0
+
+    func setSidebarLayout(_ on: Bool) {
+        sidebar = on ? SidebarArrangement(spaces: [
+            .init(id: "home", name: "Home", widgets: [
+                .init(id: "home-pins", kind: .list, items: ["nav:activity", "task:crash"]),
+                .init(id: "home-icons", kind: .icons, items: ["bot:happy", "bot:release"]),
+            ], recents: ["task:landing", "bot:research", "task:report"], hidden: ["nav:artifacts"]),
+            .init(id: "work", name: "Work", widgets: [
+                .init(id: "work-pins", kind: .list, items: SidebarArrangement.startingPins),
+            ]),
+        ], revision: 1) : nil
+    }
+
+    /// The bots and tasks every space lists on its own.
+    private var implicitItems: [String] {
+        bots.filter { $0["status"] as? String != "archived" }.compactMap { ($0["id"] as? String).map { "bot:\($0)" } }
+            + joined.compactMap { ($0["id"] as? String).map { "task:\($0)" } }
+    }
+
+    /// Every read places what has no entry yet at the bottom of the recents.
+    private func placeImplicit() {
+        guard var layout = sidebar else { return }
+        for index in layout.spaces.indices {
+            let space = layout.spaces[index]
+            for item in implicitItems where !space.places(item) && !space.hidden.contains(item) {
+                layout.spaces[index].recents.append(item)
+            }
+        }
+        if layout != sidebar {
+            layout.revision += 1
+            sidebar = layout
+        }
+    }
+
+    /// Something new happened in `item`: on top of the recents wherever it
+    /// isn't pinned, shown again where it was hidden.
+    private func raise(_ item: String) {
+        guard var layout = sidebar else { return }
+        for index in layout.spaces.indices where layout.spaces[index].widget(pinning: item) == nil {
+            layout.spaces[index].hidden.removeAll { $0 == item }
+            layout.spaces[index].recents.removeAll { $0 == item }
+            layout.spaces[index].recents.insert(item, at: 0)
+        }
+        layout.revision += 1
+        sidebar = layout
+        tell("sidebar.updated", ["revision": layout.revision])
+    }
+
+    private func sidebarAnswer(_ extra: [String: Any] = [:]) -> [String: Any] {
+        guard let layout = sidebar else { return [:] }
+        func key(_ index: Int) -> String { String(format: "a%04d", index) }
+        var entries: [[String: Any]] = []
+        var hidden: [[String: Any]] = []
+        var spaces: [[String: Any]] = []
+        for (place, space) in layout.spaces.enumerated() {
+            for widget in space.widgets {
+                for (index, item) in widget.items.enumerated() { entries.append(["spaceId": space.id, "item": item, "widgetId": widget.id, "orderKey": key(index)]) }
+            }
+            for (index, item) in space.recents.enumerated() { entries.append(["spaceId": space.id, "item": item, "widgetId": NSNull(), "orderKey": key(index)]) }
+            for item in space.hidden.sorted() { hidden.append(["spaceId": space.id, "item": item]) }
+            spaces.append(["id": space.id, "name": space.name, "orderKey": key(place),
+                           "widgets": space.widgets.enumerated().map { ["id": $1.id, "kind": $1.kind.rawValue, "orderKey": key($0)] }])
+        }
+        return ["spaces": spaces, "entries": entries, "hidden": hidden, "revision": layout.revision, "cursor": "c\(sequence)"].merging(extra) { $1 }
+    }
+
+    /// `/v0/sidebar…`: read, or changed as the server changes it.
+    private func sidebarRequest(method: String, parts: [String], sent: [String: Any]) throws -> HTTP1Response {
+        guard let layout = sidebar else { return .init(status: 404, body: Data("{}".utf8)) }
+        func answer(_ extra: [String: Any] = [:]) throws -> HTTP1Response {
+            .init(status: 200, body: try JSONSerialization.data(withJSONObject: sidebarAnswer(extra)))
+        }
+        func refuse(_ status: Int, _ code: String) throws -> HTTP1Response {
+            .init(status: status, body: try JSONSerialization.data(withJSONObject: ["code": code, "error": code]))
+        }
+        let mutationId = sent["mutationId"] as? String
+        if let mutationId, let created = sidebarCreated[mutationId] { return try answer(created) }
+        let rest = Array(parts.dropFirst(2))
+        var ops: [SidebarArrangement.Op] = []
+        var extra: [String: Any] = [:]
+        switch (method, rest.first ?? "", rest.count) {
+        case ("GET", "", 0):
+            placeImplicit()
+            return try answer()
+        case ("POST", "spaces", 1):
+            sidebarNames += 1
+            let id = "space-\(sidebarNames)"
+            ops = [.spaceCreate(spaceId: id, name: sent["name"] as? String ?? "Space \(layout.spaces.count + 1)")]
+            extra["spaceId"] = id
+        case ("PATCH", "spaces", 2):
+            if let name = sent["name"] as? String { ops.append(.spaceRename(spaceId: rest[1], name: name)) }
+            if sent.keys.contains("afterSpaceId") { ops.append(.spaceMove(spaceId: rest[1], afterSpaceId: sent["afterSpaceId"] as? String)) }
+        case ("DELETE", "spaces", 2):
+            if layout.spaces.count == 1 { return try refuse(409, "last_space") }
+            ops = [.spaceRemove(spaceId: rest[1])]
+        case ("POST", "spaces", 3) where rest[2] == "widgets":
+            sidebarNames += 1
+            let id = "widget-\(sidebarNames)"
+            ops = [.widgetCreate(spaceId: rest[1], widgetId: id, kind: SidebarArrangement.WidgetKind(rawValue: sent["kind"] as? String ?? "") ?? .list)]
+            extra["widgetId"] = id
+        case ("DELETE", "widgets", 2):
+            guard let space = layout.spaces.first(where: { $0.widgets.contains { $0.id == rest[1] } }) else { return try answer() }
+            ops = [.widgetRemove(spaceId: space.id, widgetId: rest[1])]
+        case ("POST", "entries", 2):
+            guard let spaceId = sent["spaceId"] as? String, let item = sent["item"] as? String else { return try refuse(400, "invalid_request") }
+            switch rest[1] {
+            case "move":
+                let after: SidebarArrangement.Op.Place = !sent.keys.contains("afterItem") ? .stays : (sent["afterItem"] as? String).map { .after($0) } ?? .first
+                ops = [.itemMove(spaceId: spaceId, item: item, widgetId: sent["widgetId"] as? String, after: after)]
+            case "remove": ops = [.itemRemove(spaceId: spaceId, item: item)]
+            case "open": ops = [.itemOpen(spaceId: spaceId, item: item)]
+            default: return try refuse(404, "not_found")
+            }
+        default:
+            return try refuse(404, "not_found")
+        }
+        var next = ops.reduce(layout) { $0.applying($1) }
+        if next != layout {
+            next.revision = layout.revision + 1
+            sidebar = next
+            placeImplicit()
+            var told: [String: Any] = ["revision": sidebar!.revision]
+            if let mutationId { told["mutationId"] = mutationId }
+            tell("sidebar.updated", told)
+        }
+        if let mutationId, !extra.isEmpty { sidebarCreated[mutationId] = extra }
+        return try answer(extra)
+    }
+
     private func tell(_ type: String, _ payload: [String: Any]) {
         sequence += 1
         guard let data = try? JSONSerialization.data(withJSONObject: ["type": type, "payload": payload]) else { return }
@@ -359,6 +500,9 @@ private actor GroupedHomeTransport: AgentTransport {
         let route = path.split(separator: "?").first.map(String.init) ?? path
         if route == "/v0/projects/p1/avatar" { return .init(status: 200, body: avatar) }
         let sent = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if route == "/v0/sidebar" || route.hasPrefix("/v0/sidebar/") {
+            return try sidebarRequest(method: method, parts: route.split(separator: "/").map(String.init), sent: sent)
+        }
         if route == "/v0/git/watch" {
             if churns {
                 var snapshots: [String: Any] = [:]
@@ -394,10 +538,12 @@ private actor GroupedHomeTransport: AgentTransport {
             if bot {
                 madeBots.insert(made, at: 0)
                 tell("bot.created", ["bot": made])
+                raise("bot:\(made["id"]!)")
                 return .init(status: 201, body: try JSONSerialization.data(withJSONObject: ["bot": made]))
             }
             self.made.insert(made, at: 0)
             tell("task.created", ["task": made])
+            raise("task:\(made["id"]!)")
             if taskDrafts { tell("task.joined", ["membership": ["taskId": made["id"]!, "orderKey": "0"]]) }
             return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["task": made, "membership": ["taskId": made["id"]!]]))
         }
@@ -679,6 +825,7 @@ final class GroupedHomeHarness {
         await transport.setTaskDrafts(ProcessInfo.processInfo.arguments.contains("-taskDrafts"))
         await transport.setCustomTheme(ProcessInfo.processInfo.arguments.contains("-customTheme"))
         await transport.setThemeChat(ProcessInfo.processInfo.arguments.contains("-themeChat"))
+        await transport.setSidebarLayout(ProcessInfo.processInfo.arguments.contains("-sidebarLayout"))
         self.transport = transport
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/grouped-home",
