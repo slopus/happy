@@ -351,7 +351,10 @@ public enum TextStyles {
     public static let connectCommand = TextStyle(.mono, size: 14, lineHeight: 19)
 
     // QR scanner, which happy-app leaves to the system scanner.
-    public static let scannerHint = TextStyle(.semiBold, size: 17, lineHeight: 22)
+    /// Over the camera, beside a viewfinder that must stay big enough to
+    /// aim with: grows with the person's text size to 1.6×, as a warning
+    /// toast does.
+    public static let scannerHint = TextStyle(.semiBold, size: 17, lineHeight: 22, maxScale: 1.6)
     public static let scannerMessage = TextStyle(.regular, size: 17, lineHeight: 22)
 
     public static func roundButton(_ size: RoundButtonSize, display: RoundButtonDisplay) -> TextStyle {
