@@ -1,5 +1,30 @@
 import { z } from 'zod';
-import { goalOutputRecognition, GoalProjectSchema, GoalScopeOverviewSchema, GoalBoardSnapshotSchema, GoalTaskSessionSchema, type GoalTask, type GoalBoardSnapshot } from '@slopus/happy-wire';
+import {
+    goalOutputRecognition,
+    GoalArchiveStateResponseSchema,
+    GoalManageArchiveResponseSchema,
+    GoalManageCreateResponseSchema,
+    GoalManageEmptyTrashResponseSchema,
+    GoalManageMoveResponseSchema,
+    GoalManagePurgeResponseSchema,
+    GoalManageRenameResponseSchema,
+    GoalManageRestoreResponseSchema,
+    GoalManageTrashResponseSchema,
+    GoalProjectSchema,
+    GoalScopeOverviewSchema,
+    GoalBoardSnapshotSchema,
+    GoalTaskSessionSchema,
+    type GoalArchiveStateResponse,
+    type GoalManageArchiveRequest,
+    type GoalManageCreateRequest,
+    type GoalManageMoveRequest,
+    type GoalManagePurgeRequest,
+    type GoalManageRenameRequest,
+    type GoalManageRestoreRequest,
+    type GoalManageTrashRequest,
+    type GoalTask,
+    type GoalBoardSnapshot,
+} from '@slopus/happy-wire';
 import { projectFileHash } from './projectFileHash';
 import { assertAccountRuntime, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { isProjectSessionDeleted } from './projectSessionLinks';
@@ -57,7 +82,7 @@ async function sendProjectGoalRequest<T>(machineId: string, method: string, inpu
 // Identical concurrent reads share one encrypted request; no timer or polling.
 const projectReads = new Map<string, Promise<unknown>>();
 export function projectGoalRequest<T>(machineId: string, method: string, input: unknown, readVersion?: string): Promise<T> {
-    if (!['goalProjects', 'goalProjectRead', 'goalTaskHistory', 'goalScopeRead', 'goalScopeHistory', 'goalProjectConversations', 'goalProjectConversationCatalog', 'goalResolveWorkspace'].includes(method)) return sendProjectGoalRequest<T>(machineId, method, input);
+    if (!['goalProjects', 'goalArchiveState', 'goalProjectRead', 'goalTaskHistory', 'goalScopeRead', 'goalScopeHistory', 'goalProjectConversations', 'goalProjectConversationCatalog', 'goalResolveWorkspace'].includes(method)) return sendProjectGoalRequest<T>(machineId, method, input);
     const key = JSON.stringify([owner(), isReadOnlyProjectPreview(), machineId, method, input, readVersion]);
     const existing = projectReads.get(key);
     if (existing) return existing as Promise<T>;
@@ -239,4 +264,48 @@ export async function loadProjectScopeHistory(machineId: string, scopePath: stri
         const live = storage.getState().sessions[session.sessionId];
         return !isProjectSessionDeleted(session.sessionId) && !isProjectConversationArchived(session, live) && session.directory === scopePath;
     });
+}
+
+export async function loadGoalArchiveState(machineId: string, readVersion?: string): Promise<GoalArchiveStateResponse> {
+    if (isReadOnlyProjectPreview()) return { success: true, archived: [], trashed: [] };
+    try {
+        return GoalArchiveStateResponseSchema.parse(await projectGoalRequest(machineId, 'goalArchiveState', {}, readVersion));
+    } catch (error) {
+        if (error instanceof Error && error.message === t('projectGoals.unsupported')) {
+            return { success: true, archived: [], trashed: [] };
+        }
+        throw error;
+    }
+}
+
+export async function createGoalItem(machineId: string, input: GoalManageCreateRequest) {
+    return GoalManageCreateResponseSchema.parse(await projectGoalRequest(machineId, 'goalManageCreate', input));
+}
+
+export async function renameGoalItem(machineId: string, input: GoalManageRenameRequest) {
+    return GoalManageRenameResponseSchema.parse(await projectGoalRequest(machineId, 'goalManageRename', input));
+}
+
+export async function moveGoalItem(machineId: string, input: GoalManageMoveRequest) {
+    return GoalManageMoveResponseSchema.parse(await projectGoalRequest(machineId, 'goalManageMove', input));
+}
+
+export async function archiveGoalItem(machineId: string, input: GoalManageArchiveRequest) {
+    return GoalManageArchiveResponseSchema.parse(await projectGoalRequest(machineId, 'goalManageArchive', input));
+}
+
+export async function trashGoalItem(machineId: string, input: GoalManageTrashRequest) {
+    return GoalManageTrashResponseSchema.parse(await projectGoalRequest(machineId, 'goalManageTrash', input));
+}
+
+export async function restoreGoalItem(machineId: string, input: GoalManageRestoreRequest) {
+    return GoalManageRestoreResponseSchema.parse(await projectGoalRequest(machineId, 'goalManageRestore', input));
+}
+
+export async function purgeGoalItem(machineId: string, input: GoalManagePurgeRequest) {
+    return GoalManagePurgeResponseSchema.parse(await projectGoalRequest(machineId, 'goalManagePurge', input));
+}
+
+export async function emptyGoalTrash(machineId: string) {
+    return GoalManageEmptyTrashResponseSchema.parse(await projectGoalRequest(machineId, 'goalManageEmptyTrash', {}));
 }

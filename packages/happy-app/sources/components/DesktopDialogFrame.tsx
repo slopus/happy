@@ -6,12 +6,13 @@ import { Text } from '@/components/StyledText';
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
 
-export function DesktopDialogFrame({ children, headerActions, maxWidth = 520, onClose, onDismiss, testID, title, visible }: {
+export function DesktopDialogFrame({ children, headerActions, maxWidth = 520, onClose, onDismiss, overlay, testID, title, visible }: {
     children: React.ReactNode;
     headerActions?: React.ReactNode;
     maxWidth?: number;
     onClose: () => void;
     onDismiss?: () => void;
+    overlay?: React.ReactNode;
     testID?: string;
     title: string;
     visible: boolean;
@@ -60,6 +61,7 @@ export function DesktopDialogFrame({ children, headerActions, maxWidth = 520, on
                     </View>
                     {children}
                 </View>
+                {overlay}
             </View>
         </Modal>
     );

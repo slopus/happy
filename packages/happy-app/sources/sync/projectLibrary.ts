@@ -5,6 +5,7 @@ import { loadProjectLibraryPreferences, saveProjectLibraryPreferences } from './
 
 const entrySchema = z.object({
     machineId: z.string(), projectPath: z.string(), favorite: z.boolean(), state: z.enum(['active', 'archived', 'deleted']),
+    hiddenFromWorkspace: z.boolean().optional(),
     // projectPath remains the item's identity path for compatibility with v1 storage.
     kind: z.enum(['project', 'feature', 'file']).default('project'),
     title: z.string().optional(), parentProjectPath: z.string().optional(),
@@ -40,7 +41,7 @@ export function updateLibraryItem(machineId: string, kind: LibraryItemKind, proj
     const previous = all.find(matches);
     const next = entrySchema.parse({ favorite: false, state: 'active', ...previous, ...patch, machineId, kind, projectPath });
     const remaining = all.filter(entry => !matches(entry));
-    if (next.favorite || next.state !== 'active') remaining.push(next);
+    if (next.favorite || next.state !== 'active' || next.hiddenFromWorkspace) remaining.push(next);
     // Do not silently evict a deleted/archived project when capacity or storage is exhausted.
     saveProjectLibraryPreferences(JSON.stringify(preferencesSchema.parse(remaining)));
     revision++;

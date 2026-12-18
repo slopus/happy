@@ -186,6 +186,16 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
     const featureText = await load(featureIndex);
     const docs: Array<{ path: string; text: string }> = [{ path: featureIndex, text: featureText }];
     const tasks = new Map<string, { path: string; code?: string; batch?: string }>();
+    const isDirectTaskIndex = (candidate: string) => {
+        if (basename(candidate) !== 'index.md') return false;
+        const tasksContainer = dirname(dirname(candidate));
+        if (basename(tasksContainer) !== 'tasks') return false;
+        if (!within(root, tasksContainer)) return false;
+        const relTasks = relative(root, tasksContainer).replace(/\\/g, '/');
+        if (relTasks === 'tasks') return true;
+        if (!relTasks.endsWith('/tasks')) return false;
+        return !relTasks.slice(0, -'/tasks'.length).split('/').includes('tasks');
+    };
     const addTask = async (path: string, line = '') => {
         if (tasks.size >= taskLimit) { warn('Task limit reached; board is truncated'); return; }
         try {
@@ -195,7 +205,7 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
             if (options.featureOnly && !inFeature(actual)) return;
             // A copied Goal archive in deliverables is a source snapshot, not a selectable live task.
             if (options.associationListing && relative(featurePath, actual).split(/[\\/]/)[0] !== 'tasks') return;
-            if (!actual.includes('/tasks/') || basename(actual) !== 'index.md') return;
+            if (!isDirectTaskIndex(actual)) return;
             const code = line.match(/\bG\d{2,}\b/)?.[0];
             const existing = tasks.get(actual);
             if (!existing) tasks.set(actual, { path: actual, code, batch: dirname(dirname(dirname(actual))) !== featurePath ? basename(dirname(dirname(dirname(actual)))) : undefined });
@@ -208,8 +218,8 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
             const path = localTarget(docs[i].path, link.target);
             if (!path) continue;
             if (options.featureOnly && !inFeature(path)) continue;
-            if (path.includes('/tasks/') && basename(path) === 'index.md') { await addTask(path, link.line); continue; }
-            if (path.includes('/tasks/') || extname(path).toLowerCase() !== '.md' || !within(root, path)) continue;
+            if (isDirectTaskIndex(path)) { await addTask(path, link.line); continue; }
+            if (!within(root, path) || relative(root, path).replace(/\\/g, '/').split('/').includes('tasks') || extname(path).toLowerCase() !== '.md') continue;
             const navigationName = basename(path);
             const isNavigation = /^(index|PROMPT|problem)\.md$/i.test(navigationName) || /任务(?:地图|总表|安排|导航|清单)|(?:task|goal)[-_ ]?(?:map|list|index|catalog)/i.test(navigationName) || /任务.*(?:地图|安排|导航|清单|候选|总表)/.test(link.name);
             if (!isNavigation) continue;

@@ -152,3 +152,169 @@ export const GoalAssociationChangeResponseSchema = z.union([GoalAssociationError
 export type GoalAssociationCatalogResponse = z.infer<typeof GoalAssociationCatalogResponseSchema>;
 export type GoalAssociationReadResponse = z.infer<typeof GoalAssociationReadResponseSchema>;
 export type GoalAssociationChangeResponse = z.infer<typeof GoalAssociationChangeResponseSchema>;
+
+export const GOAL_TRASH_RETENTION_DAYS = 30;
+export const GOAL_TRASH_RETENTION_MS = GOAL_TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+export const GoalManagedKindSchema = z.enum(['project', 'feature', 'task']);
+export type GoalManagedKind = z.infer<typeof GoalManagedKindSchema>;
+
+export const GoalManagedCountsSchema = z.object({
+    features: z.number().int().nonnegative().optional(),
+    tasks: z.number().int().nonnegative().optional(),
+});
+export type GoalManagedCounts = z.infer<typeof GoalManagedCountsSchema>;
+
+export const GoalArchiveEntrySchema = z.object({
+    id: z.string().min(1).max(128),
+    kind: GoalManagedKindSchema,
+    title: label,
+    originalPath: path,
+    originalParentPath: path,
+    parentTitle: label.optional(),
+    archivedAt: z.number().int().nonnegative(),
+    restoreBlocked: z.boolean().optional(),
+    summary: GoalManagedCountsSchema.optional(),
+});
+export type GoalArchiveEntry = z.infer<typeof GoalArchiveEntrySchema>;
+
+export const GoalTrashEntrySchema = z.object({
+    id: z.string().min(1).max(128),
+    kind: GoalManagedKindSchema,
+    title: label,
+    originalPath: path,
+    originalParentPath: path,
+    parentTitle: label.optional(),
+    trashedAt: z.number().int().nonnegative(),
+    expiresAt: z.number().int().nonnegative(),
+    restoreBlocked: z.boolean().optional(),
+    summary: GoalManagedCountsSchema.optional(),
+});
+export type GoalTrashEntry = z.infer<typeof GoalTrashEntrySchema>;
+
+export const GoalArchiveStateResponseSchema = z.object({
+    success: z.literal(true),
+    archived: z.array(GoalArchiveEntrySchema).max(500),
+    trashed: z.array(GoalTrashEntrySchema).max(500),
+});
+export type GoalArchiveStateResponse = z.infer<typeof GoalArchiveStateResponseSchema>;
+
+export const GoalManageCreateRequestSchema = z.object({
+    kind: GoalManagedKindSchema,
+    parentPath: path.optional(),
+    title: z.string().trim().min(1).max(120),
+    summary: z.string().max(1000).optional(),
+    status: z.enum(['pending', 'running', 'review', 'done', 'blocked']).optional(),
+}).strict();
+export type GoalManageCreateRequest = z.infer<typeof GoalManageCreateRequestSchema>;
+
+export const GoalManageCreateResponseSchema = z.object({
+    success: z.literal(true),
+    kind: GoalManagedKindSchema,
+    path,
+    projectPath: path,
+    featurePath: path.optional(),
+    taskId: label.optional(),
+    title: label,
+});
+export type GoalManageCreateResponse = z.infer<typeof GoalManageCreateResponseSchema>;
+
+export const GoalManageRenameRequestSchema = z.object({
+    kind: GoalManagedKindSchema,
+    targetPath: path.min(1),
+    taskId: label.optional(),
+    title: z.string().trim().min(1).max(120),
+    summary: z.string().max(1000).optional(),
+    status: z.enum(['pending', 'running', 'review', 'done', 'blocked']).optional(),
+}).strict();
+export type GoalManageRenameRequest = z.infer<typeof GoalManageRenameRequestSchema>;
+
+export const GoalManageRenameResponseSchema = z.object({
+    success: z.literal(true),
+    path,
+    title: label,
+});
+export type GoalManageRenameResponse = z.infer<typeof GoalManageRenameResponseSchema>;
+
+export const GoalManageMoveRequestSchema = z.object({
+    kind: z.enum(['feature', 'task']),
+    targetPath: path.min(1),
+    taskId: label.optional(),
+    destinationParentPath: path.min(1),
+}).strict();
+export type GoalManageMoveRequest = z.infer<typeof GoalManageMoveRequestSchema>;
+
+export const GoalManageMoveResponseSchema = z.object({
+    success: z.literal(true),
+    oldPath: path,
+    newPath: path,
+    projectPath: path,
+    featurePath: path,
+    taskId: label.optional(),
+});
+export type GoalManageMoveResponse = z.infer<typeof GoalManageMoveResponseSchema>;
+
+export const GoalManageArchiveRequestSchema = z.object({
+    kind: GoalManagedKindSchema,
+    targetPath: path.min(1),
+    taskId: label.optional(),
+}).strict();
+export type GoalManageArchiveRequest = z.infer<typeof GoalManageArchiveRequestSchema>;
+
+export const GoalManageArchiveResponseSchema = z.object({
+    success: z.literal(true),
+    entry: GoalArchiveEntrySchema,
+});
+export type GoalManageArchiveResponse = z.infer<typeof GoalManageArchiveResponseSchema>;
+
+export const GoalManageTrashRequestSchema = z.object({
+    kind: GoalManagedKindSchema.optional(),
+    targetPath: path.min(1).optional(),
+    taskId: label.optional(),
+    archiveId: z.string().min(1).max(128).optional(),
+}).strict().refine(
+    value => (value.archiveId !== undefined) !== (value.targetPath !== undefined && value.kind !== undefined),
+    'Specify either archiveId or (kind + targetPath)',
+);
+export type GoalManageTrashRequest = z.infer<typeof GoalManageTrashRequestSchema>;
+
+export const GoalManageTrashResponseSchema = z.object({
+    success: z.literal(true),
+    entry: GoalTrashEntrySchema,
+});
+export type GoalManageTrashResponse = z.infer<typeof GoalManageTrashResponseSchema>;
+
+export const GoalManageRestoreRequestSchema = z.object({
+    source: z.enum(['archive', 'trash']),
+    entryId: z.string().min(1).max(128),
+}).strict();
+export type GoalManageRestoreRequest = z.infer<typeof GoalManageRestoreRequestSchema>;
+
+export const GoalManageRestoreResponseSchema = z.object({
+    success: z.literal(true),
+    kind: GoalManagedKindSchema,
+    restoredPath: path,
+    projectPath: path,
+    featurePath: path.optional(),
+    taskId: label.optional(),
+    title: label,
+    renamed: z.boolean().optional(),
+});
+export type GoalManageRestoreResponse = z.infer<typeof GoalManageRestoreResponseSchema>;
+
+export const GoalManagePurgeRequestSchema = z.object({
+    entryId: z.string().min(1).max(128),
+}).strict();
+export type GoalManagePurgeRequest = z.infer<typeof GoalManagePurgeRequestSchema>;
+
+export const GoalManagePurgeResponseSchema = z.object({
+    success: z.literal(true),
+    entryId: z.string().min(1).max(128),
+});
+export type GoalManagePurgeResponse = z.infer<typeof GoalManagePurgeResponseSchema>;
+
+export const GoalManageEmptyTrashResponseSchema = z.object({
+    success: z.literal(true),
+    purgedCount: z.number().int().nonnegative(),
+});
+export type GoalManageEmptyTrashResponse = z.infer<typeof GoalManageEmptyTrashResponseSchema>;

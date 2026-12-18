@@ -420,4 +420,46 @@ status: pending
         expect(await stat(staged).then(() => true, () => false)).toBe(false);
     });
 
+    it('does not treat nested subdirectory index.md files inside a task folder as separate tasks', async () => {
+        const f = await fixture();
+        const caseFeature = join(f.projects, 'one/features/sutro-baths');
+        await f.put(join(caseFeature, 'index.md'), [
+            '# 案例 002 · 苏特罗浴场《潮汐之间》',
+            '',
+            '[耗时与发布](tasks/01-复刻苏特罗浴场/测试验收/index.md)',
+            '',
+            '- [01 · 复刻苏特罗浴场](tasks/01-复刻苏特罗浴场/index.md)',
+        ].join('\n'));
+        await f.put(join(caseFeature, 'tasks/01-复刻苏特罗浴场/index.md'), '---\nstatus: done\n---\n# 01 · 复刻苏特罗浴场\n目标摘要：完成短片。');
+        await f.put(join(caseFeature, 'tasks/01-复刻苏特罗浴场/测试验收/index.md'), '# 怎样核对最终采用的作品\n验收记录正文。');
+
+        const read = await f.call('goalBoardRead', { featurePath: caseFeature });
+        expect(read.success).toBe(true);
+        expect(read.snapshot.tasks).toHaveLength(1);
+        expect(read.snapshot.tasks[0].title).toBe('01 · 复刻苏特罗浴场');
+    });
+
+    it('still parses direct tasks when an ancestor directory above projects root is named tasks', async () => {
+        const outer = await mkdtemp(join(tmpdir(), 'goal-board-ancestor-'));
+        cleanups.push(() => rm(outer, { recursive: true, force: true }));
+        const nestedRoot = join(outer, 'tasks', 'goal-first-ops', 'projects');
+        const feat = join(nestedRoot, 'demo', 'features', 'case-one');
+        await mkdir(join(feat, 'tasks', '01-direct-task'), { recursive: true });
+        await writeFile(join(nestedRoot, 'demo', 'index.md'), '# Demo\n');
+        await writeFile(join(feat, 'index.md'), '# Case One\n- [01 · Direct](tasks/01-direct-task/index.md)\n');
+        await writeFile(join(feat, 'tasks', '01-direct-task', 'index.md'), '---\nstatus: pending\n---\n# 01 · Direct\n');
+
+        const realNestedRoot = await realpath(nestedRoot);
+        const realFeat = await realpath(feat);
+        const parsed = await parseBoard({
+            root: realNestedRoot,
+            featurePath: realFeat,
+            projectPath: join(realNestedRoot, 'demo'),
+            title: 'Case One',
+            projectTitle: 'Demo',
+        });
+        expect(parsed.snapshot.tasks).toHaveLength(1);
+        expect(parsed.snapshot.tasks[0].title).toBe('01 · Direct');
+    });
+
 });

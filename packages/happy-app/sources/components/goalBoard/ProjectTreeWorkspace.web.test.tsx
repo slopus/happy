@@ -28,10 +28,27 @@ const mock = vi.hoisted(() => ({
     loadProjectGoalBoard: vi.fn(),
     loadProjectScopeHistory: vi.fn(),
     loadProjectTaskHistory: vi.fn(),
+    loadGoalArchiveState: vi.fn(),
+    createGoalItem: vi.fn(),
+    renameGoalItem: vi.fn(),
+    moveGoalItem: vi.fn(),
+    archiveGoalItem: vi.fn(),
+    trashGoalItem: vi.fn(),
+    restoreGoalItem: vi.fn(),
+    purgeGoalItem: vi.fn(),
+    emptyGoalTrash: vi.fn(),
+    bulkArchiveSessions: vi.fn(),
+    bulkDeleteSessions: vi.fn(),
+    sessionUpdateMetadata: vi.fn(),
+    removeProjectSessionFromCache: vi.fn(),
 }));
 
+vi.mock('react-dom', () => ({
+    createPortal: (node: any) => node,
+}));
 vi.mock('react-native', () => ({
     Platform: { OS: 'web' },
+    Modal: ({ visible, children }: any) => (visible ? children : null),
     Pressable: 'Pressable',
     View: 'View',
     Text: 'Text',
@@ -56,6 +73,8 @@ vi.mock('react-native-unistyles', () => {
             textDestructive: 'token-textDestructive',
             success: 'token-success',
             divider: 'token-divider',
+            shadow: { color: 'token-shadow', opacity: 0.3 },
+            modal: { backdrop: 'token-modal-backdrop' },
             input: { background: 'token-input-bg', text: 'token-input-text', placeholder: 'token-placeholder' },
             box: {
                 warning: { background: 'token-warn-bg', text: 'token-warn-text' },
@@ -75,7 +94,11 @@ vi.mock('react-native-unistyles', () => {
                 notificationBackground: 'token-notif-bg',
                 notificationText: 'token-notif-text',
             },
-            button: { secondary: { tint: 'token-btn-tint' } },
+            button: {
+                primary: { background: 'token-btn-primary-bg', tint: 'token-btn-primary-tint' },
+                secondary: { tint: 'token-btn-tint' },
+                destructive: { background: 'token-btn-danger-bg', tint: 'token-btn-danger-tint' },
+            },
         },
     };
     return {
@@ -124,6 +147,26 @@ vi.mock('@/sync/projectGoals', () => ({
     ProjectGoalLaunchError: class extends Error { notDispatched = false; },
     taskApproval: () => 'unreviewed',
     taskCanExecute: (task: GoalTask) => task.status === 'pending' && task.execution?.state === 'never',
+    loadGoalArchiveState: (...args: any[]) => mock.loadGoalArchiveState(...args),
+    createGoalItem: (...args: any[]) => mock.createGoalItem(...args),
+    renameGoalItem: (...args: any[]) => mock.renameGoalItem(...args),
+    moveGoalItem: (...args: any[]) => mock.moveGoalItem(...args),
+    archiveGoalItem: (...args: any[]) => mock.archiveGoalItem(...args),
+    trashGoalItem: (...args: any[]) => mock.trashGoalItem(...args),
+    restoreGoalItem: (...args: any[]) => mock.restoreGoalItem(...args),
+    purgeGoalItem: (...args: any[]) => mock.purgeGoalItem(...args),
+    emptyGoalTrash: (...args: any[]) => mock.emptyGoalTrash(...args),
+}));
+vi.mock('@/hooks/useWebPopoverDismiss', () => ({ useWebPopoverDismiss: () => {} }));
+vi.mock('@/hooks/bulkSessionActions', () => ({
+    bulkArchiveSessions: (...args: any[]) => mock.bulkArchiveSessions(...args),
+    bulkDeleteSessions: (...args: any[]) => mock.bulkDeleteSessions(...args),
+}));
+vi.mock('@/sync/ensureSessionHydratedWithRetry', () => ({
+    ensureSessionHydratedWithRetry: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@/sync/conversationSession', () => ({
+    resolveConversationRootSessionId: (_sessions: any, id: string) => id,
 }));
 vi.mock('@/sync/projectLibrary', () => ({
     getProjectLibraryRevision: () => 1,
@@ -140,11 +183,13 @@ vi.mock('@/sync/projectWorkspaceCache', () => ({
     projectCacheKey: (...parts: string[]) => parts.join(':'),
     projectHistorySchema: {},
     readProjectCache: (...args: any[]) => mock.readProjectCache(...args),
+    removeProjectSessionFromCache: (...args: any[]) => mock.removeProjectSessionFromCache(...args),
     subscribeProjectSessionDeletions: () => () => {},
     writeProjectCache: vi.fn(),
 }));
 vi.mock('@/sync/ops', () => ({
     machineStartGoalAuthor: vi.fn().mockResolvedValue({ type: 'success', sessionId: 'sess-global-new' }),
+    sessionUpdateMetadata: (...args: any[]) => mock.sessionUpdateMetadata(...args),
 }));
 vi.mock('@/components/fileWorkspace/directoryCache', () => ({
     getDirectoryCache: () => ({ load: vi.fn().mockResolvedValue(undefined) }),
@@ -190,7 +235,9 @@ vi.mock('@/components/PanelTabs', () => ({
     ),
 }));
 vi.mock('@/components/DesktopDialogFrame', () => ({
-    DesktopDialogFrame: ({ visible, children, testID }: any) => (visible ? <div data-testid={testID}>{children}</div> : null),
+    DesktopDialogFrame: ({ visible, children, overlay, testID }: any) => (
+        visible ? <div data-testid={testID}>{children}{overlay}</div> : null
+    ),
 }));
 vi.mock('@/-session/SessionView', () => ({ SessionView: 'SessionViewMock' }));
 vi.mock('@/hooks/useDesktopWorkspaceLayout', () => ({
@@ -214,7 +261,12 @@ vi.mock('./useProjectData', () => ({
         loading: false,
     }),
 }));
-vi.mock('@/sync/sync', () => ({ sync: { ensureSessionHydrated: vi.fn().mockResolvedValue(false) } }));
+vi.mock('@/sync/sync', () => ({
+    sync: {
+        ensureSessionHydrated: vi.fn().mockResolvedValue(false),
+        refreshSessions: vi.fn().mockResolvedValue(undefined),
+    },
+}));
 vi.mock('@/sync/projectSessionLinks', () => ({ isProjectSessionDeleted: () => false }));
 
 import { ProjectTreeWorkspace } from './ProjectTreeWorkspace.web';
@@ -355,6 +407,18 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             sessions: mock.taskHistoryByKey[`${fp}::${taskId}`] ?? [],
             nextCursor: undefined,
         }));
+        mock.loadGoalArchiveState = vi.fn().mockResolvedValue({ archived: [], trashed: [] });
+        mock.createGoalItem = vi.fn().mockResolvedValue({ success: true, projectPath: '/new-proj', featurePath: '/new-proj' });
+        mock.renameGoalItem = vi.fn().mockResolvedValue({ success: true, projectPath: '/p1', featurePath: '/p1' });
+        mock.moveGoalItem = vi.fn().mockResolvedValue({ success: true, projectPath: '/p2', featurePath: '/p2/features/moved' });
+        mock.archiveGoalItem = vi.fn().mockResolvedValue({ success: true });
+        mock.trashGoalItem = vi.fn().mockResolvedValue({ success: true });
+        mock.restoreGoalItem = vi.fn().mockResolvedValue({ success: true, projectPath: '/p1', featurePath: '/p1' });
+        mock.purgeGoalItem = vi.fn().mockResolvedValue({ success: true });
+        mock.emptyGoalTrash = vi.fn().mockResolvedValue({ success: true, purgedCount: 1 });
+        mock.bulkArchiveSessions = vi.fn().mockResolvedValue(undefined);
+        mock.bulkDeleteSessions = vi.fn().mockResolvedValue(undefined);
+        mock.sessionUpdateMetadata = vi.fn().mockResolvedValue({ version: 2, metadata: {} });
         mock.readProjectCache = vi.fn((..._args: any[]) => null);
         mock.openReference = vi.fn().mockResolvedValue(undefined);
         renderer = null;
@@ -503,7 +567,7 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(archiveTree.props.taskId).toBeUndefined();
     });
 
-    it('unpins a sub-feature of a favorited parent project by migrating sibling favorites and clearing the parent', async () => {
+    it('removes a project from Active Workspace at project level while clearing legacy feature pins', async () => {
         const multiProject: GoalProject = {
             projectPath: '/multi',
             title: 'Multi Project',
@@ -514,6 +578,7 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         };
         mock.libraryItems = [
             { machineId: 'm1', kind: 'project', projectPath: '/multi', state: 'active', favorite: true },
+            { machineId: 'm1', kind: 'feature', projectPath: '/multi/f1', parentProjectPath: '/multi', state: 'active', favorite: true },
         ];
         renderWorkspace({
             projects: [multiProject],
@@ -524,29 +589,22 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         });
         await act(async () => {});
 
-        const unpinF1 = renderer.root.findByProps({ testID: 'library-modal-pin-/multi/f1' });
-        act(() => unpinF1.props.onPress());
+        const removeProjectBtn = renderer.root.findByProps({ testID: 'library-modal-pin-/multi' });
+        act(() => removeProjectBtn.props.onPress());
 
-        // Clears parent project favorite, pins sibling f2, and unpins f1
-        expect(mock.updateLibraryItem).toHaveBeenCalledWith(
-            'm1',
-            'project',
-            '/multi',
-            expect.objectContaining({ favorite: false, state: 'active' }),
-            'owner-1',
-        );
-        expect(mock.updateLibraryItem).toHaveBeenCalledWith(
-            'm1',
-            'feature',
-            '/multi/f2',
-            expect.objectContaining({ favorite: true, state: 'active' }),
-            'owner-1',
-        );
+        // Clears legacy feature pin and hides the whole project from Active Workspace
         expect(mock.updateLibraryItem).toHaveBeenCalledWith(
             'm1',
             'feature',
             '/multi/f1',
             expect.objectContaining({ favorite: false, state: 'active' }),
+            'owner-1',
+        );
+        expect(mock.updateLibraryItem).toHaveBeenCalledWith(
+            'm1',
+            'project',
+            '/multi',
+            expect.objectContaining({ favorite: false, hiddenFromWorkspace: true, state: 'active' }),
             'owner-1',
         );
     });
@@ -826,9 +884,314 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ conversation: 'sess-a-reused' }));
     });
 
+    describe('tree hierarchy, node management menus, and clutter-free trash (C2/C3/C4/C6)', () => {
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props.testID === testID);
+        const findHost = (testID: string) =>
+            renderer.root.find((n: any) => typeof n.type === 'string' && n.props.testID === testID);
+        const ai3d: GoalProject = {
+            projectPath: '/ai-3d-video',
+            title: 'AI × 3D 建模与视频创作',
+            features: [
+                { featurePath: '/ai-3d-video/features/rain-alley', title: '案例 001 · 听雨' },
+                { featurePath: '/ai-3d-video/features/sutro-baths', title: '案例 002 · 苏特罗浴场《潮汐之间》' },
+            ],
+        };
+        const secondProj: GoalProject = {
+            projectPath: '/other-proj',
+            title: '其他项目',
+            direct: { featurePath: '/other-proj', title: '其他项目', projectPath: '/other-proj', projectTitle: '其他项目' },
+            features: [],
+        };
+
+        it('collapses a multi-feature project into a single row hiding both project chat and sub-features (C2)', async () => {
+            renderWorkspace({
+                projects: [ai3d, secondProj],
+                selectedProjectPath: '/ai-3d-video',
+                selectedFeaturePath: '/ai-3d-video/features/sutro-baths',
+                selectedTaskId: undefined,
+                selectedConversationId: undefined,
+                selectedBoard: null,
+            });
+            await act(async () => {});
+
+            expect(findHostAll('tree-project-/ai-3d-video')).toHaveLength(1);
+            expect(findHostAll('tree-global-/ai-3d-video')).toHaveLength(1);
+            expect(findHostAll('tree-feature-/ai-3d-video/features/sutro-baths')).toHaveLength(1);
+
+            // Collapsing the project row hides project-wide chat AND all child features at once
+            const toggle = findHost('tree-project-toggle-/ai-3d-video');
+            act(() => toggle.props.onPress());
+
+            expect(findHostAll('tree-global-/ai-3d-video')).toHaveLength(0);
+            expect(findHostAll('tree-feature-/ai-3d-video/features/rain-alley')).toHaveLength(0);
+            expect(findHostAll('tree-feature-/ai-3d-video/features/sutro-baths')).toHaveLength(0);
+
+            // Re-expanding brings them back
+            act(() => findHost('tree-project-toggle-/ai-3d-video').props.onPress());
+            expect(findHostAll('tree-global-/ai-3d-video')).toHaveLength(1);
+            expect(findHostAll('tree-feature-/ai-3d-video/features/sutro-baths')).toHaveLength(1);
+        });
+
+        it('creates a top-level project from header + with save-location preview and duplicate check (C3)', async () => {
+            renderWorkspace({
+                projects: [ai3d],
+                selectedProjectPath: '/ai-3d-video',
+                selectedFeaturePath: '/ai-3d-video/features/sutro-baths',
+                selectedTaskId: undefined,
+                selectedConversationId: undefined,
+                selectedBoard: null,
+            });
+            await act(async () => {});
+
+            act(() => findHost('tree-create-project').props.onPress());
+            expect(findHostAll('goal-manage-form-dialog')).toHaveLength(1);
+            expect(findHostAll('goal-form-location-preview')).toHaveLength(1);
+
+            // Duplicate title disables submit
+            const input = findHost('goal-form-title-input');
+            act(() => input.props.onChangeText('AI × 3D 建模与视频创作'));
+            expect(findHost('goal-form-submit').props.disabled).toBe(true);
+
+            // Valid unique title submits createGoalItem({ kind: 'project', title })
+            act(() => input.props.onChangeText('全新顶层项目'));
+            expect(findHost('goal-form-submit').props.disabled).toBe(false);
+            await act(async () => {
+                await findHost('goal-form-submit').props.onPress();
+            });
+            expect(mock.createGoalItem).toHaveBeenCalledWith('m1', { kind: 'project', title: '全新顶层项目' });
+        });
+
+        it('opens feature menu for move and delete-to-trash confirmation and invokes real RPCs (C3/C4)', async () => {
+            const onNavigate = vi.fn();
+            renderWorkspace({
+                projects: [ai3d, secondProj],
+                selectedProjectPath: '/ai-3d-video',
+                selectedFeaturePath: '/ai-3d-video/features/sutro-baths',
+                selectedTaskId: undefined,
+                selectedConversationId: undefined,
+                selectedBoard: null,
+                onNavigate,
+            });
+            await act(async () => {});
+
+            // Open feature menu -> Move to another project
+            act(() => findHost('tree-feature-menu-/ai-3d-video/features/sutro-baths').props.onPress({}));
+            expect(findHostAll('goal-tree-action-menu')).toHaveLength(1);
+            act(() => findHost('menu-action-move').props.onPress());
+
+            expect(findHostAll('goal-manage-form-dialog')).toHaveLength(1);
+            expect(findHostAll('goal-move-option-/other-proj')).toHaveLength(1);
+            await act(async () => {
+                await findHost('goal-form-submit').props.onPress();
+            });
+            expect(mock.moveGoalItem).toHaveBeenCalledWith('m1', {
+                kind: 'feature',
+                targetPath: '/ai-3d-video/features/sutro-baths',
+                destinationParentPath: '/other-proj',
+            });
+
+            // Open feature menu -> Delete (moves to .trash after confirmation)
+            act(() => findHost('tree-feature-menu-/ai-3d-video/features/sutro-baths').props.onPress({}));
+            act(() => findHost('menu-action-delete').props.onPress());
+            expect(findHostAll('goal-manage-confirm-dialog')).toHaveLength(1);
+            await act(async () => {
+                await findHost('goal-confirm-submit').props.onPress();
+            });
+            expect(mock.trashGoalItem).toHaveBeenCalledWith('m1', {
+                kind: 'feature',
+                targetPath: '/ai-3d-video/features/sutro-baths',
+            });
+            // Deleting the currently active feature navigates safely back to its parent project
+            expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ project: '/ai-3d-video', feature: undefined }));
+        });
+
+        it('renders Trash tab with zero countdown/reminder text, overflow menu per row, restoreBlocked guard, and Empty Trash (C6)', async () => {
+            mock.loadGoalArchiveState = vi.fn().mockResolvedValue({
+                archived: [
+                    {
+                        id: 'arc-1',
+                        kind: 'feature',
+                        title: '已归档子目标',
+                        parentTitle: 'AI × 3D 建模与视频创作',
+                        originalPath: '/ai-3d-video/features/old',
+                        originalParentPath: '/ai-3d-video',
+                        archivedAt: 1_700_000_000_000,
+                        restoreBlocked: false,
+                    },
+                ],
+                trashed: [
+                    {
+                        id: 'tr-1',
+                        kind: 'feature',
+                        title: '案例 002 · 苏特罗浴场《潮汐之间》',
+                        parentTitle: 'AI × 3D 建模与视频创作',
+                        originalPath: '/ai-3d-video/features/sutro-baths',
+                        originalParentPath: '/ai-3d-video',
+                        trashedAt: 1_700_000_000_000,
+                        expiresAt: 1_702_592_000_000,
+                        restoreBlocked: false,
+                    },
+                    {
+                        id: 'tr-blocked',
+                        kind: 'task',
+                        title: '孤儿任务',
+                        parentTitle: '已删除子目标',
+                        originalPath: '/ai-3d-video/features/gone/tasks/01',
+                        originalParentPath: '/ai-3d-video/features/gone',
+                        trashedAt: 1_700_000_000_000,
+                        expiresAt: 1_702_592_000_000,
+                        restoreBlocked: true,
+                    },
+                ],
+            });
+
+            const onLibraryOpenChange = vi.fn();
+            renderWorkspace({
+                projects: [ai3d],
+                selectedProjectPath: '/ai-3d-video',
+                selectedFeaturePath: '/ai-3d-video/features/rain-alley',
+                selectedTaskId: undefined,
+                selectedConversationId: undefined,
+                selectedBoard: null,
+                libraryOpen: false,
+                onLibraryOpenChange,
+            });
+            await act(async () => {});
+
+            // Click Trash button in sidebar footer -> requests library modal on trash tab
+            act(() => findHost('tree-open-trash-footer').props.onPress());
+            expect(onLibraryOpenChange).toHaveBeenCalledWith(true);
+
+            renderWorkspace({
+                projects: [ai3d],
+                selectedProjectPath: '/ai-3d-video',
+                selectedFeaturePath: '/ai-3d-video/features/rain-alley',
+                selectedTaskId: undefined,
+                selectedConversationId: undefined,
+                selectedBoard: null,
+                libraryOpen: true,
+                onLibraryOpenChange,
+            });
+            await act(async () => {});
+
+            // Trash tab has NO explanation banner, NO countdown, NO 30-day reminder, NO inline restore/purge buttons
+            expect(findHostAll('library-modal-explanation')).toHaveLength(0);
+            const modalText = renderer.root
+                .findByProps({ 'data-testid': 'project-workspace-library-modal' })
+                .findAllByType('Text')
+                .map((n: any) => String(n.props.children ?? ''))
+                .join(' ');
+            expect(modalText).not.toMatch(/30\s*天|剩余|到期|自动清理/);
+            expect(findHostAll('library-trash-item-tr-1')).toHaveLength(1);
+            expect(findHostAll('library-trash-more-tr-1')).toHaveLength(1);
+
+            // Blocked item disables restore and shows hint inside overflow menu
+            act(() => findHost('library-trash-more-tr-blocked').props.onPress({}));
+            expect(findHost('menu-trash-restore-tr-blocked').props.disabled).toBe(true);
+
+            // Normal item -> Purge opens secondary confirmation and returns to trash tab
+            act(() => findHost('library-trash-more-tr-1').props.onPress({}));
+            act(() => findHost('menu-trash-purge-tr-1').props.onPress());
+            expect(findHostAll('goal-manage-confirm-dialog')).toHaveLength(1);
+            await act(async () => {
+                await findHost('goal-confirm-submit').props.onPress();
+            });
+            expect(mock.purgeGoalItem).toHaveBeenCalledWith('m1', { entryId: 'tr-1' });
+            expect(onLibraryOpenChange).toHaveBeenLastCalledWith(true);
+
+            // Footer Empty Trash triggers confirmation -> emptyGoalTrash
+            act(() => findHost('library-empty-trash-btn').props.onPress());
+            expect(findHostAll('goal-manage-confirm-dialog')).toHaveLength(1);
+            await act(async () => {
+                await findHost('goal-confirm-submit').props.onPress();
+            });
+            expect(mock.emptyGoalTrash).toHaveBeenCalledWith('m1');
+        });
+
+        it('passes taskDirectoryPath (not featurePath) for all task menu mutations and exposes New Task on direct-only projects', async () => {
+            const onNavigate = vi.fn();
+            renderWorkspace({ onNavigate });
+            await act(async () => {});
+
+            // Direct-only project menu exposes 新建任务
+            act(() => findHost('tree-project-menu-/p1').props.onPress({}));
+            expect(findHostAll('menu-action-new-task')).toHaveLength(1);
+
+            // Task menu -> Edit Task sends targetPath: '/p1/tasks/01-tree'
+            act(() => findHost('tree-task-menu-t1').props.onPress({}));
+            act(() => findHost('menu-action-edit-task').props.onPress());
+            act(() => findHost('goal-form-title-input').props.onChangeText('Updated Tree Task'));
+            await act(async () => {
+                await findHost('goal-form-submit').props.onPress();
+            });
+            expect(mock.renameGoalItem).toHaveBeenCalledWith(
+                'm1',
+                expect.objectContaining({
+                    kind: 'task',
+                    targetPath: '/p1/tasks/01-tree',
+                    taskId: 't1',
+                    title: 'Updated Tree Task',
+                }),
+            );
+
+            // Task menu -> Move Task sends targetPath: '/p1/tasks/01-tree'
+            act(() => findHost('tree-task-menu-t1').props.onPress({}));
+            act(() => findHost('menu-action-move').props.onPress());
+            await act(async () => {
+                await findHost('goal-form-submit').props.onPress();
+            });
+            expect(mock.moveGoalItem).toHaveBeenCalledWith(
+                'm1',
+                expect.objectContaining({
+                    kind: 'task',
+                    targetPath: '/p1/tasks/01-tree',
+                    taskId: 't1',
+                    destinationParentPath: '/p2',
+                }),
+            );
+
+            // Task menu -> Archive Task sends targetPath: '/p1/tasks/01-tree'
+            act(() => findHost('tree-task-menu-t1').props.onPress({}));
+            act(() => findHost('menu-action-archive').props.onPress());
+            await act(async () => {
+                await findHost('goal-confirm-submit').props.onPress();
+            });
+            expect(mock.archiveGoalItem).toHaveBeenCalledWith(
+                'm1',
+                expect.objectContaining({
+                    kind: 'task',
+                    targetPath: '/p1/tasks/01-tree',
+                    taskId: 't1',
+                }),
+            );
+
+            // Task menu -> Delete Task sends targetPath: '/p1/tasks/01-tree' and navigates away from active task
+            act(() => findHost('tree-task-menu-t1').props.onPress({}));
+            act(() => findHost('menu-action-delete').props.onPress());
+            await act(async () => {
+                await findHost('goal-confirm-submit').props.onPress();
+            });
+            expect(mock.trashGoalItem).toHaveBeenCalledWith(
+                'm1',
+                expect.objectContaining({
+                    kind: 'task',
+                    targetPath: '/p1/tasks/01-tree',
+                    taskId: 't1',
+                }),
+            );
+            expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ task: undefined, conversation: undefined }));
+        });
+    });
+
     it('contains zero hardcoded hex colors in the new tree workspace components (theme token contract)', () => {
         const dir = path.dirname(fileURLToPath(import.meta.url));
-        const files = ['ProjectTreeWorkspace.web.tsx', 'ProjectActiveTreeSidebar.web.tsx', 'ProjectStewardTemplateModal.tsx'];
+        const files = [
+            'ProjectTreeWorkspace.web.tsx',
+            'ProjectActiveTreeSidebar.web.tsx',
+            'ProjectTreeManageDialogs.web.tsx',
+            'ProjectStewardTemplateModal.tsx',
+        ];
         const hexColorPattern = /#[0-9a-fA-F]{3,8}\b/;
         for (const file of files) {
             const content = fs.readFileSync(path.join(dir, file), 'utf8');

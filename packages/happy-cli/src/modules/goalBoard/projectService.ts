@@ -14,6 +14,8 @@ import { digest, goalFileRevision, goalOf, titleOf, parseBoard, readBoundedFile 
 import { goalBoardTaskPrompt } from './taskPrompt';
 import { openAuthorizedFile } from './authorizedFiles';
 import { createProjectCanvasService } from './projectCanvas';
+import { createGoalArchiveManager } from './archiveManager';
+import { createGoalTrashExpiryScheduler } from './trashExpiry';
 import type { SpawnSessionOptions, SpawnSessionResult } from '../common/registerCommonHandlers';
 import type { Metadata } from '@/api/types';
 
@@ -27,6 +29,8 @@ export type ProjectGoalDependencies = {
     workingDirectory: string;
     storageDirectory: string;
     observe?: boolean;
+    enableTrashExpiry?: boolean;
+    now?: () => number;
     spawn: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
     send: (sessionId: string, prompt: string, localId: string) => Promise<void>;
     history: (featurePath: string, tasks: Array<{ id: string; directory: string; title?: string; directories?: string[]; sessionIds?: string[]; featurePath?: string }>, options?: { associationOverrides?: GoalAssociationState[]; headersOnly?: true; headerCandidates?: GoalProjectConversationCandidate[]; catalogFingerprint?: string; snapshotId?: string }) => Promise<ProjectSession[]>;
@@ -60,6 +64,21 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
     const transfers = new Map<string, { scope: boolean; featureReadOnly: boolean; featurePath: string; taskId?: string; directory: string; root: string; path: string; revision: string; expiresAt: number }>();
     const identities = createTaskIdentityStore(deps.storageDirectory);
     const associations = createGoalAssociationService(deps);
+    let trashExpiry: ReturnType<typeof createGoalTrashExpiryScheduler> | null = null;
+    const archiveManager = createGoalArchiveManager({
+        workingDirectory: deps.workingDirectory,
+        homeDirectory: deps.homeDirectory,
+        now: deps.now,
+        changed: () => deps.changed(),
+        onTrashChanged: () => { trashExpiry?.reschedule(); },
+    });
+    if (deps.enableTrashExpiry !== false) {
+        trashExpiry = createGoalTrashExpiryScheduler({
+            purgeExpired: () => archiveManager.purgeExpired(),
+            now: deps.now,
+        });
+        void trashExpiry.sweepAndSchedule();
+    }
     const historyWithAssociations: ProjectGoalDependencies['history'] = async (featurePath, tasks, options) => {
         const associationOverrides = await associations.store.currentSessions();
         if (!associationOverrides.length) return options ? deps.history(featurePath, tasks, options) : deps.history(featurePath, tasks);
@@ -788,7 +807,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         try { return await operation; } finally { authorInFlight.delete(operationKey); }
     };
     return {
-        canvas, associations,
+        canvas, associations, archiveManager,
         projects: async () => {
             const roots = await discoverRoots(deps.workingDirectory, deps.homeDirectory);
             await watchDirectories(roots);
@@ -889,7 +908,8 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 language: data.language,
             });
         },
-        dispose() { disposed = true; associations.dispose(); canvas.dispose(); deps.disposeConversationCatalog?.(); for (const { watcher } of watchers.values()) watcher.close(); watchers.clear(); transfers.clear(); },
+        isDisposed: () => disposed,
+        dispose() { disposed = true; trashExpiry?.dispose(); associations.dispose(); canvas.dispose(); deps.disposeConversationCatalog?.(); for (const { watcher } of watchers.values()) watcher.close(); watchers.clear(); transfers.clear(); },
     };
 }
 
@@ -898,6 +918,19 @@ export function registerProjectGoalHandlers(manager: { registerHandler(method: s
     const wrap = (handler: (input: any) => Promise<any>) => async (input: unknown) => {
         try { return await handler(input); } catch (error) { return { success: false, error: (error instanceof Error ? error.message : 'Project request failed').slice(0, 2048) }; }
     };
+    const guardDisposed = <T, R>(fn: (input: T) => Promise<R>) => async (input: T) => {
+        if (service.isDisposed()) throw new Error('Goal project service disposed');
+        return fn(input);
+    };
+    manager.registerHandler('goalArchiveState', wrap(guardDisposed(() => service.archiveManager.state())));
+    manager.registerHandler('goalManageCreate', wrap(guardDisposed(service.archiveManager.create)));
+    manager.registerHandler('goalManageRename', wrap(guardDisposed(service.archiveManager.rename)));
+    manager.registerHandler('goalManageMove', wrap(guardDisposed(service.archiveManager.move)));
+    manager.registerHandler('goalManageArchive', wrap(guardDisposed(service.archiveManager.archive)));
+    manager.registerHandler('goalManageTrash', wrap(guardDisposed(service.archiveManager.trash)));
+    manager.registerHandler('goalManageRestore', wrap(guardDisposed(service.archiveManager.restore)));
+    manager.registerHandler('goalManagePurge', wrap(guardDisposed(service.archiveManager.purge)));
+    manager.registerHandler('goalManageEmptyTrash', wrap(guardDisposed(() => service.archiveManager.emptyTrash())));
     manager.registerHandler('goalAssociationCatalog', service.associations.catalog);
     manager.registerHandler('goalAssociationRead', service.associations.read);
     manager.registerHandler('goalAssociationChange', service.associations.change);

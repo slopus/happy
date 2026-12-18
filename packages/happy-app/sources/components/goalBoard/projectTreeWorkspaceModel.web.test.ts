@@ -65,12 +65,14 @@ import {
     classifySessionStatus,
     collectAllWorkspaceFeatures,
     computeFeatureLiveCounts,
+    groupActiveWorkspaceProjects,
     resolveActiveWorkspaceFeatures,
     workspaceChatScopes,
     resolveCenterSplitLayout,
     sessionMatchesStatusFilter,
     stripLeadingTaskCode,
     taskMatchesFilter,
+    treeWorkspaceCopy,
     TREE_DEFAULT_FALLBACK_ACTIVE_COUNT,
     TREE_ULTRA_WIDE_MIN_WIDTH,
 } from './projectTreeWorkspaceModel.web';
@@ -120,9 +122,60 @@ describe('projectTreeWorkspaceModel', () => {
         expect(rows.map(row => row.featurePath)).toEqual(['/projects/book', '/projects/book/a', '/projects/book/b']);
         expect(rows[0]).toMatchObject({ projectChatOnly: true, isDirect: true, title: 'Project book' });
         expect(all).toHaveLength(2);
-        expect(workspaceChatScopes([], all, '/projects/book/')).toEqual([rows[0]]);
+        expect(workspaceChatScopes([], all, '/projects/book/')).toEqual([{ ...rows[0], ephemeral: true }]);
         const direct = collectAllWorkspaceFeatures([makeProject('book', [{ path: '/projects/book/a', title: 'Case A' }])], []);
         expect(workspaceChatScopes(direct, direct)).toEqual(direct);
+    });
+
+    it('groups project-wide chat and sub-features into one collapsible project group and respects hiddenFromWorkspace', () => {
+        const ai3d = makeProject(
+            'ai-3d-video',
+            [
+                { path: '/projects/ai-3d-video/features/rain-alley', title: '案例 001' },
+                { path: '/projects/ai-3d-video/features/sutro-baths', title: '案例 002' },
+            ],
+            false,
+        );
+        const { active, all } = resolveActiveWorkspaceFeatures([ai3d], []);
+        const scopes = workspaceChatScopes(active, all);
+        const groups = groupActiveWorkspaceProjects(scopes, [ai3d]);
+        expect(groups).toHaveLength(1);
+        expect(groups[0].projectPath).toBe('/projects/ai-3d-video');
+        expect(groups[0].projectScope.projectChatOnly).toBe(true);
+        expect(groups[0].features.map(f => f.title)).toEqual(['案例 001', '案例 002']);
+        expect(groups[0].ephemeral).toBe(false);
+
+        // Removing the only project from workspace via hiddenFromWorkspace empties fallback active list cleanly.
+        const hiddenLib: ProjectLibraryEntry[] = [
+            { machineId: 'm1', kind: 'project', projectPath: '/projects/ai-3d-video', state: 'active', favorite: false, hiddenFromWorkspace: true },
+        ];
+        const afterHide = resolveActiveWorkspaceFeatures([ai3d], hiddenLib);
+        expect(afterHide.active).toHaveLength(0);
+        // Opening a hidden project via URL marks the group ephemeral so activeProjectPaths stays accurate.
+        const ephemeralRes = resolveActiveWorkspaceFeatures([ai3d], hiddenLib, '/projects/ai-3d-video/features/sutro-baths');
+        const ephemeralGroups = groupActiveWorkspaceProjects(
+            workspaceChatScopes(ephemeralRes.active, ephemeralRes.all, '/projects/ai-3d-video'),
+            [ai3d],
+        );
+        expect(ephemeralGroups).toHaveLength(1);
+        expect(ephemeralGroups[0].ephemeral).toBe(true);
+
+        // Fallback mode slices by projects (not features), so a single project with 6 features keeps all 6 visible.
+        const sixFeatProject = makeProject(
+            'big',
+            Array.from({ length: 6 }, (_, i) => ({ path: `/projects/big/features/f${i + 1}`, title: `F${i + 1}` })),
+            false,
+        );
+        const fallbackBig = resolveActiveWorkspaceFeatures([sixFeatProject], []);
+        expect(fallbackBig.active).toHaveLength(6);
+    });
+
+    it('keeps trash copy free of countdowns and expiration reminders', () => {
+        const copy = treeWorkspaceCopy();
+        const strings = Object.values(copy).filter((v): v is string => typeof v === 'string');
+        for (const text of strings) {
+            expect(text).not.toMatch(/30\s*天|剩余|到期|days?\s+left|auto.?delet/i);
+        }
     });
 
     it('honors explicit project bindings over cwd and excludes other machines, removed bindings, children and tasks', () => {

@@ -2,29 +2,53 @@ import * as React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { buildGoalContextRolloverPrompt, GoalScopeOverviewSchema, type GoalArtifact, type GoalTask, type GoalTaskSession } from '@slopus/happy-wire';
+import {
+    buildGoalContextRolloverPrompt,
+    GoalScopeOverviewSchema,
+    type GoalArchiveEntry,
+    type GoalArtifact,
+    type GoalManagedCounts,
+    type GoalManagedKind,
+    type GoalProject,
+    type GoalTask,
+    type GoalTaskSession,
+    type GoalTrashEntry,
+} from '@slopus/happy-wire';
 import { accountRuntimeCurrent, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { Typography } from '@/constants/Typography';
 import { getCurrentLanguage, t } from '@/text';
 import { Modal } from '@/modal';
 import { storage, useSocketStatus } from '@/sync/storage';
+import { sync } from '@/sync/sync';
+import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
+import { resolveConversationRootSessionId } from '@/sync/conversationSession';
+import { bulkArchiveSessions, bulkDeleteSessions } from '@/hooks/bulkSessionActions';
 import {
+    archiveGoalItem,
     canConfirmProjectDeliverable,
     canCreateProjectConversation,
+    createGoalItem,
+    emptyGoalTrash,
     findProjectTask,
     launchProjectGoalTask,
+    loadGoalArchiveState,
     loadProjectScope,
+    moveGoalItem,
     openProjectGoalConversation,
     projectFeatureFiles,
     projectGoalRequest,
     projectScopeFiles,
     projectSessionMatchesTask,
     projectTaskExecutionAttempted,
+    purgeGoalItem,
     markProjectTaskExecutionAttempt,
     clearUndispatchedProjectTaskAttempt,
     ProjectGoalLaunchError,
+    renameGoalItem,
+    restoreGoalItem,
     taskApproval,
     taskCanExecute,
+    trashGoalItem,
     type ProjectBoardData,
 } from '@/sync/projectGoals';
 import {
@@ -40,10 +64,11 @@ import {
     projectCacheKey,
     projectHistorySchema,
     readProjectCache,
+    removeProjectSessionFromCache,
     subscribeProjectSessionDeletions,
     writeProjectCache,
 } from '@/sync/projectWorkspaceCache';
-import { machineStartGoalAuthor, type DirectoryEntry } from '@/sync/ops';
+import { machineStartGoalAuthor, sessionUpdateMetadata, type DirectoryEntry } from '@/sync/ops';
 import { getDirectoryCache } from '@/components/fileWorkspace/directoryCache';
 import { SessionFileWorkspaceProvider } from '@/components/fileWorkspace/SessionFileWorkspaceProvider';
 import { useFileWorkspace } from '@/components/fileWorkspace/context';
@@ -66,23 +91,39 @@ import { ProjectTaskProgress } from './ProjectTaskProgress';
 import { useCachedProjectResource } from './useProjectData';
 import { useProjectConversation } from './useProjectConversation';
 import { projectPanelGap } from './projectWorkspaceLayout';
-import { ProjectActiveTreeSidebar, ProjectWorkspaceLibraryModal } from './ProjectActiveTreeSidebar.web';
+import { ProjectActiveTreeSidebar } from './ProjectActiveTreeSidebar.web';
+import {
+    AnchoredActionMenu,
+    GoalActionConfirmDialog,
+    GoalCreateOrEditDialog,
+    ProjectWorkspaceLibraryModal,
+    type ActionMenuItem,
+    type ActionMenuRect,
+    type AnchoredMenuState,
+    type GoalConfirmDialogState,
+    type GoalFormDialogState,
+} from './ProjectTreeManageDialogs.web';
 import { taskHistoryKey, useActiveWorkspaceBoards } from './useActiveWorkspaceBoards.web';
 import {
     buildGlobalTreeSessions,
     buildTaskTreeSessions,
     globalChatLocation,
+    groupActiveWorkspaceProjects,
     workspaceChatScopes,
     normalizeArchivePath,
     resolveActiveWorkspaceFeatures,
     resolveCenterSplitLayout,
     stripLeadingTaskCode,
     taskDirectoryPath,
+    TREE_DEFAULT_FALLBACK_ACTIVE_COUNT,
     treeWorkspaceCopy,
     type ActiveWorkspaceFeature,
     type FileTreeScope,
     type RightInspectorTab,
     type SplitPreference,
+    type TreeSessionRow,
+    type WorkspaceLibraryTab,
+    type WorkspaceProjectGroup,
     type WorkspaceStatusFilter,
 } from './projectTreeWorkspaceModel.web';
 import type { ProjectTreeWorkspaceProps } from './ProjectTreeWorkspace';
@@ -311,6 +352,17 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         () => workspaceChatScopes(activeFeatures, allFeatures, selectedProjectPath),
         [activeFeatures, allFeatures, selectedProjectPath],
     );
+    const projectGroups = React.useMemo(
+        () => groupActiveWorkspaceProjects(treeScopes, projects),
+        [treeScopes, projects],
+    );
+    const activeProjectPaths = React.useMemo(() => {
+        const set = new Set<string>();
+        for (const group of projectGroups) {
+            if (!group.ephemeral) set.add(normalizeArchivePath(group.projectPath));
+        }
+        return set;
+    }, [projectGroups]);
     const activeFeature = React.useMemo<ActiveWorkspaceFeature | undefined>(() => {
         const path = selectedFeaturePath ?? selectedProjectPath;
         if (!path) return activeFeatures[0];
@@ -342,12 +394,39 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
 
     const [treeQuery, setTreeQuery] = React.useState('');
     const [treeFilter, setTreeFilter] = React.useState<WorkspaceStatusFilter>('all');
+    const [expandedProjects, setExpandedProjects] = React.useState<Record<string, boolean>>({});
     const [expandedFeatures, setExpandedFeatures] = React.useState<Record<string, boolean>>({});
     const [expandedTasks, setExpandedTasks] = React.useState<Record<string, boolean>>({});
     const [expandedGlobals, setExpandedGlobals] = React.useState<Record<string, boolean>>({});
+    const [libraryInitialTab, setLibraryInitialTab] = React.useState<WorkspaceLibraryTab>('all');
+    const [archiveState, setArchiveState] = React.useState<{ archived: GoalArchiveEntry[]; trashed: GoalTrashEntry[] }>({
+        archived: [],
+        trashed: [],
+    });
+    const [loadingArchiveState, setLoadingArchiveState] = React.useState(false);
+    const [activeMenu, setActiveMenu] = React.useState<AnchoredMenuState | null>(null);
+    const [formDialog, setFormDialog] = React.useState<GoalFormDialogState | null>(null);
+    const [confirmDialog, setConfirmDialog] = React.useState<GoalConfirmDialogState | null>(null);
+    const [manageBusy, setManageBusy] = React.useState(false);
+    const [manageError, setManageError] = React.useState<string | null>(null);
 
-    // Default-expand the active feature and up to 2 active features so multi-project parallelism is immediately visible.
+    // Default-expand the active project/feature and up to 2 active projects/features so parallelism is visible immediately.
     React.useEffect(() => {
+        setExpandedProjects(prev => {
+            let changed = false;
+            const next = { ...prev };
+            if (activeFeature && next[activeFeature.projectPath] === undefined) {
+                next[activeFeature.projectPath] = true;
+                changed = true;
+            }
+            for (const group of projectGroups.slice(0, 2)) {
+                if (next[group.projectPath] === undefined) {
+                    next[group.projectPath] = true;
+                    changed = true;
+                }
+            }
+            return changed ? next : prev;
+        });
         setExpandedFeatures(prev => {
             let changed = false;
             const next = { ...prev };
@@ -363,7 +442,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             }
             return changed ? next : prev;
         });
-    }, [activeFeature?.featurePath, activeFeatures]);
+    }, [activeFeature?.projectPath, activeFeature?.featurePath, projectGroups, activeFeatures]);
 
     const [lastGlobalByPath, setLastGlobalByPath] = React.useState<Record<string, string>>({});
     // Reveal links from ordinary chat and Back/Forward exactly once per selection.
@@ -371,19 +450,29 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         const path = activeFeature?.featurePath;
         if (!path || !selectedSessionId || selectedTaskId) return;
         setLastGlobalByPath(prev => prev[path] === selectedSessionId ? prev : { ...prev, [path]: selectedSessionId });
+        if (activeFeature?.projectPath) {
+            const proj = activeFeature.projectPath;
+            setExpandedProjects(prev => prev[proj] ? prev : { ...prev, [proj]: true });
+        }
         setExpandedFeatures(prev => prev[path] ? prev : { ...prev, [path]: true });
         setExpandedGlobals(prev => prev[path] ? prev : { ...prev, [path]: true });
-    }, [activeFeature?.featurePath, selectedSessionId, selectedTaskId]);
+    }, [activeFeature?.projectPath, activeFeature?.featurePath, selectedSessionId, selectedTaskId]);
 
     const filterOrSearchActive = treeQuery.trim().length > 0 || treeFilter !== 'all';
 
-    // When search or status filter is active, expand & load all active features so 3rd/4th collapsed projects are included.
+    // When search or status filter is active, expand & load all active features so collapsed projects are included.
     const expandedFeaturePaths = React.useMemo(
         () =>
             activeFeatures
-                .filter(item => filterOrSearchActive || expandedFeatures[item.featurePath])
+                .filter(item =>
+                    filterOrSearchActive
+                    || (
+                        !!expandedProjects[item.projectPath]
+                        && (item.isDirect || !!expandedFeatures[item.featurePath])
+                    ),
+                )
                 .map(item => item.featurePath),
-        [activeFeatures, expandedFeatures, filterOrSearchActive],
+        [activeFeatures, expandedProjects, expandedFeatures, filterOrSearchActive],
     );
     const expandedGlobalPaths = React.useMemo(
         () =>
@@ -499,65 +588,98 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         setLeftOpen(next);
     }, []);
 
-    const handleTogglePin = React.useCallback(
-        (feature: ActiveWorkspaceFeature) => {
+    const refreshArchiveState = React.useCallback(async (force = false) => {
+        if (!machineId || offline || readOnly) return;
+        const owner = accountKey();
+        setLoadingArchiveState(true);
+        try {
+            const next = await loadGoalArchiveState(machineId, force ? `${revision ?? ''}:${Date.now()}` : revision);
+            if (aliveRef.current && accountKey() === owner) {
+                setArchiveState(next);
+            }
+        } catch {
+            // Gracefully degrade when offline or daemon does not support archive state yet.
+        } finally {
+            if (aliveRef.current && accountKey() === owner) {
+                setLoadingArchiveState(false);
+            }
+        }
+    }, [machineId, offline, readOnly, revision]);
+
+    React.useEffect(() => {
+        setArchiveState({ archived: [], trashed: [] });
+        setActiveMenu(null);
+        setFormDialog(null);
+        setConfirmDialog(null);
+    }, [machineId, libraryOwner]);
+
+    React.useEffect(() => {
+        void refreshArchiveState(false);
+    }, [refreshArchiveState]);
+
+    React.useEffect(() => {
+        if (!props.libraryOpen) {
+            setActiveMenu(prev => (prev && (prev.key.startsWith('archive:') || prev.key.startsWith('trash:')) ? null : prev));
+        } else {
+            void refreshArchiveState(true);
+        }
+    }, [props.libraryOpen, refreshArchiveState]);
+
+    const handleToggleProjectVisibility = React.useCallback(
+        (project: GoalProject, currentlyInWorkspace: boolean) => {
             try {
-                const nextFavorite = !feature.pinned;
-                if (!nextFavorite && feature.libraryKind === 'feature') {
-                    // projectLibrary.ts deletes records when !favorite && state === 'active'.
-                    // If parent project was favorited, migrate favorite to remaining pinned siblings and clear parent.
-                    const normProject = normalizeArchivePath(feature.projectPath);
-                    const parentFav = libraryItems.find(
-                        item => item.kind === 'project' && normalizeArchivePath(item.projectPath) === normProject && item.favorite,
-                    );
-                    if (parentFav) {
-                        updateLibraryItem(machineId, 'project', parentFav.projectPath, { favorite: false, state: 'active' }, libraryOwner);
-                        for (const sibling of allFeatures) {
-                            if (
-                                normalizeArchivePath(sibling.projectPath) === normProject
-                                && normalizeArchivePath(sibling.featurePath) !== normalizeArchivePath(feature.featurePath)
-                                && sibling.pinned
-                                && !sibling.archived
-                            ) {
-                                updateLibraryItem(
-                                    machineId,
-                                    'feature',
-                                    sibling.featurePath,
-                                    { favorite: true, title: sibling.title, parentProjectPath: sibling.projectPath, state: 'active' },
-                                    libraryOwner,
-                                );
-                            }
+                const normTarget = normalizeArchivePath(project.projectPath);
+                const hasExplicitPins = allFeatures.some(item => item.pinned && !item.archived);
+                if (currentlyInWorkspace) {
+                    // Transition cleanly from fallback mode by pinning remaining visible projects before hiding target.
+                    if (!hasExplicitPins) {
+                        for (const group of projectGroups) {
+                            const normGroup = normalizeArchivePath(group.projectPath);
+                            if (normGroup === normTarget || group.ephemeral) continue;
+                            updateLibraryItem(
+                                machineId,
+                                'project',
+                                group.projectPath,
+                                { favorite: true, hiddenFromWorkspace: false, title: group.title, state: 'active' },
+                                libraryOwner,
+                            );
                         }
                     }
-                }
-                const targetPath = feature.libraryKind === 'project' ? feature.projectPath : feature.featurePath;
-                updateLibraryItem(
-                    machineId,
-                    feature.libraryKind,
-                    targetPath,
-                    {
-                        favorite: nextFavorite,
-                        title: feature.title,
-                        parentProjectPath: feature.projectPath,
-                        state: 'active',
-                    },
-                    libraryOwner,
-                );
-                // If unpinning a direct project that also had a legacy feature-level favorite, clear it too.
-                if (!nextFavorite && feature.libraryKind === 'project') {
-                    const normFeat = normalizeArchivePath(feature.featurePath);
-                    const legacyFeat = libraryItems.find(
-                        item => item.kind === 'feature' && normalizeArchivePath(item.projectPath) === normFeat && item.favorite,
-                    );
-                    if (legacyFeat) {
-                        updateLibraryItem(machineId, 'feature', legacyFeat.projectPath, { favorite: false, state: 'active' }, libraryOwner);
+                    // Clear any legacy feature-level pins under this project so it truly leaves Active Workspace.
+                    for (const entry of libraryItems) {
+                        if (
+                            entry.kind === 'feature'
+                            && entry.favorite
+                            && (
+                                normalizeArchivePath(entry.parentProjectPath ?? '') === normTarget
+                                || normalizeArchivePath(entry.projectPath) === normTarget
+                                || normalizeArchivePath(entry.projectPath).startsWith(`${normTarget}/`)
+                            )
+                        ) {
+                            updateLibraryItem(machineId, 'feature', entry.projectPath, { favorite: false, state: 'active' }, libraryOwner);
+                        }
                     }
+                    updateLibraryItem(
+                        machineId,
+                        'project',
+                        project.projectPath,
+                        { favorite: false, hiddenFromWorkspace: true, title: project.title, state: 'active' },
+                        libraryOwner,
+                    );
+                } else {
+                    updateLibraryItem(
+                        machineId,
+                        'project',
+                        project.projectPath,
+                        { favorite: true, hiddenFromWorkspace: false, title: project.title, state: 'active' },
+                        libraryOwner,
+                    );
                 }
             } catch (err) {
                 setActionError(err instanceof Error ? err.message : String(err));
             }
         },
-        [machineId, libraryOwner, libraryItems, allFeatures],
+        [machineId, libraryOwner, libraryItems, allFeatures, projectGroups],
     );
 
     const handleNewGlobalSession = React.useCallback(
@@ -765,6 +887,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         (feature: ActiveWorkspaceFeature, task: GoalTask) => {
             setActionError(null);
             const key = taskHistoryKey(feature.featurePath, task.id);
+            setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
             setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
             setExpandedTasks(v => ({ ...v, [key]: true }));
             const board = activeBoards.boards[feature.featurePath];
@@ -815,6 +938,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         (feature: ActiveWorkspaceFeature, task: GoalTask, sessionId: string) => {
             setActionError(null);
             const key = taskHistoryKey(feature.featurePath, task.id);
+            setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
             setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
             setExpandedTasks(v => ({ ...v, [key]: true }));
             setActiveCenterTab('chat');
@@ -832,6 +956,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const handleSelectGlobal = React.useCallback(
         (feature: ActiveWorkspaceFeature, sessionId?: string) => {
             setActionError(null);
+            setExpandedProjects(v => ({ ...v, [feature.projectPath]: true }));
             setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
             setExpandedGlobals(v => ({ ...v, [feature.featurePath]: true }));
             setActiveCenterTab('chat');
@@ -845,6 +970,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [navigateSafe, offline, readOnly, locationKey],
     );
 
+    const handleToggleProject = React.useCallback((pp: string) => {
+        setExpandedProjects(prev => ({ ...prev, [pp]: !prev[pp] }));
+    }, []);
     const handleToggleFeature = React.useCallback((fp: string) => {
         setExpandedFeatures(prev => ({ ...prev, [fp]: !prev[fp] }));
     }, []);
@@ -854,11 +982,973 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const handleToggleGlobal = React.useCallback((fp: string) => {
         setExpandedGlobals(prev => ({ ...prev, [fp]: !prev[fp] }));
     }, []);
-    const handleOpenLibrary = React.useCallback(() => onLibraryOpenChange(true), [onLibraryOpenChange]);
+    const handleOpenLibrary = React.useCallback(() => {
+        setActiveMenu(null);
+        setManageError(null);
+        setLibraryInitialTab('all');
+        onLibraryOpenChange(true);
+    }, [onLibraryOpenChange]);
+    const handleOpenTrash = React.useCallback(() => {
+        setActiveMenu(null);
+        setManageError(null);
+        setLibraryInitialTab('trash');
+        onLibraryOpenChange(true);
+    }, [onLibraryOpenChange]);
     const handleCollapseLeft = React.useCallback(() => handleManualLeftOpen(false), [handleManualLeftOpen]);
     const handleNewGlobalFromTree = React.useCallback((feature: ActiveWorkspaceFeature) => { void handleNewGlobalSession(feature); }, [handleNewGlobalSession]);
     const handleNewTaskFromTree = React.useCallback((feature: ActiveWorkspaceFeature, task: GoalTask) => { void handleStartTaskSession(feature, task, 'chat', true); }, [handleStartTaskSession]);
     const handleExecTaskFromTree = React.useCallback((feature: ActiveWorkspaceFeature, task: GoalTask) => { void handleStartTaskSession(feature, task, 'execute', true); }, [handleStartTaskSession]);
+
+    const menuDismissedAtRef = React.useRef(0);
+    const closeActiveMenu = React.useCallback(() => {
+        menuDismissedAtRef.current = Date.now();
+        setActiveMenu(null);
+    }, []);
+    const openOrToggleMenu = React.useCallback((next: AnchoredMenuState) => {
+        setActiveMenu(prev => (prev?.key === next.key ? null : next));
+    }, []);
+
+    const handleOpenCreateProjectDialog = React.useCallback(() => {
+        if (readOnly || offline || !machineId) return;
+        setActiveMenu(null);
+        onLibraryOpenChange(false);
+        setManageError(null);
+        setFormDialog({
+            mode: 'create',
+            kind: 'project',
+            parentTrail: [],
+            existingSiblingTitles: projects.map(p => p.title),
+        });
+    }, [readOnly, offline, machineId, projects, onLibraryOpenChange]);
+
+    const resolveLiveSessionForAction = React.useCallback(async (sessionId: string) => {
+        let live = storage.getState().sessions[sessionId];
+        if (!live) {
+            const hydrated = await ensureSessionHydratedWithRetry(sessionId).catch(() => false);
+            if (hydrated) live = storage.getState().sessions[sessionId];
+        }
+        if (!live) throw new Error(t('session.conversationActionUnavailable'));
+        return live;
+    }, []);
+
+    const handleArchiveTreeSession = React.useCallback(async (sess: TreeSessionRow) => {
+        if (manageBusy || offline || readOnly) return;
+        const owner = accountKey();
+        setManageBusy(true);
+        setActionError(null);
+        try {
+            const live = await resolveLiveSessionForAction(sess.sessionId);
+            await bulkArchiveSessions([live]);
+            await sync.refreshSessions().catch(() => undefined);
+            if (!aliveRef.current || accountKey() !== owner) return;
+            await activeBoards.refreshAll();
+            if (selectedSessionId === sess.sessionId) {
+                navigateSafe({ conversation: undefined, author: undefined });
+            }
+        } catch (err) {
+            if (aliveRef.current && accountKey() === owner) {
+                setActionError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (aliveRef.current && accountKey() === owner) setManageBusy(false);
+        }
+    }, [manageBusy, offline, readOnly, resolveLiveSessionForAction, activeBoards, selectedSessionId, navigateSafe]);
+
+    const handleDeleteTreeSession = React.useCallback(async (sess: TreeSessionRow) => {
+        if (manageBusy || offline || readOnly) return;
+        const owner = accountKey();
+        const confirmed = await Modal.confirm(
+            t('sessionInfo.deleteSession'),
+            t('sessionInfo.deleteSessionWarning'),
+        );
+        if (!confirmed || !aliveRef.current || accountKey() !== owner) return;
+        setManageBusy(true);
+        setActionError(null);
+        try {
+            const live = await resolveLiveSessionForAction(sess.sessionId);
+            await bulkDeleteSessions([live]);
+            removeProjectSessionFromCache(sess.sessionId);
+            await sync.refreshSessions().catch(() => undefined);
+            if (!aliveRef.current || accountKey() !== owner) return;
+            await activeBoards.refreshAll();
+            if (selectedSessionId === sess.sessionId) {
+                navigateSafe({ conversation: undefined, author: undefined });
+            }
+        } catch (err) {
+            if (aliveRef.current && accountKey() === owner) {
+                setActionError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (aliveRef.current && accountKey() === owner) setManageBusy(false);
+        }
+    }, [manageBusy, offline, readOnly, resolveLiveSessionForAction, activeBoards, selectedSessionId, navigateSafe]);
+
+    const computeProjectCounts = React.useCallback((projectPath: string): GoalManagedCounts | undefined => {
+        const raw = projects.find(p => normalizeArchivePath(p.projectPath) === normalizeArchivePath(projectPath));
+        if (!raw) return undefined;
+        let tasks = activeBoards.boards[raw.projectPath]?.snapshot.tasks.length ?? 0;
+        for (const f of raw.features) {
+            tasks += activeBoards.boards[f.featurePath]?.snapshot.tasks.length ?? 0;
+        }
+        const features = raw.features.length;
+        if (!features && !tasks) return undefined;
+        return { features, tasks };
+    }, [projects, activeBoards.boards]);
+
+    const handleOpenProjectMenu = React.useCallback(
+        (group: WorkspaceProjectGroup, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => {
+            const raw = projects.find(p => normalizeArchivePath(p.projectPath) === normalizeArchivePath(group.projectPath));
+            const inWorkspace = activeProjectPaths.has(normalizeArchivePath(group.projectPath));
+            const projectObj: GoalProject = raw ?? {
+                projectPath: group.projectPath,
+                title: group.title,
+                summary: group.summary,
+                features: [],
+            };
+            const directBoardTasks = activeBoards.boards[group.projectPath]?.snapshot.tasks ?? [];
+            const items: ActionMenuItem[] = [
+                {
+                    type: 'item',
+                    id: 'new-feature',
+                    label: copy.newFeature,
+                    icon: 'folder-open-outline',
+                    testID: 'menu-action-new-feature',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'create',
+                            kind: 'feature',
+                            parentPath: group.projectPath,
+                            parentTrail: [{ kind: 'project', title: group.title, path: group.projectPath }],
+                            existingSiblingTitles: (raw?.features ?? []).map(f => f.title),
+                        });
+                    },
+                },
+                ...(group.features.length === 0 ? [{
+                    type: 'item' as const,
+                    id: 'new-direct-task',
+                    label: copy.newTask,
+                    icon: 'add-circle-outline' as const,
+                    testID: 'menu-action-new-task',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'create',
+                            kind: 'task',
+                            parentPath: group.projectPath,
+                            parentTrail: [{ kind: 'project', title: group.title, path: group.projectPath }],
+                            existingSiblingTitles: directBoardTasks.map(item => item.title),
+                        });
+                    },
+                }] : []),
+                {
+                    type: 'item',
+                    id: 'new-project-chat',
+                    label: `${copy.newShort}${copy.projectChat}`,
+                    icon: 'chatbubble-outline',
+                    testID: 'menu-action-new-project-chat',
+                    onPress: () => { void handleNewGlobalSession(group.projectScope); },
+                },
+                { type: 'divider', id: 'div-1' },
+                {
+                    type: 'item',
+                    id: 'rename',
+                    label: copy.rename,
+                    icon: 'pencil-outline',
+                    testID: 'menu-action-rename',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'rename',
+                            kind: 'project',
+                            targetPath: group.projectPath,
+                            initialTitle: group.title,
+                            parentTrail: [],
+                            existingSiblingTitles: projects
+                                .filter(p => normalizeArchivePath(p.projectPath) !== normalizeArchivePath(group.projectPath))
+                                .map(p => p.title),
+                        });
+                    },
+                },
+                { type: 'divider', id: 'div-2' },
+                {
+                    type: 'item',
+                    id: 'toggle-workspace',
+                    label: inWorkspace ? copy.unpinFromWorkspace : copy.pinToWorkspace,
+                    icon: inWorkspace ? 'remove-circle-outline' : 'add-circle-outline',
+                    testID: 'menu-action-toggle-workspace',
+                    onPress: () => handleToggleProjectVisibility(projectObj, inWorkspace),
+                },
+                {
+                    type: 'item',
+                    id: 'archive',
+                    label: copy.archiveProject,
+                    icon: 'archive-outline',
+                    testID: 'menu-action-archive',
+                    onPress: () => {
+                        setManageError(null);
+                        setConfirmDialog({
+                            action: 'archive',
+                            kind: 'project',
+                            title: group.title,
+                            parentLabel: copy.topLevelProject,
+                            targetPath: group.projectPath,
+                            summary: computeProjectCounts(group.projectPath),
+                        });
+                    },
+                },
+                {
+                    type: 'item',
+                    id: 'delete',
+                    label: copy.deleteProject,
+                    icon: 'trash-outline',
+                    destructive: true,
+                    testID: 'menu-action-delete',
+                    onPress: () => {
+                        setManageError(null);
+                        setConfirmDialog({
+                            action: 'delete',
+                            kind: 'project',
+                            title: group.title,
+                            parentLabel: copy.topLevelProject,
+                            targetPath: group.projectPath,
+                            summary: computeProjectCounts(group.projectPath),
+                        });
+                    },
+                },
+            ];
+            openOrToggleMenu({
+                key: `project:${group.projectPath}`,
+                captionKind: copy.kindProject,
+                captionTitle: group.title,
+                anchor,
+                triggerElement: triggerEl,
+                align: 'beside',
+                items,
+            });
+        },
+        [projects, activeBoards.boards, activeProjectPaths, copy, handleNewGlobalSession, handleToggleProjectVisibility, computeProjectCounts, openOrToggleMenu],
+    );
+
+    const handleOpenFeatureMenu = React.useCallback(
+        (feature: ActiveWorkspaceFeature, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => {
+            const parentProject = projects.find(p => normalizeArchivePath(p.projectPath) === normalizeArchivePath(feature.projectPath));
+            const featureBoard = activeBoards.boards[feature.featurePath];
+            const featureTasks = featureBoard?.snapshot.tasks ?? [];
+            const moveOptions = projects
+                .filter(p => normalizeArchivePath(p.projectPath) !== normalizeArchivePath(feature.projectPath))
+                .map(p => ({
+                    path: p.projectPath,
+                    label: p.title,
+                    trail: [{ kind: 'project' as const, title: p.title, path: p.projectPath }],
+                }));
+            const items: ActionMenuItem[] = [
+                {
+                    type: 'item',
+                    id: 'new-task',
+                    label: copy.newTask,
+                    icon: 'add-circle-outline',
+                    testID: 'menu-action-new-task',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'create',
+                            kind: 'task',
+                            parentPath: feature.featurePath,
+                            parentTrail: [
+                                { kind: 'project', title: feature.projectTitle, path: feature.projectPath },
+                                { kind: 'feature', title: feature.title, path: feature.featurePath },
+                            ],
+                            existingSiblingTitles: featureTasks.map(item => item.title),
+                        });
+                    },
+                },
+                {
+                    type: 'item',
+                    id: 'new-feature-chat',
+                    label: `${copy.newShort}${copy.featureChat}`,
+                    icon: 'chatbubble-outline',
+                    testID: 'menu-action-new-feature-chat',
+                    onPress: () => { void handleNewGlobalSession(feature); },
+                },
+                { type: 'divider', id: 'div-1' },
+                {
+                    type: 'item',
+                    id: 'rename',
+                    label: copy.rename,
+                    icon: 'pencil-outline',
+                    testID: 'menu-action-rename',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'rename',
+                            kind: 'feature',
+                            targetPath: feature.featurePath,
+                            initialTitle: feature.title,
+                            parentTrail: [{ kind: 'project', title: feature.projectTitle, path: feature.projectPath }],
+                            existingSiblingTitles: (parentProject?.features ?? [])
+                                .filter(f => normalizeArchivePath(f.featurePath) !== normalizeArchivePath(feature.featurePath))
+                                .map(f => f.title),
+                        });
+                    },
+                },
+                {
+                    type: 'item',
+                    id: 'move',
+                    label: copy.moveToProject,
+                    icon: 'swap-horizontal-outline',
+                    testID: 'menu-action-move',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'move',
+                            kind: 'feature',
+                            targetPath: feature.featurePath,
+                            title: feature.title,
+                            currentLocationLabel: feature.projectTitle,
+                            options: moveOptions,
+                        });
+                    },
+                },
+                { type: 'divider', id: 'div-2' },
+                {
+                    type: 'item',
+                    id: 'archive',
+                    label: copy.archiveFeature,
+                    icon: 'archive-outline',
+                    testID: 'menu-action-archive',
+                    onPress: () => {
+                        setManageError(null);
+                        setConfirmDialog({
+                            action: 'archive',
+                            kind: 'feature',
+                            title: feature.title,
+                            parentLabel: feature.projectTitle,
+                            targetPath: feature.featurePath,
+                            summary: featureTasks.length ? { features: 0, tasks: featureTasks.length } : undefined,
+                        });
+                    },
+                },
+                {
+                    type: 'item',
+                    id: 'delete',
+                    label: copy.deleteFeature,
+                    icon: 'trash-outline',
+                    destructive: true,
+                    testID: 'menu-action-delete',
+                    onPress: () => {
+                        setManageError(null);
+                        setConfirmDialog({
+                            action: 'delete',
+                            kind: 'feature',
+                            title: feature.title,
+                            parentLabel: feature.projectTitle,
+                            targetPath: feature.featurePath,
+                            summary: featureTasks.length ? { features: 0, tasks: featureTasks.length } : undefined,
+                        });
+                    },
+                },
+            ];
+            openOrToggleMenu({
+                key: `feature:${feature.featurePath}`,
+                captionKind: copy.kindFeature,
+                captionTitle: feature.title,
+                anchor,
+                triggerElement: triggerEl,
+                align: 'beside',
+                items,
+            });
+        },
+        [projects, activeBoards.boards, copy, handleNewGlobalSession, openOrToggleMenu],
+    );
+
+    const handleOpenTaskMenu = React.useCallback(
+        (feature: ActiveWorkspaceFeature, task: GoalTask, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => {
+            const featureBoard = activeBoards.boards[feature.featurePath];
+            const siblingTasks = (featureBoard?.snapshot.tasks ?? []).filter(item => item.id !== task.id);
+            const parentTrail: Array<{ kind: 'project' | 'feature'; title: string; path: string }> = feature.isDirect
+                ? [{ kind: 'project', title: feature.projectTitle, path: feature.projectPath }]
+                : [
+                    { kind: 'project', title: feature.projectTitle, path: feature.projectPath },
+                    { kind: 'feature', title: feature.title, path: feature.featurePath },
+                ];
+            const moveOptions: Array<{ path: string; label: string; trail: Array<{ kind: 'project' | 'feature'; title: string; path: string }> }> = [];
+            for (const proj of projects) {
+                for (const sub of proj.features) {
+                    if (normalizeArchivePath(sub.featurePath) === normalizeArchivePath(feature.featurePath)) continue;
+                    moveOptions.push({
+                        path: sub.featurePath,
+                        label: `${proj.title} / ${sub.title}`,
+                        trail: [
+                            { kind: 'project', title: proj.title, path: proj.projectPath },
+                            { kind: 'feature', title: sub.title, path: sub.featurePath },
+                        ],
+                    });
+                }
+                if (proj.direct && normalizeArchivePath(proj.direct.featurePath) !== normalizeArchivePath(feature.featurePath)) {
+                    moveOptions.push({
+                        path: proj.direct.featurePath,
+                        label: proj.title,
+                        trail: [{ kind: 'project', title: proj.title, path: proj.projectPath }],
+                    });
+                }
+            }
+            const taskDir = taskDirectoryPath(task);
+            const items: ActionMenuItem[] = [
+                {
+                    type: 'item',
+                    id: 'new-task-session',
+                    label: copy.newSession,
+                    icon: 'chatbubble-outline',
+                    testID: 'menu-action-new-task-session',
+                    onPress: () => { void handleStartTaskSession(feature, task, 'chat', true); },
+                },
+                { type: 'divider', id: 'div-1' },
+                {
+                    type: 'item',
+                    id: 'edit-task',
+                    label: copy.editTask,
+                    icon: 'pencil-outline',
+                    testID: 'menu-action-edit-task',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'rename',
+                            kind: 'task',
+                            targetPath: taskDir,
+                            taskId: task.id,
+                            initialTitle: task.title,
+                            initialSummary: task.goal,
+                            initialStatus: task.status,
+                            parentTrail,
+                            existingSiblingTitles: siblingTasks.map(item => item.title),
+                        });
+                    },
+                },
+                {
+                    type: 'item',
+                    id: 'move-task',
+                    label: copy.moveToFeature,
+                    icon: 'swap-horizontal-outline',
+                    testID: 'menu-action-move',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'move',
+                            kind: 'task',
+                            targetPath: taskDir,
+                            taskId: task.id,
+                            title: task.title,
+                            currentLocationLabel: feature.isDirect ? feature.projectTitle : `${feature.projectTitle} / ${feature.title}`,
+                            options: moveOptions,
+                        });
+                    },
+                },
+                { type: 'divider', id: 'div-2' },
+                {
+                    type: 'item',
+                    id: 'archive-task',
+                    label: copy.archiveTask,
+                    icon: 'archive-outline',
+                    testID: 'menu-action-archive',
+                    onPress: () => {
+                        setManageError(null);
+                        setConfirmDialog({
+                            action: 'archive',
+                            kind: 'task',
+                            title: task.title,
+                            parentLabel: feature.isDirect ? feature.projectTitle : `${feature.projectTitle} / ${feature.title}`,
+                            targetPath: taskDir,
+                            featurePath: feature.featurePath,
+                            taskId: task.id,
+                        });
+                    },
+                },
+                {
+                    type: 'item',
+                    id: 'delete-task',
+                    label: copy.deleteTask,
+                    icon: 'trash-outline',
+                    destructive: true,
+                    testID: 'menu-action-delete',
+                    onPress: () => {
+                        setManageError(null);
+                        setConfirmDialog({
+                            action: 'delete',
+                            kind: 'task',
+                            title: task.title,
+                            parentLabel: feature.isDirect ? feature.projectTitle : `${feature.projectTitle} / ${feature.title}`,
+                            targetPath: taskDir,
+                            featurePath: feature.featurePath,
+                            taskId: task.id,
+                        });
+                    },
+                },
+            ];
+            openOrToggleMenu({
+                key: `task:${feature.featurePath}:${task.id}`,
+                captionKind: copy.kindTask,
+                captionTitle: task.title,
+                anchor,
+                triggerElement: triggerEl,
+                align: 'beside',
+                items,
+            });
+        },
+        [projects, activeBoards.boards, copy, handleStartTaskSession, openOrToggleMenu],
+    );
+
+    const handleOpenSessionMenu = React.useCallback(
+        (sess: TreeSessionRow, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => {
+            const items: ActionMenuItem[] = [
+                {
+                    type: 'item',
+                    id: 'rename-session',
+                    label: copy.rename,
+                    icon: 'pencil-outline',
+                    testID: 'menu-action-rename-session',
+                    onPress: () => {
+                        setManageError(null);
+                        setFormDialog({
+                            mode: 'rename',
+                            kind: 'session',
+                            targetPath: sess.directory,
+                            sessionId: sess.sessionId,
+                            initialTitle: sess.displayTitle,
+                            parentTrail: [],
+                            existingSiblingTitles: [],
+                        });
+                    },
+                },
+                { type: 'divider', id: 'div-1' },
+                {
+                    type: 'item',
+                    id: 'archive-session',
+                    label: copy.archiveSession,
+                    icon: 'archive-outline',
+                    testID: 'menu-action-archive-session',
+                    onPress: () => { void handleArchiveTreeSession(sess); },
+                },
+                {
+                    type: 'item',
+                    id: 'delete-session',
+                    label: copy.deleteSession,
+                    icon: 'trash-outline',
+                    destructive: true,
+                    testID: 'menu-action-delete-session',
+                    onPress: () => { void handleDeleteTreeSession(sess); },
+                },
+            ];
+            openOrToggleMenu({
+                key: `session:${sess.sessionId}`,
+                captionKind: copy.kindSession,
+                captionTitle: sess.displayTitle,
+                anchor,
+                triggerElement: triggerEl,
+                align: 'beside',
+                items,
+            });
+        },
+        [copy, handleArchiveTreeSession, handleDeleteTreeSession, openOrToggleMenu],
+    );
+
+    const ensureProjectVisibleInWorkspace = React.useCallback((projectPath: string, title?: string) => {
+        const hasExplicitPins = allFeatures.some(item => item.pinned && !item.archived);
+        const normTarget = normalizeArchivePath(projectPath);
+        if (!hasExplicitPins && projectGroups.length >= TREE_DEFAULT_FALLBACK_ACTIVE_COUNT) {
+            for (const group of projectGroups) {
+                if (group.ephemeral || normalizeArchivePath(group.projectPath) === normTarget) continue;
+                updateLibraryItem(
+                    machineId,
+                    'project',
+                    group.projectPath,
+                    { favorite: true, hiddenFromWorkspace: false, title: group.title, state: 'active' },
+                    libraryOwner,
+                );
+            }
+            updateLibraryItem(
+                machineId,
+                'project',
+                projectPath,
+                { favorite: true, hiddenFromWorkspace: false, ...(title ? { title } : {}), state: 'active' },
+                libraryOwner,
+            );
+            return;
+        }
+        if (hasExplicitPins) {
+            updateLibraryItem(
+                machineId,
+                'project',
+                projectPath,
+                { favorite: true, hiddenFromWorkspace: false, ...(title ? { title } : {}), state: 'active' },
+                libraryOwner,
+            );
+            return;
+        }
+        const wasHidden = libraryItems.some(
+            item => item.kind === 'project' && normalizeArchivePath(item.projectPath) === normTarget && item.hiddenFromWorkspace,
+        );
+        if (wasHidden) {
+            updateLibraryItem(
+                machineId,
+                'project',
+                projectPath,
+                { favorite: false, hiddenFromWorkspace: false, ...(title ? { title } : {}), state: 'active' },
+                libraryOwner,
+            );
+        }
+    }, [allFeatures, projectGroups, libraryItems, machineId, libraryOwner]);
+
+    const handleRestoreEntry = React.useCallback(async (source: 'archive' | 'trash', id: string) => {
+        if (manageBusy || offline || readOnly || !machineId) return;
+        const owner = accountKey();
+        setManageBusy(true);
+        setManageError(null);
+        setActionError(null);
+        try {
+            const res = await restoreGoalItem(machineId, { source, entryId: id });
+            if (!aliveRef.current || accountKey() !== owner) return;
+            if (res.projectPath) {
+                setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+                ensureProjectVisibleInWorkspace(res.projectPath, res.kind === 'project' ? res.title : undefined);
+            }
+            if (res.featurePath) {
+                setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
+            }
+            await Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]);
+        } catch (err) {
+            if (aliveRef.current && accountKey() === owner) {
+                setManageError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (aliveRef.current && accountKey() === owner) setManageBusy(false);
+        }
+    }, [manageBusy, offline, readOnly, machineId, ensureProjectVisibleInWorkspace, props, activeBoards, refreshArchiveState]);
+
+    const handleOpenArchiveItemMenu = React.useCallback(
+        (entry: GoalArchiveEntry, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => {
+            const items: ActionMenuItem[] = [
+                {
+                    type: 'item',
+                    id: 'restore',
+                    label: copy.restore,
+                    icon: 'refresh-outline',
+                    disabled: !!entry.restoreBlocked,
+                    testID: `menu-archive-restore-${entry.id}`,
+                    onPress: () => { void handleRestoreEntry('archive', entry.id); },
+                },
+                ...(entry.restoreBlocked ? [{ type: 'note' as const, id: 'blocked-note', text: copy.restoreBlockedHint }] : []),
+                { type: 'divider', id: 'div-1' },
+                {
+                    type: 'item',
+                    id: 'move-to-trash',
+                    label: copy.moveToTrashAction,
+                    icon: 'trash-outline',
+                    destructive: true,
+                    testID: `menu-archive-trash-${entry.id}`,
+                    onPress: () => {
+                        setManageError(null);
+                        onLibraryOpenChange(false);
+                        setConfirmDialog({
+                            action: 'delete',
+                            kind: entry.kind,
+                            title: entry.title,
+                            parentLabel: entry.parentTitle || copy.topLevelProject,
+                            archiveId: entry.id,
+                            summary: entry.summary,
+                            returnToLibraryTab: 'archived',
+                        });
+                    },
+                },
+            ];
+            openOrToggleMenu({
+                key: `archive:${entry.id}`,
+                anchor,
+                triggerElement: triggerEl,
+                align: 'right',
+                items,
+            });
+        },
+        [copy, handleRestoreEntry, onLibraryOpenChange, openOrToggleMenu],
+    );
+
+    const handleOpenTrashItemMenu = React.useCallback(
+        (entry: GoalTrashEntry, anchor: ActionMenuRect, triggerEl: HTMLElement | null) => {
+            const items: ActionMenuItem[] = [
+                {
+                    type: 'item',
+                    id: 'restore',
+                    label: copy.restore,
+                    icon: 'refresh-outline',
+                    disabled: !!entry.restoreBlocked,
+                    testID: `menu-trash-restore-${entry.id}`,
+                    onPress: () => { void handleRestoreEntry('trash', entry.id); },
+                },
+                ...(entry.restoreBlocked ? [{ type: 'note' as const, id: 'blocked-note', text: copy.restoreBlockedHint }] : []),
+                { type: 'divider', id: 'div-1' },
+                {
+                    type: 'item',
+                    id: 'purge',
+                    label: copy.purgeAction,
+                    icon: 'trash-outline',
+                    destructive: true,
+                    testID: `menu-trash-purge-${entry.id}`,
+                    onPress: () => {
+                        setManageError(null);
+                        onLibraryOpenChange(false);
+                        setConfirmDialog({
+                            action: 'purge',
+                            kind: entry.kind,
+                            title: entry.title,
+                            parentLabel: entry.parentTitle || copy.topLevelProject,
+                            trashId: entry.id,
+                            summary: entry.summary,
+                            returnToLibraryTab: 'trash',
+                        });
+                    },
+                },
+            ];
+            openOrToggleMenu({
+                key: `trash:${entry.id}`,
+                anchor,
+                triggerElement: triggerEl,
+                align: 'right',
+                items,
+            });
+        },
+        [copy, handleRestoreEntry, onLibraryOpenChange, openOrToggleMenu],
+    );
+
+    const handleRequestEmptyTrash = React.useCallback(() => {
+        if (archiveState.trashed.length === 0 || readOnly || offline) return;
+        setActiveMenu(null);
+        setManageError(null);
+        onLibraryOpenChange(false);
+        const totalFeatures = archiveState.trashed.reduce((sum, item) => sum + (item.summary?.features ?? 0), 0);
+        const totalTasks = archiveState.trashed.reduce((sum, item) => sum + (item.summary?.tasks ?? 0), 0);
+        setConfirmDialog({
+            action: 'emptyTrash',
+            count: archiveState.trashed.length,
+            summary: totalFeatures || totalTasks ? { features: totalFeatures, tasks: totalTasks } : undefined,
+            returnToLibraryTab: 'trash',
+        });
+    }, [archiveState.trashed, readOnly, offline, onLibraryOpenChange]);
+
+    const handleSubmitCreate = React.useCallback(async (payload: {
+        kind: GoalManagedKind;
+        parentPath?: string;
+        title: string;
+        summary?: string;
+        status?: 'pending' | 'running' | 'review' | 'done' | 'blocked';
+    }) => {
+        if (manageBusy || offline || readOnly || !machineId) return;
+        const owner = accountKey();
+        setManageBusy(true);
+        setManageError(null);
+        try {
+            const res = await createGoalItem(machineId, payload);
+            if (!aliveRef.current || accountKey() !== owner) return;
+            setFormDialog(null);
+            const hasExplicitPins = allFeatures.some(item => item.pinned && !item.archived);
+            if (payload.kind === 'project' && res.projectPath) {
+                ensureProjectVisibleInWorkspace(res.projectPath, payload.title);
+                setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+                if (res.featurePath) setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
+                navigateSafe({ project: res.projectPath, feature: res.featurePath ?? res.projectPath, task: undefined, conversation: undefined });
+            } else if (payload.kind === 'feature' && res.featurePath) {
+                if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+                setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
+                if (hasExplicitPins && res.projectPath) {
+                    const parentPinned = libraryItems.some(
+                        item => item.kind === 'project' && normalizeArchivePath(item.projectPath) === normalizeArchivePath(res.projectPath!) && item.favorite,
+                    );
+                    if (!parentPinned) {
+                        updateLibraryItem(
+                            machineId,
+                            'feature',
+                            res.featurePath,
+                            { favorite: true, title: payload.title, parentProjectPath: res.projectPath, state: 'active' },
+                            libraryOwner,
+                        );
+                    }
+                }
+                navigateSafe({ project: res.projectPath, feature: res.featurePath, task: undefined, conversation: undefined });
+            } else if (payload.kind === 'task' && res.featurePath && res.taskId) {
+                if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+                setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
+                navigateSafe({ project: res.projectPath, feature: res.featurePath, task: res.taskId, conversation: undefined });
+            }
+            await Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]);
+        } catch (err) {
+            if (aliveRef.current && accountKey() === owner) {
+                setManageError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (aliveRef.current && accountKey() === owner) setManageBusy(false);
+        }
+    }, [manageBusy, offline, readOnly, machineId, allFeatures, libraryItems, libraryOwner, ensureProjectVisibleInWorkspace, navigateSafe, props, activeBoards, refreshArchiveState]);
+
+    const handleSubmitRename = React.useCallback(async (payload: {
+        kind: GoalManagedKind | 'session';
+        targetPath: string;
+        taskId?: string;
+        sessionId?: string;
+        title: string;
+        summary?: string;
+        status?: 'pending' | 'running' | 'review' | 'done' | 'blocked';
+    }) => {
+        if (manageBusy || offline || readOnly || !machineId) return;
+        const owner = accountKey();
+        setManageBusy(true);
+        setManageError(null);
+        try {
+            if (payload.kind === 'session' && payload.sessionId) {
+                const live = await resolveLiveSessionForAction(payload.sessionId);
+                const rootId = resolveConversationRootSessionId(storage.getState().sessions, live.id) ?? live.id;
+                const root = storage.getState().sessions[rootId] ?? live;
+                if (!root.metadata) throw new Error(t('sessionInfo.renameSessionMissingMetadata'));
+                const updated = await sessionUpdateMetadata(root.id, root.metadata, root.metadataVersion, metadata => ({
+                    ...metadata,
+                    summary: { text: payload.title, updatedAt: Date.now() },
+                }));
+                const currentLive = storage.getState().sessions[root.id];
+                if (currentLive && currentLive.metadataVersion <= updated.version) {
+                    storage.getState().applySessions([{ ...currentLive, metadata: updated.metadata, metadataVersion: updated.version }]);
+                }
+                if (!aliveRef.current || accountKey() !== owner) return;
+                setFormDialog(null);
+                await activeBoards.refreshAll();
+                return;
+            }
+            if (payload.kind !== 'session') {
+                await renameGoalItem(machineId, {
+                    kind: payload.kind,
+                    targetPath: payload.targetPath,
+                    ...(payload.taskId ? { taskId: payload.taskId } : {}),
+                    title: payload.title,
+                    ...(payload.summary !== undefined ? { summary: payload.summary } : {}),
+                    ...(payload.status ? { status: payload.status } : {}),
+                });
+                if (!aliveRef.current || accountKey() !== owner) return;
+                setFormDialog(null);
+                await Promise.all([props.onRefresh(), activeBoards.refreshAll()]);
+            }
+        } catch (err) {
+            if (aliveRef.current && accountKey() === owner) {
+                setManageError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (aliveRef.current && accountKey() === owner) setManageBusy(false);
+        }
+    }, [manageBusy, offline, readOnly, machineId, resolveLiveSessionForAction, props, activeBoards]);
+
+    const handleSubmitMove = React.useCallback(async (payload: {
+        kind: 'feature' | 'task';
+        targetPath: string;
+        taskId?: string;
+        destinationParentPath: string;
+    }) => {
+        if (manageBusy || offline || readOnly || !machineId) return;
+        const owner = accountKey();
+        setManageBusy(true);
+        setManageError(null);
+        try {
+            const res = await moveGoalItem(machineId, payload);
+            if (!aliveRef.current || accountKey() !== owner) return;
+            setFormDialog(null);
+            if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+            if (res.featurePath) setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
+            navigateSafe({
+                project: res.projectPath,
+                feature: res.featurePath,
+                task: payload.kind === 'task' ? (res.taskId ?? payload.taskId) : undefined,
+                conversation: undefined,
+            });
+            await Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]);
+        } catch (err) {
+            if (aliveRef.current && accountKey() === owner) {
+                setManageError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (aliveRef.current && accountKey() === owner) setManageBusy(false);
+        }
+    }, [manageBusy, offline, readOnly, machineId, navigateSafe, props, activeBoards, refreshArchiveState]);
+
+    const closeConfirmAndReturn = React.useCallback((returnTab?: WorkspaceLibraryTab) => {
+        setConfirmDialog(null);
+        setManageError(null);
+        if (returnTab) {
+            setLibraryInitialTab(returnTab);
+            onLibraryOpenChange(true);
+        }
+    }, [onLibraryOpenChange]);
+
+    const handleConfirmAction = React.useCallback(async () => {
+        const state = confirmDialog;
+        if (!state || manageBusy || offline || readOnly || !machineId) return;
+        const owner = accountKey();
+        setManageBusy(true);
+        setManageError(null);
+        try {
+            if (state.action === 'emptyTrash') {
+                await emptyGoalTrash(machineId);
+            } else if (state.action === 'purge' && state.trashId) {
+                await purgeGoalItem(machineId, { entryId: state.trashId });
+            } else if (state.action === 'archive' && state.targetPath) {
+                await archiveGoalItem(machineId, {
+                    kind: state.kind,
+                    targetPath: state.targetPath,
+                    ...(state.taskId ? { taskId: state.taskId } : {}),
+                });
+            } else if (state.action === 'delete') {
+                await trashGoalItem(machineId, {
+                    kind: state.kind,
+                    ...(state.targetPath ? { targetPath: state.targetPath } : {}),
+                    ...(state.taskId ? { taskId: state.taskId } : {}),
+                    ...(state.archiveId ? { archiveId: state.archiveId } : {}),
+                });
+            }
+            if (!aliveRef.current || accountKey() !== owner) return;
+
+            // If the currently viewed project/feature/task was archived or moved to trash, navigate to a safe parent.
+            if (state.action !== 'emptyTrash' && state.action !== 'purge' && state.targetPath) {
+                const normTarget = normalizeArchivePath(state.targetPath);
+                const normCurrentFeature = activeFeature ? normalizeArchivePath(activeFeature.featurePath) : '';
+                const normCurrentProject = activeFeature ? normalizeArchivePath(activeFeature.projectPath) : '';
+                const normTaskFeature = state.featurePath ? normalizeArchivePath(state.featurePath) : '';
+                if (
+                    state.kind === 'task'
+                    && state.taskId
+                    && selectedTaskId === state.taskId
+                    && (
+                        (normTaskFeature && normCurrentFeature === normTaskFeature)
+                        || normTarget.startsWith(`${normCurrentFeature}/`)
+                    )
+                ) {
+                    navigateSafe({ task: undefined, conversation: undefined });
+                } else if (state.kind === 'feature' && (normCurrentFeature === normTarget || normCurrentFeature.startsWith(`${normTarget}/`))) {
+                    navigateSafe({ project: activeFeature?.projectPath, feature: undefined, task: undefined, conversation: undefined });
+                } else if (state.kind === 'project' && (normCurrentProject === normTarget || normCurrentFeature === normTarget || normCurrentFeature.startsWith(`${normTarget}/`))) {
+                    const fallback = projects.find(p => normalizeArchivePath(p.projectPath) !== normTarget);
+                    navigateSafe({
+                        project: fallback?.projectPath,
+                        feature: fallback?.direct?.featurePath ?? fallback?.features[0]?.featurePath,
+                        task: undefined,
+                        conversation: undefined,
+                    });
+                }
+            }
+
+            closeConfirmAndReturn(state.returnToLibraryTab);
+            await Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]);
+        } catch (err) {
+            if (aliveRef.current && accountKey() === owner) {
+                setManageError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (aliveRef.current && accountKey() === owner) setManageBusy(false);
+        }
+    }, [confirmDialog, manageBusy, offline, readOnly, machineId, activeFeature, selectedTaskId, projects, navigateSafe, closeConfirmAndReturn, props, activeBoards, refreshArchiveState]);
 
     const currentFeatureFileBinding = React.useMemo(() => {
         if (!activeFeature || !machineId) return undefined;
@@ -922,9 +2012,10 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const sidebarNode = (
         <ProjectActiveTreeSidebar
             machineId={machineId}
-            treeScopes={treeScopes}
-            activeCount={activeFeatures.length}
-            allFeatures={allFeatures}
+            projectGroups={projectGroups}
+            activeCount={projectGroups.length}
+            totalProjectCount={projects.length}
+            trashCount={archiveState.trashed.length}
             boards={activeBoards.boards}
             loadingFeatures={activeBoards.loadingFeatures}
             errorsByFeature={activeBoards.errorsByFeature}
@@ -943,12 +2034,15 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             onQueryChange={setTreeQuery}
             filter={treeFilter}
             onFilterChange={setTreeFilter}
+            selectedProjectPath={activeFeature?.projectPath ?? selectedProjectPath}
             selectedFeaturePath={activeFeature?.featurePath}
             selectedTaskId={currentTask?.id}
             selectedConversationId={selectedSessionId}
+            expandedProjects={expandedProjects}
             expandedFeatures={expandedFeatures}
             expandedTasks={expandedTasks}
             expandedGlobals={expandedGlobals}
+            onToggleProject={handleToggleProject}
             onToggleFeature={handleToggleFeature}
             onToggleTask={handleToggleTask}
             onToggleGlobal={handleToggleGlobal}
@@ -959,10 +2053,15 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             onOpenStewardTemplates={handleOpenStewardTemplates}
             onNewTaskSession={handleNewTaskFromTree}
             onExecuteTask={handleExecTaskFromTree}
-            onTogglePin={handleTogglePin}
+            onCreateProject={handleOpenCreateProjectDialog}
+            onOpenProjectMenu={handleOpenProjectMenu}
+            onOpenFeatureMenu={handleOpenFeatureMenu}
+            onOpenTaskMenu={handleOpenTaskMenu}
+            onOpenSessionMenu={handleOpenSessionMenu}
             onOpenLibrary={handleOpenLibrary}
+            onOpenTrash={handleOpenTrash}
             onCollapse={handleCollapseLeft}
-            busy={actionBusy}
+            busy={actionBusy || manageBusy}
             offline={offline}
             readOnly={readOnly}
             surface={props.surface}
@@ -1094,15 +2193,66 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
 
             <ProjectWorkspaceLibraryModal
                 visible={props.libraryOpen}
-                onClose={() => onLibraryOpenChange(false)}
-                features={allFeatures}
-                onTogglePin={handleTogglePin}
-                onSelectFeature={feature => {
-                    setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
-                    navigateSafe({ project: feature.projectPath, feature: feature.featurePath, task: undefined, conversation: undefined });
+                initialTab={libraryInitialTab}
+                onClose={() => {
+                    if (activeMenu || Date.now() - menuDismissedAtRef.current < 350) {
+                        setActiveMenu(null);
+                        return;
+                    }
+                    setManageError(null);
+                    onLibraryOpenChange(false);
                 }}
-                onCreateProject={props.onCreateNewProject}
-                createDisabled={readOnly || offline || actionBusy || !machineId}
+                projects={projects}
+                activeProjectPaths={activeProjectPaths}
+                archived={archiveState.archived}
+                trashed={archiveState.trashed}
+                loadingArchiveState={loadingArchiveState}
+                error={manageError}
+                overlay={
+                    activeMenu && (activeMenu.key.startsWith('archive:') || activeMenu.key.startsWith('trash:')) ? (
+                        <AnchoredActionMenu menu={activeMenu} onClose={closeActiveMenu} portal={false} />
+                    ) : null
+                }
+                onToggleProjectVisibility={handleToggleProjectVisibility}
+                onSelectProject={project => {
+                    const targetFeature = project.direct?.featurePath ?? project.features[0]?.featurePath;
+                    setExpandedProjects(v => ({ ...v, [project.projectPath]: true }));
+                    if (targetFeature) setExpandedFeatures(v => ({ ...v, [targetFeature]: true }));
+                    navigateSafe({ project: project.projectPath, feature: targetFeature, task: undefined, conversation: undefined });
+                }}
+                onCreateProject={handleOpenCreateProjectDialog}
+                onOpenArchiveItemMenu={handleOpenArchiveItemMenu}
+                onOpenTrashItemMenu={handleOpenTrashItemMenu}
+                onRequestEmptyTrash={handleRequestEmptyTrash}
+                createDisabled={readOnly || offline || actionBusy || manageBusy || !machineId}
+                readOnly={readOnly}
+                offline={offline}
+            />
+
+            <GoalCreateOrEditDialog
+                state={formDialog}
+                busy={manageBusy}
+                error={manageError}
+                onCancel={() => {
+                    setFormDialog(null);
+                    setManageError(null);
+                }}
+                onSubmitCreate={payload => { void handleSubmitCreate(payload); }}
+                onSubmitRename={payload => { void handleSubmitRename(payload); }}
+                onSubmitMove={payload => { void handleSubmitMove(payload); }}
+            />
+
+            <GoalActionConfirmDialog
+                state={confirmDialog}
+                busy={manageBusy}
+                error={manageError}
+                onCancel={() => closeConfirmAndReturn(confirmDialog?.returnToLibraryTab)}
+                onConfirm={() => { void handleConfirmAction(); }}
+            />
+
+            <AnchoredActionMenu
+                menu={activeMenu && !(activeMenu.key.startsWith('archive:') || activeMenu.key.startsWith('trash:')) ? activeMenu : null}
+                onClose={closeActiveMenu}
             />
 
             <ProjectStewardTemplateModal
