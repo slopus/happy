@@ -19,6 +19,9 @@ public struct QRScannerLayout: Equatable, Sendable {
         public static let viewfinderMinVerticalMargin: CGFloat = 120
         public static let viewfinderCornerRadius: CGFloat = 20
         public static let hintMarginTop: CGFloat = 24
+        /// The H's progress under the viewfinder, and the hint under it.
+        public static let progressMarginTop: CGFloat = 16
+        public static let progressHintSpacing: CGFloat = 8
         /// Between the close button and the explanation under it.
         public static let explanationMarginTop: CGFloat = 16
         public static let textPaddingHorizontal: CGFloat = 32
@@ -167,15 +170,22 @@ public struct QRScannerLayout: Equatable, Sendable {
             // Under the explanation, the hint's room still kept below.
             let lowest = explained.map { $0.maxY + M.hintMarginTop }
             if let lowest { side = min(side, safe.maxY - M.viewfinderMinVerticalMargin - lowest) }
-            side = max(0, side)
-            let finder = CGRect(x: safe.midX - side / 2, y: max(safe.midY - side / 2, lowest ?? -.greatestFiniteMagnitude), width: side, height: side)
+            // Over the hint, whether or not the H's pages are arriving, so
+            // the viewfinder (the camera's target) stays put when they do;
+            // at large text it shrinks and rises for both to fit.
+            let hintHeight = hint.height(fitting: textWidth)
+            let below = M.progressMarginTop + PrismProgressLayout.side + M.progressHintSpacing + hintHeight + M.closeButtonMargin
+            let highest = lowest ?? (close.maxY + M.closeButtonMargin)
+            let deepest = safe.maxY - below
+            side = max(0, min(side, deepest - highest))
+            let finder = CGRect(x: safe.midX - side / 2, y: max(min(safe.midY - side / 2, deepest - side), highest), width: side, height: side)
             viewfinder = finder
             if receiving {
                 let size = PrismProgressLayout.side
-                progress = CGRect(x: finder.midX - size / 2, y: finder.maxY + 16, width: size, height: size)
+                progress = CGRect(x: finder.midX - size / 2, y: finder.maxY + M.progressMarginTop, width: size, height: size)
             }
-            let hintY = progress.map { $0.maxY + 8 } ?? (finder.maxY + M.hintMarginTop)
-            self.hint = CGRect(x: textX, y: hintY, width: textWidth, height: hint.height(fitting: textWidth))
+            let hintY = progress.map { $0.maxY + M.progressHintSpacing } ?? (finder.maxY + M.hintMarginTop)
+            self.hint = CGRect(x: textX, y: hintY, width: textWidth, height: hintHeight)
             message = nil
             button = nil
         case .message(let text, let button):
