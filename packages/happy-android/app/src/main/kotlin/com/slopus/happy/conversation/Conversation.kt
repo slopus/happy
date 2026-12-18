@@ -72,9 +72,11 @@ data class ComposerFocus(val serial: Int, val cursor: Int)
 /**
  * A new chat before its first send has made it: what it will be, and whether a first message has fixed it ([locked]).
  * [bots] is false where people make no bots (Happy Cloud's come from its admin bot): it is a task, with no choice.
+ * [privateTasks]: its server makes private tasks, so the bar offers Private. A draft task made at once is new work
+ * still, until its first message.
  */
 @Immutable
-data class NewWork(val choice: WorkChoice, val locked: Boolean = false, val bots: Boolean = true)
+data class NewWork(val choice: WorkChoice, val locked: Boolean = false, val bots: Boolean = true, val privateTasks: Boolean = false)
 
 /** A run's status, when it began and ended, and why it ended (`run.*` metadata). */
 internal data class RunInfo(val status: String, val startedAt: Long?, val endedAt: Long? = null, val reason: String? = null, val standalone: Boolean = false) {
@@ -190,6 +192,8 @@ class Conversation(
      * text is the agent's draft. Its first message publishes it.
      */
     private val draftTask: Boolean = false,
+    /** Whether its server makes private tasks (health's `capabilities.privateTasks`): new work offers Private. */
+    private val privateTasks: () -> Boolean = { false },
     /** The answer to `POST /v0/tasks` or `/v0/bots`, so home lists it at once. */
     private val onTaskCreated: (JsonObject) -> Unit = {},
     private val lane: CoroutineContext = Dispatchers.Default.limitedParallelism(1),
@@ -308,7 +312,7 @@ class Conversation(
             loaded = newTask != null,
             draft = initialDraft,
             knownTitle = knownTitle,
-            newWork = newTask?.let { NewWork(initialChoice.takeIf { makesBots || it.kind != WorkKind.Bot } ?: WorkChoice(), bots = makesBots) },
+            newWork = newTask?.let { NewWork(initialChoice.takeIf { makesBots || it.kind != WorkKind.Bot } ?: WorkChoice(), bots = makesBots, privateTasks = privateTasks()) },
             // New work opens with the keyboard up, in its composer (iOS's focus with the push).
             composerFocus = newTask?.let { ComposerFocus(1, initialDraft.length) },
         ),
@@ -404,6 +408,18 @@ class Conversation(
     private var draftSave: Job? = null
 
     private val created: Boolean get() = newTask == null
+
+    /**
+     * A draft task, made here as the chat opened or opened here empty, that no message has
+     * published yet: it is still new work, so Private and its timer can change ([followDraft]).
+     */
+    private var draftOpen = false
+    /** The task the chat is, once made here or told ([followDraft]). */
+    private var taskId: String? = null
+    /** Private and its timer as the computer last took them; null until the task is made or told. */
+    private var toldPrivacy: TaskPrivacy? = null
+    private val privacyLock = Mutex()
+    private val draftPending: Boolean get() = draftOpen && outgoing.isEmpty() && messages.isEmpty()
 
     internal val submitting = MutableStateFlow(0)
 
@@ -1631,9 +1647,64 @@ class Conversation(
     /** A new chat's Task or Bot and name, as picked; fixed once its first message is in. */
     fun setChoice(next: WorkChoice) {
         scope.launch(lane) {
-            if (created || locked || next == choice || (!makesBots && next.kind == WorkKind.Bot)) return@launch
+            if (locked || next == choice || (!makesBots && next.kind == WorkKind.Bot)) return@launch
+            // A draft made already takes only Private and its timer, told to the computer at once.
+            if (created && !(draftPending && next.kind == WorkKind.Task)) return@launch
             choice = next
             publish()
+            if (created) launch {
+                try {
+                    settlePrivacy()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Its first message waits for it and tries again ([pump]).
+                    publish { it.copy(alert = describe(e)) }
+                }
+            }
+        }
+    }
+
+    /**
+     * What the catalog says of the task this chat is: a draft opened here empty is new work still
+     * ([draftOpen]), its Private as the computer has it; published (here or elsewhere), it is not.
+     * [draft] null: the catalog doesn't have the task yet, which says nothing.
+     */
+    fun followDraft(taskId: String?, draft: Boolean?, private: Boolean) {
+        scope.launch(lane) {
+            if (!created || draft == null) return@launch
+            val open = draft && taskId != null && (draftOpen || (outgoing.isEmpty() && messages.isEmpty()))
+            if (open == draftOpen && (taskId == null || taskId == this@Conversation.taskId)) return@launch
+            if (open && toldPrivacy == null) {
+                toldPrivacy = TaskPrivacy(private, null)
+                choice = choice.copy(kind = WorkKind.Task, private = private)
+            }
+            if (taskId != null) this@Conversation.taskId = taskId
+            draftOpen = open
+            publish()
+        }
+    }
+
+    /**
+     * Tells the computer Private and its timer as last chosen, once the task is made: on first,
+     * then the timer; off, the timer cleared first, while the task may still take one. One at a
+     * time; a failure is thrown, and the next asks again. Every send waits for it ([pump]), so
+     * nothing is published that the person chose to keep private.
+     */
+    private suspend fun settlePrivacy() {
+        privacyLock.withLock {
+            while (true) {
+                val id = taskId ?: return
+                val told = toldPrivacy ?: return
+                val wanted = choice.privacy
+                if (told == wanted) return
+                if (wanted.private && !told.private) api.setTaskPrivate(id, true)
+                if ((wanted.private || told.selfDestructAfterMs != null) && wanted.selfDestructAfterMs != told.selfDestructAfterMs) {
+                    api.setTaskSelfDestruct(id, wanted.selfDestructAfterMs)
+                }
+                if (!wanted.private && told.private) api.setTaskPrivate(id, false)
+                toldPrivacy = wanted
+            }
         }
     }
 
@@ -1755,6 +1826,8 @@ class Conversation(
                     next.images.indices.forEach { uploads.set(UploadBoard.pictureKey(next.id, it), UploadPhase.Preparing) }
                     ensureCreated(voice = next.voice)
                     made = true
+                    // A draft made before Private was chosen: the computer has it first.
+                    settlePrivacy()
                     val mode = next.stored?.mode ?: sendingMode() ?: throw IllegalStateException("No model is set up on this computer.")
                     // Pictures inline and files in the workspace only where the computer takes no attachments.
                     val attached = attachments(next)
@@ -2003,8 +2076,9 @@ class Conversation(
     private suspend fun ensureCreated(voice: Boolean = false) {
         val task = newTask ?: return
         val work = creating ?: scope.async(lane) {
+            val sent = choice
             val made = try {
-                withRetries { api.createWork(task, choice, draft = draftTask && choice.kind == WorkKind.Task) }
+                withRetries { api.createWork(task, sent, draft = draftTask && sent.kind == WorkKind.Task) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2012,6 +2086,12 @@ class Conversation(
                 throw e
             }
             recordCreated(null, voice)
+            if (sent.kind == WorkKind.Task) {
+                taskId = task.taskId
+                toldPrivacy = sent.privacy
+                // Made as the chat opened: new work still, until its first message.
+                if (draftTask && outgoing.isEmpty()) draftOpen = true
+            }
             newTask = null
             onTaskCreated(made)
             (made["task"] ?: made["bot"]).obj?.get("agent")?.let(AgentInfo::parse)?.let { agent = it }
@@ -2561,7 +2641,7 @@ class Conversation(
         typesetter?.prepare(newestFirst)
         return base.copy(
             created = created,
-            newWork = if (created) null else NewWork(choice, locked, makesBots),
+            newWork = if (created && !draftPending) null else NewWork(choice, locked, makesBots, privateTasks()),
             rows = newestFirst,
             agent = agent,
             mode = mode,

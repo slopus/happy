@@ -178,6 +178,9 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     if (features.readReceipts) LaunchedEffect(receiptBoard) { receiptBoard.askPolicy() }
     val receiptPolicy by receiptBoard.policy.collectAsStateWithLifecycle()
     val receiptScope = rememberCoroutineScope()
+    // A private task: only its owner ever reads it, so its card is theirs.
+    val task = remember(catalog, route.agentId) { catalog.taskOf(route.agentId) }
+    val privateTaskId = task?.takeIf { catalog.isPrivate(it) }?.string("id")
     val state = AgentPageState(
         agentId = route.agentId,
         name = row?.title ?: agent?.title?.takeIf { it.isNotBlank() } ?: warm?.title,
@@ -207,12 +210,16 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
         chatMode = held?.let { warm?.mode ?: warm?.catalog?.defaults },
         botSettings = editableBot != null,
         receipts = receiptPolicy.takeIf { features.readReceipts },
+        privateTask = privateTaskId?.let { PrivateTaskInfo(catalog.selfDestructAt(task)) },
     )
     val kept = rememberKeptMedia(graph, session, route.agentId)
     val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val connection = connections.firstOrNull { it.id == route.connectionId }
     val kind = state.kind
-    val actions = remember(nav, model, session, route, kept, held, connection, kind, editableBot) {
+    val failedChange = stringResource(R.string.private_task_change_failed)
+    val failedDelete = stringResource(R.string.private_task_delete_failed)
+    val context0 = LocalContext.current
+    val actions = remember(nav, model, session, route, kept, held, connection, kind, editableBot, privateTaskId) {
         AgentPageActions(
             onBack = { nav.popBackStack() },
             onOpenConversation = { id -> if (id == route.agentId) nav.popBackStack() else nav.openConversation(route.connectionId, id) },
@@ -233,6 +240,32 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             link = com.slopus.happy.ui.connection.shareLink(connection, HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), kind?.shareRole()),
             onOpenBotSettings = { editableBot?.let { nav.navigate(com.slopus.happy.ui.bots.BotSettingsRoute(route.connectionId, it)) } },
             // Put back where the server refuses: the switch shows what holds.
+            onSelfDestruct = { timer ->
+                val id = privateTaskId
+                if (id != null) receiptScope.launch {
+                    try {
+                        session.setTaskSelfDestruct(id, timer.afterMs)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(context0, failedChange, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onDeleteTask = {
+                val id = privateTaskId
+                if (id != null) receiptScope.launch {
+                    try {
+                        session.deleteTask(id)
+                        // Its chat closes as the task goes; this page goes with it.
+                        nav.popBackStack()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(context0, failedDelete, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
             onReceiptsChange = { on ->
                 receiptScope.launch {
                     try {

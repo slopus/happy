@@ -81,7 +81,11 @@ public enum SidebarRows {
                 row.editable = owner.editable == true
                 row.canRename = owner.canRename == true
             }
-            if kind == "task" { row.isDraft = owner?.draft == true }
+            if kind == "task" {
+                row.isDraft = owner?.draft == true
+                row.isPrivate = owner?.isPrivate == true
+                row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
+            }
             rows.append(row)
             if !hidesSubtasks { for child in children { agentRow(child, depth: depth + 1, muted: muted, subtask: true) } }
         }

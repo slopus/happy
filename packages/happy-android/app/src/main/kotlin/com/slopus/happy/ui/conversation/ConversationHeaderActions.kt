@@ -36,7 +36,7 @@ internal fun ConversationHeaderActions(state: ConversationState, actions: Conver
     val colors = HappyTheme.colors
     // Composing another from the empty chat has nothing to leave: compose comes with the first send.
     AnimatedVisibility(
-        visible = state.created && composes,
+        visible = state.created && state.newWork == null && composes,
         enter = fadeIn(tween(ConversationHeaderSpec.FADE_MILLIS, easing = ConversationHeaderSpec.easing)),
         exit = ExitTransition.None,
     ) {

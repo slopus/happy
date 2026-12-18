@@ -71,6 +71,8 @@ internal fun ConversationBar(
     detailsLabel: String = stringResource(R.string.conversation_details),
     shown: Boolean = true,
     running: Boolean = false,
+    /** A private task's: a lock before the title. */
+    locked: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = HappyTheme.colors
@@ -104,16 +106,24 @@ internal fun ConversationBar(
                     status = status,
                     statusStyle = style,
                     title = {
-                        ShimmerText(
-                            title,
-                            style = LocalTextStyle.current,
-                            baseColor = colors.text,
-                            highlightColor = ShimmerSpec.sheen(colors.text, colors.surface),
-                            shimmering = running,
-                            // The bar stays while the agent works: its sweep runs on the RenderThread, the main thread idle.
-                            onRenderThread = true,
-                            modifier = Modifier.testTag(ConversationScreenTags.TITLE),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (locked) {
+                                com.slopus.happy.ui.components.Icon(
+                                    com.slopus.happy.ui.components.Ionicon.LockClosed, 16.dp, colors.text,
+                                    Modifier.testTag(ConversationScreenTags.TITLE_LOCK),
+                                )
+                            }
+                            ShimmerText(
+                                title,
+                                style = LocalTextStyle.current,
+                                baseColor = colors.text,
+                                highlightColor = ShimmerSpec.sheen(colors.text, colors.surface),
+                                shimmering = running,
+                                // The bar stays while the agent works: its sweep runs on the RenderThread, the main thread idle.
+                                onRenderThread = true,
+                                modifier = Modifier.testTag(ConversationScreenTags.TITLE),
+                            )
+                        }
                     },
                 ) { line ->
                     Row(

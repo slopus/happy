@@ -87,6 +87,11 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// `status` is "archiving" and its agent cleans up after itself;
         /// nil otherwise, or from a server without that cleanup.
         public var archivingAt: Double?
+        /// A task's: its owner's alone, for good (`private`); nil from a
+        /// server without private tasks.
+        public var isPrivate: Bool?
+        /// A private task's: when it deletes itself (ms); nil for no timer.
+        public var selfDestructAt: Double?
 
         public init(id: String, name: String? = nil, status: String? = nil, systemKey: String? = nil, agent: AgentWire.Agent? = nil, avatar: AgentWire.Avatar? = nil,
                     canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil, archivingAt: Double? = nil, canRename: Bool? = nil) {
@@ -119,7 +124,10 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             status == "archiving" || archivingAt != nil || agent?.archivingAt != nil
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename }
+        enum CodingKeys: String, CodingKey {
+            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt
+            case isPrivate = "private"
+        }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -137,6 +145,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             canRename = (try? container.decodeIfPresent(Bool.self, forKey: .canRename)) ?? nil
             draft = (try? container.decodeIfPresent(Bool.self, forKey: .draft)) ?? nil
             archivingAt = (try? container.decodeIfPresent(Double.self, forKey: .archivingAt)) ?? nil
+            isPrivate = (try? container.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? nil
+            selfDestructAt = (try? container.decodeIfPresent(Double.self, forKey: .selfDestructAt)) ?? nil
         }
     }
     public struct Membership: Codable, Equatable, Sendable {

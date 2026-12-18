@@ -441,10 +441,17 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             newWorkPanel.choice = newTask.choice
             // A bot chosen where none is offered is a task.
             if !newWorkPanel.offersBot, newTask.choice.kind == .bot { newTask.choice = NewTask.Choice(kind: .task) }
-            newWorkPanel.onChange = { [newTask] choice in newTask.choice = choice }
+            newWorkPanel.onChange = { [newTask] choice in
+                let told = newTask.choice
+                newTask.choice = choice
+                // A draft is made as it opens: a timer chosen later goes to it.
+                if choice.selfDestructAfterMs != told.selfDestructAfterMs { Task { try? await newTask.settlePrivacy() } }
+            }
             newWorkPanel.onReturn = { [weak self] in self?.card.focus() }
             view.addSubview(newWorkPanel)
+            offerPrivate()
         }
+        followDeletion()
         view.addSubview(composerScrim)
         jump.isHidden = true
         jump.alpha = 0
@@ -921,6 +928,30 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         followPager()
     }
 
+    // MARK: Deleted
+
+    /// A private task deleted for good (`task.deleted`, by its owner here
+    /// or elsewhere, or by its timer): its conversation closes.
+    private func followDeletion() {
+        guard !previewing else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(taskDeleted(_:)), name: Store.taskDeleted, object: nil)
+    }
+
+    /// Posted off the main thread, by the store.
+    @objc nonisolated private func taskDeleted(_ note: Notification) {
+        guard let agentId = note.userInfo?["agentId"] as? String else { return }
+        Task { @MainActor [weak self] in
+            guard let self, agentId == media.agentId else { return }
+            close()
+        }
+    }
+
+    /// Back to the screen under it, with whatever is over it (its detail).
+    private func close() {
+        guard let navigationController, let index = navigationController.viewControllers.firstIndex(of: self), index > 0 else { return }
+        navigationController.popToViewController(navigationController.viewControllers[index - 1], animated: true)
+    }
+
     // MARK: Detail
 
     /// The conversation shown: empty for new work until the daemon made it.
@@ -1200,13 +1231,45 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Compose, at the bar's right.
     private lazy var composeItem = HeaderBar.composeItem { [weak self] in self?.compose() }
 
+    /// New work's Private, at the bar's right until its first send, where
+    /// the server makes private tasks.
+    private lazy var privateItem: PrivateSwitchItem = {
+        let item = PrivateSwitchItem()
+        item.onChange = { [weak self] on in self?.privateChanged(on) }
+        return item
+    }()
+    private var offersPrivate = false
+
+    /// Private flipped: the panel shows it, and the task, a draft made
+    /// already, is told (its first message waits for that, `NewTask`).
+    private func privateChanged(_ on: Bool) {
+        guard let newWorkPanel, let newTask, !newWorkPanelGone else { return }
+        newWorkPanel.setPrivate(on)
+        newTask.choice = newWorkPanel.choice
+        Task { try? await newTask.settlePrivacy() }
+    }
+
+    /// Asks the server whether it makes private tasks: Private comes to
+    /// new work's bar if it does.
+    private func offerPrivate() {
+        guard newWorkPanel != nil, !previewing else { return }
+        let client = session.client
+        Task { @MainActor [weak self] in
+            guard await client.servesPrivateTasks(), let self, !newWorkPanelGone else { return }
+            offersPrivate = true
+            privateItem.isOn = newTask?.choice.isPrivate == true
+            showHeader(animated: true)
+        }
+    }
+
     /// New work's header is Back alone until its first send
     /// (`ConversationHeader`); every other conversation's has its name and
     /// Compose.
     private func showHeader(animated: Bool) {
         var items: [HeaderBar.Trailing: UIBarButtonItem] = mayWrite == true ? [.compose: composeItem] : [:]
         if !previewing, let share = automatonShare?.barItem(from: self) { items[.share] = share }
-        ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), on: navigationItem, animated: animated)
+        let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
+        ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
     }
 
@@ -1385,7 +1448,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let agentId = media.agentId
         let spaceId = spaceId
         let matches = { (row: Row) in spaceId.map { row.spaceId == $0 } ?? (row.agentId == agentId && row.depth == 0) }
-        guard let row = home.allRows.first(where: matches)
+        let found = home.allRows.first(where: matches)
+        // A private task wears its lock; one its agent made private gets it as that comes.
+        if let found, titleView.isPrivate != found.isPrivate {
+            titleView.isPrivate = found.isPrivate
+            header.resize()
+        }
+        guard let row = found
                 ?? (unnamed && spaceId == nil ? home.allRows.first { $0.agentId == agentId } : nil),
               rowName.map({ $0.label != row.label || $0.titled != row.titled }) ?? true else { return }
         rowName = (row.label, row.titled)

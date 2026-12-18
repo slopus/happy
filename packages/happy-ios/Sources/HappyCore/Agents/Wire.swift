@@ -161,6 +161,9 @@ extension AgentWire {
             public var pushRegistrations: Bool?
             /// Draft tasks (`POST /v0/tasks` with `draft: true`); missing is none.
             public var taskDrafts: Bool?
+            /// Private tasks (`POST /v0/tasks` with `private`, `PATCH` and
+            /// `DELETE /v0/tasks/:id`); missing is none.
+            public var privateTasks: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">Privato</string>
+    <string name="private_task_title">Crea un thread privato</string>
+    <string name="private_task_lede">Solo tu puoi leggerlo. Resta fuori dalla memoria e puoi impostarne l’autodistruzione.</string>
+    <string name="private_task_self_destruct">Autodistruzione</string>
+    <string name="private_task_off">Disattivato</string>
+    <string name="private_task_hour">1 ora</string>
+    <string name="private_task_day">1 giorno</string>
+    <string name="private_task_week">7 giorni</string>
+    <string name="private_task_month">30 giorni</string>
+    <string name="private_task_deletes_at">Si elimina %1$s</string>
+    <string name="private_task_delete">Elimina</string>
+    <string name="private_task_delete_title">Eliminare questo thread?</string>
+    <string name="private_task_delete_message">Viene eliminato per sempre, con tutto il suo contenuto. L’operazione non si può annullare.</string>
+    <string name="private_task_delete_failed">Impossibile eliminare il thread</string>
+    <string name="private_task_change_failed">Impossibile modificare il thread</string>
+    <string name="private_task_on">Attivato</string>
+</resources>

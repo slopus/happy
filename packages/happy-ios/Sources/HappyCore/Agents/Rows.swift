@@ -168,6 +168,10 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A draft task, nobody else's to see until its first message: the row
     /// says "Draft" where a count would stand.
     public var isDraft = false
+    /// A private task, its owner's alone for good (`private`).
+    public var isPrivate = false
+    /// A private task's self-destruct time (ms); nil for no timer.
+    public var selfDestructAt: Double?
     /// A channel's or DM's unread messages (`MessagingRules.badge`): a count
     /// at the row's end, or a dot in its trailing square.
     public var badge: MessagingRules.Badge = .none

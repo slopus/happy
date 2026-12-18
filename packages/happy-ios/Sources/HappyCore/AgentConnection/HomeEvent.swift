@@ -17,10 +17,10 @@ enum HomeEvent {
     }
 
     /// The events `apply` takes; others go on marking home stale.
-    static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created"]
+    static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.deleted", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created"]
 
     /// What of a task `task.updated` may change for it to be applied here.
-    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft"]
+    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft", "private", "selfDestructAt"]
 
     static func apply(_ event: JSONValue, to desktop: inout DesktopSnapshot) -> Outcome {
         guard let type = event["type"]?.stringValue else { return .reread }
@@ -64,7 +64,20 @@ enum HomeEvent {
                 guard let draft = draft.boolValue else { return .reread }
                 tasks[index].draft = draft
             }
-        case "task.removed":
+            // Made private, by its owner or its agent: never back.
+            if let isPrivate = changes["private"] {
+                guard let isPrivate = isPrivate.boolValue else { return .reread }
+                tasks[index].isPrivate = isPrivate
+            }
+            if let at = changes["selfDestructAt"] {
+                if at == .null { tasks[index].selfDestructAt = nil } else {
+                    guard let at = at.numberValue else { return .reread }
+                    tasks[index].selfDestructAt = at
+                }
+            }
+        case "task.removed", "task.deleted":
+            // `task.deleted`: a private task deleted for good, by its owner
+            // or its timer, told to the owner alone.
             guard let id = payload["taskId"]?.stringValue else { return .reread }
             tasks.removeAll { $0.id == id }
             memberships.removeAll { $0.taskId == id }

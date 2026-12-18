@@ -270,7 +270,12 @@ data class AgentPageState(
     val botSettings: Boolean = false,
     /** Its read receipts as they apply to the reader (§5.4); its switch shows where they may change it. */
     val receipts: com.slopus.happy.conversation.ReceiptPolicy? = null,
+    /** A private task the reader owns: its card sets its self-destruct timer and deletes it. */
+    val privateTask: PrivateTaskInfo? = null,
 )
+
+/** A private task's own: when it deletes itself (ms), null for no timer. */
+data class PrivateTaskInfo(val selfDestructAt: Long?)
 
 class AgentPageActions(
     val onBack: () -> Unit = {},
@@ -300,6 +305,10 @@ class AgentPageActions(
     val onOpenBotSettings: () -> Unit = {},
     /** The conversation's read receipts switched on or off ([AgentPageState.receipts]). */
     val onReceiptsChange: (Boolean) -> Unit = {},
+    /** A private task's self-destruct timer picked ([AgentPageState.privateTask]). */
+    val onSelfDestruct: (SelfDestructTimer) -> Unit = {},
+    /** A private task deleted for good, once confirmed. */
+    val onDeleteTask: () -> Unit = {},
 )
 
 /**
@@ -395,6 +404,10 @@ private fun Page(state: AgentPageState, name: String?, actions: AgentPageActions
         ReceiptsCard(it.conversation, actions.onReceiptsChange)
         Spacer(Modifier.height(AgentPageSpec.cardGap))
     }
+    state.privateTask?.let {
+        PrivateTaskCard(it.selfDestructAt, actions.onSelfDestruct, actions.onDeleteTask)
+        Spacer(Modifier.height(AgentPageSpec.cardGap))
+    }
     SharedSections(state, actions)
     state.detail?.let { Activity(it, now, actions) }
     Details(state, actions)
@@ -450,7 +463,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 
 /** One card: the page's surface, rounded 26, on the content column's 16 inset. */
 @Composable
-private fun Card(tag: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Card(tag: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .padding(horizontal = AgentPageSpec.side)
@@ -847,7 +860,7 @@ private fun ListRow(
 
 /** A glyph on its tinted tile, 30 square rounded 8; [tile] null is the quiet grey of a terminal or a settled agent. */
 @Composable
-private fun GlyphTile(glyph: Ionicon, tile: RowTile?) {
+internal fun GlyphTile(glyph: Ionicon, tile: RowTile?) {
     val colors = HappyTheme.colors
     val fill = tile?.fill(colors.dark) ?: colors.surfaceHighest
     val ink = tile?.ink(colors.dark) ?: colors.textSecondary

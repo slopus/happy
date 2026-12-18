@@ -32,10 +32,36 @@ final class ChatTitleView: UIView {
     var text = "" {
         didSet {
             guard text != oldValue else { return }
-            label.text = text
+            showText()
             updateAccessibility()
             resize()
         }
+    }
+
+    /// A private task's: a lock before its name.
+    var isPrivate = false {
+        didSet {
+            guard isPrivate != oldValue else { return }
+            showText()
+            updateAccessibility()
+            resize()
+        }
+    }
+
+    /// The name, after the lock where it is private, measured as one line.
+    private func showText() {
+        guard isPrivate, let font = label.font else {
+            label.attributedText = nil
+            label.text = text
+            return
+        }
+        let lock = NSTextAttachment()
+        let side = round(font.capHeight + 2)
+        lock.image = UIImage.icon(.ionicons("lock-closed"), size: side).withTintColor(label.textColor, renderingMode: .alwaysOriginal)
+        lock.bounds = CGRect(x: 0, y: round((font.capHeight - side) / 2), width: side, height: side)
+        let line = NSMutableAttributedString(attachment: lock)
+        line.append(NSAttributedString(string: "\u{2009}" + text, attributes: [.font: font, .foregroundColor: label.textColor as Any]))
+        label.attributedText = line
     }
 
     /// What the field starts with: empty for work nobody named yet.
@@ -95,6 +121,7 @@ final class ChatTitleView: UIView {
 
     private func updateAccessibility() {
         accessibilityLabel = text
+        accessibilityValue = isPrivate ? Strings.PrivateTasks.toggle : nil
         accessibilityTraits = onRename == nil && onOpen == nil ? .header : [.header, .button]
         accessibilityHint = onOpen != nil ? Strings.detailsHint : onRename == nil ? nil : Strings.renameHint
     }

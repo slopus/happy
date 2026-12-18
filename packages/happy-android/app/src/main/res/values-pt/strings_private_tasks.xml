@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">Privado</string>
+    <string name="private_task_title">Criar um tópico privado</string>
+    <string name="private_task_lede">Só você pode lê-lo. Ele fica fora da memória, e você pode fazê-lo se apagar sozinho.</string>
+    <string name="private_task_self_destruct">Autodestruição</string>
+    <string name="private_task_off">Desligado</string>
+    <string name="private_task_hour">1 hora</string>
+    <string name="private_task_day">1 dia</string>
+    <string name="private_task_week">7 dias</string>
+    <string name="private_task_month">30 dias</string>
+    <string name="private_task_deletes_at">Apaga-se %1$s</string>
+    <string name="private_task_delete">Apagar</string>
+    <string name="private_task_delete_title">Apagar este tópico?</string>
+    <string name="private_task_delete_message">Ele é apagado para sempre, com tudo o que contém. Isso não pode ser desfeito.</string>
+    <string name="private_task_delete_failed">Não foi possível apagar o tópico</string>
+    <string name="private_task_change_failed">Não foi possível alterar o tópico</string>
+    <string name="private_task_on">Ligado</string>
+</resources>

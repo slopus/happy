@@ -72,6 +72,20 @@ project owner on 26 August 2026, upstream and licence not recorded there.
 Steve chose it for the card step (`OnboardingCardViewController`, the
 `mirrorBall` scene) on 15 December 2026.
 
+## `monkey-hear-no-evil.json`, new work made private
+
+happy-desktop's, from `packages/happy-desktop-ui/src/assets/animations` at its
+`main` on 18 December 2026 (`e2bd5ba`), byte for byte (desktop's copy is
+already compact; SHA-256
+`ac6eb10983eba058156d8ec1b34e5a1239a6378fb83a8ad11f7a5d61cb61634b`, as
+desktop's `PROVENANCE.md` records it). It is part of desktop's set and keeps
+the licence desktop records for it: supplied by the project owner on 27 August
+2026, upstream and licence not recorded there. Its meaning is desktop's own:
+nobody outside can listen to this. It stands over new work while Private is on
+(`NewWorkPanel`, the `monkeyHearNoEvil` scene; Steve, 18 December 2026).
+`packages/happy-android/app/src/main/res/raw/state_monkey_hear_no_evil.json`
+is the same bytes.
+
 ## `podcast-mic.json`, voice's sheets
 
 Not desktop's, and not under `LICENSE` here. Supplied with the request for

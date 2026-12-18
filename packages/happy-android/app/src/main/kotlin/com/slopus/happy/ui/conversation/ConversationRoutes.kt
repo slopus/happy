@@ -42,6 +42,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -304,6 +305,7 @@ internal fun AgentSession.makeConversation(
     initialChoice = initialChoice,
     makesBots = makesBots,
     draftTask = draftTask,
+    privateTasks = { privateTasksAvailable.value },
     onTaskCreated = { answer ->
         created()
         answer["task"].obj?.let { upsertTask(it, answer["membership"].obj) }
@@ -577,6 +579,24 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     // Still a draft task: private, its agent unstarted, until its first message publishes it.
     val draft by remember(session, conversation) { session.catalog.map { it.isDraft(conversation.agentId) }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(session.catalog.value.isDraft(conversation.agentId))
+    // The task this chat is, as the catalog has it: a draft opened empty is new work still, Private as the
+    // computer has it; a private one deleted for good (its owner elsewhere, or its timer) closes the chat.
+    val taskJson by remember(session, conversation) { session.catalog.map { it.taskOf(conversation.agentId) }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(session.catalog.value.taskOf(conversation.agentId))
+    LaunchedEffect(conversation, taskJson) {
+        val known = taskJson
+        conversation.followDraft(known?.string("id"), known?.let { session.catalog.value.isDraft(conversation.agentId) }, session.catalog.value.isPrivate(known))
+    }
+    val wasPrivate = remember(conversation) { booleanArrayOf(false) }
+    // Closed once it is on top again: its agent page over it goes first.
+    val top by nav.currentBackStackEntryAsState()
+    LaunchedEffect(taskJson, top?.id) {
+        if (session.catalog.value.isPrivate(taskJson)) wasPrivate[0] = true
+        else if (taskJson == null && wasPrivate[0] && top?.id == entry.id) {
+            wasPrivate[0] = false
+            nav.popBackStack()
+        }
+    }
     // Pipelines uninstalled for the account: a run's card is only read, opening nothing.
     val spacesAvailable by session.spacesAvailable.collectAsStateWithLifecycle()
     val pipelinesOff by session.pipelinesTurnedOff.collectAsStateWithLifecycle()
@@ -629,6 +649,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             self = self,
             draft = draft,
             task = task,
+            privateTask = session.catalog.value.isPrivate(taskJson),
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,

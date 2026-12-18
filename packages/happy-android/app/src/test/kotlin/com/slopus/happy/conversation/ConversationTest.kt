@@ -28,6 +28,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import kotlinx.coroutines.test.runCurrent
@@ -908,7 +909,8 @@ class ConversationTest {
         assertEquals("\"t1\"", body["id"].toString())
         assertEquals("\"a9\"", body["agentId"].toString())
         assertTrue(chat.state.value.created)
-        assertNull(chat.state.value.newWork)
+        // New work still, until its first message: what it will be stays in the middle.
+        assertNotNull(chat.state.value.newWork)
         assertEquals("t1", made!!["task"]!!.jsonObject["id"].toString().trim('"'))
         // Its composer text is the agent's draft.
         chat.setDraft("typed")
@@ -919,6 +921,43 @@ class ConversationTest {
         advanceUntilIdle()
         assertEquals(1, agent.requests.count { it.second == "/v0/tasks" })
         assertEquals(listOf("/v0/agents/a9/send"), agent.paths("POST").filter { it.endsWith("/send") })
+        assertNull(chat.state.value.newWork)
+    }
+
+    @Test fun `a draft made private is told so before its first message goes, and its timer after`() = runTest {
+        val agent = FakeAgent()
+        agent.bootstrap = """{"agent":{"id":"a9","workspaceId":"w1","status":"idle"},"draft":{"value":null,"updatedAt":null},"pending":[]}"""
+        val chat = conversation(agent, NewTask("t1", "w1", "a9", "m1"), draftTask = true)
+        advanceUntilIdle()
+        // Made at once, shared: the creation carries no Private.
+        assertNull(agent.requests.first { it.second == "/v0/tasks" }.third!!["private"])
+        chat.setChoice(WorkChoice(private = true))
+        advanceUntilIdle()
+        chat.setChoice(WorkChoice(private = true, selfDestructAfterMs = 3_600_000L))
+        advanceUntilIdle()
+        val patches = agent.requests.filter { it.first == "PATCH" && it.second == "/v0/tasks/t1" }.map { it.third!! }
+        assertEquals(listOf("""{"private":true}""", """{"selfDestructAfterMs":3600000}"""), patches.map { it.toString() })
+        assertTrue(chat.state.value.newWork!!.choice.privacy.private)
+        // Off again while still a draft: the timer goes first, then Private.
+        chat.setChoice(WorkChoice())
+        advanceUntilIdle()
+        val more = agent.requests.filter { it.first == "PATCH" && it.second == "/v0/tasks/t1" }.drop(2).map { it.third!!.toString() }
+        assertEquals(listOf("""{"selfDestructAfterMs":null}""", """{"private":false}"""), more)
+    }
+
+    @Test fun `new work made private on its first message asks for it in the creation`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent, NewTask("t1", "w1", "a9", "m1"))
+        advanceUntilIdle()
+        chat.setChoice(WorkChoice(private = true, selfDestructAfterMs = 86_400_000L))
+        advanceUntilIdle()
+        assertTrue(chat.send("First"))
+        advanceUntilIdle()
+        val body = agent.requests.first { it.second == "/v0/tasks" }.third!!
+        assertEquals("true", body["private"].toString())
+        assertEquals("86400000", body["selfDestructAfterMs"].toString())
+        // Made as chosen: nothing more to tell it.
+        assertTrue(agent.requests.none { it.first == "PATCH" })
     }
 
     @Test fun `a draft not made offline is asked for again on resync under the same ids`() = runTest {

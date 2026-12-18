@@ -792,10 +792,14 @@ public actor Store {
         case "task.membership.updated":
             guard let membership = payload["membership"] else { return }
             adoptMembership(membership)
-        case "task.removed":
+        case "task.removed", "task.deleted":
             // Deleted for good, its memberships with it, as home takes it
             // (`HomeEvent`); a read on its way may still hold it.
             guard let id = payload["taskId"]?.stringValue else { return }
+            // A private task's deletion closes its conversation wherever it is open.
+            if type == "task.deleted", let agentId = payload["agentId"]?.stringValue ?? tasks.first(where: { $0["id"]?.stringValue == id })?["agent"]?["id"]?.stringValue {
+                NotificationCenter.default.post(name: Self.taskDeleted, object: nil, userInfo: ["agentId": agentId, "taskId": id])
+            }
             if placesHeld != nil { placesHeld?.append(event) }
             announcedTasks[id] = nil
             tasks.removeAll { $0["id"]?.stringValue == id }
@@ -1064,6 +1068,10 @@ public actor Store {
         dragging = active
         if active { attentionSend("interacting") } else { released() }
     }
+
+    /// Posted when a private task is deleted for good (`task.deleted`),
+    /// with its `agentId` and `taskId`: its conversation closes.
+    public static let taskDeleted = Notification.Name("HappyStore.taskDeleted")
 
     // MARK: New work
 

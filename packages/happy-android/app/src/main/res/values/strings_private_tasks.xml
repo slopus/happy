@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Private tasks: new work's Private, a private task's self-destruct timer, and deleting one. -->
+    <string name="private_task_toggle">Private</string>
+    <string name="private_task_title">Create a private thread</string>
+    <string name="private_task_lede">Only you can read it. It stays out of memory, and you can set it to delete itself.</string>
+    <string name="private_task_self_destruct">Self-destruct</string>
+    <string name="private_task_off">Off</string>
+    <string name="private_task_hour">1 hour</string>
+    <string name="private_task_day">1 day</string>
+    <string name="private_task_week">7 days</string>
+    <string name="private_task_month">30 days</string>
+    <string name="private_task_deletes_at">Deletes %1$s</string>
+    <string name="private_task_delete">Delete</string>
+    <string name="private_task_delete_title">Delete this thread?</string>
+    <string name="private_task_delete_message">It is deleted for good, with everything in it. This can’t be undone.</string>
+    <string name="private_task_delete_failed">Couldn’t delete this thread</string>
+    <string name="private_task_change_failed">Couldn’t change this thread</string>
+    <string name="private_task_on">On</string>
+</resources>

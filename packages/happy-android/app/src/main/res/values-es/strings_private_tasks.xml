@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">Privado</string>
+    <string name="private_task_title">Crear un hilo privado</string>
+    <string name="private_task_lede">Solo tú puedes leerlo. No entra en la memoria y puedes hacer que se elimine solo.</string>
+    <string name="private_task_self_destruct">Autodestrucción</string>
+    <string name="private_task_off">Desactivado</string>
+    <string name="private_task_hour">1 hora</string>
+    <string name="private_task_day">1 día</string>
+    <string name="private_task_week">7 días</string>
+    <string name="private_task_month">30 días</string>
+    <string name="private_task_deletes_at">Se elimina %1$s</string>
+    <string name="private_task_delete">Eliminar</string>
+    <string name="private_task_delete_title">¿Eliminar este hilo?</string>
+    <string name="private_task_delete_message">Se elimina para siempre, con todo su contenido. No se puede deshacer.</string>
+    <string name="private_task_delete_failed">No se pudo eliminar el hilo</string>
+    <string name="private_task_change_failed">No se pudo cambiar el hilo</string>
+    <string name="private_task_on">Activado</string>
+</resources>

@@ -1699,6 +1699,15 @@ public actor Conversation {
         // A Cloud message is accepted only with all of its owned bytes.
         guard persistence?.cloud != true || previews.isEmpty else { return false }
         guard !outgoing.contains(where: { $0.id == id }), transcript[message: id] == nil else { return false }
+        // A draft made before Private was chosen: the computer has it
+        // first, so its first message never publishes it shared.
+        if let task = unpublished ?? creation {
+            do { try await task.settlePrivacy() } catch {
+                snapshot.error = Store.describe(error)
+                publish()
+                return false
+            }
+        }
         // Sent from a window far back: the conversation is followed from its newest again.
         returnToNewest()
         admitting.insert(id)

@@ -35,6 +35,7 @@ final class StateSceneTests: XCTestCase {
         .cloudVariation: "4833ea8c714e353818667d8c8e39ce807273e86c79c2d473f2331a00526600aa",
         // Desktop's 🪩, for onboarding's Add a card (PROVENANCE.md).
         .mirrorBall: "58f32f20c8ac9d81f1cc403f6a473e1ff4480cd6aff986d1327efcc95d060a81",
+        .monkeyHearNoEvil: "ac6eb10983eba058156d8ec1b34e5a1239a6378fb83a8ad11f7a5d61cb61634b",
     ]
 
     private func url(_ scene: StateScene) throws -> URL {

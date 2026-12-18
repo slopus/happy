@@ -211,6 +211,19 @@ data class AgentCatalog(
         (task["draft"] as? JsonPrimitive)?.content == "true" && (task["agent"] as? JsonObject)?.string("id") == agentId
     }
 
+    /** The task whose agent is [agentId]; null for none here. */
+    fun taskOf(agentId: String): JsonObject? = tasks.values.firstOrNull { (it["agent"] as? JsonObject)?.string("id") == agentId }
+
+    /** Whether [task] is private (`private: true`): its owner's alone, for good. */
+    fun isPrivate(task: JsonObject?): Boolean = (task?.get("private") as? JsonPrimitive)?.content == "true"
+
+    /** A private [task]'s self-destruct time (ms); null for no timer. */
+    fun selfDestructAt(task: JsonObject?): Long? = (task?.get("selfDestructAt") as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()
+
+    /** [taskId] gone for good, with the person's membership of it. */
+    fun withoutTask(taskId: String): AgentCatalog =
+        if (taskId !in tasks && taskId !in memberships) this else copy(tasks = tasks - taskId, memberships = memberships - taskId)
+
     /** One conversation as read on its own (bootstrap, `GET /v0/agents/:id`); the newer copy wins. */
     fun withAgent(agent: JsonObject): AgentCatalog {
         val index = HashMap(agents)
@@ -312,6 +325,8 @@ data class AgentCatalog(
                     Applied(moved.copy(memberships = memberships + (taskId to membership)), if (taskId in tasks) emptyList() else listOf(Stale("task", taskId)))
                 }
             }
+            // A private task deleted for good, by its owner or its timer: told to the owner alone.
+            "task.deleted" -> Applied(data.string("taskId")?.let(moved::withoutTask) ?: moved)
             "task.left" -> {
                 val taskId = (data["membership"] as? JsonObject)?.string("taskId")
                 Applied(if (taskId == null) moved else moved.copy(memberships = memberships - taskId))

@@ -236,10 +236,17 @@ public final class AgentClient: Sendable {
     /// name does. Its conversation's ID, as the computer gives it.
     /// `draft` makes it private to the person and leaves its agent unstarted
     /// until its first message (`capabilities.taskDrafts`).
-    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil, draft: Bool = false) async throws -> String {
+    /// `isPrivate` makes it the person's alone for good, and
+    /// `selfDestructAfterMs` deletes it that long after it is made
+    /// (`capabilities.privateTasks`).
+    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil, draft: Bool = false, isPrivate: Bool = false, selfDestructAfterMs: Double? = nil) async throws -> String {
         var body = creation(identity, mutationId: mutationId, name: name)
-        if draft, case .object(var fields) = body {
-            fields["draft"] = .bool(true)
+        if case .object(var fields) = body {
+            if draft { fields["draft"] = .bool(true) }
+            if isPrivate {
+                fields["private"] = .bool(true)
+                if let selfDestructAfterMs { fields["selfDestructAfterMs"] = .number(selfDestructAfterMs) }
+            }
             body = .object(fields)
         }
         let answer = try await decode(JSONValue.self, "POST", "/v0/tasks", json: body)
@@ -318,6 +325,30 @@ public final class AgentClient: Sendable {
 
     public func leaveTask(_ taskId: String, mutationId: String = ClientID.make()) async throws {
         _ = try await send("POST", "/v0/tasks/\(Self.escape(taskId))/leave", json: .object(["mutationId": .string(mutationId)]))
+    }
+
+    /// Makes the task private (`PATCH /v0/tasks/:id`), the owner's alone for
+    /// good. Back to shared only while it is an unpublished draft: a
+    /// published one answers `409 private_is_final`.
+    public func setTaskPrivate(_ taskId: String, _ isPrivate: Bool) async throws {
+        _ = try await send("PATCH", "/v0/tasks/\(Self.escape(taskId))", json: .object(["private": .bool(isPrivate)]))
+    }
+
+    /// Sets a private task's self-destruct timer to `afterMs` from now, or
+    /// clears it with nil; the time it now goes, as the computer answers.
+    public func setTaskSelfDestruct(_ taskId: String, afterMs: Double?) async throws -> Double? {
+        let answer = try await decode(JSONValue.self, "PATCH", "/v0/tasks/\(Self.escape(taskId))", json: .object(["selfDestructAfterMs": afterMs.map(JSONValue.number) ?? .null]))
+        return answer["task"]?["selfDestructAt"]?.numberValue ?? answer["selfDestructAt"]?.numberValue
+    }
+
+    /// Deletes a private task for good, and everything of it
+    /// (`DELETE /v0/tasks/:id`). Safe to ask again: one already gone is gone.
+    public func deleteTask(_ taskId: String) async throws {
+        do {
+            _ = try await send("DELETE", "/v0/tasks/\(Self.escape(taskId))")
+        } catch AgentClientError.status(404, _, _) {
+            return
+        }
     }
 
     /// Puts the task back in the person's list (`POST /v0/tasks/:id/join`);
@@ -516,6 +547,12 @@ public final class AgentClient: Sendable {
     /// new work is then a draft task from the moment it opens.
     public func servesTaskDrafts() async -> Bool {
         (try? await served())?["capabilities"]?["taskDrafts"]?.boolValue == true
+    }
+
+    /// Whether the server makes private tasks (`capabilities.privateTasks`):
+    /// new work offers Private.
+    public func servesPrivateTasks() async -> Bool {
+        (try? await served())?["capabilities"]?["privateTasks"]?.boolValue == true
     }
 
     /// Whether the server keeps a daily history (`capabilities.dailyUsage`).

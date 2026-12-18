@@ -487,6 +487,10 @@ class AgentSession internal constructor(
     private val taskDraftsAvailability = keptCapability(TASK_DRAFTS_AVAILABLE)
     val taskDraftsAvailable: StateFlow<Boolean> get() = taskDraftsAvailability.available
 
+    /** Whether new work may be made private (its owner's alone, with a self-destruct timer): bootstrap health's `capabilities.privateTasks`. */
+    private val privateTasksAvailability = keptCapability(PRIVATE_TASKS_AVAILABLE)
+    val privateTasksAvailable: StateFlow<Boolean> get() = privateTasksAvailability.available
+
     /** The connection's artifacts, kept on the phone and read on every connect. */
     val artifacts = com.slopus.happy.artifacts.ArtifactCatalogFeed(
         scope, fetch = { cursor -> ArtifactClient(client).catalog(cursor) },
@@ -1130,6 +1134,21 @@ class AgentSession internal constructor(
     /** Leaves a task or Surface (`kind`): out of this person's list at once. */
     suspend fun leave(kind: String, id: String): Intent = intents.enqueue(Intent.LEAVE, id, of(kind))
 
+    /** Sets a private task's self-destruct timer to [afterMs] from now, or clears it with null (`PATCH /v0/tasks/:id`); `task.updated` brings the time. */
+    suspend fun setTaskSelfDestruct(taskId: String, afterMs: Long?) {
+        client.send("PATCH", "/v0/tasks/$taskId", buildJsonObject { put("selfDestructAfterMs", afterMs?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull) })
+    }
+
+    /** Deletes a private task for good (`DELETE /v0/tasks/:id`): off home at once. One already gone is gone. */
+    suspend fun deleteTask(taskId: String) {
+        try {
+            client.send("DELETE", "/v0/tasks/$taskId")
+        } catch (e: AgentApiException) {
+            if (e.status != 404) throw e
+        }
+        catalogLock.withLock { catalogState.update { it.withoutTask(taskId) } }
+    }
+
     /** Names a task or bot (`kind`): the row wears it at once. */
     suspend fun rename(kind: String, id: String, title: String): Intent =
         intents.enqueue(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) })
@@ -1745,6 +1764,7 @@ class AgentSession internal constructor(
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
+        privateTasksAvailability.noteHealth(info.privateTasks)
         val capabilities = bootstrap.health?.get("capabilities") as? JsonObject
         hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
         sidebarLayoutAvailability.noteHealth(capabilities?.get("sidebarLayout") == JsonPrimitive(true))
@@ -2200,6 +2220,7 @@ class AgentSession internal constructor(
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
+        const val PRIVATE_TASKS_AVAILABLE = "private-tasks-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"
         const val CALLS_AVAILABLE = "calls-available"

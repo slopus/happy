@@ -456,6 +456,15 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.view.setNeedsLayout() }) {
             shownSections.append(ProfileSection(id: "receipts", rows: [row]))
         }
+        // A private task's: when it deletes itself, and Delete.
+        if let row, row.isPrivate, row.targetKind == "task", let taskId = row.targetId {
+            shownSections.append(ProfileSection(id: "private", rows: [
+                PrivateTaskControls.timerRow(taskId: taskId, at: row.selfDestructAt, session: session, host: self),
+                PrivateTaskControls.deleteRow(taskId: taskId, session: session, host: self) { [weak self] in
+                    self?.navigationController?.popToRootViewController(animated: true)
+                },
+            ]))
+        }
         sections.show(shownSections)
         let layout = SessionDetailLayout(
             width: width, nameHeight: header.nameHeight, nameWidth: header.nameWidth,

@@ -110,6 +110,8 @@ object ConversationScreenTags {
     const val SCREEN = "conversation.screen"
     const val BAR = "conversation.bar"
     const val TITLE = "conversation.bar.title"
+    /** A private task's lock before the title. */
+    const val TITLE_LOCK = "conversation.bar.titleLock"
     /** The title and status together: a tap opens the agent page. */
     const val TITLE_BUTTON = "conversation.bar.titleButton"
     const val SUBTITLE = "conversation.bar.subtitle"
@@ -275,6 +277,8 @@ fun ConversationScreen(
      * own agent is still archived. Null for no task's.
      */
     task: com.slopus.happy.agent.TaskAccess? = null,
+    /** A private task, its owner's alone: a lock by its title. */
+    privateTask: Boolean = false,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -469,11 +473,17 @@ fun ConversationScreen(
                         onBack = actions.onBack,
                         // The title opens the agent's page, as iOS's header capsule and Telegram's do.
                         onDetails = actions.onDetails,
-                        shown = state.created,
+                        // New work, a draft made at once included, is Back alone until its first send.
+                        shown = state.created && state.newWork == null,
                         running = running,
+                        locked = privateTask || state.newWork?.choice?.privacy?.private == true,
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
                         if (state.created) viewers()
+                        // New work's Private, where its server makes private tasks.
+                        state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task }?.let { work ->
+                            PrivateToggle(work.choice.private, enabled = !work.locked) { on -> actions.onChoiceChange(work.choice.copy(private = on)) }
+                        }
                         ConversationHeaderActions(state, actions, composes = roleCanCompose)
                     }
                     Box(Modifier.liftBackdrop(lift, blur)) { pinned() }
@@ -498,7 +508,7 @@ fun ConversationScreen(
                                 modifier = Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight),
                             )
                             // New work is asked in the middle instead. Read live: fading out under the first message, it says nothing.
-                            TranscriptPhase.Empty -> if (state.created && state.rows.isEmpty()) {
+                            TranscriptPhase.Empty -> if (state.created && state.rows.isEmpty() && state.newWork == null) {
                                 StatePage(
                                     title = null,
                                     body = stringResource(R.string.conversation_empty),
@@ -522,7 +532,7 @@ fun ConversationScreen(
                     // As last chosen, for the fade after it is made.
                     val last = remember { arrayOfNulls<NewWork>(1) }
                     (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
-                        NewWorkRoom(state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.kind.art) {
+                        NewWorkRoom(state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.art) {
                             NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
                         }
                     }
