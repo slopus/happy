@@ -236,20 +236,27 @@ final class HostedHomeScrollTraceTests: XCTestCase {
         let recorder = TickRecorder { _ in
             MainActor.assumeIsolated {
                 let now = CACurrentMediaTime() - start
+                // What this frame shows, read before anything runs in it:
+                // a change made now isn't drawn until it commits, and its
+                // layers' presentations read its model meanwhile (a glide
+                // just begun read as already at its end, 649 pt away). A
+                // tick that comes before one made outside it commits is
+                // no frame at all.
+                if let row = sidebar.view(for: anchor), !hostedUncommitted(row.layer), let shown = self.shownY(anchor, sidebar, window) {
+                    samples.append(Sample(
+                        time: now,
+                        offset: sidebar.contentOffsetY,
+                        insetTop: sidebar.contentInsets.top,
+                        contentHeight: sidebar.edge.contentSize.height,
+                        anchorContentY: row.frame.minY,
+                        anchorWindowY: shown
+                    ))
+                }
                 while let next = pending.first, next.at <= now {
                     pending.removeFirst()
                     next.run()
                     sidebar.layoutIfNeeded()
                 }
-                guard let row = sidebar.view(for: anchor), let shown = self.shownY(anchor, sidebar, window) else { return }
-                samples.append(Sample(
-                    time: now,
-                    offset: sidebar.contentOffsetY,
-                    insetTop: sidebar.contentInsets.top,
-                    contentHeight: sidebar.edge.contentSize.height,
-                    anchorContentY: row.frame.minY,
-                    anchorWindowY: shown
-                ))
             }
         }
         try await Task.sleep(for: .milliseconds(Int(seconds * 1000)))
@@ -258,16 +265,21 @@ final class HostedHomeScrollTraceTests: XCTestCase {
     }
 
     /// The worst frame whose step on screen is unlike the steps on either
-    /// side of it. A scroll, even one easing in and out, changes its step
-    /// by a little from frame to frame, so each step is close to the
-    /// middle of its neighbours'; a row moved by something other than the
-    /// scroll breaks that in one frame. Returns the points it breaks it by.
+    /// side of it. A scroll, even one easing in and out, changes its speed
+    /// by a little from frame to frame, so each step is close to what its
+    /// neighbours' speeds make of its own time; a row moved by something
+    /// other than the scroll breaks that in one frame. A frame that comes
+    /// late takes a longer step at the same speed, which is no jump.
+    /// Returns the points it breaks it by.
     private func worstStep(_ name: String, _ samples: [Sample]) -> CGFloat {
-        let steps = zip(samples, samples.dropFirst()).map { (time: $1.time, step: $1.anchorWindowY - $0.anchorWindowY, sample: $1) }
+        let steps = zip(samples, samples.dropFirst()).map {
+            (time: $1.time, step: $1.anchorWindowY - $0.anchorWindowY, took: CGFloat(max($1.time - $0.time, 0.001)), sample: $1)
+        }
         guard steps.count > 4 else { return 0 }
         var odd: [(time: CFTimeInterval, by: CGFloat, sample: Sample)] = []
         for index in 1..<(steps.count - 1) {
-            let expected = (steps[index - 1].step + steps[index + 1].step) / 2
+            let before = steps[index - 1], after = steps[index + 1]
+            let expected = (before.step / before.took + after.step / after.took) / 2 * steps[index].took
             odd.append((steps[index].time, steps[index].step - expected, steps[index].sample))
         }
         let worst = odd.max { abs($0.by) < abs($1.by) }

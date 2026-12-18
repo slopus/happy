@@ -28,6 +28,20 @@ func hostedKeyWindow(in scene: UIWindowScene, root: UIViewController = UIViewCon
     return window
 }
 
+/// `layer` or one above it has an animation not yet committed (Core
+/// Animation gives an animation its begin time when it commits it): a
+/// display frame read now isn't one anyone sees, as every presentation
+/// reads its model, the animation's end, until the commit.
+@MainActor
+func hostedUncommitted(_ layer: CALayer) -> Bool {
+    var next: CALayer? = layer
+    while let layer = next {
+        if layer.animationKeys()?.contains(where: { layer.animation(forKey: $0)?.beginTime == 0 }) == true { return true }
+        next = layer.superlayer
+    }
+    return false
+}
+
 /// Calls back on every display frame, so a blocked main thread shows as a gap.
 @MainActor
 final class TickRecorder: NSObject {
