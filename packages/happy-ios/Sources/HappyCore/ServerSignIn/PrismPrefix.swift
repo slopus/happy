@@ -8,7 +8,7 @@ private enum PrismRelay {
     static let transport = NoRedirectURLSessionTransport()
 
     static func post<T: Encodable>(_ fields: [String: T], wake: Bool, http: any HTTPTransport) async -> HTTPResponse? {
-        let path = wake ? "/v2/auth/sign-in-request/prism/wake" : "/v2/auth/sign-in-request/prism"
+        let path = wake ? "/v2/auth/sign-in-request/wake" : "/v2/auth/sign-in-request/lookup"
         guard !Task.isCancelled, let url = URL(string: HappyCloud.accounts + path),
               url.scheme == "https", let body = try? JSONEncoder().encode(fields) else { return nil }
         let headers = ["Content-Type": "application/json", "Accept": "application/json", "Cache-Control": "no-store"]

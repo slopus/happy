@@ -39,7 +39,7 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
         case "POST /token":
             let name = String(decoding: request.body ?? Data(), as: UTF8.self).contains("globex") ? "globex" : "acme"
             return HTTPResponse(status: 200, body: Data(#"{"token_type":"Bearer","access_token":"\#(Self.token(for: name))","expires_in":3600}"#.utf8))
-        case "POST /v2/auth/sign-in-request/prism":
+        case "POST /v2/auth/sign-in-request/lookup":
             return HTTPResponse(status: 200, body: try JSONEncoder().encode(["publicKey": CanonicalBase64URL.encode(requester.keys.publicKey)]))
         case "POST /v2/auth/sign-in-request/claim": return HTTPResponse(status: 200, body: Data(requester.claimed.utf8))
         case "POST /v1/device-grants":
@@ -670,7 +670,7 @@ final class HostedComputerSignInTests: XCTestCase {
         let approval = try XCTUnwrap(approval(over: home))
         XCTAssertEqual((approval.view.firstDescendant { $0.accessibilityIdentifier == "computer-sign-in-emoji" } as? PairingEmojiLabel)?.string,
                        network.requester.emoji.joined(separator: " "))
-        XCTAssertEqual(network.paths(), ["/v2/auth/sign-in-request/prism", "/v2/auth/sign-in-request/claim"])
+        XCTAssertEqual(network.paths(), ["/v2/auth/sign-in-request/lookup", "/v2/auth/sign-in-request/claim"])
         approval.secondary?.tapped()
         try await until("cancelled") { network.paths().last == "/v2/auth/sign-in-request/cancel" }
         XCTAssertFalse(network.paths().contains("/v1/device-grants"))

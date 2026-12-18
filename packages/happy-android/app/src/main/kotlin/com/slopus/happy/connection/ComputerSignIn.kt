@@ -188,7 +188,7 @@ internal class ComputerSignInApi(
     private val client = http.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
 
     private fun prismCall(body: JsonObject, wake: Boolean): Call {
-        val path = if (wake) "prism/wake" else "prism"
+        val path = if (wake) "wake" else "lookup"
         val request = Request.Builder().url("${relay.value}/v2/auth/sign-in-request/$path")
             .header("Accept", "application/json")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
