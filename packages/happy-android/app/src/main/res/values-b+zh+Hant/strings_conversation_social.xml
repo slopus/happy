@@ -32,4 +32,21 @@
     <plurals name="receipts_more">
         <item quantity="other">還有 %d 人</item>
     </plurals>
+    <string name="server_settings_title">伺服器</string>
+    <string name="server_settings_failed">無法載入伺服器設定。</string>
+    <string name="server_settings_save_failed">無法儲存變更，請再試一次。</string>
+    <string name="server_receipts_footer">顯示訊息何時被代理或其他人讀過。關閉後，每則訊息只顯示一個勾。</string>
+    <string name="server_read_times">保留已讀時間</string>
+    <string name="server_read_times_footer">保留某人讀訊息時間的時長。較早的已讀仍會計算，只是時間不再保留。</string>
+    <string name="server_read_times_none">不保留</string>
+    <string name="server_read_times_year">1 年</string>
+    <string name="server_small_group">顯示已讀時間的對話人數上限</string>
+    <string name="server_small_group_footer">較大的對話會顯示誰讀過訊息，但不顯示何時讀的。</string>
+    <string name="server_default">%1$s（預設）</string>
+    <plurals name="server_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="other">%s 人</item>
+    </plurals>
 </resources>

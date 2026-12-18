@@ -4123,12 +4123,25 @@ which is what moves the reader's receipt.
 - **Switches:** the conversation's Read receipts (`PUT …/receipts`) on the agent
   page (`ReceiptsCard`) and in a channel's or DM's settings, only where
   `canChange`, shown at once and put back if refused; the person's Send read
-  receipts (`receipts.send`) in Appearance and Settings' search. The owner's
-  server settings (`receipts.enabled`, `readTimesDays`, `smallGroupMaxMembers`)
-  have no page here: the phone has no server-settings place.
+  receipts (`receipts.send`) in Appearance and Settings' search.
+- **Server** (`ui/connection/ServerSettings.kt`): the owner's settings for the
+  whole server, desktop's Settings › Administration. A row after Appearance,
+  and in Settings' search, only for the server's owner (`permissions.owner`;
+  anyone else's `PATCH /v0/config` is `403`) where the server keeps receipts.
+  Its Read receipts section, in desktop's words: the switch
+  (`receipts.enabled`), Keep read times (`receipts.readTimesDays`: Don't keep,
+  7, 30, 90 days, 1 year) and Read times in conversations up to
+  (`receipts.smallGroupMaxMembers`: 10 to 1,000 members), a value set elsewhere
+  listed after the choices. Read from `GET /v0/config` (`settings` over
+  `operatorSettings` over the default); each change is one key of `PATCH`'s
+  `settings`, shown at once and put back where refused. The session keeps the
+  page's `ServerReceiptsEditor` (on the main thread), so leaving the page
+  never drops a change: reads and changes go one at a time in the order
+  asked, a refusal is followed by a read, and the page re-reads on
+  `config.updated` and reconnects while it shows. iOS places it the same.
 
 Words are in `strings_conversation_social.xml` in every locale. Tests:
-`ReceiptBoardTest`, `ReadReceiptsTest`, `DeliveryMarkTest`.
+`ReceiptBoardTest`, `ReadReceiptsTest`, `DeliveryMarkTest`, `ServerSettingsTest`.
 
 ### Plugins
 

@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -87,6 +88,29 @@ class AgentSettingsIndexTest {
             rule.onNode(hasTestTag(row.id) and hasAnyDescendant(hasText(row.title)), useUnmergedTree = true).assertExists()
         }
         assertTrue(index.filter { it.place == AgentSettingsPlace.Ask }.all { !it.ask.isNullOrEmpty() })
+    }
+
+    /** Server is its owner's: search finds it, and the page has it after Appearance, only where the owner's server keeps receipts. */
+    @Test
+    fun serverIsFoundAndShownOnlyForItsOwner() {
+        var owner by androidx.compose.runtime.mutableStateOf(false)
+        var index = emptyList<AgentSettingsRow>()
+        rule.setHappyContent {
+            index = agentSettingsIndex(receiptsAvailable = true, serverAvailable = owner)
+            AgentConnectionSettingsScreen(
+                profile = SettingsProfile("agent-connection-1", "Studio", "Connected"),
+                accounts = SettingsFixtures.accounts,
+                actions = AgentSettingsActions(onServer = if (owner) ({}) else null),
+                about = AboutInfo("1.8.0 (412)"),
+            )
+        }
+        rule.waitForIdle()
+        assertTrue(index.none { it.id == ServerSettingsTags.ROW })
+        rule.onAllNodes(hasTestTag(ServerSettingsTags.ROW), useUnmergedTree = true).assertCountEquals(0)
+        owner = true
+        rule.waitForIdle()
+        assertEquals(listOf(AgentSettingsTags.APPEARANCE, ServerSettingsTags.ROW), index.map { it.id }.take(2))
+        rule.onNode(hasTestTag(ServerSettingsTags.ROW) and hasAnyDescendant(hasText("Server")), useUnmergedTree = true).assertExists()
     }
 
     /** Sharing is notifications: its page's switches are found by their own titles, the Cloud push switch only on Cloud. */

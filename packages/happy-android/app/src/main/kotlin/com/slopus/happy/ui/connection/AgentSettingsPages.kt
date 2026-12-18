@@ -177,6 +177,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
             subscribedPrice = subscribedPrice,
         )
     }
+    page<AgentServerRoute> { entry -> ServerSettingsPage(graph, nav, entry.toRoute<AgentServerRoute>().connectionId) }
     page<AgentDataStorageRoute> { entry -> AgentDataStorage(graph, nav, entry.toRoute<AgentDataStorageRoute>().connectionId) }
     page<AgentUsageRoute> { entry -> AgentUsagePage(graph, nav, entry.toRoute<AgentUsageRoute>().connectionId) }
     page<AccountDevicesRoute> { entry -> AccountDevicesPage(graph, nav, entry.toRoute<AccountDevicesRoute>().connectionId) }

@@ -40,4 +40,25 @@
         <item quantity="many">altri %d</item>
         <item quantity="other">altri %d</item>
     </plurals>
+    <string name="server_settings_title">Server</string>
+    <string name="server_settings_failed">Impossibile caricare le impostazioni del server.</string>
+    <string name="server_settings_save_failed">Impossibile salvare la modifica. Riprova.</string>
+    <string name="server_receipts_footer">Mostra quando i messaggi sono stati letti, dall\'agente o da altri. Se disattivato, ogni messaggio mostra una sola spunta.</string>
+    <string name="server_read_times">Conserva gli orari di lettura</string>
+    <string name="server_read_times_footer">Per quanto tempo viene conservato l\'orario in cui qualcuno ha letto un messaggio. Le letture precedenti contano ancora; si perde solo l\'orario.</string>
+    <string name="server_read_times_none">Non conservare</string>
+    <string name="server_read_times_year">1 anno</string>
+    <string name="server_small_group">Orari di lettura nelle conversazioni fino a</string>
+    <string name="server_small_group_footer">Nelle conversazioni più grandi si vede chi ha letto un messaggio, ma non quando.</string>
+    <string name="server_default">%1$s (predefinito)</string>
+    <plurals name="server_days">
+        <item quantity="one">%d giorno</item>
+        <item quantity="many">%d giorni</item>
+        <item quantity="other">%d giorni</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="one">%s membro</item>
+        <item quantity="many">%s membri</item>
+        <item quantity="other">%s membri</item>
+    </plurals>
 </resources>

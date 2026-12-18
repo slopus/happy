@@ -962,6 +962,12 @@ class AgentSession internal constructor(
         settingsQueued.trySend(Unit)
     }
 
+    /** The server's read receipts as the owner's Settings › Server shows and changes them, on the main thread ([ServerReceiptsEditor]). */
+    val serverReceipts: ServerReceiptsEditor by lazy {
+        val source = ServerReceiptsSource { method, path, body -> client.decode<JsonObject>(method, path, body) }
+        ServerReceiptsEditor(source, events, CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Main.immediate))
+    }
+
     /** The person's own profile on this agent, as Settings' Profile row and page show it. */
     val profile: AgentProfileSource by lazy { AgentProfileSource(client, events, scope) }
 
@@ -1811,11 +1817,13 @@ class AgentSession internal constructor(
                         // An interrupted replacement must fetch a whole snapshot next time. A
                         // heartbeat here does not make the new cursor safe to resume from.
                         if (replace) resumeAllowed = false
+                        // Hello ends connecting before P0 is live, with nothing suspending between: a
+                        // reader that sees P0Live never sees the link still connecting.
+                        drainingState.value = hello.draining
+                        if (!client.cloud) statusState.value = AgentLinkStatus.Connected
                         phaseState.value = SyncPhase.P0Live
                         catalogLock.withLock { catalogState.update { it.withHello(hello) } }
                         helloDaemon = hello.daemonId
-                        drainingState.value = hello.draining
-                        if (!client.cloud) statusState.value = AgentLinkStatus.Connected
                         viewers.opened(event.data.string("streamId"))
                         snapshot.await()
                         if (replace) readSnapshot()

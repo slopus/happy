@@ -57,8 +57,10 @@ object Permission {
  * its controls by the [granted] permissions of the person's teams
  * (docs/teams.md); until they are read, or when reading them failed,
  * nothing is granted, so no control shows only to be refused. Any other
- * server decides for itself: nothing gated. Controls follow [granted]
- * alone, never [owner] or [teams]: owners are granted everything.
+ * server decides for itself: nothing gated. Controls follow [granted],
+ * not [owner] or [teams]: owners are granted everything. The one
+ * exception is the server's read receipts, which the server lets only
+ * its [owner] change (Settings › Server).
  */
 data class ServerPermissions(
     val gated: Boolean,

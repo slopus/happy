@@ -32,4 +32,21 @@
     <plurals name="receipts_more">
         <item quantity="other">ほか%d人</item>
     </plurals>
+    <string name="server_settings_title">サーバー</string>
+    <string name="server_settings_failed">サーバーの設定を読み込めませんでした。</string>
+    <string name="server_settings_save_failed">変更を保存できませんでした。もう一度お試しください。</string>
+    <string name="server_receipts_footer">エージェントや他の人がメッセージを読んだことを表示します。オフにすると、すべてのメッセージにチェックが1つだけ表示されます。</string>
+    <string name="server_read_times">既読時刻の保存期間</string>
+    <string name="server_read_times_footer">メッセージが読まれた時刻を保存する期間です。古い既読も引き続きカウントされ、時刻だけが消えます。</string>
+    <string name="server_read_times_none">保存しない</string>
+    <string name="server_read_times_year">1年</string>
+    <string name="server_small_group">既読時刻を表示する会話の人数上限</string>
+    <string name="server_small_group_footer">これより大きい会話では、誰が読んだかは表示されますが、いつ読んだかは表示されません。</string>
+    <string name="server_default">%1$s（デフォルト）</string>
+    <plurals name="server_days">
+        <item quantity="other">%d日</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="other">%s人</item>
+    </plurals>
 </resources>

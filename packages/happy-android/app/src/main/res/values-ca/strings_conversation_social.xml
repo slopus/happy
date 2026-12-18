@@ -40,4 +40,25 @@
         <item quantity="many">%d més</item>
         <item quantity="other">%d més</item>
     </plurals>
+    <string name="server_settings_title">Servidor</string>
+    <string name="server_settings_failed">No s\'han pogut carregar els paràmetres del servidor.</string>
+    <string name="server_settings_save_failed">No s\'ha pogut desar el canvi. Torna-ho a provar.</string>
+    <string name="server_receipts_footer">Mostra quan s\'han llegit els missatges, per l\'agent o per altres persones. Desactivat, cada missatge mostra una sola marca.</string>
+    <string name="server_read_times">Conserva les hores de lectura</string>
+    <string name="server_read_times_footer">Quant de temps es conserva l\'hora en què algú ha llegit un missatge. Les lectures anteriors encara compten; només se\'n perd l\'hora.</string>
+    <string name="server_read_times_none">No conservis</string>
+    <string name="server_read_times_year">1 any</string>
+    <string name="server_small_group">Hores de lectura en converses de fins a</string>
+    <string name="server_small_group_footer">En converses més grans es veu qui ha llegit un missatge, però no quan.</string>
+    <string name="server_default">%1$s (per defecte)</string>
+    <plurals name="server_days">
+        <item quantity="one">%d dia</item>
+        <item quantity="many">%d dies</item>
+        <item quantity="other">%d dies</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="one">%s membre</item>
+        <item quantity="many">%s membres</item>
+        <item quantity="other">%s membres</item>
+    </plurals>
 </resources>

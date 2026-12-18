@@ -117,11 +117,12 @@ data class AgentSettingsRow(val id: String, val title: String, val icon: Ionicon
  * connection away. The titles are the page's own (`AgentSettingsIndexTest`).
  */
 @Composable
-fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false, hideSubtasksAvailable: Boolean = false, receiptsAvailable: Boolean = false): List<AgentSettingsRow> {
+fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false, hideSubtasksAvailable: Boolean = false, receiptsAvailable: Boolean = false, serverAvailable: Boolean = false): List<AgentSettingsRow> {
     fun row(id: String, title: String, icon: Ionicon, place: AgentSettingsPlace = AgentSettingsPlace.Settings, ask: String? = null) =
         AgentSettingsRow(id, title, icon, place, ask)
     return listOfNotNull(
         row(AgentSettingsTags.APPEARANCE, stringResource(R.string.settings_appearance), Ionicon.ColorPaletteOutline),
+        row(ServerSettingsTags.ROW, stringResource(R.string.server_settings_title), Ionicon.ServerOutline).takeIf { serverAvailable },
         row(AgentPagesTags.HIDE_PROJECTS_ROW, stringResource(R.string.settings_hide_projects), Ionicon.FolderOutline, AgentSettingsPlace.Appearance).takeIf { projectsAvailable },
         row(AgentPagesTags.HIDE_SUBTASKS_ROW, stringResource(R.string.settings_hide_subtasks), Ionicon.GitBranchOutline, AgentSettingsPlace.Appearance).takeIf { hideSubtasksAvailable },
         row(AgentPagesTags.SEND_RECEIPTS_ROW, stringResource(R.string.receipts_send), Ionicon.CheckmarkDoneOutline, AgentSettingsPlace.Appearance).takeIf { receiptsAvailable },
@@ -195,6 +196,8 @@ class AgentSettingsActions(
     /** The person's own name and picture on this agent. */
     val onProfile: () -> Unit = {},
     val onAppearance: () -> Unit = {},
+    /** Server: the owner's settings for the whole server, its read receipts (desktop's Administration); null for anyone else, or where the server keeps no receipts. */
+    val onServer: (() -> Unit)? = null,
     /** Voice: what it is and the free time left. */
     val onVoice: () -> Unit = {},
     /** Data and Storage: the media kept on this phone; null where nothing is kept. */
@@ -309,6 +312,14 @@ fun AgentConnectionSettingsScreen(
                     icon = { SettingsTile(Ionicon.ColorPaletteOutline, SettingsTiles.purple) },
                     onClick = actions.onAppearance,
                 ),
+                actions.onServer?.let { open ->
+                    SettingsEntry(
+                        id = ServerSettingsTags.ROW,
+                        title = stringResource(R.string.server_settings_title),
+                        icon = { SettingsTile(Ionicon.ServerOutline, SettingsTiles.gray) },
+                        onClick = open,
+                    )
+                },
                 SettingsEntry(
                     id = AgentSettingsTags.PROFILE,
                     target = com.slopus.happy.analytics.Screen.SettingsProfile,
@@ -668,16 +679,19 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val monitor = session?.systemMonitorAvailable?.collectAsStateWithLifecycle()?.value == true
     // Asked again each time Settings shows: a team granted or losing `payments.manage` shows or hides the row.
     val canBill = permissions?.allows(Permission.PAYMENTS_MANAGE) == true
+    // The server's own settings are its owner's: anyone else is refused them.
+    val server = receiptsKept && permissions?.owner == true
     LaunchedEffect(session, canBill) { if (canBill) session?.checkBilling() }
     val billing = canBill && session?.billingAvailable?.collectAsStateWithLifecycle()?.value == true
     // Asked of the server's health each time Settings shows: only a Cloud server that lists the account's devices has the row.
     val devices by produceState(false, session, cloud) { value = cloud && session?.client?.let(::AccountDevicesSource)?.offered() == true }
-    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices) {
+    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices, server) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
             onDevices = if (devices) ({ nav.navigate(AccountDevicesRoute(connectionId)) }) else null,
             onAppearance = { nav.navigate(AgentAppearanceRoute(connectionId)) },
+            onServer = if (server) ({ nav.navigate(AgentServerRoute(connectionId)) }) else null,
             onVoice = { nav.navigate(AgentVoiceRoute(connectionId)) },
             onDataStorage = { nav.navigate(AgentDataStorageRoute(connectionId)) },
             onSharing = { nav.navigate(AgentSharingRoute(connectionId)) },
