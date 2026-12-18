@@ -631,9 +631,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             // start on, Inference, Compute, Secrets, Usage). The phone's own cards keep their
             // places: the accounts and the server at the top, Support
             // Happy under the first group, Privacy and About at the end.
+            // The server's own settings, after Appearance, for its owner
+            // where it has read receipts.
+            let serverSettingsRows: [SettingsRow] = session.flatMap { session in
+                ServerSettingsViewController.offered(session, receiptsServed: receiptsSent != nil) ? [Row(Index.server, action: { [weak self] in
+                    self?.navigationController?.pushViewController(ServerSettingsViewController(session: session), animated: true)
+                })] : nil
+            } ?? []
             let groups: [[SettingsRow]] = [
                 [
                     Row(Index.appearance, action: { [weak self] in self?.open(.appearance) }),
+                ] + serverSettingsRows + [
                     Row(Index.profile, image: profilePhoto, value: profileName.isEmpty ? nil : profileName, action: { [weak self] in self?.openProfile() }),
                 ] + devicesRows(session) + [
                     Row(Index.agentVoice, value: voiceValue(), action: { [weak self] in self?.open(.agentVoice) }),

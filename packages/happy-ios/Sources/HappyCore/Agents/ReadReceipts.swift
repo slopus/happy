@@ -424,3 +424,50 @@ public enum ReceiptSettingKeys {
         values[send] != .bool(false)
     }
 }
+
+/// The server's own read receipt settings (5.4), the owner's alone to
+/// change, through `PATCH /v0/config` `settings`: whether any conversation has
+/// receipts, how long read times are kept, and above how many members a
+/// conversation keeps none. Each left unset reads as its default.
+public struct ServerReceiptSettings: Equatable, Sendable {
+    public static let enabledKey = "receipts.enabled"
+    public static let readTimesDaysKey = "receipts.readTimesDays"
+    public static let smallGroupKey = "receipts.smallGroupMaxMembers"
+    public static let readTimesDaysRange = 0...365
+    public static let smallGroupRange = 2...100_000
+
+    public var enabled: Bool
+    /// Days read times are kept; 0 keeps none.
+    public var readTimesDays: Int
+    /// A conversation with more members keeps no read times.
+    public var smallGroupMaxMembers: Int
+
+    public init(enabled: Bool = true, readTimesDays: Int = 30, smallGroupMaxMembers: Int = 100) {
+        self.enabled = enabled
+        self.readTimesDays = readTimesDays
+        self.smallGroupMaxMembers = smallGroupMaxMembers
+    }
+
+    /// From `GET /v0/config`'s answer: each one's effective value, which
+    /// `settings` holds, else the default.
+    public init(config answer: JSONValue) {
+        let config = answer["config"] ?? answer
+        func value(_ key: String) -> JSONValue? { config["settings"]?[key] }
+        func whole(_ key: String) -> Int? { value(key)?.numberValue.flatMap { Int(exactly: $0) } }
+        self.init(enabled: value(Self.enabledKey) != .bool(false),
+                  readTimesDays: whole(Self.readTimesDaysKey) ?? 30,
+                  smallGroupMaxMembers: whole(Self.smallGroupKey) ?? 100)
+    }
+}
+
+extension AgentClient {
+    public func serverReceiptSettings() async throws -> ServerReceiptSettings {
+        ServerReceiptSettings(config: try await decode(JSONValue.self, "GET", "/v0/config"))
+    }
+
+    /// One of `ServerReceiptSettings`' keys, as the owner set it; the
+    /// settings as the server then holds them.
+    public func setServerReceiptSetting(_ key: String, _ value: JSONValue) async throws -> ServerReceiptSettings {
+        ServerReceiptSettings(config: try await decode(JSONValue.self, "PATCH", "/v0/config", json: .object(["settings": .object([key: value])])))
+    }
+}

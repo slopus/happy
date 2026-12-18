@@ -174,6 +174,14 @@ final class ReadReceiptsTests: XCTestCase {
         XCTAssertEqual(asked, [])
     }
 
+    func testServerSettingsReadTheEffectiveValuesElseTheDefaults() throws {
+        let answer = try JSONDecoder().decode(JSONValue.self, from: Data("""
+        {"config":{"settings":{"receipts.enabled":false,"receipts.readTimesDays":0}}}
+        """.utf8))
+        XCTAssertEqual(ServerReceiptSettings(config: answer), ServerReceiptSettings(enabled: false, readTimesDays: 0, smallGroupMaxMembers: 100))
+        XCTAssertEqual(ServerReceiptSettings(config: .object(["config": .object([:])])), ServerReceiptSettings())
+    }
+
     func testSendReadReceiptsIsOnUnlessFalse() {
         XCTAssertTrue(ReceiptSettingKeys.sends([:]))
         XCTAssertTrue(ReceiptSettingKeys.sends(["receipts.send": .null]))

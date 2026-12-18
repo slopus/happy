@@ -29,6 +29,8 @@ enum SettingsIndex {
     static var hideSubtasks: Entry { Entry(id: "hide-subtasks", title: Strings.SubtasksHidden.title, glyph: "git-branch-outline", tile: .gray) }
     /// On Appearance, the person's own on this server: whether others see that they read.
     static var sendReadReceipts: Entry { Entry(id: "send-read-receipts", title: Strings.Receipts.send, glyph: "checkmark-done-outline", tile: .green) }
+    /// The server's own settings, for its owner.
+    static var server: Entry { Entry(id: "server-settings", title: Strings.ServerSettings.title, glyph: "server-outline", tile: .gray) }
     static var highlightSubtasks: Entry { Entry(id: "highlight-subtasks", title: Strings.SubtaskHighlight.title, glyph: "git-branch-outline", tile: .blue) }
     static var connection: Entry { Entry(id: "connection", title: Strings.Connection.title, glyph: "pulse-outline", tile: .teal) }
     static var computes: Entry { Entry(id: "computes", title: Strings.Compute.title, glyph: "server-outline", tile: .blue) }
