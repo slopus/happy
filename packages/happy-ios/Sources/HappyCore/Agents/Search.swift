@@ -197,7 +197,7 @@ public enum Search {
         }
         for surface in surfaces where !joined.contains(surface.id) && surfaceKinds.contains(surface.type) {
             candidates.append(Candidate(key: key(surface), found: .surface(surface), secondary: [surfaceTypeLabel(surface.type)], tier: 1,
-                                        updatedAt: surface.updatedAt ?? 0, detail: surfaceTypeLabel(surface.type)))
+                                        updatedAt: surface.updatedAt ?? 0, detail: "\(surfaceTypeLabel(surface.type)) · not joined"))
         }
         for artifact in artifacts where !artifact.deleted {
             candidates.append(Candidate(key: "artifact:\(artifact.id)", found: .artifact(artifact), secondary: [artifactTypeLabel(artifact.type)],
