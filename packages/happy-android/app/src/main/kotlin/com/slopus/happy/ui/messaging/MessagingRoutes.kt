@@ -211,7 +211,7 @@ internal class ChannelHolder(source: MessagingSource, channelId: String) : ViewM
 
 @Composable
 private fun people(session: AgentSession): Map<String, TeamUser> {
-    val users by session.team.users.collectAsStateWithLifecycle()
+    val users by session.people.collectAsStateWithLifecycle()
     return users
 }
 
@@ -380,7 +380,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         },
         pins = pinList,
         receipts = receipts.takeIf { features.readReceipts },
-        typing = remember(typers, resources) { typers.map { session.team.users.value[it]?.name?.takeIf(String::isNotBlank) ?: resources.getString(R.string.messaging_someone) } },
+        typing = remember(typers, resources) { typers.map { session.people.value[it]?.name?.takeIf(String::isNotBlank) ?: resources.getString(R.string.messaging_someone) } },
     )
     } } }
 }

@@ -51,13 +51,14 @@ class ReferenceReader(
     private val readAgent: suspend (String) -> JsonObject,
     /** The team directory's names as they load: a name read before it came fills in when it does. */
     directory: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** Where names read by ID are kept: the connection's, so a DM names its people from the same reads. */
+    private val users: MutableStateFlow<Map<String, String>> = MutableStateFlow(emptyMap()),
     private val io: CoroutineContext = Dispatchers.IO,
     /** Where the readings are put together. */
     compute: CoroutineContext = Dispatchers.Default,
 ) {
     private val artifacts = MutableStateFlow<Map<String, References.Artifact>>(emptyMap())
     private val summaries = MutableStateFlow<Map<String, ArtifactSummary>>(emptyMap())
-    private val users = MutableStateFlow<Map<String, String>>(emptyMap())
     private val missingUsers = MutableStateFlow<Set<String>>(emptySet())
     private val agentTitles = MutableStateFlow<Map<String, References.AgentTitle>>(emptyMap())
     private val wordState = MutableStateFlow(ReferenceWords.English)
@@ -122,7 +123,7 @@ class ReferenceReader(
         val people = now.unknownUsers(text).filter { it !in now.missingUsers }
         val agents = now.unknownAgents(text)
         if (titles.isNotEmpty()) readArtifacts(titles)
-        if (people.isNotEmpty()) readPeople(people)
+        if (people.isNotEmpty()) askPeople(people)
         if (agents.isNotEmpty()) readAgents(agents)
     }
 
@@ -155,7 +156,16 @@ class ReferenceReader(
         }
     }
 
-    private fun readPeople(ids: List<String>) {
+    /** Reads the names of [ids] that nothing names yet and that aren't known to be nobody's: a DM's people. Any thread. */
+    fun readPeople(ids: Collection<String>) {
+        val named = references.value.users
+        val read = users.value
+        val missing = missingUsers.value
+        val wanted = ids.filter { it !in named && it !in read && it !in missing }.distinct()
+        if (wanted.isNotEmpty()) askPeople(wanted)
+    }
+
+    private fun askPeople(ids: List<String>) {
         val wanted = synchronized(userReads) { ids.filter(userReads::add) }
         if (wanted.isEmpty()) return
         scope.launch(io) {

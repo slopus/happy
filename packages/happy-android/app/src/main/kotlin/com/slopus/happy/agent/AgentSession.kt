@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -748,6 +749,21 @@ class AgentSession internal constructor(
         keep = { value -> withContext(Dispatchers.IO) { keepResource(TeamDirectory.RESOURCE, value) } },
     )
 
+    /** People's names read by ID (`GET /v0/users?ids=`, [references]): anyone on the server, the team directory's or not. */
+    private val readNames = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /**
+     * Everyone this phone can name: the team directory's people, then
+     * anyone else's name as read by ID, such as a DM's other person who
+     * shares no team or task with the reader.
+     */
+    val people: StateFlow<Map<String, TeamUser>> = combine(team.users, readNames) { known, read ->
+        known + read.mapNotNull { (id, name) ->
+            val user = known[id]
+            if (user != null && user.name.isNotEmpty()) null else id to (user?.copy(name = name) ?: TeamUser(id, name))
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, team.users.value)
+
     /**
      * Happy Messaging on a Happy Cloud server (happy-cluster `/v0/messaging`):
      * the person's channels and DMs, kept beside the catalog and read on
@@ -844,7 +860,7 @@ class AgentSession internal constructor(
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogWithIntents, subtasksHidden, ::Pair), combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(team.users, pluginsAvailable, pipelinesAvailable, combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple)) { users, plugins, pipelines, (channels, spaces, inbox) ->
+        combine(people, pluginsAvailable, pipelinesAvailable, combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple)) { users, plugins, pipelines, (channels, spaces, inbox) ->
             FeedExtras(users, plugins, pipelines, channels, spaces, inbox)
         },
     ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
@@ -998,7 +1014,24 @@ class AgentSession internal constructor(
                     ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
             },
             directory = team.users.map { users -> users.mapNotNull { (id, user) -> user.name.takeIf(String::isNotEmpty)?.let { id to it } }.toMap() },
+            users = readNames,
         )
+    }
+
+    init {
+        // A DM's people the team directory doesn't name are read by ID; one a read failed for is asked
+        // again when the DMs or the names change, and on every reconnect.
+        messaging?.let { source ->
+            scope.launch {
+                kotlinx.coroutines.flow.merge(
+                    combine(source.list, people) { list, _ -> list },
+                    events.filter { it.type == AgentEvent.HELLO }.map { source.list.value },
+                ).collect { list ->
+                    val me = catalogState.value.userId
+                    references.readPeople(list.channels.filter { it.channel.isDm }.flatMap { it.channel.others(me) })
+                }
+            }
+        }
     }
     /**
      * The connection's todo lists, kept on the phone and changed offline

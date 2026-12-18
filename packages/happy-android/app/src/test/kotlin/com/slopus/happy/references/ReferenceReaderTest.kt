@@ -338,4 +338,30 @@ class ReferenceReaderTest {
         builder.references = reader.references.value
         assertEquals("Asked @Bo and @Cy for @Kirill.", text())
     }
+
+    @Test
+    fun aDmsPeopleAreReadIntoTheConnectionsNamesAndAFailedReadIsAskedAgain() = runTest {
+        val fake = Fake().apply { names = mapOf("u9" to "Bo"); peopleFail = { true } }
+        val shared = MutableStateFlow<Map<String, String>>(emptyMap())
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val reader = ReferenceReader(
+            backgroundScope, MutableStateFlow(AgentCatalog(loaded = true)), MutableSharedFlow(), { fake.artifact(it) }, { fake.users(it) }, { fake.agent(it) },
+            MutableStateFlow(mapOf("u1" to "Ann")), users = shared, io = dispatcher, compute = dispatcher,
+        )
+        runCurrent()
+        // The teammate isn't asked for; the other person's read fails, and leaves them unnamed but not gone.
+        reader.readPeople(listOf("u1", "u9"))
+        runCurrent()
+        assertEquals(listOf(listOf("u9")), fake.people)
+        assertEquals(emptyMap<String, String>(), shared.value)
+        assertEquals(emptySet<String>(), reader.references.value.missingUsers)
+        fake.peopleFail = { false }
+        reader.readPeople(listOf("u1", "u9"))
+        runCurrent()
+        assertEquals(mapOf("u9" to "Bo"), shared.value)
+        // Named now: not asked again.
+        reader.readPeople(listOf("u9"))
+        runCurrent()
+        assertEquals(2, fake.people.size)
+    }
 }
