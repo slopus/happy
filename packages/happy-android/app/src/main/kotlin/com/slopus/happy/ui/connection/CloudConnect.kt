@@ -89,6 +89,7 @@ import com.slopus.happy.cloudflow.Flow
 import com.slopus.happy.cloudflow.Home
 import com.slopus.happy.cloudflow.Result
 import com.slopus.happy.onboarding.Event as OnboardingEvent
+import com.slopus.happy.onboarding.Screen as OnboardingScreen
 import com.slopus.happy.cloudflow.Ticket
 import com.slopus.happy.cloudflow.step
 import com.slopus.happy.connection.OAuthCredential
@@ -852,8 +853,9 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         val id = done.account.id
         if (graph.openAgentId.value == id) return false
         val switcher = switcher ?: run { graph.open(id); return true }
-        // Held on this page until the first step is in place, or nothing is left to walk: never home, never the cover, between.
-        switcher.fromCloud(id) { graph.agentSessions.session(id)?.onboarding?.flow?.first { !it.covered } }
+        // Held on this page until the first step is in place, or nothing is left to walk, or the server has landed the
+        // person in their Chief of Staff: never home, never the cover, never a slide between.
+        switcher.fromCloud(id) { graph.agentSessions.session(id)?.onboarding?.flow?.first { !it.covered && it.screen !is OnboardingScreen.Landing } }
         return true
     }
 

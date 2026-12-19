@@ -221,11 +221,20 @@ private const val COVER_UNREAD_LIMIT_MILLIS = 6_000L
 /**
  * [motion], except that a step pushed while home is covered comes in at once:
  * nobody sees a slide under the gradient, and the cover can go as soon as the step is drawn.
+ * So does the landing in the Chief of Staff from home (Kirill: the onboarding chat's Complete into the Chief of Staff
+ * was a dissolve to home, then a slide): it is in place under the cover, or under the picture of the page the person
+ * left ([AccountSwitcher.fromCloud]), which then dissolves straight into it.
  */
 @Composable
 fun coveredMotion(motion: NavMotion, session: AgentSession?): NavMotion {
     val driver = session?.onboarding ?: return motion
-    return remember(motion, driver) { motion.cutting { _, to -> to.destination.hasRoute<CloudOnboardingRoute>() && driver.flow.value.covered } }
+    return remember(motion, driver) {
+        motion.cutting { from, to ->
+            val flow = driver.flow.value
+            to.destination.hasRoute<CloudOnboardingRoute>() && flow.covered ||
+                flow.screen is Screen.Landing && from.destination.hasRoute<HomeRoute>() && to.destination.hasRoute<ConversationRoute>()
+        }
+    }
 }
 
 /** Reconcile against the live stack and flow together, including a restored walk. */
