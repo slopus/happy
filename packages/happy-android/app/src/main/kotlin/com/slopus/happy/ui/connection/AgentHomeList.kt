@@ -509,7 +509,7 @@ internal fun AgentHomeCardRow(
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
-        height = if ((item.row as? AgentFeedRow.Shared)?.new == true) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
+        height = if ((item.row as? AgentFeedRow.Shared)?.new == true || (item.row as? AgentFeedRow.Conversation)?.forms != null) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
         dividerStart = titleStart(item.row),
         modifier = modifier,
         tag = tag,
@@ -773,15 +773,24 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
                 .weight(1f)
                 .testTag(AgentHomeTags.ROW_TITLE),
         ) {
-            ShimmerText(
-                text = title,
-                style = AgentHomeSpec.title,
-                baseColor = colors.text,
-                highlightColor = ShimmerSpec.sheen(colors.text, colors.surfaceHigh),
-                shimmering = row.running,
-                fade = true,
-                modifier = Modifier.wrapContentHeight(unbounded = true).agentTitleBaseline(),
-            )
+            val forms = row.forms
+            if (forms == null) {
+                ShimmerText(
+                    text = title,
+                    style = AgentHomeSpec.title,
+                    baseColor = colors.text,
+                    highlightColor = ShimmerSpec.sheen(colors.text, colors.surfaceHigh),
+                    shimmering = row.running,
+                    fade = true,
+                    modifier = Modifier.wrapContentHeight(unbounded = true).agentTitleBaseline(),
+                )
+            } else {
+                // A form waits: the title over the server's top label ("Security · Approval needed").
+                Column {
+                    Text(title, style = AgentHomeSpec.title, color = colors.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    com.slopus.happy.ui.forms.FormListLabel(forms)
+                }
+            }
         }
         // A draft task says so, quietly, until its first message publishes it.
         if (row.draft) {
@@ -796,7 +805,9 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
         WorkspaceCounts(row.lineChanges)
         // Mentions of the person (docs/sidebar-folders-mentions-presence.md §3.3): `@N` in red, as a channel's,
         // in the unread dot's place; a question waiting still outranks them.
-        if (row.mentions > 0 && !row.blocked) {
+        if (row.forms != null) {
+            com.slopus.happy.ui.forms.FormListBadge(row.forms, Modifier.padding(start = AgentHomeSpec.statusGap))
+        } else if (row.mentions > 0 && !row.blocked) {
             val said = pluralStringResource(R.plurals.messaging_mention_count, row.mentions, row.mentions)
             com.slopus.happy.ui.messaging.UnreadBadge(
                 row.mentions, mentioned = true, at = true,

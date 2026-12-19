@@ -323,6 +323,18 @@ sealed interface ConversationRow {
     ) : ConversationRow
 
     /**
+     * A GenUI form that stopped waiting, in the transcript where the call
+     * that raised it is (its `formRef`): one compact line, never the card,
+     * which waits in the tray over the composer. [form] is the whole form
+     * where the phone has it, for who answered, when and on what.
+     */
+    data class FormRecord(
+        override val key: String,
+        val ref: com.slopus.happy.forms.FormRef?,
+        val form: com.slopus.happy.forms.FormRequest? = null,
+    ) : ConversationRow
+
+    /**
      * A message that couldn't be shown: the computer sent something the
      * protocol doesn't allow, or its rows couldn't be built. [problem] is
      * the short reason, for a bug report; nothing else of it is kept.

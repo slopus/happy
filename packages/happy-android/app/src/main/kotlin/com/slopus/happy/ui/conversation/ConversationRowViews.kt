@@ -371,6 +371,7 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             is ConversationRow.Failure -> FailureRow(row, actions, content)
             is ConversationRow.Undisplayable -> UndisplayableRow(row, actions, content)
             is ConversationRow.Ask -> AskRow(row, actions.asks, content)
+            is ConversationRow.FormRecord -> com.slopus.happy.ui.forms.FormRecordRow(row.form, row.ref, content)
             is ConversationRow.TurnEnd -> TurnEndRow(row, content)
             is ConversationRow.Trace -> TraceRow(row, actions.onToggleTurn, content)
             is ConversationRow.Notice -> Text(

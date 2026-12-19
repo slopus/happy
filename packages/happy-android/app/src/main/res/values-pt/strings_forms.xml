@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="forms_origin_verified">Verificado</string>
+    <string name="forms_origin_agent">Agente</string>
+    <string name="forms_category_security">Segurança</string>
+    <string name="forms_category_development">Desenvolvimento</string>
+    <string name="forms_category_general">Geral</string>
+    <string name="forms_kind_question">Pergunta</string>
+    <string name="forms_kind_permission">Permissão necessária</string>
+    <string name="forms_kind_join_computer">Aprovação necessária</string>
+    <string name="forms_kind_handbook_apply">Revisão necessária</string>
+    <string name="forms_kind_secret">Segredo solicitado</string>
+    <string name="forms_kind_other">Precisa de você</string>
+    <string name="forms_severity_critical">Crítico</string>
+    <string name="forms_severity_low">Prioridade baixa</string>
+    <string name="forms_urgent">Urgente</string>
+    <string name="forms_blocked">Ação bloqueada: %1$s</string>
+    <string name="forms_agent_waiting">O agente está esperando sua resposta</string>
+    <plurals name="forms_waiting">
+        <item quantity="one">%1$d aguardando</item>
+        <item quantity="many">%1$d aguardando</item>
+        <item quantity="other">%1$d aguardando</item>
+    </plurals>
+    <string name="forms_show_all">Mostrar tudo</string>
+    <string name="forms_collapse">Recolher</string>
+    <string name="forms_time_left">Faltam %1$s para responder</string>
+    <string name="forms_time_up">O tempo acabou</string>
+    <string name="forms_timeout_deny">Negado automaticamente se ninguém responder</string>
+    <string name="forms_timeout_cancel">Cancelado se ninguém responder</string>
+    <string name="forms_timeout_default">“%1$s” é escolhido se ninguém responder</string>
+    <string name="forms_send_failed">Não foi possível enviar sua resposta. Tente novamente.</string>
+    <string name="forms_choose_one">Escolha uma</string>
+    <string name="forms_choose_any">Escolha quantas quiser</string>
+    <string name="forms_record_answered">%1$s por %2$s · %3$s · %4$s</string>
+    <string name="forms_record_answered_no_device">%1$s por %2$s · %3$s</string>
+    <string name="forms_record_answer">Respondido</string>
+    <string name="forms_record_expired_deny">Expirou — negado automaticamente</string>
+    <string name="forms_record_expired_cancel">Expirou — cancelado automaticamente</string>
+    <string name="forms_record_expired_default">Expirou — “%1$s” escolhido automaticamente</string>
+    <string name="forms_record_expired">Expirou</string>
+    <string name="forms_record_canceled">Cancelado</string>
+    <string name="forms_record_superseded">Substituído por uma solicitação mais recente</string>
+    <string name="forms_device_desktop">Computador</string>
+    <string name="forms_device_web">Web</string>
+    <string name="forms_list_blocked">Ação bloqueada — precisa de desbloqueio</string>
+    <string name="forms_list_security">Pergunta de segurança</string>
+    <string name="forms_list_development">Revisão de desenvolvimento</string>
+    <string name="forms_list_general">Pergunta aguardando</string>
+    <string name="forms_blocked_join">entrar no computador privado “%1$s”</string>
+    <string name="forms_blocked_until">Ação bloqueada até você responder</string>
+    <string name="forms_expiring">Expirando…</string>
+    <string name="forms_waiting_for">Aguardando alguém que possa responder</string>
+    <string name="forms_secret_placeholder">Cole o valor</string>
+    <string name="forms_secret_note">Vai direto para o cofre de segredos do servidor. O agente nunca o vê.</string>
+    <string name="forms_action_approved">Aprovado</string>
+    <string name="forms_action_denied">Negado</string>
+</resources>
