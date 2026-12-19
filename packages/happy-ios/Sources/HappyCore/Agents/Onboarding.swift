@@ -201,17 +201,48 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
     public static let retired: Set<String> = ["avatar", "adminBot"]
 
     /// `connected`: the team's or the person's own providers;
-    /// `freeModel`: whether the operator's free model runs meanwhile.
+    /// `freeModel`: whether the operator's free model runs meanwhile;
+    /// `found`: the AI sign-ins and keys a look at the person's own
+    /// computers found that can still be imported (`Found`).
     public struct Inference: Decodable, Equatable, Sendable {
         public var connected: [String]
         public var freeModel: Bool
+        public var found: [Found]
 
-        enum CodingKeys: String, CodingKey { case connected, freeModel }
-        public init(connected: [String] = [], freeModel: Bool = false) { self.connected = connected; self.freeModel = freeModel }
+        enum CodingKeys: String, CodingKey { case connected, freeModel, found }
+        public init(connected: [String] = [], freeModel: Bool = false, found: [Found] = []) {
+            self.connected = connected; self.freeModel = freeModel; self.found = found
+        }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             connected = ((try? c.decodeIfPresent([Lossy<String>].self, forKey: .connected)) ?? []).compactMap(\.value)
             freeModel = (try? c.decodeIfPresent(Bool.self, forKey: .freeModel)) ?? false
+            found = ((try? c.decodeIfPresent([Lossy<Found>].self, forKey: .found)) ?? []).compactMap(\.value)
+        }
+    }
+
+    /// One AI sign-in or key the latest look at one of the person's own
+    /// computers found (`/v0/computers/{id}/inference-discovery`), which
+    /// the computer imports when asked: no secret, email or account name.
+    public struct Found: Decodable, Equatable, Sendable, Identifiable {
+        public enum Kind: String, Decodable, Sendable { case oauth, apiKey = "api_key" }
+        public var computerId: String
+        /// The computer's name; nil when it has none.
+        public var computer: String?
+        /// The discovery item's ID on that computer.
+        public var itemId: String
+        /// `codex`, `claude-code`, `openai`, …
+        public var provider: String
+        /// The vendor as people know it: `ChatGPT`, `Claude`, `OpenAI`.
+        public var service: String
+        /// `max`, `plus`, `pro`; nil when the sign-in says none.
+        public var plan: String?
+        public var kind: Kind
+        public var id: String { computerId + ":" + itemId }
+
+        public init(computerId: String, computer: String?, itemId: String, provider: String, service: String, plan: String? = nil, kind: Kind) {
+            self.computerId = computerId; self.computer = computer; self.itemId = itemId
+            self.provider = provider; self.service = service; self.plan = plan; self.kind = kind
         }
     }
 

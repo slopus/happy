@@ -81,4 +81,24 @@ final class SetupStepCardLayoutTests: XCTestCase {
         XCTAssertEqual(layout.secondary?.width, 92)
         XCTAssertEqual(layout.primary.width, 139)
     }
+
+    /// The AI step's finds are a row each between the body and the foot,
+    /// which moves down by theirs alone; the rest stays where it was.
+    func testFoundSignInsAreARowEachOverTheFoot() {
+        let plain = SetupStepCardLayout(width: 334, body: 40, secondary: 37)
+        let found = SetupStepCardLayout(width: 334, body: 40, secondary: 37, found: 2)
+        XCTAssertEqual(plain.rows, [])
+        XCTAssertEqual(found.rows, [CGRect(x: 14, y: 116, width: 306, height: 48), CGRect(x: 14, y: 172, width: 306, height: 48)])
+        XCTAssertEqual(plain.foot, CGRect(x: 14, y: 116, width: 306, height: 44))
+        XCTAssertEqual(found.foot, CGRect(x: 14, y: 228, width: 306, height: 44))
+        XCTAssertEqual(found.size, CGSize(width: 334, height: plain.size.height + 112))
+        for (a, b) in [(found.tile, plain.tile), (found.title, plain.title), (found.body, plain.body)] { XCTAssertEqual(a, b) }
+        XCTAssertEqual(found.primary.width, plain.primary.width)
+        // In a row: its name over where it was, the action at its end.
+        XCTAssertEqual(found.rowTitle, CGRect(x: 14, y: 6, width: 220, height: 20))
+        XCTAssertEqual(found.rowDetail, CGRect(x: 14, y: 26, width: 220, height: 16))
+        XCTAssertEqual(found.rowAction, CGRect(x: 234, y: 0, width: 72, height: 48))
+        // Only the foot, for a step written in its message: no rows.
+        XCTAssertEqual(SetupStepCardLayout.foot(width: 300).rows, [])
+    }
 }

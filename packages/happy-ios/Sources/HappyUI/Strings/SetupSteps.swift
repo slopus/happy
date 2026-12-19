@@ -38,6 +38,47 @@ extension Strings {
         /// …and once Happy Desktop has signed in with it, until it is linked.
         static func connecting(_ computer: String) -> String { "Connecting \(computer)…" }
 
+        /// A found sign-in's name (`Claude Max`, `ChatGPT sign-in`, `OpenAI API key`).
+        static func found(_ found: OnboardingGate.Found) -> String {
+            switch found.kind {
+            case .apiKey: return "\(found.service) API key"
+            case .oauth:
+                guard let plan = found.plan, !plan.isEmpty else { return "\(found.service) sign-in" }
+                return "\(found.service) \(plan.prefix(1).uppercased() + plan.dropFirst())"
+            }
+        }
+        /// Where it was found (`on Ann's Mac`).
+        static func foundOn(_ found: OnboardingGate.Found) -> String { "on " + (found.computer ?? "your computer") }
+        /// A found sign-in's action, and what became of it.
+        static let use = "Use"
+        static let imported = "Imported"
+        static let retry = "Retry"
+        /// Its row read out as one.
+        static func foundAccessibility(_ row: FoundSignIn) -> String {
+            let state = switch row.state {
+            case .available: ""
+            case .importing: ", importing"
+            case .imported: ", imported"
+            case .failed: ", couldn’t import, retry"
+            }
+            return found(row.found) + " " + foundOn(row.found) + state
+        }
+        /// The AI step while what it imported signs in.
+        static func checking(_ found: OnboardingGate.Found) -> String { "Checking " + Self.found(found) + "…" }
+        /// The AI step's name for what it imported before the chat says more.
+        static func importedResult(_ found: OnboardingGate.Found) -> String { "Imported " + Self.found(found) }
+
+        /// The phone's own step done: the app is here, notifications on.
+        static let onThisPhone = "Notifications on for this iPhone"
+        /// The person's name saved.
+        static func named(_ name: String) -> String { "Saved your name, \(name)" }
+        /// Their name, asked over the chat.
+        static let nameTitle = "Your name"
+        static let nameMessage = "How your team and your agents see you."
+        static let namePlaceholder = "Name"
+        static let save = "Save"
+        static let nameFailed = "Couldn’t save your name. Try again."
+
         static func words(_ card: SetupStepCard) -> Words {
             let name: String, body: String, primary: String, busy: String, waiting: String, skippedResult: String
             var other: (String, SetupStepAction)? = card.required ? nil : (skip, .skip)
@@ -54,10 +95,21 @@ extension Strings {
                 if !card.required { other = (later, .skip) }
             case .inference:
                 name = "AI account"
-                body = "Sign in once in the browser. Your agents then run on your ChatGPT plan."
-                primary = "Sign in with ChatGPT"
-                busy = "Signing in"
-                waiting = "Waiting for ChatGPT"
+                // The provider the person named leads (Import where its sign-in was found, else
+                // its own sign-in); what else was found is a tap away above it, Other under it.
+                let vendor = card.focusService ?? "ChatGPT"
+                if let lead = card.lead {
+                    body = "Happy found \(found(lead.found)) \(foundOn(lead.found)). Use it, or pick another way."
+                    primary = "Use " + found(lead.found)
+                    busy = "Importing"
+                    waiting = "Importing"
+                } else {
+                    body = card.found.isEmpty ? "Sign in once in the browser. Your agents then run on your \(vendor) plan."
+                        : "Use what Happy found on your computer, or sign in with \(vendor) in the browser."
+                    primary = "Sign in with " + vendor
+                    busy = "Signing in"
+                    waiting = "Waiting for " + vendor
+                }
                 skippedResult = "Connect one later in Settings."
                 other = ("Other", .more)
             case .github:
@@ -88,6 +140,35 @@ extension Strings {
                 busy = "Sharing"
                 waiting = "Making your link"
                 skippedResult = "Invite people later from Settings."
+            case .profile:
+                name = "Your name"
+                body = "How your team and your agents see you. Add a picture later in Settings."
+                primary = "Add your name"
+                busy = "Saving"
+                waiting = "Saving"
+                skippedResult = "Add it later in Settings."
+            case .mobileApp:
+                // The app is on this phone already: what is left is its notifications.
+                name = "Notifications"
+                body = "Happy is on this iPhone. Turn on notifications to know when an agent finishes or needs you."
+                primary = "Turn on notifications"
+                busy = "Turning on"
+                waiting = "Turning on"
+                skippedResult = "Turn them on later in Settings."
+            case .paymentMethod:
+                name = CloudOnboarding.cardTitle
+                body = "Opens Stripe’s page to put a card on file. You won’t be charged now."
+                primary = CloudOnboarding.addCard
+                busy = "Waiting"
+                waiting = "Finish in your browser"
+                skippedResult = "Add one later in Settings."
+            case .payment:
+                name = CloudOnboarding.creditTitle
+                body = "Pays for Happy Inference, the AI your agents use. Opens Stripe’s page; pay once, nothing renews."
+                primary = card.price.map { CloudOnboarding.addCredit($0) } ?? CloudOnboarding.creditTitle
+                busy = "Waiting"
+                waiting = "Finish paying in your browser"
+                skippedResult = "Add credit later in Settings."
             case .other(let id):
                 name = id.prefix(1).uppercased() + id.dropFirst()
                 body = "This step is finished in Happy Desktop or in Settings."

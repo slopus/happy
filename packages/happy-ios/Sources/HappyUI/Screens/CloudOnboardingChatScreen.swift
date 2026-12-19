@@ -529,7 +529,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         // A step's card follows its step, wherever in the transcript it is; one
         // pressed before the phone was signed in to the server works until it is.
         var live = stepHost?.live ?? [:]
-        if let (_, card) = queued { live[card.focus.map { card.step + ":" + $0 } ?? card.step, default: SetupStepLive()].phase = .working }
+        if let (_, card) = queued { live[card.step == "plugins" ? card.focus.map { card.step + ":" + $0 } ?? card.step : card.step, default: SetupStepLive()].phase = .working }
         let steps = state.setupCards(live: live, acts: stepsAct)
         // What the transcript alone says of each: a card the server finished
         // elsewhere before it was ever shown is no card at all.
@@ -559,8 +559,9 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
                 continue
             }
             // A step the server had finished before its card was ever shown (on
-            // another device, or never the person's on a phone) has no card.
-            let offered = steps[item.id].flatMap { step in step.open || said[item.id]?.open == false ? step : nil }
+            // another device, or never the person's on a phone) has no card. The
+            // app's own step is the exception: on the phone it is done, and says so in a line.
+            let offered = steps[item.id].flatMap { step in step.open || said[item.id]?.open == false || step.kind == .mobileApp ? step : nil }
             let bubble = ChatBubble(role: item.role)
             // The computer's step is written out in the message that offers it, numbered.
             bubble.set(item.text, steps: offered?.instructsInMessage == true ? Strings.ComputerSignIn.steps : [])

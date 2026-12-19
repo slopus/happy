@@ -10,6 +10,7 @@ import Foundation
 public struct SetupStepCard: Equatable, Sendable, Identifiable {
     public enum Kind: Equatable, Sendable {
         case computer, inference, github, gitlab, plugins, teammates
+        case profile, mobileApp, paymentMethod, payment
         /// A gate this build has no card for: named, and skippable.
         case other(String)
     }
@@ -43,6 +44,12 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
     /// What a step under way says it waits on now, in its foot
     /// (`Waiting for Sam's MacBook`, then `Connecting Sam's MacBook`); nil: the step's own words.
     public var note: String?
+    /// The AI step's sign-ins found on the person's computers, each a tap
+    /// from imported. Only ever added to while the card shows: one
+    /// imported stays, saying so, so the card never shrinks.
+    public var found: [FoundSignIn] = []
+    /// What the step's one tap pays (Add credit's top-up); nil: nothing.
+    public var price: Money?
     public var id: String { item }
 
     public init(item: String, step: String, focus: String? = nil, phase: Phase = .pending, required: Bool = false, acts: Bool = true) {
@@ -57,8 +64,38 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
         case ("plugins", "gitlab"): .gitlab
         case ("plugins", _): .plugins
         case ("teammates", _): .teammates
+        case ("profile", _): .profile
+        case ("mobileApp", _): .mobileApp
+        case ("paymentMethod", _): .paymentMethod
+        case ("payment", _): .payment
         default: .other(step)
         }
+    }
+
+    /// The AI provider the person named (`offers_focus` `claude` or
+    /// `chatgpt`), as its found sign-ins name the service; nil for no
+    /// focus, one this build doesn't know, or another step.
+    public var focusService: String? {
+        guard step == "inference" else { return nil }
+        return switch focus {
+        case "claude": "Claude"
+        case "chatgpt": "ChatGPT"
+        default: nil
+        }
+    }
+
+    /// The find the AI step's primary action imports: the first of the
+    /// named provider's (`focusService`), as Desktop puts it first. Nil:
+    /// the primary signs in.
+    public var lead: FoundSignIn? {
+        guard let service = focusService else { return nil }
+        return found.first { $0.found.service == service }
+    }
+
+    /// The finds listed a row each: all but the primary's own.
+    public var listed: [FoundSignIn] {
+        guard let lead else { return found }
+        return found.filter { $0.id != lead.id }
     }
 
     /// Still the person's to do or skip.
@@ -70,6 +107,36 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
     public var instructsInMessage: Bool { kind == .computer }
 }
 
+/// An AI sign-in or key found on one of the person's computers, on the AI
+/// step's card, and how importing it goes.
+public struct FoundSignIn: Equatable, Sendable, Identifiable {
+    public enum State: Equatable, Sendable {
+        case available
+        /// Asked for; the computer is importing it.
+        case importing
+        case imported
+        /// The computer couldn't import it, or it didn't pass its check: tap to try again.
+        case failed
+    }
+
+    public var found: OnboardingGate.Found
+    public var state: State
+    public var id: String { found.id }
+
+    public init(_ found: OnboardingGate.Found, state: State = .available) { self.found = found; self.state = state }
+
+    /// The rows a card shows now: those it showed (`kept`), in their order,
+    /// then what the server lists now (`now`) that is new; each as its
+    /// import goes (`imports`, by `id`), else available. A row the server
+    /// no longer lists stays, as it was: imported, or imported elsewhere.
+    public static func merge(kept: [FoundSignIn], now: [OnboardingGate.Found], imports: [String: State]) -> [FoundSignIn] {
+        var rows = kept
+        for found in now where !rows.contains(where: { $0.id == found.id }) { rows.append(FoundSignIn(found)) }
+        for index in rows.indices { rows[index].state = imports[rows[index].id] ?? rows[index].state }
+        return rows
+    }
+}
+
 /// A step as the server the person is setting up observes it now, between
 /// the chat's reads: what the phone itself started, and what another device
 /// finished before the chat said so.
@@ -78,8 +145,12 @@ public struct SetupStepLive: Equatable, Sendable {
     public var required: Bool
     /// What it waits on now, said in its card's foot (`SetupStepCard.note`).
     public var note: String?
-    public init(phase: SetupStepCard.Phase = .pending, required: Bool = false, note: String? = nil) {
-        self.phase = phase; self.required = required; self.note = note
+    /// The AI step's finds (`SetupStepCard.found`).
+    public var found: [FoundSignIn] = []
+    /// What the step's tap pays (`SetupStepCard.price`).
+    public var price: Money?
+    public init(phase: SetupStepCard.Phase = .pending, required: Bool = false, note: String? = nil, found: [FoundSignIn] = [], price: Money? = nil) {
+        self.phase = phase; self.required = required; self.note = note; self.found = found; self.price = price
     }
 }
 
@@ -131,9 +202,11 @@ extension OnboardingChatState {
         for (index, item) in items.enumerated() where item.role == .agent {
             guard let step = item.offersStep else { continue }
             // A card narrowed to one plugin follows that plugin, else its gate.
-            let known = item.offersFocus.flatMap { live[step + ":" + $0] } ?? live[step]
+            let known = (step == "plugins" ? item.offersFocus.flatMap { live[step + ":" + $0] } : nil) ?? live[step]
             var card = SetupStepCard(item: item.id, step: step, focus: item.offersFocus, phase: known?.phase ?? .pending, required: known?.required ?? false, acts: acts)
             card.note = known?.note
+            card.found = known?.found ?? []
+            card.price = known?.price
             // What comes first after it: the step's result, or the step offered again.
             let next = items[(index + 1)...].first { ($0.role == .user && $0.step?.id == step) || ($0.role == .agent && $0.offersStep == step) }
             if let next, next.role == .agent {
@@ -162,6 +235,8 @@ public enum SetupStepAction: Equatable, Sendable {
     case skip
     /// Stop what `primary` started.
     case cancel
+    /// Import the AI step's find with this ID (`FoundSignIn.id`).
+    case use(String)
 }
 
 extension Onboarding {
@@ -180,6 +255,11 @@ extension Onboarding {
             default: open
             }
             live[gate.id] = SetupStepLive(phase: phase, required: required)
+            switch gate.kind {
+            case .inference(let inference): live[gate.id]?.found = inference.found.map { FoundSignIn($0) }
+            case .payment(let payment): live[gate.id]?.price = Money(minor: payment.initial, currency: payment.currency)
+            default: break
+            }
             if case .plugins(let plugins) = gate.kind {
                 for plugin in plugins.plugins {
                     let key = gate.id + ":" + plugin.id

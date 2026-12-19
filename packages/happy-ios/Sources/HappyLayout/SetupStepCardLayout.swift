@@ -11,6 +11,7 @@ import CoreGraphics
 ///     [tile]  Title
 ///             Status line
 ///     What the step's one tap does, in a line or two.
+///     [ Claude Max  on Ann's Mac        Use ]  (the AI step's finds, a row each)
 ///     [ Primary action          ]  Later       (or what it came to, in the same box)
 ///
 /// Its height depends on its width and its words alone, never on the
@@ -42,6 +43,14 @@ public struct SetupStepCardLayout: Equatable, Sendable {
         public static let resultInset: CGFloat = 14
         public static let resultGap: CGFloat = 8
         public static let resultLongLine: CGFloat = 16
+        /// A found sign-in's row: its name over where it was, and its action at the end.
+        public static let row: CGFloat = 48
+        public static let rowGap: CGFloat = 8
+        public static let rowInset: CGFloat = 14
+        public static let rowTitleLine: CGFloat = 20
+        public static let rowDetailLine: CGFloat = 16
+        /// The row's action: a word, or the spinner or glyph in its place.
+        public static let rowAction: CGFloat = 72
     }
 
     public let size: CGSize
@@ -53,6 +62,10 @@ public struct SetupStepCardLayout: Equatable, Sendable {
     public let resultGlyph, resultText: CGRect
     /// The result when it is too long for one line: two smaller ones, in the same box.
     public let resultLong: CGRect
+    /// The found sign-ins' rows, between the body and the foot.
+    public let rows: [CGRect]
+    /// In a row's own coordinates: its name, where it was, and its action.
+    public let rowTitle, rowDetail, rowAction: CGRect
 
     /// A step whose words are in the agent's own message (the computer's
     /// numbered instructions): only the foot, `width` wide, under that
@@ -67,12 +80,13 @@ public struct SetupStepCardLayout: Equatable, Sendable {
     /// `body`: the body's height at `bodyWidth` (at most `bodyLines` of
     /// it show). `secondary`: the second action's words' width, the widest
     /// it has in any phase, so the primary beside it never changes either;
-    /// nil: none, and the primary takes the foot.
-    public init(width: CGFloat, body bodyHeight: CGFloat, secondary words: CGFloat? = nil) {
-        self.init(width: width, body: bodyHeight, secondary: words, bare: false)
+    /// nil: none, and the primary takes the foot. `found`: how many found
+    /// sign-ins it lists, a row each over the foot.
+    public init(width: CGFloat, body bodyHeight: CGFloat, secondary words: CGFloat? = nil, found: Int = 0) {
+        self.init(width: width, body: bodyHeight, secondary: words, bare: false, found: found)
     }
 
-    private init(width: CGFloat, body bodyHeight: CGFloat, secondary words: CGFloat?, bare: Bool) {
+    private init(width: CGFloat, body bodyHeight: CGFloat, secondary words: CGFloat?, bare: Bool, found: Int = 0) {
         typealias M = Metrics
         let inner = bare ? max(0, width) : max(0, width - 2 * M.padding)
         if bare {
@@ -86,8 +100,17 @@ public struct SetupStepCardLayout: Equatable, Sendable {
             status = CGRect(x: textX, y: title.maxY, width: textWidth, height: M.statusLine)
             let lines = min(CGFloat(M.bodyLines), max(1, (bodyHeight / M.bodyLine).rounded(.up)))
             body = CGRect(x: M.padding, y: tile.maxY + M.bodyGap, width: inner, height: lines * M.bodyLine)
-            foot = CGRect(x: M.padding, y: body.maxY + M.footGap, width: inner, height: M.foot)
+            let top = body.maxY + M.footGap
+            foot = CGRect(x: M.padding, y: top + CGFloat(max(0, found)) * (M.row + M.rowGap), width: inner, height: M.foot)
         }
+        let first = body.maxY + M.footGap
+        rows = bare ? [] : (0..<max(0, found)).map { CGRect(x: M.padding, y: first + CGFloat($0) * (M.row + M.rowGap), width: inner, height: M.row) }
+        let action = min(M.rowAction, (inner * 0.4).rounded(.down))
+        let named = max(0, inner - M.rowInset - action)
+        let namedTop = ((M.row - M.rowTitleLine - M.rowDetailLine) / 2).rounded()
+        rowTitle = CGRect(x: M.rowInset, y: namedTop, width: named, height: M.rowTitleLine)
+        rowDetail = CGRect(x: M.rowInset, y: namedTop + M.rowTitleLine, width: named, height: M.rowDetailLine)
+        rowAction = CGRect(x: inner - action, y: 0, width: action, height: M.row)
         if let words {
             // A word beside the pill, at most 40% of the foot.
             let second = min((words + 2 * M.secondaryPadding).rounded(.up), (inner * 0.4).rounded(.down))

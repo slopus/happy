@@ -59,6 +59,54 @@ final class OnboardingChatStepsTests: XCTestCase {
         XCTAssertEqual(try input(#"{"kind":"slider","min":1}"#), .text(placeholder: nil))
     }
 
+    /// The inference gate's finds, as `GET /v0/onboarding` lists them; one this build can't read is left out.
+    func testTheAIStepReadsWhatWasFoundOnTheComputers() throws {
+        let gate = try JSONDecoder().decode(OnboardingGate.self, from: Data(#"""
+        {"id":"inference","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true,
+         "data":{"connected":[],"found":[
+          {"computerId":"n1","computer":"Ann's Mac","itemId":"i1","provider":"claude-code","service":"Claude","plan":"max","kind":"oauth"},
+          {"computerId":"n1","computer":null,"itemId":"i2","provider":"openai","service":"OpenAI","plan":null,"kind":"api_key"},
+          {"computerId":"n1","itemId":"i3","provider":"x","service":"X","kind":"cookie"}]}}
+        """#.utf8))
+        guard case .inference(let inference) = gate.kind else { return XCTFail("\(gate.kind)") }
+        XCTAssertEqual(inference.found, [
+            .init(computerId: "n1", computer: "Ann's Mac", itemId: "i1", provider: "claude-code", service: "Claude", plan: "max", kind: .oauth),
+            .init(computerId: "n1", computer: nil, itemId: "i2", provider: "openai", service: "OpenAI", kind: .apiKey),
+        ])
+        let live = Onboarding(finished: false, gates: [gate]).setupLive()
+        XCTAssertEqual(live["inference"]?.found.map(\.found.itemId), ["i1", "i2"])
+    }
+
+    /// A card's finds only grow: a row the server stops listing (imported) stays, as its import went.
+    func testFoundRowsStayInTheirPlaceAsTheyAreImported() {
+        let claude = OnboardingGate.Found(computerId: "n1", computer: "Mac", itemId: "c", provider: "claude-code", service: "Claude", plan: "max", kind: .oauth)
+        let key = OnboardingGate.Found(computerId: "n1", computer: "Mac", itemId: "k", provider: "openai", service: "OpenAI", kind: .apiKey)
+        let gpt = OnboardingGate.Found(computerId: "n1", computer: "Mac", itemId: "g", provider: "codex", service: "ChatGPT", plan: "plus", kind: .oauth)
+        var rows = FoundSignIn.merge(kept: [], now: [claude, key], imports: [:])
+        XCTAssertEqual(rows.map(\.state), [.available, .available])
+        rows = FoundSignIn.merge(kept: rows, now: [key, gpt], imports: [claude.id: .imported])
+        XCTAssertEqual(rows.map(\.id), [claude.id, key.id, gpt.id])
+        XCTAssertEqual(rows.map(\.state), [.imported, .available, .available])
+    }
+
+    /// The provider the person named leads the AI card: its find is the primary's, not a row.
+    func testTheNamedProviderLeadsTheAICard() {
+        let claude = FoundSignIn(.init(computerId: "n1", computer: "Mac", itemId: "c", provider: "claude-code", service: "Claude", plan: "max", kind: .oauth))
+        let key = FoundSignIn(.init(computerId: "n1", computer: "Mac", itemId: "k", provider: "openai", service: "OpenAI", kind: .apiKey))
+        var card = SetupStepCard(item: "a", step: "inference", focus: "claude")
+        card.found = [key, claude]
+        XCTAssertEqual(card.focusService, "Claude")
+        XCTAssertEqual(card.lead, claude)
+        XCTAssertEqual(card.listed, [key])
+        card.focus = "chatgpt"
+        XCTAssertNil(card.lead)
+        XCTAssertEqual(card.listed, [key, claude])
+        // Unknown: no focus.
+        card.focus = "gemini"
+        XCTAssertNil(card.focusService)
+        XCTAssertEqual(SetupStepCard(item: "a", step: "inference", focus: "claude").kind, .inference)
+    }
+
     func testALooksChoiceIsTheSyncedSettingsOwn() {
         XCTAssertEqual(OnboardingChatInput.Look.standard.map(\.choice), [.system, .light, .dark])
         XCTAssertEqual(OnboardingChatInput.Look.standard.map(\.choice.rawValue), ["system", "light", "dark"])
@@ -214,7 +262,8 @@ final class OnboardingChatStepsTests: XCTestCase {
         XCTAssertEqual(cards["2"]?.phase, .working)
         XCTAssertEqual(cards["2"]?.required, true)
         XCTAssertEqual(cards["2"]?.acts, false)
-        XCTAssertEqual(SetupStepCard(item: "9", step: "payment").kind, .other("payment"))
+        XCTAssertEqual(SetupStepCard(item: "9", step: "payment").kind, .payment)
+        XCTAssertEqual(SetupStepCard(item: "9", step: "someNewGate").kind, .other("someNewGate"))
     }
 
     /// The computer's step is written out in the agent's message, numbered; every other step has its card.
