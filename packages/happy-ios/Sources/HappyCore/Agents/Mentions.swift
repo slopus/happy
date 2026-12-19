@@ -56,12 +56,14 @@ public enum Mentions {
         return ("@" + HappyReferences.label(teammate.name), suggestion.text)
     }
 
-    /// A saved or sent draft as the composer shows it: each person's Happy
-    /// link with words as "@" and those words, and the links by what shows.
+    /// A saved or sent draft as the composer shows it: each person's or
+    /// agent's Happy link with words (a bot's ask of the Chief of Staff
+    /// names its bot so, `ChatPrefill`) as "@" and those words, and the
+    /// links by what shows.
     public static func shown(_ markdown: String) -> (text: String, links: [String: String]) {
         var links: [String: String] = [:]
         let text = HappyMarkdownLinks.replace(markdown) { match in
-            guard !match.source.hasPrefix("!"), case .reference(let reference)? = match.link?.target, reference.kind == .user,
+            guard !match.source.hasPrefix("!"), case .reference(let reference)? = match.link?.target, reference.kind == .user || reference.kind == .agent,
                   match.link?.instanceId == nil else { return nil }
             let name = HappyReferences.label(match.label).replacingOccurrences(of: "^@", with: "", options: .regularExpression)
             guard !name.isEmpty else { return nil }

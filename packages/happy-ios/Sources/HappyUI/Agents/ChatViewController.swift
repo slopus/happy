@@ -3219,9 +3219,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func showPrefill() {
         guard let prefill, !prefilled, !previewing else { return }
         prefilled = true
-        let shown = prefill.applied(to: card.text)
+        // Asked of the draft as it is saved, links and all; shown with
+        // its links as "@Name", the caret after the ask as shown.
+        let applied = prefill.applied(to: Mentions.markdown(card.text, links: mentionLinks))
+        let shown = Mentions.shown(applied.text)
+        mentionLinks.merge(shown.links) { _, new in new }
+        let caret = (Mentions.shown(prefill.prefix).text as NSString).length
         showingDraft = true
-        card.setText(shown.text, selection: NSRange(location: shown.caret, length: 0), animatesHeight: false)
+        card.setText(shown.text, selection: NSRange(location: caret, length: 0), animatesHeight: false)
         showingDraft = false
         updatePrimary()
         // On screen already: the keyboard now. Still arriving: with it.
