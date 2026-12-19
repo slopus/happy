@@ -898,7 +898,7 @@ class TeamServerTest {
         val flow = ServerSignInFlow(scope, restarted, cloudAuth, replacing = kept.id)
         flow.resumeKept(server, kept.id)
         val next = withTimeout(5_000) { flow.state.first { it is ServerSignInState.NeedsName || it is ServerSignInState.Failed } }
-        assertEquals(ServerSignInState.NeedsName(server, suggested = "Alex"), next)
+        assertEquals(ServerSignInState.NeedsName(server, suggested = "Alex", email = "alex@example.com"), next)
 
         restarted.dismissWaitlistNotice(kept.id)
         val reopened = registry()
