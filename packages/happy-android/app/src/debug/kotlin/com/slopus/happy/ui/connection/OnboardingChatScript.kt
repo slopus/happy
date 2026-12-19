@@ -294,6 +294,19 @@ internal class ScriptStepHost(
         }
     }
 
+    /** A found sign-in imported: it spins, then is Imported, in place. */
+    override fun import(found: FoundSignIn) {
+        fun turn(state: FoundSignIn.State) = live.update { live ->
+            val step = live["inference"] ?: return@update live
+            live + ("inference" to step.copy(found = step.found.map { if (it.id == found.id) it.copy(state = state) else it }))
+        }
+        scope.launch {
+            turn(FoundSignIn.State.Importing)
+            delay(working)
+            turn(FoundSignIn.State.Imported)
+        }
+    }
+
     override fun show(look: ChatLook) {
         this.look.value = look.id
     }

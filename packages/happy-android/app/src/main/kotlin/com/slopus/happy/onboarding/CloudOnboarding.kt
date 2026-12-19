@@ -127,7 +127,11 @@ data class OnboardingGate(
     sealed interface Kind {
         data object Profile : Kind
         /** [connected]: the team's or the person's own providers; [freeModel]: the operator's free model runs meanwhile. */
-        data class Inference(val connected: List<String>, val freeModel: Boolean) : Kind
+        /**
+         * [found]: the person's own computers whose last look found sign-ins to import (`data.found`), by id, each with
+         * its name where it has one ([com.slopus.happy.agent.InferenceDiscovery]).
+         */
+        data class Inference(val connected: List<String>, val freeModel: Boolean, val found: Map<String, String?> = emptyMap()) : Kind
         /** The plugins asked for; with none required, any one active completes it. */
         data class Plugins(val required: List<String>, val plugins: List<Plugin>) : Kind {
             data class Plugin(val id: String, val name: String, val required: Boolean, val active: Boolean)
@@ -232,7 +236,10 @@ data class OnboardingGate(
                 data["computers"].arr.orEmpty().mapNotNull { it.obj }.filter { it["access"].str == "private" }
                     .mapNotNull { c -> c["id"].str?.let { id -> id to c["name"].str?.takeIf(String::isNotBlank) } }.toMap(),
             )
-            "inference" -> Kind.Inference(data["connected"].strings.orEmpty(), data["freeModel"].bool ?: false)
+            "inference" -> Kind.Inference(
+                data["connected"].strings.orEmpty(), data["freeModel"].bool ?: false,
+                data["found"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull { f -> f["computerId"].str?.let { id -> id to f["computer"].str?.takeIf(String::isNotBlank) } }.toMap(),
+            )
             "plugins" -> Kind.Plugins(
                 data["required"].strings.orEmpty(),
                 data["plugins"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull { p ->

@@ -36,7 +36,7 @@ data class SetupStepCard(
     /** The AI step: what a look at the person's own computers found to import, each with its Import. */
     val found: List<FoundSignIn> = emptyList(),
 ) {
-    enum class Kind { Computer, Inference, GitHub, GitLab, Plugins, Teammates, Other }
+    enum class Kind { Computer, Inference, GitHub, GitLab, Plugins, Teammates, Profile, MobileApp, Card, Credit, Other }
 
     /** Where the step stands. Every phase draws in the same frame. */
     sealed interface Phase {
@@ -68,11 +68,28 @@ data class SetupStepCard(
             step == "plugins" && focus == "gitlab" -> Kind.GitLab
             step == "plugins" -> Kind.Plugins
             step == "teammates" -> Kind.Teammates
+            step == "profile" -> Kind.Profile
+            step == "mobileApp" -> Kind.MobileApp
+            step == "paymentMethod" -> Kind.Card
+            step == "payment" -> Kind.Credit
             else -> Kind.Other
         }
 
     /** Still the person's to do or skip. */
     val open: Boolean get() = phase == Phase.Pending || phase == Phase.Working || phase == Phase.Waiting
+
+    /**
+     * The AI step narrowed to one provider (`offers_focus` `claude` or `chatgpt`), as Desktop does: that provider
+     * first, its Import as the card's action where a computer of the person's has it, else its sign-in. Any other
+     * focus is none.
+     */
+    val aiFocus: String? get() = focus?.takeIf { kind == Kind.Inference && it in AI_FOCUSES }
+
+    /** The found sign-in the card's own action imports: the focused provider's, where one can be imported. */
+    val focusedFound: FoundSignIn?
+        get() = aiFocus?.let { focus ->
+            found.firstOrNull { it.service == AI_FOCUSES[focus] && (it.state == FoundSignIn.State.Ready || it.state is FoundSignIn.State.Failed || it.state == FoundSignIn.State.Importing) }
+        }
 
     /** Its place in [SetupStepHost.live]: a card narrowed to one plugin follows that plugin. */
     val key: String get() = focus?.let { "$step:$it" } ?: step
@@ -124,6 +141,9 @@ data class FoundSignIn(
     }
 }
 
+/** The AI step's focuses, each with the service its finds are named by (`data.found`'s `service`). */
+internal val AI_FOCUSES = mapOf("claude" to "Claude", "chatgpt" to "ChatGPT")
+
 /** What a card's controls ask for. */
 enum class SetupStepAction {
     /** The step's own action: scan, sign in, connect, share. */
@@ -163,10 +183,12 @@ fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMa
             next.step?.skipped == true -> SetupStepCard.Phase.Skipped
             else -> SetupStepCard.Phase.Done(next.text)
         }
-        cards[item.id] = SetupStepCard(
+        val card = SetupStepCard(
             item.id, step, item.offersFocus, phase, known?.required ?: false, acts, trouble = trouble && !acts,
             subject = known?.subject, linking = known?.linking ?: false, found = known?.found.orEmpty(),
         )
+        // The focused provider's finds first; the others stay below.
+        cards[item.id] = card.aiFocus?.let { focus -> card.copy(found = card.found.sortedBy { if (it.service == AI_FOCUSES[focus]) 0 else 1 }) } ?: card
     }
     return cards
 }

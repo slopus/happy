@@ -523,56 +523,9 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         share = { link -> shareLink(context, link) },
                     )
                 },
-                card = current?.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let { gate ->
-                    val dark = HappyTheme.colors.dark
-                    val checkout = rememberCheckout(driver, gate.id, ConfigAction.PaymentMethodAdd)
-                    CardHost(
-                        promotion = bonus.second,
-                        promotionRead = bonus.first,
-                        start = { checkout.start { CardSetup.start(client) } },
-                        open = { url -> checkout.open { tryOpenCustomTab(context, url, dark) } },
-                        sync = { checkout.refresh { CardSetup.sync(client) } },
-                    )
-                },
-                credit = current?.takeIf { it.kind is OnboardingGate.Kind.Payment }?.let { gate ->
-                    val dark = HappyTheme.colors.dark
-                    val checkout = rememberCheckout(driver, gate.id, ConfigAction.CreditPurchase)
-                    // One per visit, so a repeated Add for the same amount answers the same top-up and page.
-                    val visit = rememberSaveable { java.util.UUID.randomUUID().toString() }
-                    CreditHost(
-                        promotion = bonus.second,
-                        promotionRead = bonus.first,
-                        start = { amount -> checkout.start { TopUp.start(client, amount, "$visit-${amount.minor}") } },
-                        open = { url -> checkout.open { tryOpenCustomTab(context, url, dark) } },
-                        sync = { checkout.refresh { CardSetup.sync(client) } },
-                    )
-                },
-                notifications = (current?.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
-                    val permission = rememberNotificationPermission(com.slopus.happy.analytics.PermissionSurface.Onboarding)
-                    val services = remember(context) { PushServices.get(context) }
-                    NotificationsHost(
-                        turnOn = {
-                            when {
-                                !withContext(Dispatchers.IO) { services.fcm.supported } -> PushOutcome.Unsupported
-                                !permission.requestOrOpenSettings().granted -> PushOutcome.Denied
-                                else -> coroutineScope {
-                                    // Listening before asking, so a quick registration isn't missed.
-                                    val taken = async(start = CoroutineStart.UNDISPATCHED) { graph.cloudPush.registered.first { it == connectionId } }
-                                    graph.cloudPush.refresh()
-                                    withTimeoutOrNull(REGISTRATION_WAIT) { taken.await() } ?: run {
-                                        taken.cancel()
-                                        throw IllegalStateException("push registration not taken")
-                                    }
-                                    PushOutcome.Registered
-                                }
-                            }
-                        },
-                        openSettings = permission::openSettings,
-                        store = { openUrl(context, app.playStoreUrl ?: PLAY_STORE) },
-                        // Shown while turned off only when it holds the person: the settings from the first frame.
-                        off = permission.info().let { !it.granted && !it.canAskAgain },
-                    )
-                },
+                card = current?.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let { gate -> rememberCardHost(session, driver, gate.id, bonus) },
+                credit = current?.takeIf { it.kind is OnboardingGate.Kind.Payment }?.let { gate -> rememberCreditHost(session, driver, gate.id, bonus) },
+                notifications = (current?.kind as? OnboardingGate.Kind.MobileApp)?.let { app -> rememberNotificationsHost(graph, connectionId, app) },
             ),
             switcher = if (header) { { WalkAccountBar(graph, session, accounts, barAction = it) } } else null,
             intro = if (!introducing) null else {
@@ -582,6 +535,70 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             },
         )
     }
+}
+
+/** Add a card's Stripe page for [gateId] ([CardStep]), the walk's and the onboarding chat's ([ChatGatePage]). */
+@Composable
+internal fun rememberCardHost(session: AgentSession, driver: OnboardingDriver, gateId: String, bonus: Pair<Boolean, Promotion?>): CardHost {
+    val context = LocalContext.current
+    val dark = HappyTheme.colors.dark
+    val client = session.client
+    val checkout = rememberCheckout(driver, gateId, ConfigAction.PaymentMethodAdd)
+    return CardHost(
+        promotion = bonus.second,
+        promotionRead = bonus.first,
+        start = { checkout.start { CardSetup.start(client) } },
+        open = { url -> checkout.open { tryOpenCustomTab(context, url, dark) } },
+        sync = { checkout.refresh { CardSetup.sync(client) } },
+    )
+}
+
+/** Add credit's Stripe page for [gateId] ([CreditStep]), the walk's and the onboarding chat's. */
+@Composable
+internal fun rememberCreditHost(session: AgentSession, driver: OnboardingDriver, gateId: String, bonus: Pair<Boolean, Promotion?>): CreditHost {
+    val context = LocalContext.current
+    val dark = HappyTheme.colors.dark
+    val client = session.client
+    val checkout = rememberCheckout(driver, gateId, ConfigAction.CreditPurchase)
+    // One per visit, so a repeated Add for the same amount answers the same top-up and page.
+    val visit = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    return CreditHost(
+        promotion = bonus.second,
+        promotionRead = bonus.first,
+        start = { amount -> checkout.start { TopUp.start(client, amount, "$visit-${amount.minor}") } },
+        open = { url -> checkout.open { tryOpenCustomTab(context, url, dark) } },
+        sync = { checkout.refresh { CardSetup.sync(client) } },
+    )
+}
+
+/** Turn on notifications for [connectionId]'s server ([NotificationsStep]), the walk's and the onboarding chat's. */
+@Composable
+internal fun rememberNotificationsHost(graph: AppGraph, connectionId: String, app: OnboardingGate.Kind.MobileApp): NotificationsHost {
+    val context = LocalContext.current
+    val permission = rememberNotificationPermission(com.slopus.happy.analytics.PermissionSurface.Onboarding)
+    val services = remember(context) { PushServices.get(context) }
+    return NotificationsHost(
+        turnOn = {
+            when {
+                !withContext(Dispatchers.IO) { services.fcm.supported } -> PushOutcome.Unsupported
+                !permission.requestOrOpenSettings().granted -> PushOutcome.Denied
+                else -> coroutineScope {
+                    // Listening before asking, so a quick registration isn't missed.
+                    val taken = async(start = CoroutineStart.UNDISPATCHED) { graph.cloudPush.registered.first { it == connectionId } }
+                    graph.cloudPush.refresh()
+                    withTimeoutOrNull(REGISTRATION_WAIT) { taken.await() } ?: run {
+                        taken.cancel()
+                        throw IllegalStateException("push registration not taken")
+                    }
+                    PushOutcome.Registered
+                }
+            }
+        },
+        openSettings = permission::openSettings,
+        store = { openUrl(context, app.playStoreUrl ?: PLAY_STORE) },
+        // Shown while turned off only when it holds the person: the settings from the first frame.
+        off = permission.info().let { !it.granted && !it.canAskAgain },
+    )
 }
 
 /** [OnboardingAccountBar] for [session]'s walk, the same over the cover and over the steps. */

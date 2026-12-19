@@ -282,12 +282,19 @@ internal class CloudSetupSteps(
             trouble.value = false
             acts.value = true
             kept?.let(::save)
+            // This phone is the app the mobileApp step asks for: its card says so in one line, and its push
+            // registration for the server is made where notifications are allowed.
+            mark("mobileApp", SetupStepCard.Phase.Done())
+            runCatching { graph.cloudPush.refresh() }
             val driver = session?.onboarding ?: return@launch
             // Read once as its link starts, the chat on screen ([AgentSessions.chatShown]), then once for each
             // `onboarding.updated` of its stream ([OnboardingDriver]).
             driver.answered.filterNotNull().collectLatest { answer ->
                 gates.value = answer.setupLive()
-                (answer.gate("computer")?.kind as? OnboardingGate.Kind.Computer)?.let { mine.value = it.mine }
+                // The person's own computers, and any the AI step says it found sign-ins on.
+                val own = (answer.gate("computer")?.kind as? OnboardingGate.Kind.Computer)?.mine.orEmpty()
+                val found = (answer.gate("inference")?.kind as? OnboardingGate.Kind.Inference)?.found.orEmpty()
+                mine.value = found + own.mapValues { (id, name) -> name ?: found[id] }
                 // Desktop signed in with the grant this phone approved: the computer is joining now.
                 val handoff = answer.desktopHandoff
                 if (handoff != null && (handoff.pairRedeemed || handoff.desktop == true || handoff.state == DesktopHandoff.State.Desktop ||
@@ -452,7 +459,9 @@ internal class CloudSetupSteps(
             SetupStepAction.More -> if (card.kind == SetupStepCard.Kind.Inference) sheet = Sheet.Providers
             SetupStepAction.Primary -> when (card.kind) {
                 SetupStepCard.Kind.Computer -> run(card) { page?.scan?.invoke() }
-                SetupStepCard.Kind.Inference -> sheet = Sheet.Provider(AiProvider.ChatGpt)
+                // The focused provider's find imported, else its sign-in; ChatGPT's where none is named.
+                SetupStepCard.Kind.Inference -> card.focusedFound?.let(::import)
+                    ?: run { sheet = Sheet.Provider(if (card.aiFocus == "claude") AiProvider.Claude else AiProvider.ChatGpt) }
                 SetupStepCard.Kind.GitHub, SetupStepCard.Kind.GitLab -> run(card, stays = true) {
                     val key = card.focus ?: return@run
                     val plugins = PluginsSource(ClusterPlugins(client) { session.permissions.value.allows(Permission.MCP_MANAGE) }, session.events, scope)
@@ -471,6 +480,9 @@ internal class CloudSetupSteps(
                     }
                 }
                 SetupStepCard.Kind.Plugins -> page?.open?.invoke(PluginsRoute(session.connectionId))
+                // The walk's own screen for the gate, as outside the chat: the card turns once the server says it is done.
+                SetupStepCard.Kind.Profile, SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit, SetupStepCard.Kind.MobileApp ->
+                    page?.open?.invoke(com.slopus.happy.ui.gates.ChatGateRoute(session.connectionId, card.step))
                 SetupStepCard.Kind.Teammates -> run(card) {
                     TeamInvites.invite(client, null).link?.let { page?.share?.invoke(it) }
                     refresh(session)

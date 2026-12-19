@@ -71,4 +71,18 @@
     <string name="cloud_chat_found_importing">インポート中</string>
     <string name="cloud_chat_found_imported">インポート済み</string>
     <string name="cloud_chat_found_failed">インポートできませんでした。</string>
+    <string name="cloud_chat_step_profile_title">あなたの名前</string>
+    <string name="cloud_chat_step_profile_body">チームメイトとエージェントからの表示名です。</string>
+    <string name="cloud_chat_step_profile_primary">名前を追加</string>
+    <string name="cloud_chat_step_card_primary">カードを追加</string>
+    <string name="cloud_chat_step_credit_primary">クレジットを追加</string>
+    <string name="cloud_chat_step_payment_waiting">Stripe を待っています</string>
+    <string name="cloud_chat_step_mobile_done">Happy はこのスマートフォンにあります</string>
+    <string name="cloud_chat_found_sign_in">%1$s のサインイン</string>
+    <string name="cloud_chat_step_inference_body_claude">Claude アカウントを接続すると、エージェントがあなたの Claude プランで動きます。</string>
+    <string name="cloud_chat_step_inference_primary_claude">Claude を接続</string>
+    <string name="cloud_chat_step_inference_waiting_claude">Claude を待っています</string>
+    <string name="cloud_chat_found_import_named">%1$s をインポート</string>
+    <string name="cloud_chat_found_where">%1$s 上</string>
+    <string name="cloud_chat_found_where_yours">このコンピュータ上</string>
 </resources>

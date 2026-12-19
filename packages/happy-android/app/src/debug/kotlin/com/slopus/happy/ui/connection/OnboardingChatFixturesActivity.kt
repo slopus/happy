@@ -414,28 +414,54 @@ internal class CardScene private constructor(private val chat: OnboardingChat, v
     companion object {
         private val SAID = mapOf(
             "computer" to ("For coding, Happy works best paired with your computer, so agents can use your real projects and tools." to "Paired Sam's MacBook Pro"),
-            "inference" to ("Next, agents need an AI to run on: sign in with your ChatGPT account here and they'll use it." to "Signed in with ChatGPT Plus"),
+            "inference" to ("Next, agents need an AI to run on: sign in with your ChatGPT account here and they'll use it." to "Imported Claude Max from Sam's MacBook Pro"),
             "github" to ("Connect GitHub and agents can open, review and update pull requests and issues for you." to "Connected GitHub as sam"),
             "gitlab" to ("Connect GitLab and agents can open and review merge requests for you." to "Connected GitLab as sam"),
             "plugins" to ("Agents can also use the services you work with. Connect the ones you want." to "Connected Vercel and Stripe"),
             "teammates" to ("If others will work with you, send them an invite." to "Invited 2 people"),
             "other" to ("One more step is set up outside the chat." to ""),
+            "claude" to ("You mentioned you use Claude: I found your Claude Max sign-in on Sam's MacBook Pro. Import it and your agents run on it." to "Imported Claude Max from Sam's MacBook Pro"),
+            "profile" to ("What should your teammates call you?" to "Saved your name"),
+            "mobileApp" to ("You're on your phone already, so that step is done." to ""),
+            "card" to ("Keep a card on file so adding credit later takes one tap. Adding one now earns you \$10 of free credit." to "Added Visa •••• 4242"),
+            "credit" to ("Your agents run on Happy Inference, which needs some credit to start." to "Added \$20 of credit"),
         )
 
         private fun gate(card: String) = when (card) {
             "github", "gitlab" -> "plugins" to card
-            "other" -> "payment" to null
+            "other" -> "someday" to null
+            "card" -> "paymentMethod" to null
+            "claude" -> "inference" to "claude"
+            "credit" -> "payment" to null
             else -> card to null
         }
 
         private fun live(card: String, phase: String, required: Boolean): Map<String, SetupStepLive> {
             val (step, focus) = gate(card)
             val now = when (phase) {
+                "mobile" -> SetupStepCard.Phase.Done()
                 "working" -> SetupStepCard.Phase.Working
                 "waiting" -> SetupStepCard.Phase.Waiting
                 else -> SetupStepCard.Phase.Pending
             }
-            return mapOf((focus?.let { "$step:$it" } ?: step) to SetupStepLive(now, required))
+            return mapOf((focus?.let { "$step:$it" } ?: step) to SetupStepLive(now, required, found = found(phase)))
+        }
+
+        /** The AI step's sign-ins found on Sam's MacBook Pro, for `--es phase found…`. */
+        private fun found(phase: String): List<FoundSignIn> {
+            val mac = "Sam's MacBook Pro"
+            fun claude(state: FoundSignIn.State) = FoundSignIn("c1/claude", mac, state, "claude-code", "Claude", "max")
+            val chatgpt = FoundSignIn("c1/codex", mac, FoundSignIn.State.Ready, "codex", "ChatGPT", "plus")
+            val key = FoundSignIn("c1/key", mac, FoundSignIn.State.Ready, "openai", "OpenAI", key = true)
+            return when (phase) {
+                "looking" -> listOf(FoundSignIn("c1", mac, FoundSignIn.State.Looking))
+                "none" -> listOf(FoundSignIn("c1", mac, FoundSignIn.State.NoneFound))
+                "found" -> listOf(claude(FoundSignIn.State.Ready), chatgpt, key)
+                "importing" -> listOf(claude(FoundSignIn.State.Importing), chatgpt, key)
+                "imported" -> listOf(claude(FoundSignIn.State.Imported), chatgpt, key)
+                "failed" -> listOf(claude(FoundSignIn.State.Failed("Claude refused this sign-in. Sign in again on that computer.")), chatgpt, key)
+                else -> emptyList()
+            }
         }
 
         private fun scene(card: String, phase: String, avatar: ChatAvatar?): OnboardingChat {

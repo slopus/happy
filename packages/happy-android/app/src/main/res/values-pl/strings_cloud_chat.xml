@@ -71,4 +71,18 @@
     <string name="cloud_chat_found_importing">Importowanie</string>
     <string name="cloud_chat_found_imported">Zaimportowano</string>
     <string name="cloud_chat_found_failed">Nie udało się zaimportować.</string>
+    <string name="cloud_chat_step_profile_title">Twoje imię</string>
+    <string name="cloud_chat_step_profile_body">Tak zobaczą Cię tutaj współpracownicy i agenci.</string>
+    <string name="cloud_chat_step_profile_primary">Dodaj swoje imię</string>
+    <string name="cloud_chat_step_card_primary">Dodaj kartę</string>
+    <string name="cloud_chat_step_credit_primary">Dodaj środki</string>
+    <string name="cloud_chat_step_payment_waiting">Czekam na Stripe</string>
+    <string name="cloud_chat_step_mobile_done">Happy jest na tym telefonie</string>
+    <string name="cloud_chat_found_sign_in">Logowanie %1$s</string>
+    <string name="cloud_chat_step_inference_body_claude">Połącz konto Claude, a agenci będą korzystać z Twojego planu Claude.</string>
+    <string name="cloud_chat_step_inference_primary_claude">Połącz Claude</string>
+    <string name="cloud_chat_step_inference_waiting_claude">Czekam na Claude</string>
+    <string name="cloud_chat_found_import_named">Importuj %1$s</string>
+    <string name="cloud_chat_found_where">Na %1$s</string>
+    <string name="cloud_chat_found_where_yours">Na Twoim komputerze</string>
 </resources>

@@ -71,4 +71,18 @@
     <string name="cloud_chat_found_importing">Important</string>
     <string name="cloud_chat_found_imported">Importat</string>
     <string name="cloud_chat_found_failed">No s’ha pogut importar.</string>
+    <string name="cloud_chat_step_profile_title">El teu nom</string>
+    <string name="cloud_chat_step_profile_body">Així et veuran aquí els companys i els agents.</string>
+    <string name="cloud_chat_step_profile_primary">Afegeix el teu nom</string>
+    <string name="cloud_chat_step_card_primary">Afegeix una targeta</string>
+    <string name="cloud_chat_step_credit_primary">Afegeix crèdit</string>
+    <string name="cloud_chat_step_payment_waiting">Esperant Stripe</string>
+    <string name="cloud_chat_step_mobile_done">Happy és en aquest telèfon</string>
+    <string name="cloud_chat_found_sign_in">Sessió de %1$s</string>
+    <string name="cloud_chat_step_inference_body_claude">Connecta el teu compte de Claude i els agents faran servir el teu pla de Claude.</string>
+    <string name="cloud_chat_step_inference_primary_claude">Connecta Claude</string>
+    <string name="cloud_chat_step_inference_waiting_claude">Esperant Claude</string>
+    <string name="cloud_chat_found_import_named">Importa %1$s</string>
+    <string name="cloud_chat_found_where">A %1$s</string>
+    <string name="cloud_chat_found_where_yours">Al teu ordinador</string>
 </resources>

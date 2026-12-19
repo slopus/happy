@@ -71,4 +71,18 @@
     <string name="cloud_chat_found_importing">正在导入</string>
     <string name="cloud_chat_found_imported">已导入</string>
     <string name="cloud_chat_found_failed">无法导入。</string>
+    <string name="cloud_chat_step_profile_title">你的名字</string>
+    <string name="cloud_chat_step_profile_body">队友和智能体在这里看到的你的名字。</string>
+    <string name="cloud_chat_step_profile_primary">添加你的名字</string>
+    <string name="cloud_chat_step_card_primary">添加银行卡</string>
+    <string name="cloud_chat_step_credit_primary">添加额度</string>
+    <string name="cloud_chat_step_payment_waiting">正在等待 Stripe</string>
+    <string name="cloud_chat_step_mobile_done">Happy 已在这部手机上</string>
+    <string name="cloud_chat_found_sign_in">%1$s 登录</string>
+    <string name="cloud_chat_step_inference_body_claude">连接你的 Claude 账号，智能体就会使用你的 Claude 套餐。</string>
+    <string name="cloud_chat_step_inference_primary_claude">连接 Claude</string>
+    <string name="cloud_chat_step_inference_waiting_claude">正在等待 Claude</string>
+    <string name="cloud_chat_found_import_named">导入 %1$s</string>
+    <string name="cloud_chat_found_where">在 %1$s 上</string>
+    <string name="cloud_chat_found_where_yours">在你的电脑上</string>
 </resources>
