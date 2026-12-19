@@ -260,7 +260,10 @@ internal fun OnboardingChatPage(
  * Under the transcript, floating over its foot, is exactly what the chat's
  * input says: none, nothing; text, a 52 glass capsule with its placeholder
  * and a 40 ink circle with ↑ inside its end; options, stacked 56 glass rows
- * (radius 20) 10 apart, each its label in 17 semibold with a chevron.
+ * (radius 20) 10 apart, each its label in 17 semibold with a chevron. A
+ * long run scrolls by itself, leaving the transcript 160 plus its fade and
+ * floor over it (half the room on a short window); an edge with more
+ * beyond fades over 20.
  * Completable has no input: the steps' primary pill, Complete, at least 280
  * wide and centred, under the last agent message. A problem that needs the
  * person is a glass capsule under it. The answer on its way shows at 70%
@@ -276,9 +279,9 @@ internal fun OnboardingChatPage(
  * - Options and Complete fade and slide in a beat after the message.
  * - The list is laid out from the bottom (reverse), so a growing message or
  *   a new row pushes the older ones up, each sliding to its place
- *   ([animateItem]); the input's own height is the transcript's bottom
- *   padding, animated with it, so the input coming and going slides the
- *   transcript rather than jumping it.
+ *   ([animateItem]); the transcript ends at the input, animated with it,
+ *   so the input coming and going slides the transcript rather than
+ *   jumping it, and no words are drawn behind the controls.
  * - Everything sits over the keyboard's inset frame by frame
  *   ([WindowInsets.ime]).
  * - A downward drag on the transcript takes the keyboard down under the
@@ -540,7 +543,7 @@ private fun ChatPage(
         },
     )
     val hold = room.hold
-    // Under the list on a server before the steps: the input's own height, which slides the transcript.
+    // Under the list on a server before the steps: the input's own height, where the transcript ends, sliding with it.
     val under = if (steady) 0 else room.input
     // The rows that were the agent's dots in the other list take their place here as dots, and grow from them.
     val dotted = hold.dots
@@ -637,8 +640,9 @@ private fun ChatPage(
                     LazyColumn(
                         state = list,
                         reverseLayout = true,
-                        modifier = transcript,
-                        contentPadding = PaddingValues(top = 8.dp, bottom = with(density) { under.toDp() } + OnboardingChatSpec.floor),
+                        // It ends at the input, sliding with it, so no words are ever drawn behind the controls.
+                        modifier = Modifier.padding(bottom = with(density) { under.toDp() }).then(transcript),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = OnboardingChatSpec.floor),
                     ) {
                         // The foot: always the first item, so a new row goes in above it, in view, the older ones sliding up for
                         // it, while a reader scrolled up stays where they are. No scroll call moves the list for a new row.
@@ -755,7 +759,7 @@ private fun ChatPage(
                                     onSend = send,
                                 )
                             }
-                            else -> Choice(input, OnboardingChatSpec.floor)
+                            else -> Choice(input, OnboardingChatSpec.floor, max = optionsMax)
                         }
                     }
                 }

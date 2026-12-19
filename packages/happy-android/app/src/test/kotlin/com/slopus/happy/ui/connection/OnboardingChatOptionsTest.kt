@@ -30,8 +30,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The options under the onboarding chat's question on a compact phone: four short ones as they were, and a long run
- * at large text in a scroll of its own under the question, every one reachable and the last one tapped.
+ * The options under the onboarding chat's question on a compact phone, in the steady lane and before it: four short
+ * ones as they were, and a long run at large text in a scroll of its own under the question, every one reachable and
+ * the last one tapped.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w360dp-h640dp-xxhdpi")
@@ -79,6 +80,33 @@ class OnboardingChatOptionsTest {
         val prompt = rule.onNodeWithText(question).assertIsDisplayed().bounds
         assertTrue("Back stays above the question", rule.onNodeWithContentDescription("Back").bounds.bottom < prompt.top)
         assertTrue("Question ends above the choices", prompt.bottom < rows.top)
+        options.forEach { option ->
+            val label = rule.onNodeWithText(option.label, useUnmergedTree = true)
+            label.performScrollTo().assertIsDisplayed()
+            assertTrue(option.label, label.bounds.top >= rows.top - 0.34.dp && label.bounds.bottom <= rows.bottom + 0.34.dp)
+        }
+        assertEquals(prompt, rule.onNodeWithText(question).bounds)
+        rule.onNodeWithText(options.last().label).performClick()
+        assertEquals(listOf(options.last()), picked)
+    }
+
+    @Test
+    fun fourShortChoicesKeepTheirHeightAndGap() {
+        show(4, 1f, steady = false)
+        val rows = rule.node(OnboardingChatTags.OPTIONS).bounds
+        assertDp("four rows, three gaps", 4 * 56 + 3 * 10, rows.bottom - rows.top)
+        assertTrue(rule.onNodeWithText(question).bounds.bottom < rows.top)
+        options.take(4).forEach { rule.onNodeWithText(it.label).assertIsDisplayed() }
+    }
+
+    @Test
+    fun eightLargeChoicesScrollWithoutCoveringBackOrTheQuestion() {
+        show(8, 2f, steady = false)
+        val rows = rule.node(OnboardingChatTags.OPTIONS).bounds
+        val prompt = rule.onNodeWithText(question).assertIsDisplayed().bounds
+        assertTrue("Back stays above the question", rule.onNodeWithContentDescription("Back").bounds.bottom < prompt.top)
+        assertTrue("Question ends above the choices", prompt.bottom < rows.top)
+        assertTrue("Transcript stops at the replies", rule.node(OnboardingChatTags.LIST).bounds.bottom <= rows.top)
         options.forEach { option ->
             val label = rule.onNodeWithText(option.label, useUnmergedTree = true)
             label.performScrollTo().assertIsDisplayed()
