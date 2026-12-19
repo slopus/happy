@@ -12,6 +12,9 @@ public struct GenUIPicture: Equatable, Hashable, Sendable {
     public var width: Double?
     public var height: Double?
     public var thumbhash: String?
+    /// A card an agent posted to a channel: the channel's file it is, by
+    /// digest, in place of a call's media item.
+    public var digest: String?
 
     public init(file: String, index: Int, mimeType: String, size: Double? = nil, width: Double? = nil, height: Double? = nil, thumbhash: String? = nil) {
         self.file = file; self.index = index; self.mimeType = mimeType; self.size = size; self.width = width; self.height = height; self.thumbhash = thumbhash

@@ -102,6 +102,8 @@ struct GenUIRuns: Equatable, Sendable {
     /// What the reader may do in the team's handbook, once read: a
     /// `handbook_apply` element runs only for one who may apply every page.
     var handbook: GenUIHandbookRights?
+    /// Drawn only (a card in a channel): nothing in it runs.
+    var displayOnly = false
 
     init(host: GenUIHost, sends: Bool, forms: Bool = false) {
         self.host = host
@@ -113,6 +115,7 @@ struct GenUIRuns: Equatable, Sendable {
     static let reporting = GenUIRuns(host: GenUIHost(server: .happyAgent, origin: true, secretActions: true, plugins: true), sends: true, forms: true)
 
     func callAsFunction(_ action: GenUIAction) -> Bool {
+        if displayOnly { return false }
         if case .submit = action { return submits }
         if messageOnly && !GenUIMessage.enables(action) { return false }
         guard host.enables(action) else { return false }

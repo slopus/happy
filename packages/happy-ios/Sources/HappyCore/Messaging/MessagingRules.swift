@@ -125,6 +125,8 @@ public enum MessagingRules {
         var result = incoming.updatedAt < held.updatedAt ? held : incoming
         result.lastSeq = max(incoming.lastSeq, held.lastSeq)
         result.lastMessageAt = incoming.lastSeq < held.lastSeq ? held.lastMessageAt : incoming.lastMessageAt
+        // Who is at work is as the newest word said, whatever the version.
+        result.agentsWorking = incoming.agentsWorking ?? held.agentsWorking
         return result
     }
 
@@ -219,7 +221,7 @@ public enum MessagingRules {
             joined.read.lastSeq = message.seq
             // A new message shows a hidden channel again to every member.
             joined.membership.hidden = false
-            if !message.isService, message.authorUserId == me {
+            if message.isOwn(me) {
                 // Posting reads the channel up to the message and clears a mark.
                 joined.read.readSeq = max(joined.read.readSeq, message.seq)
                 joined.read.unread = 0
@@ -236,8 +238,17 @@ public enum MessagingRules {
             guard let joined = next.first(where: { $0.id == message.channelId }) else { return .none }
             // An unread message deleted, or a mention edited in or out:
             // the counts are the server's to say.
-            if message.seq > joined.read.readSeq, message.authorUserId != me, !message.isService { return .readChannel(message.channelId) }
+            if message.seq > joined.read.readSeq, !message.isOwn(me), !message.isService { return .readChannel(message.channelId) }
             return .none
+        case "messaging.agent_working":
+            guard let channelId = payload["channelId"]?.stringValue, let agentId = payload["agentId"]?.stringValue,
+                  let owner = payload["ownerUserId"]?.stringValue, let working = payload["working"]?.boolValue else { return .none }
+            guard let index = next.firstIndex(where: { $0.id == channelId }) else { return .none }
+            let at = payload["at"]?.numberValue ?? 0
+            next[index].channel.agentsWorking = Self.working(next[index].channel.working, agentId: agentId, owner: owner, working: working,
+                                                              since: at, replyToId: payload["replyToId"]?.stringValue)
+            guard next[index] != list[index] else { return .none }
+            return .changed(next)
         case "messaging.read.updated":
             guard let channelId = payload["channelId"]?.stringValue, let read = decode(payload["read"], MessagingWire.ReadState.self) else { return .reread }
             guard let index = next.firstIndex(where: { $0.id == channelId }) else { return .readChannel(channelId) }
@@ -263,9 +274,11 @@ public enum MessagingRules {
         guard envelope["type"]?.stringValue == "messaging.message.created", let me,
               let value = envelope["payload"]?["message"], let data = try? JSONEncoder().encode(value),
               let message = try? JSONDecoder().decode(MessagingWire.Message.self, from: data),
-              message.authorUserId != me, message.status == .active, !message.isService, now - message.createdAt <= 60_000,
+              !message.isOwn(me), message.status == .active, !message.isService, now - message.createdAt <= 60_000,
               let joined = list.first(where: { $0.id == message.channelId }),
               message.seq > joined.read.lastSeq, message.seq > joined.read.readSeq else { return nil }
+        // The reader's own agent answers them: it rings unless they hear nothing.
+        if message.agent?.ownerUserId == me { return joined.membership.notify == .none ? nil : message.channelId }
         switch joined.membership.notify {
         case .all: return message.channelId
         case .mentions: return message.mentions.contains(me) ? message.channelId : nil
@@ -355,6 +368,32 @@ public enum MessagingRules {
         return found.sorted { $0.0.location < $1.0.location }
     }
 
+    // MARK: @happy
+
+    /// The token that summons the poster's own agent, and its chip.
+    public static let happyToken = "@happy"
+
+    /// Where `text` says `@happy` standalone, any case
+    /// (`(?i)(^|[^\w@.])@happy\b`, as the server reads it): each one is
+    /// drawn as a mention chip, whether or not it summoned.
+    public static func happyRanges(in text: String) -> [NSRange] {
+        guard text.range(of: happyToken, options: .caseInsensitive) != nil else { return [] }
+        let units = text as NSString
+        return happyPattern.matches(in: text, range: NSRange(location: 0, length: units.length)).map { $0.range(at: 2) }
+    }
+
+    nonisolated(unsafe) private static let happyPattern = try! NSRegularExpression(pattern: "(^|[^\\w@.])(@happy)\\b", options: [.caseInsensitive])
+
+    /// `held` after an agent started (`working`) or stopped on a summons.
+    static func working(_ held: [MessagingWire.AgentWorking], agentId: String, owner: String, working: Bool, since: Double, replyToId: String?) -> [MessagingWire.AgentWorking] {
+        var next = held.filter { $0.agentId != agentId }
+        if working {
+            let started = held.first { $0.agentId == agentId }?.since ?? since
+            next.append(.init(agentId: agentId, ownerUserId: owner, since: started, replyToId: replyToId))
+        }
+        return next
+    }
+
     // MARK: Service messages
 
     /// What a service message says: a type this client knows about a
@@ -394,7 +433,8 @@ public enum MessagingRules {
     /// where the transcript puts it.)
     public static func startsGroup(_ message: MessagingWire.Message, after previous: MessagingWire.Message?) -> Bool {
         guard let previous, !previous.isService, !message.isService else { return true }
-        return previous.authorUserId != message.authorUserId || message.createdAt - previous.createdAt > groupWindow
+        // A member's agent is not the member: its messages are a run of their own.
+        return previous.authorUserId != message.authorUserId || previous.isAgent != message.isAgent || message.createdAt - previous.createdAt > groupWindow
     }
 
     /// The day a message was written on, as a channel's pill names it:
@@ -454,6 +494,6 @@ public enum MessagingRules {
     /// The first message the person hadn't read when the channel opened:
     /// someone else's, not a service message, after `readSeq`. Nil when everything was read.
     public static func firstUnread(_ messages: [MessagingWire.Message], readSeq: Int, me: String?) -> String? {
-        messages.first { $0.seq > readSeq && $0.authorUserId != me && $0.status == .active && !$0.isService }?.id
+        messages.first { $0.seq > readSeq && !$0.isOwn(me) && $0.status == .active && !$0.isService }?.id
     }
 }

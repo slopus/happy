@@ -121,6 +121,26 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// A sidebar Prioritizing proposed (a `sidebar_proposal` artifact),
         /// drawn by the sidebar's own rows and answered where it stands.
         case sidebarProposal(artifactId: String)
+        /// A Space an agent posted to a channel, as a card that opens it.
+        case space(id: String, title: String)
+    }
+
+    /// The message a channel's message answers, quoted in one line over it.
+    public struct ReplyQuote: Equatable, Sendable {
+        public var messageId: String
+        /// Who wrote it, by user ID; nil when it isn't held here.
+        public var author: String?
+        /// A member's @happy agent wrote it, for `author`.
+        public var byAgent: Bool
+        /// Its words on one line; empty when it isn't held or has none.
+        public var text: String
+
+        public init(messageId: String, author: String?, byAgent: Bool = false, text: String) {
+            self.messageId = messageId
+            self.author = author
+            self.byAgent = byAgent
+            self.text = text
+        }
     }
 
     /// A file of a message still on its way, by its piece's id
@@ -189,6 +209,11 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// which the screen sets where the server keeps them: its ticks say
     /// so. Nil leaves them to `delivery`.
     public var receipt: ReadReceipt? { didSet { revision = 0 } }
+    /// A message a member's @happy agent posted in a channel: the member it
+    /// acts for, by user ID. Drawn as Happy's, "for" them.
+    public var agentOwner: String? { didSet { revision = 0 } }
+    /// The message it answers, quoted over it; a tap goes there.
+    public var replyTo: ReplyQuote? { didSet { revision = 0 } }
 
     /// One emoji's chip: how many, and whether the reader is among them.
     public struct Reaction: Equatable, Sendable {
@@ -241,6 +266,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
             && lhs.mentions == rhs.mentions && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
+            && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo
     }
 
     /// Stamps unique across the app, so items of two conversations are never

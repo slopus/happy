@@ -146,5 +146,37 @@ extension Strings {
         static func leaveConfirm(_ name: String) -> String { "Leave #\(name)?" }
 
         static let leaveBody = "You can join again from Browse channels if it is public."
+
+        // A member's @happy agent in a channel.
+
+        /// The agent's name, on its messages and in the `@` picker.
+        static let happy = "Happy"
+        /// Under Happy's name in the `@` picker.
+        static let yourAgent = "Your agent"
+        static let openMyHappy = "Open my Happy conversation"
+        static let noHappyYet = "No Happy conversation yet"
+        static let noHappyYetBody = "Mention @happy here to ask your Happy. Its conversation opens from here once it has started."
+        /// A reply's quote when the message it answers isn't here.
+        static let originalMessage = "Original message"
+        /// Whom the reader's own agent's message is for.
+        static let forYou = "you"
+        /// A Space's card on Happy's message.
+        static let space = "Space"
+
+        /// Beside Happy's name on its message: the member it acts for.
+        nonisolated static func happyFor(_ name: String) -> String { "for \(name)" }
+
+        /// The header's line while members' agents work: "Happy (for Olga)
+        /// is thinking…", the reader's own "for you".
+        nonisolated static func thinking(_ owners: [String]) -> String {
+            let names = owners.count <= 2 ? owners.joined(separator: " and ") : owners.dropLast().joined(separator: ", ") + " and " + (owners.last ?? "")
+            return "Happy (for \(names)) is thinking…"
+        }
+
+        /// A reply's quote: who wrote what it answers, Happy's as Happy's.
+        nonisolated static func quoted(_ name: String, byAgent: Bool) -> String { byAgent ? "\(happy) (\(happyFor(name)))" : name }
+
+        /// What VoiceOver says before a message of Happy's.
+        nonisolated static func happyMessage(for name: String) -> String { "\(happy), \(happyFor(name))" }
     }
 }

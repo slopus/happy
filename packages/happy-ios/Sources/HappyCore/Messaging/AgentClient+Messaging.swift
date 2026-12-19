@@ -115,6 +115,13 @@ extension AgentClient {
         try await messagingValue(MessagingWire.JoinedChannel.self, "POST", "/dms", json: .object(["userIds": .array(userIds.map(JSONValue.string))]))
     }
 
+    /// The caller's own @happy agent in the channel, nil until they first
+    /// summoned it there: its conversation is theirs to open.
+    public func channelAgent(_ id: String) async throws -> String? {
+        struct Answer: Decodable { var agentId: String? }
+        return try await messagingValue(Answer.self, "GET", "/channels/\(Self.escape(id))/agent").agentId
+    }
+
     // MARK: Messages
 
     public func channelMessages(_ id: String, beforeSeq: Int? = nil, afterSeq: Int? = nil, limit: Int = 50) async throws -> MessagingWire.MessagePage {
@@ -253,6 +260,19 @@ extension AgentClient {
     public func messagingFile(_ channelId: String, digest: String, variant: MessagingWire.FileVariant? = nil, range: Range<Int>? = nil) async throws -> HTTP1Response {
         let path = "/channels/\(Self.escape(channelId))/files/\(Self.escape(digest))" + (variant.map { "?variant=" + $0.rawValue } ?? "")
         return try await send("GET", Self.messaging(path), headers: range.map { ["Range": MediaPiece.header($0)] } ?? [:], category: .file)
+    }
+
+    /// A channel's file known only by its digest (a picture on a Gen UI
+    /// card an agent posted), read whole through the same route.
+    public func messagingMedia(_ channelId: String, digest: String) -> MediaSource {
+        MediaSource(length: nil) { range in
+            do {
+                let result = try await self.messagingFile(channelId, digest: digest, range: range)
+                return try MediaPiece.http(status: result.status, headers: result.headers, body: result.body)
+            } catch AgentClientError.status(let status, _, _) where (400..<500).contains(status) && status != 408 && status != 429 {
+                throw MediaError.status(status)
+            }
+        }
     }
 
     public func messagingMedia(_ channelId: String, file: MessagingWire.File, variant: MessagingWire.FileVariant? = nil) -> MediaSource {
