@@ -669,10 +669,10 @@ public struct MessageLayout: Equatable, Sendable {
             // its column (a picture link's no wider than its picture); the
             // bubble is as wide as it, and the time goes under it.
             let card = artifactCard ? nil : linkCard.map { LinkPreviewCardLayout(content: $0, width: measure) }
-            let cardTop = content.height + bubbles.blockGap
+            let cardTop = content.height + LinkPreviewCardLayout.above
             if let card {
                 content.width = max(content.width, card.frame.width)
-                content.height = cardTop + card.frame.height
+                content.height = cardTop + card.frame.height + LinkPreviewCardLayout.below
             }
             var placedDelivery: CGRect?
             if let delivery, let rule = bubbles.time {

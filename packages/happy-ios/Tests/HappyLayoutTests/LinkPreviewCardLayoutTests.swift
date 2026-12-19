@@ -83,10 +83,10 @@ final class LinkPreviewCardLayoutTests: XCTestCase {
         XCTAssertTrue(bubble.contains(card.frame))
         XCTAssertEqual(card.frame.minX, text.minX)
         XCTAssertEqual(card.frame.maxX, bubble.maxX - MessageLayout.Metrics.messagingPaddingH)
-        XCTAssertEqual(card.frame.minY, text.maxY + MessageLayout.Bubbles.messaging(faces: false).blockGap)
+        XCTAssertEqual(card.frame.minY, text.maxY + LinkPreviewCardLayout.above)
         XCTAssertEqual(card.frame.height, 56)
         // The time on a line of its own under it.
-        XCTAssertGreaterThanOrEqual(time.minY, card.frame.maxY - 0.001)
+        XCTAssertGreaterThanOrEqual(time.minY, card.frame.maxY + LinkPreviewCardLayout.below - 0.001)
         XCTAssertTrue(bubble.contains(time))
         // An artifact the message links to has its own card instead.
         let both = MessageLayout.user(width: 390, text: .fixed(CGSize(width: 100, height: 24)), artifactCard: true, linkCard: content, showsStatus: false)

@@ -46,6 +46,9 @@ public struct LinkPreviewCardLayout: Equatable, Sendable {
     }
 
     public static let radius: CGFloat = 4
+    /// The room between the words and it, and between it and the time under it.
+    public static let above: CGFloat = 10
+    public static let below: CGFloat = 6
     /// The bar down its leading edge, and the room after it.
     public static let bar: CGFloat = 3
     public static let barGap: CGFloat = 8
