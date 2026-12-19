@@ -101,18 +101,45 @@ gateways.
   denied, the way to Settings); the app never switches on its own.
   *Discard* deletes it.
 
+## Microphone and CarPlay
+
+Both backends use an input-only audio session with Bluetooth hands-free
+input enabled. Other playback may pause until dictation ends. Happy uses
+the input iOS selects after activation. If that input is missing or the
+engine cannot open it, Happy tries the built-in microphone once when
+available and clears that preference when recording ends.
+
+When the input or its format changes, Happy restarts capture and converts
+new buffers to the format already in use by the file or Speech request.
+There may be a short gap during the switch. An interruption, loss of all
+input or a failed restart cancels the recording. Nothing is sent and the
+microphone stays off until the next press.
+
+To check this in a parked car, start with CarPlay already connected and
+*Send Right Away* off. Record a short phrase, stop as a draft and check
+the words. Repeat while disconnecting and reconnecting CarPlay. Check
+both backends, then interrupt a recording with Siri and start a fresh one.
+In a Debug build, filter the console or `Documents/dictation.log` for
+`audio `. Check port types, rate, channel count, first buffer, route
+decisions and any error domain and code. These lines omit device names,
+IDs and speech. Other on-device recognition debug lines can contain words,
+so share only the relevant audio lines.
+
 ## Privacy
 
 - No audio history: the temporary file is deleted once the words are in,
   on cancel, on discard, and at the next launch if the app was killed
   meanwhile (`DictationCleanup.sweep`, from the app delegate).
-- The app logs only the outcome, duration and size of an upload, never the
-  words, the key or the address.
+- Service upload diagnostics contain only the outcome, duration and size,
+  never the words, the key or the address.
 - What the service keeps is the service's. Check its retention before
   choosing it.
 
 ## Tests
 
+- `Tests/HappyUIKitTests/DictationMicrophoneTests.swift` covers simulated
+  route changes, interruptions and PCM conversion on Mac and iOS, plus
+  the session options and AAC file on iOS.
 - `Tests/HappyCoreTests/TranscriptionServiceTests.swift`: backend choice,
   addresses, the key's Keychain item, the request, status and network
   failures, timeout, cancel, the delivery tickets.

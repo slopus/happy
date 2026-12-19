@@ -56,7 +56,8 @@ final class Dictation {
     /// `("", "")` when a recording starts or is cancelled.
     var onTranscript: ((_ finalized: String, _ volatile: String) -> Void)?
 
-    private let engine = AVAudioEngine()
+    var onAudioFailure: (() -> Void)?
+    private var microphone: DictationMicrophone?
     private var recognition: DictationRecognition?
     /// The words so far.
     private var transcript = DictationTranscript()
@@ -170,27 +171,7 @@ final class Dictation {
         DictationLog.note("start multilingual \(multilingual) signals \(DictationLanguages.signals()) ranked \(DictationLanguages.rankedLocales(supported: Array(SFSpeechRecognizer.supportedLocales())).map(\.identifier)) listening \(candidates.map(\.identifier)) recognizer \(recognizer.locale.identifier) onDevice \(recognizer.supportsOnDeviceRecognition)")
         let recognition = DictationRecognition(recognizer: recognizer, candidates: candidates)
         let audio = recognition.audio
-        let level: @Sendable (CGFloat) -> Void = { [weak self] value in
-            Task { @MainActor in self?.onLevel?(value) }
-        }
-        if let file = Self.fileSource {
-            feeding = Self.feed(file, into: audio.append, level: level)
-        } else {
-            let session = AVAudioSession.sharedInstance()
-            do {
-                try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP])
-                try session.setActive(true)
-                let input = engine.inputNode
-                let format = input.outputFormat(forBus: 0)
-                input.removeTap(onBus: 0)
-                input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(audio.append, level: level))
-                engine.prepare()
-                try engine.start()
-            } catch {
-                stopAudio()
-                throw Failure.audio
-            }
-        }
+        try startAudio(into: audio.append)
         if let script = Self.simulatorScript {
             // The simulator can't load Speech's model: the script's words
             // come in as they would, settling at each sentence's end.
@@ -211,29 +192,12 @@ final class Dictation {
     private func startRecording(for service: TranscriptionService) throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(Self.filePrefix)\(UUID().uuidString).m4a")
         let writer = DictationFileWriter(url: url)
-        let level: @Sendable (CGFloat) -> Void = { [weak self] value in
-            Task { @MainActor in self?.onLevel?(value) }
-        }
-        let sink: @Sendable (AVAudioPCMBuffer) -> Void = { buffer in writer.append(buffer) }
-        if let file = Self.fileSource {
-            feeding = Self.feed(file, into: sink, level: level)
-        } else {
-            let session = AVAudioSession.sharedInstance()
-            do {
-                try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP])
-                try session.setActive(true)
-                let input = engine.inputNode
-                let format = input.outputFormat(forBus: 0)
-                input.removeTap(onBus: 0)
-                input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(sink, level: level))
-                engine.prepare()
-                try engine.start()
-            } catch {
-                stopAudio()
-                writer.close()
-                try? FileManager.default.removeItem(at: url)
-                throw Failure.audio
-            }
+        do {
+            try startAudio(into: writer.append)
+        } catch {
+            writer.close()
+            try? FileManager.default.removeItem(at: url)
+            throw error
         }
         DictationLog.note("start service")
         self.service = service
@@ -470,15 +434,34 @@ final class Dictation {
         }
     }
 
+    private func startAudio(into sink: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+        let level: @Sendable (CGFloat) -> Void = { [weak self] value in
+            Task { @MainActor in self?.onLevel?(value) }
+        }
+        if let file = Self.fileSource {
+            feeding = Self.feed(file, into: sink, level: level)
+            return
+        }
+        let microphone = DictationMicrophone(makeTap: { Self.tap(sink, level: level) }) { [weak self] in
+            guard let self else { return }
+            self.cancel()
+            self.onAudioFailure?()
+        }
+        do {
+            try microphone.start()
+            self.microphone = microphone
+        } catch {
+            throw Failure.audio
+        }
+    }
+
     private func stopAudio() {
         scripted?.cancel()
         scripted = nil
         feeding?.cancel()
         feeding = nil
-        guard Self.fileSource == nil else { return }
-        if engine.isRunning { engine.stop() }
-        engine.inputNode.removeTap(onBus: 0)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        microphone?.stop()
+        microphone = nil
     }
 
     /// The microphone's tap, made outside the main actor: it runs on the
@@ -486,6 +469,13 @@ final class Dictation {
     nonisolated private static func tap(_ sink: @escaping @Sendable (AVAudioPCMBuffer) -> Void, level: @escaping @Sendable (CGFloat) -> Void) -> AVAudioNodeTapBlock {
         var last = 0.0
         return { buffer, when in
+            #if DEBUG
+            if last == 0 {
+                let rate = buffer.format.sampleRate
+                let channels = buffer.format.channelCount
+                Task { DictationLog.note("audio first buffer rate=\(rate) channels=\(channels)") }
+            }
+            #endif
             sink(buffer)
             let now = AVAudioTime.seconds(forHostTime: when.hostTime)
             // A level 20 times a second is plenty for the ring's lag.
@@ -596,14 +586,13 @@ final class Dictation {
 #endif
 
 #if canImport(UIKit)
-/// A recording for a service, written as it is heard: AAC in an MPEG-4
-/// file at the microphone's own rate and channels, so no conversion runs
-/// on the audio thread. The file is opened on the first buffer, whose
-/// format it takes, and closed (`close`) before it is read.
+/// AAC in an MPEG-4 file at the first buffer's rate and channels. Only
+/// buffers from a different format after a route change need conversion.
 final class DictationFileWriter: @unchecked Sendable {
     let url: URL
     private let lock = NSLock()
     private var file: AVAudioFile?
+    private var converter: DictationAudioConverter?
     private var done = false
     /// A write failed or the file couldn't be made: what is there isn't
     /// the whole recording.
@@ -614,22 +603,28 @@ final class DictationFileWriter: @unchecked Sendable {
     func append(_ buffer: AVAudioPCMBuffer) {
         lock.withLock {
             guard !done else { return }
-            if file == nil {
-                let format = buffer.format
-                let settings: [String: Any] = [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC,
-                    AVSampleRateKey: format.sampleRate,
-                    AVNumberOfChannelsKey: format.channelCount,
-                ]
-                file = try? AVAudioFile(forWriting: url, settings: settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
-                // Unwritable: nothing more is tried, and the stop says so.
-                if file == nil { done = true; failed = true; return }
-            }
+            guard buffer.frameLength > 0 else { return }
             do {
-                try file?.write(from: buffer)
+                if file == nil {
+                    let format = buffer.format
+                    let settings: [String: Any] = [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC,
+                        AVSampleRateKey: format.sampleRate,
+                        AVNumberOfChannelsKey: format.channelCount,
+                    ]
+                    file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+                    converter = DictationAudioConverter(format: format)
+                }
+                guard let converted = converter?.convert(buffer) else { throw Dictation.Failure.audio }
+                try file?.write(from: converted)
             } catch {
                 done = true
                 failed = true
+                #if DEBUG
+                let error = error as NSError
+                let message = "audio file failed \(error.domain) \(error.code) input=\(buffer.format)"
+                Task { DictationLog.note(message) }
+                #endif
             }
         }
     }

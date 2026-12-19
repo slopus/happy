@@ -342,7 +342,7 @@ private final class AnalyzerReader: DictationReader {
         try await analyzer.start(inputSequence: input)
         self.analyzer = analyzer
         self.feed = feed
-        let converter = AnalyzerAudioConverter(format: format)
+        let converter = DictationAudioConverter(format: format)
         let pauses = probing ? PauseListener { [weak self] time in Task { @MainActor in self?.paused(at: time) } } : nil
         audio.attach { buffer in
             pauses?.hear(buffer)
@@ -440,42 +440,6 @@ enum DictationRecognitionError: Error {
     case noFormat
 }
 
-/// The microphone's buffers in the format the analyzer reads. Used only
-/// under `DictationAudio`'s lock, one buffer at a time.
-private final class AnalyzerAudioConverter: @unchecked Sendable {
-    private let format: AVAudioFormat
-    private var converter: AVAudioConverter?
-
-    init(format: AVAudioFormat) {
-        self.format = format
-    }
-
-    func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        if buffer.format == format { return buffer }
-        if converter?.inputFormat != buffer.format {
-            converter = AVAudioConverter(from: buffer.format, to: format)
-            converter?.primeMethod = .none
-        }
-        guard let converter else { return nil }
-        let ratio = format.sampleRate / buffer.format.sampleRate
-        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 1
-        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
-        nonisolated(unsafe) var given = false
-        var error: NSError?
-        let status = converter.convert(to: output, error: &error) { _, outcome in
-            if given {
-                outcome.pointee = .noDataNow
-                return nil
-            }
-            given = true
-            outcome.pointee = .haveData
-            return buffer
-        }
-        guard status != .error, output.frameLength > 0 else { return nil }
-        return output
-    }
-}
-
 /// Where the recording pauses (`DictationLanguage.Pauses`), heard on the
 /// audio thread. Used only under `DictationAudio`'s lock, in order.
 private final class PauseListener: @unchecked Sendable {
@@ -550,7 +514,7 @@ private final class RecognizerReader: DictationReader {
             self.recognized(text, range: range, final: final, failed: failed)
         })
         let sink = RequestSink(request)
-        audio.attach { sink.request.append($0) }
+        audio.attach { sink.append($0) }
     }
 
     private func recognized(_ text: String?, range: Range<Double>?, final: Bool, failed: Bool) {
@@ -624,10 +588,16 @@ private final class RecognizerReader: DictationReader {
 
 /// Speech's request takes buffers from the audio thread.
 private final class RequestSink: @unchecked Sendable {
-    let request: SFSpeechAudioBufferRecognitionRequest
+    private let request: SFSpeechAudioBufferRecognitionRequest
+    private var converter: DictationAudioConverter?
 
     init(_ request: SFSpeechAudioBufferRecognitionRequest) {
         self.request = request
+    }
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        if converter == nil { converter = DictationAudioConverter(format: buffer.format) }
+        if let converted = converter?.convert(buffer) { request.append(converted) }
     }
 }
 
@@ -732,6 +702,53 @@ enum DictationWait {
             }
             if first { body() }
         }
+    }
+}
+#endif
+
+#if canImport(AVFAudio)
+import AVFAudio
+import Foundation
+
+/// One stable PCM format per file or Speech request. Each owner serializes
+/// conversion under its existing audio lock. Matching buffers pass through.
+final class DictationAudioConverter: @unchecked Sendable {
+    private let format: AVAudioFormat
+    private var converter: AVAudioConverter?
+
+    init(format: AVAudioFormat) {
+        self.format = format
+    }
+
+    func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard buffer.frameLength > 0 else { return nil }
+        if buffer.format == format {
+            converter = nil
+            return buffer
+        }
+        if converter?.inputFormat != buffer.format {
+            converter = AVAudioConverter(from: buffer.format, to: format)
+            converter?.primeMethod = .none
+        }
+        guard let converter else { return nil }
+        let ratio = format.sampleRate / buffer.format.sampleRate
+        // Asking for even one extra frame can leave a partial block in
+        // the converter when the route changes or the recording ends.
+        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up))
+        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
+        nonisolated(unsafe) var given = false
+        var error: NSError?
+        let status = converter.convert(to: output, error: &error) { _, outcome in
+            if given {
+                outcome.pointee = .noDataNow
+                return nil
+            }
+            given = true
+            outcome.pointee = .haveData
+            return buffer
+        }
+        guard status != .error, output.frameLength > 0 else { return nil }
+        return output
     }
 }
 #endif
