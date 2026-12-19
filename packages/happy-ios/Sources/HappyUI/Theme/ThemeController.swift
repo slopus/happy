@@ -87,6 +87,39 @@ public enum ThemeController {
         show(cached(context))
     }
 
+    /// A look tried in the onboarding chat's picker, before any server
+    /// keeps the theme: kept on the phone for the active account and shown
+    /// at once, every window crossing over to it together. The server
+    /// takes it once the phone has signed in to it (`choose`).
+    public static func show(_ preference: ThemePreference, in context: AppContext, animated: Bool) {
+        let local = context.account.localSettings
+        local.customTheme = nil
+        local.themePreference = preference
+        let next = cached(context)
+        guard next != applied else { return }
+        guard animated, !UIAccessibility.isReduceMotionEnabled else { return show(next) }
+        // One snapshot of each window fades over the new look: every view
+        // crosses together, where a per-view change would ripple.
+        let covers: [UIView] = allWindows.filter { type(of: $0) == UIWindow.self && !$0.isHidden }.compactMap { window in
+            guard let cover = window.snapshotView(afterScreenUpdates: false) else { return nil }
+            cover.isUserInteractionEnabled = false
+            window.addSubview(cover)
+            return cover
+        }
+        show(next)
+        UIView.animate(withDuration: 0.45, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+            covers.forEach { $0.alpha = 0 }
+        } completion: { _ in
+            covers.forEach { $0.removeFromSuperview() }
+        }
+    }
+
+    /// What the active account shows now, as a choice.
+    public static func current(in context: AppContext) -> ThemeChoice {
+        let local = context.account.localSettings
+        return local.customTheme.map { .custom($0.id) } ?? ThemeChoice(local.themePreference)
+    }
+
     /// Picks `choice` on `engine`'s server, at the level that decides this
     /// device now, or this device's own entry with `onlyThisDevice`
     /// (`ThemeSettings.choosing`). Shown at once: the engine's settings

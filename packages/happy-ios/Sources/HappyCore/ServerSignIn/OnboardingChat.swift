@@ -1,4 +1,5 @@
 import Foundation
+import HappyWire
 
 // Happy Cloud's onboarding chat (happy-cluster docs/onboarding-chat.md): an
 // account with no server gets a temporary one (`new-` and 26 random
@@ -21,13 +22,49 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
     /// The agent item a person's item answered; nil from a server that
     /// doesn't say yet.
     public var replyTo: String?
+    /// A person's item the chat wrote for them when a setup step finished
+    /// or was skipped: its text is what the step came to.
+    public var step: OnboardingStepResult?
+    /// An agent's item that offered a setup step: the gate whose card
+    /// stays with this message for good, and the plugin a `plugins` card
+    /// connects.
+    public var offersStep: String?
+    public var offersFocus: String?
     public var createdAt: String
 
-    public init(id: String, role: Role, text: String, optionId: String? = nil, replyTo: String? = nil, createdAt: String = "") {
+    public init(id: String, role: Role, text: String, optionId: String? = nil, replyTo: String? = nil, step: OnboardingStepResult? = nil,
+                offersStep: String? = nil, offersFocus: String? = nil, createdAt: String = "") {
         self.id = id; self.role = role; self.text = text; self.optionId = optionId; self.replyTo = replyTo; self.createdAt = createdAt
+        self.step = step; self.offersStep = offersStep; self.offersFocus = offersFocus
     }
 
-    private enum CodingKeys: String, CodingKey { case id, role, text, optionId = "option_id", replyTo = "reply_to", createdAt = "created_at" }
+    private enum CodingKeys: String, CodingKey {
+        case id, role, text, optionId = "option_id", replyTo = "reply_to", createdAt = "created_at", step, offersStep = "offers_step", offersFocus = "offers_focus"
+    }
+
+    /// A step this build can't read (an outcome it doesn't know) is left
+    /// out, and the item reads as any other.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        role = try c.decode(Role.self, forKey: .role)
+        text = try c.decode(String.self, forKey: .text)
+        optionId = try c.decodeIfPresent(String.self, forKey: .optionId)
+        replyTo = try c.decodeIfPresent(String.self, forKey: .replyTo)
+        step = try? c.decodeIfPresent(OnboardingStepResult.self, forKey: .step)
+        offersStep = (try? c.decodeIfPresent(String.self, forKey: .offersStep)).flatMap { $0.isEmpty ? nil : $0 }
+        offersFocus = offersStep == nil ? nil : try? c.decodeIfPresent(String.self, forKey: .offersFocus)
+        createdAt = try c.decode(String.self, forKey: .createdAt)
+    }
+}
+
+/// What became of a setup step, as the chat's own item says it.
+public struct OnboardingStepResult: Codable, Equatable, Sendable {
+    public enum Outcome: String, Codable, Equatable, Sendable { case done, skipped }
+    /// The gate's ID (`computer`, `inference`, `plugins`, `teammates`, …).
+    public var id: String
+    public var outcome: Outcome
+    public init(id: String, outcome: Outcome) { self.id = id; self.outcome = outcome }
 }
 
 /// What the agent is doing.
@@ -60,17 +97,68 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
     /// No input at all: hidden, not disabled.
     case none
     case text(placeholder: String?)
-    case options([Option])
+    /// Options to tap. Where the server also takes words for them
+    /// (`text_open`, the input's `text`), `placeholder` is the text bar's.
+    case options([Option], placeholder: String? = nil)
+    /// One setup step's card, under the agent's words; `focus` narrows a
+    /// `plugins` card to one plugin.
+    case step(id: String, focus: String?)
+    /// The app's look, tried live and then picked: answered like an option,
+    /// by the look's ID.
+    case theme([Look])
 
-    private enum CodingKeys: String, CodingKey { case kind, placeholder, options }
+    /// One look the theme picker offers, by the server's ID for it. The
+    /// app shows and keeps it as its own appearance setting (`choice`);
+    /// a look the app has no setting for is not offered.
+    public struct Look: Equatable, Sendable, Identifiable {
+        public var id: String
+        public var label: String
+        public init(id: String, label: String) { self.id = id; self.label = label }
+
+        /// The app's setting for a look: the IDs the account's synced
+        /// theme setting (`ui.theme`) takes.
+        public static func choice(_ id: String) -> ThemeChoice? {
+            switch id {
+            case "system": .system
+            case "light": .light
+            case "dark": .dark
+            default: nil
+            }
+        }
+        public var choice: ThemeChoice { Self.choice(id) ?? .system }
+        /// The look as the option it is answered with: its id, and the words
+        /// the server writes for the pick, so the bubble on its way is the
+        /// one that stays.
+        public var option: Option { Option(id: id, label: "Picked the \(label) theme") }
+
+        /// What a server that lists none offers.
+        public static let standard = [Look(id: "system", label: "System"), Look(id: "light", label: "Light"), Look(id: "dark", label: "Dark")]
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, placeholder, options, step, focus, themes, text }
+    private struct Words: Decodable { var placeholder: String? }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(String.self, forKey: .kind) {
         case "text": self = .text(placeholder: try container.decodeIfPresent(String.self, forKey: .placeholder))
-        case "options": self = .options(try container.decode([Option].self, forKey: .options))
-        // `none`, or a kind this build doesn't know: nothing to send.
-        default: self = .none
+        case "options":
+            let words = (try? container.decodeIfPresent(Words.self, forKey: .text)) ?? nil
+            self = .options(try container.decode([Option].self, forKey: .options), placeholder: words?.placeholder)
+        case "step":
+            guard let id = try? container.decodeIfPresent(String.self, forKey: .step), !id.isEmpty else { self = .none; return }
+            self = .step(id: id, focus: try? container.decodeIfPresent(String.self, forKey: .focus))
+        case "theme":
+            // Each one read on its own: a look this build can't show is left out.
+            let listed = ((try? container.decodeIfPresent([JSONValue].self, forKey: .themes)) ?? nil) ?? []
+            let looks = listed.compactMap { value -> Look? in
+                guard let id = value["id"]?.stringValue, Look.choice(id) != nil, let label = value["label"]?.stringValue, !label.isEmpty else { return nil }
+                return Look(id: id, label: label)
+            }
+            self = .theme(looks.isEmpty ? Look.standard : looks)
+        case "none": self = .none
+        // A kind this build doesn't know: the person can still answer in words.
+        default: self = .text(placeholder: nil)
         }
     }
 }
@@ -93,6 +181,24 @@ public struct OnboardingChatAnswer: Decodable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey { case replyTo = "reply_to", outcome, item }
+
+    /// `reply_to` is null for words taken before the agent's first.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        replyTo = (try? c.decodeIfPresent(String.self, forKey: .replyTo)) ?? ""
+        outcome = try c.decode(Outcome.self, forKey: .outcome)
+        item = try c.decodeIfPresent(OnboardingChatItem.self, forKey: .item)
+    }
+}
+
+/// Whose face the agent has: the account service assigns it once. Only an
+/// explicit `happy` is the app's own mark; anything else is the founder's.
+public enum InterviewAvatar: String, CaseIterable, Decodable, Sendable {
+    case founder, happy
+
+    public init(from decoder: Decoder) throws {
+        self = (try? decoder.singleValueContainer().decode(String.self)) == "happy" ? .happy : .founder
+    }
 }
 
 /// One read of the chat (`GET …/onboarding-chat`), and the answer to a
@@ -108,11 +214,20 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public var server: CloudServer
     public var cursor: String
     public var answer: OnboardingChatAnswer?
+    /// The agent's input takes words too, beside what it offers
+    /// (`text_open`); nil from a server that doesn't say.
+    public var textOpen: Bool?
+    /// nil from a server that doesn't say: no face is shown.
+    public var avatar: InterviewAvatar?
+
+    private enum CodingKeys: String, CodingKey { case status, items, input, awaiting, server, cursor, answer, textOpen = "text_open", avatar }
 
     public init(status: OnboardingChatStatus, items: [OnboardingChatItem], input: OnboardingChatInput, awaiting: String?, server: CloudServer,
-                cursor: String, answer: OnboardingChatAnswer? = nil) {
+                cursor: String, answer: OnboardingChatAnswer? = nil, textOpen: Bool? = nil, avatar: InterviewAvatar? = nil) {
         self.status = status; self.items = items; self.input = input; self.awaiting = awaiting; self.server = server; self.cursor = cursor
         self.answer = answer
+        self.textOpen = textOpen
+        self.avatar = avatar
     }
 }
 
@@ -315,6 +430,16 @@ public struct OnboardingChatState: Equatable, Sendable {
     public var input: OnboardingChatInput = .none
     /// The agent item the input answers.
     public var awaiting: String?
+    /// What the agent waits for takes words too, beside the options or the
+    /// card it offers (`text_open`): the text bar shows with them.
+    public private(set) var textOpen = false
+    /// The server is one with setup steps (it says `text_open`, or whose
+    /// face the agent has): under the transcript is one steady lane, where
+    /// an input coming or going moves nothing. One before them keeps the
+    /// chat as it was.
+    public private(set) var steady = false
+    /// Whose face the agent has; nil until a read says.
+    public var avatar: InterviewAvatar?
     public var server: CloudServer?
     /// The answer on its way: shown as sending, the input hidden, until the
     /// server says it was accepted or superseded.
@@ -347,6 +472,30 @@ public struct OnboardingChatState: Equatable, Sendable {
         return input
     }
 
+    /// The agent item words typed now would answer; nil: nothing can be
+    /// typed. Words are taken only while the agent's input offers them: a
+    /// text input, or any other the server opens to text (`text_open`).
+    public var textReplyTo: String? {
+        guard !signedOut, !completing else { return nil }
+        switch shownInput {
+        case .none: return nil
+        case .text: return awaiting
+        default: return textOpen ? awaiting : nil
+        }
+    }
+
+    /// The text bar shows: only while the agent's input offers it. Once
+    /// the person has answered it is gone until the agent offers it again.
+    public var textShown: Bool { textReplyTo != nil }
+
+    /// The text bar's placeholder, as the input shown gives one.
+    public var textPlaceholder: String? {
+        switch shownInput {
+        case .text(let placeholder), .options(_, let placeholder): placeholder
+        default: nil
+        }
+    }
+
     /// Complete shows under the last agent item.
     public var completable: Bool { status == .completable || status == .completed }
 
@@ -355,6 +504,16 @@ public struct OnboardingChatState: Equatable, Sendable {
     /// (it no longer waits on that message). Either way it is settled, so
     /// the answer sent and the transcript's item never show together.
     func settles(_ pending: OnboardingChatPendingStore.Pending, by read: OnboardingChatRead) -> Bool {
+        // Where words go beside options or a card, the item they answer has
+        // other items of the person's too (the step's own, words sent to it
+        // before): only words of theirs to that item, the same or new with
+        // this read, say this one landed.
+        if steady || read.textOpen != nil, case .text(let words) = pending.reply {
+            let own = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo && item.step == nil }
+            let known = Set(items.map(\.id))
+            let came = read.items + [read.answer?.item].compactMap { $0 }
+            return came.contains { own($0) && ($0.text == words || !known.contains($0.id)) } || items.contains { own($0) && $0.text == words }
+        }
         let answered = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo }
         if read.items.contains(where: answered) || items.contains(where: answered) { return true }
         return read.status != .waiting || read.awaiting != pending.replyTo
@@ -366,6 +525,9 @@ public struct OnboardingChatState: Equatable, Sendable {
         for item in read.items where known.insert(item.id).inserted { items.append(item) }
         if let item = read.answer?.item, known.insert(item.id).inserted { items.append(item) }
         status = read.status
+        textOpen = read.textOpen ?? false
+        if read.textOpen != nil || read.avatar != nil { steady = true }
+        if let face = read.avatar { avatar = face }
         input = read.status == .waiting ? read.input : .none
         let asking = read.status == .waiting ? read.awaiting : nil
         // A send refused for good is said until the agent asks something else.
@@ -392,6 +554,8 @@ public actor OnboardingChat {
     /// Reading, sending or completing: one at a time, so an older read
     /// never lands after a send's answer.
     private var work: Task<Void, Never>?
+    /// `work` is the reads, not an answer or Complete on its way.
+    private var reading = false
     /// Which `work` is current: a cancelled one ending late leaves the next alone.
     private var generation = 0
     private var onScreen = false
@@ -434,12 +598,30 @@ public actor OnboardingChat {
 
     /// The person's words, or an option, answering the item the agent waits on.
     public func send(_ reply: OnboardingChatReply) {
-        guard state.sending == nil, let awaiting = state.awaiting, state.status == .waiting else { return }
+        guard state.sending == nil else { return }
+        let target: String?
+        switch reply {
+        case .text: target = state.textReplyTo
+        // A look picked answers as an option does.
+        case .option: target = state.status == .waiting ? state.awaiting : nil
+        }
+        guard let awaiting = target else { return }
         let pending = OnboardingChatPendingStore.Pending(replyTo: awaiting, reply: reply)
         store.save(server, pending)
         if case .send? = state.problem { state.problem = nil }
         state.returned = nil
         state.sending = pending
+        stop()
+        next()
+    }
+
+    /// A setup gate changed, as the server the phone is connected to says
+    /// (`SettledGates`): the read that waits is dropped and a new one
+    /// starts at once, from the same cursor, so the chat's server works the
+    /// steps out now. It does that on a send and on Complete by itself, so
+    /// only a read is started again; off screen, the next `resume` reads.
+    public func readAgain() {
+        guard onScreen, reading, work != nil else { return }
         stop()
         next()
     }
@@ -465,6 +647,7 @@ public actor OnboardingChat {
         generation += 1
         work?.cancel()
         work = nil
+        reading = false
     }
 
     /// Whatever comes first: the answer pending, Complete, or reading.
@@ -474,11 +657,13 @@ public actor OnboardingChat {
         let current = generation
         var readFailed = false
         if case .read? = state.problem { readFailed = true }
+        reading = false
         if let pending = state.sending {
             work = Task { [weak self] in await self?.deliver(pending, current) }
         } else if wantsComplete {
             work = Task { [weak self] in await self?.completing(current) }
         } else if !readFailed {
+            reading = true
             work = Task { [weak self] in await self?.reads(current) }
         }
     }
@@ -486,6 +671,7 @@ public actor OnboardingChat {
     private func finished(_ current: Int) {
         guard generation == current else { return }
         work = nil
+        reading = false
         next()
     }
 

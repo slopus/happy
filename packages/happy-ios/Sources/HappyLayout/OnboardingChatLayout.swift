@@ -16,6 +16,10 @@ import CoreGraphics
 ///     14                    a turn
 ///                user bubble  right
 ///     14
+///     (face) agent bubble   the agent's face beside the first of its turn, where the chat has one
+///      6
+///            setup step     a card, the agent's too: a bigger bubble, one size in every state
+///     14
 ///     typing · problem · Complete
 ///     16
 ///     footer                the text bar or the options; none: no room
@@ -53,6 +57,31 @@ public enum OnboardingChatLayout {
         public static let optionGap: CGFloat = 8
         public static let optionHeight: CGFloat = 44
         public static let optionPadding: CGFloat = RoundButtonMetrics.of(.normal).paddingHorizontal + 2
+        /// The agent's face, beside the first bubble of each of its turns
+        /// and level with that bubble's first line, and the gap to the bubble.
+        public static let face: CGFloat = 28
+        public static let faceGap: CGFloat = 8
+        public static let faceTop: CGFloat = 8
+        /// A setup step's card at its widest.
+        public static let cardMax: CGFloat = 360
+        /// The theme picker: a look's swatch, its name under it, and the pill that picks it.
+        public enum Theme {
+            public static let swatch: CGFloat = 52
+            public static let ring: CGFloat = 3
+            public static let nameGap: CGFloat = 6
+            public static let name: CGFloat = 18
+            public static let pickGap: CGFloat = 12
+            /// Over and under the looks, inside their glass.
+            public static let padding: CGFloat = 14
+        }
+    }
+
+    /// The room the agent's side keeps for its face: none where the chat shows no face.
+    public static func gutter(face: Bool) -> CGFloat { face ? Metrics.face + Metrics.faceGap : 0 }
+
+    /// A setup step's card: the agent's side of the column, whatever it says.
+    public static func cardWidth(column: CGFloat, gutter: CGFloat = 0) -> CGFloat {
+        min(Metrics.cardMax, max(0, column - gutter))
     }
 
     /// One row of the transcript, measured.
@@ -68,10 +97,12 @@ public enum OnboardingChatLayout {
         case complete(CGSize)
         /// A quiet line under the person's answer on its way (reconnecting).
         case note(CGSize)
+        /// A setup step's card under the agent's words: its own size.
+        case card(CGSize)
 
         var side: Int {
             switch self {
-            case .agent, .typing: 0
+            case .agent, .typing, .card: 0
             case .user, .note: 1
             case .problem, .complete: 2
             }
@@ -102,30 +133,37 @@ public enum OnboardingChatLayout {
     /// grows from the bottom (Steve, 2026-12-17): rows that don't fill
     /// `room`, the height in sight, sit at its foot, the last just over the
     /// footer, and the first rises as more come.
-    public static func transcript(_ rows: [Row], column: CGRect, room: CGFloat = 0) -> (rows: [Placed], height: CGFloat) {
+    /// `gutter`: the agent's side starts that far in, its face beside it (`faces`).
+    /// `turns`: rows that begin a turn whatever is before them (the agent's
+    /// words after a step's result, which is said by the step's card and is no row).
+    public static func transcript(_ rows: [Row], column: CGRect, room: CGFloat = 0, gutter: CGFloat = 0, turns: Set<Int> = []) -> (rows: [Placed], height: CGFloat) {
         var y = Metrics.top
         var placed: [Placed] = []
         var previous: Row?
         let p = Metrics.padding
-        for row in rows {
+        for (index, row) in rows.enumerated() {
             if let previous {
                 switch row {
                 case .complete: y += Metrics.completeGap
                 case .note: y += Metrics.noteGap
-                default: y += previous.side == row.side && row.side != 2 ? Metrics.sameGap : Metrics.turnGap
+                default: y += previous.side == row.side && row.side != 2 && !turns.contains(index) ? Metrics.sameGap : Metrics.turnGap
                 }
             }
             switch row {
             case .agent(let text), .user(let text):
                 let size = CGSize(width: ceil(text.width) + p.horizontal, height: ceil(text.height) + p.vertical)
-                let x = row.side == 0 ? column.minX : column.maxX - size.width
+                let x = row.side == 0 ? column.minX + gutter : column.maxX - size.width
                 let frame = CGRect(x: x, y: y, width: size.width, height: size.height)
                 placed.append(Placed(frame: frame, text: CGRect(x: frame.minX + p.left, y: frame.minY + p.top, width: ceil(text.width), height: ceil(text.height))))
                 y += size.height
             case .typing:
-                let frame = CGRect(origin: CGPoint(x: column.minX, y: y), size: Metrics.typing)
+                let frame = CGRect(origin: CGPoint(x: column.minX + gutter, y: y), size: Metrics.typing)
                 placed.append(Placed(frame: frame, text: frame))
                 y += frame.height
+            case .card(let size):
+                let frame = CGRect(x: column.minX + gutter, y: y, width: min(size.width, max(0, column.width - gutter)), height: size.height)
+                placed.append(Placed(frame: frame, text: frame))
+                y += size.height
             case .note(let size):
                 let frame = CGRect(x: column.maxX - min(column.width, size.width), y: y, width: min(column.width, size.width), height: size.height)
                 placed.append(Placed(frame: frame, text: frame))
@@ -142,6 +180,22 @@ public enum OnboardingChatLayout {
         let lift = max(0, room - height)
         guard lift > 0 else { return (placed, height) }
         return (placed.map { Placed(frame: $0.frame.offsetBy(dx: 0, dy: lift), text: $0.text.offsetBy(dx: 0, dy: lift)) }, room)
+    }
+
+    /// The agent's face for each of its turns: at the column's edge, beside
+    /// the turn's first row and level with its first line. It is placed by
+    /// that first row alone, so nothing that comes after in the turn (a
+    /// card, its result) moves it.
+    public static func faces(_ rows: [Row], placed: [Placed], column: CGRect, turns: Set<Int> = []) -> [CGRect] {
+        var faces: [CGRect] = []
+        var previous: Row?
+        for (index, (row, place)) in zip(rows, placed).enumerated() {
+            if row.side == 0, previous?.side != 0 || turns.contains(index) {
+                faces.append(CGRect(x: column.minX, y: place.frame.minY + Metrics.faceTop, width: Metrics.face, height: Metrics.face))
+            }
+            previous = row
+        }
+        return faces
     }
 
     /// The typing indicator's three dots in its bubble.
@@ -198,6 +252,60 @@ public enum OnboardingChatLayout {
         return (rows.isEmpty ? 0 : y + Metrics.footerPadding.bottom, frames)
     }
 
+    /// The lane under the transcript, on a server with setup steps: how
+    /// tall the footer is for what the agent waits for. One place for all
+    /// of it: the options or the looks at its top, right under the agent's
+    /// words (`over`: their height with the footer's padding; 0: none), and
+    /// the text bar on its floor where the input takes words (`bar`), 8
+    /// under them, never over them.
+    ///
+    /// While the agent waits (`waits`) the lane is never less than what
+    /// follows the answer: the person's bubble (`answer`: the tallest an
+    /// option would make, one line for words; 0 where a card is the answer)
+    /// a turn's gap under, and the agent's dots a turn's gap under that. So
+    /// the answer and the dots come into room the lane already had, and
+    /// nothing above them moves when the options or the bar go.
+    ///
+    /// With an answer on its way (`sent`) the dots come next, and their
+    /// room is there before them: a long answer raises the transcript as
+    /// it lands, and the agent's dots and face come in where they stay.
+    public static func lane(over: CGFloat, bar: Bool, answer: CGFloat, waits: Bool, sent: Bool = false) -> CGFloat {
+        let floor = Metrics.footerPadding.bottom
+        let natural = bar ? openFooter(over: over) : max(over, floor)
+        let dots = Metrics.turnGap + Metrics.typing.height
+        if waits { return max(natural, (answer > 0 ? Metrics.turnGap + answer : 0) + dots + floor) }
+        return sent ? max(natural, dots + floor) : natural
+    }
+
+    /// The footer's height with open text and something `over` tall (its
+    /// own padding included) above the bar; 0: the bar alone. What is over
+    /// the bar gives its room under itself to the bar's room over it.
+    public static func openFooter(over: CGFloat) -> CGFloat {
+        (over > 0 ? over - Metrics.footerPadding.bottom : 0) + restingFooter
+    }
+
+    /// The theme picker in the footer, in the options' place: the looks in
+    /// one row of equal cells (a swatch over its name) across the column,
+    /// on one glass ground as wide as the column, and under it the pill
+    /// that picks the one tried. It is one size whatever is tried.
+    public static func themes(count: Int, column: CGRect) -> (height: CGFloat, ground: CGRect, cells: [CGRect], swatches: [CGRect], names: [CGRect], pick: CGRect) {
+        typealias T = Metrics.Theme
+        let n = max(1, count)
+        let cell = (column.width / CGFloat(n)).rounded(.down)
+        let look = T.swatch + T.nameGap + T.name
+        let ground = CGRect(x: column.minX, y: Metrics.footerPadding.top, width: column.width, height: T.padding + look + T.padding)
+        let top = ground.minY + T.padding
+        var cells: [CGRect] = [], swatches: [CGRect] = [], names: [CGRect] = []
+        for index in 0..<max(0, count) {
+            let frame = CGRect(x: column.minX + CGFloat(index) * cell, y: top, width: cell, height: look)
+            cells.append(frame)
+            swatches.append(CGRect(x: (frame.midX - T.swatch / 2).rounded(), y: top, width: T.swatch, height: T.swatch))
+            names.append(CGRect(x: frame.minX, y: top + T.swatch + T.nameGap, width: cell, height: T.name))
+        }
+        let pick = CGRect(x: column.minX, y: ground.maxY + T.pickGap, width: column.width, height: Metrics.optionHeight)
+        return (pick.maxY + Metrics.footerPadding.bottom, ground, cells, swatches, names, pick)
+    }
+
     /// The text bar's whole room in the footer: what the transcript always
     /// leaves under it, so an input coming or going never moves it.
     public static var restingFooter: CGFloat { Metrics.footerPadding.top + Metrics.field + Metrics.footerPadding.bottom }
@@ -205,13 +313,14 @@ public enum OnboardingChatLayout {
     /// The screen: the transcript from the top to the footer, the footer
     /// on the keyboard or the safe area's bottom, whichever is higher.
     /// `keyboardTop` is the keyboard's top in the view; nil while it is
-    /// down. The transcript ends `restingFooter` over that line however
-    /// little the footer holds, and higher only for a taller one (options
-    /// in two rows).
-    public static func screen(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat?, footer: CGFloat) -> (transcript: CGRect, footer: CGRect) {
+    /// down. The transcript ends `resting` over that line however little
+    /// the footer holds (the text bar's room; 0 where the footer is a
+    /// `lane`, which says its own), and higher only for a taller one
+    /// (options in two rows).
+    public static func screen(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat?, footer: CGFloat, resting: CGFloat = restingFooter) -> (transcript: CGRect, footer: CGRect) {
         let floor = min(size.height - safeArea.bottom, keyboardTop ?? size.height)
         let footerFrame = CGRect(x: 0, y: floor - footer, width: size.width, height: footer)
-        return (CGRect(x: 0, y: 0, width: size.width, height: max(0, floor - max(footer, restingFooter))), footerFrame)
+        return (CGRect(x: 0, y: 0, width: size.width, height: max(0, floor - max(footer, resting))), footerFrame)
     }
 
     /// The dots' hop: each rises `dotHop` and lands, a beat after the one

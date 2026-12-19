@@ -298,6 +298,39 @@ enum CloudScreens {
     /// this phone is used again only when it is to this server as that
     /// member (`AgentConnections.addServer`), so another person's saved
     /// session there, or a signed-out one, is never opened in its place.
+    /// Servers the phone signed in to while their onboarding chat was
+    /// open: Complete's own join then counts as the join it is.
+    static var chatJoined: Set<String> = []
+
+    /// Signs the phone in to `server` while its onboarding chat is open, so
+    /// the chat's setup steps can be done there: the connection's ID, kept
+    /// but not opened. Nil where the server doesn't take the phone yet (it
+    /// waits its turn, or its member has no name to give it), and then
+    /// Complete joins as ever.
+    static func joinForChat(_ server: CloudServer, context: AppContext, makeFlow: (String) throws -> ServerSignInFlow) async -> String? {
+        guard let account, let origin = server.origin, let flow = try? makeFlow(origin) else { return nil }
+        let handle = HappyCloud.handle(server.name)
+        do {
+            let admission = try await account.admission(to: server)
+            guard admission.access == .active else { return nil }
+            let (access, grant) = admission.token
+            var member = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
+            if member.needsProfile {
+                // The name the account already has; without one, the profile step asks at Complete.
+                guard let name = await flow.suggestedName(for: member) else { return nil }
+                let named = member
+                member = try await inTime(handle) { try await flow.saveProfile(name, for: named) }
+            }
+            let signedIn = member
+            OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
+            let (id, added) = try await inTime(handle) { try await context.account.addServer(signedIn, open: false) }
+            if added { chatJoined.insert(id) }
+            return id
+        } catch {
+            return nil
+        }
+    }
+
     static func enter(_ server: CloudServer, access: OAuthAccess, grant: OAuthGrant, context: AppContext, on controller: UIViewController,
                       makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, added: Bool, from: UIViewController) {
         guard let origin = server.origin else { throw ServerSignInError.invalidURL }
@@ -309,7 +342,9 @@ enum CloudScreens {
         // Hand off only a successful join, keyed by member connection (two may share a server).
         func keep(_ member: ServerSignInFlow.SignedIn) async throws -> (String, Bool) {
             let onboarding = await flow.readOnboarding(for: member)
-            let (id, added) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
+            let (id, kept) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
+            // Signed in to while it chatted: this is still the join.
+            let added = chatJoined.remove(id) != nil || kept
             OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, onboarding: onboarding,
                                                   revision: accounts.agentConnections.signInRevision(for: id))
             return (id, added)
