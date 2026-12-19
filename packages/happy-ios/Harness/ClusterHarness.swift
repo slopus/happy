@@ -48,6 +48,16 @@ actor ClusterServer: AgentTransport {
     /// the files in `HAPPY_CALLS_FIXTURES` (`ios.mp4`, AAC, and `p1.mp4`, Opus), as the recorder
     /// wrote them in the interop check.
     private let servesCalls = ProcessInfo.processInfo.arguments.contains("-calls")
+    /// `-homecards`: the server's home cards (`GET /v0/home-cards`), three of
+    /// them, the second's icon a picture; starting one opens Chief of Staff's
+    /// conversation in its place.
+    private let servesHomeCards = ProcessInfo.processInfo.arguments.contains("-homecards")
+    static let homeCards = #"""
+    {"cards":[
+      {"id":"audit","title":"Audit a dependency for risk before you upgrade it","text":"Pick one package and get a short report on its maintainers, open advisories, licence and what changed since your version.","icon":"🔍","action":{"label":"Audit the dependency"}},
+      {"id":"grinder","title":"Compare espresso grinders","text":"A side-by-side table of three grinders under $500: burr size, retention, noise and what reviewers say.","icon":"☕️","action":{"label":"Build grinder comparison"}},
+      {"id":"standup","title":"Draft today's standup","text":"What changed in your repositories since yesterday, in three lines.","icon":"📝","action":{"label":"Write my standup"}}]}
+    """#
     /// What answers in the server's place first, when anything does: the
     /// waitlist harness's `403 server_waitlisted` while it is on.
     nonisolated(unsafe) static var gate: (@Sendable (String) async -> HTTP1Response?)?
@@ -742,8 +752,22 @@ actor ClusterServer: AgentTransport {
             return ok(answer.body, status: answer.status)
         }
         if let answer = ClusterChat.answer(method, path) { return ok(answer) }
+        if servesHomeCards, method == "GET", path == "/v0/home-cards" { return ok(Self.homeCards) }
+        // A model to start on, so a card's action has a mode.
+        if servesHomeCards, method == "GET", path == "/v0/config" {
+            return ok(#"{"config":{"defaults":{"providerId":"claude-code","modelId":"anthropic/opus-5","effort":"high","permissionMode":"auto"},"models":{"anthropic/opus-5":{"name":"Opus 5","efforts":["low","medium","high"],"defaultEffort":"high","serviceTiers":[]}},"providers":{"claude-code":{"name":"Claude","type":"claude","enabled":true,"models":[{"id":"anthropic/opus-5","enabled":true}]}}}}"#)
+        }
+        if servesHomeCards, method == "POST", path.hasPrefix("/v0/home-cards/"), path.hasSuffix("/start") {
+            try? await Task.sleep(for: .seconds(0.6))
+            return ok(#"{"task":{"id":"\#(sent?["id"]?.stringValue ?? "t")","agent":{"id":"\#(ClusterChat.agentId)"}},"membership":{},"agentId":"\#(ClusterChat.agentId)"}"#, status: 201)
+        }
         switch (method, path) {
-        case ("GET", "/v0/bootstrap/desktop"): return ok(botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap)
+        case ("GET", "/v0/bootstrap/desktop"):
+            let bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
+            guard servesHomeCards else { return ok(bootstrap) }
+            // Health says the server offers home cards, as one with them does.
+            if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
+            return ok(String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"homeCards":true}}}"#)
         case ("GET", "/v0/bots/helper") where botKinds: return ok(helperJSON)
         case ("GET", let path) where botKinds && path.hasPrefix("/v0/feed?"): return ok(#"{"items":[],"unread":2,"hasMore":false}"#)
         case ("GET", "/v0/feed/clusters") where botKinds: return ok(#"{"clusters":[]}"#)
@@ -755,7 +779,7 @@ actor ClusterServer: AgentTransport {
             helperVersion += 1
             return ok(helperJSON)
         case ("GET", "/v0/health"):
-            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : [])
+            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -1001,6 +1025,11 @@ actor ClusterServer: AgentTransport {
 /// opens on the first screen.
 @MainActor
 final class ClusterHarness {
+    private static func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
+        if let value = view as? T { return value }
+        return view.subviews.lazy.compactMap { find(type, in: $0) }.first
+    }
+
     private var account: AccountController?
     private var coordinator: AppCoordinator?
     private var tourSwitcher: AccountSwitcher?
@@ -1217,7 +1246,20 @@ final class ClusterHarness {
                 await openMessaging(open, session: session, arguments: arguments) { navigation.setViewControllers([home] + $0, animated: false) }
             case "newwork":
                 // New work on a server whose bots its admin bot makes: a task, no Task | Bot.
-                navigation.pushViewController(NewWork.chat(session, task: NewTask(client: session.client)), animated: false)
+                let chat = NewWork.chat(session, task: NewTask(client: session.client))
+                // `-nokeyboard`: as it stands once the keyboard went down.
+                if arguments.contains("-nokeyboard") { chat.focusesOnOpen = false }
+                navigation.pushViewController(chat, animated: false)
+                // `-expand`: home cards' stack tapped open; `-start`, the first card's action tapped.
+                if arguments.contains("-expand") || arguments.contains("-start") {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard let cards = Self.find(HomeCardsView.self, in: chat.view) else { break }
+                    cards.setExpanded(true, animated: true)
+                    if arguments.contains("-start"), let first = cards.cards.first {
+                        try? await Task.sleep(for: .seconds(1))
+                        cards.onStart?(first)
+                    }
+                }
             case "instructions", "security":
                 let page = PolicyDocumentViewController(document: open == "security" ? .security : .instructions, session: session)
                 navigation.pushViewController(page, animated: false)

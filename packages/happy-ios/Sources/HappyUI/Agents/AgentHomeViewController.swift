@@ -199,6 +199,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             guard let self, shownMayWrite != mayWrite else { return }
             applyChrome()
         }
+        Session.session(for: id, context: context)?.readHomeCards()
         if let session = Session.session(for: id, context: context), session.isCloud || session.onboarding.awaitsSetup {
             onboardingFlow = OnboardingPresenter(session: session, context: context, id: id, home: self)
         }
