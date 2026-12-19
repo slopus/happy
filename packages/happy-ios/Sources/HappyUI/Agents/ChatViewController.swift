@@ -492,8 +492,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             await self?.answerForm(form, action: action, values: values, secret: secret) ?? .failed
         }
         view.addSubview(formTray)
-        FormInbox.shared.watch(self) { [weak self] in self?.formsChanged() }
-        FormInbox.shared.load(agentId: media.agentId)
+        session.forms.watch(self) { [weak self] in self?.formsChanged() }
+        session.forms.load(agentId: media.agentId)
         slash.onPick = { [weak self] command in self?.picked(command) }
         slash.onChange = { [weak self] in self?.placeSlash() }
         view.addSubview(slash.list)
@@ -1908,7 +1908,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 items[index].role = .question(ask)
             }
         }
-        items = Self.placing(formRecords, in: items)
+        if !previewing, session.forms.isOn { items = Self.recording(items, forms: session.forms, agentId: media.agentId) }
         var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
         if let receipts {
             let me = session.home.userId
@@ -1943,15 +1943,36 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// The forms waiting here, in tray order; none in a preview.
     private var trayForms: [FormRequest] {
-        previewing ? [] : FormInbox.shared.pending(agentId: media.agentId)
+        previewing ? [] : session.forms.pending(agentId: media.agentId)
     }
 
-    /// The forms resolved here, as the transcript's compact records.
-    private var formRecords: [ChatItem] {
-        guard !previewing else { return [] }
-        return FormInbox.shared.all(agentId: media.agentId).compactMap { form in
+    /// With GenUI Forms on, `items` with their forms' records: a tool call
+    /// that raised one (`formRef`) is its one-line record in place of its
+    /// card, from the form as the inbox last heard it (who answered, when,
+    /// where) or else from what the call says; none while it waits, when
+    /// it is the tray's. A form resolved here that no call shown raised is
+    /// a record of its own, where it was resolved.
+    static func recording(_ items: [ChatItem], forms: FormInbox, agentId: String) -> [ChatItem] {
+        var raised = Set<String>()
+        var recorded: [ChatItem] = []
+        for item in items {
+            guard case .tool(let tool) = item.role, let ref = tool.presentation?.formRef else {
+                recorded.append(item)
+                continue
+            }
+            raised.insert(ref.formId)
+            let form = forms.form(ref.formId, agentId: agentId)
+            let record = form.map { $0.isPending ? nil : FormRecord($0) } ?? FormRecord(ref, at: item.time ?? 0)
+            guard let record else { continue }
+            var row = item
+            row.role = .formRecord(record)
+            row.pieces = []
+            recorded.append(row)
+        }
+        let others = forms.all(agentId: agentId).filter { !raised.contains($0.id) }.compactMap { form in
             FormRecord(form).map { ChatItem(id: "form:\($0.formId)", role: .formRecord($0), pieces: [], delivery: .sent, time: $0.at) }
         }
+        return placing(others, in: recorded)
     }
 
     /// `records` among `items` by when each was resolved.
@@ -2066,7 +2087,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// Sends a form's answer from the tray.
     private func answerForm(_ form: FormRequest, action: String, values: [String: JSONValue], secret: String?) async -> FormReply {
-        await FormInbox.shared.answer(form, FormAnswer(action: action, values: values, secret: secret, device: FormDevice.current))
+        await session.forms.answer(form, FormAnswer(action: action, values: values, secret: secret, device: FormDevice.current))
     }
 
     /// Shows the docked question as it now stands, laying the screen out

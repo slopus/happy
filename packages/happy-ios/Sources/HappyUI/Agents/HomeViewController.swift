@@ -111,7 +111,7 @@ final class HomeViewController: UIViewController {
     /// person says by whom while it is new, in the screens' language.
     private func listed(_ rows: [Row]) -> [Row] {
         let drawn = !placesInDrawer ? rows : agentHome.arranged != nil ? SidebarArrangementRows.withoutAbove(rows) : Drawer.home(rows)
-        let forms = FormInbox.shared.summariesByAgent
+        let forms = session?.forms.summariesByAgent ?? [:]
         return drawn.map { row in
             // Forms waiting say so first, in the label the server wrote.
             if let agentId = row.agentId, let summary = forms[agentId] {
@@ -163,10 +163,6 @@ final class HomeViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        FormInbox.shared.watch(self) { [weak self] in
-            guard let self else { return }
-            sidebar.apply(listed(shownRows))
-        }
         // The conversation's own ground, light and dark; the list on it is
         // grouped, a quiet card per section, Happy's own card first.
         applyGround()
@@ -263,6 +259,11 @@ final class HomeViewController: UIViewController {
         headerWatch = nil; networkProblem = nil
         accessWatch?.invalidate(); accessWatch = nil
         session = id.flatMap { Session.session(for: $0, context: context) }
+        // Forms waiting say so on their rows (`listed`).
+        session?.forms.watch(self) { [weak self] in
+            guard let self else { return }
+            sidebar.apply(listed(shownRows))
+        }
         sidebar.images = session?.images
         resultsView.list.images = session?.images
         sidebar.apply([])

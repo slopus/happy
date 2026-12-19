@@ -61,16 +61,21 @@ public protocol FormTransport: AnyObject, Sendable {
 /// awaited off it and only their result lands here.
 @MainActor
 public final class FormInbox {
-    /// The prototype's one inbox. With a real server, each connection
-    /// gets its own over its `AgentClient` (`ClientFormTransport`), once
-    /// its health says `capabilities.genuiForms`.
+    /// The harness's inbox, over fixtures. With a real server, each
+    /// connection gets its own over its `AgentClient`
+    /// (`ClientFormTransport`), once its health says `capabilities.genuiForms`.
     public static let shared = FormInbox()
+    /// Set by the harness: every connection shows this one's forms in
+    /// place of its server's.
+    public static var fixtures: FormInbox?
 
     public private(set) var transport: FormTransport?
     /// Each conversation's forms by agent, pending and resolved.
     private var forms: [String: [FormRequest]] = [:]
     private var summaries: [String: FormSummary] = [:]
     private var listening: Task<Void, Never>?
+    /// The conversations asked for (`load`): read again on a gap.
+    private var loaded: Set<String> = []
     private var watchers: [(owner: () -> AnyObject?, handler: () -> Void)] = []
 
     public init() {}
@@ -85,21 +90,43 @@ public final class FormInbox {
         changed()
         guard let transport else { return }
         listening = Task { [weak self] in
-            if let pending = try? await transport.pending() { self?.heard(pending) }
             for await event in transport.events() {
                 guard !Task.isCancelled else { return }
                 self?.heard(event)
             }
         }
+        refresh()
     }
 
+    /// Whether forms come from somewhere: the tray and its records show,
+    /// in place of the inline cards their tool calls drew.
+    public var isOn: Bool { transport != nil }
+
     /// Reads a conversation's forms: when its chat opens, and after a gap.
+    /// Asked for before a transport is connected, it is read once one is.
     public func load(agentId: String) {
+        loaded.insert(agentId)
         guard let transport else { return }
         Task { [weak self] in
-            guard let read = try? await transport.forms(agentId: agentId) else { return }
+            guard let read = try? await transport.forms(agentId: agentId), self?.transport === transport else { return }
             self?.heard(agentId: agentId, read)
         }
+    }
+
+    /// Everything read again: the pending summaries and each conversation
+    /// asked for. After the event stream had a gap, whose events are lost.
+    public func refresh() {
+        guard let transport else { return }
+        Task { [weak self] in
+            guard let pending = try? await transport.pending(), self?.transport === transport else { return }
+            self?.heard(pending)
+        }
+        for agentId in loaded { load(agentId: agentId) }
+    }
+
+    /// The form by its ID, as last heard, in `agentId`'s conversation.
+    public func form(_ formId: String, agentId: String) -> FormRequest? {
+        forms[agentId]?.first { $0.id == formId }
     }
 
     /// The forms waiting in `agentId`'s conversation, in tray order.

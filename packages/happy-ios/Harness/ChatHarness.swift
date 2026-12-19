@@ -123,6 +123,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
                let index = forms.firstIndex(where: { $0.isPending && $0.expiresAt != nil }) {
                 forms[index].expiresAt = now + seconds * 1000
             }
+            FormInbox.fixtures = FormInbox.shared
             let transport = FixtureFormTransport(forms: forms, expires: !arguments.contains("-formsStill"))
             // `-formsArriveIn <seconds>`: the forms come that long after the screen, as the server's events would.
             if let flag = arguments.firstIndex(of: "-formsArriveIn"), arguments.indices.contains(flag + 1), let seconds = Double(arguments[flag + 1]) {

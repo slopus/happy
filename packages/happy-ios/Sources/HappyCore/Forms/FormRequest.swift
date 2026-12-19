@@ -339,3 +339,27 @@ public struct FormAnswer: Equatable, Sendable {
         return headers
     }
 }
+
+/// What a tool call says of the GenUI Forms request it raised (v1.2
+/// `formRef`): enough for its one-line record while the form itself is
+/// the tray's. Its status and outcome are as of the message's read; a
+/// `form.*` event since then says more (`FormInbox`).
+public struct FormRef: Equatable, Sendable, Codable {
+    public var formId: String
+    public var kind: String?
+    public var title: String?
+    /// `pending`, `answered`, `expired`, `canceled` or `superseded`.
+    public var status: String?
+    /// The server's word for how it went: `approved`, `denied`, ….
+    public var outcome: String?
+
+    public init(formId: String, kind: String? = nil, title: String? = nil, status: String? = nil, outcome: String? = nil) {
+        self.formId = formId
+        self.kind = kind
+        self.title = title
+        self.status = status
+        self.outcome = outcome
+    }
+
+    public var isPending: Bool { status == nil || status == FormRequest.Status.pending.rawValue }
+}

@@ -164,6 +164,10 @@ extension AgentWire {
             /// Private tasks (`POST /v0/tasks` with `private`, `PATCH` and
             /// `DELETE /v0/tasks/:id`); missing is none.
             public var privateTasks: Bool?
+            /// GenUI Forms (`/v0/forms`, `form.*` events, a tool call's
+            /// `formRef`): the tray over the composer; missing is none, and
+            /// the inline cards stay as they are.
+            public var genuiForms: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
@@ -508,9 +512,13 @@ extension AgentWire {
         /// its presentation (`Block`'s decoder moves it here); kept here so
         /// a stored copy holds it too.
         public var form: GenUIFormState?
+        /// The GenUI Forms request the call raised. The server sends it on
+        /// the call, beside its presentation (`Block`'s decoder moves it
+        /// here); kept here so a stored copy holds it too.
+        public var formRef: FormRef?
         private enum CodingKeys: String, CodingKey {
             case type, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
-            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form
+            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef
         }
 
         /// One `exploration` step: `list` a `target`, `read` a `name`, or
@@ -621,7 +629,7 @@ extension AgentWire {
         case configuration(Configuration)
         case unknown(String)
 
-        enum CodingKeys: String, CodingKey { case type, text, mimeType, data, blob, id, name, status, presentation, arguments, result, elevated, review, form }
+        enum CodingKeys: String, CodingKey { case type, text, mimeType, data, blob, id, name, status, presentation, arguments, result, elevated, review, form, formRef }
         enum ResultKeys: String, CodingKey { case output }
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -649,6 +657,10 @@ extension AgentWire {
                 // A form's state rides beside its card (FORMS.md); an unreadable one is none.
                 if presentation?.type == "gen_ui", let form = (try? container.decodeIfPresent(GenUIFormState.self, forKey: .form)) ?? nil {
                     presentation?.form = form
+                }
+                // The GenUI Forms request it raised (v1.2); an unreadable one is none.
+                if let formRef = (try? container.decodeIfPresent(FormRef.self, forKey: .formRef)) ?? nil {
+                    presentation?.formRef = formRef
                 }
                 let keepsRaw = ToolRaw.keeps(name: name, presentation: presentation?.type)
                 let result = asks ? try? container.nestedContainer(keyedBy: ResultKeys.self, forKey: .result) : nil

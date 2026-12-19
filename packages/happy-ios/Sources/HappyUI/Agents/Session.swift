@@ -35,6 +35,12 @@ final class Session {
     /// opens (`readHomeCards`) and again when the server says they changed.
     let homeCards: HomeCards
     private var homeCardsFollowing: Task<Void, Never>?
+    /// The GenUI Forms waiting on the person here (`FormInbox`): connected
+    /// to the server's routes only once its health says
+    /// `capabilities.genuiForms`; with nothing connected the tray and its
+    /// records stay away and the inline cards are as they were.
+    let forms: FormInbox
+    private var formsFollowing: Task<Void, Never>?
     /// What the person's teams let them do on a cloud server; nil until
     /// read, and kept nil if the read fails, so `gate` shows nothing it
     /// would refuse.
@@ -196,6 +202,9 @@ final class Session {
         cloudFollowing = nil
         homeCardsFollowing?.cancel()
         homeCardsFollowing = nil
+        formsFollowing?.cancel()
+        formsFollowing = nil
+        if forms !== FormInbox.fixtures { forms.connect(nil) }
         diagnosing?.cancel()
         diagnosing = nil
         if isCloud { onboarding.stop() }
@@ -240,6 +249,7 @@ final class Session {
         drafts = Drafts(offline: offline)
         models.load()
         homeCards = HomeCards(client: client)
+        forms = FormInbox.fixtures ?? FormInbox()
         let updates = store.updates
         following = Task { [weak self] in
             for await snapshot in updates {
@@ -302,6 +312,7 @@ final class Session {
         }
         if isCloud { followCloud() }
         followHomeCards()
+        followForms()
         // AgentConnections owns foreground/background and account switching.
         // Opening an offscreen account's settings never starts another stream.
     }
@@ -352,6 +363,37 @@ final class Session {
             }
         }
     }
+    /// GenUI Forms from the server, once its health says it serves them:
+    /// its `form.*` events go to the inbox as they come, and after a gap
+    /// in the stream everything is read again. A server that starts
+    /// serving them while the app runs is heard at the next gap.
+    private func followForms() {
+        guard forms !== FormInbox.fixtures else { return }
+        let store = store, client = client, forms = forms
+        formsFollowing = Task { @MainActor in
+            let events = await store.events(matching: ["form."], onResume: true)
+            var transport = await Self.formTransport(client)
+            if let transport { forms.connect(transport) }
+            for await event in events {
+                guard !Task.isCancelled else { return }
+                switch event {
+                case .event(let envelope):
+                    transport?.heard(type: envelope["type"]?.stringValue ?? "", payload: envelope["payload"] ?? .null)
+                case .resync:
+                    if transport != nil { forms.refresh(); continue }
+                    transport = await Self.formTransport(client)
+                    if let transport, !Task.isCancelled { forms.connect(transport) }
+                }
+            }
+        }
+    }
+
+    /// The server's forms routes, when its health says it serves them.
+    private static func formTransport(_ client: AgentClient) async -> ClientFormTransport? {
+        guard (try? await client.health())?.capabilities?.genuiForms == true else { return nil }
+        return ClientFormTransport(client: client)
+    }
+
     /// A protected settings page gaining focus checks current grants.
     func refreshPermissions() {
         guard isCloud else { return }

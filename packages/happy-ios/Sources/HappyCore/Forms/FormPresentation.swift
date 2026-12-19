@@ -187,6 +187,23 @@ public struct FormRecord: Equatable, Sendable {
         self.init(formId: form.id, title: form.title, line: line, outcome: outcome, trusted: form.trusted, at: at)
     }
 
+    /// The record a tool call's `formRef` gives, before (or without) the
+    /// form itself: its title and how it went, in the server's words; nil
+    /// while it is pending, when the form is the tray's.
+    public init?(_ ref: FormRef, at: Double) {
+        guard !ref.isPending else { return nil }
+        let word = ref.outcome ?? ref.status ?? ""
+        let outcome = Self.outcome(of: word)
+        let line: String
+        switch word {
+        case "expired": line = "Expired"
+        case "canceled": line = "Canceled"
+        case "superseded": line = "Replaced by a newer request"
+        default: line = Self.verb(of: word) ?? "Answered"
+        }
+        self.init(formId: ref.formId, title: ref.title ?? "", line: line, outcome: outcome, trusted: false, at: at)
+    }
+
     /// The server's `outcome` (v1.1), when it says one.
     static func outcome(of word: String) -> Outcome {
         switch word {

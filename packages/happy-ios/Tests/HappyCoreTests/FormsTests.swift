@@ -182,4 +182,113 @@ final class FormsTests: XCTestCase {
         guard case .closed = again else { return XCTFail("\(again)") }
         XCTAssertGreaterThan(changes, 2)
     }
+
+    // MARK: The server (v1.2)
+
+    func testHealthSaysGenUIForms() throws {
+        let caps = try JSONDecoder().decode(AgentWire.Health.Capabilities.self, from: Data(#"{"forms":true,"genuiForms":true}"#.utf8))
+        XCTAssertEqual(caps.genuiForms, true)
+        XCTAssertNil(try JSONDecoder().decode(AgentWire.Health.Capabilities.self, from: Data(#"{"forms":true}"#.utf8)).genuiForms)
+    }
+
+    func testAToolCallCarriesItsFormRef() throws {
+        let block = Data(#"""
+        {"type": "tool_call", "id": "call_join", "name": "join_computer", "status": "completed",
+         "result": {"status": "approval_pending", "formId": "frm1"},
+         "presentation": {"type": "gen_ui", "document": {"genuiRender": 1, "root": "r", "elements": {"r": {"type": "text", "props": {"text": "Join?"}}}}},
+         "formRef": {"formId": "frm1", "kind": "join_computer", "title": "Let “Deploy bot” use laptop?", "status": "answered", "outcome": "approved"}}
+        """#.utf8)
+        guard case .toolCall(_, _, _, let presentation, _, _, _, _) = try JSONDecoder().decode(AgentWire.Block.self, from: block) else { return XCTFail() }
+        let ref = try XCTUnwrap(presentation?.formRef)
+        XCTAssertEqual(ref, FormRef(formId: "frm1", kind: "join_computer", title: "Let “Deploy bot” use laptop?", status: "answered", outcome: "approved"))
+        // A stored copy keeps it.
+        let stored = try JSONDecoder().decode(AgentWire.Presentation.self, from: JSONEncoder().encode(presentation))
+        XCTAssertEqual(stored.formRef, ref)
+        let record = try XCTUnwrap(FormRecord(ref, at: 5))
+        XCTAssertEqual(record.line, "Approved")
+        XCTAssertEqual(record.outcome, .approved)
+        XCTAssertEqual(record.title, "Let “Deploy bot” use laptop?")
+        XCTAssertNil(FormRecord(FormRef(formId: "f", status: "pending"), at: 0), "a pending form is the tray's")
+        XCTAssertEqual(FormRecord(FormRef(formId: "f", status: "expired", outcome: "expired"), at: 0)?.line, "Expired")
+        XCTAssertEqual(FormRecord(FormRef(formId: "f", status: "canceled", outcome: "canceled"), at: 0)?.outcome, .canceled)
+    }
+
+    @MainActor
+    func testTheServersRoutesFeedTheInbox() async throws {
+        let wall = Date().timeIntervalSince1970 * 1000
+        let join = FormFixtures.join("a1", wall)
+        let server = FormServer(join: join)
+        let transport = ClientFormTransport(client: AgentClient(transport: server, token: "test-account", signsIn: true))
+        let inbox = FormInbox()
+        inbox.load(agentId: "a1")
+        XCTAssertFalse(inbox.isOn)
+        inbox.connect(transport)
+        XCTAssertTrue(inbox.isOn)
+        for _ in 0..<200 where inbox.pending(agentId: "a1").isEmpty || inbox.summary(agentId: "a1") == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(inbox.pending(agentId: "a1").map(\.id), ["frm_join"])
+        XCTAssertEqual(inbox.summary(agentId: "a1")?.topLabel, "Security · Computer access")
+
+        let device = FormRequest.Device(deviceId: "d1", platform: .ios, appVersion: "2026.12.7", name: "Steve’s iPhone")
+        let form = try XCTUnwrap(inbox.pending(agentId: "a1").first)
+        let reply = await inbox.answer(form, FormAnswer(answerId: "ans-1", action: "approve", values: [:], device: device))
+        guard case .taken(let taken) = reply else { return XCTFail("\(reply)") }
+        XCTAssertEqual(taken.status, .answered)
+        XCTAssertTrue(inbox.pending(agentId: "a1").isEmpty)
+        let sent = await server.answers
+        XCTAssertEqual(sent.first?.path, "/v0/forms/frm_join/answer")
+        XCTAssertEqual(sent.first?.body["answerId"]?.stringValue, "ans-1")
+        XCTAssertEqual(sent.first?.headers["X-Happy-Device-Id"], "d1")
+        XCTAssertEqual(sent.first?.headers["X-Happy-Platform"], "ios")
+        XCTAssertEqual(sent.first?.headers["X-Happy-App-Version"], "2026.12.7")
+        XCTAssertEqual(sent.first?.headers["X-Happy-Device-Name"], "Steve’s iPhone")
+
+        // An event off the stream: a form raised in another conversation.
+        var other = join.objectValue ?? [:]
+        other["id"] = .string("frm_other")
+        other["agentId"] = .string("a2")
+        transport.heard(type: "form.created", payload: .object(["agentId": .string("a2"), "form": .object(other),
+                                                                  "summary": .object(["agentId": .string("a2"), "count": .number(1), "topLabel": .string("Security · Computer access")])]))
+        for _ in 0..<200 where inbox.pending(agentId: "a2").isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(inbox.pending(agentId: "a2").map(\.id), ["frm_other"])
+        XCTAssertEqual(inbox.summary(agentId: "a2")?.count, 1)
+        // Canceled (its run aborted): it leaves the tray.
+        other["status"] = .string("canceled")
+        transport.heard(type: "form.resolved", payload: .object(["agentId": .string("a2"), "form": .object(other), "summary": .null]))
+        for _ in 0..<200 where !inbox.pending(agentId: "a2").isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(inbox.pending(agentId: "a2").isEmpty)
+        XCTAssertNil(inbox.summary(agentId: "a2"))
+        inbox.connect(nil)
+        XCTAssertFalse(inbox.isOn)
+    }
+}
+
+/// The forms routes over one join form, recording each answer.
+private actor FormServer: AgentTransport {
+    var join: JSONValue
+    var answers: [(path: String, body: JSONValue, headers: [String: String])] = []
+
+    init(join: JSONValue) { self.join = join }
+
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) throws -> HTTP1Response {
+        let reply: JSONValue
+        switch (method, path) {
+        case ("GET", "/v0/forms/pending"):
+            reply = .object(["summaries": .array([.object(["agentId": .string("a1"), "count": .number(1), "severity": .string("critical"), "urgent": .bool(true),
+                                                            "blocking": .bool(true), "security": .bool(true), "topLabel": .string("Security · Computer access")])])])
+        case ("GET", "/v0/agents/a1/forms?status=all"):
+            reply = .object(["forms": .array([join])])
+        case ("POST", "/v0/forms/frm_join/answer"):
+            answers.append((path, try JSONValue.decode(body ?? Data()), headers))
+            var form = join.objectValue ?? [:]
+            form["status"] = .string("answered")
+            form["outcome"] = .string("approved")
+            join = .object(form)
+            reply = .object(["form": join, "outcome": .string("approved")])
+        default:
+            return HTTP1Response(status: 404, body: Data())
+        }
+        return HTTP1Response(status: 200, body: try JSONEncoder().encode(reply))
+    }
+
+    func close() {}
 }

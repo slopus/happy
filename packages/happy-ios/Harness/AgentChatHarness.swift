@@ -27,6 +27,10 @@ private struct AgentChatComputer: AgentTransport {
     var endpointFailure = false
     /// People's messages with web links, which the server reads as cards.
     var linkPreviews = false
+    /// `-formsServer on|off`: a server with GenUI Forms routes, whose
+    /// health says `genuiForms` (on) or not (off), and whose last turn
+    /// has two `join_computer` calls with `formRef`s beside their cards.
+    var formsServer: Bool?
 
     /// The turn River AI refused: the cluster's `provider_error` with what it sent.
     private static let endpointRefusal: JSONValue = .object([
@@ -105,6 +109,7 @@ private struct AgentChatComputer: AgentTransport {
     }
 
     private var history: [JSONValue] {
+        if formsServer != nil { return Array(Self.runs.prefix(6)) + [ServedForms.run] }
         if linkPreviews { return Array(Self.runs.prefix(3)) + [Self.linkRun] }
         guard unreadable, case .object(var last)? = Self.runs.last, case .array(var messages)? = last["messages"] else { return Self.runs }
         messages.insert(Self.cancelledCard, at: 1)
@@ -175,6 +180,7 @@ private struct AgentChatComputer: AgentTransport {
     }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if let on = formsServer, let answer = ServedForms.answer(method: method, path: path, body: body, headers: headers, on: on) { return answer }
         let value: JSONValue
         if path.contains("/agents/harness/messages?") {
             value = .object(["hasMore": .bool(false), "runs": .array(history + (slash ? [Self.compaction] : []) + (endpointFailure ? [Self.endpointRefusal] : []))])
@@ -208,6 +214,85 @@ private struct AgentChatComputer: AgentTransport {
     func close() async {}
 }
 
+/// The GenUI Forms routes of `-formsServer` (contract 4.4), over the
+/// fixtures' join form: health, the pending summaries, the conversation's
+/// forms and an answer, which resolves the form as the server would and
+/// logs the device headers it came with.
+private enum ServedForms {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var join: JSONValue = {
+        var form = FormFixtures.join("harness", Date().timeIntervalSince1970 * 1000).objectValue ?? [:]
+        form["expiresAt"] = .number(Date().timeIntervalSince1970 * 1000 + 600_000)
+        return .object(form)
+    }()
+
+    static func answer(method: String, path: String, body: Data?, headers: [String: String], on: Bool) -> HTTP1Response? {
+        let json: (JSONValue) -> HTTP1Response = { HTTP1Response(status: 200, body: (try? JSONEncoder().encode($0)) ?? Data()) }
+        switch (method, path) {
+        case ("GET", "/v0/health"):
+            return json(.object(["ready": .bool(true), "capabilities": .object(["genuiForms": .bool(on), "forms": .bool(true)])]))
+        case ("GET", "/v0/forms/pending") where on:
+            let form = lock.withLock { join }
+            let pending = FormRequest(json: form).flatMap { FormSummary(agentId: "harness", forms: [$0]) }
+            return json(.object(["summaries": .array(pending.map { [summary($0)] } ?? [])]))
+        case ("GET", "/v0/agents/harness/forms?status=all") where on:
+            return json(.object(["forms": .array([lock.withLock { join }])]))
+        case ("POST", "/v0/forms/frm_join/answer") where on:
+            let sent = body.flatMap { try? JSONValue.decode($0) }
+            print("FORMS_ANSWER answerId=\(sent?["answerId"]?.stringValue ?? "-") action=\(sent?["action"]?.stringValue ?? "-") device=\(headers["X-Happy-Device-Id"] ?? "-") platform=\(headers["X-Happy-Platform"] ?? "-") version=\(headers["X-Happy-App-Version"] ?? "-") name=\(headers["X-Happy-Device-Name"] ?? "-")")
+            let action = sent?["action"]?.stringValue ?? "approve"
+            let form: JSONValue = lock.withLock {
+                var form = join.objectValue ?? [:]
+                form["status"] = .string("answered")
+                form["outcome"] = .string(action == "deny" ? "denied" : "approved")
+                form["response"] = .object([
+                    "action": .string(action), "by": .string("person"), "answeredAt": .number(Date().timeIntervalSince1970 * 1000),
+                    "answeredBy": .object(["userId": .string("u-steve"), "name": .string("Steve")]),
+                    "device": .object(["deviceId": .string(headers["X-Happy-Device-Id"] ?? ""), "platform": .string(headers["X-Happy-Platform"] ?? "ios"),
+                                       "appVersion": .string(headers["X-Happy-App-Version"] ?? ""), "name": .string(headers["X-Happy-Device-Name"] ?? "iPhone")]),
+                ])
+                join = .object(form)
+                return join
+            }
+            return json(.object(["form": form, "outcome": form["outcome"] ?? .null]))
+        default:
+            return nil
+        }
+    }
+
+    private static func summary(_ summary: FormSummary) -> JSONValue {
+        .object(["agentId": .string(summary.agentId), "count": .number(Double(summary.count)), "severity": .string(summary.severity.rawValue),
+                 "urgent": .bool(summary.urgent), "blocking": .bool(summary.blocking), "security": .bool(summary.security), "topLabel": .string(summary.topLabel)])
+    }
+
+    /// A turn with two `join_computer` calls: one answered before (its
+    /// `formRef` says how), one whose form waits in the tray. Each still
+    /// carries the inline card an older app draws.
+    static let run: JSONValue = {
+        func call(_ id: String, _ ref: JSONValue) -> JSONValue {
+            .object(["type": .string("tool_call"), "id": .string(id), "name": .string("join_computer"), "status": .string("completed"),
+                     "result": .object(["status": .string("approval_pending"), "formId": ref["formId"] ?? .null]),
+                     "presentation": .object(["type": .string("gen_ui"), "document": FormFixtures.secret("harness", 0)["document"] ?? .null]),
+                     "formRef": ref])
+        }
+        let old = call("call_join_old", .object(["formId": .string("frm_old"), "kind": .string("join_computer"), "title": .string("Let “CI bot” join laptop?"),
+                                                 "status": .string("answered"), "outcome": .string("approved")]))
+        let pending = call("call_join", .object(["formId": .string("frm_join"), "kind": .string("join_computer"), "title": .string("Let “Deploy bot” join core?"),
+                                                 "status": .string("pending"), "outcome": .null]))
+        func message(_ id: String, _ role: String, _ content: [JSONValue]) -> JSONValue {
+            MessageSchema.withUserFields(.object(["id": .string(id), "role": .string(role), "createdAt": .number(1), "metadata": .object([:]), "content": .array(content)]))
+        }
+        return .object([
+            "id": .string("r-forms"), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(2_000), "reason": .string("completed"),
+            "messages": .array([
+                message("u-forms", "user", [.object(["type": .string("text"), "text": .string("Deploy the release to core.")])]),
+                message("m-forms", "agent", [.object(["type": .string("text"), "text": .string("I need to join core first.")]), old, pending,
+                                             .object(["type": .string("text"), "text": .string("Waiting for your approval.")])]),
+            ]),
+        ])
+    }()
+}
+
 /// The agents' chat for the keyboard's UI tests (`-screen agentChat`): an
 /// offline computer's home with a long conversation pushed over it, and
 /// the same probe the sessions' chat has (`ChatScrollProbe`).
@@ -229,7 +314,8 @@ final class AgentChatHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask"), endpointFailure: arguments.contains("-endpointFailure"), linkPreviews: arguments.contains("-linkPreviews")) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask"), endpointFailure: arguments.contains("-endpointFailure"), linkPreviews: arguments.contains("-linkPreviews"),
+                                                                                                                         formsServer: arguments.firstIndex(of: "-formsServer").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] == "on" : nil }) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: AgentChatHTTP(), connector: AgentChatSockets()
         )
         self.account = account
