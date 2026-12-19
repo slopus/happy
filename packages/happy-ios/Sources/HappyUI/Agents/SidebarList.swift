@@ -349,7 +349,7 @@ final class SidebarList: UIView {
     /// drawing, and a new revision only for a slot that draws differently.
     nonisolated static func derive(_ input: Input, previous: Prepared?) -> Prepared {
         typealias G = GroupedSidebarMetrics
-        let layoutRows = SidebarView.layoutRows(input.rows, scale: input.displayScale)
+        let layoutRows = SidebarView.layoutRows(input.rows, scale: input.displayScale, cardWidth: max(0, input.width - 2 * G.side))
         let result = SidebarLayout.layout(layoutRows, width: input.width, top: G.contentTop, bottom: G.contentBottom, scale: input.displayScale, style: .grouped)
         let slots = SidebarLayout.slots(layoutRows, result, width: input.width)
         var old: [String: Entry] = [:]
@@ -407,6 +407,11 @@ final class SidebarList: UIView {
         }
         var keptTiles: [String: SidebarTilesItem] = [:]
         for entry in next.entries {
+            if entry.row.kind == .card {
+                // A widget's live card: a Gen UI block, not a drawing.
+                shown.append(SidebarWidgetCardItem(entry: entry, owner: self))
+                continue
+            }
             if entry.row.kind == .tiles {
                 // An icons widget: its tiles are views of their own, not a drawing.
                 let tiles: SidebarTilesItem
@@ -1207,6 +1212,13 @@ final class SidebarList: UIView {
             beginCarry(rowId: row.id, item: row.arranged?.item, image: tile.view.picture(scale: traitCollection.displayScale),
                        radius: SidebarTilesLayout.radius, box: tile.frame, start: held.start)
         }
+    }
+
+    /// A widget's card held: its menu over it, as a row's.
+    func openCardHold(_ view: UIView, row: Row) {
+        closeSwipe()
+        guard hold == nil, carry == nil, let window else { return }
+        presentHold(row, source: view.convert(view.bounds, to: window), snapshot: { view.snapshotView(afterScreenUpdates: true) })
     }
 
     /// A tile was tapped: it opens, as its row would.

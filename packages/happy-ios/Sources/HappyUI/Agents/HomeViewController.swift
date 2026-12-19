@@ -858,6 +858,7 @@ final class HomeViewController: UIViewController {
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
         if shown is FeedViewController { return rows.first { $0.targetKind == "feed" }?.id }
         if shown is InboxViewController { return rows.first { $0.targetKind == "inbox" }?.id }
+        if shown is WidgetsViewController { return rows.first { $0.targetKind == WidgetRows.placeKind }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         return nil
     }
@@ -912,6 +913,9 @@ final class HomeViewController: UIViewController {
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
+        case _ where row.targetKind == WidgetRows.kind:
+            // A widget's card or tile: it opens on the Widgets page, brought into view.
+            show(WidgetsViewController(session: session, focus: row.targetId), for: row, animated: animated)
         case .search:
             beginSearch()
         case .create:
@@ -1133,6 +1137,7 @@ final class HomeViewController: UIViewController {
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)
         case "inbox": return InboxViewController(session: session)
+        case WidgetRows.placeKind: return WidgetsViewController(session: session)
         default: return nil
         }
     }
@@ -1356,5 +1361,10 @@ final class EmptyView: UIView {
         label.frame = layout.label
         button.frame = layout.button ?? .zero
     }
+}
+
+extension HomeViewController: WidgetActing {
+    /// The sidebar's widget cards read their pictures and run their links here.
+    var widgetSession: Session? { session }
 }
 #endif

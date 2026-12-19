@@ -121,6 +121,11 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// A sidebar Prioritizing proposed (a `sidebar_proposal` artifact),
         /// drawn by the sidebar's own rows and answered where it stands.
         case sidebarProposal(artifactId: String)
+        /// A widget an agent presented (`widget_present`): drawn live as the
+        /// widget is now where the server keeps widgets, else, or once it is
+        /// gone, as the `gen_ui` snapshot it carries (`snapshot`, a `.genUI`).
+        /// `name` as it was presented.
+        indirect case widget(widgetId: String, name: String, snapshot: Piece)
     }
 
     /// A file of a message still on its way, by its piece's id
@@ -259,6 +264,11 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
 
     public var text: String {
         pieces.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n\n")
+    }
+
+    /// The widgets it shows, by ID.
+    public var widgetIds: [String] {
+        pieces.compactMap { if case .widget(let widgetId, _, _) = $0 { widgetId } else { nil } }
     }
 
     /// The sidebar proposals it shows, by artifact ID.
@@ -3179,8 +3189,10 @@ public actor Conversation {
         if presentation.type == "gen_ui" {
             let pictures = GenUIPicture.list(presentation.images)
             let recorded = name == GenUIMessage.requestSecret ? GenUIRecordedCard(ownerOnly: arguments?["changeOwner"]?.boolValue == true) : nil
-            return [.genUI(toolCallId: id, document: GenUIMessage.document(presentation.document, pictures: Set(pictures.keys)), pictures: pictures, recorded: recorded,
-                           form: presentation.form)]
+            let card = ChatItem.Piece.genUI(toolCallId: id, document: GenUIMessage.document(presentation.document, pictures: Set(pictures.keys)), pictures: pictures,
+                                            recorded: recorded, form: presentation.form)
+            if let widget = presentation.widget, !widget.id.isEmpty { return [.widget(widgetId: widget.id, name: widget.name, snapshot: card)] }
+            return [card]
         }
         if presentation.type == "artifact", let artifactId = presentation.artifactId, presentation.artifactType == "sidebar_proposal" {
             return [.sidebarProposal(artifactId: artifactId)]

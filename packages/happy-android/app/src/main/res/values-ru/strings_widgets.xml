@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widgets_title">Виджеты</string>
+    <string name="widgets_create">Создать виджет</string>
+    <string name="widgets_create_body">Попросите Chief of Staff сделать виджет: живую карточку для всего, за чем вы хотите следить</string>
+    <string name="widgets_add_to_sidebar">Добавить в боковую панель</string>
+    <string name="widgets_remove_from_sidebar">Убрать из боковой панели</string>
+    <string name="widgets_delete">Удалить</string>
+    <string name="widgets_delete_confirm">Удалить «%1$s»?</string>
+    <string name="widgets_delete_body">Он исчезнет у всех на сервере и из всех боковых панелей.</string>
+    <string name="widgets_delete_failed">Не удалось удалить виджет</string>
+    <string name="widgets_removed">Виджет удалён: %1$s</string>
+    <string name="widgets_removed_unnamed">Виджет удалён</string>
+    <string name="widgets_open">Открыть в виджетах</string>
+</resources>

@@ -181,6 +181,8 @@ class AgentHomeActions(
     val onOpenPlugins: () -> Unit = {},
     val onOpenPipelines: () -> Unit = {},
     val onOpenAutomations: () -> Unit = {},
+    /** The Widgets page, on one widget or at its top. */
+    val onOpenWidgets: (String?) -> Unit = {},
     /** Starts a voice call on this connection ([com.slopus.happy.call.CallController]); null shows no voice button. */
     val onVoice: (() -> Unit)? = null,
     /** Opens a vault's folder ([folder]) or file that search found. */
@@ -348,6 +350,7 @@ fun AgentHomeScreen(
     val plugins = stringResource(R.string.plugins_title)
     val pipelines = stringResource(R.string.pipelines_title)
     val automations = stringResource(R.string.automations_title)
+    val widgetsTitle = stringResource(R.string.widgets_title)
     val words = rememberAgentSearchWords()
     // What the phone hasn't kept, read once as search opens; then the sources, again as home changes under it.
     val read by produceState(emptyMap<String, JsonObject>(), searching) {
@@ -384,6 +387,8 @@ fun AgentHomeScreen(
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 AgentFeedRow.Automations -> automations
+                AgentFeedRow.Widgets -> widgetsTitle
+                is AgentFeedRow.Widget -> row.widget.name
                 is AgentFeedRow.Feed -> feedTitle
                 is AgentFeedRow.Inbox -> inboxTitle
                 is AgentFeedRow.Channel -> "#${row.name}"
@@ -505,6 +510,7 @@ fun AgentHomeScreen(
                             onOpenPlugins = actions.onOpenPlugins,
                             onOpenPipelines = actions.onOpenPipelines,
                             onOpenAutomations = actions.onOpenAutomations,
+                            onOpenWidgets = actions.onOpenWidgets,
                             messaging = actions.messaging,
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
@@ -611,6 +617,10 @@ fun AgentHomeScreen(
                         onOpenAutomations = {
                             focus.clearFocus()
                             actions.onOpenAutomations()
+                        },
+                        onOpenWidgets = { widgetId ->
+                            focus.clearFocus()
+                            actions.onOpenWidgets(widgetId)
                         },
                         onOpenSurface = { surface ->
                             focus.clearFocus()
@@ -902,6 +912,7 @@ fun AgentHome(
     /** Opens the Chief of Staff with words already in its composer ([com.slopus.happy.ui.conversation.openChiefOfStaff]). */
     onAskChief: ((prefix: String) -> Unit)? = null,
     onOpenAutomations: () -> Unit = {},
+    onOpenWidgets: (String?) -> Unit = {},
 ) {
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val connection = agents.firstOrNull { it.id == id } ?: return
@@ -959,7 +970,7 @@ fun AgentHome(
             return
         }
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging, onAskChief, onOpenInbox, onOpenMessage, onOpenAutomations)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging, onAskChief, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets)
 }
 
 /**
@@ -1080,6 +1091,7 @@ private fun SignedInAgentHome(
     onOpenInbox: () -> Unit,
     onOpenMessage: (com.slopus.happy.agent.HappyLink.Message) -> Unit,
     onOpenAutomations: () -> Unit,
+    onOpenWidgets: (String?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val newBotAsk = stringResource(R.string.sidebar_new_bot_ask)
@@ -1121,13 +1133,14 @@ private fun SignedInAgentHome(
     val listState = rememberAgentHomeListState(graph, id)
     // The new sidebar where the server keeps one: home's rows as its entries, and its layout over them.
     val layoutAvailable by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()
-    val blocks = remember(feed) { HomeLayoutBlocks.of(feed) }
+    val widgets by session.widgets.state.collectAsStateWithLifecycle()
+    val blocks = remember(feed, widgets) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty()) }
     val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks)
     val currentLayout by rememberUpdatedState(layout)
     // Opening what stands nowhere in the space shown, or was taken out of it, brings it to the top of its recents.
     val opening = remember { { key: String? -> key?.let { currentLayout?.opened(it) }; Unit } }
     val messaging = remember(messagingRows) { messagingRows?.withOpen { channelId -> opening(com.slopus.happy.sidebar.SidebarItem.channel(channelId)) } }
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, onOpenInbox, onOpenMessage, onOpenAutomations) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets) {
         AgentHomeActions(
             onOpenConversation = { agentId -> opening(currentLayout?.keyOfConversation(agentId)); onOpenConversation(agentId) },
             onCompose = onCompose,
@@ -1142,6 +1155,7 @@ private fun SignedInAgentHome(
             onOpenPlugins = onOpenPlugins,
             onOpenPipelines = { opening(com.slopus.happy.sidebar.SidebarItem.PIPELINES); onOpenPipelines() },
             onOpenAutomations = { opening(com.slopus.happy.sidebar.SidebarItem.AUTOMATIONS); onOpenAutomations() },
+            onOpenWidgets = { widgetId -> opening(widgetId?.let(com.slopus.happy.widgets.Widget::item) ?: com.slopus.happy.sidebar.SidebarItem.WIDGETS); onOpenWidgets(widgetId) },
             onOpenSurface = onOpenSurface,
             onOpenArtifact = onOpenArtifact,
             // Activity is the inbox where the server keeps one, else the Feed ([HomeLayoutBlocks]).
@@ -1201,7 +1215,9 @@ private fun SignedInAgentHome(
     // Search finds the Spaces the phone holds and the automata the person sees, which home lists no row of.
     val shareState by session.shares.state.collectAsStateWithLifecycle()
     val searchExtras by rememberUpdatedState(searchExtras(feed, shareState, sharesAvailable))
-    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows) {
+    // A widget's card on home only shows it: a tap opens it on the Widgets page, where its links work.
+    val widgetHost = remember(session) { com.slopus.happy.ui.widgets.widgetHost(session, onOpenWeb = {}) }
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) {
         AgentHomeScreen(
             name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
             feed = feed,

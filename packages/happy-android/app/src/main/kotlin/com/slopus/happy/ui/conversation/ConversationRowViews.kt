@@ -360,10 +360,12 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             }
             is ConversationRow.Media -> ToolResult(row.tool, actions, content) { MediaRow(row, actions, it) }
             // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
-            is ConversationRow.GenUi -> com.slopus.happy.ui.genui.GenUiMessageBlock(
-                row.key, row.document, actions.genUi, content.padding(vertical = ConversationRowSpec.marginVertical),
-                callId = row.tool.id, pictures = row.pictures, recorded = row.recorded, ownerOnly = row.ownerOnly, loadMedia = actions.loadMedia, form = row.form,
-            )
+            is ConversationRow.GenUi -> com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
+                com.slopus.happy.ui.genui.GenUiMessageBlock(
+                    row.key, row.document, actions.genUi, modifier,
+                    callId = row.tool.id, pictures = row.pictures, recorded = row.recorded, ownerOnly = row.ownerOnly, loadMedia = actions.loadMedia, form = row.form,
+                )
+            }
             // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
             is ConversationRow.Artifact -> ArtifactCard(row, actions, content)
             is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)

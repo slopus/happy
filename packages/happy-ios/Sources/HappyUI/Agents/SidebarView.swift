@@ -301,16 +301,23 @@ final class SidebarView: UIScrollView {
     }
 
     /// The rows as the layout needs them.
-    nonisolated static func layoutRows(_ rows: [Row], scale: CGFloat = 3) -> [SidebarLayout.Row] {
+    /// `cardWidth`: how wide a widget's card is drawn, which its height
+    /// follows; without one, a card has no height.
+    nonisolated static func layoutRows(_ rows: [Row], scale: CGFloat = 3, cardWidth: CGFloat? = nil) -> [SidebarLayout.Row] {
         rows.map { row in
             let kind: SidebarLayout.Kind = switch row.kind {
             case .section: .section
             case .separator: .separator
             case .widget: .widget
             case .tiles: .tiles
+            case .card: .card
             default: .row
             }
-            return SidebarLayout.Row(kind: kind, depth: row.depth, hasMark: row.mark != .none, hasTrailing: row.hasTrailingMark, hasWorkingSignal: row.status == .working, hasFold: (row.kind == .space || row.kind == .session || row.kind == .section) && row.collapsed != nil, hasAdd: row.kind == .section && row.add != nil, foldClosed: row.collapsed == true || row.hasHiddenSessions, lineChangesWidth: row.formAlert.map(FormListBadge.laneWidth) ?? (row.isDraft ? SidebarLineChanges.draftWidth : row.badge.isCapsule ? MessagingBadge.laneWidth(row.badge) : row.count.map(SidebarLineChanges.width(count:)) ?? SidebarLineChanges.width(row.lineChanges)), trailingInk: SidebarTypography.trailingInk(row, scale: scale), hasDetail: row.detail != nil, tileCount: row.tiles.count)
+            var laid = SidebarLayout.Row(kind: kind, depth: row.depth, hasMark: row.mark != .none, hasTrailing: row.hasTrailingMark, hasWorkingSignal: row.status == .working, hasFold: (row.kind == .space || row.kind == .session || row.kind == .section) && row.collapsed != nil, hasAdd: row.kind == .section && row.add != nil, foldClosed: row.collapsed == true || row.hasHiddenSessions, lineChangesWidth: row.formAlert.map(FormListBadge.laneWidth) ?? (row.isDraft ? SidebarLineChanges.draftWidth : row.badge.isCapsule ? MessagingBadge.laneWidth(row.badge) : row.count.map(SidebarLineChanges.width(count:)) ?? SidebarLineChanges.width(row.lineChanges)), trailingInk: SidebarTypography.trailingInk(row, scale: scale), hasDetail: row.detail != nil, tileCount: row.tiles.count)
+            if row.kind == .card, let widget = row.widget, let cardWidth {
+                laid.cardHeight = WidgetEmbed.height(widget, width: cardWidth, traits: GenUITraits(text: nil, displayScale: scale))
+            }
+            return laid
         }
     }
 

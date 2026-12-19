@@ -285,6 +285,7 @@ fun HappyApp(
                                 onOpenPerson = { userId -> go.open(null) { nav.navigate(com.slopus.happy.ui.connection.MemberProfileRoute(account.id, userId)) } },
                                 onAskChief = { prefix -> go.open(null) { nav.openChiefOfStaff(account.id, prefix) } },
                                 onOpenAutomations = { go.open(MainPanelKey.AUTOMATIONS) { nav.navigate(com.slopus.happy.ui.automations.AutomationsRoute(account.id)) } },
+                                onOpenWidgets = { focus -> go.open(MainPanelKey.WIDGETS) { nav.navigate(com.slopus.happy.ui.widgets.WidgetsRoute(account.id, focus)) } },
                                 messaging = com.slopus.happy.ui.messaging.MessagingHomeNavigation(
                                     onOpen = { channelId ->
                                         val mention = graph.agentSessions.session(account.id)?.takeIf { it.client.conversationFeatures.value.messageWindow }
@@ -392,6 +393,7 @@ private fun agentPlaceRoute(connectionId: String, row: AgentFeedRow): Any? = whe
     AgentFeedRow.Plugins -> com.slopus.happy.ui.plugins.PluginsRoute(connectionId)
     AgentFeedRow.Pipelines -> com.slopus.happy.ui.pipelines.PipelinesRoute(connectionId)
     AgentFeedRow.Automations -> com.slopus.happy.ui.automations.AutomationsRoute(connectionId)
+    AgentFeedRow.Widgets -> com.slopus.happy.ui.widgets.WidgetsRoute(connectionId)
     else -> null
 }
 

@@ -47,6 +47,9 @@ public enum SidebarArrangementRows {
         case "artifacts": return "nav:artifacts"
         case "automations": return "nav:automations"
         case "pipelines": return "nav:pipelines"
+        case "widgets": return Widget.navItem
+        // A widget, drawn as its live card (`widgetRows`).
+        case WidgetRows.kind: return row.targetId.map(Widget.item)
         default: return nil
         }
     }
@@ -109,6 +112,8 @@ public enum SidebarArrangementRows {
         func arranged(_ block: [Row], item: String, widgetId: String?, placed: Bool) -> [Row] {
             var block = block
             block[0].arranged = Row.Arranged(item: item, widgetId: widgetId, placed: placed)
+            // A widget is its live card wherever it stands as a row.
+            if block[0].widget != nil { block[0].kind = .card }
             return block
         }
         card("above", entries.above)
@@ -126,7 +131,12 @@ public enum SidebarArrangementRows {
             case .icons:
                 var tiles = Row(id: tilesId(widget.id), nodeId: tilesId(widget.id), kind: .tiles, label: "")
                 tiles.arranged = Row.Arranged(item: nil, widgetId: widget.id, placed: true)
-                tiles.tiles = blocks.map { arranged([$1[0]], item: $0, widgetId: widget.id, placed: true)[0] }
+                // A widget among tiles is a compact named tile, not its card.
+                tiles.tiles = blocks.map { item, block in
+                    var tile = arranged([block[0]], item: item, widgetId: widget.id, placed: true)[0]
+                    tile.kind = .space
+                    return tile
+                }
                 card(widget.id, [tiles])
             }
         }
@@ -239,10 +249,12 @@ public enum SidebarArrangementRows {
         var rows = lifted.rows
         var block = lifted.block
         block[0].arranged = Row.Arranged(item: item, widgetId: target.widgetId, placed: true)
+        if block[0].widget != nil { block[0].kind = .card }
         // Into an icons widget: a tile among its tiles.
         if let at = rows.firstIndex(where: { $0.kind == .tiles && $0.arranged?.widgetId == target.widgetId && target.widgetId != nil }) {
             var tile = block[0]
             tile.depth = 0
+            tile.kind = .space
             rows[at].tiles.insert(tile, at: min(max(target.index, 0), rows[at].tiles.count))
             return rows
         }
@@ -256,7 +268,9 @@ public enum SidebarArrangementRows {
                 if rows[empty].targetId == SidebarArrangement.WidgetKind.icons.rawValue {
                     var tiles = Row(id: tilesId(target), nodeId: tilesId(target), kind: .tiles, label: "")
                     tiles.arranged = Row.Arranged(item: nil, widgetId: target, placed: true)
-                    tiles.tiles = [block[0]]
+                    var tile = block[0]
+                    tile.kind = .space
+                    tiles.tiles = [tile]
                     rows[empty] = tiles
                 } else {
                     rows.replaceSubrange(empty...empty, with: block)

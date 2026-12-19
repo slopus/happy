@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widgets_title">Widget</string>
+    <string name="widgets_create">Crea un widget</string>
+    <string name="widgets_create_body">Chiedi al tuo Chief of Staff di creare un widget: una scheda dal vivo per tutto ciò che vuoi tenere d\'occhio</string>
+    <string name="widgets_add_to_sidebar">Aggiungi alla barra laterale</string>
+    <string name="widgets_remove_from_sidebar">Rimuovi dalla barra laterale</string>
+    <string name="widgets_delete">Elimina</string>
+    <string name="widgets_delete_confirm">Eliminare «%1$s»?</string>
+    <string name="widgets_delete_body">Sparisce per tutti sul server e da ogni barra laterale.</string>
+    <string name="widgets_delete_failed">Impossibile eliminare il widget</string>
+    <string name="widgets_removed">Widget rimosso: %1$s</string>
+    <string name="widgets_removed_unnamed">Widget rimosso</string>
+    <string name="widgets_open">Apri in Widget</string>
+</resources>

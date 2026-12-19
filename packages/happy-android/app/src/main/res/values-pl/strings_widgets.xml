@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widgets_title">Widżety</string>
+    <string name="widgets_create">Utwórz widżet</string>
+    <string name="widgets_create_body">Poproś Chief of Staff o widżet: żywą kartę na wszystko, co chcesz mieć na oku</string>
+    <string name="widgets_add_to_sidebar">Dodaj do paska bocznego</string>
+    <string name="widgets_remove_from_sidebar">Usuń z paska bocznego</string>
+    <string name="widgets_delete">Usuń</string>
+    <string name="widgets_delete_confirm">Usunąć „%1$s”?</string>
+    <string name="widgets_delete_body">Zniknie dla wszystkich na serwerze, także ze wszystkich pasków bocznych.</string>
+    <string name="widgets_delete_failed">Nie udało się usunąć widżetu</string>
+    <string name="widgets_removed">Widżet usunięty: %1$s</string>
+    <string name="widgets_removed_unnamed">Widżet usunięty</string>
+    <string name="widgets_open">Otwórz w widżetach</string>
+</resources>

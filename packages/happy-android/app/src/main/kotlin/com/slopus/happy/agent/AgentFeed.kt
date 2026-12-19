@@ -41,6 +41,16 @@ sealed interface AgentFeedRow {
         override val key get() = "automations"
     }
 
+    /** The Widgets page, where the server keeps widgets: every one, live, and "Create a widget". */
+    data object Widgets : AgentFeedRow {
+        override val key get() = "widgets"
+    }
+
+    /** A widget the new sidebar places (`widget:<id>`), drawn as its live card; home lists none on its own. */
+    data class Widget(val widget: com.slopus.happy.widgets.Widget) : AgentFeedRow {
+        override val key get() = "widget-${widget.id}"
+    }
+
     /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
     data class Inbox(val unread: Int) : AgentFeedRow {
         override val key get() = "inbox"
@@ -184,7 +194,7 @@ sealed interface AgentFeedRow {
 /** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Automations, Plugins or Pipelines. */
 val AgentFeedRow.homePage: Boolean
     get() = this is AgentFeedRow.Inbox || this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this is AgentFeedRow.OpenSpace || this == AgentFeedRow.Plugins ||
-        this == AgentFeedRow.Pipelines || this == AgentFeedRow.Automations
+        this == AgentFeedRow.Pipelines || this == AgentFeedRow.Automations || this == AgentFeedRow.Widgets
 
 enum class ConversationKind { Bot, Task, Project, Subtask }
 
@@ -301,6 +311,8 @@ data class AgentFeed(
             pipelines: Boolean = false,
             /** The server has automata: an Automations row under Artifacts. */
             automations: Boolean = false,
+            /** The server keeps widgets: a Widgets row after the other places. */
+            widgets: Boolean = false,
             /** Recent by last activity, as Happy Cloud orders it; the person's list order where false. */
             recent: Boolean = false,
             /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
@@ -457,7 +469,7 @@ data class AgentFeed(
                 }
             }
 
-            // The drawer's order (Steve): the inbox, Activity, Artifacts, Automations, then Plugins and Pipelines.
+            // The drawer's order (Steve): the inbox, Activity, Artifacts, Automations, then Plugins, Pipelines and Widgets.
             section(AgentFeedSection.Places) {
                 inboxUnread?.let { rows += AgentFeedRow.Inbox(it) }
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
@@ -465,6 +477,7 @@ data class AgentFeed(
                 if (automations) rows += AgentFeedRow.Automations
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
+                if (widgets) rows += AgentFeedRow.Widgets
             }
             // Channels and DMs after the places, above the bots, as iOS lists them (SidebarRows).
             // What the reader hid has no row: the server's layout never places it, so it

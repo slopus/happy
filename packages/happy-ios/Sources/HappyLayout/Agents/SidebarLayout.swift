@@ -12,6 +12,9 @@ public enum SidebarLayout {
         /// The new sidebar's icons widget: `tileCount` tiles in a grid
         /// (`SidebarTilesLayout`), as tall as their lines.
         case tiles
+        /// A widget's live card (`cardHeight` tall), the full width of a
+        /// list's card, standing on the ground as tiles do.
+        case card
     }
 
     /// What the layout needs to know about a row.
@@ -37,6 +40,8 @@ public enum SidebarLayout {
         public var hasDetail: Bool
         /// A `tiles` row's tiles.
         public var tileCount: Int
+        /// A `card` row's height, measured at the list's card width.
+        public var cardHeight: CGFloat = 0
 
         public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, hasAdd: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false, tileCount: Int = 0) {
             self.kind = kind
@@ -117,12 +122,17 @@ public enum SidebarLayout {
         case .separator: Metrics.separatorHeight
         case .widget: Metrics.widgetMinHeight
         case .tiles: SidebarTilesLayout.height(count: 0)
+        case .card: 0
         }
     }
 
     /// How tall `row` stands: its kind's height, a `tiles` row its lines'.
     public static func height(_ row: Row) -> CGFloat {
-        row.kind == .tiles ? SidebarTilesLayout.height(count: row.tileCount) : height(row.kind)
+        switch row.kind {
+        case .tiles: SidebarTilesLayout.height(count: row.tileCount)
+        case .card: row.cardHeight
+        default: height(row.kind)
+        }
     }
 
 
@@ -157,6 +167,8 @@ public enum SidebarLayout {
             switch row.kind {
             case .tiles:
                 frame.tiles = SidebarTilesLayout.frames(count: row.tileCount, box: box, scale: scale)
+            case .card:
+                break
             case .separator:
                 frame.rule = CGRect(x: boxX, y: (midY - M.line / 2).rounded(.down), width: boxWidth, height: M.line)
             case .section:

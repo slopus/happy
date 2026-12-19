@@ -34,10 +34,11 @@ enum ChiefOfStaffAsk {
     /// Pushes the Chief of Staff's conversation over `controller` with
     /// `ask` typed in. With none to be found, the same words open a new
     /// task instead, as home's compose opens it.
-    static func open(_ ask: ChatPrefill, session: Session, from controller: UIViewController) {
+    /// `admin`: the ask is an admin's work (`bots.manage`); a widget's isn't.
+    static func open(_ ask: ChatPrefill, session: Session, from controller: UIViewController, admin: Bool = true) {
         guard !opening, let navigation = controller.navigationController else { return }
         // Nothing typed into a conversation the person's role can't write to.
-        guard session.gate.allowsSending(toChiefOfStaff: true) else { return }
+        guard session.gate.allowsSending(toChiefOfStaff: admin) else { return }
         if let chat = chat(session: session, snapshot: session.snapshot, ask: ask) {
             navigation.pushViewController(chat, animated: true)
             return

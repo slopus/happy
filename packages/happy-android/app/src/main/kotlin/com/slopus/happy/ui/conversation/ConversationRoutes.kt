@@ -182,6 +182,25 @@ fun NavHostController.openConversationInPlace(connectionId: String, agentId: Str
     }
 }
 
+/** The [com.slopus.happy.ui.widgets.WidgetHost] of [session]'s screens: a widget's links open as the screen's own. */
+@Composable
+internal fun rememberWidgetHost(
+    session: com.slopus.happy.agent.AgentSession,
+    nav: NavHostController,
+    connectionId: String,
+    onOpenLink: (String) -> Boolean,
+    opensLink: (String) -> Boolean,
+    agentId: String? = null,
+): com.slopus.happy.ui.widgets.WidgetHost = remember(session, nav, connectionId, onOpenLink, opensLink, agentId) {
+    com.slopus.happy.ui.widgets.widgetHost(
+        session,
+        onOpenWeb = { url -> nav.openBrowser(connectionId, url, agentId) },
+        onOpenLink = onOpenLink,
+        opensLink = opensLink,
+        onOpenPlugin = { id -> nav.openPlugin(connectionId, id) },
+    )
+}
+
 /**
  * Opens the connection's Chief of Staff chat with [prefix] in its
  * composer. The chief is looked up when the screen opens; once found the
@@ -678,8 +697,10 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             )
         }
     }
+    // A widget an agent presented draws live from the server's widgets, where it keeps them.
+    val widgetHost = rememberWidgetHost(session, nav, route.connectionId, references::open, references::opens, conversation.agentId)
     // A command's artwork is read and kept as the agent's other pictures are.
-    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
+    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
             state = shownState,
             opensAttach = route.attach,

@@ -205,6 +205,7 @@ data class KeptConversation(
             is Presentation.GenUi -> buildJsonObject {
                 put("type", "gen_ui")
                 presentation.document?.let { put("document", it) }
+                presentation.widget?.let { widget -> putJsonObject("widget") { put("id", widget.id); put("name", widget.name) } }
             }
             is Presentation.Artifact -> buildJsonObject {
                 put("type", "artifact")
