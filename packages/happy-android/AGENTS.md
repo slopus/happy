@@ -4203,7 +4203,11 @@ above. With it, home and the phone's drawer draw the server's layout.
   one at a time, each with one `mutationId` across its tries. A network
   failure is tried again until it is taken. A 4xx drops the op, reads
   again and says so (`failed`). New spaces and widgets carry `local-` ids
-  until the server names them.
+  until the server names them. Every widget made here goes first in its
+  space (`afterWidgetId: null`), on the phone at once and on the server.
+  An avatars widget holds bots alone, three at most (`SidebarWidget.admits`,
+  the server's `not_a_bot` and `too_many_avatars`): a move it would refuse
+  changes nothing, and a carried entry isn't shown going in.
 - **Blocks** (`ui/connection/HomeLayoutModel.kt`): the feed's rows become
   item keys (`nav:activity` is Inbox, else Feed; bots, tasks, channels and
   DMs are listed, and a subtask folds under its task's block; a shared Space
@@ -4212,14 +4216,20 @@ above. With it, home and the phone's drawer draw the server's layout.
   the space hasn't placed show at the top of Recent. Hidden items show
   nowhere, and Plugins stays in the places card.
 - **Screen** (`HomeLayout`, `HomeLayoutViews.kt`): the space strip is
-  "Name ⌄" (Rename, Add pinned list, Add pinned icons, Delete space, which
+  "Name ⌄" (Rename, Add pinned list, Add pinned icons, Add large bot
+  avatars, Delete space, which
   never deletes the last space), one dot per space, and + (New space, New
   bot, channel actions). A horizontal swipe changes space when there is
   one beside it, so the drawer's own swipe still works. List widgets are
-  cards of rows, icons widgets a grid of 4 tiles, and an empty widget is a
-  hint card whose ✕ removes it.
+  cards of rows, icons widgets a grid of 4 tiles, avatars widgets desktop's
+  large grid of 3 (each the bot's 44 avatar over its name, 12 medium, its
+  name shimmering while it works); every tile is its own small card, tiles
+  6 apart and a grid 6 from what is before and after it
+  (`HomeLayoutSpec`). An empty widget is a hint card whose ✕ removes it.
 - **Pins and removal:** a row's or tile's held menu (and the chat preview's)
-  starts with Pin / Pin as icon, or Unpin, then Remove from sidebar.
+  starts with Pin / Pin as icon, or Unpin, then Pin as large avatar for a
+  bot where the space's avatars have room (or it has none), then Remove
+  from sidebar.
   Removing only hides the item (`entries/remove`), never leaves the task,
   and shows "Removed from sidebar · Undo" for 5 s. Opening a hidden or
   unplaced item sends `entries/open`.

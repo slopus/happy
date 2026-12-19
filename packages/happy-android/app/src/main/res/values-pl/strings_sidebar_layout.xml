@@ -19,4 +19,8 @@
     <string name="sidebar_layout_new">Nowe</string>
     <string name="sidebar_layout_space_options">Opcje: %1$s</string>
     <string name="sidebar_layout_spaces">Przestrzenie</string>
+    <string name="sidebar_layout_pin_avatar">Przypnij jako duży awatar</string>
+    <string name="sidebar_layout_add_avatars">Dodaj duże awatary botów</string>
+    <string name="sidebar_layout_remove_avatars">Usuń duże awatary botów</string>
+    <string name="sidebar_layout_empty_avatars">Przeciągnij tutaj bota, aby przypiąć go jako duży awatar</string>
 </resources>

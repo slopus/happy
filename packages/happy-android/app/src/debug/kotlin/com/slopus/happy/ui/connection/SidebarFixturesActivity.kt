@@ -37,8 +37,9 @@ import kotlinx.coroutines.launch
 /**
  * Debug builds only: an agent connection's home drawn from the new sidebar's
  * layout (docs/sidebar-layout.md) over happy-cluster's sidebar routes in
- * memory ([SidebarFixtureServer]): two spaces, Home with a pinned list and
- * pinned icons over its recents, Work with its defaults. Everything works as
+ * memory ([SidebarFixtureServer]): two spaces, Home with two bots' large
+ * avatars (room for one more: Release Notes), a pinned list and pinned icons
+ * over its recents, Work with its defaults. Everything works as
  * on a server: holds, pins, carrying, removing with Undo, spaces made,
  * renamed and deleted. Every change the server takes is logged
  * (`sidebar-fixture`), with what it then holds.
@@ -64,10 +65,11 @@ class SidebarFixturesActivity : ComponentActivity() {
                     "home", "Home",
                     if (empty) listOf(SidebarWidget("w-home", SidebarWidgetKind.List, emptyList()))
                     else listOf(
+                        SidebarWidget("w-avatars", SidebarWidgetKind.Avatars, listOf("bot:chief", "bot:research")),
                         SidebarWidget("w-home", SidebarWidgetKind.List, listOf("nav:activity", "nav:artifacts", "task:t2")),
-                        SidebarWidget("w-icons", SidebarWidgetKind.Icons, listOf("bot:chief", "bot:research", "channel:general", "nav:pipelines")),
+                        SidebarWidget("w-icons", SidebarWidgetKind.Icons, listOf("channel:general", "nav:pipelines", "task:t3")),
                     ),
-                    listOf("task:t1", "task:t3", "channel:design", "bot:notes", "channel:dm1", "task:t4"),
+                    listOf("task:t1", "channel:design", "bot:notes", "channel:dm1", "task:t4"),
                 ),
                 SidebarSpace("work", "Work", listOf(SidebarWidget("w-work", SidebarWidgetKind.List, listOf("nav:activity", "nav:artifacts"))), emptyList()),
             ),

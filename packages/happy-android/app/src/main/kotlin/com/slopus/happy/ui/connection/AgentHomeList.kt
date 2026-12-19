@@ -380,8 +380,8 @@ internal fun AgentPicture(
 sealed interface AgentHomeItem {
     val key: String
 
-    /** The room before a card: [first] the list's top, else the gap after the card before. */
-    data class Gap(val section: AgentFeedSection, val first: Boolean) : AgentHomeItem {
+    /** The room before a card: [first] the list's top, else the gap after the card before; [tight] beside a grid of tiles, the tiles' own gap. */
+    data class Gap(val section: AgentFeedSection, val first: Boolean, val tight: Boolean = false) : AgentHomeItem {
         override val key get() = "section-${section.key}"
     }
 
@@ -399,7 +399,7 @@ sealed interface AgentHomeItem {
     }
 
     /** The room before one of the new sidebar's widgets ([homeLayoutItems]): no title, pins are told by where they stand. */
-    data class LayoutGap(val widgetId: String, val first: Boolean) : AgentHomeItem {
+    data class LayoutGap(val widgetId: String, val first: Boolean, val tight: Boolean = false) : AgentHomeItem {
         override val key get() = "layout-$widgetId"
     }
 
@@ -408,8 +408,18 @@ sealed interface AgentHomeItem {
         override val key get() = "layout-empty-$widgetId"
     }
 
-    /** An icons widget: its entries' marks as a grid of tiles in one card, as Arc pins its favourites. */
-    data class Tiles(val widgetId: String, val rows: List<AgentFeedRow>) : AgentHomeItem {
+    /**
+     * An icons widget: its entries' marks as a grid of tiles, as Arc pins its
+     * favourites; an avatars widget ([kind]) the same grid drawn large, each
+     * bot's avatar over its name.
+     */
+    data class Tiles(
+        val widgetId: String,
+        val rows: List<AgentFeedRow>,
+        val kind: com.slopus.happy.sidebar.SidebarWidgetKind = com.slopus.happy.sidebar.SidebarWidgetKind.Icons,
+    ) : AgentHomeItem {
+        val large: Boolean get() = kind == com.slopus.happy.sidebar.SidebarWidgetKind.Avatars
+
         override val key get() = "layout-tiles-$widgetId"
     }
 }
@@ -464,14 +474,14 @@ fun LazyListScope.agentHomeRows(
         when (item) {
             is AgentHomeItem.Gap -> if (item.section.titled) {
                 Column(motion.contentMaxWidth(LocalWindowLayout.current).testTag(AgentHomeTags.row(item.key))) {
-                    Spacer(Modifier.height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap))
+                    Spacer(Modifier.height(gapHeight(item.first, item.tight)))
                     HomeSectionTitle(item.section, adds)
                 }
             } else {
                 Spacer(
                     motion
                         .contentMaxWidth(LocalWindowLayout.current)
-                        .height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap)
+                        .height(gapHeight(item.first, item.tight))
                         .testTag(AgentHomeTags.row(item.key)),
                 )
             }
@@ -487,13 +497,20 @@ fun LazyListScope.agentHomeRows(
             is AgentHomeItem.LayoutGap -> Spacer(
                 motion
                     .contentMaxWidth(LocalWindowLayout.current)
-                    .height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap)
+                    .height(gapHeight(item.first, item.tight))
                     .testTag(AgentHomeTags.row(item.key)),
             )
             is AgentHomeItem.LayoutEmpty -> if (layout != null) LayoutEmptyCard(item, layout, motion)
             is AgentHomeItem.Tiles -> if (layout != null) LayoutTilesCard(item, layout, openers, selected, motion)
         }
     }
+}
+
+/** The room before a card: the list's top, else the gap between cards, or the tiles' own gap beside a grid of them. */
+private fun gapHeight(first: Boolean, tight: Boolean) = when {
+    first -> AgentHomeSpec.contentTop
+    tight -> HomeLayoutSpec.tileGap
+    else -> AgentHomeSpec.cardGap
 }
 
 /**

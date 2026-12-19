@@ -296,6 +296,7 @@ class SidebarLayoutStore(
         enqueue(SidebarOp.RemoveSpace(spaceId))
     }
 
+    /** A new widget of [kind], first in the shown space. */
     fun addWidget(kind: SidebarWidgetKind) {
         enqueue(SidebarOp.CreateWidget(shownSpace().id, SidebarOp.LOCAL + newId(), kind))
     }
@@ -308,9 +309,10 @@ class SidebarLayoutStore(
         enqueue(SidebarOp.MoveWidget(shownSpace().id, widgetId, afterWidgetId))
     }
 
-    /** Pins [item] at the end of the shown space's first widget of [kind], adding one where it has none. */
+    /** Pins [item] at the end of the shown space's first widget of [kind], adding one first in the space where it has none. */
     fun pin(item: String, kind: SidebarWidgetKind) {
         val space = shownSpace()
+        if (kind == SidebarWidgetKind.Avatars && !space.pinsAsAvatar(item)) return
         val widgetId = space.widgets.firstOrNull { it.kind == kind }?.id
             ?: (SidebarOp.LOCAL + newId()).takeIf { enqueue(SidebarOp.CreateWidget(space.id, it, kind)) }
             ?: return

@@ -19,4 +19,8 @@
     <string name="sidebar_layout_new">Nou</string>
     <string name="sidebar_layout_space_options">Opcions de %1$s</string>
     <string name="sidebar_layout_spaces">Espais</string>
+    <string name="sidebar_layout_pin_avatar">Fixa com a avatar gran</string>
+    <string name="sidebar_layout_add_avatars">Afegeix avatars grans de bots</string>
+    <string name="sidebar_layout_remove_avatars">Treu els avatars grans de bots</string>
+    <string name="sidebar_layout_empty_avatars">Arrossega aquí un bot per fixar-lo com a avatar gran</string>
 </resources>

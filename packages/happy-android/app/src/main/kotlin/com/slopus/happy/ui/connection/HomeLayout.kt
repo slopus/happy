@@ -59,6 +59,7 @@ class HomeLayoutWords(
     val pinIcon: String,
     val unpin: String,
     val remove: String,
+    val pinAvatar: String,
 )
 
 /**
@@ -85,7 +86,7 @@ class HomeLayout internal constructor(
         internal set
     var blocks by mutableStateOf(HomeLayoutBlocks(emptyMap(), emptyList()))
         internal set
-    internal var words: HomeLayoutWords = HomeLayoutWords("", "", "", "")
+    internal var words: HomeLayoutWords = HomeLayoutWords("", "", "", "", "")
     internal var reduced = false
     /** Where the list's rows start under the bar, which carrying scrolls from. */
     internal var topInset = 0f
@@ -99,8 +100,8 @@ class HomeLayout internal constructor(
     private var order by mutableStateOf<List<HomeLayoutSection>?>(null)
     val sections: List<HomeLayoutSection> get() = order ?: base
 
-    /** An entry carried: a row's or a tile's, [size] as it was picked up, [grab] where the finger holds it. */
-    class Carry(val key: String, val row: AgentFeedRow, val tile: Boolean, val size: IntSize, val grab: Offset)
+    /** An entry carried: a row's or a tile's ([large] a bot's large avatar), [size] as it was picked up, [grab] where the finger holds it. */
+    class Carry(val key: String, val row: AgentFeedRow, val tile: Boolean, val size: IntSize, val grab: Offset, val large: Boolean = false)
 
     var carry by mutableStateOf<Carry?>(null)
         private set
@@ -142,13 +143,17 @@ class HomeLayout internal constructor(
     /** What a hold on [rowKey]'s entry offers about where it stands: pinning or unpinning, and taking it out. */
     fun holdActions(rowKey: String): List<HoldAction> {
         val key = keyOf(rowKey) ?: return emptyList()
-        val pinned = state.space.widgetOf(key) != null
+        val space = state.space
+        val widget = space.widgetOf(key)
+        // A bot goes large where the space's avatars have room (desktop's "Pin as large avatar").
+        val avatar = widget?.kind != SidebarWidgetKind.Avatars && space.pinsAsAvatar(key)
         return buildList<HoldAction> {
-            if (pinned) add(HoldAction(words.unpin, Ionicon.PinOutline) { store.unpin(key) })
+            if (widget != null) add(HoldAction(words.unpin, Ionicon.PinOutline) { store.unpin(key) })
             else {
                 add(HoldAction(words.pin, Ionicon.PinOutline) { store.pin(key, SidebarWidgetKind.List) })
                 add(HoldAction(words.pinIcon, Ionicon.AppsOutline) { store.pin(key, SidebarWidgetKind.Icons) })
             }
+            if (avatar) add(HoldAction(words.pinAvatar, Ionicon.PersonCircleOutline) { store.pin(key, SidebarWidgetKind.Avatars) })
             add(HoldAction(words.remove, Ionicon.RemoveCircleOutline) { this@HomeLayout.remove(key) })
         }
     }
@@ -199,8 +204,8 @@ class HomeLayout internal constructor(
         for ((key, rect) in tiles) {
             if (!rect.contains(window)) continue
             val row = blocks.blocks[key]?.firstOrNull() ?: return null
-            if (sections.none { key in it.keys }) return null
-            return Carry(key, row, tile = true, IntSize(rect.width.toInt(), rect.height.toInt()), window - rect.topLeft)
+            val section = sections.placeOf(key)?.first ?: return null
+            return Carry(key, row, tile = true, IntSize(rect.width.toInt(), rect.height.toInt()), window - rect.topLeft, large = section.large)
         }
         val info = list.layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { val top = it.offset - info.viewportStartOffset; point.y >= top && point.y < top + it.size } ?: return null
@@ -233,6 +238,9 @@ class HomeLayout internal constructor(
         val (section, index) = target(carry, current) ?: return
         val (now, at) = current.placeOf(carry.key) ?: return
         if (now.id == section && at == index) return
+        // Large avatars take bots alone, three at most: anything else isn't shown going in.
+        val into = current.firstOrNull { it.id == section }
+        if (into?.widget?.copy(items = into.keys)?.admits(carry.key) == false) return
         order = current.moved(carry.key, section, index)
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
@@ -244,7 +252,7 @@ class HomeLayout internal constructor(
             if (!rect.contains(window)) continue
             val section = current.firstOrNull { it.id == widgetId } ?: continue
             val others = section.keys.filter { it != carry.key }
-            val half = (tiles.values.firstOrNull()?.height ?: 0f) / 2
+            val half = (tileOf(section)?.height ?: 0f) / 2
             val index = others.count { key ->
                 val tile = tiles[key] ?: return@count false
                 val center = tile.center
@@ -334,24 +342,38 @@ class HomeLayout internal constructor(
     internal fun ghostAt(): Offset? {
         val carry = carry ?: return null
         if (settling && settle.value.isSpecified()) return settle.value
-        // Carried in its own form it stays where the finger took it; in the other, it is centred on the finger.
-        if (ghostTile() == carry.tile) return pointer - carry.grab + boxOrigin
+        // Carried in its own form it stays where the finger took it; in another, it is centred on the finger.
+        if (ghostSameForm(carry)) return pointer - carry.grab + boxOrigin
         val size = ghostSize()
-        return pointer + boxOrigin - Offset(if (carry.tile) 0f else size.width / 2f, size.height / 2f)
+        return pointer + boxOrigin - Offset(if (ghostTile()) size.width / 2f else 0f, size.height / 2f)
     }
 
-    /** The carried entry is drawn as a tile while it stands among icons, else as a row. */
+    /** The carried entry is drawn as a tile while it stands among icons or large avatars, else as a row. */
     internal fun ghostTile(): Boolean {
         val carry = carry ?: return false
-        return sections.placeOf(carry.key)?.first?.icons ?: carry.tile
+        return sections.placeOf(carry.key)?.first?.tiles ?: carry.tile
     }
+
+    /** The carried entry is drawn as a large avatar while it stands among them. */
+    internal fun ghostLarge(): Boolean {
+        val carry = carry ?: return false
+        val section = sections.placeOf(carry.key)?.first ?: return carry.large
+        return section.large
+    }
+
+    /** It is drawn in the form it was picked up in. */
+    private fun ghostSameForm(carry: Carry) = ghostTile() == carry.tile && ghostLarge() == carry.large
 
     /** The carried entry's size in the form it is drawn in. */
     internal fun ghostSize(): IntSize {
         val carry = carry ?: return IntSize.Zero
-        if (ghostTile() == carry.tile) return carry.size
-        return if (carry.tile) IntSize(boxSize.width, rowHeight) else tiles.values.firstOrNull()?.let { IntSize(it.width.toInt(), it.height.toInt()) } ?: carry.size
+        if (ghostSameForm(carry)) return carry.size
+        if (!ghostTile()) return IntSize(boxSize.width, rowHeight)
+        return sections.placeOf(carry.key)?.first?.let(::tileOf)?.let { IntSize(it.width.toInt(), it.height.toInt()) } ?: carry.size
     }
+
+    /** One of [section]'s tiles, where it is drawn, for the size its tiles have. */
+    private fun tileOf(section: HomeLayoutSection): Rect? = section.keys.firstNotNullOfOrNull { tiles[it] }
 
     /** A row's height on home, in px. */
     internal var rowHeight = 0
@@ -481,6 +503,7 @@ fun rememberHomeLayout(store: SidebarLayoutStore?, available: Boolean, list: Laz
         stringResource(R.string.sidebar_layout_pin_icon),
         stringResource(R.string.pins_unpin),
         stringResource(R.string.sidebar_layout_remove),
+        stringResource(R.string.sidebar_layout_pin_avatar),
     )
     LaunchedEffect(layout, state, blocks) { layout.acknowledge() }
     LaunchedEffect(layout, layout.carry != null) { layout.autoscroll() }

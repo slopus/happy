@@ -88,8 +88,12 @@ class SidebarFixtureServer(
                 val spaceId = space(parts[1])
                 val kind = SidebarWidgetKind.entries.firstOrNull { it.wire == o?.get("kind")?.str } ?: refuse(400, "invalid_request")
                 val id = mutationId?.let(made::get) ?: "w${++next}".also { id ->
-                    if (layout.spaces.first { it.id == spaceId }.widgets.size >= SidebarLayout.LIMIT_WIDGETS) refuse(409, "too_many_widgets")
-                    layout = layout.apply(SidebarOp.CreateWidget(spaceId, id, kind))
+                    val widgets = layout.spaces.first { it.id == spaceId }.widgets
+                    if (widgets.size >= SidebarLayout.LIMIT_WIDGETS) refuse(409, "too_many_widgets")
+                    // After the one named, first for null, last when unsaid.
+                    val after = if (o?.containsKey("afterWidgetId") == true) o["afterWidgetId"]?.str else widgets.lastOrNull()?.id
+                    if (after != null && widgets.none { it.id == after }) refuse(409, "conflict")
+                    layout = layout.apply(SidebarOp.CreateWidget(spaceId, id, kind, after))
                     mutationId?.let { made[it] = id }
                 }
                 extra = "widgetId" to id
@@ -117,6 +121,8 @@ class SidebarFixtureServer(
                         if (after != null && (after == item || after !in list)) refuse(409, "conflict")
                         val target = widgetId?.let { id -> space.widgets.first { it.id == id } }
                         if (target != null && item !in target.items && target.items.size >= SidebarLayout.LIMIT_PINNED) refuse(409, "too_many_pinned")
+                        if (target?.kind == SidebarWidgetKind.Avatars && !SidebarItem.isBot(item)) refuse(400, "not_a_bot")
+                        if (target != null && !target.admits(item)) refuse(400, "too_many_avatars")
                         layout = layout.apply(SidebarOp.MoveItem(spaceId, item, widgetId, after, placed))
                     }
                     "remove" -> layout = layout.apply(SidebarOp.RemoveItem(spaceId, item))
