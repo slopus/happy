@@ -10,6 +10,7 @@ import {
     DelegationBatchRequestSchema,
     DelegationRequestSchema,
     MachineDelegationRolesRequestSchema,
+    MachineHealthInspectRequestSchema,
     StewardRpcRequestSchema,
     TAILSCALE_DIRECT_RPC_METHODS,
     TailscaleConfigureRequestSchema,
@@ -23,9 +24,11 @@ import {
     type DelegationRequest,
     type DelegationResponse,
     type MachineDelegationRolesRequest,
+    type MachineHealthSnapshot,
     type StewardRpcRequest,
     type StewardRpcResponse,
 } from '@slopus/happy-wire';
+import { createMachineHealthCollector, type MachineHealthCollector } from '@/daemon/systemHealth';
 import type { TailscaleDirectManager } from '@/tailscale/tailscaleDirectManager';
 import { createCodingAgentService } from '@/environment/codingAgentService';
 import { createArtifactRuntime, authorizeArtifactRoot, watchArtifactChanges, artifactAccountScope } from '@/modules/artifacts/runtime';
@@ -111,6 +114,7 @@ interface DaemonToServerEvents {
     'machine-alive': (data: {
         machineId: string;
         time: number;
+        health?: MachineHealthSnapshot;
     }) => void;
 
     'machine-update-metadata': (data: {
@@ -179,6 +183,7 @@ type MachineRpcHandlers = {
     refreshAgentUsage?: (params?: { providers?: Array<'codex' | 'antigravity' | 'claude'>; force?: boolean }) => Promise<{ type: 'success'; agentUsage?: unknown } | { type: 'error'; error: string }>;
     projectGoals?: Pick<ProjectGoalDependencies, 'history' | 'send' | 'conversationCatalog' | 'conversationIndex' | 'releaseConversationCatalog' | 'disposeConversationCatalog'>;
     tailscaleDirect?: TailscaleDirectManager;
+    getTrackedSessionPids?: () => number[];
 }
 
 function requireNonEmptyString(value: unknown, name: string): string {
@@ -211,6 +216,8 @@ export class ApiMachineClient {
     private goalAssociationsAvailable = false;
     private projectGoals: ReturnType<typeof registerProjectGoalHandlers> | undefined;
     private motionWorkbench: ReturnType<typeof createMotionMachineHost> | undefined;
+    private getTrackedSessionPids: () => number[] = () => [];
+    private machineHealthCollector: MachineHealthCollector;
 
     async invokeProjectCanvas(request: ProjectCanvasLocalRequest, session?: Pick<Metadata, 'path' | 'goalBoard'>) {
         if (!this.projectGoals) throw new Error('Project canvas is unavailable on this machine');
@@ -301,6 +308,16 @@ export class ApiMachineClient {
             if (result.success) await this.updateMachineMetadata(metadata => ({ ...(metadata ?? this.machine.metadata!), cliAvailability: detectCLIAvailability() }));
             return result;
         });
+
+        this.machineHealthCollector = createMachineHealthCollector({
+            getTrackedSessionPids: () => this.getTrackedSessionPids(),
+        });
+        this.rpcHandlerManager.registerHandler('machine-health-inspect', async (request: unknown) => {
+            const parsed = request !== undefined && request !== null
+                ? MachineHealthInspectRequestSchema.parse(request)
+                : {};
+            return this.machineHealthCollector.inspect(parsed);
+        });
     }
 
     setRPCHandlers({
@@ -328,7 +345,11 @@ export class ApiMachineClient {
         resolveMotionSession,
         getMotionSessionAuthority,
         tailscaleDirect,
+        getTrackedSessionPids,
     }: MachineRpcHandlers) {
+        if (getTrackedSessionPids) {
+            this.getTrackedSessionPids = getTrackedSessionPids;
+        }
         this.motionWorkbench?.dispose();
         this.motionWorkbench = undefined;
         if (this.rpcHandlerManager.hasHandler('motion-workbench')) this.rpcHandlerManager.unregisterHandler('motion-workbench');
@@ -1284,15 +1305,29 @@ export class ApiMachineClient {
 
     private startKeepAlive() {
         this.stopKeepAlive();
+        // Warm up host health snapshot immediately on connect and emit one initial heartbeat once ready
+        void this.machineHealthCollector.sampleSnapshot().then((health) => {
+            if (this.socket?.connected) {
+                this.socket.emit('machine-alive', {
+                    machineId: this.machine.id,
+                    time: Date.now(),
+                    health,
+                });
+            }
+        }).catch(() => {});
+
         this.keepAliveInterval = setInterval(() => {
+            const health = this.machineHealthCollector.getCachedSnapshot() ?? undefined;
             const payload = {
                 machineId: this.machine.id,
-                time: Date.now()
+                time: Date.now(),
+                ...(health ? { health } : {}),
             };
             if (process.env.DEBUG) {
                 logger.debugLargeJson(`[API MACHINE] Emitting machine-alive`, payload);
             }
             this.socket.emit('machine-alive', payload);
+            this.machineHealthCollector.refreshInBackground();
 
             // Re-detect CLI availability and push metadata update if changed
             const newAvailability = detectCLIAvailability();
@@ -1371,6 +1406,7 @@ export class ApiMachineClient {
         this.motionWorkbench?.dispose();
         this.motionWorkbench = undefined;
         this.projectGoals?.dispose();
+        this.machineHealthCollector.dispose();
         this.stopAppChatWorker?.();
         this.stopAppChatWorker = null;
         this.stopKeepAlive();

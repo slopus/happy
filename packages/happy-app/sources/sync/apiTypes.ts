@@ -4,6 +4,7 @@ import {
     ApiUpdateMachineStateSchema,
     ApiUpdateNewMessageSchema,
     ApiUpdateSessionStateSchema,
+    MachineHealthSnapshotSchema,
     type ApiMessage,
 } from '@slopus/happy-wire';
 import { GitHubProfileSchema, ImageRefSchema } from './profile';
@@ -228,6 +229,7 @@ export const ApiEphemeralMachineActivityUpdateSchema = z.object({
     id: z.string(), // machine id
     active: z.boolean(),
     activeAt: z.number(),
+    health: MachineHealthSnapshotSchema.optional(),
 });
 
 export const ApiEphemeralSessionEventUpdateSchema = z.object({

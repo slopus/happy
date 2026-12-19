@@ -1780,3 +1780,26 @@ export async function machineTailscaleCloseLocalPreview(
     });
     return TailscaleLocalPreviewCloseResponseSchema.parse(result);
 }
+
+export async function fetchSystemHealth(signal?: AbortSignal): Promise<import('@slopus/happy-wire').ServerHealthSnapshot> {
+    const { ServerHealthSnapshotSchema } = await import('@slopus/happy-wire');
+    const response = await apiSocket.request('/v1/system/health', {
+        method: 'GET',
+        signal,
+    });
+    if (!response.ok) {
+        throw new Error(`System health request failed (${response.status})`);
+    }
+    return ServerHealthSnapshotSchema.parse(await response.json());
+}
+
+export async function machineInspectHealth(
+    machineId: string,
+): Promise<import('@slopus/happy-wire').MachineHealthInspectResponse> {
+    const { MachineHealthInspectResponseSchema } = await import('@slopus/happy-wire');
+    const result = await apiSocket.machineRPC(machineId, 'machine-health-inspect', {}, {
+        timeoutMs: 15_000,
+        overallTimeoutMs: 15_000,
+    });
+    return MachineHealthInspectResponseSchema.parse(result);
+}

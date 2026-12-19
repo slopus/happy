@@ -47,3 +47,4 @@ export * from './tailscaleDirect';
 export * from './sessionHistoryDependency';
 export * from './sideChat';
 export * from './steward';
+export * from './systemHealth';

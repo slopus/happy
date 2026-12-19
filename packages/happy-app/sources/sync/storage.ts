@@ -11,6 +11,7 @@ function useDeepEqual<T>(selector: (state: StorageState) => T): (state: StorageS
     };
 }
 import { Session, Machine, GitStatus, Metadata } from "./storageTypes";
+import type { MachineHealthSnapshot } from '@slopus/happy-wire';
 import { createSessionApplyBase, type SessionApplyOptions } from "./sessionApply";
 import type { GitStatusFiles } from "./gitStatusFiles";
 import type { ProjectFilesList } from "./projectFiles";
@@ -208,8 +209,10 @@ interface StorageState {
     pathProjectFiles: Record<string, ProjectFilesList | null>;  // keyed by "machineId:path"
     sessionFileCache: Record<string, Record<string, { content: string | null; diff: string | null; isBinary: boolean; cachedAt: number }>>;
     machines: Record<string, Machine>;
+    machineHealthById: Record<string, MachineHealthSnapshot>;
     machinesStatus: 'loading' | 'ready' | 'error';
     setMachinesStatus: (status: 'loading' | 'ready' | 'error') => void;
+    applyMachineHealth: (updates: Record<string, MachineHealthSnapshot>) => void;
     artifacts: Record<string, DecryptedArtifact>;  // New artifacts storage
     friends: Record<string, UserProfile>;  // All relationships (friends, pending, requested, etc.)
     users: Record<string, UserProfile | null>;  // Global user cache, null = 404/failed fetch
@@ -433,8 +436,21 @@ export const storage = create<StorageState>()((set, get) => {
         sessions: {},
         pendingMessageSessionIds: new Set<string>(),
         machines: {},
+        machineHealthById: {},
         machinesStatus: 'loading',
         setMachinesStatus: (machinesStatus) => set({ machinesStatus }),
+        applyMachineHealth: (updates) => set((state) => {
+            const entries = Object.entries(updates);
+            if (entries.length === 0) return state;
+            let next: Record<string, MachineHealthSnapshot> | null = null;
+            for (const [machineId, snapshot] of entries) {
+                const prev = state.machineHealthById[machineId];
+                if (prev && prev.sampledAt >= snapshot.sampledAt) continue;
+                if (!next) next = { ...state.machineHealthById };
+                next[machineId] = snapshot;
+            }
+            return next ? { ...state, machineHealthById: next } : state;
+        }),
         artifacts: {},  // Initialize artifacts
         friends: {},  // Initialize relationships cache
         users: {},  // Initialize global user cache
@@ -1355,11 +1371,32 @@ export const storage = create<StorageState>()((set, get) => {
                 });
             }
 
+            let nextHealth = state.machineHealthById;
+            if (replace) {
+                let prunedAny = false;
+                for (const machineId of Object.keys(state.machineHealthById)) {
+                    if (!mergedMachines[machineId]) {
+                        prunedAny = true;
+                        break;
+                    }
+                }
+                if (prunedAny) {
+                    const pruned: Record<string, MachineHealthSnapshot> = {};
+                    for (const [machineId, snapshot] of Object.entries(state.machineHealthById)) {
+                        if (mergedMachines[machineId]) {
+                            pruned[machineId] = snapshot;
+                        }
+                    }
+                    nextHealth = pruned;
+                }
+            }
+
             // Rows contain machine IDs only. Their labels and grouping use
             // machine subscriptions, independent of the session projection.
             return {
                 ...state,
                 machines: mergedMachines,
+                machineHealthById: nextHealth,
                 machinesStatus: replace ? 'ready' : state.machinesStatus,
                 sessionListViewData: state.sessionListViewData ?? buildSessionListViewData(state.sessions, state.unreadSessionIds),
             };
@@ -1369,9 +1406,11 @@ export const storage = create<StorageState>()((set, get) => {
                 return state;
             }
             const { [machineId]: _removed, ...remaining } = state.machines;
+            const { [machineId]: _removedHealth, ...remainingHealth } = state.machineHealthById;
             return {
                 ...state,
                 machines: remaining,
+                machineHealthById: remainingHealth,
             };
         }),
         // Artifact methods
@@ -1736,6 +1775,14 @@ export function useAllMachines(options?: { includeOffline?: boolean }): Machine[
 
 export function useMachine(machineId: string): Machine | null {
     return storage(useShallow((state) => state.machines[machineId] ?? null));
+}
+
+export function useMachineHealthMap(): Record<string, MachineHealthSnapshot> {
+    return storage((state) => state.machineHealthById);
+}
+
+export function useMachineHealth(machineId: string | null): MachineHealthSnapshot | null {
+    return storage((state) => (machineId ? state.machineHealthById[machineId] ?? null : null));
 }
 
 // Sidebar rows only render the label, not a machine's last heartbeat.

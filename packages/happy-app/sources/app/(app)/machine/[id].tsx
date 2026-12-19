@@ -20,6 +20,7 @@ import { machineSpawnNewSession } from '@/sync/ops';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
 import { MultiTextInput, type MultiTextInputHandle } from '@/components/MultiTextInput';
 import { MachineTailscaleSection } from '@/components/machine/MachineTailscaleSection';
+import { MachineHealthSection } from '@/components/machine/MachineHealthSection';
 
 const styles = StyleSheet.create((theme) => ({
     pathInputContainer: {
@@ -594,6 +595,8 @@ export default function MachineDetailScreen() {
                             subtitle={String(machine.daemonStateVersion)}
                         />
                 </ItemGroup>
+
+                <MachineHealthSection machine={machine} />
 
                 <MachineTailscaleSection machine={machine} />
 

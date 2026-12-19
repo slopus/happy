@@ -6951,6 +6951,9 @@ class Sync {
                 };
                 storage.getState().applyMachines([updatedMachine]);
             }
+            if (updateData.health) {
+                storage.getState().applyMachineHealth({ [updateData.id]: updateData.health });
+            }
         }
 
         // Session-level lifecycle event (Claude finished, needs permission, asks question).

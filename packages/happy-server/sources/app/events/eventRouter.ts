@@ -3,7 +3,7 @@ import { log } from "@/utils/log";
 import { GitHubProfile } from "@/app/api/types";
 import { AccountProfile } from "@/types";
 import { getPublicUrl } from "@/storage/files";
-import type { SessionMessageContent, SessionStreamEnvelope } from "@slopus/happy-wire";
+import type { MachineHealthSnapshot, SessionMessageContent, SessionStreamEnvelope } from "@slopus/happy-wire";
 
 // === CONNECTION TYPES ===
 
@@ -184,6 +184,7 @@ export type EphemeralEvent = {
     id: string;
     active: boolean;
     activeAt: number;
+    health?: MachineHealthSnapshot;
 } | {
     type: 'usage';
     id: string;
@@ -311,6 +312,32 @@ class EventRouter {
             const appState = s.data.appState as string | undefined;
             return appState !== 'background';
         });
+    }
+
+    async getUserSocketCounts(userId: string): Promise<{
+        total: number;
+        userScoped: number;
+        machineScoped: number;
+        sessionScoped: number;
+    }> {
+        if (!this.io) {
+            return { total: 0, userScoped: 0, machineScoped: 0, sessionScoped: 0 };
+        }
+        try {
+            const sockets = await this.io.in(`user:${userId}`).fetchSockets();
+            let userScoped = 0;
+            let machineScoped = 0;
+            let sessionScoped = 0;
+            for (const s of sockets) {
+                const kind = s.data?.clientType;
+                if (kind === 'machine-scoped') machineScoped += 1;
+                else if (kind === 'session-scoped') sessionScoped += 1;
+                else userScoped += 1; // matches socket.ts default when clientType is omitted
+            }
+            return { total: sockets.length, userScoped, machineScoped, sessionScoped };
+        } catch {
+            return { total: 0, userScoped: 0, machineScoped: 0, sessionScoped: 0 };
+        }
     }
 
     // === PRIVATE ROUTING LOGIC ===
@@ -524,12 +551,18 @@ export function buildSessionActivityEphemeral(sessionId: string, active: boolean
     };
 }
 
-export function buildMachineActivityEphemeral(machineId: string, active: boolean, activeAt: number): EphemeralPayload {
+export function buildMachineActivityEphemeral(
+    machineId: string,
+    active: boolean,
+    activeAt: number,
+    health?: MachineHealthSnapshot,
+): EphemeralPayload {
     return {
         type: 'machine-activity',
         id: machineId,
         active,
-        activeAt
+        activeAt,
+        ...(health ? { health } : {}),
     };
 }
 

@@ -2579,6 +2579,7 @@ export async function startDaemon(): Promise<void> {
     // Set RPC handlers
     apiMachine.setRPCHandlers({
       tailscaleDirect,
+      getTrackedSessionPids: () => Array.from(pidToTrackedSession.keys()),
       resolveMotionSession: motionSessionResolver,
       getMotionSessionAuthority: motionSessionResolver.currentAuthority,
       delegation: async request => {

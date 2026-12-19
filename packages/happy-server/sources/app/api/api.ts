@@ -40,6 +40,8 @@ import { externalSessionShareRoutes } from "./routes/externalSessionShareRoutes"
 import { mcpAppSandboxRoutes } from "./routes/mcpAppSandboxRoutes";
 import { cloudflareConnectRoutes } from "./routes/cloudflareConnectRoutes";
 import { interactivePreviewRoutes } from "./routes/interactivePreviewRoutes";
+import { systemHealthRoutes } from "./routes/systemHealthRoutes";
+import { systemHealthTracker } from "@/app/monitoring/systemHealthTracker";
 import { isLiteralMcpAppSandboxRequestUrl } from './mcpAppSandboxHttp';
 import * as path from "path";
 import * as fs from "fs";
@@ -178,6 +180,7 @@ export async function createApiApp(opts: StartApiOptions = {}): Promise<Fastify>
     publicSessionShareRoutes(typed);
     externalSessionShareRoutes(typed);
     mcpAppSandboxRoutes(typed);
+    systemHealthRoutes(typed);
 
     // Static webapp (self-host mode)
     if (opts.staticDir) {
@@ -259,6 +262,7 @@ export async function startApi(opts: StartApiOptions = {}) {
     const host = opts.host ?? '0.0.0.0';
     await app.listen({ port, host });
     onShutdown('api', async () => {
+        systemHealthTracker.dispose();
         await app.close();
     });
 

@@ -5,6 +5,7 @@ import { TokenStorage } from '@/auth/tokenStorage';
 import { assertAccountRuntime, accountRuntimeCurrent } from '@/auth/accountRuntime';
 import { Encryption } from './encryption/encryption';
 import { decodeBinaryRpcFrame, normalizeBinaryPayload } from './binaryRpcFrame';
+import { clientPerfMonitor } from './clientPerfMonitor';
 import { storage } from './storage';
 
 export function getHappyClientId(): string {
@@ -259,10 +260,18 @@ export class ApiSocket {
             ...options?.headers
         };
 
-        return fetch(url, {
-            ...options,
-            headers
-        });
+        const startedAt = Date.now();
+        let ok = false;
+        try {
+            const response = await fetch(url, {
+                ...options,
+                headers
+            });
+            ok = response.ok;
+            return response;
+        } finally {
+            clientPerfMonitor.recordRpcLatency(path, Math.max(0, Date.now() - startedAt), ok);
+        }
     }
 
     //
@@ -356,6 +365,9 @@ export class ApiSocket {
             typeof options?.reconnectGraceMs === 'number' && Number.isFinite(options.reconnectGraceMs)
                 ? Math.max(0, Math.floor(options.reconnectGraceMs))
                 : undefined;
+        const rpcStartedAt = Date.now();
+        let rpcOk = false;
+        try {
         const result: unknown = await withinOverallDeadline(
             rpcSocket.timeout(remainingOverallMs).emitWithAck('rpc-call', {
                 method,
@@ -372,9 +384,11 @@ export class ApiSocket {
         ) {
             const payload = (result as { result?: unknown }).result;
             if (typeof payload === 'string') {
-                return await withinOverallDeadline(
+                const decrypted = await withinOverallDeadline(
                     encryption.decryptRaw(payload),
                 ) as R;
+                rpcOk = true;
+                return decrypted;
             }
             const binaryPayload = normalizeBinaryPayload(payload);
             if (binaryPayload !== null) {
@@ -391,6 +405,7 @@ export class ApiSocket {
                 if (!decoded) {
                     throw new Error('Invalid binary RPC frame');
                 }
+                rpcOk = true;
                 return decoded as R;
             }
         }
@@ -401,6 +416,9 @@ export class ApiSocket {
         }
 
         throw new Error('RPC call failed');
+        } finally {
+            clientPerfMonitor.recordRpcLatency(method, Math.max(0, Date.now() - rpcStartedAt), rpcOk);
+        }
     }
 
     private isVerboseLogging(): boolean {

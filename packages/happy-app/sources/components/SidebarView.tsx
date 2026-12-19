@@ -19,6 +19,7 @@ import { Typography } from '@/constants/Typography';
 import { useDrawerHaptics } from './useDrawerHaptics';
 import { SidebarAccountMenu } from './SidebarAccountMenu';
 import { SidebarHelpMenu } from './SidebarHelpMenu';
+import { SystemHealthRailEntry, type HealthPopoverCloseReason } from './systemHealth/SystemHealthMonitor';
 import { SidebarUsageProvider, SidebarUsageStrip, type UsagePopoverCloseReason } from './usage/SidebarUsageStrip';
 import { UsageDialog } from './usage/UsageDialog';
 import type { UsagePanelTab } from './usage/UsagePanel';
@@ -300,7 +301,7 @@ interface SidebarViewProps {
     desktopSecondaryWidth?: number;
 }
 
-type FooterMenu = 'account' | 'help' | 'usage' | null;
+type FooterMenu = 'account' | 'help' | 'usage' | 'health' | null;
 
 function NewSessionGlyph() {
     return (
@@ -480,8 +481,11 @@ export const SidebarView = React.memo(({
     const footerMenuRef = React.useRef<View>(null);
     const usageTriggerRef = React.useRef<any>(null);
     const usagePopoverRef = React.useRef<any>(null);
+    const healthTriggerRef = React.useRef<any>(null);
+    const healthPopoverRef = React.useRef<any>(null);
     const footerDismissedOutside = React.useRef(false);
     const usageCloseReasonRef = React.useRef<UsagePopoverCloseReason>('trigger');
+    const healthCloseReasonRef = React.useRef<HealthPopoverCloseReason>('trigger');
     const prevPathnameRef = React.useRef(pathname);
     const [usageDialogState, setUsageDialogState] = React.useState<{
         open: boolean;
@@ -493,6 +497,7 @@ export const SidebarView = React.memo(({
         onDismiss: () => {
             footerDismissedOutside.current = true;
             usageCloseReasonRef.current = 'outside';
+            healthCloseReasonRef.current = 'outside';
             setFooterMenu(null);
         },
         isInside: target => {
@@ -500,6 +505,12 @@ export const SidebarView = React.memo(({
                 return (
                     !!(usageTriggerRef.current as unknown as HTMLElement | null)?.contains(target)
                     || !!(usagePopoverRef.current as unknown as HTMLElement | null)?.contains(target)
+                );
+            }
+            if (footerMenu === 'health') {
+                return (
+                    !!(healthTriggerRef.current as unknown as HTMLElement | null)?.contains(target)
+                    || !!(healthPopoverRef.current as unknown as HTMLElement | null)?.contains(target)
                 );
             }
             return !!(footerMenuRef.current as unknown as HTMLElement | null)?.contains(target);
@@ -512,7 +523,8 @@ export const SidebarView = React.memo(({
     React.useEffect(() => {
         if (!desktopDensity) {
             usageCloseReasonRef.current = 'programmatic';
-            setFooterMenu((current) => current === 'help' || current === 'usage' ? null : current);
+            healthCloseReasonRef.current = 'programmatic';
+            setFooterMenu((current) => current === 'help' || current === 'usage' || current === 'health' ? null : current);
         }
     }, [desktopDensity]);
 
@@ -522,6 +534,10 @@ export const SidebarView = React.memo(({
             setFooterMenu((current) => {
                 if (current === 'usage') {
                     usageCloseReasonRef.current = 'programmatic';
+                    return null;
+                }
+                if (current === 'health') {
+                    healthCloseReasonRef.current = 'programmatic';
                     return null;
                 }
                 return current;
@@ -599,6 +615,7 @@ export const SidebarView = React.memo(({
         footerDismissedOutside.current = false;
         if (open) {
             usageCloseReasonRef.current = 'handoff';
+            healthCloseReasonRef.current = 'handoff';
         }
         setFooterMenu(open ? 'account' : null);
     }, []);
@@ -607,6 +624,7 @@ export const SidebarView = React.memo(({
         footerDismissedOutside.current = false;
         if (open) {
             usageCloseReasonRef.current = 'handoff';
+            healthCloseReasonRef.current = 'handoff';
         }
         setFooterMenu(open ? 'help' : null);
     }, []);
@@ -615,6 +633,7 @@ export const SidebarView = React.memo(({
         if (open) {
             footerDismissedOutside.current = false;
             usageCloseReasonRef.current = 'trigger';
+            healthCloseReasonRef.current = 'handoff';
             setFooterMenu('usage');
             return;
         }
@@ -624,11 +643,35 @@ export const SidebarView = React.memo(({
         setFooterMenu((current) => (current === 'usage' ? null : current));
     }, []);
 
+    const setHealthMenuOpen = React.useCallback((open: boolean, reason?: HealthPopoverCloseReason) => {
+        if (open) {
+            footerDismissedOutside.current = false;
+            usageCloseReasonRef.current = 'handoff';
+            healthCloseReasonRef.current = 'trigger';
+            setFooterMenu('health');
+            return;
+        }
+        const closeReason = reason ?? 'trigger';
+        healthCloseReasonRef.current = closeReason;
+        footerDismissedOutside.current = closeReason === 'outside';
+        setFooterMenu((current) => (current === 'health' ? null : current));
+    }, []);
+
+    const openMachineFromHealth = React.useCallback((machineId: string) => {
+        healthCloseReasonRef.current = 'handoff';
+        if (isDesktop) {
+            openRoute('/machine/[id]', { id: machineId });
+            return;
+        }
+        go(`/machine/${encodeURIComponent(machineId)}`);
+    }, [go, isDesktop, openRoute]);
+
     const openUsageDialogFromStrip = React.useCallback((options: {
         initialTab: UsagePanelTab;
         initialProvider?: AgentUsageProviderId | null;
     }) => {
         usageCloseReasonRef.current = 'handoff';
+        healthCloseReasonRef.current = 'handoff';
         setFooterMenu(null);
         setUsageDialogState({
             open: true,
@@ -642,7 +685,16 @@ export const SidebarView = React.memo(({
         && !pluginMarketplaceOpen
         && footerMenu !== 'account'
         && footerMenu !== 'help'
+        && footerMenu !== 'health'
         && (usageCloseReasonRef.current === 'escape' || usageCloseReasonRef.current === 'trigger');
+
+    const healthRestoreFocusOnClose = !footerDismissedOutside.current
+        && !usageDialogState.open
+        && !pluginMarketplaceOpen
+        && footerMenu !== 'account'
+        && footerMenu !== 'help'
+        && footerMenu !== 'usage'
+        && (healthCloseReasonRef.current === 'escape' || healthCloseReasonRef.current === 'trigger');
 
     const openPluginMarketplace = React.useCallback(() => {
         setInitialPluginId(null);
@@ -804,6 +856,16 @@ export const SidebarView = React.memo(({
                 ]}
                 testID={desktopDensity ? 'sidebar-footer-menus' : undefined}
             >
+                {desktopDensity && desktopPrimaryNavigation ? (
+                    <SystemHealthRailEntry
+                        open={footerMenu === 'health'}
+                        onOpenChange={setHealthMenuOpen}
+                        onOpenMachine={openMachineFromHealth}
+                        triggerRef={healthTriggerRef}
+                        popoverRef={healthPopoverRef}
+                        restoreFocusOnClose={healthRestoreFocusOnClose}
+                    />
+                ) : null}
                 {desktopDensity && desktopPrimaryNavigation && !desktopSecondaryVisible ? (
                     <SidebarUsageStrip
                         railMode
@@ -829,7 +891,7 @@ export const SidebarView = React.memo(({
                             onOpenChange={setAccountMenuOpen}
                             open={footerMenu === 'account'}
                             profile={profile}
-                            restoreFocusOnClose={!footerDismissedOutside.current && footerMenu !== 'help' && footerMenu !== 'usage'}
+                            restoreFocusOnClose={!footerDismissedOutside.current && footerMenu !== 'help' && footerMenu !== 'usage' && footerMenu !== 'health'}
                         />
                     </View>
                 ) : (
@@ -853,7 +915,7 @@ export const SidebarView = React.memo(({
                         railMode={desktopPrimaryNavigation}
                         onOpenChange={setHelpMenuOpen}
                         open={footerMenu === 'help'}
-                        restoreFocusOnClose={!footerDismissedOutside.current && footerMenu !== 'account' && footerMenu !== 'usage'}
+                        restoreFocusOnClose={!footerDismissedOutside.current && footerMenu !== 'account' && footerMenu !== 'usage' && footerMenu !== 'health'}
                     />
                 ) : null}
         </View>
@@ -914,7 +976,7 @@ export const SidebarView = React.memo(({
             testID={desktopDensity ? 'sidebar-desktop-density' : 'sidebar-mobile-rail-layout'}
         >
             <DrawerHaptics />
-            {footerMenu !== null && !(Platform.OS === 'web' && footerMenu === 'usage') ? (
+            {footerMenu !== null && !(Platform.OS === 'web' && (footerMenu === 'usage' || footerMenu === 'health')) ? (
                 <Pressable
                     accessibilityElementsHidden
                     importantForAccessibility="no"

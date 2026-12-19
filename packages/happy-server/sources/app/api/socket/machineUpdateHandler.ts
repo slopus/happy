@@ -1,4 +1,5 @@
 import { getMetricsLabelsFromSocket, machineAliveEventsCounter, websocketEventsCounter } from "@/app/monitoring/metrics2";
+import { systemHealthTracker } from "@/app/monitoring/systemHealthTracker";
 import { activityCache } from "@/app/presence/sessionCache";
 import { buildMachineActivityEphemeral, buildUpdateMachineUpdate, eventRouter } from "@/app/events/eventRouter";
 import { log } from "@/utils/log";
@@ -6,6 +7,7 @@ import { db } from "@/storage/db";
 import { Socket } from "socket.io";
 import { allocateUserSeq } from "@/storage/seq";
 import { randomKeyNaked } from "@/utils/randomKeyNaked";
+import { MachineHealthSnapshotSchema } from "@slopus/happy-wire";
 
 export function machineUpdateHandler(userId: string, socket: Socket) {
     const labels = getMetricsLabelsFromSocket(socket);
@@ -13,6 +15,7 @@ export function machineUpdateHandler(userId: string, socket: Socket) {
     socket.on('machine-alive', async (data: {
         machineId: string;
         time: number;
+        health?: unknown;
     }) => {
         try {
             // Track metrics
@@ -41,7 +44,16 @@ export function machineUpdateHandler(userId: string, socket: Socket) {
             // Queue database update (will only update if time difference is significant)
             activityCache.queueMachineUpdate(data.machineId, t);
 
-            const machineActivity = buildMachineActivityEphemeral(data.machineId, true, t);
+            // Optionally validate and cache machine health telemetry (zero DB writes)
+            const parsedHealth = data.health !== undefined
+                ? MachineHealthSnapshotSchema.safeParse(data.health)
+                : null;
+            const validHealth = parsedHealth?.success ? parsedHealth.data : undefined;
+            if (validHealth) {
+                systemHealthTracker.recordMachineHealth(userId, data.machineId, validHealth);
+            }
+
+            const machineActivity = buildMachineActivityEphemeral(data.machineId, true, t, validHealth);
             eventRouter.emitEphemeral({
                 userId,
                 payload: machineActivity,

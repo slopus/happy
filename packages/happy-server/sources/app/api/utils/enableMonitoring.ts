@@ -1,6 +1,7 @@
 import { db } from "@/storage/db";
 import { Fastify } from "../types";
 import { httpRequestsCounter, httpRequestDurationHistogram, getMetricsLabelsFromRequest } from "@/app/monitoring/metrics2";
+import { systemHealthTracker } from "@/app/monitoring/systemHealthTracker";
 import { log } from "@/utils/log";
 import { sanitizeUrlForLogs } from "@/utils/sanitizeUrlForLogs";
 
@@ -11,7 +12,8 @@ export function enableMonitoring(app: Fastify) {
     });
 
     app.addHook('onResponse', async (request, reply) => {
-        const duration = (Date.now() - (request.startTime || Date.now())) / 1000;
+        const durationMs = Math.max(0, Date.now() - (request.startTime || Date.now()));
+        const duration = durationMs / 1000;
         const method = request.method;
         // Use routeOptions.url for the route template, fallback to sanitized URL path
         const route = request.routeOptions?.url || sanitizeUrlForLogs(request.url).split('?')[0] || 'unknown';
@@ -23,6 +25,14 @@ export function enableMonitoring(app: Fastify) {
 
         // Record request duration
         httpRequestDurationHistogram.observe({ method, route, status, ...labels }, duration);
+
+        // Record in-memory rolling 60s latency/error metrics strictly scoped by authenticated userId
+        // and matched Fastify route template (never raw request.url, preventing unmatched/share token leaks).
+        const matchedRouteTemplate = request.routeOptions?.url;
+        const userId = (request as { userId?: unknown }).userId;
+        if (typeof userId === 'string' && userId.length > 0 && matchedRouteTemplate !== '/v1/system/health') {
+            systemHealthTracker.recordHttpObservation(matchedRouteTemplate, reply.statusCode, durationMs, userId);
+        }
     });
 
     app.get('/health', async (request, reply) => {
