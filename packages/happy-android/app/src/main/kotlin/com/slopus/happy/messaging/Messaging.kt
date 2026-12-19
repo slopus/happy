@@ -69,6 +69,8 @@ data class Channel(
     val isDefault: Boolean = false,
     /** Absent on servers without channel notification defaults. */
     val defaultNotify: NotifyLevel? = null,
+    /** The members' @happy agents working here now (docs/channel-agents.md §3); null where the snapshot didn't say. */
+    val agentsWorking: List<AgentWorking>? = null,
 ) {
     val isDm: Boolean get() = kind == ChannelKind.Dm
     val isPrivate: Boolean get() = visibility == ChannelVisibility.Private
@@ -100,8 +102,69 @@ data class Channel(
                 version = versionOf(o["version"]),
                 isDefault = o["isDefault"].bool ?: false,
                 defaultNotify = NotifyLevel.of(o["defaultNotify"].str),
+                agentsWorking = o["agentsWorking"].arr?.mapNotNull(AgentWorking::parse),
             )
         }
+    }
+}
+
+/**
+ * A member's @happy agent at work on a message here ([replyToId], the one
+ * that summoned it), [since] when it started, in epoch ms: the channel says
+ * "Happy (for <owner>) is thinking…" while it lasts.
+ */
+@Immutable
+data class AgentWorking(val agentId: String, val ownerUserId: String, val since: Long = 0, val replyToId: String? = null) {
+    companion object {
+        fun parse(value: JsonElement?): AgentWorking? {
+            val o = value.obj ?: return null
+            return AgentWorking(o["agentId"].str ?: return null, o["ownerUserId"].str ?: return null, o["since"].long ?: 0, o["replyToId"].str)
+        }
+    }
+}
+
+/** The member's own @happy agent that posted a message ([ChannelMessage.agent]): [agentId] acting for [ownerUserId]. */
+@Immutable
+data class MessageAgent(val agentId: String?, val ownerUserId: String)
+
+/** One `media/<n>` of a Gen UI embed's document: the messaging file it is, by [digest]. */
+@Immutable
+data class EmbedMedia(val index: Int, val digest: String, val width: Int? = null, val height: Int? = null)
+
+/**
+ * What an agent posted beside its words (docs/channel-agents.md §2): an
+ * artifact or a Space to open, or a Gen UI card shown as it is. A kind this
+ * phone doesn't know is left out.
+ */
+@Immutable
+sealed interface MessageEmbed {
+    /** [version] null: the latest. */
+    data class Artifact(val artifactId: String, val version: Int?, val title: String, val artifactKind: String?) : MessageEmbed
+    data class Space(val spaceId: String, val title: String) : MessageEmbed
+    /** [document] is the compiled render document, as a `gen_ui` tool card's. */
+    data class GenUi(val document: JsonObject, val media: List<EmbedMedia>) : MessageEmbed
+
+    companion object {
+        fun parse(value: JsonElement?): MessageEmbed? {
+            val o = value.obj ?: return null
+            return when (o["type"].str) {
+                "artifact" -> Artifact(o["artifactId"].str ?: return null, o["version"].long?.toInt(), o["title"].str.orEmpty(), o["artifactKind"].str)
+                "space" -> Space(o["spaceId"].str ?: return null, o["title"].str.orEmpty())
+                "genui" -> GenUi(
+                    o["document"].obj ?: return null,
+                    o["media"].arr.orEmpty().mapNotNull { item ->
+                        val m = item.obj ?: return@mapNotNull null
+                        EmbedMedia(
+                            m["index"].long?.toInt()?.takeIf { it >= 0 } ?: return@mapNotNull null, m["digest"].str ?: return@mapNotNull null,
+                            m["width"].long?.toInt(), m["height"].long?.toInt(),
+                        )
+                    },
+                )
+                else -> null
+            }
+        }
+
+        fun list(value: JsonElement?): List<MessageEmbed> = value.arr.orEmpty().mapNotNull(::parse)
     }
 }
 
@@ -222,17 +285,31 @@ data class ChannelMessage(
     val service: ServiceMessage? = null,
     /** Its emoji reactions (happy-cluster's §8); null where the server sent none, as an event's copy. */
     val reactions: Reactions? = null,
+    /** Posted by a member's @happy agent (`kind: "agent"`); [authorUserId] is then the member it acts for. */
+    val agent: MessageAgent? = null,
+    /** The message this one answers; null for none. */
+    val replyToId: String? = null,
+    /** What it posted beside its words. */
+    val embeds: List<MessageEmbed> = emptyList(),
+    /** A person's message whose `@happy` woke their own agent. */
+    val summonsHappy: Boolean = false,
 ) {
     val isService: Boolean get() = service != null
+    val isAgent: Boolean get() = agent != null
+
+    /** Written by [userId] themselves: neither the server's line nor their agent's. */
+    fun writtenBy(userId: String?): Boolean = userId != null && agent == null && service == null && authorUserId == userId
 
     companion object {
         fun parse(value: JsonElement?): ChannelMessage? {
             val o = value.obj ?: return null
+            val author = o["authorUserId"].str ?: return null
+            val kind = o["kind"].str
             return ChannelMessage(
                 id = o["id"].str ?: return null,
                 channelId = o["channelId"].str ?: return null,
                 seq = o["seq"].long ?: return null,
-                authorUserId = o["authorUserId"].str ?: return null,
+                authorUserId = author,
                 text = o["text"].str.orEmpty(),
                 mentions = o["mentions"].strings.orEmpty(),
                 deleted = o["status"].str == "deleted",
@@ -241,8 +318,13 @@ data class ChannelMessage(
                 deletedAt = o["deletedAt"].long,
                 version = versionOf(o["version"]),
                 attachments = o["attachments"].arr.orEmpty().mapNotNull(MessagingFile::parse).take(MAX_MESSAGING_FILES),
-                service = if (o["kind"].str == "service") ServiceMessage.parse(o["service"]) else null,
+                service = if (kind == "service") ServiceMessage.parse(o["service"]) else null,
                 reactions = Reactions.of(o),
+                // The owner is the author where the agent object says no other.
+                agent = if (kind == "agent") o["agent"].obj.let { MessageAgent(it?.get("agentId").str, it?.get("ownerUserId").str ?: author) } else null,
+                replyToId = o["replyToId"].str,
+                embeds = MessageEmbed.list(o["embeds"]),
+                summonsHappy = kind != "agent" && kind != "service" && o["summonsHappy"].bool == true,
             )
         }
     }
@@ -294,3 +376,14 @@ object ChannelNames {
 
 /** What a mention picker offers and a sent message carries: at most this many people. */
 const val MAX_MENTIONS = 50
+
+/**
+ * A member's @happy agent (docs/channel-agents.md): what its messages are
+ * signed (a name, never translated) and the token that summons it, matched
+ * as the server matches it, case aside, on its own.
+ */
+object HappyAgent {
+    const val NAME = "Happy"
+    const val TOKEN = "@happy"
+    val SUMMONS = Regex("(?i)(?<![\\p{L}\\p{N}_@.])@happy(?![\\p{L}\\p{N}_])")
+}

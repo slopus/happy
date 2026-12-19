@@ -79,6 +79,8 @@ interface MessagingBackend {
     suspend fun read(channelId: String, seq: Long): ReadState
     /** From [seq] on (null: the whole channel, marked with no seq). */
     suspend fun unread(channelId: String, seq: Long?): ReadState
+    /** The reader's own @happy agent in [channelId] (`GET …/agent`); null until they first summon it, or where the server has none. */
+    suspend fun ownAgent(channelId: String): String? = null
 
     companion object {
         const val PAGE = 50
@@ -246,6 +248,15 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
     override suspend fun unread(channelId: String, seq: Long?): ReadState = refusals {
         ReadState.parse(client.decode<JsonObject>("POST", "${channelPath(channelId)}/unread", buildJsonObject { seq?.let { put("seq", it) } })["read"])
             ?: throw MessagingException(MessagingRefusal.Failed)
+    }
+
+    override suspend fun ownAgent(channelId: String): String? = refusals {
+        try {
+            client.decode<JsonObject>("GET", "${channelPath(channelId)}/agent")["agentId"].str
+        } catch (e: AgentApiException) {
+            // A server without channel agents has no such route.
+            if (e.status == 404 || e.status == 501) null else throw e
+        }
     }
 
     private fun joined(answer: JsonObject): JoinedChannel = JoinedChannel.parse(answer) ?: throw MessagingException(MessagingRefusal.Failed)

@@ -42,6 +42,7 @@ import com.slopus.happy.autocomplete.mentionMarkdown
 import com.slopus.happy.autocomplete.searchPeople
 import com.slopus.happy.autocomplete.shownDraft
 import com.slopus.happy.messaging.ChannelMessage
+import com.slopus.happy.messaging.HappyAgent
 import com.slopus.happy.messaging.MAX_MENTIONS
 import com.slopus.happy.messaging.MAX_MESSAGING_FILES
 import com.slopus.happy.messaging.MESSAGING_FILE_LIMIT
@@ -66,12 +67,20 @@ import com.slopus.happy.ui.theme.HappyTheme
 
 private val ChannelFiles = AttachAccepts.Agent.copy(maxFileBytes = MESSAGING_FILE_LIMIT, maxPhotoBytes = MESSAGING_PHOTO_LIMIT, maxItems = MAX_MESSAGING_FILES, normalizePhotos = false)
 
-/** Channels offer only their own members, with the agent composer's person rows and caret handling. */
-internal class ChannelMentionSuggestions(private val members: List<TeamUser>) : SuggestionSource {
+/**
+ * Channels offer the reader's own Happy first ([Suggestion.Happy], where the
+ * server has channel agents, [happy]) while the word could still be `@happy`,
+ * then only their own members, with the agent composer's person rows and
+ * caret handling.
+ */
+internal class ChannelMentionSuggestions(private val members: List<TeamUser>, private val happy: Boolean = true) : SuggestionSource {
     override fun query(text: String, selection: TextSelection): String? = findActiveWord(text, selection, listOf('@'))?.activeWord
 
-    override suspend fun suggestions(query: String): List<Suggestion> = searchPeople(members, query.removePrefix("@"), self = null)
-        .mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }
+    override suspend fun suggestions(query: String): List<Suggestion> {
+        val typed = query.removePrefix("@")
+        val agent = if (happy && HappyAgent.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true)) listOf(Suggestion.Happy) else emptyList()
+        return agent + searchPeople(members, typed, self = null).mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }
+    }
 }
 
 /** The draft carries explicit user links; the wire carries plain text and separate IDs. */

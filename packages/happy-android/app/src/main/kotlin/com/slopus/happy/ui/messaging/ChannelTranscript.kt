@@ -35,6 +35,8 @@ import com.slopus.happy.conversation.MediaRef
 import com.slopus.happy.conversation.Problem
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.ChannelView
+import com.slopus.happy.messaging.HappyAgent
+import com.slopus.happy.messaging.MessageEmbed
 import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.ServiceMessage
@@ -108,6 +110,7 @@ internal fun channelRows(
     val named = view.channel?.let { !it.isDm || it.others(me).size > 1 } ?: true
     var previous: ChannelMessage? = null
     var divided = false
+    val byId = view.messages.associateBy { it.id }
     // Oldest first; with older messages still to read, only calls since the oldest one held.
     val since = if (view.hasOlder) view.messages.firstOrNull()?.createdAt ?: Long.MAX_VALUE else Long.MIN_VALUE
     val waiting = ArrayDeque(calls.filter { it.startedAt >= since }.sortedBy { it.startedAt })
@@ -138,7 +141,8 @@ internal fun channelRows(
             previous = null
             continue
         }
-        val own = message.authorUserId == me
+        // The reader's own agent's messages are Happy's, never the reader's own bubble.
+        val own = message.writtenBy(me)
         val divider = !divided && !message.deleted && view.dividerSeq?.let { message.seq >= it } == true && !own
         val dawned = dayOf(message.createdAt, divider)
         if (divider) {
@@ -146,23 +150,37 @@ internal fun channelRows(
             divided = true
         }
         val before = previous
-        val first = dawned || divider || before == null || before.authorUserId != message.authorUserId || message.createdAt - before.createdAt > 300_000L
+        val first = dawned || divider || before == null || before.runAuthor != message.runAuthor || message.createdAt - before.createdAt > 300_000L
         val words = message.text.takeUnless { message.deleted }.orEmpty()
         val key = "message:${message.id}"
+        val agent = message.agent
+        val embeds = if (message.deleted) null else embedsOf(key, message.embeds, references)
         rows += ConversationRow.User(
             key = key, messageId = message.id, text = references.plain(words),
             blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, nameOf),
             pictures = emptyList(), delivery = Delivery.Sent, createdAt = message.createdAt,
             files = refs(message.id, if (message.deleted) emptyList() else message.attachments),
-            person = ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named),
-            artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) },
+            person = if (agent != null) {
+                // Signed Happy, for the member it acts for, with its face even where nobody else has one.
+                ConversationRow.Person(
+                    message.authorUserId, HappyAgent.NAME, own = false, first, message.editedAt != null, message.deleted, named = true,
+                    agent = ConversationRow.PersonAgent(agent.agentId, nameOf(agent.ownerUserId)),
+                )
+            } else {
+                ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named)
+            },
+            // An artifact the agent posted is its card already.
+            artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) }
+                ?.takeUnless { card -> embeds?.artifacts?.any { it.artifactId == card.artifactId } == true },
+            reply = message.replyToId?.takeUnless { message.deleted }?.let { id -> replyQuote(id, byId[id], nameOf, references) },
+            embeds = embeds,
         )
         previous = message
     }
     callsBefore(Long.MAX_VALUE)
     val received = view.messages.mapTo(HashSet()) { it.id }
     // What the reader is sending goes on under their own last, in its run.
-    var mine = previous?.authorUserId == me
+    var mine = previous?.writtenBy(me) == true
     for (pending in view.pending) if (pending.id !in received) {
         if (dayOf(pending.createdAt, false)) mine = false
         val key = "message:${pending.id}"
@@ -187,6 +205,45 @@ internal fun channelRows(
     return ChannelRows(withReactionBars(rows, reacted::get).asReversed(), files)
 }
 
+/** Who a run is by: a person, or one member's @happy agent, which is a run of its own beside theirs. */
+private val ChannelMessage.runAuthor: String get() = agent?.let { "agent:${it.agentId ?: authorUserId}" } ?: authorUserId
+
+/** The quote of message [id] that [original] is (null while it isn't read): its author and its first line. */
+internal fun replyQuote(id: String, original: ChannelMessage?, nameOf: (String) -> String, references: ChannelReferences?): ConversationRow.ReplyQuote {
+    if (original == null || original.deleted) return ConversationRow.ReplyQuote(id)
+    val author = if (original.isAgent) HappyAgent.NAME else nameOf(original.authorUserId)
+    val line = references.plain(original.text).lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }?.take(REPLY_QUOTE_CHARS)
+    return ConversationRow.ReplyQuote(id, author, line)
+}
+
+private const val REPLY_QUOTE_CHARS = 160
+
+/**
+ * What an agent posted beside its words, as the row shows it: an artifact
+ * under its live title where [references] read it (with its summary for the
+ * card), a Space, and each Gen UI card with its pictures' messaging files.
+ * A card naming a picture it didn't post keeps only its fallback.
+ */
+internal fun embedsOf(key: String, embeds: List<MessageEmbed>, references: ChannelReferences?): ConversationRow.Embeds? {
+    if (embeds.isEmpty()) return null
+    val artifacts = embeds.filterIsInstance<MessageEmbed.Artifact>().mapIndexed { index, embed ->
+        val read = references?.references?.artifacts?.get(embed.artifactId) as? com.slopus.happy.references.References.Artifact.Active
+        val summary = references?.references?.summaries?.get(embed.artifactId)?.takeIf { embed.version == null || embed.version == it.latestVersion }
+        ConversationRow.Artifact(
+            "$key:artifact:$index", embed.artifactId, read?.title?.trim()?.ifEmpty { null } ?: embed.title,
+            read?.type?.ifEmpty { null } ?: embed.artifactKind, embed.version ?: read?.latestVersion,
+            shows = if (embed.version == null) "latest" else null, preview = summary,
+        )
+    }
+    val spaces = embeds.filterIsInstance<MessageEmbed.Space>().map { com.slopus.happy.spaces.SpaceResult(it.spaceId, it.title, preview = false, number = null) }
+    val cards = embeds.filterIsInstance<MessageEmbed.GenUi>().mapIndexed { index, embed ->
+        val digests = embed.media.associate { "media/${it.index}" to it.digest }
+        ConversationRow.EmbeddedCard("$key:genui:$index", com.slopus.happy.genui.GenUiMessage.document(embed.document, digests.keys), digests)
+    }
+    if (artifacts.isEmpty() && spaces.isEmpty() && cards.isEmpty()) return null
+    return ConversationRow.Embeds(artifacts, spaces, cards)
+}
+
 /**
  * What the Happy references in a channel's messages read as, as an agent
  * chat's do (desktop's HappyMessagingView `references`): a tag or a Happy
@@ -205,22 +262,36 @@ internal fun ChannelReferences?.resolved(text: String): String =
 internal fun ChannelReferences?.plain(text: String): String =
     if (this == null) text else ConversationRowBuilder.plain(text, references)
 
-/** Highlight only names identified by the wire, and preserve the regular Markdown block tree. */
+/**
+ * Highlight only names identified by the wire, and the literal `@happy`
+ * ([HappyAgent.SUMMONS]) as a mention whether or not it summoned anyone;
+ * preserve the regular Markdown block tree.
+ */
 internal fun channelMarkdown(text: String, ids: List<String>, me: String?, nameOf: (String) -> String): List<MarkdownBlock> {
     val blocks = parseMessageMarkdown(text)
     val names = ids.associate { "@${nameOf(it)}" to (if (it == me) SpanStyle.OwnMention else SpanStyle.Mention) }
     val people = ids.associateBy { "@${nameOf(it)}" }
-    if (names.isEmpty()) return blocks
-    val pattern = Regex("(?<![\\p{L}\\p{N}_@])(?:${names.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{N}_])")
+    val summons = HappyAgent.SUMMONS.containsMatchIn(text)
+    if (names.isEmpty() && !summons) return blocks
+    val pattern = if (names.isEmpty()) null else Regex("(?<![\\p{L}\\p{N}_@])(?:${names.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{N}_])")
     fun spans(items: List<MarkdownSpan>) = items.flatMap { span ->
         if (span.url != null || span.math != null || SpanStyle.Code in span.styles) return@flatMap listOf(span)
+        val matches = (pattern?.findAll(span.text).orEmpty() + if (summons) HappyAgent.SUMMONS.findAll(span.text) else emptySequence())
+            .sortedBy { it.range.first }.toList()
+        if (matches.isEmpty()) return@flatMap listOf(span)
         buildList {
             var offset = 0
-            for (match in pattern.findAll(span.text)) {
+            for (match in matches) {
                 val start = match.range.first
+                if (start < offset) continue
                 if (start > offset) add(span.copy(text = span.text.substring(offset, start)))
+                val person = people[match.value]
                 // The person's own link: a tap opens them where the page opens people ([com.slopus.happy.ui.browser.LocalPersonOpener]).
-                add(span.copy(text = match.value, styles = span.styles + names.getValue(match.value), url = "happy://users/${people.getValue(match.value)}"))
+                // `@happy` is nobody's: a chip that opens nothing.
+                add(
+                    if (person != null) span.copy(text = match.value, styles = span.styles + names.getValue(match.value), url = "happy://users/$person")
+                    else span.copy(text = match.value, styles = span.styles + SpanStyle.Mention),
+                )
                 offset = match.range.last + 1
             }
             if (offset < span.text.length) add(span.copy(text = span.text.substring(offset)))
@@ -325,6 +396,9 @@ internal fun ChannelTranscript(
         wallpaper = true,
         onOpenPerson = actions.onOpenPerson,
         onOpenArtifact = actions.onOpenArtifact,
+        onOpenSpace = actions.onOpenSpace,
+        onOpenReply = actions.onOpenMessage,
+        loadDigest = media?.let { access -> { digest: String -> access.digest(digest) } },
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
         messageExtras = { messageId, own ->
@@ -352,7 +426,10 @@ internal fun ChannelTranscript(
             opened = ArrayList(if (key in opened) opened - key else opened + key)
         },
         personFace = { person ->
-            androidx.compose.foundation.layout.Box(Modifier.testTag(ChannelTags.FACE)) { PersonFace(people[person.id], person.id, 28.dp) }
+            androidx.compose.foundation.layout.Box(Modifier.testTag(ChannelTags.FACE)) {
+                // A member's @happy agent wears Happy's own face, whoever it is for.
+                if (person.agent != null) com.slopus.happy.ui.connection.ChiefOfStaffMark(28.dp, 14.dp) else PersonFace(people[person.id], person.id, 28.dp)
+            }
         },
         // Nobody edits or answers the server's own lines; whoever may delete others' messages may delete them.
         serviceMenu = { row ->
@@ -364,6 +441,10 @@ internal fun ChannelTranscript(
         personMenu = { row ->
             val message = messages[row.messageId]
             if (message == null) emptyList() else buildList {
+                // The reader's own agent's message is their way into its conversation.
+                val agentId = message.agent?.takeIf { it.ownerUserId == me }?.agentId
+                val openAgent = actions.onOpenAgent
+                if (agentId != null && openAgent != null) add(CopyMenuAction(resources.getString(R.string.messaging_open_my_agent), Ionicon.ChatbubblesOutline, ChannelTags.MENU_AGENT) { openAgent(agentId) })
                 if (row.person?.own == false) add(CopyMenuAction(resources.getString(R.string.messaging_mark_unread_here), Ionicon.ChatbubbleEllipsesOutline, ChannelTags.MENU_UNREAD) { actions.onMarkUnread(message) })
                 if (!message.deleted && row.person?.own == true) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
                 if (!message.deleted && (row.person?.own == true || admin)) add(CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message })

@@ -84,4 +84,13 @@
     <plurals name="messaging_member_count">
         <item quantity="other">メンバー %1$d 人</item>
     </plurals>
+    <string name="messaging_agent_for">%1$s さん用</string>
+    <string name="messaging_your_agent">あなたのエージェント</string>
+    <string name="messaging_replying_to">%1$s への返信</string>
+    <string name="messaging_replying_to_message">メッセージへの返信</string>
+    <string name="messaging_open_my_agent">自分の Happy との会話を開く</string>
+    <string name="messaging_agent_thinking">Happy（%1$s さん用）が考え中…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="other">%1$d 件の Happy エージェントが考え中…</item>
+    </plurals>
 </resources>

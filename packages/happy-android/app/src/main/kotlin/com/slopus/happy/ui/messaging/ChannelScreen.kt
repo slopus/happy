@@ -90,6 +90,7 @@ object ChannelTags {
     const val MENU_UNREAD = "channel.menu.unread"
     const val MENU_COPY_LINK = "channel.menu.copyLink"
     const val MENU_PIN = "channel.menu.pin"
+    const val MENU_AGENT = "channel.menu.agent"
     const val START = "channel.start"
     const val WALLPAPER = "channel.wallpaper"
 }
@@ -131,7 +132,25 @@ class ChannelScreenActions(
     val artifactThumbnails: com.slopus.happy.ui.artifacts.ArtifactThumbnails? = null,
     /** Joins the public channel read before joining ([ChannelView.preview]). */
     val onJoin: () -> Unit = {},
+    /** Brings a message a reply quotes on screen ([com.slopus.happy.messaging.ChannelFeed.goTo]); null where nothing does. */
+    val onOpenMessage: ((messageId: String) -> Unit)? = null,
+    /** Opens a Space an agent posted; null where Spaces don't open here. */
+    val onOpenSpace: ((com.slopus.happy.spaces.SpaceResult) -> Unit)? = null,
+    /** Opens the reader's own @happy agent's conversation, by its ID. */
+    val onOpenAgent: ((agentId: String) -> Unit)? = null,
 )
+
+/**
+ * "Happy (for Ann) is thinking…" while one member's @happy agent works on a
+ * message here, "2 Happy agents are thinking…" for more, by whom they act
+ * for ([owners]); null for none.
+ */
+@Composable
+internal fun agentThinkingWords(owners: List<String>): String? = when (owners.size) {
+    0 -> null
+    1 -> stringResource(R.string.messaging_agent_thinking, owners[0])
+    else -> pluralStringResource(R.plurals.messaging_agents_thinking, owners.size, owners.size)
+}
 
 /** What the page under the bar shows. */
 private enum class ChannelPhase { Missing, Failed, Loading, Rows }
@@ -147,7 +166,9 @@ private enum class ChannelPhase { Missing, Failed, Loading, Rows }
  *   settings); at the end one 48 action with a 24 people glyph, which
  *   opens them too. The status line is the channel's topic, else how many
  *   members; a group DM's how many members; a DM with one person their
- *   role, else "Direct message". No faces, no divider.
+ *   role, else "Direct message". Someone typing, else a member's @happy
+ *   agent at work ("Happy (for Ann) is thinking…"), says so in its place.
+ *   No faces, no divider.
  * - **Transcript**: the agent chat's list, running under the bar and the
  *   dock, its newest row resting on the composer from the first frame.
  *   Opened on unread messages, it is put on "New messages" before it is
@@ -217,7 +238,9 @@ internal fun ChannelScreen(
     }
     val title = if (channel != null && !channel.isDm) "# $names" else names
     val members = channel?.memberCount ?: 0
-    val status = com.slopus.happy.ui.conversation.typingWords(typing) ?: when {
+    // Who is typing, else whose @happy is at work, says itself in the status line's place.
+    val thinking = agentThinkingWords(view.agentsWorking.map { nameOf(it.ownerUserId) }.distinct())
+    val status = com.slopus.happy.ui.conversation.typingWords(typing) ?: thinking ?: when {
         channel == null -> ""
         channel.isDm && dmPeople.size <= 1 -> dmPeople.firstOrNull()?.let { people[it]?.role } ?: stringResource(R.string.messaging_direct_message)
         !channel.isDm && channel.topic.isNotBlank() -> channel.topic

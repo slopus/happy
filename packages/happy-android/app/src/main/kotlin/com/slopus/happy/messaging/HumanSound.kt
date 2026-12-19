@@ -10,7 +10,8 @@ import com.slopus.happy.R
 
 /**
  * Which messages from people are heard while the app is open: one by
- * someone else (never a service message, which nobody wrote), in a channel or DM that tells the reader of it (every
+ * someone else or by an @happy agent, the reader's own included (never a
+ * service message, which nobody wrote), in a channel or DM that tells the reader of it (every
  * message, or one that mentions them where only those are told; never a
  * muted one), that isn't the conversation on the screen, and that just
  * happened: the journal replays what was missed after every connect, and a
@@ -22,10 +23,11 @@ class HumanSoundWatch(private val clock: () -> Long = System::currentTimeMillis)
 
     @Synchronized
     fun heard(message: ChannelMessage, joined: JoinedChannel?, me: String?, onScreen: String?): Boolean {
-        if (me == null || message.deleted || message.isService || message.authorUserId == me) return false
+        if (me == null || message.deleted || message.isService || message.writtenBy(me)) return false
         val told = when (joined?.membership?.notify ?: return false) {
             NotifyLevel.All -> true
-            NotifyLevel.Mentions -> me in message.mentions
+            // The reader's own @happy agent answering them tells them, as its push does.
+            NotifyLevel.Mentions -> me in message.mentions || message.agent?.ownerUserId == me
             NotifyLevel.None -> false
         }
         if (!told || message.channelId == onScreen) return false

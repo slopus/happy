@@ -34,6 +34,8 @@ import com.slopus.happy.messaging.MessagingRefusal
 import com.slopus.happy.messaging.MessagingSource
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.currentNetworkProblem
+import com.slopus.happy.ui.conversation.openConversation
+import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.ui.page
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -282,7 +284,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         val (plain, ids) = channelDraftMessage(route.send, members)
         feed.send(plain, ids)
     }
-    val actions = remember(feed, work, resources, context, features.reactions) {
+    val spacesAvailable by session.spacesAvailable.collectAsStateWithLifecycle()
+    val actions = remember(feed, work, resources, context, features.reactions, spacesAvailable) {
         ChannelScreenActions(
             onBack = { nav.popBackStack() },
             onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
@@ -322,6 +325,9 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             artifactCovers = session.feedCovers,
             artifactThumbnails = thumbnails,
             onJoin = { work.run(context) { source.join(route.channelId) } },
+            onOpenMessage = { id -> holder.viewModelScope.launch { goTo(id) } },
+            onOpenSpace = { space: com.slopus.happy.spaces.SpaceResult -> nav.openSpace(com.slopus.happy.ui.spaces.SpaceRoute(route.connectionId, space.id, space.preview)) }.takeIf { spacesAvailable },
+            onOpenAgent = { agentId -> nav.openConversation(route.connectionId, agentId) },
         )
     }
     // A tag or a Happy link in a message reads as the agent chat's do: under the live name of what it
@@ -334,6 +340,9 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         for (text in view.messages.map { it.text } + view.pending.map { it.text }) {
             reader.read(com.slopus.happy.references.HappyReferences.linkTags(text, session::isHere))
         }
+        // The artifacts agents posted, for their live titles and their cards' covers.
+        val posted = view.messages.flatMap { it.embeds }.filterIsInstance<com.slopus.happy.messaging.MessageEmbed.Artifact>().map { it.artifactId }.distinct()
+        if (posted.isNotEmpty()) reader.read(posted.joinToString("") { "<happy-artifact id=\"$it\"/>" })
     }
     // A link opens what it names here, as in an agent chat; anything else as the app opens links.
     val happyLinks = com.slopus.happy.ui.connection.LocalHappyLinks.current
@@ -488,6 +497,7 @@ private fun ChannelSettingsPage(session: AgentSession, source: MessagingSource, 
             onArchive = { view.channel?.let { channel -> work.run(context) { source.update(channel, ChannelChange(archived = true)); leaveToHome() } } },
             onNoticeClosed = { work.notice = null },
             onReceipts = { on -> work.run(context) { receipts.setEnabled(on) } },
+            onOpenAgent = { agentId -> nav.openConversation(route.connectionId, agentId) },
         )
     }
     val permissions by session.permissions.collectAsStateWithLifecycle()

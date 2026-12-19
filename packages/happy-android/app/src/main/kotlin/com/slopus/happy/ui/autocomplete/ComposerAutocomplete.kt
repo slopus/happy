@@ -336,6 +336,7 @@ private fun SuggestionCard(suggestions: List<Suggestion>, selected: Int, onSelec
                     is Suggestion.AgentCommand -> AgentCommandSuggestion(suggestion)
                     is Suggestion.FileMention -> FileMentionSuggestion(suggestion)
                     is Suggestion.Person -> PersonSuggestion(suggestion)
+                    Suggestion.Happy -> HappySuggestion()
                 }
             }
         }
@@ -472,6 +473,40 @@ private fun RowScope.PersonSuggestion(suggestion: Suggestion.Person) {
             modifier = Modifier.weight(1f).testTag(AutocompleteTags.LABEL),
         )
     }
+}
+
+/**
+ * The reader's own @happy agent, first in a channel's mention list (docs/channel-agents.md §7):
+ * Happy's face in the 32 circle, 12 before "Happy" (14 semibold), then "Your agent" (13 secondary), 12 after.
+ */
+@Composable
+private fun RowScope.HappySuggestion() {
+    val colors = HappyTheme.colors
+    Box(
+        modifier = Modifier
+            .padding(end = AutocompleteSpec.iconGap)
+            .testTag(AutocompleteTags.ICON)
+            .requiredSize(AutocompleteSpec.iconCircle)
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        com.slopus.happy.ui.connection.ChiefOfStaffMark(AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
+    }
+    Text(
+        com.slopus.happy.messaging.HappyAgent.NAME,
+        style = AutocompleteSpec.command,
+        color = colors.text,
+        maxLines = 1,
+        modifier = Modifier.padding(end = AutocompleteSpec.commandGap),
+    )
+    Text(
+        stringResource(R.string.messaging_your_agent),
+        style = AutocompleteSpec.description,
+        color = colors.textSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).testTag(AutocompleteTags.LABEL),
+    )
 }
 
 /**

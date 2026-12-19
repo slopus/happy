@@ -93,4 +93,16 @@
         <item quantity="many">%1$d участников</item>
         <item quantity="other">%1$d участника</item>
     </plurals>
+    <string name="messaging_agent_for">для %1$s</string>
+    <string name="messaging_your_agent">Ваш агент</string>
+    <string name="messaging_replying_to">Ответ %1$s</string>
+    <string name="messaging_replying_to_message">Ответ на сообщение</string>
+    <string name="messaging_open_my_agent">Открыть мой разговор с Happy</string>
+    <string name="messaging_agent_thinking">Happy (для %1$s) думает…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="one">%1$d агент Happy думает…</item>
+        <item quantity="few">%1$d агента Happy думают…</item>
+        <item quantity="many">%1$d агентов Happy думают…</item>
+        <item quantity="other">%1$d агента Happy думают…</item>
+    </plurals>
 </resources>
