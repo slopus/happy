@@ -14,9 +14,9 @@ final class HomeCardsTests: XCTestCase {
         var listStatus = 200
         var cards = #"""
         {"cards":[
-          {"id":"audit-deps","title":"Audit a dependency","text":"Check one package for risk","icon":"🔍","action":{"label":"Audit the dependency"}},
-          {"id":"grinder","title":"Compare grinders","text":"","icon":"https://example.com/g.png","action":{"label":"Build grinder comparison"}},
-          {"id":"blank","title":"No icon","text":"Plain","icon":null,"action":{"label":"Go"}},
+          {"id":"audit-deps","title":"Audit a dependency","text":"Check one package for risk","emoji":"🔍","image":null,"action":{"label":"Audit the dependency"}},
+          {"id":"grinder","title":"Compare grinders","text":"","emoji":null,"image":{"url":"/v0/home-cards/images/abc","digest":"abc","mime":"image/png","width":512,"height":256,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI"},"action":{"label":"Build grinder comparison"}},
+          {"id":"blank","title":"No icon","text":"Plain","emoji":null,"image":null,"action":{"label":"Go"}},
           {"id":"broken","title":"No action"},
           {"title":"No id","action":{"label":"x"}}]}
         """#
@@ -51,16 +51,19 @@ final class HomeCardsTests: XCTestCase {
         let cards = try await AgentClient(transport: CardServer(), token: "t").homeCards()
         XCTAssertEqual(cards, [
             HomeCard(id: "audit-deps", title: "Audit a dependency", text: "Check one package for risk", icon: .emoji("🔍"), actionLabel: "Audit the dependency"),
-            HomeCard(id: "grinder", title: "Compare grinders", text: "", icon: .image(URL(string: "https://example.com/g.png")!), actionLabel: "Build grinder comparison"),
+            HomeCard(id: "grinder", title: "Compare grinders", text: "", icon: .image(HomeCard.Image(path: "/v0/home-cards/images/abc", digest: "abc", width: 512, height: 256, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI")), actionLabel: "Build grinder comparison"),
             HomeCard(id: "blank", title: "No icon", text: "Plain", icon: nil, actionLabel: "Go"),
         ])
     }
 
-    func testAnIconIsAnAddressOnlyWhenItStartsWithHTTPS() {
-        XCTAssertEqual(HomeCard.Icon.read("http://example.com/a.png"), .emoji("http://example.com/a.png"))
-        XCTAssertEqual(HomeCard.Icon.read("  "), nil)
-        XCTAssertEqual(HomeCard.Icon.read(nil), nil)
-        XCTAssertEqual(HomeCard.Icon.read("🧪"), .emoji("🧪"))
+    func testAPictureStandsOverAnEmojiAndOnlyAServerPathIsAPicture() {
+        let picture: JSONValue = .object(["url": .string("/v0/home-cards/images/d"), "digest": .string("d"), "width": .number(64), "height": .number(64), "thumbhash": .string("")])
+        XCTAssertEqual(HomeCard.Icon.read(emoji: .string("🧪"), image: picture), .image(HomeCard.Image(path: "/v0/home-cards/images/d", digest: "d", width: 64, height: 64, thumbhash: nil)))
+        let elsewhere: JSONValue = .object(["url": .string("https://example.com/a.png"), "digest": .string("d")])
+        XCTAssertEqual(HomeCard.Icon.read(emoji: .string("🧪"), image: elsewhere), .emoji("🧪"), "an address off the server is never fetched")
+        XCTAssertEqual(HomeCard.Icon.read(emoji: .null, image: elsewhere), nil)
+        XCTAssertEqual(HomeCard.Icon.read(emoji: .string("  "), image: .null), nil)
+        XCTAssertEqual(HomeCard.Icon.read(emoji: nil, image: nil), nil)
     }
 
     func testStartingSendsTheModeAndTheTaskIdAndAnswersTheAgent() async throws {

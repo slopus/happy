@@ -20,6 +20,10 @@ final class HomeCardsView: UIView {
     }
 
     private(set) var isExpanded = false
+    /// The connection's pictures, for cards whose icon is one.
+    var images: Images? {
+        didSet { pillIcon.images = images }
+    }
     /// The stack opened or the list closed.
     var onExpand: ((Bool) -> Void)?
     /// A card's action tapped.
@@ -120,7 +124,7 @@ final class HomeCardsView: UIView {
     private func show() {
         for view in cardViews { view.removeFromSuperview() }
         cardViews = cards.map { card in
-            let view = HomeCardView(card: card)
+            let view = HomeCardView(card: card, images: images)
             view.onStart = { [weak self] in self?.onStart?(card) }
             list.addSubview(view)
             return view
@@ -263,11 +267,12 @@ final class HomeCardView: UIView {
     private let text = UILabel()
     let button = UIButton(type: .system)
 
-    init(card: HomeCard) {
+    init(card: HomeCard, images: Images?) {
         self.card = card
         super.init(frame: .zero)
         Self.styleSurface(self)
         accessibilityIdentifier = "home-card-\(card.id)"
+        icon.images = images
         icon.icon = card.icon
         title.text = card.title
         title.font = Fonts.ui(.semiBold, size: 17)
@@ -339,14 +344,16 @@ final class HomeCardView: UIView {
     }
 }
 
-/// A card's icon: an emoji drawn large, or a picture read from its address,
-/// rounded; nothing for none.
+/// A card's icon: an emoji drawn large, or the server's picture over its
+/// ThumbHash (transparency kept), read through the connection's `Images`
+/// as avatars are (`MarkPicture`); nothing for none.
 final class HomeCardIconView: UIView {
     private let size: CGFloat
     private let emoji = UILabel()
     private let picture = UIImageView()
-    private var reading: Task<Void, Never>?
-    private static let pictures = NSCache<NSURL, UIImage>()
+    private let mark = MarkPicture()
+    /// The connection's pictures, which reads them with its credentials.
+    weak var images: Images?
 
     init(size: CGFloat) {
         self.size = size
@@ -356,7 +363,7 @@ final class HomeCardIconView: UIView {
         emoji.textAlignment = .center
         emoji.adjustsFontSizeToFitWidth = true
         emoji.minimumScaleFactor = 0.5
-        picture.contentMode = .scaleAspectFill
+        picture.contentMode = .scaleAspectFit
         picture.clipsToBounds = true
         picture.layer.cornerRadius = size * 0.25
         picture.layer.cornerCurve = .continuous
@@ -369,36 +376,23 @@ final class HomeCardIconView: UIView {
     var icon: HomeCard.Icon? {
         didSet {
             guard icon != oldValue else { return }
-            reading?.cancel()
-            reading = nil
+            mark.cancel()
             switch icon {
             case .emoji(let text):
                 emoji.text = text
                 emoji.isHidden = false
                 picture.isHidden = true
-            case .image(let url):
+                picture.image = nil
+            case .image(let image):
                 emoji.isHidden = true
                 picture.isHidden = false
-                picture.image = Self.pictures.object(forKey: url as NSURL)
-                if picture.image == nil { read(url) }
+                // Its path names its digest, so a changed picture is read afresh.
+                mark.load(image.path, thumbhash: image.thumbhash, pixels: Int(size * 3), images: images, into: picture)
             case nil:
                 emoji.isHidden = true
                 picture.isHidden = true
+                picture.image = nil
             }
-        }
-    }
-
-    /// Read off the main thread; one that fails leaves the room empty.
-    private func read(_ url: URL) {
-        let pixels = Int(size * 3)
-        reading = Task { [weak self] in
-            let image = await Task.detached(priority: .utility) { () -> UIImage? in
-                guard let data = try? await URLSession.shared.data(from: url).0 else { return nil }
-                return Images.decode(data, maxPixels: pixels)
-            }.value
-            guard !Task.isCancelled, let self, let image else { return }
-            Self.pictures.setObject(image, forKey: url as NSURL)
-            if icon == .image(url) { picture.image = image }
         }
     }
 
