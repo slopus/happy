@@ -316,8 +316,12 @@ enum CloudScreens {
             let (access, grant) = admission.token
             var member = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
             if member.needsProfile {
-                // The name the account already has; without one, the profile step asks at Complete.
-                guard let name = await flow.suggestedName(for: member) else { return nil }
+                // The name the account already has, else one made from its email: an
+                // account with an email alone gets its setup steps too, never dead cards.
+                var name = appleName
+                if name == nil { name = await flow.someName(for: member) }
+                if name == nil { name = (try? await account.me())?.email.flatMap(ProfileName.from(email:)) }
+                guard let name else { return nil }
                 let named = member
                 member = try await inTime(handle) { try await flow.saveProfile(name, for: named) }
             }
