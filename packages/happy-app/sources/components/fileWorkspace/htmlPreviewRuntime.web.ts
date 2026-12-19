@@ -1,4 +1,3 @@
-import { buildHtmlFilePreview as buildStaticHtmlFilePreview } from './htmlPreviewBundle';
 import { resolvePreviewPath } from './previewResources';
 import { encodeBase64 } from '@/encryption/base64';
 import { t } from '@/text';
@@ -8,6 +7,7 @@ const imageMime: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg',
 
 /** Adds scoped, event-driven image reads to the Web-only interactive sandbox. */
 export async function buildHtmlFilePreview(content: string, path: string, root: string, read: (path: string) => Promise<Uint8Array>) {
+    const { buildHtmlFilePreview: buildStaticHtmlFilePreview } = await import('./htmlPreviewBundle');
     const bundle = await buildStaticHtmlFilePreview(content, path, root, read);
     const channel = crypto.randomUUID();
     let disposed = false;

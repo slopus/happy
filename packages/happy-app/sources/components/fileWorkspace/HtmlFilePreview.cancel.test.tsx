@@ -23,16 +23,23 @@ beforeEach(() => {
 it.each(['unmount', 'file change', 'refresh'] as const)('stops the real static builder from reading later images after %s', async action => {
     const calls: string[] = [];
     let release!: (bytes: Uint8Array) => void;
+    let markFirstReadStarted!: () => void;
     const firstRead = new Promise<Uint8Array>(resolve => { release = resolve; });
+    const firstReadStarted = new Promise<void>(resolve => { markFirstReadStarted = resolve; });
     const image = new TextEncoder().encode('image');
     vi.mocked(readWorkspaceBytes).mockImplementation(async (_session, file) => {
         calls.push(file);
-        return calls.length === 1 ? firstRead : image;
+        if (calls.length === 1) {
+            markFirstReadStarted();
+            return firstRead;
+        }
+        return image;
     });
     const content = '<img src="one.png"><img src="two.png"><img src="three.png">';
     const preview = (path = '/work/index.html', revision = 0, html = content) => <HtmlFilePreview sessionId="s" path={path} root="/work" content={html} revision={revision} />;
     let renderer: any;
     await act(async () => { renderer = TestRenderer.create(preview()); });
+    await act(async () => { await firstReadStarted; });
     try {
         expect(calls).toEqual(['/work/one.png']);
         await act(async () => {
