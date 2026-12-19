@@ -18,6 +18,7 @@
     <string name="forms_record_expired_cancel">Scaduto — annullato automaticamente</string>
     <string name="forms_record_expired_default">Scaduto — scelto automaticamente “%1$s”</string>
     <string name="forms_record_expired">Scaduto</string>
+    <string name="forms_record_pending">In attesa di risposta</string>
     <string name="forms_record_canceled">Annullato</string>
     <string name="forms_record_superseded">Sostituito da una richiesta più recente</string>
     <string name="forms_device_desktop">Desktop</string>

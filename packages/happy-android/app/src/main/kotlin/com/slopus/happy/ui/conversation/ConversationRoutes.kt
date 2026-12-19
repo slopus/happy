@@ -656,10 +656,32 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             }
         }
     }
+    // The server's GenUI forms (health's `genuiForms`): its own wait in the tray over the composer, and a call
+    // that raised one shows its record line in place of the inline card or question. Off, nothing changes.
+    val formsOn by session.genuiForms.on.collectAsStateWithLifecycle()
+    val formsAgent = conversation.agentId.takeIf { formsOn && it.isNotEmpty() }
+    if (formsAgent != null) LaunchedEffect(session, formsAgent) { session.genuiForms.watch(formsAgent) }
+    val allForms by session.genuiForms.forms.collectAsStateWithLifecycle()
+    val formsHere = remember(allForms, formsAgent) { if (formsAgent == null) emptyList() else allForms.filter { it.agentId == formsAgent } }
+    val formsPending = remember(formsHere, formsAgent) { if (formsAgent == null) emptyList() else com.slopus.happy.forms.FormOrder.pending(formsHere, formsAgent) }
+    val formTray = remember(session, conversation) {
+        com.slopus.happy.ui.forms.FormTrayState(session.genuiForms.source { formDevice(graph) })
+    }
+    val shownState = remember(state, formsHere, formsAgent) {
+        if (formsAgent == null) {
+            state
+        } else {
+            val byCall = com.slopus.happy.forms.FormRows.byCall(formsHere)
+            state.copy(
+                rows = com.slopus.happy.forms.FormRows.replace(state.rows, byCall),
+                question = state.question?.takeUnless { com.slopus.happy.forms.FormRows.raised(it.id, byCall) },
+            )
+        }
+    }
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
-            state = state,
+            state = shownState,
             opensAttach = route.attach,
             roleCanSend = roleCanSend,
             roleCanCompose = permissions.canWrite,
@@ -678,6 +700,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             task = task,
             privateTask = session.catalog.value.isPrivate(taskJson),
             homeCards = if (route.agentId == null || state.newWork != null) HomeCardsShown(homeCards, startingCard, startCard) else null,
+            formTray = { if (formsAgent != null) com.slopus.happy.ui.forms.FormTray(formsPending, formTray) },
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,
@@ -858,3 +881,11 @@ internal fun rememberKeptMedia(graph: AppGraph, session: AgentSession, agentId: 
         }
     }
 }
+
+/** This phone, as a form's answer names it for the audit: its installation ID, the app's version and its model. Read off the main thread. */
+private fun formDevice(graph: AppGraph) = com.slopus.happy.forms.FormDevice(
+    deviceId = graph.installationId.getOrCreate(),
+    platform = "android",
+    appVersion = com.slopus.happy.BuildConfig.VERSION_NAME,
+    name = android.os.Build.MODEL,
+)

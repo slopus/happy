@@ -61,6 +61,8 @@ data class ToolUse(
     val summary: String? = null,
     val preview: DevPreview? = null,
     val space: com.slopus.happy.spaces.SpaceResult? = null,
+    /** The GenUI form the call raised ([com.slopus.happy.forms.FormRows]); null for none. */
+    val formRef: com.slopus.happy.forms.FormRef? = null,
 ) {
     val running: Boolean get() = status == "running"
     val failed: Boolean get() = status == "failed"
@@ -692,6 +694,7 @@ class ConversationRowBuilder(
             val tool = ToolUse(
                 call.name, call.status, call.presentation, skill, call.id, ToolHint.of(call), ToolSummary.of(call.name, call.arguments),
                 DevPreview.of(call, agentId), com.slopus.happy.spaces.SpaceResult.of(call),
+                com.slopus.happy.forms.FormWire.ref(call.formRef),
             )
             return when (val p = call.presentation) {
                 is Presentation.GenUi -> listOf(

@@ -18,6 +18,7 @@
     <string name="forms_record_expired_cancel">已過期 — 已自動取消</string>
     <string name="forms_record_expired_default">已過期 — 已自動選擇「%1$s」</string>
     <string name="forms_record_expired">已過期</string>
+    <string name="forms_record_pending">等待回答</string>
     <string name="forms_record_canceled">已取消</string>
     <string name="forms_record_superseded">已被新的要求取代</string>
     <string name="forms_device_desktop">桌面版</string>

@@ -249,6 +249,12 @@ data class AgentFeed(
 ) {
     val conversations: List<AgentFeedRow.Conversation> get() = rows.filterIsInstance<AgentFeedRow.Conversation>()
 
+    /** Each conversation's row with the GenUI forms waiting there ([AgentFeedRow.Conversation.forms]); [forms] by agent ID. */
+    fun withForms(forms: Map<String, com.slopus.happy.forms.PendingSummary>): AgentFeed {
+        if (forms.isEmpty() && rows.none { (it as? AgentFeedRow.Conversation)?.forms != null }) return this
+        return copy(rows = rows.map { row -> if (row is AgentFeedRow.Conversation && row.forms != forms[row.agentId]) row.copy(forms = forms[row.agentId]) else row })
+    }
+
     /** The name home shows for [agentId]'s row; null if home has no row for it or the row has no name yet. */
     fun title(agentId: String): String? = rows.firstNotNullOfOrNull { row ->
         (row as? AgentFeedRow.Conversation)?.takeIf { it.agentId == agentId }?.title

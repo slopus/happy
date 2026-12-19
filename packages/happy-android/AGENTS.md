@@ -3508,12 +3508,11 @@ frame is per-element Compose work (composition and text measure), not text
 length or glyphs. Charts record into a layer per size and glyphs are decoded
 once per density, so neither is redone as rows enter or a list scrolls.
 
-### GenUI Forms (prototype)
+### GenUI Forms
 
 Every "ask a human" (agent questions, permission and sandbox prompts,
 joining a private computer, handbook reviews, secret requests) becomes one
-form (happy-cluster `docs/genui-forms.md`, contract v1.1, branch
-`genui-forms-api`). `forms/` holds the model (`FormRequest`, read leniently
+form (happy-cluster `docs/genui-forms.md`, contract v1.2). `forms/` holds the model (`FormRequest`, read leniently
 by `FormWire`), `FormSource`, the one seam to the server, with
 `HttpFormSource` for its routes and `form.*` events, and `FormLook`: only
 `origin == "system" && security` gets the security glyph (a small shield
@@ -3534,10 +3533,23 @@ pinned. A foot shows the time left in plain figures, red only in its last
 10 s. A ```diff fence folds behind "Show changes". The transcript keeps
 one line per settled form (`ConversationRow.FormRecord`, `FormRecordRow`);
 home shows the label in textSecondary and a neutral count
-(`AgentFeedRow.Conversation.forms`). Nothing reads `HttpFormSource` yet: it waits for health's `capabilities.genuiForms`. Debug
-builds: `FormsFixturesActivity` (`--es forms.scene chat|list`,
+(`AgentFeedRow.Conversation.forms`, through `AgentFeed.withForms`).
+Live, `AgentSession.genuiForms` (`HttpFormSource`) is followed only while
+bootstrap health says `capabilities.genuiForms: true` (not
+`capabilities.forms`, the older Gen UI forms): each (re)connect reads
+`/v0/forms/pending` and every chat `watch`ed (the open ones,
+`/v0/agents/:id/forms?status=all`), `form.*` events keep both current, the
+greater `version` winning (`FormMerge`), and answers carry the
+`X-Happy-Device-*` headers. Only then does `ConversationEntry` pass the tray
+and run `FormRows`: a call with `formRef`, or one a form names by
+`toolCallId`, shows its record line in place of its card, Ask row or docked
+question, the record preferring the tray's copy of the form (live status,
+who answered) over the block's projection. Off, every chat is exactly as
+before. Debug builds: `FormsFixturesActivity` (`--es forms.scene chat|list`,
 `--es forms.theme dark`, `--es forms.only join|handbook|question|secret|readonly`,
-`--ei forms.page 1`, `--ez forms.resolved true`); `FormTrayTest`.
+`--ei forms.page 1`, `--ez forms.resolved true`, `--ez forms.live true` for
+the legacy join card swapped by `FormRows`, `--ez forms.off true` for the
+same chat without the capability); `FormTrayTest`, `FormWiringTest`.
 
 ### Mermaid
 

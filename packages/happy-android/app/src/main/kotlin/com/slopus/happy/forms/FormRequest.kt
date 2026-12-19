@@ -207,7 +207,7 @@ object FormWire {
             outcome = o.str("outcome")?.let(::outcome),
             serverAction = (o["serverAction"] as? JsonObject)?.str("type"),
             serverActionTarget = ((o["serverAction"] as? JsonObject)?.get("params") as? JsonObject)?.let { it.str("computerName") ?: it.str("name") },
-            version = o.str("version"),
+            version = o.str("version") ?: o.long("version")?.toString(),
         )
     }
 
@@ -259,7 +259,7 @@ object FormWire {
         else -> FormKind.Other
     }
 
-    private fun outcome(value: String): FormOutcome = when (value) {
+    fun outcome(value: String): FormOutcome = when (value) {
         "approved" -> FormOutcome.Approved
         "denied" -> FormOutcome.Denied
         "applied" -> FormOutcome.Applied

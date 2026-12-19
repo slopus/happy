@@ -32,6 +32,7 @@ import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationSignal
 import com.slopus.happy.forms.FormOrder
 import com.slopus.happy.forms.FormRef
+import com.slopus.happy.forms.FormRows
 import com.slopus.happy.forms.PendingSummary
 import com.slopus.happy.ui.connection.AgentHomeItem
 import com.slopus.happy.ui.connection.AgentHomeList
@@ -69,6 +70,10 @@ class FormsFixturesActivity : ComponentActivity() {
         val only = intent.getStringExtra("forms.only")
         val resolved = intent.getBooleanExtra("forms.resolved", false)
         val arrive = intent.getBooleanExtra("forms.arrive", false)
+        // `forms.live`: the chat carries the legacy join card with its `formRef`, swapped for its record as the live
+        // route does (FormRows); `forms.off`: the same chat as a server without `genuiForms` shows it, card and no tray.
+        val live = intent.getBooleanExtra("forms.live", false)
+        val off = intent.getBooleanExtra("forms.off", false)
         val forms = FormFixtures.all(now).let { all ->
             when {
                 arrive -> all.filter { !it.pending }
@@ -89,7 +94,7 @@ class FormsFixturesActivity : ComponentActivity() {
         }
         val tray = FormTrayState(source, start = intent.getIntExtra("forms.page", 0))
         val conversation = Conversation(
-            api = ConversationApi(script(now)),
+            api = ConversationApi(script(now, legacy = live || off)),
             signals = MutableSharedFlow<ConversationSignal>(extraBufferCapacity = 8),
             scope = lifecycleScope,
             agentId = FormFixtures.AGENT,
@@ -111,10 +116,15 @@ class FormsFixturesActivity : ComponentActivity() {
                                 .sortedByDescending { it.response?.answeredAt ?: it.createdAt }
                                 .map { ConversationRow.FormRecord("form:${it.id}", FormRef(it.id, it.kind, it.title, it.status), it) }
                         }
+                        val shown = when {
+                            off -> state
+                            live -> remember(state, all) { state.copy(rows = FormRows.replace(state.rows, FormRows.byCall(all))) }
+                            else -> state.copy(rows = records + state.rows)
+                        }
                         ConversationScreen(
-                            state.copy(rows = records + state.rows),
+                            shown,
                             remember { ConversationScreenActions() },
-                            formTray = { FormTray(pending, tray) },
+                            formTray = { if (!off) FormTray(pending, tray) },
                         )
                     }
                 }
@@ -146,14 +156,22 @@ class FormsFixturesActivity : ComponentActivity() {
         }
     }
 
-    private fun script(now: Long): AgentRequest = { _, path, _, _ ->
+    private fun script(now: Long, legacy: Boolean = false): AgentRequest = { _, path, _, _ ->
         val route = path.substringBefore('?')
+        // The legacy card a join_computer call drew before the tray, and the form it raised.
+        val joinCall = if (!legacy) "" else """,{"type":"tool_call","id":"call_join","name":"join_computer","status":"completed",""" +
+            """"result":{"status":"approval_pending","formId":"frm_join"},""" +
+            """"presentation":{"type":"gen_ui","document":{"genuiRender":1,"root":"root","elements":{""" +
+            """"root":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","body"]},""" +
+            """"title":{"type":"text","props":{"role":"title","spans":[{"text":"Legacy card: let Deploy bot use core?"}]}},""" +
+            """"body":{"type":"text","props":{"spans":[{"text":"Approve or deny in Settings › Compute."}]}}}}},""" +
+            """"formRef":{"formId":"frm_join","kind":"join_computer","title":"Let “Deploy bot” use core?","status":"pending","outcome":null}}"""
         when {
             route.endsWith("/bootstrap") -> ok("""{"agent":{"id":"${FormFixtures.AGENT}","workspaceId":"w1","status":"idle","title":"Ship the Android build"},"mode":null,"draft":{"value":null,"updatedAt":null},"pending":[]}""")
             route.endsWith("/messages") && "before=" !in path -> ok(
                 """{"runs":[{"id":"r0","status":"completed","startedAt":${now - 4_000_000},"endedAt":${now - 3_900_000},"reason":"completed","messages":[""" +
                     """{"id":"u0","role":"user","createdAt":${now - 4_000_000},"status":"accepted","delivery":"queue","mode":null,"runId":"r0","metadata":{},"content":[{"type":"text","text":"Build the Android release on a Mac mini and upload the symbols."}]},""" +
-                    """{"id":"m0","role":"agent","createdAt":${now - 3_990_000},"metadata":{},"content":[{"type":"text","text":"On it. I need the core Mac mini for the build and a Sentry token for the symbols, so I asked for both. I also proposed a handbook step for emulators."}]}""" +
+                    """{"id":"m0","role":"agent","createdAt":${now - 3_990_000},"metadata":{},"content":[{"type":"text","text":"On it. I need the core Mac mini for the build and a Sentry token for the symbols, so I asked for both. I also proposed a handbook step for emulators."}$joinCall]}""" +
                     """]}],"hasMore":false}""",
             )
             else -> ok("{}")

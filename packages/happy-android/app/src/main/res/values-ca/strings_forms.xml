@@ -18,6 +18,7 @@
     <string name="forms_record_expired_cancel">Caducat — cancel·lat automàticament</string>
     <string name="forms_record_expired_default">Caducat — s’ha triat «%1$s» automàticament</string>
     <string name="forms_record_expired">Caducat</string>
+    <string name="forms_record_pending">Esperant resposta</string>
     <string name="forms_record_canceled">Cancel·lat</string>
     <string name="forms_record_superseded">Substituït per una sol·licitud més recent</string>
     <string name="forms_device_desktop">Escriptori</string>

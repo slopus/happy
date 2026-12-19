@@ -111,6 +111,7 @@ import com.slopus.happy.forms.FormSeverity
 import com.slopus.happy.forms.FormSource
 import com.slopus.happy.forms.FormStatus
 import com.slopus.happy.forms.FormUrgency
+import com.slopus.happy.forms.FormWire
 import com.slopus.happy.forms.PendingSummary
 import com.slopus.happy.forms.TimeoutAction
 import com.slopus.happy.genui.FormAnswer
@@ -728,13 +729,18 @@ fun FormRecordRow(form: FormRequest?, ref: FormRef?, modifier: Modifier = Modifi
     val colors = HappyTheme.colors
     val title = form?.title ?: ref?.title ?: return
     val status = form?.status ?: ref?.status ?: FormStatus.Pending
-    val outcome = form?.let { outcomeWords(it) } ?: ref?.outcome ?: statusWords(status, null)
-    val outcomeKind = form?.outcome
+    // Without the form (another device answered it, or the tray hasn't read it), the call's own projection says how it ended.
+    val outcomeKind = form?.outcome ?: ref?.outcome?.let(FormWire::outcome)
+    val outcome = form?.let { outcomeWords(it) } ?: when (outcomeKind) {
+        FormOutcome.Approved, FormOutcome.Denied, FormOutcome.Applied, FormOutcome.Dismissed -> stringResource(pastTense(outcomeKind))
+        else -> statusWords(status, null)
+    }
     val (glyph, ink) = when {
         outcomeKind == FormOutcome.Approved || outcomeKind == FormOutcome.Applied -> Ionicon.CheckmarkCircle to colors.success
         outcomeKind == FormOutcome.Denied || outcomeKind == FormOutcome.Dismissed -> Ionicon.CloseCircle to colors.textSecondary
         status == FormStatus.Answered -> Ionicon.CheckmarkCircleOutline to colors.textSecondary
         status == FormStatus.Expired -> Ionicon.TimeOutline to colors.textSecondary
+        status == FormStatus.Pending -> Ionicon.HourglassOutline to colors.textSecondary
         else -> Ionicon.RemoveCircleOutline to colors.textSecondary
     }
     val trusted = form?.let { FormLook.of(it).trusted } == true
@@ -790,6 +796,8 @@ private fun statusWords(status: FormStatus, reason: String?): String {
             FormStatus.Answered -> R.string.forms_record_answer
             FormStatus.Expired -> R.string.forms_record_expired
             FormStatus.Superseded -> R.string.forms_record_superseded
+            // Its card waits in the tray; the line only says so.
+            FormStatus.Pending -> R.string.forms_record_pending
             else -> R.string.forms_record_canceled
         },
     )

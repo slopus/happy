@@ -29,6 +29,7 @@
     <!-- %1$s is the choice made for the person. -->
     <string name="forms_record_expired_default">Expired — “%1$s” chosen automatically</string>
     <string name="forms_record_expired">Expired</string>
+    <string name="forms_record_pending">Waiting for an answer</string>
     <string name="forms_record_canceled">Canceled</string>
     <string name="forms_record_superseded">Replaced by a newer request</string>
     <!-- Where an answer was given. -->

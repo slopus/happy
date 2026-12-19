@@ -136,6 +136,7 @@ data class KeptConversation(
                 put("status", block.status)
                 block.presentation?.let { put("presentation", presentationJson(it)) }
                 block.form?.let { put("form", it) }
+                block.formRef?.let { put("formRef", it) }
                 block.arguments?.let { put("arguments", it) }
                 // As history's omitToolData: a presented call's result is read again when opened.
                 val result = block.result?.takeIf { block.presentation == null }

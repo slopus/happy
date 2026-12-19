@@ -18,6 +18,7 @@
     <string name="forms_record_expired_cancel">Wygasło — anulowane automatycznie</string>
     <string name="forms_record_expired_default">Wygasło — automatycznie wybrano „%1$s”</string>
     <string name="forms_record_expired">Wygasło</string>
+    <string name="forms_record_pending">Czeka na odpowiedź</string>
     <string name="forms_record_canceled">Anulowano</string>
     <string name="forms_record_superseded">Zastąpione nowszą prośbą</string>
     <string name="forms_device_desktop">Komputer</string>

@@ -18,6 +18,7 @@
     <string name="forms_record_expired_cancel">Истекло — отменено автоматически</string>
     <string name="forms_record_expired_default">Истекло — автоматически выбрано «%1$s»</string>
     <string name="forms_record_expired">Истекло</string>
+    <string name="forms_record_pending">Ждёт ответа</string>
     <string name="forms_record_canceled">Отменено</string>
     <string name="forms_record_superseded">Заменено новым запросом</string>
     <string name="forms_device_desktop">Компьютер</string>

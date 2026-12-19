@@ -541,6 +541,15 @@ class AgentSession internal constructor(
     /** Whether the server has home suggestion cards (happy-cluster's home cards): bootstrap health's `capabilities.homeCards`. */
     private val homeCardsAvailability = keptCapability(HOME_CARDS_AVAILABLE)
 
+    /** Whether the server raises GenUI forms (docs/genui-forms.md): bootstrap health's `capabilities.genuiForms`. */
+    private val genuiFormsAvailability = keptCapability(GENUI_FORMS_AVAILABLE)
+
+    /**
+     * The GenUI forms waiting for the person, followed while health says `genuiForms`: the tray over a chat's
+     * composer and the chat list's labels read them. Off, every chat keeps its inline cards.
+     */
+    val genuiForms = com.slopus.happy.forms.HttpFormSource(client)
+
     /** The server's home suggestion cards, read on every connect while health says `homeCards`; in memory only. */
     val homeCards = HomeCardsStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
 
@@ -916,6 +925,8 @@ class AgentSession internal constructor(
             shared = extras.shared,
         )
     }
+        // The forms waiting in each conversation, beside its title; none while the server raises none.
+        .combine(genuiForms.summaries) { feed, forms -> feed.withForms(forms) }
         .distinctUntilChanged()
         .scan(null as AgentFeed?) { previous, next -> AgentFeed.reuse(previous, next) }
         // The seed is no feed: never shown, so a cached home never blinks empty.
@@ -1507,6 +1518,7 @@ class AgentSession internal constructor(
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }
         scope.launch { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
+        scope.launch { genuiFormsAvailability.available.collectLatest { if (it) genuiForms.follow(events) } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
                 if (rejection.intent.kind == SURFACE_JOIN) {
@@ -1788,6 +1800,7 @@ class AgentSession internal constructor(
         hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
         sidebarLayoutAvailability.noteHealth(capabilities?.get("sidebarLayout") == JsonPrimitive(true))
         homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
+        genuiFormsAvailability.noteHealth(com.slopus.happy.forms.HttpFormSource.served(bootstrap.health))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
@@ -2241,6 +2254,7 @@ class AgentSession internal constructor(
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
         const val PRIVATE_TASKS_AVAILABLE = "private-tasks-available"
+        const val GENUI_FORMS_AVAILABLE = "genui-forms-available"
         const val HOME_CARDS_AVAILABLE = "home-cards-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"

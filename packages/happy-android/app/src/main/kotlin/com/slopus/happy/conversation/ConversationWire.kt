@@ -322,6 +322,8 @@ sealed interface Block {
         val cut: Boolean = false,
         /** A `gen_ui` form's state, as the server keeps it beside the presentation (`form`); [com.slopus.happy.genui.GenUiForm] reads it. */
         val form: JsonObject? = null,
+        /** The GenUI form the call raised (`formRef`): with the server's forms on, its record line stands in for the card. */
+        val formRef: JsonObject? = null,
     ) : Block {
         val running: Boolean get() = status == "running"
         val failed: Boolean get() = status == "failed"
@@ -446,6 +448,7 @@ sealed interface Block {
                         elevated = o["elevated"].bool,
                         cut = arguments?.cut == true || result?.cut == true,
                         form = o["form"].obj,
+                        formRef = o["formRef"].obj,
                     )
                 }
                 "file" -> {

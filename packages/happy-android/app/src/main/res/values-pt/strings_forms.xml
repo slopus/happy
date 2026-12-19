@@ -18,6 +18,7 @@
     <string name="forms_record_expired_cancel">Expirou — cancelado automaticamente</string>
     <string name="forms_record_expired_default">Expirou — “%1$s” escolhido automaticamente</string>
     <string name="forms_record_expired">Expirou</string>
+    <string name="forms_record_pending">Aguardando resposta</string>
     <string name="forms_record_canceled">Cancelado</string>
     <string name="forms_record_superseded">Substituído por uma solicitação mais recente</string>
     <string name="forms_device_desktop">Computador</string>

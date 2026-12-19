@@ -18,6 +18,7 @@
     <string name="forms_record_expired_cancel">期限切れ — 自動的にキャンセル</string>
     <string name="forms_record_expired_default">期限切れ — 「%1$s」を自動選択</string>
     <string name="forms_record_expired">期限切れ</string>
+    <string name="forms_record_pending">回答待ち</string>
     <string name="forms_record_canceled">キャンセル済み</string>
     <string name="forms_record_superseded">新しい依頼に置き換えられました</string>
     <string name="forms_device_desktop">デスクトップ</string>
