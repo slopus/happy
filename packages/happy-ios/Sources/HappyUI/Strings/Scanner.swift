@@ -2,7 +2,7 @@ import HappyCore
 
 extension Strings {
     public enum Scanner {
-        public static var hint: String { localized("native.scanner.hint", "Center the colorful H or QR code in the frame.") }
+        public static var hint: String { localized("native.scanner.hint", "Point the camera at the QR code") }
         public static var explanation: String { localized("native.scanner.explanation", "Open Happy on your computer.") }
         static var reading: String { localized("native.scanner.reading", "Scanning the H") }
         static var checking: String { localized("native.scanner.checking", "Checking the H…") }
