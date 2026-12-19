@@ -7,7 +7,17 @@ import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
 import { Modal } from '@/modal';
 import { getCurrentLanguage, t } from '@/text';
-import { GROUP_IDS, THINKING_METHODS, THINKING_SOURCE, type ThinkingGroup, type ThinkingMethodId } from '@/thinking/catalog';
+import {
+    getCachedThinkingMethods,
+    GROUP_IDS,
+    loadThinkingMethods,
+    TEACH_ME_INSTRUCTION,
+    THINKING_METHOD_METADATA,
+    THINKING_SOURCE,
+    type ThinkingGroup,
+    type ThinkingMethod,
+    type ThinkingMethodId,
+} from '@/thinking/catalog';
 import { buildFollowUpPrompt, type FollowUpAction } from '@/thinking/prompts';
 import { useThinkingPreferences } from '@/thinking/preferences.web';
 import { stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
@@ -86,7 +96,18 @@ export function ThinkingModeControl({ sessionId }: ThinkingModeControlProps) {
     const restoreFocus = React.useRef(false);
     const [open, setOpen] = React.useState(false);
     const [group, setGroup] = React.useState<ThinkingGroup | 'all'>('all');
+    const [loadedMethods, setLoadedMethods] = React.useState<ThinkingMethod[] | null>(() => getCachedThinkingMethods());
     React.useEffect(() => { setOpen(false); }, [sessionId, preferences.enabled]);
+    React.useEffect(() => {
+        if (!open || loadedMethods) return;
+        let cancelled = false;
+        loadThinkingMethods()
+            .then((methods) => {
+                if (!cancelled) setLoadedMethods(methods);
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [open, loadedMethods]);
     if (!preferences.enabled || !sessionId) return null;
     const close = () => {
         restoreFocus.current = true;
@@ -124,20 +145,26 @@ export function ThinkingModeControl({ sessionId }: ThinkingModeControlProps) {
                 <div className="tm-methods">
                     {GROUP_IDS.filter(id => group === 'all' || id === group).map(id => <section className="tm-group" key={id}>
                         <h3>{t(`thinkingMode.groups.${id}`)}</h3>
-                        {THINKING_METHODS.filter(method => method.group === id).map(method => <div className="tm-method"
-                            key={method.id} data-selected={preferences.method === method.id}>
-                            <button type="button" className="tm-method-select" aria-pressed={preferences.method === method.id}
-                                data-testid={`thinking-method-${method.id}`} onClick={() => choose(method.id)}>
+                        {THINKING_METHOD_METADATA.filter(method => method.group === id).map(meta => {
+                            const full = loadedMethods?.find(item => item.id === meta.id);
+                            const originalText = full
+                                ? (chinese ? full.originalPrompt : full.originalPromptEn)
+                                : (meta.id === 'teach-me' ? TEACH_ME_INSTRUCTION : '');
+                            const adaptationText = full?.adaptation ?? '';
+                            return <div className="tm-method"
+                            key={meta.id} data-selected={preferences.method === meta.id}>
+                            <button type="button" className="tm-method-select" aria-pressed={preferences.method === meta.id}
+                                data-testid={`thinking-method-${meta.id}`} onClick={() => choose(meta.id)}>
                                 <span className="tm-method-top"><span className="tm-method-name">
-                                    {method.number ? `${String(method.number).padStart(2, '0')} · ` : ''}{t(`thinkingMode.methods.${method.id}.name`)}
-                                </span><span className="tm-method-kind">{t(`thinkingMode.${method.kind}`)}</span></span>
-                                <span className="tm-purpose">{t(`thinkingMode.methods.${method.id}.purpose`)}</span>
+                                    {meta.number ? `${String(meta.number).padStart(2, '0')} · ` : ''}{t(`thinkingMode.methods.${meta.id}.name`)}
+                                </span><span className="tm-method-kind">{t(`thinkingMode.${meta.kind}`)}</span></span>
+                                <span className="tm-purpose">{t(`thinkingMode.methods.${meta.id}.purpose`)}</span>
                             </button>
                             <details><summary>{t('thinkingMode.original')}</summary>
-                                <pre className="tm-original">{chinese ? method.originalPrompt : method.originalPromptEn}</pre>
-                                {method.adaptation && <><strong>{t('thinkingMode.adaptation')}</strong><pre className="tm-original">{method.adaptation}</pre></>}
+                                <pre className="tm-original">{originalText}</pre>
+                                {adaptationText && <><strong>{t('thinkingMode.adaptation')}</strong><pre className="tm-original">{adaptationText}</pre></>}
                             </details>
-                        </div>)}
+                        </div>; })}
                     </section>)}
                 </div>
                 <div className="tm-footer">

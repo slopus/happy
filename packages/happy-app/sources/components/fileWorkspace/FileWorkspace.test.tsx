@@ -416,14 +416,14 @@ it('keeps an external desktop tab read-only with save and history unavailable', 
     act(() => { renderer = TestRenderer.create(<Harness />); });
     expect(renderer.root.findByProps({ testID: 'workspace-save' }).props.disabled).toBe(true);
     expect(renderer.root.findAllByProps({ testID: 'workspace-history-open' })).toHaveLength(0);
-    act(() => renderer.root.findByProps({ label: 'fileWorkspace.code' }).props.onPress());
+    await act(async () => renderer.root.findByProps({ label: 'fileWorkspace.code' }).props.onPress());
     expect(renderer.root.findByType('CodeEditor').props.readOnly).toBe(true);
     act(() => renderer.unmount());
 });
 
-it('opens positioned references in code mode and forwards line/column to the editor', () => {
+it('opens positioned references in code mode and forwards line/column to the editor', async () => {
     const locationRequest = { path: '/work/c.md', line: 2, column: 3 };
-    let r: any; act(() => { r = TestRenderer.create(<Harness locationRequest={locationRequest} />); });
+    let r: any; await act(async () => { r = TestRenderer.create(<Harness locationRequest={locationRequest} />); });
     expect(r.root.findByType('CodeEditor').props.location).toEqual(locationRequest);
     expect(r.root.findAllByType('MarkdownView')).toHaveLength(0);
     act(() => r.unmount());

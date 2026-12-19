@@ -28,7 +28,7 @@ import {
     useWindowDimensions,
 } from 'react-native';
 import { GlassView } from 'expo-glass-effect';
-import { Ionicons, Octicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, Octicons } from '@expo/vector-icons';
 import { Typography } from '@/constants/Typography';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { t } from '@/text';
@@ -2076,7 +2076,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                             style={(p: { pressed: boolean; hovered?: boolean }) => [styles.configRow, (p.pressed || p.hovered) && styles.configRowPressed]}
                                             onPress={(event) => togglePicker('worktree', event)}
                                         >
-                                            <MaterialCommunityIcons name="tree" size={15} color={theme.colors.textSecondary} />
+                                            <Ionicons name="git-branch-outline" size={15} color={theme.colors.textSecondary} />
                                             <Text style={[styles.configLabel, styles.configValueText]} numberOfLines={1}>
                                                 {worktreeLabel}
                                             </Text>
@@ -2180,7 +2180,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                         hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                                         style={(p: { pressed: boolean; hovered?: boolean }) => [styles.collapsedIconButton, (p.pressed || p.hovered) && styles.configRowPressed]}
                                     >
-                                        <MaterialCommunityIcons name="tree" size={14} color={theme.colors.textSecondary} />
+                                        <Ionicons name="git-branch-outline" size={14} color={theme.colors.textSecondary} />
                                     </Pressable>
                                 )}
                             </View>

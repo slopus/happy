@@ -13,7 +13,6 @@ vi.mock('@expo-google-fonts/fredoka', () => ({
 }));
 vi.mock('@expo/vector-icons/Feather', () => ({ default: { font: { feather: 'feather-ttf' } } }));
 vi.mock('@expo/vector-icons/Ionicons', () => ({ default: { font: { ionicons: 'ionicons-ttf' } } }));
-vi.mock('@expo/vector-icons/MaterialCommunityIcons', () => ({ default: { font: { 'material-community': 'mci-ttf' } } }));
 vi.mock('@expo/vector-icons/Octicons', () => ({ default: { font: { octicons: 'octicons-ttf' } } }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 vi.mock('@/assets/fonts/SpaceMono-Regular.ttf', () => ({ default: 'space-mono' }));
@@ -36,7 +35,7 @@ describe('appRootFonts.web', () => {
         loadedFontMaps.length = 0;
     });
 
-    it('loads only active icon families and omits dev-only FontAwesome and MaterialIcons font keys', async () => {
+    it('loads only active icon families and omits MaterialCommunityIcons, FontAwesome, and MaterialIcons font keys', async () => {
         await loadAppRootFonts();
         expect(loadedFontMaps).toHaveLength(1);
         const loadedKeys = Object.keys(loadedFontMaps[0]).sort();
@@ -53,10 +52,10 @@ describe('appRootFonts.web', () => {
             'SpaceMono',
             'feather',
             'ionicons',
-            'material-community',
             'octicons',
         ]);
         for (const omittedKey of [
+            'material-community',
             'FontAwesome',
             'FontAwesome5Free-Regular',
             'FontAwesome5Free-Solid',

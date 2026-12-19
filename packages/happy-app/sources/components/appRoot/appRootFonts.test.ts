@@ -13,18 +13,9 @@ vi.mock('@expo-google-fonts/fredoka', () => ({
     Fredoka_600SemiBold: 'fredoka-semibold',
     Fredoka_700Bold: 'fredoka-bold',
 }));
-vi.mock('@expo/vector-icons', () => {
-    const font = {};
-    return {
-        Feather: { font },
-        FontAwesome: { font },
-        FontAwesome5: { font },
-        Ionicons: { font },
-        MaterialCommunityIcons: { font },
-        MaterialIcons: { font },
-        Octicons: { font },
-    };
-});
+vi.mock('@expo/vector-icons/Feather', () => ({ default: { font: { feather: 'feather-ttf' } } }));
+vi.mock('@expo/vector-icons/Ionicons', () => ({ default: { font: { ionicons: 'ionicons-ttf' } } }));
+vi.mock('@expo/vector-icons/Octicons', () => ({ default: { font: { octicons: 'octicons-ttf' } } }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 vi.mock('@/assets/fonts/SpaceMono-Regular.ttf', () => ({ default: 'space-mono' }));
 vi.mock('@/assets/fonts/IBMPlexSans-Regular.ttf', () => ({ default: 'plex-sans' }));

@@ -85,6 +85,7 @@ const zodDir = path.dirname(zodCjsPath);
 const zodLocalesShimPath = path.resolve(__dirname, 'sources/utils/zodLocalesShim.cjs');
 const shikiWebShimPath = path.resolve(__dirname, 'sources/utils/shikiWebShim.web.ts');
 const shikiWasmStubPath = path.resolve(__dirname, 'sources/utils/shikiWasmStub.web.ts');
+const vectorIconsBarrelPath = path.resolve(__dirname, 'sources/utils/vectorIconsBarrel.ts');
 const zodCanonicalFileMap = new Map();
 for (const rel of [
   'index.js',
@@ -123,6 +124,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   }
   if (moduleName === '@slopus/happy-wire/ai-services') {
     return { filePath: happyWireAiServicesCjsPath, type: 'sourceFile' };
+  }
+  if (moduleName === '@expo/vector-icons') {
+    return { filePath: vectorIconsBarrelPath, type: 'sourceFile' };
   }
   if (platform === 'web' && moduleName === 'shiki') {
     return { filePath: shikiWebShimPath, type: 'sourceFile' };

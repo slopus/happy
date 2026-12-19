@@ -5,7 +5,7 @@ import { Text } from '@/components/StyledText';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { AnnotatableFile, FileAnnotationControls, FileAnnotationPanel, FileAnnotationHint } from '@/components/annotations/MessageAnnotations';
 import { MarkdownView } from '@/components/markdown/MarkdownView';
-import { CodeEditor } from '@/components/CodeEditor';
+import { LazyCodeEditor } from '@/components/LazyCodeEditor';
 import { Modal } from '@/modal';
 import { t } from '@/text';
 import { documentDirty } from './controller';
@@ -246,7 +246,7 @@ export function FileWorkspace({ sessionId, fileTreeExpanded, onToggleFileTree, f
                         const selected = globalThis.window?.getSelection();
                         if (selected?.anchorNode && contentRef.current?.contains?.(selected.anchorNode)) setQuote(selected.toString().slice(0, 4000));
                     } } as any)}>
-                        {preview ? <AnnotatableFile sessionId={sessionId} file={annotationFile}><MarkdownView markdown={document.draft} typography="document" readOnly fileLinks={!readOnly} sessionId={sessionId} annotationTargets={!!sessionId} /></AnnotatableFile> : <CodeEditor location={locationRequest?.path === path ? locationRequest : undefined} onRevealLine={y => scrollView.current?.scrollTo({ y, animated: false })} readOnly={readOnly} value={document.draft} onChange={value => controller.edit(path, value)} language={language(path)} darkMode={theme.dark} />}
+                        {preview ? <AnnotatableFile sessionId={sessionId} file={annotationFile}><MarkdownView markdown={document.draft} typography="document" readOnly fileLinks={!readOnly} sessionId={sessionId} annotationTargets={!!sessionId} /></AnnotatableFile> : <LazyCodeEditor location={locationRequest?.path === path ? locationRequest : undefined} onRevealLine={y => scrollView.current?.scrollTo({ y, animated: false })} readOnly={readOnly} value={document.draft} onChange={value => controller.edit(path, value)} language={language(path)} darkMode={theme.dark} />}
                     </View>
                 </ScrollView>}
             </View>

@@ -2,7 +2,6 @@ import * as Fonts from 'expo-font';
 import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Octicons from '@expo/vector-icons/Octicons';
 import { Platform } from 'react-native';
 import { AsyncLock } from '@/utils/lock';
@@ -17,12 +16,11 @@ import { appRootMonoFonts } from './appRootMonoFonts';
 const lock = new AsyncLock();
 let loaded = false;
 
-// Omit dev-only icon packs (FontAwesome, FontAwesome5, MaterialIcons) on Web
-// so cold boot skips ~872 KB of unused .ttf font downloads.
+// Load only the three active icon packs so cold boot skips unused .ttf
+// downloads (including the 1.2 MB MaterialCommunityIcons font).
 const vectorIconFonts = {
     ...Feather.font,
     ...Ionicons.font,
-    ...MaterialCommunityIcons.font,
     ...Octicons.font,
 };
 

@@ -3826,7 +3826,9 @@ function SessionViewLoaded({
                         fileMessage = await prepareFileContextMessage(userBody, submittedReference ?? null, fileWorkspace?.prepareMotionContext);
                         if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
                             || composerHandleRef.current !== composer) return;
-                        const submittedText = prepareThinkingMessage(sessionId, fileMessage.text);
+                        const submittedText = await prepareThinkingMessage(sessionId, fileMessage.text);
+                        if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
+                            || composerHandleRef.current !== composer) return;
                         const stageDelivery = (annotated.annotations.length === 0 && broughtBack.snippets.length === 0 && userBody.trimStart().startsWith('/')) ? 'queue' : delivery;
                         if (fileMessage.fileReference || annotated.annotations.length || literalAnnotationPrefix || literalDraft || composerReferences || broughtBack.snippets.length || submittedText !== fileMessage.text) await stageSessionMessage(sessionId, submittedText, attachments, stageDelivery, {
                             draftText: liveMessage,

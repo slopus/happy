@@ -7,7 +7,7 @@ import {
     TextInput as NativeTextInput,
     Platform,
 } from 'react-native';
-import { Ionicons, MaterialIcons, FontAwesome5, Feather } from '@expo/vector-icons';
+import { Ionicons, Feather } from '@expo/vector-icons';
 import { useUnistyles } from 'react-native-unistyles';
 import { Typography } from '@/constants/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -82,13 +82,13 @@ export default function InputStylesDemo() {
                             <Ionicons name="happy-outline" size={18} color="#666" />
                         </Pressable>
                         <Pressable style={{ padding: 6, marginRight: 2 }}>
-                            <MaterialIcons name="format-bold" size={18} color="#666" />
+                            <Feather name="bold" size={18} color="#666" />
                         </Pressable>
                         <Pressable style={{ padding: 6, marginRight: 2 }}>
-                            <MaterialIcons name="format-italic" size={18} color="#666" />
+                            <Feather name="italic" size={18} color="#666" />
                         </Pressable>
                         <Pressable style={{ padding: 6, marginRight: 2 }}>
-                            <MaterialIcons name="link" size={18} color="#666" />
+                            <Feather name="link" size={18} color="#666" />
                         </Pressable>
                         <View style={{ flex: 1 }} />
                         <Pressable style={{ padding: 6 }}>
@@ -227,7 +227,7 @@ export default function InputStylesDemo() {
                                 editable={false}
                             />
                             <Pressable style={{ marginLeft: 12 }}>
-                                <MaterialIcons name="gif" size={24} color="#b9bbbe" />
+                                <Ionicons name="images-outline" size={24} color="#b9bbbe" />
                             </Pressable>
                             <Pressable style={{ marginLeft: 12 }}>
                                 <Ionicons name="happy" size={24} color="#b9bbbe" />
@@ -244,7 +244,7 @@ export default function InputStylesDemo() {
                             <Feather name="gift" size={18} color="#b9bbbe" />
                         </Pressable>
                         <Pressable style={{ padding: 4, marginRight: 8 }}>
-                            <MaterialIcons name="sticky-note-2" size={18} color="#b9bbbe" />
+                            <Ionicons name="happy-outline" size={18} color="#b9bbbe" />
                         </Pressable>
                         <Pressable style={{ padding: 4 }}>
                             <Ionicons name="game-controller" size={18} color="#b9bbbe" />
@@ -389,7 +389,7 @@ export default function InputStylesDemo() {
                             <Ionicons name="happy-outline" size={20} color="#8e8e8e" />
                         </Pressable>
                         <Pressable style={{ padding: 4, marginRight: 12 }}>
-                            <MaterialIcons name="sticky-note-2" size={20} color="#8e8e8e" />
+                            <Ionicons name="happy-outline" size={20} color="#8e8e8e" />
                         </Pressable>
                         <Pressable style={{ padding: 4, marginRight: 12 }}>
                             <Ionicons name="location" size={20} color="#8e8e8e" />
@@ -447,7 +447,7 @@ export default function InputStylesDemo() {
                             <Ionicons name="at" size={18} color="#6a737d" />
                         </Pressable>
                         <Pressable style={{ marginRight: 16 }}>
-                            <MaterialIcons name="tag" size={18} color="#6a737d" />
+                            <Feather name="hash" size={18} color="#6a737d" />
                         </Pressable>
                         <Pressable style={{ marginRight: 16 }}>
                             <Ionicons name="code-slash" size={18} color="#6a737d" />
@@ -539,22 +539,22 @@ export default function InputStylesDemo() {
                                 borderBottomColor: '#e1e4e8',
                             }}>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="format-bold" size={18} color="#586069" />
+                                    <Feather name="bold" size={18} color="#586069" />
                                 </Pressable>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="format-italic" size={18} color="#586069" />
+                                    <Feather name="italic" size={18} color="#586069" />
                                 </Pressable>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="code" size={18} color="#586069" />
+                                    <Feather name="code" size={18} color="#586069" />
                                 </Pressable>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="link" size={18} color="#586069" />
+                                    <Feather name="link" size={18} color="#586069" />
                                 </Pressable>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="format-list-bulleted" size={18} color="#586069" />
+                                    <Feather name="list" size={18} color="#586069" />
                                 </Pressable>
                                 <Pressable>
-                                    <MaterialIcons name="format-list-numbered" size={18} color="#586069" />
+                                    <Ionicons name="list-outline" size={18} color="#586069" />
                                 </Pressable>
                             </View>
                             <TextInput
@@ -663,7 +663,7 @@ export default function InputStylesDemo() {
                             <Ionicons name="images" size={22} color="#8e8e93" />
                         </Pressable>
                         <Pressable style={{ padding: 6, marginRight: 4 }}>
-                            <MaterialIcons name="sticky-note-2" size={22} color="#8e8e93" />
+                            <Ionicons name="happy-outline" size={22} color="#8e8e93" />
                         </Pressable>
                         <Pressable style={{ padding: 6 }}>
                             <Ionicons name="musical-notes" size={22} color="#8e8e93" />
@@ -702,7 +702,7 @@ export default function InputStylesDemo() {
                                     editable={false}
                                 />
                                 <Pressable style={{ marginLeft: 8 }}>
-                                    <MaterialIcons name="send" size={24} color="#1976d2" />
+                                    <Ionicons name="send" size={24} color="#1976d2" />
                                 </Pressable>
                             </View>
                         </View>
@@ -1122,7 +1122,7 @@ export default function InputStylesDemo() {
                                         <Ionicons name="image-outline" size={20} color="#1d9bf0" />
                                     </Pressable>
                                     <Pressable style={{ marginRight: 16 }}>
-                                        <MaterialIcons name="gif" size={20} color="#1d9bf0" />
+                                        <Ionicons name="images-outline" size={20} color="#1d9bf0" />
                                     </Pressable>
                                     <Pressable style={{ marginRight: 16 }}>
                                         <Ionicons name="stats-chart" size={20} color="#1d9bf0" />
@@ -1433,19 +1433,19 @@ export default function InputStylesDemo() {
                             paddingVertical: 4,
                         }}>
                             <Pressable style={{ padding: 8 }}>
-                                <MaterialIcons name="format-bold" size={18} color="#818384" />
+                                <Feather name="bold" size={18} color="#818384" />
                             </Pressable>
                             <Pressable style={{ padding: 8 }}>
-                                <MaterialIcons name="format-italic" size={18} color="#818384" />
+                                <Feather name="italic" size={18} color="#818384" />
                             </Pressable>
                             <Pressable style={{ padding: 8 }}>
-                                <MaterialIcons name="link" size={18} color="#818384" />
+                                <Feather name="link" size={18} color="#818384" />
                             </Pressable>
                             <Pressable style={{ padding: 8 }}>
-                                <MaterialIcons name="strikethrough-s" size={18} color="#818384" />
+                                <Feather name="minus" size={18} color="#818384" />
                             </Pressable>
                             <Pressable style={{ padding: 8 }}>
-                                <MaterialIcons name="code" size={18} color="#818384" />
+                                <Feather name="code" size={18} color="#818384" />
                             </Pressable>
                             <View style={{ flex: 1 }} />
                             <Pressable style={{
@@ -1580,7 +1580,7 @@ export default function InputStylesDemo() {
                             <Text style={{ fontSize: 11, color: '#576b95', marginTop: 2 }}>{t('devTools.location')}</Text>
                         </Pressable>
                         <Pressable style={{ alignItems: 'center' }}>
-                            <MaterialIcons name="attach-money" size={24} color="#576b95" />
+                            <Feather name="dollar-sign" size={24} color="#576b95" />
                             <Text style={{ fontSize: 11, color: '#576b95', marginTop: 2 }}>{t('devTools.transfer')}</Text>
                         </Pressable>
                     </View>
@@ -1623,16 +1623,16 @@ export default function InputStylesDemo() {
                             <Text style={{ color: '#7f6df2', fontSize: 16 }}>[[</Text>
                         </Pressable>
                         <Pressable style={{ padding: 6, marginRight: 8 }}>
-                            <MaterialIcons name="tag" size={18} color="#7f6df2" />
+                            <Feather name="hash" size={18} color="#7f6df2" />
                         </Pressable>
                         <Pressable style={{ padding: 6, marginRight: 8 }}>
-                            <MaterialIcons name="format-bold" size={18} color="#666" />
+                            <Feather name="bold" size={18} color="#666" />
                         </Pressable>
                         <Pressable style={{ padding: 6, marginRight: 8 }}>
-                            <MaterialIcons name="format-italic" size={18} color="#666" />
+                            <Feather name="italic" size={18} color="#666" />
                         </Pressable>
                         <Pressable style={{ padding: 6, marginRight: 8 }}>
-                            <MaterialIcons name="code" size={18} color="#666" />
+                            <Feather name="code" size={18} color="#666" />
                         </Pressable>
                         <View style={{ flex: 1 }} />
                         <Pressable style={{
@@ -1697,7 +1697,7 @@ export default function InputStylesDemo() {
                             alignItems: 'center',
                             justifyContent: 'center',
                         }}>
-                            <MaterialIcons name="more-horiz" size={24} color="#fff" />
+                            <Feather name="more-horizontal" size={24} color="#fff" />
                         </Pressable>
                     </View>
                     <View style={{
@@ -1764,20 +1764,20 @@ export default function InputStylesDemo() {
                                 paddingVertical: 8,
                             }}>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="format-bold" size={20} color="#605e5c" />
+                                    <Feather name="bold" size={20} color="#605e5c" />
                                 </Pressable>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="format-italic" size={20} color="#605e5c" />
+                                    <Feather name="italic" size={20} color="#605e5c" />
                                 </Pressable>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="format-underlined" size={20} color="#605e5c" />
+                                    <Feather name="underline" size={20} color="#605e5c" />
                                 </Pressable>
                                 <Pressable style={{ marginRight: 16 }}>
-                                    <MaterialIcons name="format-color-text" size={20} color="#605e5c" />
+                                    <Feather name="type" size={20} color="#605e5c" />
                                 </Pressable>
                                 <View style={{ flex: 1 }} />
                                 <Pressable>
-                                    <MaterialIcons name="more-horiz" size={20} color="#605e5c" />
+                                    <Feather name="more-horizontal" size={20} color="#605e5c" />
                                 </Pressable>
                             </View>
                             <TextInput
@@ -1807,7 +1807,7 @@ export default function InputStylesDemo() {
                                         <Ionicons name="happy-outline" size={20} color="#605e5c" />
                                     </Pressable>
                                     <Pressable>
-                                        <MaterialIcons name="gif" size={20} color="#605e5c" />
+                                        <Ionicons name="images-outline" size={20} color="#605e5c" />
                                     </Pressable>
                                 </View>
                                 <Pressable style={{

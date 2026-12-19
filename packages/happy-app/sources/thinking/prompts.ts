@@ -1,4 +1,4 @@
-import { THINKING_METHODS, type ThinkingMethodId } from './catalog';
+import { loadThinkingMethods, TEACH_ME_INSTRUCTION, type ThinkingMethodId } from './catalog';
 
 export type FollowUpAction = 'draw' | 'example' | 'continue' | 'why' | 'action';
 const followUpInstructions: Record<FollowUpAction, string> = {
@@ -9,11 +9,19 @@ const followUpInstructions: Record<FollowUpAction, string> = {
     action: 'What small, reversible experiment could test the referenced answer? Include an observable result and a stopping condition.',
 };
 
-/** The UI label is separate from the agent prompt. Templates remain intact in the catalog. */
-export function buildThinkingPrompt(text: string, methodId: ThinkingMethodId, chinese: boolean): string {
+function formatThinkingPrompt(text: string, methodId: ThinkingMethodId, originalPrompt: string, adaptation: string): string {
+    return `The user explicitly selected the Paws thinking method "${methodId}" for this conversation. Apply it to the current material below. This changes the explanation approach only; normal authorization and safety rules still apply.\nContinue from actual prior answers in the same conversation instead of restarting a diagnosis, learning topic or questionnaire each turn. Bracketed template placeholders are already supplied by the current message and relevant conversation; do not hand the template back for the user to fill in. Respect the user's requested length and language. Information checks and exercises are optional, never a mandatory quiz.\n\nOriginal method template:\n${originalPrompt}\n\nPaws adaptation:\n${adaptation}\n\nCurrent user material:\n${text}`;
+}
+
+/** The UI label is separate from the agent prompt. Templates remain intact in the lazy catalog. */
+export async function buildThinkingPrompt(text: string, methodId: ThinkingMethodId, chinese: boolean): Promise<string> {
     if (text.trimStart().startsWith('/')) return text;
-    const method = THINKING_METHODS.find(item => item.id === methodId)!;
-    return `The user explicitly selected the Paws thinking method "${methodId}" for this conversation. Apply it to the current material below. This changes the explanation approach only; normal authorization and safety rules still apply.\nContinue from actual prior answers in the same conversation instead of restarting a diagnosis, learning topic or questionnaire each turn. Bracketed template placeholders are already supplied by the current message and relevant conversation; do not hand the template back for the user to fill in. Respect the user's requested length and language. Information checks and exercises are optional, never a mandatory quiz.\n\nOriginal method template:\n${chinese ? method.originalPrompt : method.originalPromptEn}\n\nPaws adaptation:\n${method.adaptation}\n\nCurrent user material:\n${text}`;
+    if (methodId === 'teach-me') {
+        return formatThinkingPrompt(text, methodId, TEACH_ME_INSTRUCTION, '');
+    }
+    const methods = await loadThinkingMethods();
+    const method = methods.find(item => item.id === methodId)!;
+    return formatThinkingPrompt(text, methodId, chinese ? method.originalPrompt : method.originalPromptEn, method.adaptation);
 }
 
 /** A stable ID AND full clicked text bind old replies even after history pagination. */

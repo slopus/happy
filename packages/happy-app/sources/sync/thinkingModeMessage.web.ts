@@ -2,7 +2,7 @@ import { getCurrentLanguage } from '@/text';
 import { buildThinkingPrompt } from '@/thinking/prompts';
 import { hasThinkingHistory, selectedThinkingMethod, thinkingEnabled } from '@/thinking/preferences.web';
 
-export function prepareThinkingMessage(sessionId: string, text: string): string {
+export async function prepareThinkingMessage(sessionId: string, text: string): Promise<string> {
     if (text.trimStart().startsWith('/')) return text;
     const method = thinkingEnabled() ? selectedThinkingMethod(sessionId) : null;
     if (method) return buildThinkingPrompt(text, method, getCurrentLanguage().startsWith('zh'));

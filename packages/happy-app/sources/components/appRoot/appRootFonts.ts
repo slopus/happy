@@ -1,14 +1,8 @@
 import * as Fonts from 'expo-font';
 import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
-import {
-    Feather,
-    FontAwesome,
-    FontAwesome5,
-    Ionicons,
-    MaterialCommunityIcons,
-    MaterialIcons,
-    Octicons,
-} from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import Octicons from '@expo/vector-icons/Octicons';
 import { Platform } from 'react-native';
 import { AsyncLock } from '@/utils/lock';
 import { markSessionCriticalPathAppStage } from '@/sync/sessionCriticalPathProbeBridge';
@@ -23,11 +17,7 @@ const lock = new AsyncLock();
 let loaded = false;
 const vectorIconFonts = {
     ...Feather.font,
-    ...FontAwesome.font,
-    ...FontAwesome5.font,
     ...Ionicons.font,
-    ...MaterialCommunityIcons.font,
-    ...MaterialIcons.font,
     ...Octicons.font,
 };
 

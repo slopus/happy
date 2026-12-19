@@ -3,33 +3,45 @@ import { MMKV } from '@/persistence/deviceStorage';
 import {
     getLastViewedTitle,
     setLastViewedTitle,
-    getLatestTitle
+    loadChangelogData,
 } from '@/changelog';
 
 const mmkv = new MMKV();
 
 export function useChangelog() {
-    const latestTitle = getLatestTitle();
+    const [latestTitle, setLatestTitle] = useState('');
+    const [loading, setLoading] = useState(true);
     const [hasUnread, setHasUnread] = useState(false);
 
     useEffect(() => {
-        if (!latestTitle) return;
+        let cancelled = false;
+        void loadChangelogData().then((data) => {
+            if (cancelled) return;
+            const title = data.latestTitle;
+            setLatestTitle(title);
+            setLoading(false);
 
-        const lastViewed = getLastViewedTitle();
+            if (!title) return;
 
-        if (!lastViewed) {
-            const hadOldKey = mmkv.contains('changelog-last-viewed-version');
-            if (!hadOldKey) {
-                setLastViewedTitle(latestTitle);
-                setHasUnread(false);
+            const lastViewed = getLastViewedTitle();
+
+            if (!lastViewed) {
+                const hadOldKey = mmkv.contains('changelog-last-viewed-version');
+                if (!hadOldKey) {
+                    setLastViewedTitle(title);
+                    setHasUnread(false);
+                    return;
+                }
+                setHasUnread(true);
                 return;
             }
-            setHasUnread(true);
-            return;
-        }
 
-        setHasUnread(latestTitle !== lastViewed);
-    }, [latestTitle]);
+            setHasUnread(title !== lastViewed);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     const markAsRead = useCallback(() => {
         if (latestTitle) {
@@ -41,7 +53,7 @@ export function useChangelog() {
     return {
         hasUnread,
         latestTitle,
-        loading: false,
-        markAsRead
+        loading,
+        markAsRead,
     };
 }

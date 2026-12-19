@@ -1,2 +1,2 @@
 /** Web-only feature: native delivery is unchanged. */
-export function prepareThinkingMessage(_sessionId: string, text: string): string { return text; }
+export async function prepareThinkingMessage(_sessionId: string, text: string): Promise<string> { return text; }

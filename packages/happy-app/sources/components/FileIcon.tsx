@@ -1,7 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import { themeIcons, type SetiTheme } from '@peoplesgrocers/seti-ui-file-icons';
+import type { SetiTheme } from '@peoplesgrocers/seti-ui-file-icons';
 import { useUnistyles } from 'react-native-unistyles';
 
 interface FileIconProps {
@@ -37,17 +37,61 @@ const darkColorTheme: SetiTheme = {
     ignore: '#586e75',
 };
 
-export const FileIcon: React.FC<FileIconProps> = ({ 
-    fileName, 
-    size = 24, 
+type SetiIconGetter = (fileName: string) => { svg: string; color: string };
+type SetiIconSet = { light: SetiIconGetter; dark: SetiIconGetter };
+
+let cachedSetiIcons: SetiIconSet | null = null;
+let loadSetiIconsPromise: Promise<SetiIconSet> | null = null;
+
+function loadSetiIcons(): Promise<SetiIconSet> {
+    if (cachedSetiIcons) {
+        return Promise.resolve(cachedSetiIcons);
+    }
+    if (!loadSetiIconsPromise) {
+        loadSetiIconsPromise = import('@peoplesgrocers/seti-ui-file-icons')
+            .then(({ themeIcons }) => {
+                cachedSetiIcons = {
+                    light: themeIcons(lightColorTheme),
+                    dark: themeIcons(darkColorTheme),
+                };
+                return cachedSetiIcons;
+            })
+            .catch((error) => {
+                loadSetiIconsPromise = null;
+                throw error;
+            });
+    }
+    return loadSetiIconsPromise;
+}
+
+export const FileIcon: React.FC<FileIconProps> = ({
+    fileName,
+    size = 24,
 }) => {
     const { theme } = useUnistyles();
-    
-    const colorTheme = theme.dark ? darkColorTheme : lightColorTheme;
-    const themedGetIcon = themeIcons(colorTheme);
-    
-    const iconData = themedGetIcon(fileName);
-    
+    const [iconSet, setIconSet] = React.useState<SetiIconSet | null>(cachedSetiIcons);
+
+    React.useEffect(() => {
+        if (iconSet) return;
+        let cancelled = false;
+        loadSetiIcons()
+            .then((loaded) => {
+                if (!cancelled) {
+                    setIconSet(loaded);
+                }
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [iconSet]);
+
+    if (!iconSet) {
+        return <View style={{ width: size, height: size }} />;
+    }
+
+    const iconData = (theme.dark ? iconSet.dark : iconSet.light)(fileName);
+
     return (
         <View style={{ width: size, height: size }}>
             <SvgXml

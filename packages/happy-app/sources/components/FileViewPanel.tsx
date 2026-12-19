@@ -15,6 +15,7 @@ import { Modal } from '@/modal';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { t } from '@/text';
 import { layout } from '@/components/layout';
+import { LazyCodeEditor } from '@/components/LazyCodeEditor';
 
 interface FileViewPanelProps {
     sessionId: string;
@@ -586,7 +587,7 @@ const EditorPreviewStyles = React.memo(function EditorPreviewStyles() {
 });
 
 /**
- * Lazy-loads the CodeEditor (web-only CodeMirror wrapper).
+ * Lazy-loads the CodeEditor (web-only Prism editor wrapper).
  * On native this renders the fallback stub.
  */
 const EditorView = React.memo(function EditorView({
@@ -599,27 +600,10 @@ const EditorView = React.memo(function EditorView({
     language: string | null;
 }) {
     const { theme } = useUnistyles();
-    const [EditorComponent, setEditorComponent] = React.useState<React.ComponentType<any> | null>(null);
-
-    React.useEffect(() => {
-        if (Platform.OS !== 'web') return;
-        // Dynamic import to keep native bundle clean
-        import('@/components/CodeEditor').then((mod) => {
-            setEditorComponent(() => mod.CodeEditor);
-        });
-    }, []);
-
-    if (!EditorComponent) {
-        return (
-            <View style={styles.centered}>
-                <ActivityIndicator size="small" color={theme.colors.textSecondary} />
-            </View>
-        );
-    }
 
     return (
         <View style={{ flex: 1 }}>
-            <EditorComponent
+            <LazyCodeEditor
                 value={value}
                 onChange={onChange}
                 language={language}

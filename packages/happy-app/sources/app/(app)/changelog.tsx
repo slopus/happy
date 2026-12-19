@@ -1,17 +1,30 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, View, Text } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MarkdownView } from '@/components/markdown/MarkdownView';
-import { getChangelogEntries, getLatestTitle, setLastViewedTitle } from '@/changelog';
+import { getChangelogData, loadChangelogData, setLastViewedTitle, type ChangelogData } from '@/changelog';
 import { Typography } from '@/constants/Typography';
 import { layout } from '@/components/layout';
 import { t } from '@/text';
 
 export default function ChangelogScreen() {
     const insets = useSafeAreaInsets();
-    const entries = getChangelogEntries();
-    const latestTitle = getLatestTitle();
+    const [changelog, setChangelog] = useState<ChangelogData>(() => getChangelogData());
+
+    useEffect(() => {
+        let cancelled = false;
+        void loadChangelogData().then((data) => {
+            if (!cancelled) {
+                setChangelog(data);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const { entries, latestTitle } = changelog;
 
     useEffect(() => {
         if (latestTitle) {
