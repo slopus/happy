@@ -194,6 +194,9 @@ object OnboardingChatTags {
     const val OPTIONS = "onboarding-chat-options"
     const val COMPLETE = "onboarding-chat-complete"
     const val PROBLEM = "onboarding-chat-problem"
+
+    /** One row of the transcript with the room over it, by its key (`agent-0`, `user-0`, `card-<item>`). */
+    fun row(key: String) = "onboarding-chat-row-$key"
 }
 
 /**
@@ -560,7 +563,7 @@ private fun ChatPage(
                 @Composable fun Row_(row: ChatRow, modifier: Modifier) {
                     val entering = row.key !in seen
                     SideEffect { seen += row.key }
-                    Column_(modifier.padding(top = row.gap)) {
+                    Column_(modifier.testTag(OnboardingChatTags.row(row.key)).padding(top = row.gap)) {
                         when (row) {
                             is ChatRow.Agent -> AgentSide(state.avatar.takeIf { row.face }, gutter, comes = entering, room = room) {
                                 AgentBubble(

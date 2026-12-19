@@ -265,8 +265,11 @@ internal object OnboardingChatJson {
         )
     }
 
-    /** A read's `input`. Options may take words too: their `text` object, with the field's placeholder if it names one. */
-    private fun input(input: JsonObject?): ChatInput = when (input.text("kind")) {
+    /**
+     * One `input` as the contract writes it: what a read's body carries, and what the agent's `onboarding_reply` asked
+     * for. Options may take words too: their `text` object, with the field's placeholder if it names one.
+     */
+    fun input(input: JsonObject?): ChatInput = when (input.text("kind")) {
         null, "none" -> ChatInput.None
         "text" -> ChatInput.Text(input.text("placeholder")?.takeIf { it.isNotBlank() })
         // A step with no id is nothing this app can show a card for: words, as any kind it doesn't know.
@@ -289,6 +292,18 @@ internal object OnboardingChatJson {
         )
         // A kind from a newer server: the person can still answer in words.
         else -> ChatInput.Text(null)
+    }
+
+    /**
+     * Whether [input] takes words: a text input, or options that carry a `text` object. What `text_open` says for a
+     * read, said for one input alone (a recording's, which has no body around it).
+     */
+    fun takesWords(input: JsonObject?): Boolean = when (input.text("kind")) {
+        "options" -> input?.get("text") is JsonObject
+        null, "none", "theme" -> false
+        // A step with no id reads as words.
+        "step" -> input.text("step") == null
+        else -> true
     }
 
     fun item(item: JsonObject): ChatItem? = ChatItem(
