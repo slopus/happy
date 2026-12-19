@@ -8,6 +8,8 @@
     <string name="sidebar_new_bot">新しいボット</string>
     <string name="sidebar_new_bot_ask">新しいボットの作成を手伝ってください。設定する前に、何が必要か聞いてください。作りたいのは、</string>
     <string name="sidebar_rename_bot">ボットの名前を変更</string>
+    <string name="sidebar_ask_chief_picture">%1$sに新しい画像を頼む</string>
+    <string name="sidebar_ask_chief_rename">%1$sに名前の変更を頼む</string>
     <string name="sidebar_bot_change_failed">ボットを変更できませんでした。もう一度お試しください。</string>
     <string name="messaging_join_channel">#%1$s に参加</string>
     <string name="settings_hide_subtasks">サブタスクを隠す</string>

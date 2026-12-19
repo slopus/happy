@@ -115,6 +115,7 @@ import androidx.compose.runtime.DisposableEffect
 import com.slopus.happy.ui.chat.MessageLiftSpec
 import androidx.compose.ui.platform.LocalDensity
 import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.agent.withoutEmptyBots
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.homePage
@@ -1084,7 +1085,6 @@ private fun SignedInAgentHome(
     val scope = rememberCoroutineScope()
     val newBotAsk = stringResource(R.string.sidebar_new_bot_ask)
     val session = remember(id) { graph.agentSessions.session(id) } ?: return
-    val botActions = com.slopus.happy.ui.bots.rememberBotRowActions(session)
     val people by session.people.collectAsStateWithLifecycle()
     val home by session.feed.collectAsStateWithLifecycle()
     val feed = com.slopus.happy.ui.spaces.withOpenedSpaces(home, id)
@@ -1112,6 +1112,12 @@ private fun SignedInAgentHome(
     val receiptsAvailable = session.client.conversationFeatures.collectAsStateWithLifecycle().value.readReceipts
     val serverAvailable = receiptsAvailable && permissions.owner
     val hasChief = session.catalog.collectAsStateWithLifecycle().value.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
+    // Every bot's asks of the Chief of Staff, where the person may write to it.
+    val botActions = com.slopus.happy.ui.bots.rememberBotRowActions(
+        session,
+        com.slopus.happy.ui.bots.rememberBotAsks(home.chiefOfStaffName()),
+        onAskChief?.takeIf { com.slopus.happy.ui.bots.BotAsks.allowed(permissions, hasChief) },
+    )
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
     val billingAvailable by session.billingAvailable.collectAsStateWithLifecycle()
     val billing = billingAvailable && permissions.allows(com.slopus.happy.agent.Permission.PAYMENTS_MANAGE)

@@ -23,6 +23,8 @@ import com.slopus.happy.agent.HappyReferenceKind
 import com.slopus.happy.agent.botCanRename
 import com.slopus.happy.agent.botEditable
 import com.slopus.happy.agent.string
+import com.slopus.happy.agent.isArchived
+import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.conversation.AgentDetail
 import com.slopus.happy.conversation.Conversation
@@ -173,6 +175,11 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     // The bot this is the conversation of, the person's own one with a personal bot included.
     val bot = remember(catalog, route.agentId) { catalog.bots.values.firstOrNull { (it["agent"] as? kotlinx.serialization.json.JsonObject)?.string("id") == route.agentId } }
     val editableBot = bot?.takeIf { botEditable(it) || botCanRename(it) }?.string("id")
+    // The Chief of Staff's asks, where the person may write to it (iOS's allowsSending(toChiefOfStaff:)).
+    val permissions by session.permissions.collectAsStateWithLifecycle()
+    val hasChief = catalog.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
+    val askChief = com.slopus.happy.ui.bots.BotAsks.allowed(permissions, hasChief)
+    val chiefAsks = com.slopus.happy.ui.bots.rememberBotAsks(feed.chiefOfStaffName())
     val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
     val receiptBoard = remember(session, route.agentId) { agentReceipts(session, route.agentId) }
     if (features.readReceipts) LaunchedEffect(receiptBoard) { receiptBoard.askPolicy() }
@@ -209,6 +216,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
         // The chat beneath picks it, once it knows its mode or the catalog's default, as its header did.
         chatMode = held?.let { warm?.mode ?: warm?.catalog?.defaults },
         botSettings = editableBot != null,
+        chiefAsks = chiefAsks.takeIf { askChief && (bot != null || row?.kind == com.slopus.happy.agent.ConversationKind.Bot) },
         receipts = receiptPolicy.takeIf { features.readReceipts },
         privateTask = privateTaskId?.let { PrivateTaskInfo(catalog.selfDestructAt(task)) },
     )
@@ -239,6 +247,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             onModeChange = { mode -> held?.setMode(mode) },
             link = com.slopus.happy.ui.connection.shareLink(connection, HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), kind?.shareRole()),
             onOpenBotSettings = { editableBot?.let { nav.navigate(com.slopus.happy.ui.bots.BotSettingsRoute(route.connectionId, it)) } },
+            onAskChief = { draft -> nav.openChiefOfStaff(route.connectionId, draft) },
             // Put back where the server refuses: the switch shows what holds.
             onSelfDestruct = { timer ->
                 val id = privateTaskId
