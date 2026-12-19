@@ -97,8 +97,8 @@ enum class StateArt(@RawRes val raw: Int, val restsOnFirstFrame: Boolean = false
 
     /**
      * Nobody outside can listen to this: over new work made private, in [Action]'s place (hear-no-evil
-     * monkey, `ac6eb109…`). Desktop's `monkey-hear-no-evil.json` byte for byte, as happy-ios ships it
-     * (its `Resources/Animations/PROVENANCE.md`); Steve, 2026-12-18.
+     * monkey, `f5a35691…`). Desktop's `monkey-hear-no-evil.json` with its hands' matte made the same
+     * clip as a mask, the same bytes happy-ios ships (its `Resources/Animations/PROVENANCE.md`); Steve, 2026-12-18.
      */
     Private(R.raw.state_monkey_hear_no_evil),
 }
