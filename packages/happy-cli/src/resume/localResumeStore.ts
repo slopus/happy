@@ -29,6 +29,10 @@ function needsFreshMetadata(metadata: Metadata): boolean {
     if (metadata.flavor === 'codex') {
         return !metadata.codexThreadId;
     }
+    if (metadata.flavor === 'agy') {
+        // The ACP session ID is published after the session starts.
+        return !metadata.acpSessionId;
+    }
     if (metadata.flavor === 'claude' || !metadata.flavor) {
         return !metadata.claudeSessionId;
     }

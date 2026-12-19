@@ -940,9 +940,25 @@ export class ApiSessionClient extends EventEmitter {
         this.ignoreArchiveSignal = true;
     }
 
-    skipExistingMessages() {
+    /**
+     * Reconnect mode: treat everything already in the session's log as read.
+     * Resolves once the cursor has been advanced past it (or after
+     * [SKIP_EXISTING_TIMEOUT_MS], so an unreachable server cannot hold up
+     * startup). Callers report to the daemon only after this resolves: the app
+     * sends the message that triggered a resume as soon as the daemon says the
+     * session is up, and that message must land after the skipped range.
+     */
+    async skipExistingMessages(): Promise<void> {
         this.skipInitialMessages = true;
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([
+            this.receiveSync.invalidateAndAwait(),
+            new Promise<void>((resolve) => { timer = setTimeout(resolve, ApiSessionClient.SKIP_EXISTING_TIMEOUT_MS); }),
+        ]);
+        clearTimeout(timer);
     }
+
+    private static readonly SKIP_EXISTING_TIMEOUT_MS = 5_000;
 
     updateMetadata(handler: (metadata: Metadata) => Metadata) {
         this.metadataLock.inLock(async () => {
