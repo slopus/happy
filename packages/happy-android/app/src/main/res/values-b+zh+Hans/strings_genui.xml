@@ -90,6 +90,8 @@
     <string name="genui_saved">已保存</string>
     <string name="genui_plugin_set_up">已设置</string>
     <string name="genui_failed">失败</string>
+    <string name="genui_handbook_applied">已应用</string>
+    <string name="genui_handbook_refused">无法应用此更改。</string>
     <string name="genui_action_set_up">%1$s 已设置</string>
     <string name="genui_action_saved">%1$s 已保存</string>
     <string name="genui_action_failed">%1$s：失败</string>

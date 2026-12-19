@@ -91,6 +91,9 @@ sealed interface Action {
     /** Opens the connection's Billing page, or its Settings where Billing isn't offered; the tap changes nothing. */
     data object Billing : Action
 
+    /** Publishes every one of [pages] together, or none (a `request_handbook_review` card's approval). */
+    data class HandbookApply(val pages: List<HandbookPage>) : Action
+
     /**
      * Sends the card's form (FORMS.md): every input's answer, checked here
      * first. [values] are fixed answers the server merges in; never sent.
@@ -486,6 +489,7 @@ object GenUi {
             "cluster_secret" -> GenUiActions.clusterSecret(a.obj("secret"))
             "plugin" -> GenUiActions.plugin(a.obj("plugin"))
             "billing" -> GenUiActions.billing(a)
+            "handbook_apply" -> GenUiActions.handbookApply(a)
             "submit" -> when (val values = a["values"]) {
                 null -> Action.Submit(JsonObject(emptyMap()))
                 is JsonObject -> Action.Submit(values)

@@ -90,6 +90,8 @@
     <string name="genui_saved">Salvato</string>
     <string name="genui_plugin_set_up">Configurato</string>
     <string name="genui_failed">Non riuscito</string>
+    <string name="genui_handbook_applied">Applicato</string>
+    <string name="genui_handbook_refused">Non è stato possibile applicare la modifica.</string>
     <string name="genui_action_set_up">%1$s configurato</string>
     <string name="genui_action_saved">%1$s salvato</string>
     <string name="genui_action_failed">%1$s: non riuscito</string>

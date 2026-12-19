@@ -90,6 +90,8 @@
     <string name="genui_saved">保存済み</string>
     <string name="genui_plugin_set_up">設定済み</string>
     <string name="genui_failed">失敗</string>
+    <string name="genui_handbook_applied">適用済み</string>
+    <string name="genui_handbook_refused">変更を適用できませんでした。</string>
     <string name="genui_action_set_up">%1$s を設定済み</string>
     <string name="genui_action_saved">%1$s を保存済み</string>
     <string name="genui_action_failed">%1$s: 失敗</string>

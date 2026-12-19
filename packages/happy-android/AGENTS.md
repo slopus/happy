@@ -3471,6 +3471,20 @@ Without that ID the row goes. A refusal removes the row and marks the
 element failed; `409 not_set_up` removes the row and leaves the plugin tap
 armed. An unreachable server or a 5xx is retried under the same IDs.
 
+`handbook_apply` (a `request_handbook_review` card, desktop's port) is
+`Action.HandbookApply`, its pages parsed as desktop's `handbookPage`.
+It is origin-bound, and enabled only for a reader who may apply every
+page (`GenUiActions.mayApply`): private pages always; team pages need
+`apply`, and security pages `security` too. Those rights come from `GET
+/v0/handbook`'s `access`, never `/v0/permissions`. The button is disabled
+until they are read. For a reader who may not apply it,
+`genUiArtifactDocument` drops the button and the footer it empties, unless
+the card was already applied. A press (`GenUiHandbookApprovals`) posts `{id,
+element, messageId}` to the card's actions route, with no optimistic
+message. It holds the button while pending, marks it applied on 2xx, and on
+a refusal shows the server's `error` under the button. A 5xx or a lost
+connection is retried on the next press under the same IDs.
+
 A recorded inline card, a `request_secret` call's `gen_ui` presentation
 (`ConversationRow.GenUi.recorded`), is named by its call
 (`GenUiCard.ToolCall`): where health reports `inlineSecretActions`, its

@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.genui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -22,6 +23,7 @@ import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.genui.GenUiActionSubmit
 import com.slopus.happy.genui.GenUiCard
 import com.slopus.happy.genui.GenUiMark
+import com.slopus.happy.genui.HandbookRights
 import com.slopus.happy.genui.PluginSubmission
 import com.slopus.happy.genui.SubmitAnswer
 import com.slopus.happy.plugins.InstallationStatus
@@ -37,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -106,6 +109,43 @@ class GenUiActionApi(
         }
         capability[client] = flag
         capable = flag
+    }
+
+    /**
+     * What the reader may apply in the team's handbook, from `GET
+     * /v0/handbook`'s `access` (not `/v0/permissions`, which no longer says);
+     * observable, null until [readHandbookRights] has heard.
+     */
+    var handbookRights: HandbookRights? by mutableStateOf(null)
+        private set
+
+    /** Reads [handbookRights] once; unanswered, they stay unknown and the next card shown asks again. */
+    suspend fun readHandbookRights() {
+        if (handbookRights != null) return
+        val access = try {
+            val answer = client.send("GET", "/v0/handbook")
+            AgentClient.json.parseToJsonElement(answer.text).let { (it as? JsonObject)?.get("access") as? JsonObject }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return
+        fun right(name: String) = (access[name] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+        handbookRights = HandbookRights(apply = right("apply"), security = right("security"))
+    }
+
+    /** Sends [run] once: the answer, and the server's words where it refused. */
+    internal suspend fun submit(run: HandbookSubmission): Pair<SubmitAnswer, String?> = try {
+        val answer = client.send("POST", GenUiActionSubmit.path(run.card, AgentClient::escape), GenUiActionSubmit.pluginBody(run.id, run.element, run.messageId))
+        GenUiActionSubmit.answer(answer.status, null, runCatching { AgentClient.json.parseToJsonElement(answer.text) }.getOrNull()) to null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AgentApiException) {
+        GenUiActionSubmit.answer(e.status, e.code, e.body) to e.message
+    } catch (e: AgentConnectionException) {
+        e.actionAnswer() to null
+    } catch (_: Exception) {
+        SubmitAnswer.Retry to null
     }
 
     /** Follow [agentId]'s conversation while it's held, without starting or holding it. */
@@ -239,6 +279,55 @@ object GenUiPluginSubmissions {
     }
 }
 
+/** Where a handbook approval's press stands: sent, applied, or not (with the server's words, null where it said none). */
+@Immutable
+sealed interface HandbookPress {
+    data object Pending : HandbookPress
+    data object Applied : HandbookPress
+    data class Failed(val message: String?) : HandbookPress
+}
+
+/** One approval's IDs, made on the first press and reused on every retry until it is answered for good. */
+internal class HandbookSubmission(val card: GenUiCard, val element: String, val id: String, val messageId: String)
+
+/**
+ * Every pressed handbook approval, for the process (desktop's
+ * `handbookApply`): sending runs here, so leaving the screen doesn't cut it
+ * short. The press is shown at once as pending, never as a message: the
+ * server publishes the pages and tells the origin agent itself. Taken, it
+ * is applied; refused, it fails with the server's words and the next press
+ * starts afresh; unanswered (a 5xx or no connection), it fails and the next
+ * press sends again under the same IDs.
+ */
+object GenUiHandbookApprovals {
+    private data class Key(val computer: Any, val card: GenUiCard, val element: String)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val presses = mutableStateMapOf<Key, HandbookPress>()
+    private val unanswered = HashMap<Key, HandbookSubmission>()
+
+    internal fun press(api: GenUiActionApi, card: GenUiCard, element: String): HandbookPress? = presses[Key(api.computer, card, element)]
+
+    /** Main thread. A press already sent or applied does nothing. */
+    internal fun approve(api: GenUiActionApi, card: GenUiCard, element: String) {
+        val key = Key(api.computer, card, element)
+        val now = presses[key]
+        if (now == HandbookPress.Pending || now == HandbookPress.Applied) return
+        val run = unanswered.getOrPut(key) {
+            HandbookSubmission(card, element, AgentClient.newId(), com.slopus.happy.conversation.ConversationApi.clientId())
+        }
+        presses[key] = HandbookPress.Pending
+        scope.launch {
+            val (answer, message) = api.submit(run)
+            if (answer != SubmitAnswer.Retry) unanswered.remove(key)
+            presses[key] = when (answer) {
+                is SubmitAnswer.Taken -> HandbookPress.Applied
+                else -> HandbookPress.Failed(message)
+            }
+        }
+    }
+}
+
 /**
  * One shown card's results: joined from the origin chat's loaded messages,
  * including pending ones, and transient local state. Never read from the card.
@@ -283,6 +372,22 @@ class GenUiResults internal constructor(
 
     fun settle(optimistic: GenUiActionResult, answer: SubmitAnswer) {
         origin?.let { api.settle(it, optimistic, answer) }
+    }
+
+    /**
+     * Where [element]'s handbook approval stands: this process's press, or
+     * applied where the origin chat's messages say so. Read in composition.
+     */
+    fun handbook(element: String): HandbookPress? {
+        GenUiHandbookApprovals.press(api, card, element)?.let { return it }
+        val told = current(element)?.takeIf { it.kind == GenUiActionResult.HANDBOOK_APPLY }
+        return HandbookPress.Applied.takeIf { told?.outcome is ActionOutcome.Success }
+    }
+
+    /** Publishes [element]'s pages; only a card with an origin agent sends one. */
+    fun approveHandbook(element: String) {
+        if (origin == null) return
+        GenUiHandbookApprovals.approve(api, card, element)
     }
 
 }
