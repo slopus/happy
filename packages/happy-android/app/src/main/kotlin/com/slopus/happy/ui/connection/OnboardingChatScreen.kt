@@ -285,8 +285,9 @@ internal fun OnboardingChatPage(
  * - Everything sits over the keyboard's inset frame by frame
  *   ([WindowInsets.ime]).
  * - A downward drag on the transcript takes the keyboard down under the
- *   finger where the transcript has nothing older to show ([imeNestedScroll]),
- *   else puts it away as the drag starts; a tap on it puts it away too.
+ *   finger where the transcript has nothing older to show ([imeNestedScroll],
+ *   only while the field shows, so an upward drag never raises it over the
+ *   options), else puts it away as the drag starts; a tap on it puts it away too.
  *
  * What a server with setup steps adds (docs/onboarding-chat.md), all of it
  * absent from one before them, whose chat is as above:
@@ -618,7 +619,8 @@ private fun ChatPage(
                     .fillMaxSize()
                     .padding(top = bar)
                     .topFade(OnboardingChatSpec.fade)
-                    .imeNestedScroll()
+                    // IME nested scroll can also raise the keyboard on an upward drag: only where the field shows is there one to raise.
+                    .then(if (if (steady) state.textShown else state.shownInput is ChatInput.Text) Modifier.imeNestedScroll() else Modifier)
                     .nestedScroll(dragDismiss)
                     .pointerInput(Unit) { detectTapGestures { dismiss() } }
                     .testTag(OnboardingChatTags.LIST)
