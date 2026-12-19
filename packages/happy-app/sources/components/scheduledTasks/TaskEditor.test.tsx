@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     configureWebhook: vi.fn(),
     getWebhook: vi.fn(),
     confirm: vi.fn(),
+    windowWidth: 1280,
     efforts: [] as Array<{ key: string; name: string }>,
     fallbackMetadata: null as { models?: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null,
     codexCatalog: { catalog: null as { source: 'codex-native' | 'codex-account'; observedAt: number; models: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, refresh: vi.fn() },
@@ -23,22 +24,51 @@ const mocks = vi.hoisted(() => ({
     machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, codexModelCatalog: 1, homeDir: '/work', host: 'Machine' } }] as Array<{ id: string; active: boolean; metadata: { scheduledTasks: number; scheduledTasksGenericWebhook?: number; codexModelCatalog?: number; homeDir: string; host: string } }>,
     sessions: [] as Array<{ id: string; updatedAt: number; metadata?: { machineId?: string; path?: string; name?: string; flavor?: string } }>,
 }));
-vi.mock('react-native', () => ({ View: 'View', Text: 'Text', TextInput: 'TextInput', Pressable: 'Pressable', ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'web' } }));
+vi.mock('react-native', () => ({
+    View: 'View',
+    Text: 'Text',
+    TextInput: 'TextInput',
+    Pressable: 'Pressable',
+    ScrollView: 'ScrollView',
+    KeyboardAvoidingView: 'KeyboardAvoidingView',
+    Platform: { OS: 'web' },
+    useWindowDimensions: () => ({ width: mocks.windowWidth, height: 900, scale: 1, fontScale: 1 }),
+}));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 vi.mock('react-native-unistyles', () => {
-    const theme = { colors: { text: 'text', textSecondary: 'muted', divider: 'divider', input: { background: 'input' }, surface: 'surface', surfaceSelected: 'selected', surfacePressed: 'pressed', textDestructive: 'error' } };
+    const theme = {
+        colors: {
+            text: 'text',
+            textSecondary: 'muted',
+            textLink: 'link',
+            divider: 'divider',
+            input: { background: 'input', text: 'inputText', placeholder: 'inputPlaceholder' },
+            surface: 'surface',
+            surfaceHigh: 'surfaceHigh',
+            surfaceSelected: 'selected',
+            surfacePressed: 'pressed',
+            textDestructive: 'error',
+            success: 'success',
+            warning: 'warning',
+            groupped: { background: 'bg' },
+            status: { connected: 'connected', disconnected: 'disconnected' },
+            button: { primary: { background: 'primaryBg', tint: 'primaryTint' } },
+            box: {
+                warning: { background: 'warnBg', border: 'warnBorder', text: 'warnText' },
+                error: { background: 'errBg', border: 'errBorder', text: 'errText' },
+            },
+        },
+    };
     return { StyleSheet: { create: (factory: (theme: unknown) => unknown) => factory(theme), hairlineWidth: 1 }, useUnistyles: () => ({ theme }) };
 });
 vi.mock('@/components/DesktopDialogFrame', () => ({ DesktopDialogFrame: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock('@/components/Item', () => ({ Item: 'Item' }));
-vi.mock('@/components/ItemGroup', () => ({ ItemGroup: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/Switch', () => ({ Switch: 'Switch' }));
 vi.mock('@/modal', () => ({ Modal: { confirm: mocks.confirm } }));
 vi.mock('@/text', () => ({ t: (key: string) => key === 'scheduledTasks.weekdaysShort' ? 'Sun Mon Tue Wed Thu Fri Sat' : key }));
 vi.mock('@/sync/sync', () => ({ sync: { scheduledTasks: { save: mocks.save, configureWebhook: mocks.configureWebhook, getWebhook: mocks.getWebhook } } }));
 vi.mock('@/sync/storage', () => ({ useAllMachines: () => mocks.machines, useAllSessions: () => mocks.sessions }));
 vi.mock('@/utils/sessionUtils', () => ({ getSessionName: (session: { id: string; metadata?: { name?: string } }) => session.metadata?.name ?? session.id }));
-vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: () => true }));
+vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: (machine?: { active?: boolean }) => Boolean(machine?.active) }));
 vi.mock('@/hooks/useCodexAccounts', () => ({ useCodexAccounts: () => ({ loading: false, error: null, bindings: [] }) }));
 vi.mock('@/hooks/useCodexModelCatalog', () => ({
     useCodexModelCatalog: (args: Record<string, unknown>) => {
@@ -70,6 +100,7 @@ beforeEach(() => {
     mocks.configureWebhook.mockReset().mockResolvedValue({ enabled: true, token: 'acc.tok', hookPath: '/v1/hooks/id/acc.tok' });
     mocks.getWebhook.mockReset().mockResolvedValue({ enabled: false, hookPath: null, hasSecret: false, signature: null, filters: [], maxDeliveryAgeMinutes: null });
     mocks.confirm.mockReset().mockResolvedValue(true);
+    mocks.windowWidth = 1280;
     mocks.efforts = [];
     mocks.fallbackMetadata = null;
     mocks.codexCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn().mockResolvedValue(undefined) };
@@ -83,9 +114,23 @@ afterEach(async () => {
     await act(async () => { for (const renderer of renderers.splice(0)) renderer.unmount(); });
 });
 function task(config: Partial<NonNullable<DecryptedScheduledTask['config']>> = {}): DecryptedScheduledTask {
-    return { id: '00000000-0000-4000-8000-000000000001', machineId: 'machine', rule: { type: 'daily', time: '09:00', timezone: 'UTC' },
-        encryptedConfig: 'encrypted', enabled: true, newChatEachRun: false, notificationPolicy: 'none', version: 0, nextAt: 100, createdAt: 1, updatedAt: 1,
-        activeRunId: null, bindingVersion: 0, conversationSessionId: null, config: { title: 'Original', prompt: 'Go', directory: '/work', agent: 'codex', permissionMode: 'read-only', ...config } };
+    return {
+        id: '00000000-0000-4000-8000-000000000001',
+        machineId: 'machine',
+        rule: { type: 'daily', time: '09:00', timezone: 'UTC' },
+        encryptedConfig: 'encrypted',
+        enabled: true,
+        newChatEachRun: false,
+        notificationPolicy: 'none',
+        version: 0,
+        nextAt: 100,
+        createdAt: 1,
+        updatedAt: 1,
+        activeRunId: null,
+        bindingVersion: 0,
+        conversationSessionId: null,
+        config: { title: 'Original', prompt: 'Go', directory: '/work', agent: 'codex', permissionMode: 'read-only', ...config },
+    };
 }
 async function renderEditor(props: React.ComponentProps<typeof TaskEditor>) {
     let renderer: ReturnType<typeof TestRenderer.create>;
@@ -101,6 +146,17 @@ function choice(renderer: ReturnType<typeof TestRenderer.create>, id: string) {
 }
 function button(renderer: ReturnType<typeof TestRenderer.create>, id: string) {
     return renderer.root.findAllByType('Pressable').find((input: { props: { testID?: string } }) => input.props.testID === id)!;
+}
+function switchControl(renderer: ReturnType<typeof TestRenderer.create>, id: string) {
+    return renderer.root.findAllByType('Switch').find((input: { props: { testID?: string } }) => input.props.testID === id);
+}
+function viewsByTestId(renderer: ReturnType<typeof TestRenderer.create>, id: string) {
+    return renderer.root.findAllByType('View').filter((node: { props: { testID?: string } }) => node.props.testID === id);
+}
+function allTextValues(renderer: ReturnType<typeof TestRenderer.create>): string[] {
+    return renderer.root.findAllByType('Text').flatMap((node: { props: { children?: unknown } }) =>
+        typeof node.props.children === 'string' ? [node.props.children] : [],
+    );
 }
 
 it('keeps the editor version and enablement from when its draft was opened', async () => {
@@ -118,11 +174,11 @@ it('fills a late machine default without making the untouched draft dirty', asyn
     const closed = vi.fn();
     const renderer = await renderEditor({ onClose: closed });
     expect(choice(renderer, 'scheduled-task-machine').props.value).toBe('');
-    expect(renderer.root.findAllByType('Text').some((node: { props: { children?: string } }) => node.props.children === 'scheduledTasks.upgradeRequired')).toBe(false);
+    expect(allTextValues(renderer)).not.toContain('scheduledTasks.upgradeRequired');
     mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, homeDir: '/work', host: 'Machine' } }];
     await act(async () => renderer.update(<TaskEditor onClose={() => closed()} />));
     expect(choice(renderer, 'scheduled-task-machine').props.value).toBe('machine');
-    await act(async () => button(renderer, 'scheduled-task-advanced').props.onPress());
+    // Directory is directly visible in Execution environment card without expanding Advanced.
     expect(field(renderer, 'scheduled-task-directory').props.value).toBe('/work');
     await act(async () => renderer.root.findByType(DesktopDialogFrame).props.onClose());
     expect(mocks.confirm).not.toHaveBeenCalled();
@@ -142,7 +198,6 @@ it('preserves text entered while the machine directory is loading', async () => 
 it('fills machine metadata that arrives later without restoring an intentionally cleared directory', async () => {
     mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, homeDir: '', host: 'Machine' } }];
     const renderer = await renderEditor({ onClose: () => {} });
-    await act(async () => button(renderer, 'scheduled-task-advanced').props.onPress());
     expect(field(renderer, 'scheduled-task-directory').props.value).toBe('');
     mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, homeDir: '/work', host: 'Machine' } }];
     await act(async () => renderer.update(<TaskEditor onClose={() => {}} />));
@@ -151,10 +206,13 @@ it('fills machine metadata that arrives later without restoring an intentionally
     expect(field(renderer, 'scheduled-task-directory').props.value).toBe('');
 });
 
-it('retains custom execution settings when the current machine, agent or model is selected again', async () => {
+it('promotes directory, effort, and notifications into cards, retains custom settings, and keeps legacy newChat removed', async () => {
     const renderer = await renderEditor({ task: task({ directory: '/work/custom', model: 'pinned-model', effort: 'high' }), onClose: () => {} });
-    // These common choices are available without expanding advanced settings.
+    // Common choices including directory, effort, permissions, and notifications are directly visible without expanding Advanced.
     expect(choice(renderer, 'scheduled-task-permissions').props.value).toBe('read-only');
+    expect(field(renderer, 'scheduled-task-directory').props.value).toBe('/work/custom');
+    expect(choice(renderer, 'scheduled-task-effort').props.value).toBe('high');
+    expect(choice(renderer, 'scheduled-task-notifications').props.value).toBe('none');
     await act(async () => {
         choice(renderer, 'scheduled-task-machine').props.onChange('machine');
         choice(renderer, 'scheduled-task-engine').props.onChange('codex');
@@ -164,16 +222,43 @@ it('retains custom execution settings when the current machine, agent or model i
     expect(field(renderer, 'scheduled-task-directory').props.value).toBe('/work/custom');
     expect(choice(renderer, 'scheduled-task-model').props.value).toBe('pinned-model');
     expect(choice(renderer, 'scheduled-task-effort').props.value).toBe('high');
-    // Advanced no longer duplicates the 3-way session mode selector with the legacy newChat switch.
-    const itemTitles = renderer.root.findAllByType('Item').map((node: { props: { title?: string } }) => node.props.title);
-    expect(itemTitles).not.toContain('scheduledTasks.newChat');
-    expect(itemTitles).toContain('scheduledTasks.resetBinding');
+    expect(field(renderer, 'scheduled-task-timezone').props.value).toBe('UTC');
+    // Advanced keeps resetBinding without duplicating the 3-way session mode selector with the legacy newChat switch.
+    expect(switchControl(renderer, 'scheduled-task-reset-binding-switch')).toBeTruthy();
+    expect(allTextValues(renderer)).not.toContain('scheduledTasks.newChat');
+});
+
+it('adapts dialog width for two-column desktop vs single-column narrow layouts and hides empty Advanced on new webhook tasks', async () => {
+    mocks.windowWidth = 1280;
+    const desktop = await renderEditor({ onClose: () => {} });
+    expect(desktop.root.findByType(DesktopDialogFrame).props.maxWidth).toBe(960);
+    expect(viewsByTestId(desktop, 'scheduled-task-editor-content-card')).toHaveLength(1);
+    expect(viewsByTestId(desktop, 'scheduled-task-editor-schedule-card')).toHaveLength(1);
+    expect(viewsByTestId(desktop, 'scheduled-task-editor-execution-card')).toHaveLength(1);
+    expect(button(desktop, 'scheduled-task-advanced')).toBeTruthy();
+
+    // Switching a new task to webhook hides the now-empty Advanced accordion (no timezone or existing binding).
+    await act(async () => { choice(desktop, 'scheduled-task-repeat').props.onChange('webhook'); });
+    expect(button(desktop, 'scheduled-task-advanced')).toBeUndefined();
+
+    mocks.windowWidth = 390;
+    const mobile = await renderEditor({ onClose: () => {} });
+    expect(mobile.root.findByType(DesktopDialogFrame).props.maxWidth).toBe(680);
+});
+
+it('shows proactive warning callouts for yolo mode, offline machines, and v2 CLI upgrades', async () => {
+    mocks.machines = [{ id: 'machine', active: false, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: undefined, homeDir: '/work', host: 'Old Mac' } }];
+    const renderer = await renderEditor({ onClose: () => {} });
+    expect(viewsByTestId(renderer, 'scheduled-task-offline-warning')).toHaveLength(1);
+    expect(viewsByTestId(renderer, 'scheduled-task-upgrade-warning')).toHaveLength(0);
+    await act(async () => { choice(renderer, 'scheduled-task-permissions').props.onChange('yolo'); });
+    expect(viewsByTestId(renderer, 'scheduled-task-yolo-warning')).toHaveLength(1);
+    expect(viewsByTestId(renderer, 'scheduled-task-upgrade-warning')).toHaveLength(1);
 });
 
 it('does not offer a native model effort that the scheduled execution runtime rejects', async () => {
     mocks.efforts = [{ key: 'high', name: 'High' }, { key: 'max', name: 'Max' }, { key: 'ultra', name: 'Ultra' }];
     const renderer = await renderEditor({ task: task(), onClose: () => {} });
-    await act(async () => button(renderer, 'scheduled-task-advanced').props.onPress());
     const options = choice(renderer, 'scheduled-task-effort').props.options as Array<{ key: string }>;
     expect(options.some(option => option.key === 'ultra')).toBe(false);
     expect(options.some(option => option.key === 'high')).toBe(true);
@@ -240,7 +325,7 @@ it('creates a webhook task with auto-enabled webhook token, verifies genericWebh
     expect(onSaved).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ token: 'acc.tok' }));
 });
 
-it('blocks creating a generic webhook task on an un-upgraded machine without scheduledTasksGenericWebhook', async () => {
+it('blocks creating a generic webhook task on an un-upgraded machine without scheduledTasksGenericWebhook and pins the error alert', async () => {
     mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: undefined, homeDir: '/work', host: 'Old Mac' } }];
     const renderer = await renderEditor({
         template: { title: 'Video card', prompt: 'Extract {{body.url}}', repeat: 'webhook' },
@@ -248,6 +333,7 @@ it('blocks creating a generic webhook task on an un-upgraded machine without sch
     });
     await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
     expect(mocks.save).not.toHaveBeenCalled();
+    expect(viewsByTestId(renderer, 'scheduled-task-editor-error')).toHaveLength(1);
 });
 
 it('pre-binds an existing session with a 5-minute interval when opened from a conversation', async () => {
@@ -351,6 +437,92 @@ it('loads webhook policy once when converting a timed task, stays locked on GET 
     ]);
 });
 
+it('moves resetBinding inline on bindingChanged, auto-expands Advanced on invalid-time, and tracks unsavedChanges in wide footer', async () => {
+    const existingWebhook: DecryptedScheduledTask = {
+        ...task(),
+        rule: { type: 'webhook', timezone: 'UTC' },
+        nextAt: null,
+        webhookEnabled: true,
+    };
+    const r = await renderEditor({ task: existingWebhook, onClose: () => {} });
+    // Before bindingChanged, Advanced exists to host manual resetBinding.
+    expect(button(r, 'scheduled-task-advanced')).toBeTruthy();
+    expect(allTextValues(r)).not.toContain('scheduledTasks.unsavedChanges');
+
+    // Editing directory triggers bindingChanged -> resetBinding moves inline into Execution card, empty Advanced disappears, unsaved pill appears.
+    await act(async () => { field(r, 'scheduled-task-directory').props.onChangeText('/work/other'); });
+    expect(switchControl(r, 'scheduled-task-reset-binding-switch')).toBeTruthy();
+    expect(button(r, 'scheduled-task-advanced')).toBeUndefined();
+    expect(allTextValues(r)).toContain('scheduledTasks.unsavedChanges');
+
+    // Reverting directory removes unsaved pill.
+    await act(async () => { field(r, 'scheduled-task-directory').props.onChangeText('/work'); });
+    expect(allTextValues(r)).not.toContain('scheduledTasks.unsavedChanges');
+
+    // Narrow viewport omits desktop footer summary / unsaved pill.
+    mocks.windowWidth = 390;
+    const rNarrow = await renderEditor({ task: task(), onClose: () => {} });
+    await act(async () => { field(rNarrow, 'scheduled-task-name').props.onChangeText('Changed'); });
+    expect(allTextValues(rNarrow)).not.toContain('scheduledTasks.unsavedChanges');
+
+    // Invalid timezone on a daily task auto-expands Advanced on save error.
+    mocks.windowWidth = 1280;
+    const rTimed = await renderEditor({ task: task(), onClose: () => {} });
+    await act(async () => {
+        button(rTimed, 'scheduled-task-advanced').props.onPress();
+    });
+    await act(async () => {
+        field(rTimed, 'scheduled-task-timezone').props.onChangeText('Not/A_Zone');
+        button(rTimed, 'scheduled-task-advanced').props.onPress(); // collapse again
+    });
+    expect(field(rTimed, 'scheduled-task-timezone')).toBeUndefined();
+    await act(async () => {
+        button(rTimed, 'scheduled-task-save').props.onPress();
+    });
+    expect(field(rTimed, 'scheduled-task-timezone')).toBeTruthy();
+    expect(viewsByTestId(rTimed, 'scheduled-task-editor-error')).toHaveLength(1);
+});
+
+it('warns proactively when binding an explicit session on an older CLI machine and recovers webhook policy via retry button', async () => {
+    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: undefined, homeDir: '/work', host: 'Old Mac' } }];
+    mocks.sessions = [{ id: 'session-1', updatedAt: 1000, metadata: { machineId: 'machine', path: '/work', name: 'Chat 1', flavor: 'codex' } }];
+    const r1 = await renderEditor({ onClose: () => {} });
+    expect(viewsByTestId(r1, 'scheduled-task-upgrade-warning')).toHaveLength(0);
+    await act(async () => { choice(r1, 'scheduled-task-session-mode').props.onChange('existing'); });
+    expect(viewsByTestId(r1, 'scheduled-task-upgrade-warning')).toHaveLength(1);
+
+    // Retry button unlocks webhook policy after an initial GET failure.
+    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, homeDir: '/work', host: 'Machine' } }];
+    mocks.getWebhook
+        .mockRejectedValueOnce(new Error('network-down'))
+        .mockResolvedValueOnce({
+            enabled: true,
+            hookPath: '/v1/hooks/task-1',
+            hasSecret: false,
+            signature: null,
+            filters: [{ path: 'body.event', op: 'exists' }],
+            maxDeliveryAgeMinutes: null,
+        });
+    const existingWebhook: DecryptedScheduledTask = {
+        ...task(),
+        rule: { type: 'webhook', timezone: 'UTC' },
+        nextAt: null,
+        webhookEnabled: true,
+    };
+    const r2 = await renderEditor({ task: existingWebhook, onClose: () => {} });
+    expect(button(r2, 'scheduled-webhook-policy-retry')).toBeTruthy();
+    expect(button(r2, 'scheduled-webhook-add-filter').props.disabled).toBe(true);
+    await act(async () => { button(r2, 'scheduled-webhook-policy-retry').props.onPress(); });
+    expect(button(r2, 'scheduled-webhook-policy-retry')).toBeUndefined();
+    expect(button(r2, 'scheduled-webhook-add-filter').props.disabled).toBe(false);
+    // Existing `exists` filter renders op badge and disables value input.
+    expect(allTextValues(r2)).toContain('exists');
+    const filterValueInput = r2.root.findAllByType('TextInput').find(
+        (node: { props: { placeholder?: string } }) => node.props.placeholder === 'scheduledTasks.webhookFilterValue',
+    )!;
+    expect(filterValueInput.props.editable).toBe(false);
+});
+
 it('prefers live Codex model catalog over stale session history and supports manual refresh', async () => {
     mocks.fallbackMetadata = { models: [{ code: 'gpt-6.2-sol', value: 'GPT-6.2-Sol' }] };
     mocks.codexCatalog.catalog = {
@@ -369,7 +541,6 @@ it('prefers live Codex model catalog over stale session history and supports man
     expect(modelOptions.map(option => option.key)).toEqual(['', 'gpt-6.3-astra', 'gpt-6.2-sol']);
 
     await act(async () => { choice(renderer, 'scheduled-task-model').props.onChange('gpt-6.3-astra'); });
-    await act(async () => { button(renderer, 'scheduled-task-advanced').props.onPress(); });
     const effortOptions = choice(renderer, 'scheduled-task-effort').props.options as Array<{ key: string }>;
     expect(effortOptions.map(option => option.key)).toEqual(['', 'low', 'high', 'max']);
 
@@ -407,7 +578,6 @@ it('supports live Claude model and effort selection and saves chosen values', as
 
     await act(async () => {
         choice(renderer, 'scheduled-task-model').props.onChange('claude-opus-4-6');
-        button(renderer, 'scheduled-task-advanced').props.onPress();
     });
     const effortOptions = choice(renderer, 'scheduled-task-effort').props.options as Array<{ key: string }>;
     expect(effortOptions.map(option => option.key)).toEqual(['', 'medium', 'high', 'max']);

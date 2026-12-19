@@ -530,6 +530,8 @@ export const en = {
         webhookTemplatePresetPrompt: "Extract the video at {{body.url}}, summarize its key takeaways, and generate a clean structured card.",
         scheduleSection: "Schedule & triggers",
         executionSection: "Execution environment",
+        taskContentSection: "Task details",
+        unsavedChanges: "Unsaved changes",
         runCountTotal: ({ count }: { count: number }) => `${count} ${count === 1 ? 'run' : 'runs'}`,
         expandPrompt: "Show full instructions",
         collapsePrompt: "Collapse",

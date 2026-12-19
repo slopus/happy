@@ -534,6 +534,8 @@ export const zhHans: TranslationStructure = {
         webhookTemplatePresetPrompt: "自动提取链接 {{body.url}} 中的视频内容与要点，并生成一张结构化信息卡片。",
         scheduleSection: "调度与触发",
         executionSection: "执行环境",
+        taskContentSection: "任务内容",
+        unsavedChanges: "有未保存更改",
         runCountTotal: ({ count }: { count: number }) => `共 ${count} 次运行`,
         expandPrompt: "展开全部说明",
         collapsePrompt: "收起",

@@ -302,3 +302,52 @@ export function formatRunStatusTone(status: ScheduledRunStatus): ScheduledTaskSt
     if (status === 'running' || status === 'claimed' || status === 'pending') return 'running';
     return 'idle';
 }
+
+export function formatDraftScheduleSummary(
+    draft: {
+        repeat: ScheduleRule['type'];
+        intervalUnit: 'minutes' | 'hours';
+        minutes: string;
+        hours: string;
+        date: string;
+        time: string;
+        weekdays: number[];
+    },
+    translate: typeof defaultT = defaultT,
+): string {
+    if (draft.repeat === 'webhook') {
+        return translate('scheduledTasks.webhook');
+    }
+    if (draft.repeat === 'interval') {
+        const raw = (draft.intervalUnit === 'minutes' ? draft.minutes : draft.hours).trim();
+        const count = Number(raw);
+        const valid = raw !== '' && Number.isInteger(count) && count >= 1;
+        if (draft.intervalUnit === 'minutes') {
+            return valid
+                ? translate('scheduledTasks.everyMinutes', { count })
+                : translate('scheduledTasks.intervalMinutes');
+        }
+        return valid
+            ? translate('scheduledTasks.everyHours', { count })
+            : translate('scheduledTasks.interval');
+    }
+    const time = draft.time.trim();
+    if (draft.repeat === 'daily') {
+        return time ? `${translate('scheduledTasks.daily')} ${time}` : translate('scheduledTasks.daily');
+    }
+    if (draft.repeat === 'weekly') {
+        const sorted = [...new Set(draft.weekdays)].sort((a, b) => a - b);
+        if (sorted.length === 0) {
+            return time ? `${translate('scheduledTasks.weekly')} ${time}` : translate('scheduledTasks.weekly');
+        }
+        if (sorted.length === 5 && sorted.every((day, idx) => day === idx + 1)) {
+            return time ? `${translate('scheduledTasks.weekdaysWorkdays')} ${time}` : translate('scheduledTasks.weekdaysWorkdays');
+        }
+        const dayNames = translate('scheduledTasks.weekdaysShort').split(' ');
+        const label = sorted.map(day => dayNames[day] ?? String(day)).join('、');
+        return time ? `${label} ${time}` : label;
+    }
+    const date = draft.date.trim();
+    const combined = [date, time].filter(Boolean).join(' ');
+    return combined || translate('scheduledTasks.once');
+}

@@ -534,6 +534,8 @@ export const zhHant: TranslationStructure = {
         webhookTemplatePresetPrompt: "自動擷取連結 {{body.url}} 中的影片內容與重點，並產生一張結構化資訊卡片。",
         scheduleSection: "排程與觸發",
         executionSection: "執行環境",
+        taskContentSection: "任務內容",
+        unsavedChanges: "有未儲存的變更",
         runCountTotal: ({ count }: { count: number }) => `共 ${count} 次執行`,
         expandPrompt: "展開全部說明",
         collapsePrompt: "收合",

@@ -1,12 +1,20 @@
 import * as React from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+    View,
+    Text,
+    TextInput,
+    Pressable,
+    ScrollView,
+    KeyboardAvoidingView,
+    Platform,
+    useWindowDimensions,
+    type TextStyle,
+} from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Ionicons } from '@expo/vector-icons';
 import { v4 as uuid } from 'uuid';
 import type { ScheduleRule, ScheduledTaskAgent, ScheduledTaskWebhookFilter } from '@slopus/happy-wire';
 import { DesktopDialogFrame } from '@/components/DesktopDialogFrame';
-import { Item } from '@/components/Item';
-import { ItemGroup } from '@/components/ItemGroup';
 import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
 import { Modal } from '@/modal';
@@ -30,10 +38,18 @@ import {
     prepareScheduleDraft,
     type ScheduleDraft,
 } from './draft';
+import { formatDraftScheduleSummary, getAgentDisplayName } from './scheduleFormat';
 import { ScheduleChoice as Choice } from './ScheduleChoice';
 
 type RepeatChoiceKey = 'interval_minutes' | 'interval' | 'daily' | 'weekly' | 'once' | 'webhook';
 type SessionBindingChoiceKey = 'dedicated' | 'new-each-run' | 'existing';
+
+const TWO_COLUMN_BREAKPOINT = 900;
+const NARROW_VIEWPORT_BREAKPOINT = 480;
+
+const webWrapText: TextStyle = Platform.OS === 'web'
+    ? ({ overflowWrap: 'anywhere', wordBreak: 'break-word' } as unknown as TextStyle)
+    : {};
 
 interface WebhookEditorState {
     signatureEnabled: boolean;
@@ -55,22 +71,409 @@ const DEFAULT_WEBHOOK_STATE: WebhookEditorState = {
     filters: [],
 };
 
-function Field({ label, value, onChange, multiline = false, testID, disabled = false, placeholder }: {
-    label: string; value: string; onChange: (value: string) => void; multiline?: boolean; testID?: string; disabled?: boolean; placeholder?: string;
+function EditorCard({
+    title,
+    icon,
+    headerRight,
+    testID,
+    children,
+}: {
+    title: string;
+    icon: React.ComponentProps<typeof Ionicons>['name'];
+    headerRight?: React.ReactNode;
+    testID?: string;
+    children: React.ReactNode;
 }) {
     const { theme } = useUnistyles();
-    return <View style={styles.field}><Text style={styles.label}>{label}</Text><TextInput accessibilityLabel={label} testID={testID} value={value}
-        onChangeText={onChange} multiline={multiline} editable={!disabled} placeholder={placeholder} placeholderTextColor={theme.colors.textSecondary} autoCapitalize="none" autoCorrect={false}
-        style={[styles.input, multiline && styles.instruction, disabled && styles.disabled]} /></View>;
+    return (
+        <View style={styles.card} testID={testID}>
+            <View style={styles.cardHeader}>
+                <View style={styles.cardHeaderTitleRow}>
+                    <Ionicons name={icon} size={14} color={theme.colors.textSecondary} />
+                    <Text style={styles.cardHeaderTitle} numberOfLines={1}>{title}</Text>
+                </View>
+                {headerRight}
+            </View>
+            <View style={styles.cardBody}>{children}</View>
+        </View>
+    );
 }
 
-function EditorButton({ label, onPress, disabled, primary, testID }: { label: string; onPress: () => void; disabled: boolean; primary?: boolean; testID?: string }) {
+function EditorCallout({
+    tone,
+    icon,
+    children,
+    action,
+    testID,
+    accessibilityRole,
+}: {
+    tone: 'info' | 'warning' | 'error';
+    icon: React.ComponentProps<typeof Ionicons>['name'];
+    children: React.ReactNode;
+    action?: React.ReactNode;
+    testID?: string;
+    accessibilityRole?: 'alert';
+}) {
+    const { theme } = useUnistyles();
+    const iconColor = tone === 'error'
+        ? (theme.colors.box?.error?.text ?? theme.colors.textDestructive)
+        : tone === 'warning'
+            ? (theme.colors.box?.warning?.border ?? theme.colors.warning ?? theme.colors.textSecondary)
+            : theme.colors.textSecondary;
+
+    return (
+        <View
+            testID={testID}
+            accessibilityRole={accessibilityRole}
+            style={[
+                styles.callout,
+                tone === 'warning' && styles.calloutWarning,
+                tone === 'error' && styles.calloutError,
+            ]}
+        >
+            <Ionicons name={icon} size={15} color={iconColor} style={styles.calloutIcon} />
+            <View style={styles.calloutContent}>
+                <Text
+                    style={[
+                        styles.calloutText,
+                        tone === 'error' && styles.calloutErrorText,
+                        tone === 'warning' && styles.calloutWarningText,
+                        webWrapText,
+                    ]}
+                >
+                    {children}
+                </Text>
+                {action}
+            </View>
+        </View>
+    );
+}
+
+function EditorToggleRow({
+    title,
+    subtitle,
+    value,
+    onValueChange,
+    disabled,
+    tone = 'default',
+    testID,
+}: {
+    title: string;
+    subtitle?: string;
+    value: boolean;
+    onValueChange: (value: boolean) => void;
+    disabled: boolean;
+    tone?: 'default' | 'warning';
+    testID?: string;
+}) {
+    return (
+        <View style={[styles.toggleRow, tone === 'warning' && styles.toggleRowWarning]}>
+            <View style={styles.toggleRowCopy}>
+                <Text style={styles.toggleRowTitle}>{title}</Text>
+                {subtitle ? <Text style={[styles.toggleRowSubtitle, webWrapText]}>{subtitle}</Text> : null}
+            </View>
+            <Switch
+                accessibilityLabel={title}
+                disabled={disabled}
+                value={value}
+                onValueChange={onValueChange}
+                testID={testID}
+            />
+        </View>
+    );
+}
+
+function Field({
+    label,
+    value,
+    onChange,
+    multiline = false,
+    tall = false,
+    monospace = false,
+    testID,
+    disabled = false,
+    placeholder,
+}: {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    multiline?: boolean;
+    tall?: boolean;
+    monospace?: boolean;
+    testID?: string;
+    disabled?: boolean;
+    placeholder?: string;
+}) {
+    const { theme } = useUnistyles();
+    const [focused, setFocused] = React.useState(false);
+
+    return (
+        <View style={styles.field}>
+            <Text style={styles.fieldLabel}>{label}</Text>
+            <TextInput
+                accessibilityLabel={label}
+                testID={testID}
+                value={value}
+                onChangeText={onChange}
+                multiline={multiline}
+                editable={!disabled}
+                placeholder={placeholder}
+                placeholderTextColor={theme.colors.input.placeholder ?? theme.colors.textSecondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                style={[
+                    styles.input,
+                    monospace && styles.inputMono,
+                    multiline && (tall ? styles.instructionTall : styles.instruction),
+                    focused && styles.focused,
+                    disabled && styles.disabled,
+                ]}
+            />
+        </View>
+    );
+}
+
+function DayChip({
+    label,
+    selected,
+    disabled,
+    onPress,
+    testID,
+}: {
+    label: string;
+    selected: boolean;
+    disabled: boolean;
+    onPress: () => void;
+    testID?: string;
+}) {
     const [hovered, setHovered] = React.useState(false);
     const [focused, setFocused] = React.useState(false);
-    return <Pressable testID={testID} accessibilityRole="button" disabled={disabled} onPress={onPress}
-        onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        style={({ pressed }) => [styles.button, primary && styles.selected, !disabled && (hovered || pressed) && styles.pressed,
-            focused && styles.focused, disabled && styles.disabled]}><Text style={[styles.label, primary && styles.primaryLabel]}>{label}</Text></Pressable>;
+
+    return (
+        <Pressable
+            disabled={disabled}
+            testID={testID}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: selected, disabled }}
+            onPress={onPress}
+            onHoverIn={() => setHovered(true)}
+            onHoverOut={() => setHovered(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={({ pressed }) => [
+                styles.day,
+                selected && styles.daySelected,
+                !disabled && !selected && (hovered || pressed) && styles.pressed,
+                !disabled && selected && pressed && styles.pressed,
+                (focused || (!disabled && selected && hovered)) && styles.focused,
+                disabled && styles.disabled,
+            ]}
+        >
+            <Text style={[styles.dayText, selected && styles.dayTextSelected]}>{label}</Text>
+        </Pressable>
+    );
+}
+
+function SmallActionButton({
+    label,
+    icon,
+    onPress,
+    disabled,
+    destructive = false,
+    testID,
+}: {
+    label: string;
+    icon: React.ComponentProps<typeof Ionicons>['name'];
+    onPress: () => void;
+    disabled?: boolean;
+    destructive?: boolean;
+    testID?: string;
+}) {
+    const { theme } = useUnistyles();
+    const [hovered, setHovered] = React.useState(false);
+    const [focused, setFocused] = React.useState(false);
+    const tint = destructive ? theme.colors.textDestructive : theme.colors.text;
+
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            onPress={onPress}
+            testID={testID}
+            onHoverIn={() => setHovered(true)}
+            onHoverOut={() => setHovered(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={({ pressed }) => [
+                styles.smallButton,
+                !disabled && (hovered || pressed) && styles.pressed,
+                focused && styles.focused,
+                disabled && styles.disabled,
+            ]}
+        >
+            <Ionicons name={icon} size={14} color={tint} style={styles.smallButtonIcon} />
+            <Text style={[styles.smallButtonLabel, destructive && styles.destructiveText]} numberOfLines={1}>{label}</Text>
+        </Pressable>
+    );
+}
+
+function IconRemoveButton({
+    disabled,
+    onPress,
+    testID,
+}: {
+    disabled: boolean;
+    onPress: () => void;
+    testID: string;
+}) {
+    const { theme } = useUnistyles();
+    const [hovered, setHovered] = React.useState(false);
+    const [focused, setFocused] = React.useState(false);
+
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.delete')}
+            disabled={disabled}
+            onPress={onPress}
+            testID={testID}
+            onHoverIn={() => setHovered(true)}
+            onHoverOut={() => setHovered(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={({ pressed }) => [
+                styles.iconRemove,
+                !disabled && (hovered || pressed) && styles.pressed,
+                focused && styles.focused,
+                disabled && styles.disabled,
+            ]}
+        >
+            <Ionicons name="close-outline" size={17} color={theme.colors.textSecondary} />
+        </Pressable>
+    );
+}
+
+function WebhookFilterRow({
+    filter,
+    disabled,
+    narrow,
+    onChangePath,
+    onChangeValue,
+    onRemove,
+}: {
+    filter: WebhookEditorState['filters'][number];
+    disabled: boolean;
+    narrow: boolean;
+    onChangePath: (text: string) => void;
+    onChangeValue: (text: string) => void;
+    onRemove: () => void;
+}) {
+    const { theme } = useUnistyles();
+    const [pathFocused, setPathFocused] = React.useState(false);
+    const [valueFocused, setValueFocused] = React.useState(false);
+    const pathEditable = !disabled;
+    const valueEditable = !disabled && filter.op !== 'exists';
+
+    return (
+        <View style={[styles.filterRow, narrow && styles.filterRowNarrow]}>
+            <TextInput
+                accessibilityLabel={t('scheduledTasks.webhookFilterPath')}
+                style={[
+                    styles.input,
+                    styles.inputMono,
+                    styles.filterInput,
+                    narrow && styles.filterInputNarrow,
+                    pathFocused && styles.focused,
+                    !pathEditable && styles.disabled,
+                ]}
+                value={filter.path}
+                editable={pathEditable}
+                placeholder={t('scheduledTasks.webhookFilterPath')}
+                placeholderTextColor={theme.colors.input.placeholder ?? theme.colors.textSecondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                onFocus={() => setPathFocused(true)}
+                onBlur={() => setPathFocused(false)}
+                onChangeText={onChangePath}
+            />
+            {filter.op !== 'equals' && (
+                <View style={styles.filterOpBadge}>
+                    <Text style={styles.filterOpBadgeText}>{filter.op}</Text>
+                </View>
+            )}
+            <TextInput
+                accessibilityLabel={t('scheduledTasks.webhookFilterValue')}
+                style={[
+                    styles.input,
+                    styles.inputMono,
+                    styles.filterInput,
+                    narrow && styles.filterInputNarrow,
+                    valueFocused && styles.focused,
+                    !valueEditable && styles.disabled,
+                ]}
+                value={filter.value}
+                multiline={filter.op === 'in'}
+                editable={valueEditable}
+                placeholder={t('scheduledTasks.webhookFilterValue')}
+                placeholderTextColor={theme.colors.input.placeholder ?? theme.colors.textSecondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                onFocus={() => setValueFocused(true)}
+                onBlur={() => setValueFocused(false)}
+                onChangeText={onChangeValue}
+            />
+            <IconRemoveButton
+                disabled={disabled}
+                onPress={onRemove}
+                testID={`scheduled-webhook-remove-filter-${filter.id}`}
+            />
+        </View>
+    );
+}
+
+function EditorButton({
+    label,
+    onPress,
+    disabled,
+    primary,
+    testID,
+}: {
+    label: string;
+    onPress: () => void;
+    disabled: boolean;
+    primary?: boolean;
+    testID?: string;
+}) {
+    const [hovered, setHovered] = React.useState(false);
+    const [focused, setFocused] = React.useState(false);
+
+    return (
+        <Pressable
+            testID={testID}
+            accessibilityRole="button"
+            disabled={disabled}
+            onPress={onPress}
+            onHoverIn={() => setHovered(true)}
+            onHoverOut={() => setHovered(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={({ pressed }) => [
+                styles.button,
+                primary ? styles.buttonPrimary : styles.buttonSecondary,
+                !disabled && !primary && (hovered || pressed) && styles.pressed,
+                !disabled && primary && hovered && styles.buttonPrimaryHovered,
+                !disabled && primary && pressed && styles.buttonPrimaryPressed,
+                focused && (primary ? styles.primaryFocused : styles.focused),
+                disabled && styles.disabled,
+            ]}
+        >
+            <Text style={[styles.buttonLabel, primary && styles.buttonPrimaryLabel]}>{label}</Text>
+        </Pressable>
+    );
 }
 
 export const TaskEditor = React.memo(function TaskEditor({
@@ -92,6 +495,10 @@ export const TaskEditor = React.memo(function TaskEditor({
     const sessions = useAllSessions();
     const accounts = useCodexAccounts();
     const { theme } = useUnistyles();
+    const { width: windowWidth } = useWindowDimensions();
+    const useTwoColumn = windowWidth >= TWO_COLUMN_BREAKPOINT;
+    const isNarrowViewport = windowWidth < NARROW_VIEWPORT_BREAKPOINT;
+
     const initial = React.useMemo(() => {
         const draft = createScheduleDraft();
         if (task?.config) {
@@ -168,14 +575,13 @@ export const TaskEditor = React.memo(function TaskEditor({
     const [advanced, setAdvanced] = React.useState(false);
     const [advancedHovered, setAdvancedHovered] = React.useState(false);
     const [advancedFocused, setAdvancedFocused] = React.useState(false);
-    const [refreshHovered, setRefreshHovered] = React.useState(false);
-    const [refreshFocused, setRefreshFocused] = React.useState(false);
     const [busy, setBusy] = React.useState(false);
     const busyRef = React.useRef(false);
     const closingRef = React.useRef(false);
     const [error, setError] = React.useState<string | null>(null);
     const id = React.useRef(task?.id ?? uuid()).current;
     const selectedMachine = machines.find(machine => machine.id === draft.machineId);
+    const selectedMachineOnline = selectedMachine ? isMachineOnline(selectedMachine) : false;
     const webhookPolicyLocked = Boolean(task) && draft.repeat === 'webhook' && (!webhookLoaded || webhookLoading || webhookLoadError);
 
     // Load existing webhook configuration once whenever editing a webhook task or converting a timed task to webhook;
@@ -274,14 +680,13 @@ export const TaskEditor = React.memo(function TaskEditor({
         }, 350);
         return () => clearTimeout(timer);
     }, [immediateCatalogDirectory, catalogDirectory]);
-    const machineOnline = Boolean(selectedMachine && isMachineOnline(selectedMachine));
     const liveCodexCatalogEnabled = draft.agent === 'codex'
-        && machineOnline
+        && selectedMachineOnline
         && codexAccountReady
         && selectedMachine?.metadata?.codexModelCatalog === 1
         && Boolean(catalogDirectory);
     const liveClaudeCatalogEnabled = draft.agent === 'claude'
-        && machineOnline
+        && selectedMachineOnline
         && Boolean(catalogDirectory);
     const codexCatalog = useCodexModelCatalog({
         machineId: draft.machineId || null,
@@ -370,6 +775,32 @@ export const TaskEditor = React.memo(function TaskEditor({
         && (draft.machineId !== task.machineId || draft.agent !== task.config.agent || draft.directory !== task.config.directory),
     );
 
+    const bindingChanging = !draft.newChatEachRun
+        && Boolean(draft.conversationSessionId)
+        && draft.conversationSessionId !== task?.conversationSessionId;
+    const hasExplicitBoundSession = !draft.newChatEachRun
+        && Boolean(draft.conversationSessionId)
+        && (!task || Boolean(task.explicitConversationBinding) || bindingChanging);
+    const requiresV2Machine = draft.repeat === 'webhook'
+        || draft.permissionMode === 'yolo'
+        || hasExplicitBoundSession;
+    const machineNeedsUpgrade = Boolean(
+        selectedMachine && (
+            selectedMachine.metadata?.scheduledTasks !== 1
+            || (requiresV2Machine && selectedMachine.metadata?.scheduledTasksGenericWebhook !== 1)
+        ),
+    );
+
+    const isDirty = JSON.stringify(baseline.current) !== JSON.stringify(draft) || webhookStateDirty;
+    const showTimezoneInAdvanced = draft.repeat !== 'webhook';
+    const showManualResetInAdvanced = Boolean(task) && !bindingChanged;
+    const hasAdvancedOptions = showTimezoneInAdvanced || showManualResetInAdvanced;
+
+    const updateDraft = (updater: (current: ScheduleDraft) => ScheduleDraft) => {
+        if (busyRef.current) return;
+        setDraft(updater);
+    };
+
     const update = <K extends keyof ScheduleDraft>(key: K, value: ScheduleDraft[K]) => {
         if (busyRef.current) return;
         if (key === 'directory') directoryEdited.current = true;
@@ -397,7 +828,6 @@ export const TaskEditor = React.memo(function TaskEditor({
         if (busyRef.current || closingRef.current) return;
         closingRef.current = true;
         try {
-            const isDirty = JSON.stringify(baseline.current) !== JSON.stringify(draft) || webhookStateDirty;
             if (isDirty && !await Modal.confirm(t('scheduledTasks.discardTitle'), t('scheduledTasks.discardBody'), { destructive: true })) return;
             onClose();
         } finally { closingRef.current = false; }
@@ -410,15 +840,6 @@ export const TaskEditor = React.memo(function TaskEditor({
         try {
             if (!selectedMachine) throw new Error('machine-required');
             if (selectedMachine.metadata?.scheduledTasks !== 1) throw new Error('machine-upgrade-required');
-            const bindingChanging = !draft.newChatEachRun
-                && Boolean(draft.conversationSessionId)
-                && draft.conversationSessionId !== task?.conversationSessionId;
-            const hasExplicitBoundSession = !draft.newChatEachRun
-                && Boolean(draft.conversationSessionId)
-                && (!task || Boolean(task.explicitConversationBinding) || bindingChanging);
-            const requiresV2Machine = draft.repeat === 'webhook'
-                || draft.permissionMode === 'yolo'
-                || hasExplicitBoundSession;
             if (requiresV2Machine && selectedMachine.metadata?.scheduledTasksGenericWebhook !== 1) {
                 throw new Error('machine-upgrade-required');
             }
@@ -518,7 +939,18 @@ export const TaskEditor = React.memo(function TaskEditor({
             onClose();
         } catch (caught) {
             const code = caught instanceof Error ? caught.message : '';
-            if (code === 'invalid-directory' || code === 'binding-reset-required') setAdvanced(true);
+            const isTimezoneZodError = Boolean(
+                caught
+                && typeof caught === 'object'
+                && 'issues' in caught
+                && Array.isArray((caught as { issues?: Array<{ path?: unknown[] }> }).issues)
+                && (caught as { issues: Array<{ path?: unknown[] }> }).issues.some(
+                    issue => Array.isArray(issue.path) && issue.path.includes('timezone'),
+                ),
+            );
+            if ((code === 'invalid-time' || code === 'binding-reset-required' || isTimezoneZodError) && hasAdvancedOptions) {
+                setAdvanced(true);
+            }
             setError(
                 code === 'version-conflict' ? t('scheduledTasks.conflict')
                     : code === 'binding-reset-required' ? t('scheduledTasks.bindingRequired')
@@ -539,15 +971,66 @@ export const TaskEditor = React.memo(function TaskEditor({
         { key: 'codex', name: 'Codex' },
         { key: 'claude', name: 'Claude Code' },
     ];
+    const scheduleSummary = formatDraftScheduleSummary(draft, t);
+    const machineName = selectedMachine
+        ? (selectedMachine.metadata?.displayName ?? selectedMachine.metadata?.host ?? selectedMachine.id)
+        : undefined;
+    const footerSummary = [
+        machineName,
+        getAgentDisplayName(draft.agent),
+        scheduleSummary,
+    ].filter(Boolean).join(' · ');
 
-    return <DesktopDialogFrame visible title={t(task ? 'scheduledTasks.edit' : 'scheduledTasks.create')} onClose={() => void close()} maxWidth={680} testID="scheduled-task-editor">
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.editorBody}>
-        <ScrollView style={styles.formScroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
-            <Field label={t('scheduledTasks.name')} value={draft.title} onChange={v => update('title', v)} disabled={busy} testID="scheduled-task-name" />
-            <Field label={t('scheduledTasks.instruction')} value={draft.prompt} onChange={v => update('prompt', v)} multiline disabled={busy} testID="scheduled-task-prompt" />
+    const advancedSummary = [
+        showTimezoneInAdvanced ? draft.timezone : undefined,
+        showManualResetInAdvanced ? t('scheduledTasks.resetBinding') : undefined,
+    ].filter(Boolean).join(' · ');
+
+    const machineOnlineColor = selectedMachineOnline
+        ? (theme.colors.status?.connected ?? theme.colors.success ?? theme.colors.textLink)
+        : theme.colors.textSecondary;
+
+    const contentCard = (
+        <EditorCard
+            title={t('scheduledTasks.taskContentSection')}
+            icon="document-text-outline"
+            testID="scheduled-task-editor-content-card"
+        >
+            <Field
+                label={t('scheduledTasks.name')}
+                value={draft.title}
+                onChange={v => update('title', v)}
+                disabled={busy}
+                testID="scheduled-task-name"
+            />
+            <Field
+                label={t('scheduledTasks.instruction')}
+                value={draft.prompt}
+                onChange={v => update('prompt', v)}
+                multiline
+                tall={useTwoColumn}
+                disabled={busy}
+                testID="scheduled-task-prompt"
+            />
             {draft.repeat === 'webhook' && (
-                <Text style={styles.hint}>{t('scheduledTasks.webhookTemplateHint')}</Text>
+                <EditorCallout tone="info" icon="code-slash-outline">
+                    {t('scheduledTasks.webhookTemplateHint')}
+                </EditorCallout>
             )}
+        </EditorCard>
+    );
+
+    const scheduleCard = (
+        <EditorCard
+            title={t('scheduledTasks.scheduleSection')}
+            icon="calendar-outline"
+            testID="scheduled-task-editor-schedule-card"
+            headerRight={(
+                <View style={styles.headerBadge}>
+                    <Text style={styles.headerBadgeText} numberOfLines={1}>{scheduleSummary}</Text>
+                </View>
+            )}
+        >
             <Choice
                 title={t('scheduledTasks.repeat')}
                 value={repeatChoiceValue}
@@ -560,7 +1043,7 @@ export const TaskEditor = React.memo(function TaskEditor({
                     { key: 'webhook', name: t('scheduledTasks.webhook') },
                 ]}
                 disabled={busy}
-                onChange={key => setDraft(current => {
+                onChange={key => updateDraft(current => {
                     if (key === 'interval_minutes') {
                         return { ...current, repeat: 'interval', intervalUnit: 'minutes', intervalAnchor: undefined };
                     }
@@ -579,7 +1062,14 @@ export const TaskEditor = React.memo(function TaskEditor({
                 <View style={styles.fieldRow}>
                     {draft.repeat === 'once' && (
                         <View style={styles.fieldColumn}>
-                            <Field label={t('scheduledTasks.date')} value={draft.date} onChange={v => update('date', v)} disabled={busy} testID="scheduled-task-date" />
+                            <Field
+                                label={t('scheduledTasks.date')}
+                                value={draft.date}
+                                onChange={v => update('date', v)}
+                                monospace
+                                disabled={busy}
+                                testID="scheduled-task-date"
+                            />
                         </View>
                     )}
                     <View style={styles.fieldColumn}>
@@ -588,67 +1078,89 @@ export const TaskEditor = React.memo(function TaskEditor({
                                 <Field
                                     label={t('scheduledTasks.minutes')}
                                     value={draft.minutes}
+                                    monospace
                                     disabled={busy}
                                     testID="scheduled-task-minutes"
-                                    onChange={v => setDraft(current => ({ ...current, minutes: v, intervalAnchor: undefined }))}
+                                    onChange={v => updateDraft(current => ({ ...current, minutes: v, intervalAnchor: undefined }))}
                                 />
                             ) : (
                                 <Field
                                     label={t('scheduledTasks.hours')}
                                     value={draft.hours}
+                                    monospace
                                     disabled={busy}
                                     testID="scheduled-task-hours"
-                                    onChange={v => setDraft(current => ({ ...current, hours: v, intervalAnchor: undefined }))}
+                                    onChange={v => updateDraft(current => ({ ...current, hours: v, intervalAnchor: undefined }))}
                                 />
                             )
                         ) : (
-                            <Field label={t('scheduledTasks.time')} value={draft.time} onChange={v => update('time', v)} disabled={busy} testID="scheduled-task-time" />
+                            <Field
+                                label={t('scheduledTasks.time')}
+                                value={draft.time}
+                                onChange={v => update('time', v)}
+                                monospace
+                                disabled={busy}
+                                testID="scheduled-task-time"
+                            />
                         )}
                     </View>
                 </View>
             )}
             {draft.repeat === 'weekly' && (
                 <View style={styles.field}>
-                    <Text style={styles.label}>{t('scheduledTasks.weekdays')}</Text>
+                    <Text style={styles.fieldLabel}>{t('scheduledTasks.weekdays')}</Text>
                     <View style={styles.days}>
                         {days.map((label, index) => (
-                            <Pressable
+                            <DayChip
                                 key={index}
+                                label={label}
+                                selected={draft.weekdays.includes(index)}
                                 disabled={busy}
-                                accessibilityRole="checkbox"
-                                accessibilityState={{ checked: draft.weekdays.includes(index), disabled: busy }}
-                                onPress={() => update('weekdays', draft.weekdays.includes(index) ? draft.weekdays.filter(day => day !== index) : [...draft.weekdays, index])}
-                                style={({ pressed }) => [styles.day, draft.weekdays.includes(index) && styles.selected, pressed && styles.pressed, busy && styles.disabled]}
-                            >
-                                <Text style={styles.label}>{label}</Text>
-                            </Pressable>
+                                testID={`scheduled-task-weekday-${index}`}
+                                onPress={() => update(
+                                    'weekdays',
+                                    draft.weekdays.includes(index)
+                                        ? draft.weekdays.filter(day => day !== index)
+                                        : [...draft.weekdays, index],
+                                )}
+                            />
                         ))}
                     </View>
                 </View>
             )}
 
             {draft.repeat === 'webhook' && (
-                <View style={styles.webhookBox} testID="scheduled-task-webhook-config">
-                    <Text style={styles.sectionTitle}>{t('scheduledTasks.webhookTitle')}</Text>
-                    {!task && <Text style={styles.hint}>{t('scheduledTasks.webhookSaveFirstHint')}</Text>}
-                    {webhookLoadError && (
-                        <Pressable
-                            accessibilityRole="button"
-                            onPress={() => setWebhookReloadSeq(v => v + 1)}
-                            style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}
-                            testID="scheduled-webhook-policy-retry"
-                        >
-                            <Ionicons name="refresh-outline" size={14} color={theme.colors.textDestructive} />
-                            <Text style={styles.smallButtonLabel}>{`${t('scheduledTasks.operationError')} · ${t('scheduledTasks.refresh')}`}</Text>
-                        </Pressable>
+                <View style={styles.webhookSection} testID="scheduled-task-webhook-config">
+                    {!task && (
+                        <EditorCallout tone="info" icon="link-outline">
+                            {t('scheduledTasks.webhookSaveFirstHint')}
+                        </EditorCallout>
                     )}
-                    <ItemGroup>
-                        <Item
-                            title={t('scheduledTasks.webhookSecurity')}
-                            showChevron={false}
-                            rightElement={<Switch disabled={busy || webhookPolicyLocked} value={webhookState.signatureEnabled} onValueChange={value => updateWebhook({ signatureEnabled: value })} />}
-                        />
-                    </ItemGroup>
+                    {webhookLoadError && (
+                        <EditorCallout
+                            tone="error"
+                            icon="alert-circle-outline"
+                            action={(
+                                <SmallActionButton
+                                    label={t('scheduledTasks.refresh')}
+                                    icon="refresh-outline"
+                                    destructive
+                                    disabled={busy || webhookLoading}
+                                    onPress={() => setWebhookReloadSeq(v => v + 1)}
+                                    testID="scheduled-webhook-policy-retry"
+                                />
+                            )}
+                        >
+                            {t('scheduledTasks.operationError')}
+                        </EditorCallout>
+                    )}
+                    <EditorToggleRow
+                        title={t('scheduledTasks.webhookSecurity')}
+                        value={webhookState.signatureEnabled}
+                        onValueChange={value => updateWebhook({ signatureEnabled: value })}
+                        disabled={busy || webhookPolicyLocked}
+                        testID="scheduled-task-webhook-sig-switch"
+                    />
                     {webhookState.signatureEnabled && (
                         <View style={styles.webhookSubFields}>
                             <View style={styles.fieldRow}>
@@ -657,6 +1169,7 @@ export const TaskEditor = React.memo(function TaskEditor({
                                         label={t('scheduledTasks.webhookSignatureHeader')}
                                         value={webhookState.signatureHeader}
                                         onChange={value => updateWebhook({ signatureHeader: value })}
+                                        monospace
                                         disabled={busy || webhookPolicyLocked}
                                         testID="scheduled-webhook-sig-header"
                                     />
@@ -666,6 +1179,7 @@ export const TaskEditor = React.memo(function TaskEditor({
                                         label={t('scheduledTasks.webhookSignaturePrefix')}
                                         value={webhookState.signaturePrefix}
                                         onChange={value => updateWebhook({ signaturePrefix: value })}
+                                        monospace
                                         disabled={busy || webhookPolicyLocked}
                                         testID="scheduled-webhook-sig-prefix"
                                     />
@@ -676,262 +1190,687 @@ export const TaskEditor = React.memo(function TaskEditor({
                                 value={webhookState.signatureSecret}
                                 placeholder={webhookState.hasExistingSecret ? t('scheduledTasks.webhookSignatureSecretSet') : undefined}
                                 onChange={value => updateWebhook({ signatureSecret: value })}
+                                monospace
                                 disabled={busy || webhookPolicyLocked}
                                 testID="scheduled-webhook-sig-secret"
                             />
                         </View>
                     )}
                     <View style={styles.webhookFilterHeader}>
-                        <Text style={styles.label}>{t('scheduledTasks.webhookFilters')}</Text>
-                        <Pressable
-                            accessibilityRole="button"
+                        <Text style={[styles.fieldLabel, styles.webhookFilterTitle]}>{t('scheduledTasks.webhookFilters')}</Text>
+                        <SmallActionButton
+                            label={t('scheduledTasks.webhookAddFilter')}
+                            icon="add"
                             disabled={busy || webhookPolicyLocked || webhookState.filters.length >= 16}
                             onPress={() => updateWebhookFilters(filters => filters.length >= 16 ? filters : [...filters, { id: uuid(), path: '', op: 'equals', value: '' }])}
-                            style={({ pressed }) => [styles.smallButton, pressed && styles.pressed, (busy || webhookPolicyLocked) && styles.disabled]}
                             testID="scheduled-webhook-add-filter"
-                        >
-                            <Ionicons name="add" size={14} color={theme.colors.text} />
-                            <Text style={styles.smallButtonLabel}>{t('scheduledTasks.webhookAddFilter')}</Text>
-                        </Pressable>
+                        />
                     </View>
                     {webhookState.filters.map(filter => (
-                        <View key={filter.id} style={styles.filterRow}>
-                            <TextInput
-                                style={[styles.input, styles.filterInput]}
-                                value={filter.path}
-                                editable={!busy && !webhookPolicyLocked}
-                                placeholder={t('scheduledTasks.webhookFilterPath')}
-                                placeholderTextColor={theme.colors.textSecondary}
-                                autoCapitalize="none"
-                                autoCorrect={false}
-                                onChangeText={text => {
-                                    updateWebhookFilters(filters => filters.map(item =>
-                                        item.id === filter.id ? { ...item, path: text } : item,
-                                    ));
-                                }}
-                            />
-                            <TextInput
-                                style={[styles.input, styles.filterInput]}
-                                value={filter.value}
-                                multiline={filter.op === 'in'}
-                                editable={!busy && !webhookPolicyLocked && filter.op !== 'exists'}
-                                placeholder={t('scheduledTasks.webhookFilterValue')}
-                                placeholderTextColor={theme.colors.textSecondary}
-                                autoCapitalize="none"
-                                autoCorrect={false}
-                                onChangeText={text => {
-                                    updateWebhookFilters(filters => filters.map(item =>
-                                        item.id === filter.id ? { ...item, value: text, rawInValues: undefined } : item,
-                                    ));
-                                }}
-                            />
-                            <Pressable
-                                accessibilityRole="button"
-                                disabled={busy || webhookPolicyLocked}
-                                onPress={() => updateWebhookFilters(filters => filters.filter(item => item.id !== filter.id))}
-                                style={({ pressed }) => [styles.iconRemove, pressed && styles.pressed]}
-                                testID={`scheduled-webhook-remove-filter-${filter.id}`}
-                            >
-                                <Ionicons name="close-outline" size={18} color={theme.colors.textSecondary} />
-                            </Pressable>
-                        </View>
+                        <WebhookFilterRow
+                            key={filter.id}
+                            filter={filter}
+                            disabled={busy || webhookPolicyLocked}
+                            narrow={isNarrowViewport}
+                            onChangePath={text => {
+                                updateWebhookFilters(filters => filters.map(item =>
+                                    item.id === filter.id ? { ...item, path: text } : item,
+                                ));
+                            }}
+                            onChangeValue={text => {
+                                updateWebhookFilters(filters => filters.map(item =>
+                                    item.id === filter.id ? { ...item, value: text, rawInValues: undefined } : item,
+                                ));
+                            }}
+                            onRemove={() => updateWebhookFilters(filters => filters.filter(item => item.id !== filter.id))}
+                        />
                     ))}
                 </View>
             )}
 
-            <View style={styles.section}>
-                <Text style={styles.sectionTitle}>{t('scheduledTasks.executionSettings')}</Text>
-                <Choice
-                    title={t('scheduledTasks.machine')}
-                    value={draft.machineId}
-                    options={machines.map(machine => ({ key: machine.id, name: machine.metadata?.displayName ?? machine.metadata?.host ?? machine.id }))}
+            <View style={styles.cardDivider} />
+            <Choice
+                title={t('scheduledTasks.notification')}
+                value={draft.notificationPolicy}
+                options={[
+                    { key: 'all', name: t('scheduledTasks.notifyAll') },
+                    { key: 'important', name: t('scheduledTasks.notifyImportant') },
+                    { key: 'none', name: t('scheduledTasks.notifyNone') },
+                ]}
+                disabled={busy}
+                onChange={key => update('notificationPolicy', key as ScheduleDraft['notificationPolicy'])}
+                testID="scheduled-task-notifications"
+            />
+            {draft.notificationPolicy === 'important' && (
+                <Text style={styles.inlineHint}>{t('scheduledTasks.importantHint')}</Text>
+            )}
+        </EditorCard>
+    );
+
+    const executionCard = (
+        <EditorCard
+            title={t('scheduledTasks.executionSection')}
+            icon="hardware-chip-outline"
+            testID="scheduled-task-editor-execution-card"
+            headerRight={selectedMachine ? (
+                <View style={styles.machineStatusPill} testID="scheduled-task-editor-machine-status">
+                    <View style={[styles.statusDot, { backgroundColor: machineOnlineColor }]} />
+                    <Text style={styles.machineStatusText}>
+                        {t(selectedMachineOnline ? 'status.online' : 'status.offline')}
+                    </Text>
+                </View>
+            ) : undefined}
+        >
+            <Choice
+                title={t('scheduledTasks.machine')}
+                value={draft.machineId}
+                options={machines.map(machine => ({
+                    key: machine.id,
+                    name: machine.metadata?.displayName ?? machine.metadata?.host ?? machine.id,
+                }))}
+                disabled={busy}
+                placeholder={t('scheduledTasks.selectMachine')}
+                onChange={key => {
+                    if (busyRef.current || key === draft.machineId) return;
+                    const machine = machines.find(m => m.id === key);
+                    directoryEdited.current = false;
+                    updateDraft(current => ({
+                        ...current,
+                        machineId: key,
+                        directory: machine?.metadata?.homeDir ?? '',
+                        model: '',
+                        effort: '',
+                        conversationSessionId: null,
+                    }));
+                }}
+                testID="scheduled-task-machine"
+            />
+            {!selectedMachine && (
+                <EditorCallout tone="info" icon="desktop-outline">
+                    {machines.length ? t('scheduledTasks.selectMachine') : t('scheduledTasks.noMachines')}
+                </EditorCallout>
+            )}
+            {machineNeedsUpgrade && (
+                <EditorCallout tone="warning" icon="arrow-up-circle-outline" testID="scheduled-task-upgrade-warning">
+                    {t('scheduledTasks.upgradeRequired')}
+                </EditorCallout>
+            )}
+            {selectedMachine && !selectedMachineOnline && (
+                <EditorCallout tone="warning" icon="cloud-offline-outline" testID="scheduled-task-offline-warning">
+                    {t('scheduledTasks.offlineHint')}
+                </EditorCallout>
+            )}
+
+            <Field
+                label={t('scheduledTasks.directory')}
+                value={draft.directory}
+                onChange={v => update('directory', v)}
+                monospace
+                disabled={busy}
+                testID="scheduled-task-directory"
+            />
+
+            <Choice
+                title={t('scheduledTasks.engine')}
+                value={draft.agent}
+                options={agentOptions}
+                disabled={busy}
+                onChange={key => updateDraft(current => current.agent === key ? current : { ...current, agent: key as ScheduledTaskAgent, model: '', effort: '' })}
+                testID="scheduled-task-engine"
+            />
+            <Choice
+                title={t('scheduledTasks.model')}
+                value={draft.model}
+                options={models}
+                disabled={busy}
+                onChange={key => updateDraft(current => current.model === key ? current : { ...current, model: key, effort: '' })}
+                testID="scheduled-task-model"
+            />
+            {liveCatalogEnabled && (
+                <View style={styles.modelCatalogRow} testID="scheduled-task-model-catalog-bar">
+                    <Text style={styles.modelCatalogStatus} accessibilityLiveRegion="polite" numberOfLines={2}>
+                        {modelCatalogLoading
+                            ? t('scheduledTasks.loadingModels')
+                            : modelCatalogError
+                                ? t('scheduledTasks.modelsUnavailable')
+                                : ''}
+                    </Text>
+                    <SmallActionButton
+                        label={t('scheduledTasks.refreshModels')}
+                        icon="refresh-outline"
+                        disabled={busy || modelCatalogLoading}
+                        onPress={refreshModelCatalog}
+                        testID="scheduled-task-refresh-models"
+                    />
+                </View>
+            )}
+            <Choice
+                title={t('scheduledTasks.effort')}
+                value={draft.effort}
+                options={efforts}
+                disabled={busy}
+                onChange={key => update('effort', key)}
+                testID="scheduled-task-effort"
+            />
+
+            <Choice
+                title={t('scheduledTasks.permissions')}
+                value={draft.permissionMode}
+                options={[
+                    { key: 'read-only', name: t('scheduledTasks.readOnly') },
+                    { key: 'default', name: t('scheduledTasks.standard') },
+                    { key: 'acceptEdits', name: t('scheduledTasks.acceptEdits') },
+                    { key: 'plan', name: t('scheduledTasks.plan') },
+                    { key: 'yolo', name: t('scheduledTasks.permissionYolo') },
+                ]}
+                disabled={busy}
+                onChange={key => update('permissionMode', key as ScheduleDraft['permissionMode'])}
+                testID="scheduled-task-permissions"
+            />
+            {draft.permissionMode === 'yolo' && (
+                <EditorCallout tone="warning" icon="flash-outline" testID="scheduled-task-yolo-warning">
+                    {t('scheduledTasks.permissionYoloHint')}
+                </EditorCallout>
+            )}
+
+            <Choice
+                title={t('scheduledTasks.sessionBindingMode')}
+                value={bindingMode}
+                options={[
+                    { key: 'dedicated', name: t('scheduledTasks.sessionBindingDedicated') },
+                    { key: 'existing', name: t('scheduledTasks.sessionBindingExisting') },
+                    { key: 'new-each-run', name: t('scheduledTasks.sessionBindingNewEachRun') },
+                ]}
+                disabled={busy}
+                onChange={key => {
+                    if (key === 'new-each-run') {
+                        updateDraft(current => ({ ...current, newChatEachRun: true, conversationSessionId: null }));
+                    } else if (key === 'dedicated') {
+                        updateDraft(current => ({ ...current, newChatEachRun: false, conversationSessionId: null }));
+                    } else {
+                        const fallbackId = draft.conversationSessionId ?? machineSessions[0]?.id ?? null;
+                        updateDraft(current => ({ ...current, newChatEachRun: false, conversationSessionId: fallbackId }));
+                    }
+                }}
+                testID="scheduled-task-session-mode"
+            />
+            {bindingMode === 'existing' && (
+                machineSessions.length > 0 ? (
+                    <Choice
+                        title={t('scheduledTasks.boundSession')}
+                        value={draft.conversationSessionId ?? ''}
+                        placeholder={t('scheduledTasks.selectExistingSession')}
+                        options={machineSessions.map(item => ({ key: item.id, name: getSessionName(item) }))}
+                        disabled={busy}
+                        onChange={key => {
+                            const picked = machineSessions.find(item => item.id === key);
+                            updateDraft(current => ({
+                                ...current,
+                                newChatEachRun: false,
+                                conversationSessionId: key,
+                                ...(picked?.metadata?.path && !directoryEdited.current ? { directory: picked.metadata.path } : {}),
+                            }));
+                        }}
+                        testID="scheduled-task-session-picker"
+                    />
+                ) : (
+                    <EditorCallout tone="info" icon="chatbubble-outline">
+                        {t('scheduledTasks.noMatchingSessions')}
+                    </EditorCallout>
+                )
+            )}
+            {task && bindingChanged && (
+                <EditorToggleRow
+                    title={t('scheduledTasks.resetBinding')}
+                    subtitle={t('scheduledTasks.resetBindingHint')}
+                    value={draft.resetBinding}
+                    onValueChange={value => update('resetBinding', value)}
                     disabled={busy}
-                    placeholder={t('scheduledTasks.selectMachine')}
-                    onChange={key => {
-                        if (key === draft.machineId) return;
-                        const machine = machines.find(m => m.id === key);
-                        directoryEdited.current = false;
-                        setDraft(current => ({
-                            ...current,
-                            machineId: key,
-                            directory: machine?.metadata?.homeDir ?? '',
-                            model: '',
-                            effort: '',
-                            conversationSessionId: null,
-                        }));
-                    }}
-                    testID="scheduled-task-machine"
+                    tone="warning"
+                    testID="scheduled-task-reset-binding-switch"
                 />
-                {!selectedMachine && <Text style={styles.hint}>{machines.length ? t('scheduledTasks.selectMachine') : t('scheduledTasks.noMachines')}</Text>}
-                {selectedMachine && (selectedMachine.metadata?.scheduledTasks !== 1 || (draft.repeat === 'webhook' && selectedMachine.metadata?.scheduledTasksGenericWebhook !== 1)) && <Text style={styles.hint}>{t('scheduledTasks.upgradeRequired')}</Text>}
-                {selectedMachine && !isMachineOnline(selectedMachine) && <Text style={styles.hint}>{t('scheduledTasks.offlineHint')}</Text>}
-                <View style={styles.fieldRow}>
-                    <View style={styles.fieldColumn}>
-                        <Choice
-                            title={t('scheduledTasks.engine')}
-                            value={draft.agent}
-                            options={agentOptions}
-                            disabled={busy}
-                            onChange={key => setDraft(current => current.agent === key ? current : { ...current, agent: key as ScheduledTaskAgent, model: '', effort: '' })}
-                            testID="scheduled-task-engine"
-                        />
+            )}
+        </EditorCard>
+    );
+
+    const advancedCard = hasAdvancedOptions ? (
+        <View style={styles.card}>
+            <Pressable
+                testID="scheduled-task-advanced"
+                accessibilityRole="button"
+                accessibilityLabel={t('scheduledTasks.advanced')}
+                accessibilityState={{ expanded: advanced, disabled: busy }}
+                disabled={busy}
+                onPress={() => setAdvanced(v => !v)}
+                onHoverIn={() => setAdvancedHovered(true)}
+                onHoverOut={() => setAdvancedHovered(false)}
+                onFocus={() => setAdvancedFocused(true)}
+                onBlur={() => setAdvancedFocused(false)}
+                style={({ pressed }) => [
+                    styles.advancedTrigger,
+                    advanced && styles.advancedTriggerExpanded,
+                    !busy && (advancedHovered || pressed) && styles.pressed,
+                    advancedFocused && styles.focused,
+                    busy && styles.disabled,
+                ]}
+            >
+                <View style={styles.advancedCopy}>
+                    <View style={styles.advancedTitleRow}>
+                        <Ionicons name="options-outline" size={14} color={theme.colors.textSecondary} />
+                        <Text style={styles.advancedTitle}>{t('scheduledTasks.advanced')}</Text>
                     </View>
-                    <View style={styles.fieldColumn}>
-                        <Choice
-                            title={t('scheduledTasks.model')}
-                            value={draft.model}
-                            options={models}
+                    {advancedSummary ? (
+                        <Text style={styles.summary} numberOfLines={1}>{advancedSummary}</Text>
+                    ) : null}
+                </View>
+                <Ionicons name={advanced ? 'chevron-up' : 'chevron-down'} color={theme.colors.textSecondary} size={16} />
+            </Pressable>
+            {advanced && (
+                <View style={styles.advancedContent}>
+                    {showTimezoneInAdvanced && (
+                        <Field
+                            label={t('scheduledTasks.timezone')}
+                            value={draft.timezone}
+                            onChange={v => update('timezone', v)}
+                            monospace
                             disabled={busy}
-                            onChange={key => setDraft(current => current.model === key ? current : { ...current, model: key, effort: '' })}
-                            testID="scheduled-task-model"
+                            testID="scheduled-task-timezone"
+                        />
+                    )}
+                    {showManualResetInAdvanced && (
+                        <EditorToggleRow
+                            title={t('scheduledTasks.resetBinding')}
+                            subtitle={t('scheduledTasks.resetBindingHint')}
+                            value={draft.resetBinding}
+                            onValueChange={value => update('resetBinding', value)}
+                            disabled={busy}
+                            testID="scheduled-task-reset-binding-switch"
+                        />
+                    )}
+                </View>
+            )}
+        </View>
+    ) : null;
+
+    return (
+        <DesktopDialogFrame
+            visible
+            title={t(task ? 'scheduledTasks.edit' : 'scheduledTasks.create')}
+            onClose={() => void close()}
+            maxWidth={useTwoColumn ? 960 : 680}
+            testID="scheduled-task-editor"
+        >
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.editorBody}>
+                <ScrollView
+                    style={styles.formScroll}
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={[styles.form, useTwoColumn && styles.formWide]}
+                >
+                    <View style={[styles.formGrid, useTwoColumn && styles.formGridTwoColumn]} testID="scheduled-task-editor-grid">
+                        <View style={useTwoColumn ? styles.primaryColumnTwoColumn : styles.columnStacked}>
+                            {contentCard}
+                            {scheduleCard}
+                        </View>
+                        <View style={useTwoColumn ? styles.secondaryColumnTwoColumn : styles.columnStacked}>
+                            {executionCard}
+                            {advancedCard}
+                        </View>
+                    </View>
+                </ScrollView>
+                {error && (
+                    <View style={styles.errorBar}>
+                        <EditorCallout
+                            tone="error"
+                            icon="alert-circle-outline"
+                            accessibilityRole="alert"
+                            testID="scheduled-task-editor-error"
+                        >
+                            {error}
+                        </EditorCallout>
+                    </View>
+                )}
+                <View style={[styles.footer, useTwoColumn && styles.footerWide]}>
+                    {useTwoColumn && (
+                        <View style={styles.footerSummaryWrap}>
+                            {isDirty && (
+                                <View style={styles.dirtyPill}>
+                                    <View style={styles.dirtyDot} />
+                                    <Text style={styles.dirtyText}>{t('scheduledTasks.unsavedChanges')}</Text>
+                                </View>
+                            )}
+                            {footerSummary ? (
+                                <Text style={styles.footerSummary} numberOfLines={1}>{footerSummary}</Text>
+                            ) : null}
+                        </View>
+                    )}
+                    <View style={styles.footerActions}>
+                        <EditorButton
+                            testID="scheduled-task-editor-cancel"
+                            label={t('scheduledTasks.cancel')}
+                            onPress={() => void close()}
+                            disabled={busy}
+                        />
+                        <EditorButton
+                            testID="scheduled-task-save"
+                            primary
+                            label={t(busy ? 'scheduledTasks.saving' : 'scheduledTasks.save')}
+                            onPress={() => void save()}
+                            disabled={busy}
                         />
                     </View>
                 </View>
-                {liveCatalogEnabled && (
-                    <View style={styles.modelCatalogRow} testID="scheduled-task-model-catalog-bar">
-                        <Text style={styles.modelCatalogStatus} accessibilityLiveRegion="polite" numberOfLines={2}>
-                            {modelCatalogLoading
-                                ? t('scheduledTasks.loadingModels')
-                                : modelCatalogError
-                                    ? t('scheduledTasks.modelsUnavailable')
-                                    : ''}
-                        </Text>
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={t('scheduledTasks.refreshModels')}
-                            accessibilityState={{ disabled: busy || modelCatalogLoading }}
-                            disabled={busy || modelCatalogLoading}
-                            onPress={refreshModelCatalog}
-                            onHoverIn={() => setRefreshHovered(true)}
-                            onHoverOut={() => setRefreshHovered(false)}
-                            onFocus={() => setRefreshFocused(true)}
-                            onBlur={() => setRefreshFocused(false)}
-                            style={({ pressed }) => [
-                                styles.smallButton,
-                                !(busy || modelCatalogLoading) && (refreshHovered || pressed) && styles.pressed,
-                                refreshFocused && styles.focused,
-                                (busy || modelCatalogLoading) && styles.disabled,
-                            ]}
-                            testID="scheduled-task-refresh-models"
-                        >
-                            <Ionicons name="refresh-outline" size={14} color={theme.colors.text} />
-                            <Text style={styles.smallButtonLabel}>{t('scheduledTasks.refreshModels')}</Text>
-                        </Pressable>
-                    </View>
-                )}
-                <Choice
-                    title={t('scheduledTasks.permissions')}
-                    value={draft.permissionMode}
-                    options={[
-                        { key: 'read-only', name: t('scheduledTasks.readOnly') },
-                        { key: 'default', name: t('scheduledTasks.standard') },
-                        { key: 'acceptEdits', name: t('scheduledTasks.acceptEdits') },
-                        { key: 'plan', name: t('scheduledTasks.plan') },
-                        { key: 'yolo', name: t('scheduledTasks.permissionYolo') },
-                    ]}
-                    disabled={busy}
-                    onChange={key => update('permissionMode', key as ScheduleDraft['permissionMode'])}
-                    testID="scheduled-task-permissions"
-                />
-                {draft.permissionMode === 'yolo' && (
-                    <Text style={styles.hint}>{t('scheduledTasks.permissionYoloHint')}</Text>
-                )}
-                <Choice
-                    title={t('scheduledTasks.sessionBindingMode')}
-                    value={bindingMode}
-                    options={[
-                        { key: 'dedicated', name: t('scheduledTasks.sessionBindingDedicated') },
-                        { key: 'existing', name: t('scheduledTasks.sessionBindingExisting') },
-                        { key: 'new-each-run', name: t('scheduledTasks.sessionBindingNewEachRun') },
-                    ]}
-                    disabled={busy}
-                    onChange={key => {
-                        if (key === 'new-each-run') {
-                            setDraft(current => ({ ...current, newChatEachRun: true, conversationSessionId: null }));
-                        } else if (key === 'dedicated') {
-                            setDraft(current => ({ ...current, newChatEachRun: false, conversationSessionId: null }));
-                        } else {
-                            const fallbackId = draft.conversationSessionId ?? machineSessions[0]?.id ?? null;
-                            setDraft(current => ({ ...current, newChatEachRun: false, conversationSessionId: fallbackId }));
-                        }
-                    }}
-                    testID="scheduled-task-session-mode"
-                />
-                {bindingMode === 'existing' && (
-                    machineSessions.length > 0 ? (
-                        <Choice
-                            title={t('scheduledTasks.boundSession')}
-                            value={draft.conversationSessionId ?? ''}
-                            placeholder={t('scheduledTasks.selectExistingSession')}
-                            options={machineSessions.map(item => ({ key: item.id, name: getSessionName(item) }))}
-                            disabled={busy}
-                            onChange={key => {
-                                const picked = machineSessions.find(item => item.id === key);
-                                setDraft(current => ({
-                                    ...current,
-                                    newChatEachRun: false,
-                                    conversationSessionId: key,
-                                    ...(picked?.metadata?.path && !directoryEdited.current ? { directory: picked.metadata.path } : {}),
-                                }));
-                            }}
-                            testID="scheduled-task-session-picker"
-                        />
-                    ) : (
-                        <Text style={styles.hint}>{t('scheduledTasks.noMatchingSessions')}</Text>
-                    )
-                )}
-                {task && bindingChanged && <Item title={t('scheduledTasks.resetBinding')} subtitle={t('scheduledTasks.resetBindingHint')} showChevron={false}
-                    rightElement={<Switch disabled={busy} value={draft.resetBinding} onValueChange={value => update('resetBinding', value)} />} />}
-            </View>
-            <Pressable testID="scheduled-task-advanced" accessibilityRole="button" accessibilityLabel={t('scheduledTasks.advanced')} accessibilityState={{ expanded: advanced, disabled: busy }}
-                disabled={busy} onPress={() => setAdvanced(v => !v)} onHoverIn={() => setAdvancedHovered(true)} onHoverOut={() => setAdvancedHovered(false)}
-                onFocus={() => setAdvancedFocused(true)} onBlur={() => setAdvancedFocused(false)}
-                style={({ pressed }) => [styles.advancedTrigger, (advancedHovered || pressed) && styles.pressed, advancedFocused && styles.focused, busy && styles.disabled]}>
-                <View style={styles.advancedCopy}><Text style={styles.label}>{t('scheduledTasks.advanced')}</Text>
-                    <Text style={styles.summary} numberOfLines={1}>{draft.timezone} · {draft.directory || t('scheduledTasks.directory')}</Text></View>
-                <Ionicons name={advanced ? 'chevron-up' : 'chevron-down'} color={theme.colors.textSecondary} size={16} />
-            </Pressable>
-            {advanced && <View style={styles.advancedContent}>
-                <Field label={t('scheduledTasks.directory')} value={draft.directory} onChange={v => update('directory', v)} disabled={busy} testID="scheduled-task-directory" />
-                <Field label={t('scheduledTasks.timezone')} value={draft.timezone} onChange={v => update('timezone', v)} disabled={busy} testID="scheduled-task-timezone" />
-                <Choice title={t('scheduledTasks.effort')} value={draft.effort} options={efforts} disabled={busy} onChange={key => update('effort', key)} testID="scheduled-task-effort" />
-                <Choice title={t('scheduledTasks.notification')} value={draft.notificationPolicy} options={[{ key: 'all', name: t('scheduledTasks.notifyAll') }, { key: 'important', name: t('scheduledTasks.notifyImportant') }, { key: 'none', name: t('scheduledTasks.notifyNone') }]}
-                    disabled={busy} onChange={key => update('notificationPolicy', key as ScheduleDraft['notificationPolicy'])} testID="scheduled-task-notifications" />
-                {task && !bindingChanged && (
-                    <ItemGroup>
-                        <Item title={t('scheduledTasks.resetBinding')} subtitle={t('scheduledTasks.resetBindingHint')} showChevron={false} rightElement={<Switch disabled={busy} value={draft.resetBinding} onValueChange={value => update('resetBinding', value)} />} />
-                    </ItemGroup>
-                )}<Text style={styles.hint}>{t('scheduledTasks.importantHint')}</Text>
-            </View>}
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        </ScrollView>
-        <View style={styles.footer}><EditorButton label={t('scheduledTasks.cancel')} onPress={() => void close()} disabled={busy} />
-            <EditorButton testID="scheduled-task-save" primary label={t(busy ? 'scheduledTasks.saving' : 'scheduledTasks.save')} onPress={() => void save()} disabled={busy} /></View>
-        </KeyboardAvoidingView>
-    </DesktopDialogFrame>;
+            </KeyboardAvoidingView>
+        </DesktopDialogFrame>
+    );
 });
 
 const styles = StyleSheet.create(theme => ({
-    editorBody: { flexShrink: 1, minHeight: 0 }, formScroll: { flexShrink: 1, minHeight: 0 }, form: { paddingVertical: 12, paddingHorizontal: 16, gap: 12 },
-    field: { gap: 7 }, label: { color: theme.colors.text, fontSize: 14 }, input: { color: theme.colors.text, backgroundColor: theme.colors.input.background, borderColor: theme.colors.divider, borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 15, minHeight: 44 },
-    instruction: { minHeight: 100, textAlignVertical: 'top' }, hint: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 20, paddingHorizontal: 8 },
-    fieldRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, fieldColumn: { flex: 1, flexBasis: 220, minWidth: 0 },
-    modelCatalogRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 2 },
+    editorBody: { flexShrink: 1, minHeight: 0 },
+    formScroll: {
+        flexShrink: 1,
+        minHeight: 0,
+        backgroundColor: theme.colors.groupped?.background ?? theme.colors.surface,
+    },
+    form: { paddingVertical: 14, paddingHorizontal: 14 },
+    formWide: { paddingVertical: 18, paddingHorizontal: 20 },
+    formGrid: { gap: 14 },
+    formGridTwoColumn: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+    primaryColumnTwoColumn: { flex: 1.08, minWidth: 0, gap: 14 },
+    secondaryColumnTwoColumn: { flex: 0.92, minWidth: 0, gap: 14 },
+    columnStacked: { width: '100%', gap: 14 },
+
+    card: {
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+        overflow: 'hidden',
+    },
+    cardHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        backgroundColor: theme.colors.surfaceHigh ?? theme.colors.surface,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: theme.colors.divider,
+    },
+    cardHeaderTitleRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+    cardHeaderTitle: {
+        color: theme.colors.textSecondary,
+        fontSize: 12.5,
+        lineHeight: 18,
+        flexShrink: 1,
+        ...Typography.default('semiBold'),
+    },
+    cardBody: { padding: 14, gap: 11, backgroundColor: theme.colors.surface },
+    cardDivider: {
+        height: StyleSheet.hairlineWidth,
+        backgroundColor: theme.colors.divider,
+        marginVertical: 2,
+    },
+    headerBadge: {
+        flexShrink: 1,
+        minWidth: 0,
+        maxWidth: '58%',
+        overflow: 'hidden',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    headerBadgeText: { color: theme.colors.textSecondary, fontSize: 11.5, ...Typography.default('semiBold') },
+    machineStatusPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+        flexShrink: 0,
+    },
+    statusDot: { width: 7, height: 7, borderRadius: 4, flexShrink: 0 },
+    machineStatusText: { color: theme.colors.textSecondary, fontSize: 11.5 },
+
+    field: { gap: 6 },
+    fieldLabel: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 18, ...Typography.default('semiBold') },
+    input: {
+        color: theme.colors.input.text ?? theme.colors.text,
+        backgroundColor: theme.colors.input.background,
+        borderColor: theme.colors.divider,
+        borderWidth: 1,
+        borderRadius: 9,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        fontSize: 14.5,
+        minHeight: 42,
+    },
+    inputMono: {
+        fontSize: 13,
+        lineHeight: 19,
+        ...Typography.mono(),
+    },
+    instruction: { minHeight: 108, textAlignVertical: 'top' },
+    instructionTall: { minHeight: 164, textAlignVertical: 'top' },
+    fieldRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 10 },
+    fieldColumn: { flex: 1, flexBasis: 160, minWidth: 0 },
+    modelCatalogRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 2 },
     modelCatalogStatus: { flex: 1, minWidth: 0, color: theme.colors.textSecondary, fontSize: 12, lineHeight: 18 },
-    section: { gap: 10, paddingTop: 8 }, sectionTitle: { color: theme.colors.textSecondary, fontSize: 13, ...Typography.default('semiBold') },
-    webhookBox: { gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.divider, backgroundColor: theme.colors.surfaceHigh ?? theme.colors.surface },
+    inlineHint: { color: theme.colors.textSecondary, fontSize: 12, lineHeight: 18, paddingHorizontal: 2 },
+
+    callout: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 8,
+        paddingHorizontal: 11,
+        paddingVertical: 9,
+        borderRadius: 9,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh ?? theme.colors.surface,
+    },
+    calloutWarning: {
+        borderColor: theme.colors.box?.warning?.border ?? theme.colors.divider,
+        backgroundColor: theme.colors.box?.warning?.background ?? theme.colors.surfaceHigh ?? theme.colors.surface,
+    },
+    calloutError: {
+        borderColor: theme.colors.box?.error?.border ?? theme.colors.textDestructive,
+        backgroundColor: theme.colors.box?.error?.background ?? theme.colors.surfaceHigh ?? theme.colors.surface,
+    },
+    calloutIcon: { marginTop: 2, flexShrink: 0 },
+    calloutContent: { flex: 1, minWidth: 0, gap: 6 },
+    calloutText: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
+    calloutWarningText: { color: theme.colors.text },
+    calloutErrorText: { color: theme.colors.box?.error?.text ?? theme.colors.textDestructive },
+
+    toggleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh ?? theme.colors.surface,
+    },
+    toggleRowWarning: {
+        borderColor: theme.colors.box?.warning?.border ?? theme.colors.divider,
+        backgroundColor: theme.colors.box?.warning?.background ?? theme.colors.surfaceHigh ?? theme.colors.surface,
+    },
+    toggleRowCopy: { flex: 1, minWidth: 0, gap: 2 },
+    toggleRowTitle: { color: theme.colors.text, fontSize: 13.5, lineHeight: 19, ...Typography.default('semiBold') },
+    toggleRowSubtitle: { color: theme.colors.textSecondary, fontSize: 12, lineHeight: 17 },
+
+    webhookSection: { gap: 10, paddingTop: 2 },
     webhookSubFields: { gap: 10 },
-    webhookFilterHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-    smallButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.divider, backgroundColor: theme.colors.surface },
-    smallButtonLabel: { color: theme.colors.text, fontSize: 12, ...Typography.default('semiBold') },
-    filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    filterInput: { flex: 1, minHeight: 40, padding: 9, fontSize: 13 },
-    iconRemove: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
-    advancedTrigger: { minHeight: 52, padding: 12, borderWidth: 1, borderColor: theme.colors.divider, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.colors.surface },
-    advancedCopy: { flex: 1, minWidth: 0, gap: 4 }, summary: { color: theme.colors.textSecondary, fontSize: 12, lineHeight: 18 }, advancedContent: { gap: 12 },
-    focused: { borderColor: theme.colors.textLink }, disabled: { opacity: 0.5 },
+    webhookFilterHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    webhookFilterTitle: { flexShrink: 1, minWidth: 0 },
+    smallButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        flexShrink: 0,
+        maxWidth: '100%',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    smallButtonIcon: { flexShrink: 0 },
+    smallButtonLabel: { color: theme.colors.text, fontSize: 12, flexShrink: 1, ...Typography.default('semiBold') },
+    destructiveText: { color: theme.colors.textDestructive },
+    filterRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    filterRowNarrow: { flexWrap: 'wrap' },
+    filterInput: { flex: 1, minWidth: 0, minHeight: 38, paddingHorizontal: 9, paddingVertical: 8, fontSize: 12.5 },
+    filterInputNarrow: { flexBasis: 130 },
+    filterOpBadge: {
+        paddingHorizontal: 6,
+        paddingVertical: 3,
+        borderRadius: 6,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh ?? theme.colors.surface,
+        flexShrink: 0,
+    },
+    filterOpBadgeText: { color: theme.colors.textSecondary, fontSize: 11, ...Typography.mono() },
+    iconRemove: {
+        width: 32,
+        height: 32,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: 'transparent',
+        flexShrink: 0,
+    },
+
     days: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    day: { padding: 10, minWidth: 40, borderRadius: 8, backgroundColor: theme.colors.surface }, selected: { backgroundColor: theme.colors.surfaceSelected }, pressed: { backgroundColor: theme.colors.surfacePressed },
-    footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.divider, flexDirection: 'row', justifyContent: 'flex-end', padding: 16, gap: 10 },
-    button: { minHeight: 44, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: 'transparent', backgroundColor: theme.colors.surface }, primaryLabel: { ...Typography.default('semiBold') }, error: { color: theme.colors.textDestructive, fontSize: 14, padding: 8 },
+    day: {
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+        minWidth: 42,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    daySelected: { backgroundColor: theme.colors.surfaceSelected },
+    dayText: { color: theme.colors.textSecondary, fontSize: 13 },
+    dayTextSelected: { color: theme.colors.text, ...Typography.default('semiBold') },
+
+    advancedTrigger: {
+        minHeight: 48,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderRadius: 11,
+        borderWidth: 1,
+        borderColor: 'transparent',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        backgroundColor: theme.colors.surface,
+    },
+    advancedTriggerExpanded: {
+        borderBottomLeftRadius: 0,
+        borderBottomRightRadius: 0,
+    },
+    advancedCopy: { flex: 1, minWidth: 0, gap: 2 },
+    advancedTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+    advancedTitle: { color: theme.colors.text, fontSize: 13, lineHeight: 18, flexShrink: 1, ...Typography.default('semiBold') },
+    summary: { color: theme.colors.textSecondary, fontSize: 12, lineHeight: 17 },
+    advancedContent: {
+        padding: 14,
+        gap: 12,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+
+    errorBar: {
+        flexShrink: 0,
+        paddingHorizontal: 16,
+        paddingTop: 10,
+        paddingBottom: 4,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    footer: {
+        flexShrink: 0,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        gap: 12,
+    },
+    footerWide: { justifyContent: 'space-between', paddingHorizontal: 20 },
+    footerSummaryWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
+    dirtyPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.box?.warning?.border ?? theme.colors.divider,
+        backgroundColor: theme.colors.box?.warning?.background ?? theme.colors.surfaceHigh ?? theme.colors.surface,
+        flexShrink: 0,
+    },
+    dirtyDot: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        backgroundColor: theme.colors.box?.warning?.border ?? theme.colors.textLink,
+    },
+    dirtyText: { color: theme.colors.text, fontSize: 11.5, ...Typography.default('semiBold') },
+    footerSummary: { flex: 1, minWidth: 0, color: theme.colors.textSecondary, fontSize: 12.5 },
+    footerActions: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
+
+    button: {
+        minHeight: 40,
+        paddingHorizontal: 18,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 9,
+        borderWidth: 1,
+    },
+    buttonSecondary: {
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    buttonPrimary: {
+        borderColor: 'transparent',
+        backgroundColor: theme.colors.button?.primary?.background ?? theme.colors.surfaceSelected,
+    },
+    buttonPrimaryHovered: { opacity: 0.9 },
+    buttonPrimaryPressed: { opacity: 0.82 },
+    buttonLabel: { color: theme.colors.text, fontSize: 14, ...Typography.default('semiBold') },
+    buttonPrimaryLabel: {
+        color: theme.colors.button?.primary?.tint ?? theme.colors.text,
+        ...Typography.default('semiBold'),
+    },
+
+    pressed: { backgroundColor: theme.colors.surfacePressed },
+    focused: { borderColor: theme.colors.textLink },
+    primaryFocused: { borderColor: theme.colors.text },
+    disabled: { opacity: 0.45 },
 }));

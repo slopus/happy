@@ -4,6 +4,7 @@ vi.mock('@/text', () => ({ t: (key: string) => key }));
 
 import {
     buildScheduledWebhookCurl,
+    formatDraftScheduleSummary,
     formatEffortLabel,
     formatRelativeNextRun,
     formatScheduleRule,
@@ -35,6 +36,10 @@ const zhMessages: Record<string, string | ((p: Record<string, unknown>) => strin
     'scheduledTasks.noNext': '暂无后续运行',
     'scheduledTasks.webhookListening': '监听中',
     'scheduledTasks.webhookInactive': '未启用 Webhook',
+    'scheduledTasks.intervalMinutes': '每 N 分钟',
+    'scheduledTasks.interval': '每 N 小时',
+    'scheduledTasks.weekly': '每周',
+    'scheduledTasks.once': '仅一次',
 };
 
 function translate(key: string, params?: Record<string, unknown>): string {
@@ -144,5 +149,37 @@ describe('scheduleFormat', () => {
         const t = translate as unknown as typeof import('@/text').t;
         expect(formatEffortLabel('high', t)).toBe('high');
         expect(formatEffortLabel(undefined, t)).toBe('scheduledTasks.defaultModel');
+    });
+
+    it('formats editable draft schedule summaries gracefully including partial inputs', () => {
+        const t = translate as unknown as typeof import('@/text').t;
+        const base = {
+            repeat: 'daily' as const,
+            intervalUnit: 'hours' as const,
+            minutes: '5',
+            hours: '2',
+            date: '2026-12-20',
+            time: '21:00',
+            weekdays: [1, 2, 3, 4, 5],
+        };
+        expect(formatDraftScheduleSummary(base, t)).toBe('每天 21:00');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'daily', time: '  ' }, t)).toBe('每天');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'minutes', minutes: '15' }, t)).toBe('每 15 分钟');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'minutes', minutes: '' }, t)).toBe('每 N 分钟');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'minutes', minutes: '0' }, t)).toBe('每 N 分钟');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'minutes', minutes: '-5' }, t)).toBe('每 N 分钟');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'minutes', minutes: '0.5' }, t)).toBe('每 N 分钟');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'minutes', minutes: '2.5' }, t)).toBe('每 N 分钟');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'minutes', minutes: 'abc' }, t)).toBe('每 N 分钟');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'hours', hours: '3' }, t)).toBe('每 3 小时');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'hours', hours: 'Infinity' }, t)).toBe('每 N 小时');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'interval', intervalUnit: 'hours', hours: '0.5' }, t)).toBe('每 N 小时');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'weekly' }, t)).toBe('工作日 21:00');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'weekly', weekdays: [1, 3] }, t)).toBe('周一、周三 21:00');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'weekly', weekdays: [] }, t)).toBe('每周 21:00');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'weekly', weekdays: [], time: '  ' }, t)).toBe('每周');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'once' }, t)).toBe('2026-12-20 21:00');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'once', date: ' ', time: '  ' }, t)).toBe('仅一次');
+        expect(formatDraftScheduleSummary({ ...base, repeat: 'webhook' }, t)).toBe('Webhook 触发');
     });
 });
