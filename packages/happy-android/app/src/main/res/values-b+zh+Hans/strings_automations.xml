@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automations_title">自动化</string>
+    <string name="automations_loading">正在加载自动化…</string>
+    <string name="automations_empty">还没有自动化</string>
+    <string name="automations_empty_body">自动化是持续为你处理某件事的智能体。请 Chief of Staff 设置一个，它就会出现在这里。</string>
+    <string name="automations_ask_chief">询问 Chief of Staff</string>
+    <string name="automations_ask_chief_draft">设置一个自动化：</string>
+    <string name="automations_restricted">仅部分人可见</string>
+    <string name="automations_state_ongoing">进行中</string>
+    <string name="automations_state_blocked">已阻塞</string>
+    <string name="automations_state_paused">已暂停</string>
+    <string name="automations_state_completed">已完成</string>
+    <string name="automations_outcome_success">成功</string>
+    <string name="automations_outcome_failure">失败</string>
+    <string name="automations_outcome_canceled">已取消</string>
+    <string name="automations_updated">%1$s前更新</string>
+    <string name="automations_updated_now">刚刚更新</string>
+</resources>

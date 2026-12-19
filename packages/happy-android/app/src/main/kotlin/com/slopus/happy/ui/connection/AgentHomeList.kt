@@ -262,6 +262,7 @@ internal fun PlaceMark(row: AgentFeedRow) {
         is AgentFeedRow.OpenSpace -> TileMark(Ionicon.LayersOutline, RowTile.Blue)
         AgentFeedRow.Plugins -> TileMark(Ionicon.ExtensionPuzzleOutline, RowTile.Orange)
         AgentFeedRow.Pipelines -> TileMark(Ionicon.GitNetworkOutline, RowTile.Teal)
+        AgentFeedRow.Automations -> TileMark(Ionicon.FlashOutline, RowTile.Orange)
         is AgentFeedRow.Surface -> RowTile.surface(row.type).let { (glyph, tile) -> TileMark(if (row.locked) Ionicon.LockClosedOutline else glyph, tile) }
         else -> Unit
     }
@@ -451,8 +452,9 @@ fun LazyListScope.agentHomeRows(
     onOpenInbox: () -> Unit = {},
     /** The new sidebar's layout home is drawn from ([HomeLayout]); null for home's own order. */
     layout: HomeLayout? = null,
+    onOpenAutomations: () -> Unit = {},
 ) {
-    val openers = HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox)
+    val openers = HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox, onOpenAutomations)
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
         val motion = (if (reduceMotion) Modifier else Modifier.animateItem(
             fadeInSpec = tween(180),
@@ -480,6 +482,7 @@ fun LazyListScope.agentHomeRows(
                 if (layout == null) motion else motion.graphicsLayer { alpha = if (layout.hides(item.key)) 0f else 1f },
                 selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
                 onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox,
+                onOpenAutomations = onOpenAutomations,
             )
             is AgentHomeItem.LayoutGap -> Spacer(
                 motion
@@ -514,6 +517,7 @@ internal fun AgentHomeCardRow(
     onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     messaging: MessagingRowActions? = null,
     onOpenInbox: () -> Unit = {},
+    onOpenAutomations: () -> Unit = {},
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -545,6 +549,7 @@ internal fun AgentHomeCardRow(
             AgentFeedRow.Artifacts -> PlaceRow(stringResource(R.string.artifacts_title), { PlaceMark(row) }, onOpenArtifacts, onLongClick = hold)
             AgentFeedRow.Plugins -> PlaceRow(stringResource(R.string.plugins_title), { PlaceMark(row) }, onOpenPlugins)
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines, onLongClick = hold)
+            AgentFeedRow.Automations -> PlaceRow(stringResource(R.string.automations_title), { PlaceMark(row) }, onOpenAutomations, onLongClick = hold)
             is AgentFeedRow.Feed -> FeedPlaceRow(row.unread, onOpenFeed, hold)
             is AgentFeedRow.Inbox -> InboxPlaceRow(row.unread, onOpenInbox, hold)
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
@@ -709,6 +714,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.OpenSpace -> MainPanelKey.space(row.id)
     AgentFeedRow.Plugins -> MainPanelKey.PLUGINS
     AgentFeedRow.Pipelines -> MainPanelKey.PIPELINES
+    AgentFeedRow.Automations -> MainPanelKey.AUTOMATIONS
     is AgentFeedRow.Feed -> MainPanelKey.FEED
     is AgentFeedRow.Inbox -> MainPanelKey.INBOX
     is AgentFeedRow.Channel -> MainPanelKey.channel(row.channelId)
@@ -725,7 +731,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
     val (depth, marked) = when (row) {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
-        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
+        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
         is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
@@ -992,6 +998,7 @@ fun AgentHomeList(
     onOpenInbox: () -> Unit = {},
     /** The new sidebar's layout, which home is drawn from and arranged with; null for home's own order. */
     layout: HomeLayout? = null,
+    onOpenAutomations: () -> Unit = {},
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     androidx.compose.runtime.LaunchedEffect(state.isScrollInProgress) {
@@ -1016,7 +1023,7 @@ fun AgentHomeList(
             contentPadding = contentPadding,
         ) {
             header?.invoke(this)
-            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout)
+            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations)
             item(key = "bottom", contentType = "bottom") { bottom() }
         }
     }
@@ -1035,7 +1042,7 @@ fun AgentHomeList(
     ) {
         CompositionLocalProvider(LocalHomeLayout provides layout) { list(Modifier) }
         CarriedEntry(layout) { row ->
-            AgentHomeCardRow(row, Modifier, false, AgentHomeTags.row("carried"), onOpen, onOpenArtifacts, onOpenSurface, null, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox)
+            AgentHomeCardRow(row, Modifier, false, AgentHomeTags.row("carried"), onOpen, onOpenArtifacts, onOpenSurface, null, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox, onOpenAutomations = onOpenAutomations)
         }
     }
 }

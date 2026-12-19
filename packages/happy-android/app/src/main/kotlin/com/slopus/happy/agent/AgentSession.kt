@@ -515,6 +515,10 @@ class AgentSession internal constructor(
     private val sharedEntries: Flow<List<com.slopus.happy.shares.SharedEntry>> =
         combine(sharesAvailable, shares.state) { on, state -> if (on) state.entries else emptyList() }.distinctUntilChanged()
 
+    /** The server has automata: the read of them succeeded, while it has shares. Home's Automations row. */
+    private val automataAvailable: Flow<Boolean> =
+        combine(sharesAvailable, shares.state) { on, state -> on && state.listed != null }.distinctUntilChanged()
+
     /** The inbox's unread for home's row; null where the server keeps no inbox. */
     private val inboxUnread: Flow<Int?> =
         if (inbox == null) flowOf(null) else combine(client.conversationFeatures, inbox.state) { features, state -> if (features.inbox) state.unread else null }.distinctUntilChanged()
@@ -897,14 +901,14 @@ class AgentSession internal constructor(
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogWithIntents, subtasksHidden, ::Pair), combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(people, pluginsAvailable, pipelinesAvailable, combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), sharedEntries) { users, plugins, pipelines, (channels, spaces, inbox), shared ->
-            FeedExtras(users, plugins, pipelines, channels, spaces, inbox, shared)
+        combine(people, combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), sharedEntries) { users, (plugins, pipelines, automations), (channels, spaces, inbox), shared ->
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared)
         },
     ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
         AgentFeed.derive(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
-            plugins = extras.plugins, pipelines = extras.pipelines, recent = client.cloud, messaging = extras.channels, spaces = extras.spaces,
+            plugins = extras.plugins, pipelines = extras.pipelines, automations = extras.automations, recent = client.cloud, messaging = extras.channels, spaces = extras.spaces,
             reads = catalog.reads(), hideSubtasks = subtasksHidden,
             inboxUnread = extras.inbox,
             shared = extras.shared,
@@ -2258,6 +2262,7 @@ private data class FeedExtras(
     val users: Map<String, TeamUser>,
     val plugins: Boolean,
     val pipelines: Boolean,
+    val automations: Boolean,
     val channels: com.slopus.happy.messaging.MessagingList?,
     val spaces: Boolean,
     val inbox: Int?,

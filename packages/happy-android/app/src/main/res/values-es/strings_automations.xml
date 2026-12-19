@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automations_title">Automatizaciones</string>
+    <string name="automations_loading">Cargando automatizaciones…</string>
+    <string name="automations_empty">Aún no hay automatizaciones</string>
+    <string name="automations_empty_body">Las automatizaciones son agentes que siguen trabajando en algo por ti. Pide al Chief of Staff que configure una y aparecerá aquí.</string>
+    <string name="automations_ask_chief">Preguntar al Chief of Staff</string>
+    <string name="automations_ask_chief_draft">"Configura una automatización que "</string>
+    <string name="automations_restricted">Solo algunas personas pueden verla</string>
+    <string name="automations_state_ongoing">En curso</string>
+    <string name="automations_state_blocked">Bloqueada</string>
+    <string name="automations_state_paused">En pausa</string>
+    <string name="automations_state_completed">Completada</string>
+    <string name="automations_outcome_success">Correcta</string>
+    <string name="automations_outcome_failure">Fallida</string>
+    <string name="automations_outcome_canceled">Cancelada</string>
+    <string name="automations_updated">Actualizada hace %1$s</string>
+    <string name="automations_updated_now">Actualizada ahora mismo</string>
+</resources>

@@ -47,6 +47,7 @@ class AgentSearchTest {
             is AgentFeedRow.OpenSpace -> null
             AgentFeedRow.Plugins -> "Plugins"
             AgentFeedRow.Pipelines -> "Pipelines"
+            AgentFeedRow.Automations -> "Automations"
             is AgentFeedRow.Feed -> "Activity"
             is AgentFeedRow.Inbox -> "Inbox"
             is AgentFeedRow.Channel -> "#${row.name}"

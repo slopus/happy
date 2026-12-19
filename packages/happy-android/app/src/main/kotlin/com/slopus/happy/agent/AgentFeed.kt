@@ -36,6 +36,11 @@ sealed interface AgentFeedRow {
         override val key get() = "pipelines"
     }
 
+    /** Desktop's Automations row under Artifacts, where the server has automata: every one the person sees. */
+    data object Automations : AgentFeedRow {
+        override val key get() = "automations"
+    }
+
     /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
     data class Inbox(val unread: Int) : AgentFeedRow {
         override val key get() = "inbox"
@@ -174,10 +179,10 @@ sealed interface AgentFeedRow {
     }
 }
 
-/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Plugins or Pipelines. */
+/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Automations, Plugins or Pipelines. */
 val AgentFeedRow.homePage: Boolean
     get() = this is AgentFeedRow.Inbox || this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this is AgentFeedRow.OpenSpace || this == AgentFeedRow.Plugins ||
-        this == AgentFeedRow.Pipelines
+        this == AgentFeedRow.Pipelines || this == AgentFeedRow.Automations
 
 enum class ConversationKind { Bot, Task, Project, Subtask }
 
@@ -286,6 +291,8 @@ data class AgentFeed(
             plugins: Boolean = false,
             /** The server runs pipelines: a Pipelines row under Plugins. */
             pipelines: Boolean = false,
+            /** The server has automata: an Automations row under Artifacts. */
+            automations: Boolean = false,
             /** Recent by last activity, as Happy Cloud orders it; the person's list order where false. */
             recent: Boolean = false,
             /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
@@ -442,11 +449,12 @@ data class AgentFeed(
                 }
             }
 
-            // The drawer's order (Steve): the inbox, Activity, Artifacts, then Plugins and Pipelines.
+            // The drawer's order (Steve): the inbox, Activity, Artifacts, Automations, then Plugins and Pipelines.
             section(AgentFeedSection.Places) {
                 inboxUnread?.let { rows += AgentFeedRow.Inbox(it) }
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
                 rows += AgentFeedRow.Artifacts
+                if (automations) rows += AgentFeedRow.Automations
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
             }
