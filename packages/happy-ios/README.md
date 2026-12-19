@@ -15,6 +15,10 @@ xtool dev build                    # Linux: the dev app bundle, needs `xtool sdk
 xcodegen && open Happy.xcodeproj   # macOS
 ```
 
+On a Mac kept for builds, `scripts/fast-build.sh` keeps packages, DerivedData,
+the compilation cache and the calls core warm between builds; see
+[Fast builds](docs/FAST-BUILDS.md).
+
 ## Production continuation
 
 The native iOS app continues the existing `com.ex3ndr.happy` App Store Connect
