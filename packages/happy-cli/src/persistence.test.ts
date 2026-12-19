@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -172,7 +172,7 @@ function sessionRecord(overrides: Partial<PersistedSession> & { hostPid?: number
     };
 }
 
-function writeSessions(sessions: Record<string, PersistedSession>): void {
+function writeSessions(sessions: Record<string, unknown>): void {
     writeFileSync(mockConfiguration.sessionsFile, JSON.stringify({ sessions }, null, 2), 'utf-8');
 }
 
@@ -302,6 +302,48 @@ describe('persisted session retention', () => {
             agentStateVersion: record.agentStateVersion,
             metadata: record.metadata,
         });
+    });
+
+    it('recovers valid sessions on either side of a malformed record and preserves them on write', async () => {
+        const first = sessionRecord();
+        const second = sessionRecord();
+        second.metadata.claudeSessionId = 'claude-session-2';
+        const partial = { ...second, encryptionKey: null };
+        writeSessions({ first, broken: null, partial, second });
+
+        expect(readPersistedSessions()).toEqual({ first, second });
+        markSessionStopped('partial');
+        markSessionStopped('first');
+        const third = sessionRecord();
+        persistSession('third', third);
+
+        const stored = JSON.parse(readFileSync(mockConfiguration.sessionsFile, 'utf8')).sessions;
+        expect(stored).toEqual({ first: { ...first, lastAliveAt: expect.any(Number) }, broken: null, partial, second, third });
+        const resumed = await resolveLocalReconnectableSession('second');
+        expect(resumed.encryptionKey).toEqual(new Uint8Array(Buffer.from(second.encryptionKey, 'base64')));
+    });
+
+    it.each(['{"sessions":', '{}', '{"sessions":null}', '{"sessions":[]}', '{"sessions":"unknown"}'])(
+        'leaves an unreadable store intact (%s)', contents => {
+            writeFileSync(mockConfiguration.sessionsFile, contents);
+            expect(readPersistedSessions()).toEqual({});
+
+            persistSession('new', sessionRecord());
+            markSessionStopped('new');
+            expect(readFileSync(mockConfiguration.sessionsFile, 'utf8')).toBe(contents);
+        },
+    );
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('does not replace a file it cannot read', () => {
+        writeSessions({ first: sessionRecord() });
+        const before = readFileSync(mockConfiguration.sessionsFile, 'utf8');
+        chmodSync(mockConfiguration.sessionsFile, 0o200);
+        try {
+            persistSession('new', sessionRecord());
+        } finally {
+            chmodSync(mockConfiguration.sessionsFile, 0o600);
+        }
+        expect(readFileSync(mockConfiguration.sessionsFile, 'utf8')).toBe(before);
     });
 
     it('keeps the stop timestamp across a reboot, then expires the idle record', () => {
