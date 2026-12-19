@@ -78,6 +78,11 @@ data class OnboardingChatState(
     val steady: Boolean = false,
     /** Whose face the agent's turns have; null from a server before the faces: no face, the transcript as it was. */
     val avatar: ChatAvatar? = null,
+    /**
+     * The agent has waited a while on something the person can't answer here (no input, or a step this phone doesn't
+     * do): the field is offered, so the chat is never stuck. Cleared by anything new.
+     */
+    val stalled: Boolean = false,
 )
 
 /** What goes under the transcript now: nothing while an answer is on its way, the chat is completing, or something failed for good that isn't the answer's. */
@@ -98,11 +103,23 @@ private val OnboardingChatState.closed: Boolean
  * on its way and while the agent writes, until it offers words again.
  */
 val OnboardingChatState.textReplyTo: String?
-    get() = when (shownInput) {
-        ChatInput.None -> null
+    get() = when (val input = shownInput) {
+        ChatInput.None -> awaiting.takeIf { stalled }
+        is ChatInput.Step -> awaiting.takeIf { textOpen || stalled && !input.doneHere }
         is ChatInput.Text -> awaiting
         else -> awaiting.takeIf { textOpen }
     }.takeUnless { closed }
+
+/** The setup steps whose cards this phone can do. */
+private val PHONE_STEPS = setOf("computer", "inference", "plugins", "teammates")
+
+/** Whether this phone's card can do the step: the others are done elsewhere, and waiting on one would never end here. */
+val ChatInput.Step.doneHere: Boolean get() = step in PHONE_STEPS
+
+/** Whether nothing the agent offers can be answered on this phone, so a wait on it would never end ([OnboardingChatState.stalled]). */
+internal val OnboardingChatState.offersNothing: Boolean
+    get() = status == ChatStatus.Waiting && pending == null && !completing && problem == null && awaiting != null && !textOpen &&
+        (input == ChatInput.None || (input as? ChatInput.Step)?.doneHere == false)
 
 /** The field shows: only while the agent's input offers words. */
 val OnboardingChatState.textShown: Boolean get() = textReplyTo != null
@@ -184,6 +201,36 @@ class OnboardingChatModel(
     private var delivering: Job? = null
     private var completing: Job? = null
     private var done: ((CloudServer) -> Unit)? = null
+    private var watching: Job? = null
+
+    init {
+        // Never stuck: a wait on nothing this phone can answer offers the field after a while, and the agent at work for
+        // long with nothing new has the chat read again from the cursor.
+        watching = viewModelScope.launch {
+            var last: Pair<Int, ChatStatus>? = null
+            state.collect { s ->
+                val now = s.items.size to s.status
+                if (now == last) return@collect
+                last = now
+                if (s.stalled) mutableState.update { it.copy(stalled = false) }
+                stallTimer?.cancel()
+                stallTimer = launch {
+                    when {
+                        s.offersNothing -> {
+                            delay(STALL_MS)
+                            if (state.value.offersNothing) mutableState.update { it.copy(stalled = true) }
+                        }
+                        s.status == ChatStatus.Working && s.pending == null -> {
+                            delay(WORKING_PATIENCE_MS)
+                            if (shown && state.value.status == ChatStatus.Working && state.value.items.size == s.items.size) poll()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var stallTimer: Job? = null
 
     /** On screen: reading starts, and an answer or Complete under way goes on. */
     fun show() {
@@ -397,6 +444,10 @@ class OnboardingChatModel(
 
     companion object {
         private const val EMPTY_READ_PAUSE_MS = 1_000L
+        /** How long a wait on nothing answerable here lasts before the field is offered. */
+        private const val STALL_MS = 10_000L
+        /** How long the agent may work with nothing new before the chat is read again. */
+        private const val WORKING_PATIENCE_MS = 45_000L
         private const val FIRST_RETRY_MS = 1_000L
         private const val MAX_RETRY_MS = 30_000L
         /** Failed tries in a row before "Reconnecting…" shows. */

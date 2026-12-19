@@ -798,24 +798,29 @@ private fun After(after: @Composable () -> Unit, modifier: Modifier) {
  */
 internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: ToastTone = ToastTone.Warning)
 
-/** Where the words go on past an edge of their scroll, they fade out there rather than being cut. */
-private fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false): Modifier =
+/**
+ * Where the words go on past an edge of their scroll, they fade out there rather than being cut. [bottomInset]: what
+ * stands over the box's foot (the onboarding chat's field), in px: the words fade out over it, and nothing shows under it.
+ */
+internal fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, bottomInset: () -> Float = { 0f }): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = CloudSpec.edgeFade.toPx().coerceAtMost(size.height / 3)
         val fadeTop = if (reverse) scroll.canScrollForward else scroll.canScrollBackward
         val fadeBottom = if (reverse) scroll.canScrollBackward else scroll.canScrollForward
+        val foot = (size.height - bottomInset()).coerceIn(0f, size.height)
         if (fadeTop) {
             drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade), size = Size(size.width, fade), blendMode = BlendMode.DstIn)
         }
         if (fadeBottom) {
             drawRect(
-                Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - fade, endY = size.height),
-                topLeft = Offset(0f, size.height - fade),
+                Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - fade, endY = foot),
+                topLeft = Offset(0f, foot - fade),
                 size = Size(size.width, fade),
                 blendMode = BlendMode.DstIn,
             )
         }
+        if (foot < size.height) drawRect(Color.Transparent, topLeft = Offset(0f, foot), size = Size(size.width, size.height - foot), blendMode = BlendMode.Clear)
     }
 
 /**
