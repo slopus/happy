@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatSecretKeyForBackup } from '@/auth/secretKeyBackup';
 import RestoreManual from '@/app/(app)/restore/manual';
 import { createServiceAuthorizationLogin, serviceAuthorizationLoginParams, serviceAuthorizationReturnPath } from '@/auth/serviceAuthorizationLogin';
 
@@ -11,10 +12,8 @@ import TestRenderer from 'react-test-renderer';
 const mocks = vi.hoisted(() => ({
     alert: vi.fn(),
     authGetToken: vi.fn(),
-    decodeBase64: vi.fn(),
     isAuthenticated: false,
     login: vi.fn(),
-    normalizeSecretKey: vi.fn(),
     replace: vi.fn(),
     params: {} as Record<string, unknown>,
     focused: true,
@@ -44,11 +43,7 @@ vi.mock('@/constants/Typography', () => ({
         mono: () => ({ fontFamily: 'MapleMonoNL-Regular' }),
     },
 }));
-vi.mock('@/auth/secretKeyBackup', () => ({
-    normalizeSecretKey: mocks.normalizeSecretKey,
-}));
 vi.mock('@/auth/authGetToken', () => ({ authGetToken: mocks.authGetToken }));
-vi.mock('@/encryption/base64', () => ({ decodeBase64: mocks.decodeBase64 }));
 vi.mock('@/components/layout', () => ({ layout: { maxWidth: 800 } }));
 vi.mock('@/modal', () => ({ Modal: { alert: mocks.alert } }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
@@ -78,6 +73,9 @@ vi.mock('react-native-unistyles', () => ({
 }));
 
 describe('密钥恢复页', () => {
+    const bytes = Buffer.alloc(32, 0xfb);
+    const raw = bytes.toString('base64url');
+    const backup = formatSecretKeyForBackup(raw);
     let renderer: any;
     let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
@@ -86,8 +84,6 @@ describe('密钥恢复页', () => {
         mocks.isAuthenticated = false;
         mocks.params = {};
         mocks.focused = true;
-        mocks.normalizeSecretKey.mockReturnValue('normalized-key');
-        mocks.decodeBase64.mockReturnValue(new Uint8Array(32));
         mocks.authGetToken.mockResolvedValue('token');
         mocks.login.mockResolvedValue(undefined);
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -106,17 +102,26 @@ describe('密钥恢复页', () => {
     it('使用密码输入语义，成功后替换为首页而不是退回上一层恢复页', async () => {
         const input = renderer.root.findByType('TextInput');
         expect(input.props.secureTextEntry).toBe(true);
+        expect(input.props.autoCapitalize).toBe('none');
         expect(input.props.accessibilityLabel).toBe('settingsAccount.secretKey');
 
-        act(() => input.props.onChangeText(' formatted-key '));
+        act(() => input.props.onChangeText(' ' + backup + ' '));
         const button = renderer.root.findByType('RoundButton');
         await act(async () => {
             await button.props.action();
         });
 
-        expect(mocks.normalizeSecretKey).toHaveBeenCalledWith('formatted-key');
-        expect(mocks.login).toHaveBeenCalledWith('token', 'normalized-key');
+        expect(mocks.authGetToken).toHaveBeenCalledWith(new Uint8Array(bytes));
+        expect(mocks.login).toHaveBeenCalledWith('token', raw);
         expect(mocks.replace).toHaveBeenCalledWith('/');
+    });
+
+    it('blocks a damaged key before requesting a token', async () => {
+        act(() => renderer.root.findByType('TextInput').props.onChangeText(raw.slice(1)));
+        await act(async () => { await renderer.root.findByType('RoundButton').props.action(); });
+        expect(mocks.alert).toHaveBeenCalledWith('common.error', 'connect.invalidSecretKey');
+        expect(mocks.authGetToken).not.toHaveBeenCalled();
+        expect(mocks.login).not.toHaveBeenCalled();
     });
 
     it('同一次恢复未结束时忽略重复提交', async () => {
@@ -126,7 +131,7 @@ describe('密钥恢复页', () => {
         }));
 
         const input = renderer.root.findByType('TextInput');
-        act(() => input.props.onChangeText('formatted-key'));
+        act(() => input.props.onChangeText(raw));
         const action = renderer.root.findByType('RoundButton').props.action;
 
         let firstRequest!: Promise<void>;
@@ -162,10 +167,10 @@ describe('密钥恢复页', () => {
         mocks.isAuthenticated = authenticated;
         act(() => renderer.update(<RestoreManual />));
         if (!authenticated) {
-            act(() => renderer.root.findByType('TextInput').props.onChangeText('formatted-key'));
+            act(() => renderer.root.findByType('TextInput').props.onChangeText(raw));
             const button = renderer.root.findAllByType('RoundButton').find((node: any) => node.props.title === 'connect.restoreAccount');
             await act(async () => { await button.props.action(); });
-            expect(mocks.login).toHaveBeenCalledWith('token', 'normalized-key', { serviceAuthorization: intent, signal: expect.any(AbortSignal) });
+            expect(mocks.login).toHaveBeenCalledWith('token', raw, { serviceAuthorization: intent, signal: expect.any(AbortSignal) });
         }
         expect(mocks.replace).toHaveBeenCalledWith(serviceAuthorizationReturnPath(intent));
         expect(mocks.replace).not.toHaveBeenCalledWith('/');
@@ -177,7 +182,7 @@ describe('密钥恢复页', () => {
         let finish!: (token: string) => void;
         mocks.authGetToken.mockReturnValue(new Promise<string>(resolve => { finish = resolve; }));
         act(() => renderer.update(<RestoreManual />));
-        act(() => renderer.root.findByType('TextInput').props.onChangeText('formatted-key'));
+        act(() => renderer.root.findByType('TextInput').props.onChangeText(raw));
         let pending!: Promise<void>;
         await act(async () => { pending = renderer.root.findAllByType('RoundButton').find((node: any) => node.props.action).props.action(); });
         act(() => renderer.root.findAllByType('RoundButton').find((node: any) => node.props.title === '取消登录').props.onPress());
@@ -201,7 +206,7 @@ describe('密钥恢复页', () => {
         let finish!: (token: string) => void;
         mocks.authGetToken.mockReturnValue(new Promise<string>(resolve => { finish = resolve; }));
         act(() => renderer.update(<RestoreManual />));
-        act(() => renderer.root.findByType('TextInput').props.onChangeText('formatted-key'));
+        act(() => renderer.root.findByType('TextInput').props.onChangeText(raw));
         let pending!: Promise<void>;
         await act(async () => { pending = renderer.root.findAllByType('RoundButton').find((node: any) => node.props.action).props.action(); });
         if (change === 'replaced') mocks.params = serviceAuthorizationLoginParams(next);

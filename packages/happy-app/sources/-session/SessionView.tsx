@@ -183,7 +183,7 @@ import { collectConversationActivities } from '@/utils/conversationActivity';
 import { SubagentInspectorPanel } from '@/components/subagent/SubagentInspectorPanel';
 import { DelegationInspectorPanel } from '@/components/delegation/DelegationPanel';
 import { RoleDetailPanel } from '@/components/delegation/RoleDetailPanel';
-import { findSessionTitleTagQuery, removeSessionTitleTagQuery } from '@/utils/sessionTitleTags';
+import { findSessionTitleTagQuery, getTagSuggestionRoles, removeSessionTitleTagQuery } from '@/utils/sessionTitleTags';
 import { markSessionCriticalPathAppStage } from '@/sync/sessionCriticalPathProbeBridge';
 
 // Agent display labels for the header chip. Mirrors ComposeHome's map, but keyed
@@ -290,6 +290,7 @@ function SessionHeaderTitle({
         setActiveTagOption(0);
     }, []);
     const tagQuery = React.useMemo(() => findSessionTitleTagQuery(draftTitle), [draftTitle]);
+    const tagRoles = getTagSuggestionRoles(Platform.OS);
     const foldedTagQuery = tagQuery?.query.toLocaleLowerCase() ?? '';
     const matchingTags = React.useMemo(() => tagQuery
         ? availableTags.filter((tag) => tag.name.toLocaleLowerCase().includes(foldedTagQuery))
@@ -448,7 +449,7 @@ function SessionHeaderTitle({
                 <ScrollView
                     keyboardShouldPersistTaps="handled"
                     nativeID="session-title-tag-results"
-                    role={'listbox' as never}
+                    role={tagRoles.list}
                     style={sessionHeaderTitleStyles.tagResults}
                     testID="session-title-tag-results"
                 >
@@ -465,7 +466,7 @@ function SessionHeaderTitle({
                             nativeID={`session-title-tag-option-${index}`}
                             onPress={() => applyTag(tag)}
                             onPressIn={() => { choosingTagRef.current = true; }}
-                            role="option"
+                            role={tagRoles.option}
                             style={({ pressed }) => [
                                 sessionHeaderTitleStyles.tagResult,
                                 (pressed || activeTagOption === index) && sessionHeaderTitleStyles.tagResultActive,
@@ -482,7 +483,7 @@ function SessionHeaderTitle({
                             nativeID={`session-title-tag-option-${matchingTags.length}`}
                             onPress={createTag}
                             onPressIn={() => { choosingTagRef.current = true; }}
-                            role="option"
+                            role={tagRoles.option}
                             style={({ pressed }) => [sessionHeaderTitleStyles.tagResult, (pressed || activeTagOption === matchingTags.length) && sessionHeaderTitleStyles.tagResultActive]}
                             testID="session-title-create-tag"
                         >

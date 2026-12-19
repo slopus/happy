@@ -47,6 +47,7 @@ import { loadAppConfig } from '@/sync/appConfig';
 import { shouldShowOtaFloatingSwitcher } from '@/utils/otaFloatingSwitcher';
 import { loadAppRootFonts } from './appRootFonts';
 import { shouldPresentNotification } from '@/utils/notificationPresentation';
+import { withRequestTimeout } from '@/utils/withRequestTimeout';
 import { PublicSessionShareJobResumer } from '@/components/PublicSessionShareJobResumer';
 import { MessageStagingQueueResumer } from '@/components/MessageStagingQueueResumer';
 import { retryPublicSessionShareJob } from '@/sync/publicSessionShareQueueRuntime';
@@ -221,9 +222,10 @@ export default function AuthenticatedRootLayout() {
             // Old notifications can remain on a device after switching accounts.
             const credentials = await TokenStorage.getCredentials();
             if (!credentials) return;
-            const ownership = await fetch(`${getServerUrl()}/v2/sessions/${encodeURIComponent(sessionId)}`, {
-                headers: { Authorization: `Bearer ${credentials.token}` }, signal: AbortSignal.timeout(10000),
-            });
+            const url = `${getServerUrl()}/v2/sessions/${encodeURIComponent(sessionId)}`;
+            const ownership = await withRequestTimeout(signal => fetch(url, {
+                headers: { Authorization: `Bearer ${credentials.token}` }, signal,
+            }), 10_000);
             if (!ownership.ok) return;
             const retrySessionId = getPublicSessionShareRetrySessionId(response);
             if (retrySessionId === sessionId) retryPublicSessionShareJob(retrySessionId);

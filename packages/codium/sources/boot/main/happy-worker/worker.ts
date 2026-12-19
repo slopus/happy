@@ -464,16 +464,27 @@ const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 
 function normalizeSecretKey(key: string): string {
     const trimmed = key.trim()
-    if (/[-\s]/.test(trimmed) || trimmed.length > 50) {
-        return encodeBase64(base32ToBytes(trimmed), 'base64url')
+
+    // Seven complete groups plus one character can also be a valid raw key.
+    // Block this ambiguous prefix to avoid signing in to a different account.
+    // An explicit '=' padding character disambiguates an intentional raw key.
+    if (/^(?:[a-z0-9]{5}-){7}[a-z0-9]$/i.test(trimmed)) {
+        throw new Error('Incomplete backup code')
     }
-    try {
-        const bytes = decodeBase64(trimmed, 'base64url')
-        if (bytes.length !== 32) throw new Error('Invalid secret key')
-        return trimmed
-    } catch {
-        return encodeBase64(base32ToBytes(trimmed), 'base64url')
+
+    // A 32-byte key has 43 Base64 digits. A '-' here is data, not a separator.
+    const raw = trimmed.replace(/=$/, '')
+    if (raw.length === 43) {
+        const bytes = decodeBase64(raw, 'base64url')
+        const canonical = encodeBase64(bytes, 'base64url')
+        // Round-trip both accepted alphabets to reject ignored characters and nonzero padding bits.
+        if (bytes.length !== 32 || (raw !== canonical && raw + '=' !== encodeBase64(bytes))) {
+            throw new Error('Invalid secret key format')
+        }
+        return canonical
     }
+
+    return encodeBase64(base32ToBytes(trimmed), 'base64url')
 }
 
 function base32ToBytes(base32: string): Uint8Array {

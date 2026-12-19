@@ -169,7 +169,7 @@ export function SettingsSelect<T extends string = string>(props: SettingsSelectP
                     />
                     <View
                         testID={menuTestID ?? (testID ? `${testID}-menu` : undefined)}
-                        accessibilityRole={'listbox' as any}
+                        accessibilityRole={props.multiple ? 'list' : 'radiogroup'}
                         accessibilityLabel={accessibilityLabel}
                         style={[
                             styles.sheet,
@@ -227,7 +227,7 @@ export function SettingsSelect<T extends string = string>(props: SettingsSelectP
                                         <Pressable
                                             key={option.value}
                                             testID={optionTestID}
-                                            accessibilityRole={(props.multiple ? 'checkbox' : 'radio') as any}
+                                            accessibilityRole={props.multiple ? 'checkbox' : 'radio'}
                                             accessibilityLabel={option.description ? `${option.label}, ${option.description}` : option.label}
                                             accessibilityState={{
                                                 checked: selected,

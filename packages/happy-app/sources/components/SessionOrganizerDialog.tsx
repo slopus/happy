@@ -16,6 +16,7 @@ import {
     type SidebarTag,
 } from '@/sync/sidebarOrganization';
 import { t } from '@/text';
+import { getTagSuggestionRoles } from '@/utils/sessionTitleTags';
 import { DesktopDialogFrame } from './DesktopDialogFrame';
 
 const TAG_RESULTS_ID = 'session-organizer-tag-results';
@@ -73,6 +74,7 @@ export function SessionOrganizerDialog({
 
     const allTags = React.useMemo(() => [...organization.tags, ...createdTags], [createdTags, organization.tags]);
     const queryActive = query.startsWith('#');
+    const tagRoles = getTagSuggestionRoles(Platform.OS);
     const normalizedQuery = normalizeSidebarTagName(query);
     const foldedQuery = normalizedQuery.toLocaleLowerCase();
     const matchingTags = React.useMemo(() => queryActive
@@ -217,14 +219,14 @@ export function SessionOrganizerDialog({
                         value={query}
                     />
                     {queryActive ? (
-                        <View nativeID={TAG_RESULTS_ID} role={'listbox' as never} style={styles.tagResults} testID="organize-tag-results">
+                        <View nativeID={TAG_RESULTS_ID} role={tagRoles.list} style={styles.tagResults} testID="organize-tag-results">
                             {matchingTags.map((tag, index) => {
                                 const selected = draft.tagIds.includes(tag.id);
                                 const disabled = !selected && draft.tagIds.length >= SIDEBAR_SESSION_TAG_MAX_COUNT;
                                 const active = activeOption === index;
                                 return (
                                     <Pressable
-                                        role="option"
+                                        role={tagRoles.option}
                                         accessibilityState={{ disabled, selected }}
                                         aria-selected={selected}
                                         disabled={disabled}
@@ -242,7 +244,7 @@ export function SessionOrganizerDialog({
                             })}
                             {canCreate ? (
                                 <Pressable
-                                    role="option"
+                                    role={tagRoles.option}
                                     nativeID={`${TAG_RESULTS_ID}-${matchingTags.length}`}
                                     onPress={createTag}
                                     style={({ pressed }) => [styles.tagResult, (activeOption === matchingTags.length || pressed) && styles.tagResultActive]}

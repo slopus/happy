@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error react-test-renderer does not publish declarations.
 import TestRenderer from 'react-test-renderer';
 import { DesktopSidebarSessionsNavigation } from './DesktopSidebarSessionsNavigation';
+import { SessionOrganizerDialog } from './SessionOrganizerDialog';
 import { DesktopTagActionsPopover, DesktopTagDetailDialog } from './DesktopTagDialog';
 import { useSessionListSyncState } from '@/sync/sessionListSyncState';
 import { appThemes } from '@/themePacks';
 
 const mocks = vi.hoisted(() => {
     const state = {
+        platform: 'web',
         bootstrap: vi.fn(),
         history: vi.fn(),
         confirm: vi.fn(),
@@ -63,7 +65,7 @@ vi.mock('react-native', async () => {
             )),
         ),
         Modal: 'Modal',
-        Platform: { OS: 'web', select: (values: Record<string, unknown>) => values.web ?? values.default },
+        Platform: { get OS() { return mocks.platform; }, select: (values: Record<string, unknown>) => values[mocks.platform] ?? values.default },
         Pressable: ({ children, ...props }: any) => ReactModule.createElement(
             'Pressable',
             props,
@@ -181,6 +183,7 @@ vi.mock('@/utils/sessionUtils', () => ({ formatPathRelativeToHome: (path: string
 
 describe('DesktopSidebarSessionsNavigation', () => {
     beforeEach(() => {
+        mocks.platform = 'web';
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         useSessionListSyncState.setState({ bootstrap: 'idle', history: 'idle' });
         vi.clearAllMocks();
@@ -751,6 +754,28 @@ describe('DesktopSidebarSessionsNavigation', () => {
         act(() => renderer.unmount());
     });
 
+    it('exposes selectable tag buttons in the Android organizer and keeps selection in the draft', () => {
+        mocks.platform = 'android';
+        let renderer: any;
+        const onSave = vi.fn();
+        act(() => {
+            renderer = TestRenderer.create(<SessionOrganizerDialog
+                visible sessionName="Example" assignment={{ listId: null, tagIds: [] }}
+                organization={mocks.organization} onSave={onSave} onClose={vi.fn()}
+            />);
+        });
+        act(() => renderer.root.findByProps({ testID: 'organize-tag-input' }).props.onChangeText('#pro'));
+        const results = renderer.root.findByProps({ testID: 'organize-tag-results' });
+        expect(results.props.role).toBe('list');
+        const option = results.findByProps({ testID: 'organize-tag-result-product' });
+        expect(option.props.role).toBe('button');
+        expect(results.findByProps({ testID: 'organize-create-tag' }).props.role).toBe('button');
+        act(() => option.props.onPress());
+        expect(renderer.root.findByProps({ testID: 'organize-selected-tag-product' })).toBeDefined();
+        expect(onSave).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
     it('searches with # and creates a Tag only when the organizer is saved', () => {
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<DesktopSidebarSessionsNavigation />); });
@@ -759,7 +784,8 @@ describe('DesktopSidebarSessionsNavigation', () => {
 
         const input = renderer.root.findByProps({ testID: 'organize-tag-input' });
         act(() => input.props.onChangeText('#'));
-        expect(renderer.root.findByProps({ testID: 'organize-tag-result-product' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'organize-tag-results' }).props.role).toBe('listbox');
+        expect(renderer.root.findByProps({ testID: 'organize-tag-result-product' }).props.role).toBe('option');
 
         act(() => renderer.root.findByProps({ testID: 'organize-tag-input' }).props.onChangeText('#research'));
         act(() => renderer.root.findByProps({ testID: 'organize-create-tag' }).props.onPress());

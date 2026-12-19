@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
+    platform: 'web',
     settings: {
         viewInline: false,
         expandTodos: false,
@@ -41,7 +42,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native', () => ({
-    Platform: { OS: 'web', select: (values: Record<string, unknown>) => values.web ?? values.default },
+    Platform: {
+        get OS() { return mocks.platform; },
+        select: (values: Record<string, unknown>) => values[mocks.platform] ?? values.default,
+    },
     Pressable: 'Pressable',
     ScrollView: 'ScrollView',
     Text: 'Text',
@@ -114,6 +118,7 @@ vi.mock('react-native-unistyles', () => ({
 
 import AppearanceSettingsScreen from '@/app/(app)/settings/appearance';
 import SoundSettingsScreen from '@/app/(app)/settings/sound';
+import { SettingsSelect } from './SettingsSelect';
 
 function findHostByTestID(root: any, testID: string) {
     return root.find((node: any) => typeof node.type === 'string' && node.props.testID === testID);
@@ -125,7 +130,9 @@ describe('Appearance & Sound Settings dropdown selectors', () => {
     beforeEach(() => {
         (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
         vi.clearAllMocks();
+        mocks.platform = 'web';
         mocks.localSettings.themePreference = 'adaptive';
+        mocks.localSettings.themePack = 'caramel';
         mocks.settings.diffStyle = 'unified';
         mocks.settings.avatarStyle = 'gradient';
         mocks.previewWebSound.mockResolvedValue(true);
@@ -156,6 +163,52 @@ describe('Appearance & Sound Settings dropdown selectors', () => {
         act(() => findHostByTestID(renderer!.root, 'appearance-avatar-style').props.onPress());
         act(() => findHostByTestID(renderer!.root, 'appearance-avatar-style-option-brutalist').props.onPress());
         expect(mocks.settings.avatarStyle).toBe('brutalist');
+    });
+
+    it('opens the native theme sheet and switches Terminal from dark to light', () => {
+        mocks.platform = 'android';
+        mocks.localSettings.themePreference = 'dark';
+        mocks.localSettings.themePack = 'terminal';
+        act(() => { renderer = TestRenderer.create(<AppearanceSettingsScreen />); });
+
+        const trigger = findHostByTestID(renderer!.root, 'appearance-theme-preference');
+        act(() => trigger.props.onPress());
+        const menu = findHostByTestID(renderer!.root, 'appearance-theme-preference-menu');
+        expect(menu.props.accessibilityRole).toBe('radiogroup');
+        const light = findHostByTestID(menu, 'appearance-theme-preference-option-light');
+        expect(light.props.accessibilityRole).toBe('radio');
+        expect(light.props.accessibilityState.checked).toBe(false);
+        act(() => light.props.onPress());
+
+        expect(trigger.props.accessibilityState.expanded).toBe(false);
+        expect(mocks.localSettings.themePreference).toBe('light');
+        expect(mocks.applyTheme).toHaveBeenCalledWith('terminal', 'light');
+    });
+
+    it('exposes native multi-select options as a list of checkboxes', () => {
+        mocks.platform = 'android';
+        const onChange = vi.fn();
+        act(() => {
+            renderer = TestRenderer.create(
+                <SettingsSelect
+                    multiple
+                    testID="filters"
+                    accessibilityLabel="Filters"
+                    values={[]}
+                    options={[{ value: 'all', label: 'All' }]}
+                    onChange={onChange}
+                />
+            );
+        });
+        const trigger = findHostByTestID(renderer!.root, 'filters');
+        act(() => trigger.props.onPress());
+        const menu = findHostByTestID(renderer!.root, 'filters-menu');
+        expect(menu.props.accessibilityRole).toBe('list');
+        const option = findHostByTestID(menu, 'filters-option-all');
+        expect(option.props.accessibilityRole).toBe('checkbox');
+        act(() => option.props.onPress());
+        expect(onChange).toHaveBeenCalledWith(['all']);
+        expect(trigger.props.accessibilityState.expanded).toBe(true);
     });
 
     it('uses dropdown selectors for Sound alert scope and per-event sounds alongside preview buttons', async () => {

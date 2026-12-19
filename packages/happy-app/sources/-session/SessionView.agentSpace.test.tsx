@@ -2794,6 +2794,25 @@ describe('SessionView Agent-space boundary', () => {
         act(() => renderer.unmount());
     });
 
+    it('exposes title tag suggestions as a list of selectable buttons on Android tablets', async () => {
+        mocks.isDataReady = true;
+        mocks.isTablet = true;
+        mocks.windowWidth = 1100;
+        mocks.platformOS = 'android';
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
+        act(() => renderer.root.findByProps({ testID: 'session-header-tags-button' }).props.onPress());
+        const results = renderer.root.findByProps({ testID: 'session-title-tag-results' });
+        expect(results.props.role).toBe('list');
+        const option = results.findByProps({ testID: 'session-title-tag-result-product' });
+        expect(option.props.role).toBe('button');
+        expect(option.props.accessibilityState.selected).toBe(true);
+        act(() => option.props.onPress());
+        expect(mocks.updateSidebarOrganization).toHaveBeenCalledOnce();
+        expect(renderer.root.findAllByProps({ testID: 'session-title-tag-results' })).toHaveLength(0);
+        act(() => renderer.unmount());
+    });
+
     it('edits the desktop title inline while keeping status and the More menu', async () => {
         mocks.isDataReady = true;
         mocks.windowWidth = 1400;

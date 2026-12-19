@@ -7,6 +7,7 @@ import { normalizeSecretKey } from './secretKeyBackup';
 import { authChallenge } from './authChallenge';
 import { flushDeviceStorageWrites } from '@/persistence/deviceStorage';
 import { AsyncLock } from '@/utils/lock';
+import { withRequestTimeout } from '@/utils/withRequestTimeout';
 import { clearProjectCanvasPreviewCache } from '@/components/goalBoard/projectCanvasPreviewCache';
 
 export type SavedAccount = { key: string; accountId: string; serverUrl: string; label: string; scope: string };
@@ -54,16 +55,22 @@ export async function addSavedAccount(input: { secret: string; serverUrl: string
     const secret = normalizeSecretKey(input.secret), bytes = decodeBase64(secret, 'base64url');
     if (bytes.length !== 32) throw new Error('Invalid secret');
     const challenge = authChallenge(bytes);
-    const response = await fetch(`${serverUrl}/v1/auth`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({ challenge: encodeBase64(challenge.challenge), signature: encodeBase64(challenge.signature), publicKey: encodeBase64(challenge.publicKey) }),
-    });
-    if (!response.ok) throw new Error('Authentication failed');
-    const { token } = await response.json();
+    const { token } = await withRequestTimeout(async signal => {
+        const response = await fetch(`${serverUrl}/v1/auth`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+            body: JSON.stringify({ challenge: encodeBase64(challenge.challenge), signature: encodeBase64(challenge.signature), publicKey: encodeBase64(challenge.publicKey) }),
+        });
+        if (!response.ok) throw new Error('Authentication failed');
+        return response.json();
+    }, 15_000);
     if (typeof token !== 'string') throw new Error('Authentication failed');
-    const profileResponse = await fetch(`${serverUrl}/v1/account/profile`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
-    if (!profileResponse.ok) throw new Error('Identity verification failed');
-    const profile = await profileResponse.json();
+    const profile = await withRequestTimeout(async signal => {
+        const response = await fetch(`${serverUrl}/v1/account/profile`, {
+            headers: { Authorization: `Bearer ${token}` }, signal,
+        });
+        if (!response.ok) throw new Error('Identity verification failed');
+        return response.json();
+    }, 15_000);
     if (profile.id !== parseToken(token) || (input.expectedAccountId && profile.id !== input.expectedAccountId)) throw new Error('Account does not match');
     return saveAccountCredentials({ token, secret }, serverUrl, input.label || profile.github?.login || profile.firstName);
 }

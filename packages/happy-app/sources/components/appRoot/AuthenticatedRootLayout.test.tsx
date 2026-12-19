@@ -1,6 +1,9 @@
 import * as React from 'react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AbortController as NativeController, AbortSignal as NativeSignal } from 'abort-controller/dist/abort-controller';
+import * as Notifications from 'expo-notifications';
+import { navigateToSession } from '@/hooks/useNavigateToSession';
 // @ts-expect-error react-test-renderer is only used for this component harness.
 import TestRenderer from 'react-test-renderer';
 
@@ -42,7 +45,7 @@ vi.mock('expo-splash-screen', () => ({
 vi.mock('expo-notifications', () => ({
     AndroidImportance: { HIGH: 4, MAX: 5 },
     DEFAULT_ACTION_IDENTIFIER: 'default',
-    addNotificationResponseReceivedListener: () => ({ remove: vi.fn() }),
+    addNotificationResponseReceivedListener: vi.fn(() => ({ remove: vi.fn() })),
     clearLastNotificationResponseAsync: vi.fn().mockResolvedValue(undefined),
     getLastNotificationResponseAsync: vi.fn().mockResolvedValue(null),
     setNotificationChannelAsync: vi.fn().mockResolvedValue(undefined),
@@ -133,10 +136,6 @@ vi.mock('@/utils/consoleLogging', () => ({
     setConsoleOutputEnabled: vi.fn(),
 }));
 vi.mock('@/sync/storage', () => ({ useLocalSetting: vi.fn().mockReturnValue(false) }));
-vi.mock('@/utils/notificationRouting', () => ({
-    getPublicSessionShareRetrySessionId: vi.fn().mockReturnValue(null),
-    getSessionRouteFromNotificationResponse: vi.fn().mockReturnValue(null),
-}));
 vi.mock('@/hooks/useNavigateToSession', () => ({ navigateToSession: vi.fn() }));
 vi.mock('@/realtime/voiceExperiment', () => ({ applyVoiceUpsellOverride: vi.fn() }));
 vi.mock('@/hooks/useTauriZoom', () => ({ useTauriZoom: vi.fn() }));
@@ -185,6 +184,47 @@ describe('AuthenticatedRootLayout scanner provider topology', () => {
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     });
 
+    it.each(['owned', 'denied', 'timeout'])('checks session ownership on an Android notification tap (%s)', async outcome => {
+        Platform.OS = 'android';
+        vi.stubGlobal('AbortController', NativeController);
+        vi.stubGlobal('AbortSignal', NativeSignal);
+        vi.mocked(TokenStorage.getCredentials).mockResolvedValue({ token: 'current', secret: 'test' });
+        const network = vi.fn(() => outcome === 'timeout' ? new Promise(() => {}) : Promise.resolve({ ok: outcome === 'owned' }));
+        vi.stubGlobal('fetch', network);
+        await act(async () => { renderer = TestRenderer.create(<AuthenticatedRootLayout />); });
+        const handle = vi.mocked(Notifications.addNotificationResponseReceivedListener).mock.calls.at(-1)![0];
+        vi.useFakeTimers();
+        await act(async () => {
+            handle({
+                actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER,
+                notification: {
+                    date: Date.now(),
+                    request: {
+                        identifier: 'tap',
+                        trigger: { type: 'push' },
+                        content: {
+                            title: null, subtitle: null, body: null, categoryIdentifier: null, sound: null,
+                            data: { sessionId: 'example' },
+                        },
+                    },
+                },
+            });
+        });
+        expect(network).toHaveBeenCalledExactlyOnceWith('https://paws.example/v2/sessions/example', {
+            headers: { Authorization: 'Bearer current' }, signal: expect.any(NativeSignal),
+        });
+        if (outcome === 'timeout') {
+            await vi.advanceTimersByTimeAsync(9999);
+            expect(Notifications.clearLastNotificationResponseAsync).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(vi.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true);
+        }
+        if (outcome === 'owned') expect(navigateToSession).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'example');
+        else expect(navigateToSession).not.toHaveBeenCalled();
+        expect(Notifications.clearLastNotificationResponseAsync).toHaveBeenCalledOnce();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('persists query login selection before restoring account data', async () => {
         vi.stubGlobal('__DEV__', true);
         accountMocks.activeKey = 'account-A';
@@ -219,6 +259,7 @@ describe('AuthenticatedRootLayout scanner provider topology', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         act(() => renderer?.unmount());
         renderer = undefined;
         vi.unstubAllGlobals();

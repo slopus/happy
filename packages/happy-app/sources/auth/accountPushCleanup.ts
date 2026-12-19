@@ -2,6 +2,7 @@ import { accountIndex, getActiveAccountKey } from './accountRuntime';
 import { AccountVault } from './tokenStorage';
 import { accountCleanupFetch } from './accountNetwork';
 import { withAccountRegistryLock } from './accounts';
+import { withRequestTimeout } from '@/utils/withRequestTimeout';
 
 type Cleanup = { id: string; accountKey: string; serverUrl: string; pushToken: string; attempts: number; nextAttempt: number };
 const read = (): Cleanup[] => JSON.parse(accountIndex.getString('push-cleanup') || '[]');
@@ -15,9 +16,10 @@ async function attempt(job: Cleanup): Promise<void> {
     const credentials = await AccountVault.read(job.id);
     if (!credentials) return;
     try {
-        const response = await accountCleanupFetch(`${job.serverUrl}/v1/push-tokens/${encodeURIComponent(job.pushToken)}`, {
-            method: 'DELETE', headers: { Authorization: `Bearer ${credentials.token}` }, signal: AbortSignal.timeout(3000),
-        });
+        const url = `${job.serverUrl}/v1/push-tokens/${encodeURIComponent(job.pushToken)}`;
+        const response = await withRequestTimeout(signal => accountCleanupFetch(url, {
+            method: 'DELETE', headers: { Authorization: `Bearer ${credentials.token}` }, signal,
+        }), 3_000);
         if (!response.ok && response.status !== 404) throw new Error('Push cleanup failed');
         await discard(job);
     } catch {

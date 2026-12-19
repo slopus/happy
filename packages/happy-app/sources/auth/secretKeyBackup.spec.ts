@@ -160,12 +160,61 @@ describe('secretKeyBackup', () => {
         });
 
         it('should handle edge cases', () => {
-            // Key with dashes but not formatted (should still try to parse as formatted)
+            // Neither a complete raw key nor a complete backup code.
             expect(() => normalizeSecretKey('test-key-with-dashes')).toThrow();
             
             // Very long string
             const longString = 'A'.repeat(1000);
             expect(() => normalizeSecretKey(longString)).toThrow();
+        });
+    });
+
+    describe('account key format detection', () => {
+        // Fixed synthetic inputs, independent of the app encoder.
+        const bytes = Buffer.alloc(32, 0xfb);
+        const raw = bytes.toString('base64url');
+        const backup = formatSecretKeyForBackup(raw);
+
+        it('treats a dash in any possible Base64URL position as data', () => {
+            // The last character of a 32-byte key has two zero padding bits.
+            for (let i = 0; i < 42; i++) {
+                const key = 'A'.repeat(i) + '-' + 'A'.repeat(42 - i);
+                expect(normalizeSecretKey(key)).toBe(key);
+                expect(isValidSecretKey(key)).toBe(true);
+            }
+        });
+
+        it('preserves case, repeated dashes and underscores, including optional padding', () => {
+            expect(raw.startsWith('-_')).toBe(true);
+            for (const input of [raw, raw + '=', bytes.toString('base64'), bytes.toString('base64').slice(0, -1)]) {
+                expect(normalizeSecretKey('  ' + input + '\n')).toBe(raw);
+                expect(isValidSecretKey(input)).toBe(true);
+            }
+        });
+
+        it('accepts the existing backup format and its manual transcription variants', () => {
+            expect(backup).toMatch(/^(?:[A-Z2-7]{5}-){10}[A-Z2-7]{2}$/);
+            for (const input of [backup, backup.replace(/-/g, ''), backup.toLowerCase().replace(/-/g, ' '),
+                backup.replace(/-/g, '\n'), backup.replace(/-/g, '_'), backup.replace(/-/g, ' - ')]) {
+                expect(normalizeSecretKey(input)).toBe(raw);
+                expect(isValidSecretKey(input)).toBe(true);
+            }
+        });
+
+        it('rejects malformed raw keys and incomplete backups before authentication', () => {
+            for (const input of [raw.slice(1), raw + 'A', raw + '==', raw.slice(0, -1) + 'B',
+                raw.slice(0, -1) + '!', backup.slice(0, -1), backup + 'A']) {
+                expect(() => normalizeSecretKey(input)).toThrow();
+                expect(isValidSecretKey(input)).toBe(false);
+            }
+        });
+
+        it('does not silently restore a different account from seven groups and one character', () => {
+            const partial = formatSecretKeyForBackup('A'.repeat(43)).slice(0, 43);
+            // This exact prefix also decodes as a canonical raw key. Explicit padding disambiguates it.
+            expect(() => normalizeSecretKey(partial)).toThrow();
+            expect(isValidSecretKey(partial)).toBe(false);
+            expect(normalizeSecretKey(partial + '=')).toBe(partial);
         });
     });
 

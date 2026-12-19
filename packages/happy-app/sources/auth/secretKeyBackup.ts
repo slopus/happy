@@ -2,7 +2,7 @@ import { encodeBase64, decodeBase64 } from '@/encryption/base64';
 
 /**
  * Converts a 32-byte secret key to a user-readable format similar to 1Password
- * Format: XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX
+ * Format: ten groups of five characters and a final group of two
  * Uses base32 encoding without padding for better readability
  */
 
@@ -76,7 +76,7 @@ function base32ToBytes(base32: string): Uint8Array {
 /**
  * Formats a secret key for display in a user-friendly format
  * @param secretKey - Base64url encoded 32-byte secret key
- * @returns Formatted string like "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
+ * @returns Grouped 52-character Base32 backup code
  */
 export function formatSecretKeyForBackup(secretKey: string): string {
     try {
@@ -94,7 +94,6 @@ export function formatSecretKeyForBackup(secretKey: string): string {
 
         // Join with dashes (need all groups to preserve all 32 bytes)
         // 32 bytes = 256 bits = 52 base32 chars (51.2 rounded up)
-        // That's 11 groups of 5 chars (55 chars total)
         return groups.join('-');
     } catch (error) {
         throw new Error('Invalid secret key format');
@@ -103,7 +102,7 @@ export function formatSecretKeyForBackup(secretKey: string): string {
 
 /**
  * Parses a user-friendly formatted secret key back to base64url
- * @param formattedKey - Formatted string like "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
+ * @param formattedKey - Grouped 52-character Base32 backup code
  * @returns Base64url encoded secret key
  */
 export function parseBackupSecretKey(formattedKey: string): string {
@@ -137,43 +136,37 @@ export function parseBackupSecretKey(formattedKey: string): string {
  */
 export function isValidSecretKey(key: string): boolean {
     try {
-        // Try parsing as formatted key first
-        if (key.includes('-')) {
-            const parsed = parseBackupSecretKey(key);
-            return decodeBase64(parsed, 'base64url').length === 32;
-        }
-
-        // Try as base64url
-        return decodeBase64(key, 'base64url').length === 32;
+        normalizeSecretKey(key);
+        return true;
     } catch {
         return false;
     }
 }
 
 /**
- * Normalizes a secret key to base64url format
- * @param key - The key in either format
- * @returns Base64url encoded secret key
+ * Normalize a user-provided account key to unpadded Base64URL.
  */
 export function normalizeSecretKey(key: string): string {
-    // Trim whitespace
     const trimmed = key.trim();
-    
-    // Check if it looks like a formatted key (contains dashes or spaces between groups)
-    // or has been typed with spaces/formatting
-    if (/[-\s]/.test(trimmed) || trimmed.length > 50) {
-        return parseBackupSecretKey(trimmed);
+
+    // Seven complete groups plus one character can also be a valid raw key.
+    // Block this ambiguous prefix to avoid signing in to a different account.
+    // An explicit '=' padding character disambiguates an intentional raw key.
+    if (/^(?:[a-z0-9]{5}-){7}[a-z0-9]$/i.test(trimmed)) {
+        throw new Error('Incomplete backup code');
     }
 
-    // Otherwise try to parse as base64url
-    try {
-        const bytes = decodeBase64(trimmed, 'base64url');
-        if (bytes.length !== 32) {
-            throw new Error('Invalid secret key');
+    // A 32-byte key has 43 Base64 digits. A '-' here is data, not a separator.
+    const raw = trimmed.replace(/=$/, '');
+    if (raw.length === 43) {
+        const bytes = decodeBase64(raw, 'base64url');
+        const canonical = encodeBase64(bytes, 'base64url');
+        // Round-trip both accepted alphabets to reject ignored characters and nonzero padding bits.
+        if (bytes.length !== 32 || (raw !== canonical && raw + '=' !== encodeBase64(bytes))) {
+            throw new Error('Invalid secret key format');
         }
-        return trimmed;
-    } catch (error) {
-        // If base64 parsing fails, try parsing as formatted key anyway
-        return parseBackupSecretKey(trimmed);
+        return canonical;
     }
+
+    return parseBackupSecretKey(trimmed);
 }

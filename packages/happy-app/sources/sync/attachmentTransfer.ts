@@ -1,3 +1,5 @@
+import { withRequestTimeout } from '@/utils/withRequestTimeout';
+
 export type AttachmentTransferProgress = { bytesWritten: number; totalBytes?: number };
 export type AttachmentTransferOptions = {
     signal?: AbortSignal;
@@ -35,15 +37,6 @@ export class AttachmentTransferTimeoutError extends Error {
 }
 
 /** One bounded operation; the timer never starts another request. */
-export async function withAttachmentDeadline<T>(operation: (signal: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T> {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => { reject(new AttachmentTransferTimeoutError()); controller.abort(); }, timeoutMs);
-    });
-    try {
-        return await Promise.race([operation(controller.signal), timeout]);
-    } finally {
-        clearTimeout(timer!);
-    }
+export function withAttachmentDeadline<T>(operation: (signal: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T> {
+    return withRequestTimeout(operation, timeoutMs, () => new AttachmentTransferTimeoutError());
 }

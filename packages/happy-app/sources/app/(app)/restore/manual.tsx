@@ -150,7 +150,7 @@ export default function Restore() {
                         placeholderTextColor={theme.colors.input.placeholder}
                         value={restoreKey}
                         onChangeText={setRestoreKey}
-                        autoCapitalize="characters"
+                        autoCapitalize="none"
                         autoCorrect={false}
                         secureTextEntry={true}
                         multiline={false}
