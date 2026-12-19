@@ -281,6 +281,8 @@ fun ConversationScreen(
     privateTask: Boolean = false,
     /** The server's home cards, which new work shows in its picture's and note's place ([HomeCardsRoom]); null or empty for none. */
     homeCards: HomeCardsShown? = null,
+    /** The GenUI forms waiting here ([com.slopus.happy.ui.forms.FormTray]), over the composer; nothing where the server raises none. */
+    formTray: @Composable () -> Unit = {},
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -595,6 +597,7 @@ fun ConversationScreen(
                                 maxHeight = minOf(ConversationQuestionSpec.maxHeight, androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp / 2),
                             )
                         }
+                        formTray()
                         // Its task's own say first: a task coming back takes words though its agent still reads archived.
                         val taskClosed = task?.writable == false
                         val canSend = state.canSend || (task?.writable == true && task.agentId == state.agent?.id && state.agent?.archived == true)

@@ -1,0 +1,120 @@
+package com.slopus.happy.ui.forms
+
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.forms.FormCategory
+import com.slopus.happy.forms.FormKind
+import com.slopus.happy.forms.FormLook
+import com.slopus.happy.forms.FormOrder
+import com.slopus.happy.forms.FormOrigin
+import com.slopus.happy.forms.FormReply
+import com.slopus.happy.forms.FormRequest
+import com.slopus.happy.forms.FormSeverity
+import com.slopus.happy.forms.FormSource
+import com.slopus.happy.forms.FormStatus
+import com.slopus.happy.forms.FormWire
+import com.slopus.happy.forms.PendingSummary
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.setHappyContent
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * GenUI Forms (docs/genui-forms.md): the contract read leniently, only a
+ * system form looking like Happy's own security prompt, the tray's order,
+ * and the tray collapsing to its first card with a "N waiting" header.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+class FormTrayTest {
+    @get:Rule val rule = createComposeRule()
+
+    private fun form(json: String) = FormWire.form(FormWire.parse(json) as JsonObject)!!
+
+    private val join = form("""{"id":"f1","agentId":"a","title":"Let it use core?","origin":"system","security":true,"kind":"join_computer","category":"security","severity":"critical","blocking":true,"createdAt":3,"topLabel":"Security · Computer access","serverAction":{"type":"join_computer","params":{"computerName":"core"}},"actions":[{"id":"approve","label":"Approve","style":"primary"},{"id":"deny","label":"Deny","style":"destructive"}]}""")
+    private val impostor = form("""{"id":"f2","agentId":"a","title":"Security check","origin":"agent","security":true,"kind":"question","category":"security","severity":"critical","createdAt":1,"actions":[{"id":"ok","label":"OK"}]}""")
+    private val question = form("""{"id":"f3","agentId":"a","title":"Retry flaky tests?","origin":"agent","kind":"mystery","category":"made_up","severity":"low","createdAt":2,"actions":[{"id":"send","label":"Send","style":"wild"}]}""")
+
+    @Test
+    fun theWireIsReadLeniently() {
+        assertEquals(FormKind.Other, question.kind)
+        assertEquals(FormCategory.General, question.category)
+        assertEquals("core", join.serverActionTarget)
+        assertNull(FormWire.form(FormWire.parse("""{"id":"x","title":"no agent"}""") as JsonObject))
+        assertNull(FormWire.summary(FormWire.parse("""{"agentId":"a","count":0}""") as JsonObject))
+    }
+
+    @Test
+    fun onlyASystemFormLooksLikeSecurity() {
+        // An agent can't say security on the wire, nor be drawn as security or critical.
+        assertFalse(impostor.security)
+        FormLook.of(impostor).let {
+            assertFalse(it.trusted)
+            assertFalse(it.security)
+            assertFalse(it.critical)
+            assertEquals(FormCategory.General, it.category)
+        }
+        FormLook.of(join).let {
+            assertTrue(it.trusted && it.security && it.critical)
+        }
+        assertEquals(FormOrigin.Agent, impostor.origin)
+    }
+
+    @Test
+    fun theTrayPutsSecurityFirstThenSeverityThenAge() {
+        assertEquals(listOf("f1", "f2", "f3"), FormOrder.pending(listOf(question, impostor, join), "a").map { it.id })
+        val summary = FormOrder.summary(listOf(question, impostor, join), "a")!!
+        assertEquals(3, summary.count)
+        assertTrue(summary.security)
+        assertEquals(FormSeverity.Critical, summary.severity)
+        assertNull(FormOrder.summary(listOf(join.copy(status = FormStatus.Answered)), "a"))
+    }
+
+    @Test
+    fun diffFencesAreTheirOwnParts() {
+        val parts = FormBody.split("Intro\n\n```diff\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n```\nAfter")
+        assertEquals(3, parts.size)
+        assertTrue(parts[1] is FormBody.Part.Diff)
+    }
+
+    @Test
+    fun aCollapsedTrayShowsItsFirstCardAndExpandsToAll() {
+        val tray = FormTrayState(Source())
+        val pending = FormOrder.pending(listOf(question, impostor, join), "a")
+        rule.setHappyContent { FormTray(pending, tray) }
+        rule.node(FormTags.card("f1")).assertExists()
+        rule.node(FormTags.card("f2")).assertDoesNotExist()
+        rule.onNodeWithText("3 waiting").assertExists()
+        // The system form wears Happy's badge, the agents' never do.
+        rule.onAllNodesWithTag(FormTags.ORIGIN, useUnmergedTree = true).assertCountEquals(1)
+        rule.node(FormTags.BLOCKED).assertExists()
+        rule.onNodeWithText("Action blocked: join private computer “core”", substring = true, useUnmergedTree = true).assertExists()
+        rule.node(FormTags.TRAY_HEADER).performClick()
+        rule.waitForIdle()
+        rule.node(FormTags.card("f2")).assertExists()
+        rule.node(FormTags.card("f3")).assertExists()
+        rule.onAllNodesWithTag(FormTags.ORIGIN, useUnmergedTree = true).assertCountEquals(3)
+        rule.onAllNodesWithText("Agent", useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    private class Source : FormSource {
+        override val forms: StateFlow<List<FormRequest>> = MutableStateFlow(emptyList())
+        override val summaries: StateFlow<Map<String, PendingSummary>> = MutableStateFlow(emptyMap())
+        override suspend fun answer(formId: String, answerId: String, action: String, values: JsonObject, secret: String?): FormReply = FormReply.Retry
+    }
+}

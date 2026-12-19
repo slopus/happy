@@ -158,6 +158,8 @@ sealed interface AgentFeedRow {
         val canRename: Boolean = false,
         /** Unread mentions of the person here (§3.3); a task's own row counts all its conversations'. */
         val mentions: Int = 0,
+        /** The GenUI forms waiting here (the server's summary); its top label goes under the title. */
+        val forms: com.slopus.happy.forms.PendingSummary? = null,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -175,7 +177,7 @@ sealed interface AgentFeedRow {
          * subtask counts as this conversation's; then its own turn runs,
          * outside a scheduled wait. A running conversation's title shimmers.
          */
-        val running: Boolean get() = !blocked && (delegating || (working && !waiting))
+        val running: Boolean get() = !blocked && forms == null && (delegating || (working && !waiting))
     }
 }
 

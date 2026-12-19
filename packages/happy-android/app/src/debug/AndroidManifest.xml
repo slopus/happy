@@ -12,6 +12,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- GenUI Forms: the tray over the composer, transcript records and home's labels, over fixtures (ui/forms/FormsFixturesActivity). -->
+        <activity
+            android:name=".ui.forms.FormsFixturesActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <!-- A Happy Agent chat's Group tool calls over an in-memory computer (ui/conversation/ToolSectionsFixturesActivity). -->
         <activity
             android:name=".ui.conversation.ToolSectionsFixturesActivity"

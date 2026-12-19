@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="forms_origin_verified">Verificat</string>
+    <string name="forms_origin_agent">Agent</string>
+    <string name="forms_category_security">Seguretat</string>
+    <string name="forms_category_development">Desenvolupament</string>
+    <string name="forms_category_general">General</string>
+    <string name="forms_kind_question">Pregunta</string>
+    <string name="forms_kind_permission">Cal permís</string>
+    <string name="forms_kind_join_computer">Cal aprovació</string>
+    <string name="forms_kind_handbook_apply">Cal revisió</string>
+    <string name="forms_kind_secret">Secret sol·licitat</string>
+    <string name="forms_kind_other">Et necessita</string>
+    <string name="forms_severity_critical">Crític</string>
+    <string name="forms_severity_low">Prioritat baixa</string>
+    <string name="forms_urgent">Urgent</string>
+    <string name="forms_blocked">Acció bloquejada: %1$s</string>
+    <string name="forms_agent_waiting">L’agent espera la teva resposta</string>
+    <plurals name="forms_waiting">
+        <item quantity="one">%1$d en espera</item>
+        <item quantity="many">%1$d en espera</item>
+        <item quantity="other">%1$d en espera</item>
+    </plurals>
+    <string name="forms_show_all">Mostra-ho tot</string>
+    <string name="forms_collapse">Redueix</string>
+    <string name="forms_time_left">Queden %1$s per respondre</string>
+    <string name="forms_time_up">S’ha acabat el temps</string>
+    <string name="forms_timeout_deny">Es denega automàticament si ningú respon</string>
+    <string name="forms_timeout_cancel">Es cancel·la si ningú respon</string>
+    <string name="forms_timeout_default">Si ningú respon, es tria «%1$s»</string>
+    <string name="forms_send_failed">No s’ha pogut enviar la resposta. Torna-ho a provar.</string>
+    <string name="forms_choose_one">Tria’n una</string>
+    <string name="forms_choose_any">Tria les que vulguis</string>
+    <string name="forms_record_answered">%1$s per %2$s · %3$s · %4$s</string>
+    <string name="forms_record_answered_no_device">%1$s per %2$s · %3$s</string>
+    <string name="forms_record_answer">Respost</string>
+    <string name="forms_record_expired_deny">Caducat — denegat automàticament</string>
+    <string name="forms_record_expired_cancel">Caducat — cancel·lat automàticament</string>
+    <string name="forms_record_expired_default">Caducat — s’ha triat «%1$s» automàticament</string>
+    <string name="forms_record_expired">Caducat</string>
+    <string name="forms_record_canceled">Cancel·lat</string>
+    <string name="forms_record_superseded">Substituït per una sol·licitud més recent</string>
+    <string name="forms_device_desktop">Escriptori</string>
+    <string name="forms_device_web">Web</string>
+    <string name="forms_list_blocked">Acció bloquejada — cal desbloquejar</string>
+    <string name="forms_list_security">Pregunta de seguretat</string>
+    <string name="forms_list_development">Revisió de desenvolupament</string>
+    <string name="forms_list_general">Pregunta en espera</string>
+    <string name="forms_blocked_join">unir-se a l’ordinador privat «%1$s»</string>
+    <string name="forms_blocked_until">Acció bloquejada fins que responguis</string>
+    <string name="forms_expiring">Caducant…</string>
+    <string name="forms_waiting_for">Esperant algú que pugui respondre</string>
+    <string name="forms_secret_placeholder">Enganxa el valor</string>
+    <string name="forms_secret_note">Va directament al magatzem de secrets del servidor. L’agent no el veu mai.</string>
+    <string name="forms_action_approved">Aprovat</string>
+    <string name="forms_action_denied">Denegat</string>
+</resources>
