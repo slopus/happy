@@ -535,7 +535,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         var files: [String: MessagingWire.File] = [:]
         for message in feedState.messages { for file in message.attachments { files[file.digest] = file } }
         channelMedia.files = files
-        channelMedia.sent = Dictionary(feedState.pending.flatMap { $0.files ?? [] }.map { ($0.id, $0.poster ?? $0.url) }, uniquingKeysWith: { first, _ in first })
+        let sending = feedState.pending.flatMap { $0.files ?? [] }
+        channelMedia.sent = Dictionary(sending.map { ($0.id, $0.poster ?? $0.url) }, uniquingKeysWith: { first, _ in first })
+        channelMedia.digests = Dictionary(sending.map { ($0.id, $0.digest) }, uniquingKeysWith: { first, _ in first })
         let (feed, me, first, opened, planner) = (feedState, session.home.userId, firstUnread, opened, planner)
         planning?.cancel()
         planning = Task { [weak self] in

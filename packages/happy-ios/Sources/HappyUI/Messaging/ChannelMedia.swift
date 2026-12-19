@@ -39,6 +39,8 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     /// this phone by piece ID: what the chat's media keys name.
     var files: [String: MessagingWire.File] = [:]
     var sent: [String: URL] = [:]
+    /// Each send's file's digest, by piece ID: the attachment it becomes.
+    var digests: [String: String] = [:]
     private let pictures = NSCache<NSString, UIImage>()
 
     /// The file an attachment's key (`Media.key`) names.
@@ -99,7 +101,13 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
             let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
             image = await picture(file, variant: variant, pixels: pixels)
         } else if let url = sentFile(key) {
+            // Kept under the attachment it becomes too, so its tile keeps
+            // it once the server has it rather than reading it back.
+            let digest = digests[String(key.dropFirst("sent/".count))]
             image = await Task.detached(priority: .userInitiated) { Images.decode(url, maxPixels: pixels) }.value
+            if let image, let digest {
+                pictures.setObject(image, forKey: "attachment/\(digest)#\(pixels)" as NSString)
+            }
         }
         if let image { pictures.setObject(image, forKey: "\(key)#\(pixels)" as NSString) }
         return image
