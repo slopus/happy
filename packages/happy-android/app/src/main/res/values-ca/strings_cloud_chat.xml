@@ -55,4 +55,9 @@
     <string name="cloud_chat_step_other_body">Aquest pas s’acaba a Happy Desktop o a Configuració.</string>
     <string name="cloud_chat_step_other_skipped">És a Configuració.</string>
     <string name="cloud_chat_theme_use">Fes servir %1$s</string>
+    <string name="cloud_chat_step_offline">No s\'ha pogut connectar</string>
+    <string name="cloud_chat_step_computer_waiting_named">Esperant %1$s</string>
+    <string name="cloud_chat_step_computer_linking">Connectant el teu ordinador</string>
+    <string name="cloud_chat_step_computer_linking_named">Connectant %1$s</string>
+    <string name="cloud_chat_step_computer_linked">%1$s vinculat</string>
 </resources>

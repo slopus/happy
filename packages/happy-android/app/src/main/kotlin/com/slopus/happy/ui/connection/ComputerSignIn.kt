@@ -118,6 +118,8 @@ internal class ComputerTarget(
     val generation: Long,
     val current: () -> Boolean,
     private val sameLogin: () -> Boolean,
+    /** For the onboarding chat's computer step: its grant is the walk's pair, so Desktop opens the server and joins it. */
+    val chat: Boolean = false,
     val token: suspend (stale: String?) -> String,
 ) {
     /** Selecting another server stops delivery but doesn't sign out this claim's original login. */
@@ -133,6 +135,8 @@ internal class ComputerTarget(
     /** A grant is requested only after comparing emoji. The gate may have changed since scanning. */
     suspend fun mode(): GrantOnboarding? {
         if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
+        // The chat's step asks for the pair; the server decides whether it is that or Desktop's AI step first.
+        if (chat) return GrantOnboarding.Pair
         val driver = session?.onboarding ?: return null
         driver.check()
         val flow = driver.flow.value
@@ -168,6 +172,9 @@ internal class ComputerSignInRequest : ViewModel() {
     private var matched = false
     private var grant: SealedGrant? = null
     private val delivery = ComputerDelivery()
+    /** The computer given its grant: what the chat's card names while it waits for it. */
+    var computer: String? = null
+        private set
     private var job: Job? = null
     val started: Boolean get() = job != null || step is ComputerStep.Failed
 
@@ -212,7 +219,7 @@ internal class ComputerSignInRequest : ViewModel() {
         val api = api ?: return
         val mine = secret ?: return
         val target = target ?: return
-        val given = grant ?: api.grant(claimed, target.token, target.mode(), delivery, target.current).also { grant = it }
+        val given = grant ?: grant(api, claimed, target).also { grant = it }
         api.result(claimed, mine, given, delivery, target.current)
         if (!target.current()) throw ComputerFailure(ComputerIssue.Unauthorized)
         target.session?.onboarding?.let { driver ->
@@ -223,8 +230,23 @@ internal class ComputerSignInRequest : ViewModel() {
                 runCatching { driver.check() }
             }
         }
+        computer = claimed.name
         step = ComputerStep.Finished
         forget()
+    }
+
+    /**
+     * The grant for [claimed]: as an onboarding handoff where the walk or the chat asks for one. A Desktop too old for
+     * a handoff is refused as invalid; from the chat it is then signed in plainly, as before.
+     */
+    private suspend fun grant(api: ComputerSignInApi, claimed: ComputerRequest, target: ComputerTarget): SealedGrant {
+        val mode = target.mode()
+        return try {
+            api.grant(claimed, target.token, mode, delivery, target.current)
+        } catch (e: ComputerFailure) {
+            if (!target.chat || mode == null || e.issue != ComputerIssue.Invalid) throw e
+            api.grant(claimed, target.token, null, delivery, target.current)
+        }
     }
 
     /** Only the onboarding walk this claim started under may be advanced. */
@@ -336,7 +358,7 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
             it.signIn == account.signIn && !it.signInRequired && !it.revoked && it.access == ServerAccess.Active }
     // The chat's server is signed in to but not opened until the chat completes.
     fun current() = (chat || graph.openAgentId.value == id) && sameLogin()
-    return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin) { stale ->
+    return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin, chat = chat) { stale ->
         val credentials = connections.credentials(id)?.takeIf { it.oauth != null && current() } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
         val token = if (stale == null) connections.bearer(id, credentials) else connections.renew(id, stale)
         if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
@@ -363,7 +385,7 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
     // From the chat there is no Finish page either: its card says the computer is waited for.
     if (route.chat && step is ComputerStep.Finished) {
         LaunchedEffect(Unit) {
-            route.connectionId?.let { id -> ChatApprovals.approved.update { it + id } }
+            route.connectionId?.let { id -> ChatApprovals.approved.update { it + (id to request.computer) } }
             leave()
         }
     }

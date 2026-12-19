@@ -59,4 +59,9 @@
     <string name="cloud_chat_step_gitlab_title" translatable="false">GitLab</string>
     <!-- The words the server writes for a look picked, so the bubble on its way is the one that stays. -->
     <string name="cloud_chat_theme_picked" translatable="false">Picked the %1$s theme</string>
+    <string name="cloud_chat_step_offline">Couldn\'t connect</string>
+    <string name="cloud_chat_step_computer_waiting_named">Waiting for %1$s</string>
+    <string name="cloud_chat_step_computer_linking">Connecting your computer</string>
+    <string name="cloud_chat_step_computer_linking_named">Connecting %1$s</string>
+    <string name="cloud_chat_step_computer_linked">Linked %1$s</string>
 </resources>

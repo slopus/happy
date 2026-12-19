@@ -49,6 +49,8 @@ sealed interface ServerSignInState {
         val failed: Boolean = false,
         val suggested: String? = null,
         val photo: ByteArray? = null,
+        /** The email the server suggested with the name, saved with it: where a name falls back from ([nameFromEmail]). */
+        val email: String? = null,
     ) : ServerSignInState
 
     /** Kept; [photoFailed]: the name was saved and the picture chosen with it wasn't. */
@@ -176,7 +178,7 @@ class ServerSignInFlow(
                 null
             }
             newMember = true
-            mutableState.value = ServerSignInState.NeedsName(address, suggested = suggestion?.name)
+            mutableState.value = ServerSignInState.NeedsName(address, suggested = suggestion?.name, email = suggestion?.email)
         }
     }
 
@@ -287,7 +289,7 @@ class ServerSignInFlow(
         verify(origin, token, beforeProfile = true)
         suggestion = auth.suggestedProfile(origin, token)
         newMember = true
-        mutableState.value = ServerSignInState.NeedsName(origin.value, suggested = suggestion?.name)
+        mutableState.value = ServerSignInState.NeedsName(origin.value, suggested = suggestion?.name, email = suggestion?.email)
     }
 
     /** Whether the Happy Cloud server at [origin] lets the grant held in; when it doesn't, that is the screen. */
@@ -604,3 +606,17 @@ class ServerSignInFlow(
         const val CONNECT_MILLIS = 30_000L
     }
 }
+
+/**
+ * A name for a new member who has none to give (an account signed up with its email alone): the email's local part,
+ * its `+tag` dropped and its dots, dashes and underscores read as spaces, each word capitalised (`sam.lee+happy@…` is
+ * "Sam Lee"). Null where there is no email, or nothing of a name in it.
+ */
+fun nameFromEmail(email: String?): String? {
+    val local = email?.substringBefore('@')?.substringBefore('+')?.trim().orEmpty()
+    val words = local.split('.', '_', '-', ' ').filter { it.isNotBlank() }
+    if (words.isEmpty()) return null
+    return words.joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }.take(MAX_SUGGESTED_NAME)
+}
+
+private const val MAX_SUGGESTED_NAME = 60

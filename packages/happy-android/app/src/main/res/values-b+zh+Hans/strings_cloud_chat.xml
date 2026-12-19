@@ -55,4 +55,9 @@
     <string name="cloud_chat_step_other_body">这一步在 Happy Desktop 或设置中完成。</string>
     <string name="cloud_chat_step_other_skipped">可在设置中找到。</string>
     <string name="cloud_chat_theme_use">使用%1$s</string>
+    <string name="cloud_chat_step_offline">无法连接</string>
+    <string name="cloud_chat_step_computer_waiting_named">正在等待 %1$s</string>
+    <string name="cloud_chat_step_computer_linking">正在连接你的电脑</string>
+    <string name="cloud_chat_step_computer_linking_named">正在连接 %1$s</string>
+    <string name="cloud_chat_step_computer_linked">已关联 %1$s</string>
 </resources>
