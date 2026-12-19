@@ -777,8 +777,8 @@ class AppGraph(
         val existing = agentConnections.accounts.value.firstOrNull { it.id == replacing }
         val onboarding = existing?.takeIf { it.profileRequired }?.server
         cloudTitle?.let { cloudOnboardingMarks.keepTitle(address, it) }
-        // A Happy Cloud server with the account signed in: its token comes from the account, no browser.
-        val cloud = cloudAccount?.takeIf { HappyCloud.isServer(address) && it.signedIn() }
+        // A Happy Cloud server's token comes from the account, no browser; signed out of it, the account signs in first.
+        val cloud = cloudAccount?.takeIf { HappyCloud.isServer(address) }
         // Another member signing in again on [replacing]: their own connection takes its place, and opens.
         serverSignInState.value = ServerSignInFlow(
             scope, agentConnections, serverAuth, replacing, instanceId ?: existing?.instanceId, onReplaced = { open(it) },
@@ -790,7 +790,10 @@ class AppGraph(
                 when {
                     resumeWaitlist && existing != null -> flow.resumeKept(address, existing.id)
                     onboarding != null -> flow.onboard(onboarding)
-                    cloud != null -> flow.startWith(address) { origin -> cloud.serverToken(origin, cloudId, cloudSignIn) }
+                    cloud != null -> {
+                        val token: suspend (com.slopus.happy.connection.AgentOrigin) -> Pair<com.slopus.happy.connection.OAuthGrant, com.slopus.happy.connection.OAuthCredential> = { origin -> cloud.serverToken(origin, cloudId, cloudSignIn) }
+                        if (cloud.signedIn()) flow.startWith(address, token) else flow.awaitAccount(address, token)
+                    }
                     else -> flow.start(address)
                 }
             }

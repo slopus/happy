@@ -63,6 +63,6 @@ class CloudCreateShots {
     @Test fun refused() = shot("create-7-refused") { Create(availability = CloudName.Available, failure = com.slopus.happy.connection.CloudException.Reason.Failed) }
 
     @Test fun unreachable() = shot("create-8-made-unreachable") {
-        CloudConnectingScreen("@acme", ServerAuthException.Reason.Unreachable, inBrowser = false, onOpenBrowser = {}, onRetry = {}, onBack = {})
+        CloudConnectingScreen("@acme", ServerAuthException.Reason.Unreachable, onRetry = {}, onBack = {})
     }
 }

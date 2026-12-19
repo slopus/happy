@@ -17,6 +17,7 @@ import com.slopus.happy.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -244,13 +245,20 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         if (flow?.replacing == done.account.id) nav.popBackStack()
         if (graph.openAgentId.value != done.account.id) graph.open(done.account.id)
     }
-    // A Happy Cloud server signed in to without the account (signed out of it) goes through the browser, opened without a tap.
-    LaunchedEffect(state) {
-        val ready = state as? ServerSignInState.Ready ?: return@LaunchedEffect
-        if (HappyCloud.isServer(ready.server) && !holder.opened) {
-            holder.opened = true
-            flow?.browserUrl()?.let { url -> openSignInPage(context, url, dark) }
+    // A Happy Cloud server's token is the account's: signed out of it, the account's sign-in opens over this screen, and
+    // the server's sign-in goes on once it is back signed in. Back from there without signing in, this screen goes too.
+    val account = graph.cloudAccount
+    val awaiting = state is ServerSignInState.AccountRequired
+    LifecycleResumeEffect(flow, awaiting) {
+        if (awaiting && account != null) when {
+            account.signedIn() -> flow?.retry()
+            holder.askedAccount === flow -> nav.popBackStack()
+            else -> {
+                holder.askedAccount = flow
+                nav.navigate(CloudRoute) { launchSingleTop = true }
+            }
         }
+        onPauseOrDispose {}
     }
     val openBrowser = { flow?.browserUrl()?.let { url -> openSignInPage(context, url, dark) }; Unit }
     // Kept once known: Done no longer names the server, and the screen must not change look as it leaves.
@@ -289,16 +297,14 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         CloudConnectingScreen(
             handle = cloud,
             failed = (state as? ServerSignInState.Failed)?.reason,
-            inBrowser = state is ServerSignInState.InBrowser,
-            onOpenBrowser = openBrowser,
             onRetry = {
-                // The account's hour ran out on the way: its sign-in, not the same refusal again.
-                val account = graph.cloudAccount
+                // The account's session ended on the way: its sign-in, not the same refusal again.
                 val kept = graph.agentConnections.accounts.value.firstOrNull { it.id == flow?.keptWaitlistId && it.sessionEnded }
                 if (kept?.server != null) {
                     graph.startServerSignIn(kept.server, replacing = kept.id)
                 } else if (account != null && (state as? ServerSignInState.Failed)?.reason == com.slopus.happy.connection.ServerAuthException.Reason.SignInRequired && !account.signedIn()) {
-                    nav.navigate(CloudRoute) { popUpTo<ServerSignInRoute> { inclusive = true }; launchSingleTop = true }
+                    holder.askedAccount = null
+                    if (flow?.awaitAccount() != true) nav.navigate(CloudRoute) { popUpTo<ServerSignInRoute> { inclusive = true }; launchSingleTop = true }
                 } else {
                     flow?.retry()
                 }
@@ -337,8 +343,8 @@ internal fun openSignInPage(context: android.content.Context, url: String, dark:
 private class ServerSignInHolder(private val graph: AppGraph) : ViewModel() {
     var flow: ServerSignInFlow? = graph.serverSignIn.value
 
-    /** The browser was opened without a tap once (a Happy Cloud server, the account signed out); after that, as any sign-in. */
-    var opened = false
+    /** The sign-in the Happy Cloud account's sign-in was opened for ([ServerSignInState.AccountRequired]): back from it still signed out, it is given up. */
+    var askedAccount: ServerSignInFlow? = null
 
     /** A Happy Cloud server's `@name`, drawn as [CloudConnectingScreen]; null for any other server. */
     var cloud: String? = null

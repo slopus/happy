@@ -153,6 +153,8 @@ fun ServerSignInScreen(
                         display = RoundButtonDisplay.Inverted,
                     )
                 }
+                // A Happy Cloud server's, which never shows here ([CloudConnectingScreen]).
+                is ServerSignInState.AccountRequired -> Spinner()
                 is ServerSignInState.Finishing -> {
                     Spinner()
                     Line(stringResource(R.string.team_server_finishing), body)
