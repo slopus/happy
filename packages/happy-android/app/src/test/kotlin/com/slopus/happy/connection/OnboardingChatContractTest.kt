@@ -74,4 +74,32 @@ class OnboardingChatContractTest {
         assertNull(ChatAvatar.from("robot"))
         assertEquals(ChatAvatar.Happy, chat(""""input":null,"avatar":"happy"""").avatar)
     }
+
+    @Test fun anInputAloneReadsAsAReadDoesAndSaysWhetherItTakesWords() {
+        fun input(json: String) = Json.parseToJsonElement(json) as JsonObject
+        val both = input("""{"kind":"options","options":[{"id":"fix_bug","label":"Fix a bug"},{"id":"review_prs","label":"Review open PRs"}],"text":{"placeholder":"Something else? Type it"}}""")
+        assertEquals(
+            ChatInput.Options(listOf(ChatOption("fix_bug", "Fix a bug"), ChatOption("review_prs", "Review open PRs")), placeholder = "Something else? Type it"),
+            OnboardingChatJson.input(both),
+        )
+        assertTrue(OnboardingChatJson.takesWords(both))
+        // A text object with no placeholder still takes words; the field then has its own.
+        val bare = input("""{"kind":"options","options":[{"id":"skip","label":"Skip"}],"text":{}}""")
+        assertNull((OnboardingChatJson.input(bare) as ChatInput.Options).placeholder)
+        assertTrue(OnboardingChatJson.takesWords(bare))
+        // Options alone, a step's card, the looks and nothing take none.
+        val alone = input("""{"kind":"options","options":[{"id":"skip","label":"Skip"}]}""")
+        assertNull((OnboardingChatJson.input(alone) as ChatInput.Options).placeholder)
+        assertFalse(OnboardingChatJson.takesWords(alone))
+        assertFalse(OnboardingChatJson.takesWords(input("""{"kind":"options","options":[],"text":null}""")))
+        assertFalse(OnboardingChatJson.takesWords(input("""{"kind":"step","step":"computer"}""")))
+        assertFalse(OnboardingChatJson.takesWords(input("""{"kind":"theme"}""")))
+        assertFalse(OnboardingChatJson.takesWords(input("""{"kind":"none"}""")))
+        assertFalse(OnboardingChatJson.takesWords(null))
+        assertEquals(ChatInput.None, OnboardingChatJson.input(null))
+        // A text input, and whatever reads as one: a kind this app doesn't know, a step with no id.
+        assertTrue(OnboardingChatJson.takesWords(input("""{"kind":"text","placeholder":"e.g. acme"}""")))
+        assertTrue(OnboardingChatJson.takesWords(input("""{"kind":"date"}""")))
+        assertTrue(OnboardingChatJson.takesWords(input("""{"kind":"step"}""")))
+    }
 }

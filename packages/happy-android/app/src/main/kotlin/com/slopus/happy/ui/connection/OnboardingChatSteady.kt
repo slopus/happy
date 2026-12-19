@@ -205,7 +205,7 @@ internal fun SteadyChatPage(
                     val entering = row.key !in seen
                     SideEffect { seen += row.key }
                     val fades = row !is ChatRow.User && row !is ChatRow.Agent
-                    Column_(Modifier.padding(top = row.gap).then(if (fades) Modifier.fadingIn(entering) else Modifier)) {
+                    Column_(Modifier.testTag(OnboardingChatTags.row(row.key)).padding(top = row.gap).then(if (fades) Modifier.fadingIn(entering) else Modifier)) {
                         when (row) {
                             is ChatRow.Choice -> Choice(row, live = true)
                             else -> ChatRowContent(
