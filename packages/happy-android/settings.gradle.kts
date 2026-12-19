@@ -34,6 +34,25 @@ dependencyResolutionManagement {
     }
 }
 
+// A shared build cache over HTTP (Gradle's protocol: GET and PUT of /<key>), beside the local
+// one: HAPPY_GRADLE_CACHE_URL, with HAPPY_GRADLE_CACHE_USER and _PASSWORD if it asks. Only a
+// build that sets HAPPY_GRADLE_CACHE_PUSH=1 (the warm build box) writes to it.
+System.getenv("HAPPY_GRADLE_CACHE_URL")?.takeIf { it.isNotBlank() }?.let { url ->
+    buildCache {
+        remote<HttpBuildCache> {
+            setUrl(url)
+            isPush = System.getenv("HAPPY_GRADLE_CACHE_PUSH") == "1"
+            isAllowInsecureProtocol = url.startsWith("http://")
+            System.getenv("HAPPY_GRADLE_CACHE_USER")?.let { user ->
+                credentials {
+                    username = user
+                    password = System.getenv("HAPPY_GRADLE_CACHE_PASSWORD")
+                }
+            }
+        }
+    }
+}
+
 rootProject.name = "happy-android"
 
 include(":app")
