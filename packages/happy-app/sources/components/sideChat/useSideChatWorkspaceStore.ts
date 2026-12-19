@@ -28,6 +28,7 @@ import {
     openTabInSplitTree,
     placeTabInBalancedRightGrid,
     removeTabFromSplitTree,
+    reorderLeafInSplitTree,
     replaceTabIdInSplitTree,
     resetSplitBranchRatio,
     resizeSplitBranch,
@@ -226,6 +227,7 @@ type SideChatWorkspaceStoreState = {
         direction: SplitDirection,
         launcherTitle: string,
         placement?: SplitPlacement,
+        maxLeaves?: number,
     ) => string | null;
     splitPaneWithNewDraft: (
         parentRootId: string,
@@ -233,11 +235,12 @@ type SideChatWorkspaceStoreState = {
         direction: SplitDirection,
         defaults: SideChatDraftDefaults,
         placement?: SplitPlacement,
+        maxLeaves?: number,
     ) => SideChatDraftTab | null;
     ensureDefaultSidePane: (
         parentRootId: string,
         defaults: SideChatDraftDefaults,
-        options?: { direction?: SplitDirection; forceNewSplit?: boolean },
+        options?: { direction?: SplitDirection; forceNewSplit?: boolean; maxLeaves?: number },
     ) => SideChatDraftTab | null;
     moveTabToPane: (
         parentRootId: string,
@@ -245,7 +248,9 @@ type SideChatWorkspaceStoreState = {
         targetPaneId: string,
         zone: SplitDropZone,
         insertIndex?: number,
+        maxLeaves?: number,
     ) => void;
+    reorderSidePane: (parentRootId: string, paneId: string, direction: -1 | 1, keepMainFixed?: boolean) => void;
     closeSidePane: (parentRootId: string, paneId: string) => void;
     resizeSplit: (parentRootId: string, splitId: string, ratio: number, persist?: boolean) => void;
     resetSplitRatio: (parentRootId: string, splitId: string) => void;
@@ -1763,18 +1768,18 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
         return opened;
     },
 
-    splitPaneWithLauncher: (parentRootId, sourcePaneId, direction, launcherTitle, placement = 'after') => {
+    splitPaneWithLauncher: (parentRootId, sourcePaneId, direction, launcherTitle, placement = 'after', maxLeaves = SPLIT_MAX_LEAVES) => {
         let createdTabId: string | null = null;
         set((state) => {
             const { accountKey, workspaces } = resolveAccountWorkspaces(state);
             const current = ensureRestoredWorkspace(workspaces, parentRootId);
-            // Refuse explicit split commands once at SPLIT_MAX_LEAVES instead of creating/persisting
+            // Refuse explicit split commands once at maxLeaves instead of creating/persisting
             // an extra launcher tab inside an existing pane (V3R3-P2-8).
             const effectiveLeafCount = Math.max(
                 listLeaves(current.layout).length,
                 current.pendingPersistedLayout ? listLeaves(current.pendingPersistedLayout).length : 0,
             );
-            if (effectiveLeafCount >= SPLIT_MAX_LEAVES) return state;
+            if (effectiveLeafCount >= maxLeaves) return state;
 
             const tab: SideChatLauncherTab = { id: makeTabId('launcher'), kind: 'launcher', title: launcherTitle };
             createdTabId = tab.id;
@@ -1784,6 +1789,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                 placement,
                 ratio: 0.5,
                 createId: paired.forCurrent,
+                maxLeaves,
             });
             const nextLayout = normalizeWorkspaceLayout(split.root, nextTabs);
             let nextPending: SplitPaneNode | null = null;
@@ -1796,6 +1802,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                         placement,
                         ratio: 0.5,
                         createId: paired.forPending,
+                        maxLeaves,
                     }).root
                     : current.pendingPersistedLayout;
                 nextPending = layoutReferencesUnloadedLiveTabs(pendingSplit, nextTabs) ? pendingSplit : null;
@@ -1819,7 +1826,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
         return createdTabId;
     },
 
-    splitPaneWithNewDraft: (parentRootId, sourcePaneId, direction, defaults, placement = 'after') => {
+    splitPaneWithNewDraft: (parentRootId, sourcePaneId, direction, defaults, placement = 'after', maxLeaves = SPLIT_MAX_LEAVES) => {
         let createdDraft: SideChatDraftTab | null = null;
         set((state) => {
             const { accountKey, workspaces } = resolveAccountWorkspaces(state);
@@ -1828,7 +1835,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                 listLeaves(current.layout).length,
                 current.pendingPersistedLayout ? listLeaves(current.pendingPersistedLayout).length : 0,
             );
-            if (effectiveLeafCount >= SPLIT_MAX_LEAVES) return state;
+            if (effectiveLeafCount >= maxLeaves) return state;
 
             const id = makeTabId('draft');
             const draftTab: SideChatDraftTab = {
@@ -1862,6 +1869,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                 placement,
                 ratio: 0.5,
                 createId: paired.forCurrent,
+                maxLeaves,
             });
             const nextLayout = normalizeWorkspaceLayout(split.root, nextTabs);
             let nextPending: SplitPaneNode | null = null;
@@ -1874,6 +1882,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                         placement,
                         ratio: 0.5,
                         createId: paired.forPending,
+                        maxLeaves,
                     }).root
                     : current.pendingPersistedLayout;
                 nextPending = layoutReferencesUnloadedLiveTabs(pendingSplit, nextTabs) ? pendingSplit : null;
@@ -1904,6 +1913,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
             const { accountKey, workspaces } = resolveAccountWorkspaces(state);
             const current = ensureRestoredWorkspace(workspaces, parentRootId);
             const direction: SplitDirection = options?.direction ?? 'horizontal';
+            const maxLeaves = options?.maxLeaves ?? SPLIT_MAX_LEAVES;
             const hasRealContent = current.tabs.some(tab => tab.kind !== 'launcher') || current.pendingPersistedLayout !== null;
 
             if (hasRealContent && !options?.forceNewSplit) {
@@ -1926,7 +1936,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                     listLeaves(current.layout).length,
                     current.pendingPersistedLayout ? listLeaves(current.pendingPersistedLayout).length : 0,
                 );
-                if (effectiveLeafCount >= SPLIT_MAX_LEAVES) return state;
+                if (effectiveLeafCount >= maxLeaves) return state;
 
                 const mainPaneId = findPaneByTabId(current.layout, MAIN_SESSION_TAB_ID)?.id ?? MAIN_SESSION_PANE_ID;
                 const id = makeTabId('draft');
@@ -1961,6 +1971,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                     placement: 'after',
                     ratio: 0.5,
                     createId: paired.forCurrent,
+                    maxLeaves,
                 });
                 const nextLayout = normalizeWorkspaceLayout(split.root, nextTabs);
                 let nextPending: SplitPaneNode | null = null;
@@ -1973,6 +1984,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                             placement: 'after',
                             ratio: 0.5,
                             createId: paired.forPending,
+                            maxLeaves,
                         }).root
                         : current.pendingPersistedLayout;
                     nextPending = layoutReferencesUnloadedLiveTabs(pendingSplit, nextTabs) ? pendingSplit : null;
@@ -2061,7 +2073,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
         return createdDraft;
     },
 
-    moveTabToPane: (parentRootId, tabId, targetPaneId, zone, insertIndex) => {
+    moveTabToPane: (parentRootId, tabId, targetPaneId, zone, insertIndex, maxLeaves = SPLIT_MAX_LEAVES) => {
         set((state) => {
             const { accountKey, workspaces } = resolveAccountWorkspaces(state);
             const current = ensureRestoredWorkspace(workspaces, parentRootId);
@@ -2069,6 +2081,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
             const moved = moveTabInSplitTree(current.layout, tabId, targetPaneId, zone, {
                 insertIndex,
                 createId: paired.forCurrent,
+                maxLeaves,
             });
             if (!moved.moved && moved.root === current.layout) return state;
             const nextLayout = normalizeWorkspaceLayout(moved.root, current.tabs);
@@ -2079,6 +2092,7 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                     ? moveTabInSplitTree(current.pendingPersistedLayout, tabId, pendingTarget, zone, {
                         insertIndex,
                         createId: paired.forPending,
+                        maxLeaves,
                     }).root
                     : current.pendingPersistedLayout;
                 nextPending = layoutReferencesUnloadedLiveTabs(pendingMoved, current.tabs) ? pendingMoved : null;
@@ -2108,6 +2122,31 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                     [parentRootId]: nextWs,
                 },
             };
+        });
+    },
+
+    reorderSidePane: (parentRootId, paneId, direction, keepMainFixed = true) => {
+        set((state) => {
+            const { accountKey, workspaces } = resolveAccountWorkspaces(state);
+            const current = workspaces[parentRootId];
+            if (!current) return state;
+            const reordered = reorderLeafInSplitTree(current.layout, paneId, direction, { keepMainFixed });
+            if (!reordered.moved) return state;
+            const pending = current.pendingPersistedLayout
+                ? reorderLeafInSplitTree(current.pendingPersistedLayout, paneId, direction, { keepMainFixed }).root
+                : null;
+            const nextActive = resolveSideTabFromLeaf(reordered.root, paneId, current.tabs) ?? current.activeTabId;
+            const nextWs: SideChatParentWorkspace = {
+                ...current,
+                layout: reordered.root,
+                pendingPersistedLayout: pending,
+                focusedPaneId: paneId,
+                pendingPersistedFocusedPaneId: pending ? paneId : null,
+                hasPersistedFocus: true,
+                activeTabId: nextActive,
+            };
+            persistWorkspaceState(parentRootId, nextWs);
+            return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
         });
     },
 

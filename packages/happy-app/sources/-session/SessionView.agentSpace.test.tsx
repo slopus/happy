@@ -3143,4 +3143,6 @@ vi.mock('@/components/sideChat/MainHeaderSplitControls', () => ({
 vi.mock('@/components/sideChat/SideChatWorkspace', () => ({
     SideChatWorkspace: (props: any) => React.createElement('SideChatWorkspace', props),
     SideChatSplitStage: (props: any) => React.createElement('SideChatSplitStage', props),
+    getSplitStripLayoutMode: () => 'strip',
+    setSplitStripLayoutMode: vi.fn(),
 }));

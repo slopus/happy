@@ -4,6 +4,8 @@ export const MAIN_SESSION_PANE_ID = 'pane-main';
 export const SPLIT_RATIO_MIN = 0.18;
 export const SPLIT_RATIO_MAX = 0.82;
 export const SPLIT_MAX_LEAVES = 6;
+/** Higher leaf ceiling when the stage renders as a horizontal scrollable strip instead of squeezing all panes into one viewport. */
+export const SPLIT_STRIP_MAX_LEAVES = 12;
 export const SPLIT_DEFAULT_GAP = 10;
 export const SPLIT_MIN_PANE_WIDTH = 220;
 export const SPLIT_MIN_PANE_HEIGHT = 160;
@@ -397,14 +399,16 @@ export function splitPaneWithNewTab(
         placement?: SplitPlacement;
         ratio?: number;
         createId?: (prefix: string) => string;
+        maxLeaves?: number;
     },
 ): { root: SplitPaneNode; paneId: string } {
     const createId = options?.createId ?? ((prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`);
+    const maxLeaves = options?.maxLeaves ?? SPLIT_MAX_LEAVES;
     const target = findPaneById(root, sourcePaneId);
     if (!target) {
         return openTabInSplitTree(root, newTabId, { createId });
     }
-    if (listLeaves(root).length >= SPLIT_MAX_LEAVES) {
+    if (listLeaves(root).length >= maxLeaves) {
         // Respect max split leaf guard: append into target pane instead of creating tiny unusable panes.
         const next = updateLeaf(root, target.id, leaf => ({
             ...leaf,
@@ -447,6 +451,7 @@ export function resolveEffectiveDropZone(
     tabId: string,
     targetPaneId: string,
     requestedZone: SplitDropZone,
+    maxLeaves = SPLIT_MAX_LEAVES,
 ): SplitDropZone | null {
     const sourcePane = findPaneByTabId(root, tabId);
     const targetPane = findPaneById(root, targetPaneId);
@@ -461,7 +466,7 @@ export function resolveEffectiveDropZone(
     }
 
     const willCreateNetNewLeaf = sourcePane.tabIds.length > 1;
-    if (willCreateNetNewLeaf && listLeaves(root).length >= SPLIT_MAX_LEAVES) {
+    if (willCreateNetNewLeaf && listLeaves(root).length >= maxLeaves) {
         return sourcePane.id === targetPane.id ? null : 'center';
     }
 
@@ -480,9 +485,11 @@ export function moveTabInSplitTree(
     options?: {
         insertIndex?: number;
         createId?: (prefix: string) => string;
+        maxLeaves?: number;
     },
 ): { root: SplitPaneNode; paneId: string; moved: boolean } {
     const createId = options?.createId ?? ((prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`);
+    const maxLeaves = options?.maxLeaves ?? SPLIT_MAX_LEAVES;
     const sourcePane = findPaneByTabId(root, tabId);
     const targetPane = findPaneById(root, targetPaneId);
     if (!sourcePane || !targetPane) {
@@ -506,7 +513,7 @@ export function moveTabInSplitTree(
         return { root: next, paneId: sourcePane.id, moved: true };
     }
 
-    const effectiveZone = resolveEffectiveDropZone(root, tabId, targetPaneId, zone);
+    const effectiveZone = resolveEffectiveDropZone(root, tabId, targetPaneId, zone, maxLeaves);
     if (!effectiveZone) {
         return { root, paneId: sourcePane.id, moved: false };
     }
@@ -557,8 +564,49 @@ export function moveTabInSplitTree(
         placement,
         ratio: 0.5,
         createId,
+        maxLeaves,
     });
     return { root: splitResult.root, paneId: splitResult.paneId, moved: true };
+}
+
+/**
+ * Swaps two leaves in-place inside the split tree, preserving every pane's ID, tabs, and branch ratios
+ * so React subtrees never unmount while reordering columns left/right.
+ */
+export function reorderLeafInSplitTree(
+    root: SplitPaneNode,
+    paneId: string,
+    direction: -1 | 1,
+    options?: {
+        mainTabId?: string;
+        keepMainFixed?: boolean;
+    },
+): { root: SplitPaneNode; moved: boolean } {
+    const mainTabId = options?.mainTabId ?? MAIN_SESSION_TAB_ID;
+    const keepMainFixed = options?.keepMainFixed ?? true;
+    const leaves = listLeaves(root);
+    const candidates = keepMainFixed
+        ? leaves.filter(leaf => !leaf.tabIds.includes(mainTabId))
+        : leaves;
+    const idx = candidates.findIndex(leaf => leaf.id === paneId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= candidates.length) {
+        return { root, moved: false };
+    }
+    const sourceLeaf = candidates[idx];
+    const targetLeaf = candidates[targetIdx];
+    const swap = (node: SplitPaneNode): SplitPaneNode => {
+        if (node.type === 'leaf') {
+            if (node.id === sourceLeaf.id) return targetLeaf;
+            if (node.id === targetLeaf.id) return sourceLeaf;
+            return node;
+        }
+        const first = swap(node.first);
+        const second = swap(node.second);
+        if (first === node.first && second === node.second) return node;
+        return { ...node, first, second };
+    };
+    return { root: swap(root), moved: true };
 }
 
 export function replaceTabIdInSplitTree(root: SplitPaneNode, oldTabId: string, newTabId: string): SplitPaneNode {

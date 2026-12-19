@@ -13,6 +13,7 @@ import {
     openTabInSplitTree,
     placeTabInBalancedRightGrid,
     removeTabFromSplitTree,
+    reorderLeafInSplitTree,
     replaceTabIdInSplitTree,
     resetSplitBranchRatio,
     resizeSplitBranch,
@@ -20,6 +21,7 @@ import {
     SPLIT_MAX_LEAVES,
     SPLIT_MIN_PANE_HEIGHT,
     SPLIT_MIN_PANE_WIDTH,
+    SPLIT_STRIP_MAX_LEAVES,
     splitPaneWithNewTab,
     type SplitPaneNode,
 } from './splitPaneTree';
@@ -347,5 +349,34 @@ describe('splitPaneTree (Orca full-stage recursive horizontal + vertical splits)
         expect(m3.didSplit).toBe(false);
         medRoot = m3.root;
         expect(listLeaves(medRoot)).toHaveLength(3);
+    });
+
+    it('supports higher maxLeaves for horizontal strip mode and reorders side panes without mutating pane IDs', () => {
+        const createId = makeIdGen();
+        let root: SplitPaneNode = createInitialSplitTree();
+        let lastId = MAIN_SESSION_PANE_ID;
+        for (let i = 1; i <= 9; i += 1) {
+            const split = splitPaneWithNewTab(root, lastId, 'horizontal', `sc-${i}`, {
+                createId,
+                maxLeaves: SPLIT_STRIP_MAX_LEAVES,
+            });
+            root = split.root;
+            lastId = split.paneId;
+        }
+        expect(listLeaves(root)).toHaveLength(10);
+
+        const leavesBefore = listLeaves(root);
+        const p2 = leavesBefore[1].id;
+        const p3 = leavesBefore[2].id;
+        const movedRight = reorderLeafInSplitTree(root, p2, 1, { keepMainFixed: true });
+        expect(movedRight.moved).toBe(true);
+        const leavesAfter = listLeaves(movedRight.root);
+        expect(leavesAfter[0].id).toBe(MAIN_SESSION_PANE_ID);
+        expect(leavesAfter[1].id).toBe(p3);
+        expect(leavesAfter[2].id).toBe(p2);
+
+        // First side pane cannot swap into pinned Main slot when keepMainFixed is true
+        const blockedLeft = reorderLeafInSplitTree(movedRight.root, p3, -1, { keepMainFixed: true });
+        expect(blockedLeft.moved).toBe(false);
     });
 });

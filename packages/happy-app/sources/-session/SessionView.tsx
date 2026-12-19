@@ -36,8 +36,23 @@ import { useStewardWindowWatch } from '@/hooks/useStewardWindowWatch';
 import { BringBackComposer, guardDirtyBringBackEditor, useBringBackSnippets, prepareBringBackMessage, restoreBringBackSnippets } from '@/components/sideChat/BringBackComposer';
 import { MainHeaderSplitControls, MainPaneDragHandle } from '@/components/sideChat/MainHeaderSplitControls';
 import { SideChatParentReturnButton } from '@/components/sideChat/SideChatParentReturnButton';
-import { SideChatSplitStage, SideChatWorkspace, type MainPaneBodyRect, type SubagentSplitTabMeta } from '@/components/sideChat/SideChatWorkspace';
-import { findPaneById, findPaneByTabId, listLeaves, MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID } from '@/components/sideChat/splitPaneTree';
+import {
+    getSplitStripLayoutMode,
+    setSplitStripLayoutMode,
+    SideChatSplitStage,
+    SideChatWorkspace,
+    type MainPaneBodyRect,
+    type SubagentSplitTabMeta,
+} from '@/components/sideChat/SideChatWorkspace';
+import {
+    findPaneById,
+    findPaneByTabId,
+    listLeaves,
+    MAIN_SESSION_PANE_ID,
+    MAIN_SESSION_TAB_ID,
+    SPLIT_MAX_LEAVES,
+    SPLIT_STRIP_MAX_LEAVES,
+} from '@/components/sideChat/splitPaneTree';
 import { SIDE_CHAT_OPEN_INTENT_TTL_MS, useSideChatNavigationIntentStore } from '@/components/sideChat/sideChatNavigationIntent';
 import { useLinkedSideChatSummary, useSideChatParentInfo } from '@/components/sideChat/useLinkedSideChatSummary';
 import { useDictatingSplitTabIds } from '@/voice/dictatingSplitTabRegistry';
@@ -1086,11 +1101,25 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         orcaStageWasMountedRef.current && Platform.OS === 'web' && canShowSideChatPanel && Boolean(session) && hasDictatingSideTab
     );
     orcaStageWasMountedRef.current = orcaSplitStageMounted;
+    const mainWheelForwarderRef = React.useRef<((event: WheelEvent) => void) | null>(null);
+    const [hasMainWheelForwarder, setHasMainWheelForwarder] = React.useState(false);
+    const registerMainWheelForwarder = React.useCallback((forwarder: ((event: WheelEvent) => void) | null) => {
+        mainWheelForwarderRef.current = forwarder;
+        setHasMainWheelForwarder(Boolean(forwarder));
+    }, []);
+    const handleOrcaMainScrollOffsetChange = React.useCallback((offsetX: number) => {
+        if (Platform.OS !== 'web') return;
+        const el = desktopMainRef.current as unknown as HTMLElement | null;
+        if (el?.style) {
+            el.style.transform = offsetX === 0 ? '' : `translate3d(${-offsetX}px, 0, 0)`;
+        }
+    }, []);
     React.useEffect(() => {
         if (!orcaSplitStageActive) {
             setOrcaMainPaneRect(null);
+            handleOrcaMainScrollOffsetChange(0);
         }
-    }, [orcaSplitStageActive]);
+    }, [handleOrcaMainScrollOffsetChange, orcaSplitStageActive]);
     const handleOrcaMainPaneRectChange = React.useCallback((rect: MainPaneBodyRect) => {
         setOrcaMainPaneRect(rect);
         if (rect.visible && rect.width > 0) {
@@ -1123,6 +1152,20 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             el.removeEventListener('focusin', focusMainPane, true);
         };
     }, [orcaSplitStageActive, sideChatRootId]);
+    // Only attach a non-passive wheel listener to Main Chat when strip mode actually registers a forwarder
+    // (avoiding main-thread scroll-blocking overhead in grid mode or when no strip overflow exists).
+    React.useEffect(() => {
+        if (Platform.OS !== 'web' || !orcaSplitStageActive || !hasMainWheelForwarder) return;
+        const el = desktopMainRef.current as unknown as HTMLElement | null;
+        if (!el || typeof el.addEventListener !== 'function') return;
+        const forwardWheel = (event: WheelEvent) => {
+            mainWheelForwarderRef.current?.(event);
+        };
+        el.addEventListener('wheel', forwardWheel, { passive: false });
+        return () => {
+            el.removeEventListener('wheel', forwardWheel);
+        };
+    }, [hasMainWheelForwarder, orcaSplitStageActive]);
     React.useEffect(() => {
         if (props.embedded) return;
         const active = showDesktopRightPanel && desktopPanelMode === 'sideChat' && canShowSideChatPanel && !orcaSplitStageCanOwnStage;
@@ -1279,6 +1322,10 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             }
         }
         if (descriptors.length === 0) return false;
+        // 2×2 subagent tiling requires free 2D grid mode rather than single-row horizontal strip.
+        if (getSplitStripLayoutMode() === 'strip') {
+            setSplitStripLayoutMode('grid');
+        }
         const { width, height } = orcaStageSizeRef.current;
         useSideChatWorkspaceStore.getState().tileSubagentsInStage(
             sideChatRootId,
@@ -2378,19 +2425,41 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     openOneClickSidebar('horizontal');
                     return;
                 }
+                const maxLeaves = getSplitStripLayoutMode() === 'strip' ? SPLIT_STRIP_MAX_LEAVES : SPLIT_MAX_LEAVES;
                 useSideChatWorkspaceStore.getState().splitPaneWithNewDraft(
                     sideChatRootId,
                     mainSplitPaneId,
                     'horizontal',
                     buildMainSideChatDraftDefaults(),
+                    'after',
+                    maxLeaves,
                 );
             }}
             onSplitVertical={() => {
+                const store = useSideChatWorkspaceStore.getState();
+                const ws = store.workspaces[sideChatRootId];
+                const currentLeaves = ws ? listLeaves(ws.layout).length : 1;
                 if (!orcaSplitStageActive) {
+                    const hasBottomPane = ws?.layout.type === 'split'
+                        && ws.layout.direction === 'vertical'
+                        && findPaneByTabId(ws.layout.first, MAIN_SESSION_TAB_ID) !== null;
+                    if (!hasBottomPane && currentLeaves >= SPLIT_MAX_LEAVES) {
+                        openOneClickSidebar('horizontal');
+                        return;
+                    }
+                    if (getSplitStripLayoutMode() === 'strip') {
+                        setSplitStripLayoutMode('grid');
+                    }
                     openOneClickSidebar('vertical');
                     return;
                 }
-                useSideChatWorkspaceStore.getState().splitPaneWithNewDraft(
+                if (currentLeaves >= SPLIT_MAX_LEAVES) {
+                    return;
+                }
+                if (getSplitStripLayoutMode() === 'strip') {
+                    setSplitStripLayoutMode('grid');
+                }
+                store.splitPaneWithNewDraft(
                     sideChatRootId,
                     mainSplitPaneId,
                     'vertical',
@@ -2857,7 +2926,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             const height = Math.round(event.nativeEvent.layout.height);
             setWorkspaceRowWidth(current => current === width ? current : width);
             setWorkspaceRowHeight(current => current === height ? current : height);
-        }} style={{ flex: 1, flexDirection: 'row', position: 'relative', backgroundColor: dreamskin ? 'transparent' : theme.colors.groupped.background }}>
+        }} style={{ flex: 1, flexDirection: 'row', position: 'relative', overflow: orcaSplitStageActive ? 'hidden' : undefined, backgroundColor: dreamskin ? 'transparent' : theme.colors.groupped.background }}>
             <View
                 ref={desktopMainRef}
                 {...(Platform.OS === 'web' && orcaSplitStageActive && orcaMainPaneRect?.paneId ? {
@@ -3116,6 +3185,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     stageHeight={orcaStageHeight}
                     paneSurfaceColor={desktopPaneSurface}
                     onMainPaneRectChange={handleOrcaMainPaneRectChange}
+                    onMainPaneScrollOffsetChange={handleOrcaMainScrollOffsetChange}
+                    onRegisterMainWheelForwarder={registerMainWheelForwarder}
                     renderFilesPane={renderSplitFilesPane}
                     renderCapabilitiesPane={renderSplitCapabilitiesPane}
                     renderDelegatedTaskPane={renderSplitDelegatedTaskPane}

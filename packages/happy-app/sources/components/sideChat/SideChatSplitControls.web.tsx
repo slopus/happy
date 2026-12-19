@@ -68,6 +68,77 @@ export function CollapseSplitIcon({ size = 15 }: { size?: number }) {
     );
 }
 
+/** Crisp vector icon for temporarily widening/restoring a strip column. */
+export function WidenPaneIcon({ size = 14 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
+            <path d="M5 8H11M5 8L6.75 6.25M5 8L6.75 9.75M11 8L9.25 6.25M11 8L9.25 9.75" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
+/** Crisp vector icon for pinning/unpinning Main Chat on the left of the strip. */
+export function PinPaneIcon({ size = 14 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M5.5 2.5H10.5L9.5 7L12 9.5H4L6.5 7L5.5 2.5Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
+            <path d="M8 9.5V14" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+/** Crisp vector icon representing Horizontal Scrollable Strip layout. */
+export function HorizontalStripIcon({ size = 14 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="4" height="9" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
+            <rect x="6.75" y="2.5" width="4" height="9" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
+            <path d="M12.25 3.7C12.25 3.04 12.79 2.5 13.45 2.5H14.5V11.5H13.45C12.79 11.5 12.25 10.96 12.25 10.3V3.7Z" stroke="currentColor" strokeWidth="1.3" />
+            <line x1="2.5" y1="13.75" x2="10.5" y2="13.75" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+/** Crisp vector icon representing Free Split Grid layout. */
+export function GridSplitIcon({ size = 14 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
+            <line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" strokeWidth="1.3" />
+            <line x1="8" y1="8" x2="14.5" y2="8" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+    );
+}
+
+/** Crisp vector icon for strip settings popover trigger. */
+export function SlidersIcon({ size = 14 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+            <circle cx="5.5" cy="4.5" r="1.5" fill="currentColor" />
+            <circle cx="10.5" cy="8" r="1.5" fill="currentColor" />
+            <circle cx="6.5" cy="11.5" r="1.5" fill="currentColor" />
+        </svg>
+    );
+}
+
+export function ChevronLeftIcon({ size = 14 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M9.75 3.5L5.25 8L9.75 12.5" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
+export function ChevronRightIcon({ size = 14 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6.25 3.5L10.75 8L6.25 12.5" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
 export const SplitStageDivider = React.memo(function SplitStageDivider({
     divider,
     onResize,
@@ -322,12 +393,16 @@ export const SplitPaneDropOverlay = React.memo(function SplitPaneDropOverlay({
     leaf,
     activeDrag,
     onDropTab,
+    maxLeaves,
+    horizontalOnly = false,
 }: {
     parentRootId: string;
     layoutRoot: SplitPaneNode;
     leaf: SplitLeafRect;
     activeDrag: SplitTabDragPayload | null;
     onDropTab: (payload: SplitTabDragPayload, targetPaneId: string, zone: SplitDropZone) => void;
+    maxLeaves?: number;
+    horizontalOnly?: boolean;
 }) {
     const { theme } = useUnistyles();
     const c = theme.colors;
@@ -338,6 +413,10 @@ export const SplitPaneDropOverlay = React.memo(function SplitPaneDropOverlay({
 
     const isRelevantDrag = activeDrag !== null && activeDrag.parentRootId === parentRootId;
     const canSplitSelf = leaf.pane.tabIds.length > 1;
+    const normalizeZone = React.useCallback(
+        (zone: SplitDropZone): SplitDropZone => (horizontalOnly && (zone === 'top' || zone === 'bottom') ? 'center' : zone),
+        [horizontalOnly],
+    );
 
     React.useEffect(() => {
         if (!isRelevantDrag) {
@@ -348,21 +427,21 @@ export const SplitPaneDropOverlay = React.memo(function SplitPaneDropOverlay({
             parentRootId,
             paneId: leaf.pane.id,
             canSplitSelf,
-            onZoneChange: setHoveredZone,
+            onZoneChange: zone => setHoveredZone(zone ? normalizeZone(zone) : null),
             onDropTab: (payload, zone) => {
                 setHoveredZone(null);
-                onDropRef.current(payload, leaf.pane.id, zone);
+                onDropRef.current(payload, leaf.pane.id, normalizeZone(zone));
             },
         });
-    }, [canSplitSelf, isRelevantDrag, leaf.pane.id, parentRootId]);
+    }, [canSplitSelf, isRelevantDrag, leaf.pane.id, normalizeZone, parentRootId]);
 
     // Share the exact effective-operation rule with `moveTabInSplitTree` so preview and
     // commit always match (e.g. degrading multi-tab splits to merge at SPLIT_MAX_LEAVES
     // while retaining valid sole-tab edge relocations) (V3R1-P2-11).
     const effectiveZone: SplitDropZone | null = React.useMemo(() => {
         if (!isRelevantDrag || !activeDrag || !hoveredZone) return null;
-        return resolveEffectiveDropZone(layoutRoot, activeDrag.tabId, leaf.pane.id, hoveredZone);
-    }, [activeDrag, hoveredZone, isRelevantDrag, layoutRoot, leaf.pane.id]);
+        return resolveEffectiveDropZone(layoutRoot, activeDrag.tabId, leaf.pane.id, hoveredZone, maxLeaves);
+    }, [activeDrag, hoveredZone, isRelevantDrag, layoutRoot, leaf.pane.id, maxLeaves]);
 
     return (
         <div

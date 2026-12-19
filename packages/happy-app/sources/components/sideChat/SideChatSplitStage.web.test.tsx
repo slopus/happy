@@ -162,6 +162,7 @@ vi.mock('./splitTabDrag', () => ({
 }));
 
 import { SideChatSplitStage } from './SideChatWorkspace.web';
+import { resetSplitStripPreferencesForTest } from './splitStripLayout.web';
 import { useSideChatWorkspaceStore } from './useSideChatWorkspaceStore';
 import type { MainPaneBodyRect } from './SideChatWorkspace';
 
@@ -198,6 +199,7 @@ beforeEach(() => {
     mount = document.createElement('div');
     document.body.append(mount);
     root = createRoot(mount);
+    resetSplitStripPreferencesForTest({ mode: 'grid' });
     useSideChatWorkspaceStore.getState().resetForTest();
     mocks.sessions = {
         'parent-1': makeSession('parent-1'),

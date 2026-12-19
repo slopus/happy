@@ -80,8 +80,22 @@ export type SideChatSplitStageProps = SideChatWorkspaceProps & {
     stageHeight: number;
     paneSurfaceColor?: string;
     onMainPaneRectChange: (rect: MainPaneBodyRect) => void;
+    /** Imperatively syncs unpinned Main Chat horizontal scroll translation without React re-renders. */
+    onMainPaneScrollOffsetChange?: (offsetX: number) => void;
+    /** Registers a Web wheel bridge so horizontal swipes over unpinned Main Chat glide the strip smoothly. */
+    onRegisterMainWheelForwarder?: (forwarder: ((event: WheelEvent) => void) | null) => void;
     onCollapseSplit: () => void;
 };
+
+export type SplitStageLayoutMode = 'strip' | 'grid';
+
+export function getSplitStripLayoutMode(): SplitStageLayoutMode {
+    return 'grid';
+}
+
+export function setSplitStripLayoutMode(_mode: SplitStageLayoutMode): void {
+    // No-op on native mobile.
+}
 
 export function SideChatWorkspace(_props: SideChatWorkspaceProps) {
     return null;
