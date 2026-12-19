@@ -167,7 +167,7 @@ async function artifactsOf(root: string, taskPath: string, source: string, direc
     return artifacts;
 }
 
-export type ParsedBoard = { snapshot: GoalBoardSnapshot; watchDirectories: string[] };
+export type ParsedBoard = { snapshot: GoalBoardSnapshot; watchDirectories: string[]; watchedFiles?: string[] };
 export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: boolean; finalOnly?: boolean; strictCompleteness?: boolean; associationListing?: boolean } = {}): Promise<ParsedBoard> {
     const { root, featurePath } = entry;
     const taskLimit = options.associationListing ? 10000 : MAX_TASKS;
@@ -175,12 +175,16 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
     const warnings: string[] = [];
     const warn = (message: string) => { if (warnings.length < 50 && !warnings.includes(message)) warnings.push(clipped(message)); };
     const directories = new Set<string>([featurePath]);
+    const files = new Set<string>();
     const inFeature = (path: string) => within(featurePath, path) && relative(featurePath, path).split(/[\\/]/)[0] !== 'features';
     let bytesRead = 0;
     const load = async (path: string) => {
         if (bytesRead >= (options.associationListing ? 64 : 8) * 1024 * 1024) throw new Error('Goal document budget exceeded');
         await authorizedSourceParent(root, path, directories);
-        const text = await readDocument(root, path); bytesRead += Buffer.byteLength(text); directories.add(dirname(await safePath(root, path))); return text;
+        const text = await readDocument(root, path); bytesRead += Buffer.byteLength(text);
+        const actual = await safePath(root, path);
+        directories.add(dirname(actual)); files.add(actual);
+        return text;
     };
     const featureIndex = join(featurePath, 'index.md');
     const featureText = await load(featureIndex);
@@ -303,5 +307,5 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
     for (let i = parsed.length - 1; i >= 0; i--) if (duplicateIds.has(parsed[i].id)) parsed.splice(i, 1);
     if (directories.size > 400) warn('Watcher directory limit reached; use explicit refresh for unobserved artifact changes');
     const content = { featurePath, title: entry.title, projectTitle: entry.projectTitle, tasks: parsed, ambiguousTaskIds: [...duplicateIds], warnings };
-    return { snapshot: { ...content, revision: digest(JSON.stringify(content)), updatedAt: Date.now() }, watchDirectories: [...directories].slice(0, 400) };
+    return { snapshot: { ...content, revision: digest(JSON.stringify(content)), updatedAt: Date.now() }, watchDirectories: [...directories].slice(0, 400), watchedFiles: [...files] };
 }

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Metadata } from '@/api/types';
 import { GoalAssociationCatalogResponseSchema, GoalAssociationChangeResponseSchema } from '@slopus/happy-wire';
 import { createGoalAssociationService } from './associations';
+import { clearAssociationCatalogCache, readAssociationCatalog } from './associationCatalog';
 import { createGoalAssociationStore } from './associationStore';
 import { createTaskIdentityStore } from './taskIdentity';
 import { createProjectGoalService } from './projectService';
@@ -171,5 +172,28 @@ describe('Goal associations', () => {
             const result: any = await f.service.change({ sessionId: 'session', requestId: 'scope-' + revision, expectedRevision: revision, target });
             expect(result.success).toBe(true); expect(result.association.metadataBinding.taskId).toBeUndefined();
         }
+    });
+    it('caches association catalog snapshots across unchanged reads and invalidates immediately on archive edits', async () => {
+        clearAssociationCatalogCache();
+        const f = await fixture();
+        const first = await readAssociationCatalog(f.home, f.home);
+        const second = await readAssociationCatalog(f.home, f.home);
+        expect(second).toBe(first);
+
+        await writeFile(join(f.task, 'index.md'), '---\ntask_id: GFT-aaaaaaaa\nstatus: done\n---\n# 01 · Renamed target\n');
+        const updated = await readAssociationCatalog(f.home, f.home);
+        expect(updated).not.toBe(first);
+        expect(updated.items.find(item => item.taskId === 'GFT-aaaaaaaa')?.title).toBe('01 · Renamed target');
+
+        // Archives with static warnings (e.g. a feature folder missing index.md) still cache safely and invalidate once repaired.
+        const brokenFeature = join(f.project, 'features/broken');
+        await mkdir(brokenFeature, { recursive: true });
+        const withWarning = await readAssociationCatalog(f.home, f.home);
+        expect(withWarning.warnings.length).toBeGreaterThan(0);
+        expect(await readAssociationCatalog(f.home, f.home)).toBe(withWarning);
+        await writeFile(join(brokenFeature, 'index.md'), '# Repaired feature\n');
+        const repaired = await readAssociationCatalog(f.home, f.home);
+        expect(repaired).not.toBe(withWarning);
+        expect(repaired.warnings).toEqual([]);
     });
 });

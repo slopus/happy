@@ -110,6 +110,8 @@ export async function readAntigravityModelCatalog(options: {
     }
 }
 
+const MAX_DIRECTORY_SNAPSHOTS = 32;
+
 /** Fresh directory snapshots and optimistic same-account fallbacks share one serialized native reader. */
 export function createAntigravityModelCatalogReader(
     read: (directory: string) => Promise<AntigravityModelCatalog>,
@@ -130,7 +132,7 @@ export function createAntigravityModelCatalogReader(
                 if (currentContext === context) {
                     snapshots.delete(directory);
                     snapshots.set(directory, catalog);
-                    if (snapshots.size > 8) snapshots.delete(snapshots.keys().next().value!);
+                    if (snapshots.size > MAX_DIRECTORY_SNAPSHOTS) snapshots.delete(snapshots.keys().next().value!);
                     latest = catalog;
                 }
                 return catalog;

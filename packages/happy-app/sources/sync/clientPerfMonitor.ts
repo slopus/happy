@@ -1,5 +1,7 @@
 import type { ClientPerfSnapshot } from '@slopus/happy-wire';
 
+export type RpcPerfCategory = 'standard' | 'long-running';
+
 interface RpcObservation {
     at: number;
     method: string;
@@ -15,6 +17,32 @@ interface LongTaskObservation {
 const WINDOW_MS = 60_000;
 const MAX_RPC_OBSERVATIONS = 500;
 const MAX_LONG_TASK_OBSERVATIONS = 200;
+
+/**
+ * RPC methods whose runtime inherently spans external CLI probes, session spawns,
+ * environment installs, or LLM inference (seconds to minutes). They are tracked
+ * separately so they never pollute interactive transport/API P95 latency alerts.
+ */
+const LONG_RUNNING_RPC_METHODS = new Set<string>([
+    'steward:advise',
+    'antigravity-model-catalog',
+    'claude-model-catalog',
+    'codex-model-catalog',
+    'list-codex-magpie-models',
+    'refreshModels',
+    'refresh-codex-account-quota',
+    'refresh-agent-usage',
+    'spawn-happy-session',
+    'spawn-conversation-session',
+    'resume-happy-session',
+    'cancel-conversation-launch',
+    'environment-apply',
+    'goalProjectStewardAuthor',
+]);
+
+export function classifyRpcPerfCategory(sanitizedLabel: string): RpcPerfCategory {
+    return LONG_RUNNING_RPC_METHODS.has(sanitizedLabel) ? 'long-running' : 'standard';
+}
 
 function percentile(sorted: readonly number[], p: number): number {
     if (sorted.length === 0) return 0;
@@ -41,6 +69,7 @@ export function sanitizePerfLabel(raw: string): string {
 
 export class ClientPerfMonitor {
     private rpcObservations: RpcObservation[] = [];
+    private longRpcObservations: RpcObservation[] = [];
     private longTasks: LongTaskObservation[] = [];
     private observerInstalled = false;
     private hasLoadedBufferedLongTasks = false;
@@ -104,16 +133,21 @@ export class ClientPerfMonitor {
         this.observerInstalled = false;
     }
 
+    private pruneRpcBuffer(buffer: RpcObservation[], cutoff: number): void {
+        let drop = 0;
+        while (drop < buffer.length && buffer[drop].at < cutoff) {
+            drop += 1;
+        }
+        if (drop > 0) buffer.splice(0, drop);
+        if (buffer.length > MAX_RPC_OBSERVATIONS) {
+            buffer.splice(0, buffer.length - MAX_RPC_OBSERVATIONS);
+        }
+    }
+
     private prune(now: number): void {
         const cutoff = now - WINDOW_MS;
-        let rpcDrop = 0;
-        while (rpcDrop < this.rpcObservations.length && this.rpcObservations[rpcDrop].at < cutoff) {
-            rpcDrop += 1;
-        }
-        if (rpcDrop > 0) this.rpcObservations.splice(0, rpcDrop);
-        if (this.rpcObservations.length > MAX_RPC_OBSERVATIONS) {
-            this.rpcObservations.splice(0, this.rpcObservations.length - MAX_RPC_OBSERVATIONS);
-        }
+        this.pruneRpcBuffer(this.rpcObservations, cutoff);
+        this.pruneRpcBuffer(this.longRpcObservations, cutoff);
 
         if (this.longTasks.some((item) => item.at < cutoff)) {
             this.longTasks = this.longTasks.filter((item) => item.at >= cutoff);
@@ -123,15 +157,24 @@ export class ClientPerfMonitor {
         }
     }
 
-    recordRpcLatency(method: string, durationMs: number, ok: boolean, now: number = Date.now()): void {
+    recordRpcLatency(
+        method: string,
+        durationMs: number,
+        ok: boolean,
+        now: number = Date.now(),
+        category?: RpcPerfCategory,
+    ): void {
         if (!Number.isFinite(durationMs) || durationMs < 0) return;
-        this.rpcObservations.push({
+        const label = sanitizePerfLabel(method);
+        const resolvedCategory = category ?? classifyRpcPerfCategory(label);
+        const target = resolvedCategory === 'long-running' ? this.longRpcObservations : this.rpcObservations;
+        target.push({
             at: now,
-            method: sanitizePerfLabel(method),
+            method: label,
             durationMs,
             ok,
         });
-        if (this.rpcObservations.length > MAX_RPC_OBSERVATIONS) {
+        if (target.length > MAX_RPC_OBSERVATIONS) {
             this.prune(now);
         }
         this.notify();
@@ -189,6 +232,22 @@ export class ClientPerfMonitor {
         }
         durations.sort((a, b) => a - b);
 
+        const longDurations: number[] = [];
+        let longRpcErrorCount60s = 0;
+        let slowestLongRpc: { method: string; durationMs: number } | null = null;
+
+        for (const obs of this.longRpcObservations) {
+            longDurations.push(obs.durationMs);
+            if (!obs.ok) longRpcErrorCount60s += 1;
+            if (!slowestLongRpc || obs.durationMs > slowestLongRpc.durationMs) {
+                slowestLongRpc = {
+                    method: obs.method,
+                    durationMs: Math.round(obs.durationMs * 10) / 10,
+                };
+            }
+        }
+        longDurations.sort((a, b) => a - b);
+
         let longTaskMaxMs = 0;
         for (const lt of this.longTasks) {
             if (lt.durationMs > longTaskMaxMs) {
@@ -217,6 +276,10 @@ export class ClientPerfMonitor {
             rpcP95Ms: percentile(durations, 0.95),
             rpcMaxMs: durations.length > 0 ? Math.round(durations[durations.length - 1] * 10) / 10 : 0,
             slowestRpc,
+            longRpcCount60s: this.longRpcObservations.length,
+            longRpcErrorCount60s,
+            longRpcP95Ms: percentile(longDurations, 0.95),
+            slowestLongRpc,
             longTaskCount60s: this.longTasks.length,
             longTaskMaxMs,
             jsHeapUsedBytes,
@@ -227,6 +290,7 @@ export class ClientPerfMonitor {
 
     resetForTest(): void {
         this.rpcObservations = [];
+        this.longRpcObservations = [];
         this.longTasks = [];
         this.hasLoadedBufferedLongTasks = false;
         this.lastObservedLongTaskStartMs = -1;

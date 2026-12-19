@@ -46,6 +46,7 @@ vi.mock('./storage', () => ({
 
 import { ApiSocket, DEFAULT_RPC_ACK_TIMEOUT_MS } from './apiSocket';
 import { encodeBinaryRpcFrame } from './binaryRpcFrame';
+import { clientPerfMonitor } from './clientPerfMonitor';
 
 function createEncryption() {
     const sessionEncryption = {
@@ -369,5 +370,23 @@ describe('ApiSocket connection events', () => {
         sessionEncryption.decryptBinaryRaw.mockResolvedValueOnce(null);
         await expect(socket.sessionRPC('session-1', 'readFileChunk', { path: 'a.txt' }))
             .rejects.toThrow('Failed to decrypt binary RPC response');
+    });
+
+    it('classifies steward advise RPCs as long-running while keeping steward get_state in interactive latency metrics', async () => {
+        clientPerfMonitor.resetForTest();
+        mocks.socket.connected = true;
+        mocks.rpcEmitWithAck.mockResolvedValue({ ok: true, result: 'encrypted-result' });
+        const { encryption } = createEncryption();
+        const socket = createApiSocket(encryption);
+
+        await socket.machineRPC('machine-1', 'steward', { action: 'get_state' });
+        await socket.machineRPC('machine-1', 'steward', { action: 'advise', allowDeferred: true });
+
+        const snap = clientPerfMonitor.getSnapshot('connected', 1);
+        expect(snap.rpcCount60s).toBe(1);
+        expect(snap.slowestRpc?.method).toBe('steward:get_state');
+        expect(snap.longRpcCount60s).toBe(1);
+        expect(snap.slowestLongRpc?.method).toBe('steward:advise');
+        clientPerfMonitor.resetForTest();
     });
 });

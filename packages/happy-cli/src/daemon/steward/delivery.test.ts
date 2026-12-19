@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StewardAdviseRequestSchema, type StewardRpcResponse } from '@slopus/happy-wire';
-import { appendStewardTicket, deliverStewardReply } from './delivery';
+import { appendStewardTicket, deliverStewardReply, STEWARD_INLINE_MS } from './delivery';
 
 const request = StewardAdviseRequestSchema.parse({
     action: 'advise', allowDeferred: true, sessionId: 's', turnId: 't', requestId: 'r',
@@ -17,11 +17,11 @@ describe('steward delivery', () => {
         const handle = vi.fn(() => new Promise<StewardRpcResponse>(resolve =>
             setTimeout(() => resolve({ success: true, revision: 9 }), 68_000)));
         const reply = deliverStewardReply(request, handle, notify);
-        await vi.advanceTimersByTimeAsync(15_000);
+        await vi.advanceTimersByTimeAsync(STEWARD_INLINE_MS);
         const result = await reply;
         if (!result.success || !result.deferredTicket) throw new Error('missing ticket');
         expect(result).toEqual({ success: true, deferredTicket: expect.any(String) });
-        await vi.advanceTimersByTimeAsync(52_999);
+        await vi.advanceTimersByTimeAsync(68_000 - STEWARD_INLINE_MS - 1);
         expect(notify).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
         expect(notify.mock.calls).toEqual([[result.deferredTicket]]);

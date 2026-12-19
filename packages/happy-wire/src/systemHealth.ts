@@ -98,6 +98,10 @@ export interface ClientPerfSnapshot {
     rpcP95Ms: number;
     rpcMaxMs: number;
     slowestRpc: { method: string; durationMs: number } | null;
+    longRpcCount60s?: number;
+    longRpcErrorCount60s?: number;
+    longRpcP95Ms?: number;
+    slowestLongRpc?: { method: string; durationMs: number } | null;
     longTaskCount60s: number;
     longTaskMaxMs: number;
     jsHeapUsedBytes: number | null;

@@ -60,6 +60,10 @@ function makeController(overrides: Partial<SystemHealthController> = {}): System
             rpcP95Ms: 320,
             rpcMaxMs: 410,
             slowestRpc: { method: 'machine-health-inspect', durationMs: 410 },
+            longRpcCount60s: 2,
+            longRpcErrorCount60s: 0,
+            longRpcP95Ms: 3020,
+            slowestLongRpc: { method: 'steward:advise', durationMs: 3020 },
             longTaskCount60s: 1,
             longTaskMaxMs: 85,
             jsHeapUsedBytes: 180 * 1024 ** 2,
@@ -236,6 +240,8 @@ describe('SystemHealthPanel (ginghamDark theme)', () => {
         expect(textOutput).toContain('Mac mini');
         expect(textOutput).toContain('6.5 GB');
         expect(textOutput).toContain('/v3/sessions/:id/messages');
+        expect(textOutput).toContain('Long-running RPCs (60s)');
+        expect(textOutput).toContain('steward:advise');
         expect(textOutput).toContain('#9999 codex-worker [Untracked]');
         expect(textOutput).toContain('4 untracked workers detected');
 

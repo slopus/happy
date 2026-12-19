@@ -58,12 +58,21 @@ export async function loadGoalAssociationCatalog(machineId: string, input: GoalA
     return request(machineId, 'goalAssociationCatalog', input, GoalAssociationCatalogResponseSchema);
 }
 const locks = new Map<string, { lock: AsyncLock; users: number }>();
+const inFlightReads = new Map<string, Promise<GoalAssociationState>>();
 async function serialized<T>(key: string, action: () => Promise<T>): Promise<T> {
     let entry = locks.get(key);
     if (!entry) { entry = { lock: new AsyncLock(), users: 0 }; locks.set(key, entry); }
     entry.users++;
     try { return await entry.lock.inLock(action); }
     finally { entry.users--; if (!entry.users && locks.get(key) === entry) locks.delete(key); }
+}
+function sameGoalAssociationProjection(current: Metadata, projected: Metadata): boolean {
+    return current.goalAssociationRevision === projected.goalAssociationRevision
+        && current.goalAssociationSuppressed === projected.goalAssociationSuppressed
+        && current.goalBoard?.featurePath === projected.goalBoard?.featurePath
+        && current.goalBoard?.taskId === projected.goalBoard?.taskId
+        && current.goalBoard?.parentSessionId === projected.goalBoard?.parentSessionId
+        && current.goalBoardSnapshot === projected.goalBoardSnapshot;
 }
 async function updateMetadata(sessionId: string, owner: ReturnType<typeof sessionOwner>, update: (metadata: Metadata) => Metadata) {
     owner.assertCurrent();
@@ -86,19 +95,35 @@ export function projectGoalAssociationMetadata(metadata: Metadata, state: GoalAs
 }
 export async function readSessionGoalAssociation(sessionId: string, machineId: string, path: string): Promise<GoalAssociationState> {
     const owner = sessionOwner(sessionId, machineId, path);
-    return serialized(owner.key, async () => {
+    const existing = inFlightReads.get(owner.key);
+    if (existing) {
+        const result = await existing;
+        owner.assertCurrent();
+        return result;
+    }
+    const job = serialized(owner.key, async () => {
         owner.assertCurrent();
         const { association } = await request(machineId, 'goalAssociationRead', { sessionId }, GoalAssociationReadResponseSchema);
         owner.assertCurrent();
         if (association.sessionId !== sessionId) throw new Error('关联服务返回了其他会话。');
-        await updateMetadata(sessionId, owner, metadata => projectGoalAssociationMetadata(metadata, association));
+        const liveMetadata = storage.getState().sessions[sessionId]?.metadata;
+        if (!liveMetadata || !sameGoalAssociationProjection(liveMetadata, projectGoalAssociationMetadata(liveMetadata, association))) {
+            await updateMetadata(sessionId, owner, metadata => projectGoalAssociationMetadata(metadata, association));
+        }
         return association;
     });
+    inFlightReads.set(owner.key, job);
+    try {
+        return await job;
+    } finally {
+        if (inFlightReads.get(owner.key) === job) inFlightReads.delete(owner.key);
+    }
 }
 type PendingChange = { requestId: string; expectedRevision: number; target: ReturnType<typeof identity> };
 const pendingChanges = new Map<string, PendingChange>();
 export async function changeSessionGoalAssociation(sessionId: string, machineId: string, path: string, target: GoalAssociationSelection | null): Promise<GoalAssociationState> {
     const owner = sessionOwner(sessionId, machineId, path);
+    inFlightReads.delete(owner.key);
     return serialized(owner.key, async () => {
         owner.assertCurrent(); const next = identity(target);
         let pending = pendingChanges.get(owner.key);

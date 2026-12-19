@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { StewardRpcRequest, StewardRpcResponse } from '@slopus/happy-wire';
 
-// The relay normally waits 30 s. Keep fast replies inline and let a slower
-// judgment finish once, independently of the transport acknowledgement.
-const INLINE_MS = 15_000;
+// The relay normally waits 30 s. Keep genuinely fast replies inline (<= 3 s)
+// and hand off slower LLM judgments to deferred completion promptly instead of
+// holding an open WebSocket RPC ack slot for 15 s.
+export const STEWARD_INLINE_MS = 3_000;
 
 export async function deliverStewardReply(
     request: StewardRpcRequest,
@@ -13,7 +14,7 @@ export async function deliverStewardReply(
     const work = handle(request);
     if (request.action !== 'advise' || !request.allowDeferred) return work;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const deferred = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), INLINE_MS); });
+    const deferred = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), STEWARD_INLINE_MS); });
     try {
         const result = await Promise.race([work, deferred]);
         if (result) return result;

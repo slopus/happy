@@ -70,11 +70,29 @@ interface RawEncryption {
 }
 
 const STARTUP_TRACE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SAFE_ACTION_TOKEN_RE = /^[a-z0-9_-]{1,48}$/i;
 
 function startupTraceIdFromParams(params: unknown): string | undefined {
     if (!params || typeof params !== 'object' || Array.isArray(params)) return undefined;
     const traceId = (params as { traceId?: unknown }).traceId;
     return typeof traceId === 'string' && STARTUP_TRACE_ID_RE.test(traceId) ? traceId : undefined;
+}
+
+/**
+ * Enrich multiplexed RPC methods (such as `steward`) with their safe action sub-label
+ * so fast control reads (`steward:get_state`) and long-running LLM calls (`steward:advise`)
+ * are classified accurately in client performance telemetry.
+ */
+function perfLabelForRpc(method: string, params: unknown): string {
+    const colonIdx = method.indexOf(':');
+    const baseMethod = colonIdx > 0 ? method.slice(colonIdx + 1) : method;
+    if (baseMethod === 'steward' && params && typeof params === 'object' && !Array.isArray(params)) {
+        const action = (params as { action?: unknown }).action;
+        if (typeof action === 'string' && SAFE_ACTION_TOKEN_RE.test(action)) {
+            return `${method}:${action}`;
+        }
+    }
+    return method;
 }
 
 //
@@ -417,7 +435,7 @@ export class ApiSocket {
 
         throw new Error('RPC call failed');
         } finally {
-            clientPerfMonitor.recordRpcLatency(method, Math.max(0, Date.now() - rpcStartedAt), rpcOk);
+            clientPerfMonitor.recordRpcLatency(perfLabelForRpc(method, params), Math.max(0, Date.now() - rpcStartedAt), rpcOk);
         }
     }
 

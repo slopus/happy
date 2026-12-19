@@ -183,3 +183,29 @@ it('uses the legacy discovery request for manual refresh on an older daemon', as
     expect(mocks.read.mock.calls).toEqual([['m', '/a'], ['m', '/a']]);
     expect(result.catalog?.models[0].code).toBe('new');
 });
+
+it('deduplicates concurrent in-flight initial and follow-up refresh RPCs across mounted consumers', async () => {
+    const initial = deferred();
+    const refresh = deferred();
+    mocks.read.mockReturnValueOnce(initial.promise).mockReturnValueOnce(refresh.promise);
+    let r1!: ReturnType<typeof useAntigravityModelCatalog>;
+    let r2!: ReturnType<typeof useAntigravityModelCatalog>;
+    function DualHarness() {
+        r1 = useAntigravityModelCatalog({ machineId: 'm', directory: '/shared', enabled: true });
+        r2 = useAntigravityModelCatalog({ machineId: 'm', directory: '/shared', enabled: true });
+        return null;
+    }
+    await act(async () => { renderer = TestRenderer.create(<DualHarness />); });
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    await act(async () => {
+        initial.resolve({ ...catalog('stale'), directory: '/shared', observedAt: Date.now() - 600_000 });
+    });
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+    expect(r1.catalog?.models[0].code).toBe('stale');
+    expect(r2.catalog?.models[0].code).toBe('stale');
+    await act(async () => {
+        refresh.resolve({ ...catalog('fresh'), directory: '/shared' });
+    });
+    expect(r1.catalog?.models[0].code).toBe('fresh');
+    expect(r2.catalog?.models[0].code).toBe('fresh');
+});

@@ -269,3 +269,16 @@ it('rejects arbitrary spawn options and non-absolute directories before launchin
     await expect(handler({ directory: 'relative' })).rejects.toThrow(/absolute/);
     expect(read).not.toHaveBeenCalled();
 });
+it('retains more than 8 directory snapshots in LRU cache without triggering redundant probes', async () => {
+    const read = vi.fn(async (directory: string) => catalog(directory, 1000));
+    const reader = createAntigravityModelCatalogReader(read, { now: () => 1000 });
+    for (let i = 0; i < 12; i++) {
+        await reader(`/project-${i}`, { refresh: true });
+    }
+    expect(read).toHaveBeenCalledTimes(12);
+    for (let i = 0; i < 12; i++) {
+        const snap = await reader(`/project-${i}`);
+        expect(snap.directory).toBe(`/project-${i}`);
+    }
+    expect(read).toHaveBeenCalledTimes(12);
+});

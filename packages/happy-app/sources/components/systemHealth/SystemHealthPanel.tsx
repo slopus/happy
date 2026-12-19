@@ -667,6 +667,12 @@ export const SystemHealthPanel = React.memo(function SystemHealthPanel({
                                             value={`${client.slowestRpc.method} (${formatMsCompact(client.slowestRpc.durationMs)})`}
                                         />
                                     ) : null}
+                                    {(client.longRpcCount60s ?? 0) > 0 ? (
+                                        <MetricRow
+                                            label={t('systemHealth.longRpcLatency')}
+                                            value={`${client.longRpcCount60s}${(client.longRpcErrorCount60s ?? 0) > 0 ? ` (${t('systemHealth.labelErr', { count: client.longRpcErrorCount60s ?? 0 })})` : ''} · p95 ${formatMsCompact(client.longRpcP95Ms ?? 0)}${client.slowestLongRpc ? ` · ${client.slowestLongRpc.method}` : ''}`}
+                                        />
+                                    ) : null}
                                     <MetricRow
                                         label={t('systemHealth.longTasks')}
                                         value={`${client.longTaskCount60s}${client.longTaskMaxMs > 0 ? ` (${t('systemHealth.labelMax', { value: formatMsCompact(client.longTaskMaxMs) })})` : ''}`}

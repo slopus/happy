@@ -21,10 +21,13 @@ describe('clientPerfMonitor', () => {
         monitor.recordRpcLatency('m1:old-rpc', 9999, false, t0 - 70_000);
         monitor.recordLongTask(999, t0 - 70_000);
 
-        // Active observations
-        monitor.recordRpcLatency('m1:codex-model-catalog', 120, true, t0 - 30_000);
-        monitor.recordRpcLatency('m1:refresh-agent-usage', 450, true, t0 - 15_000);
+        // Active observations (standard interactive RPC/HTTP)
+        monitor.recordRpcLatency('m1:steward:get_state', 120, true, t0 - 30_000);
+        monitor.recordRpcLatency('m1:goalAssociationRead', 450, true, t0 - 15_000);
         monitor.recordRpcLatency('/v3/sessions/cmxu0sfdr00r8mgucrnvxuumg/messages', 1800, false, t0 - 5_000);
+        // Long-running RPCs must be tracked separately without polluting interactive P95
+        monitor.recordRpcLatency('m1:steward:advise', 15_030, true, t0 - 10_000);
+        monitor.recordRpcLatency('m1:antigravity-model-catalog', 4_800, false, t0 - 8_000);
         monitor.recordLongTask(82, t0 - 12_000);
         monitor.recordLongTask(310, t0 - 3_000);
 
@@ -36,6 +39,10 @@ describe('clientPerfMonitor', () => {
         expect(snap.rpcP50Ms).toBe(450);
         expect(snap.rpcP95Ms).toBe(1800);
         expect(snap.slowestRpc).toEqual({ method: '/v3/sessions/:id/messages', durationMs: 1800 });
+        expect(snap.longRpcCount60s).toBe(2);
+        expect(snap.longRpcErrorCount60s).toBe(1);
+        expect(snap.longRpcP95Ms).toBe(15_030);
+        expect(snap.slowestLongRpc).toEqual({ method: 'steward:advise', durationMs: 15_030 });
         expect(snap.longTaskCount60s).toBe(2);
         expect(snap.longTaskMaxMs).toBe(310);
     });

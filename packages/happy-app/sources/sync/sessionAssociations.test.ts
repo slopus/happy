@@ -92,4 +92,22 @@ describe('recoverable session associations', () => {
         expect(mocks.state.sessions.s.metadata.goalBoard.featurePath).toBe(moved.featurePath);
         expect(mocks.rpc.mock.calls.every(call => call[1] === 'goalAssociationRead')).toBe(true);
     });
+    it('coalesces concurrent reads for the same session and skips redundant metadata writes when unchanged', async () => {
+        let resolve!: (value: unknown) => void;
+        mocks.rpc.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+        const first = readSessionGoalAssociation('s', 'm', '/workspace');
+        const second = readSessionGoalAssociation('s', 'm', '/workspace');
+        await vi.waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(1));
+        resolve({ success: true, association: association(2) });
+        const [r1, r2] = await Promise.all([first, second]);
+        expect(r1).toEqual(r2);
+        expect(mocks.rpc).toHaveBeenCalledTimes(1);
+        expect(mocks.write).toHaveBeenCalledTimes(1);
+
+        // Subsequent identical read must not trigger a redundant sessionUpdateMetadata write.
+        mocks.rpc.mockResolvedValueOnce({ success: true, association: association(2) });
+        await readSessionGoalAssociation('s', 'm', '/workspace');
+        expect(mocks.rpc).toHaveBeenCalledTimes(2);
+        expect(mocks.write).toHaveBeenCalledTimes(1);
+    });
 });
