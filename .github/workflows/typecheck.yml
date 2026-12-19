@@ -44,6 +44,9 @@ jobs:
                   NODE_OPTIONS: '--max-old-space-size=4096'
               run: pnpm --filter happy-app typecheck
 
+            - name: Verify Android write gate
+              run: pnpm --filter happy-app test:android-write-gate
+
             - name: Verify Expo Camera scanner transition patch
               run: pnpm test:expo-camera-patch
 

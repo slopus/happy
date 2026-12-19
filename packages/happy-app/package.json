@@ -12,6 +12,8 @@
     "build:project-canvas": "pnpm --filter @paws/dsh-canvas build",
     "export:web": "pnpm build:project-canvas && expo export --platform web && tsx sources/scripts/injectWebLoading.ts && node ../../scripts/build-bots-web.mjs",
     "test": "vitest",
+    "test:android-compatibility": "vitest run sources/test/androidCompatibility.test.ts",
+    "test:android-write-gate": "pnpm test:android-compatibility && vitest run sources/utils/otaRuntimeConfig.test.ts sources/themePacks.test.ts sources/auth/secretKeyBackup.spec.ts sources/components/settings/SettingsScreens.test.tsx sources/__tests__/restoreManual.test.tsx",
     "test:android-media-permissions": "expo config --type introspect --json | node scripts/check-android-media-permissions.js",
     "test:image-batch-native-config": "expo config --type introspect --json | node scripts/check-android-media-permissions.js",
     "perf:session-critical-path": "node scripts/check-session-critical-path.mjs",

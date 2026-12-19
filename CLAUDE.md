@@ -357,6 +357,18 @@ lsof -nP -iTCP:10802 -sTCP:LISTEN
 
 - 推送/拉取前若需代理：`git config --global http.proxy http://127.0.0.1:10802`（https 同理），完成后 `--unset`。
 
+## 七补充、Android 写码检查门禁
+
+每次改动 `packages/happy-app` 中可能影响 Android 的代码、配置、依赖、界面或数据格式时，先阅读并逐项填写 [`docs/development/android-change-checklist.md`](docs/development/android-change-checklist.md)。提交前必须运行类型检查和 Android 写码门禁：
+
+```bash
+cd packages/happy-app
+pnpm typecheck
+pnpm test:android-write-gate
+```
+
+这组门禁检查 Android 原生角色、超时 API、设置与主题回归、密钥恢复格式和 package/channel/runtime 契约。涉及原生模块、权限、package、runtime、Expo plugin 或原生资源时，必须重新构建匹配 APK，不能只发布 OTA。涉及 UI、网络、输入格式或启动行为时，按清单在 API 36 模拟器或实体设备上验收，并在 PR 描述中区分已验证、不适用和尚未验证。未执行实体手机或 TalkBack 验收时，不得把模拟器结果写成全设备通过。
+
 ## 八、本地构建 Android APK 并发布到 GitHub Release
 
 > 在本机直接构建可 sideload 的 Android APK，并作为构建产物发到 GitHub Release（不进 npm、不进商店）。所有命令在 `packages/happy-app/` 下执行。
