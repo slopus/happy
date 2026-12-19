@@ -555,6 +555,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         // on a message, there (`focusIfReady`).
         if firstApply, focusMessageId == nil, plans.contains(where: { $0.id == ChannelChat.dividerId }) {
             transcript.opensAt = AgentChatUltraList.Place(rowId: ChannelChat.dividerId, top: 0)
+            // Cards coming in keep it on screen, even where the channel
+            // opened at its foot because it was short (`keepNewest`).
+            transcript.holds = ChannelChat.dividerId
         }
         var intro: (view: UIView, height: CGFloat)?
         if plans.isEmpty {

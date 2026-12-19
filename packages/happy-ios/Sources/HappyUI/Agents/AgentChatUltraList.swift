@@ -77,6 +77,12 @@ final class AgentChatUltraList: UIView {
     private var holdsPlace = false
     /// The next pass keeps the newest row on the composer (`keepNewest`).
     private var keepsNewest = false
+    /// The row the screen opened on that stays where it is when rows grow
+    /// by themselves (`keepNewest`), until the reader moves the list or
+    /// goes to the newest row: a channel's first unread.
+    var holds: String?
+    /// The next pass keeps `holds` where it is on screen (`keepNewest`).
+    private var keepsHeld = false
     /// How far the list follows the newest row growing by itself
     /// (`ChatFollow.budget`).
     var followBudget: CGFloat = ChatFollow.budget(body: ChatTextStyles.text, scale: .standard) {
@@ -158,7 +164,10 @@ final class AgentChatUltraList: UIView {
         list.accessibilityIdentifier = "transcript"
         list.onScroll = { [weak self] _ in self?.scrolled() }
         list.onVisibleWindowChanged = { [weak self] in self?.scrolled() }
-        list.willBeginDragging = { [weak self] in self?.host?.transcriptWillBeginDragging() }
+        list.willBeginDragging = { [weak self] in
+            self?.holds = nil
+            self?.host?.transcriptWillBeginDragging()
+        }
         list.didEndDragging = { [weak self] in self?.host?.transcriptDidEndDragging() }
         list.onLoadedEdgeReached = { [weak self] edge in
             guard let self, isActive, edge == .top else { return }
@@ -394,7 +403,12 @@ final class AgentChatUltraList: UIView {
         guard submission != submitted || !transition.isImmediate || opens else { return }
         submitted = submission
         if keepsNewest { keepsNewest = followsNewest }
-        defer { keepsNewest = false }
+        // Where the held row is now, before this pass moves anything.
+        let held = keepsHeld ? holds.flatMap(place(of:)) : nil
+        defer {
+            keepsNewest = false
+            keepsHeld = false
+        }
         if holdsPlace {
             holdsPlace = false
             list.stopFollowingBottom()
@@ -412,6 +426,9 @@ final class AgentChatUltraList: UIView {
             opensAt = nil
             let identity = "chat:row:\(place.rowId)"
             target = items.firstIndex { $0.identity == identity }.map { .init(index: $0, identity: identity, pointOffset: Double(place.top)) } ?? .bottom
+        } else if let held, let index = items.firstIndex(where: { $0.identity == "chat:row:\(held.rowId)" }) {
+            // The row held stays where it is; what grows around it moves.
+            target = .init(index: index, identity: items[index].identity, pointOffset: Double(held.top))
         } else {
             // The conversation opens on its newest row.
             target = reveals || keepsNewest || list.items.isEmpty ? .bottom : nil
@@ -495,6 +512,7 @@ final class AgentChatUltraList: UIView {
 
     /// Back to the newest row, following what grows there again.
     func scrollToNewest(animated: Bool) {
+        holds = nil
         followsNewest = true
         opensAt = nil
         list.scrollToBottom(animated: animated && !UIAccessibility.isReduceMotionEnabled)
@@ -511,6 +529,7 @@ final class AgentChatUltraList: UIView {
     /// by the row there (`ChatListPosition.rowTop`), or at the top past
     /// the oldest row.
     func scroll(toDistanceFromNewest distance: CGFloat) {
+        holds = nil
         followsNewest = false
         let distance = max(0, distance)
         for index in list.items.indices.reversed() {
@@ -530,6 +549,15 @@ final class AgentChatUltraList: UIView {
         for index in list.loadedIndexRange {
             guard let row = list.items[index] as? AgentChatRow, let frame = list.settledFrame(at: index), frame.maxY > insets.top else { continue }
             return Place(rowId: row.plan.id, top: frame.minY - insets.top)
+        }
+        return nil
+    }
+
+    /// Where row `id` is now, if it is loaded.
+    private func place(of id: String) -> Place? {
+        for index in list.loadedIndexRange {
+            guard let row = list.items[index] as? AgentChatRow, row.plan.id == id, let frame = list.settledFrame(at: index) else { continue }
+            return Place(rowId: id, top: frame.minY - insets.top)
         }
         return nil
     }
@@ -559,14 +587,21 @@ final class AgentChatUltraList: UIView {
     /// Something grows in rows already shown that the reader didn't ask
     /// for (a web link's card coming in its bubble): at the newest row, the
     /// next pass keeps it on the composer, however much it grows, rather
-    /// than the screen holding still past `followBudget`.
+    /// than the screen holding still past `followBudget`. A row held
+    /// (`holds`) stays where it is instead, the newest row going on under
+    /// the composer.
     func keepNewest() {
-        if followsNewest { keepsNewest = true }
+        if let held = holds, list.items.contains(where: { ($0 as? AgentChatRow)?.plan.id == held }) {
+            keepsHeld = true
+        } else if followsNewest {
+            keepsNewest = true
+        }
     }
 
     /// The reader opened or folded something: it grows or shrinks under
     /// their finger, the rows above it holding still, not the newest row.
     func holdPlace() {
+        holds = nil
         followsNewest = false
         holdsPlace = true
         list.stopFollowingBottom()
