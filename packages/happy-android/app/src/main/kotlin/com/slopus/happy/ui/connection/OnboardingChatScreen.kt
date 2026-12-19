@@ -337,6 +337,8 @@ internal fun OnboardingChatScreen(
     val cards = remember(state.items, live, acts, trouble) { setupCards(state.items, live, acts, trouble) }
     val steadyRoom = remember { SteadyRoom() }
     if (steps != null && (cards.isNotEmpty() || state.input is ChatInput.Theme)) LaunchedEffect(steps) { steps.wake() }
+    // The AI step offered and still open: the person's own computers are looked on for sign-ins to import, as Desktop does.
+    if (steps != null && cards.values.any { it.kind == SetupStepCard.Kind.Inference && it.open }) LaunchedEffect(steps) { steps.lookForSignIns() }
     // A look tried or picked: the whole page, as it was, fades to the page in the new look.
     ThemeFade {
         if (state.steady) {
@@ -566,7 +568,7 @@ internal fun ChatRowContent(
                 compact -> SetupStepResultLine(row.card, ink)
                 // The computer's step has no card: its scan button stands under its message, across the agent's side.
                 row.card.kind == SetupStepCard.Kind.Computer -> ComputerStepFoot(row.card, ink, onAction = { steps?.perform(it, row.card) })
-                else -> SetupStepCardView(row.card, ink, onAction = { steps?.perform(it, row.card) })
+                else -> SetupStepCardView(row.card, ink, onAction = { steps?.perform(it, row.card) }, onImport = { steps?.import(it) })
             }
         }
         // Where something was offered it waits for that to fade: never drawn over the options or the field.

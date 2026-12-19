@@ -23,7 +23,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.InferenceDiscovery
+import com.slopus.happy.agent.string
 import com.slopus.happy.agent.AndroidLoopbackCallbacks
 import com.slopus.happy.agent.CloudDestination
 import com.slopus.happy.agent.CloudProviders
@@ -61,6 +64,10 @@ import com.slopus.happy.ui.theme.ThemeSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -85,6 +92,32 @@ import kotlinx.serialization.json.JsonPrimitive
 internal object ChatApprovals {
     /** By connection: the computer approved, by its name where the sign-in had one. */
     val approved = MutableStateFlow(emptyMap<String, String?>())
+}
+
+/**
+ * The AI step's rows for [look] at the person's own computer [computerId] ([name]): each sign-in or key found there
+ * that the server can take, subscriptions first, as it stands; or, with none, that it is being looked on, or that
+ * nothing is there. A computer read but never looked on yet is being looked on: the search follows at once.
+ */
+internal fun foundOn(computerId: String, name: String?, look: InferenceDiscovery, importing: Set<String>, refused: Map<String, String?>): List<FoundSignIn> {
+    val items = look.items
+        .filter { it.result != InferenceDiscovery.Result.Unsupported && it.result != InferenceDiscovery.Result.Duplicate }
+        .sortedBy { if (it.subscription) 0 else 1 }
+    if (items.isEmpty()) {
+        val searching = look.moving || look.status == InferenceDiscovery.Status.None || look.mode == InferenceDiscovery.Mode.Import
+        return listOf(FoundSignIn(computerId, name, if (searching) FoundSignIn.State.Looking else FoundSignIn.State.NoneFound))
+    }
+    return items.map { item ->
+        val id = "$computerId/${item.id}"
+        val state = when {
+            id in refused -> FoundSignIn.State.Failed(refused[id])
+            item.result == InferenceDiscovery.Result.Imported -> FoundSignIn.State.Imported
+            item.result is InferenceDiscovery.Result.Failed -> FoundSignIn.State.Failed(item.result.message)
+            id in importing || look.mode == InferenceDiscovery.Mode.Import && item.result == InferenceDiscovery.Result.Checking -> FoundSignIn.State.Importing
+            else -> FoundSignIn.State.Ready
+        }
+        FoundSignIn(id, name, state, item.provider, item.service, item.plan, key = !item.subscription)
+    }
 }
 
 /** Each gate as a setup step stands: done or skipped as the server says; a plugins gate also says each plugin, as `plugins:<id>`. */
@@ -168,12 +201,36 @@ internal class CloudSetupSteps(
     private val runs = HashMap<String, Job>()
     private var kept: ChatLook? = null
 
-    override val live: StateFlow<Map<String, SetupStepLive>> = combine(gates, marks, computer, linking) { gates, marks, computer, linking ->
+    /** The person's own computers, by id, with their names, as the computer step lists them: where the AI step looks. */
+    private val mine = MutableStateFlow(emptyMap<String, String?>())
+
+    /** The AI step's card was offered ([lookForSignIns]): only then are the computers looked on. */
+    private val looking = MutableStateFlow(false)
+
+    /** Each computer's look for sign-ins, by its id: the search, with what imports made of its findings. */
+    private val looks = MutableStateFlow(emptyMap<String, InferenceDiscovery>())
+
+    /** Found sign-ins on their way in, by [FoundSignIn.id], until their computer's look says what became of them. */
+    private val importing = MutableStateFlow(emptySet<String>())
+
+    /** Imports refused before their computer took them, by [FoundSignIn.id], with why where the server said. */
+    private val refused = MutableStateFlow(emptyMap<String, String?>())
+
+    /** A computer's look is read again now, by its id: its server's hint, or an import asked for. */
+    private val pokes = HashMap<String, Channel<Unit>>()
+
+    /** What the AI step's card lists: each own computer's findings, or that it is being looked on, or that it has none. */
+    private val found: StateFlow<List<FoundSignIn>> = combine(mine, looks, importing, refused) { mine, looks, importing, refused ->
+        mine.flatMap { (id, name) -> foundOn(id, name, looks[id] ?: return@flatMap emptyList(), importing, refused) }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    override val live: StateFlow<Map<String, SetupStepLive>> = combine(gates, marks, computer, linking, found) { gates, marks, computer, linking, found ->
         // The server's word of a gate wins; until it has one, what was started here shows.
         val live = gates + marks.filter { (key, _) -> gates[key]?.phase.let { it == null || it == SetupStepCard.Phase.Pending } }
             .mapValues { (key, phase) -> SetupStepLive(phase, gates[key]?.required ?: false) }
-        // The computer's step names the computer it waits on, joins and links.
-        live["computer"]?.let { step -> live + ("computer" to step.copy(subject = computer, linking = linking && step.phase == SetupStepCard.Phase.Waiting)) } ?: live
+        // The computer's step names the computer it waits on, joins and links; the AI step, what was found on it.
+        val named = live["computer"]?.let { step -> live + ("computer" to step.copy(subject = computer, linking = linking && step.phase == SetupStepCard.Phase.Waiting)) } ?: live
+        named["inference"]?.takeIf { found.isNotEmpty() }?.let { step -> named + ("inference" to step.copy(found = found)) } ?: named
     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** The server's own word of the gates ([gates]), never what was started here ([marks]). */
@@ -225,15 +282,34 @@ internal class CloudSetupSteps(
             trouble.value = false
             acts.value = true
             kept?.let(::save)
+            // This phone is the app the mobileApp step asks for: its card says so in one line, and its push
+            // registration for the server is made where notifications are allowed.
+            mark("mobileApp", SetupStepCard.Phase.Done())
+            runCatching { graph.cloudPush.refresh() }
             val driver = session?.onboarding ?: return@launch
             // Read once as its link starts, the chat on screen ([AgentSessions.chatShown]), then once for each
             // `onboarding.updated` of its stream ([OnboardingDriver]).
             driver.answered.filterNotNull().collectLatest { answer ->
                 gates.value = answer.setupLive()
+                // The person's own computers, and any the AI step says it found sign-ins on.
+                val own = (answer.gate("computer")?.kind as? OnboardingGate.Kind.Computer)?.mine.orEmpty()
+                val found = (answer.gate("inference")?.kind as? OnboardingGate.Kind.Inference)?.found.orEmpty()
+                mine.value = found + own.mapValues { (id, name) -> name ?: found[id] }
                 // Desktop signed in with the grant this phone approved: the computer is joining now.
                 val handoff = answer.desktopHandoff
                 if (handoff != null && (handoff.pairRedeemed || handoff.desktop == true || handoff.state == DesktopHandoff.State.Desktop ||
                         handoff.state == DesktopHandoff.State.Paired)) linking.value = true
+            }
+        }
+        scope.launch {
+            // The AI step's card offered and the phone in: each of the person's own computers is looked on for sign-ins.
+            combine(connection, looking) { id, on -> id.takeIf { on } }.filterNotNull().first()
+            val session = session ?: return@launch
+            launch {
+                session.events.filter { it.type == InferenceDiscovery.EVENT }.collect { event -> event.data.string("computerId")?.let(::poke) }
+            }
+            mine.map { it.keys }.distinctUntilChanged().collectLatest { computers ->
+                coroutineScope { computers.forEach { id -> launch { follow(session, id) } } }
             }
         }
         scope.launch {
@@ -253,6 +329,88 @@ internal class CloudSetupSteps(
         }
     }
 
+
+    override fun lookForSignIns() {
+        looking.value = true
+    }
+
+    override fun import(found: FoundSignIn) {
+        val session = session ?: return retry()
+        val (computerId, itemId) = found.id.split('/', limit = 2).takeIf { it.size == 2 } ?: return
+        val look = looks.value[computerId] ?: return
+        if (found.id in importing.value) return
+        importing.update { it + found.id }
+        refused.update { it - found.id }
+        scope.launch {
+            try {
+                apply(computerId, InferenceDiscovery.import(session.client, computerId, itemId, look.scope))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // One already going is read instead; anything else is said on its row, with Try again.
+                if ((e as? AgentApiException)?.status != 409) {
+                    importing.update { it - found.id }
+                    refused.update { it + (found.id to (e as? AgentApiException)?.message) }
+                }
+            }
+            poke(computerId)
+        }
+    }
+
+    /** [answer] as [computerId]'s look: an import's over the search it took from. */
+    private fun apply(computerId: String, answer: InferenceDiscovery) {
+        looks.update { looks -> looks + (computerId to (looks[computerId]?.merge(answer) ?: answer)) }
+        // What the computer settled is no longer on its way; the run over, nothing of it is.
+        val over = answer.mode == InferenceDiscovery.Mode.Import && (answer.status == InferenceDiscovery.Status.Done || answer.status == InferenceDiscovery.Status.Failed)
+        val settled = answer.items.filter { it.result != InferenceDiscovery.Result.Checking && it.result != InferenceDiscovery.Result.Available }.map { "$computerId/${it.id}" }
+        importing.update { going -> going.filterNot { it in settled || over && it.startsWith("$computerId/") }.toSet() }
+        if (over) session?.let(::refresh)
+    }
+
+    private fun poke(computerId: String) {
+        synchronized(pokes) { pokes[computerId] }?.trySend(Unit)
+    }
+
+    /**
+     * Follows [computerId]'s look while the chat's steps last: read once, asked for once where nothing was looked for
+     * yet, then read again on each of its server's hints, and every few seconds while it, or an import from it, goes
+     * on (as Desktop does). Not one of the person's own after all: nothing is listed for it.
+     */
+    private suspend fun follow(session: AgentSession, computerId: String) {
+        val wake = Channel<Unit>(Channel.CONFLATED)
+        synchronized(pokes) { pokes[computerId] = wake }
+        var asked = false
+        while (true) {
+            val look = try {
+                InferenceDiscovery.read(session.client, computerId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AgentApiException) {
+                if (e.status == 404) return looks.update { it - computerId }
+                null
+            } catch (_: Exception) {
+                null
+            }
+            if (look != null) {
+                apply(computerId, look)
+                // Never looked on, or only imported from: a search, once. The computer reads its own files; nothing is kept.
+                val known = looks.value[computerId]?.items.orEmpty()
+                if (!asked && (look.status == InferenceDiscovery.Status.None || look.mode == InferenceDiscovery.Mode.Import && known.isEmpty())) {
+                    asked = true
+                    try {
+                        apply(computerId, InferenceDiscovery.search(session.client, computerId))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Already going (409), or not now: read again below.
+                    }
+                    continue
+                }
+            }
+            val going = looks.value[computerId]?.moving != false || importing.value.any { it.startsWith("$computerId/") }
+            if (going) withTimeoutOrNull(DISCOVERY_POLL_MS) { wake.receive() } else wake.receive()
+        }
+    }
 
     private fun mark(key: String, phase: SetupStepCard.Phase?) = marks.update { if (phase == null) it - key else it + (key to phase) }
 
@@ -301,7 +459,9 @@ internal class CloudSetupSteps(
             SetupStepAction.More -> if (card.kind == SetupStepCard.Kind.Inference) sheet = Sheet.Providers
             SetupStepAction.Primary -> when (card.kind) {
                 SetupStepCard.Kind.Computer -> run(card) { page?.scan?.invoke() }
-                SetupStepCard.Kind.Inference -> sheet = Sheet.Provider(AiProvider.ChatGpt)
+                // The focused provider's find imported, else its sign-in; ChatGPT's where none is named.
+                SetupStepCard.Kind.Inference -> card.focusedFound?.let(::import)
+                    ?: run { sheet = Sheet.Provider(if (card.aiFocus == "claude") AiProvider.Claude else AiProvider.ChatGpt) }
                 SetupStepCard.Kind.GitHub, SetupStepCard.Kind.GitLab -> run(card, stays = true) {
                     val key = card.focus ?: return@run
                     val plugins = PluginsSource(ClusterPlugins(client) { session.permissions.value.allows(Permission.MCP_MANAGE) }, session.events, scope)
@@ -320,6 +480,9 @@ internal class CloudSetupSteps(
                     }
                 }
                 SetupStepCard.Kind.Plugins -> page?.open?.invoke(PluginsRoute(session.connectionId))
+                // The walk's own screen for the gate, as outside the chat: the card turns once the server says it is done.
+                SetupStepCard.Kind.Profile, SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit, SetupStepCard.Kind.MobileApp ->
+                    page?.open?.invoke(com.slopus.happy.ui.gates.ChatGateRoute(session.connectionId, card.step))
                 SetupStepCard.Kind.Teammates -> run(card) {
                     TeamInvites.invite(client, null).link?.let { page?.share?.invoke(it) }
                     refresh(session)
@@ -359,6 +522,9 @@ internal class CloudSetupSteps(
 
         /** How long a card works on a step that goes on in the browser before it is the person's again. */
         private const val PATIENCE_MS = 120_000L
+
+        /** How often a look, or an import from it, is read while it goes on, besides its server's hints: Desktop's. */
+        private const val DISCOVERY_POLL_MS = 5_000L
     }
 }
 

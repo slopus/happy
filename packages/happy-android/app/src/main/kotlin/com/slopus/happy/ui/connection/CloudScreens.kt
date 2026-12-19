@@ -2384,6 +2384,8 @@ internal fun CloudProfileScreen(
     onBack: (() -> Unit)?,
     /** Continue's `control_used` name: a gate's own on onboarding's profile step. */
     saveControl: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.ProfileSave,
+    /** The picture over the name; false asks for the name alone (the onboarding chat's profile card). */
+    withPhoto: Boolean = true,
 ) {
     // The cursor after a suggested name, as iOS: ready to add to it or take it.
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(suggested.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }
@@ -2408,7 +2410,7 @@ internal fun CloudProfileScreen(
         primary = CloudAction(stringResource(R.string.common_continue), { onSubmit(name) }, enabled = name.isNotBlank() && !saving, loading = saving, control = saveControl),
         onBack = onBack,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
-        top = { ProfilePicturePicker(photo, seed, enabled = !saving, onChoosePhoto) },
+        top = if (withPhoto) ({ ProfilePicturePicker(photo, seed, enabled = !saving, onChoosePhoto) }) else null,
         // Continue held above the keyboard, as onboarding's steps are.
         pinActions = true,
     ) {

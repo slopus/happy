@@ -81,7 +81,12 @@ class OnboardingChatStepsTest {
         assertEquals(SetupStepCard.Phase.Waiting, setupCards(offered, waiting).getValue("a1").phase)
         assertTrue(setupCards(offered, waiting).getValue("a1").open)
         assertEquals(SetupStepCard.Phase.Done("Paired"), setupCards(offered + result("r1", "computer", "Paired"), waiting).getValue("a1").phase)
-        assertEquals(SetupStepCard.Kind.Other, SetupStepCard("a", "payment").kind)
+        // Every step is the phone's to do, as on Desktop: only one it doesn't know is Other.
+        assertEquals(SetupStepCard.Kind.Credit, SetupStepCard("a", "payment").kind)
+        assertEquals(SetupStepCard.Kind.Card, SetupStepCard("a", "paymentMethod").kind)
+        assertEquals(SetupStepCard.Kind.Profile, SetupStepCard("a", "profile").kind)
+        assertEquals(SetupStepCard.Kind.MobileApp, SetupStepCard("a", "mobileApp").kind)
+        assertEquals(SetupStepCard.Kind.Other, SetupStepCard("a", "someday").kind)
     }
 
     @Test fun theStepsOwnItemIsNeverABubbleAndTheAgentsNextWordsStartATurn() {
@@ -177,5 +182,19 @@ class OnboardingChatStepsTest {
         assertTrue(onboarding.interviewed)
         assertEquals(ChatAvatar.Happy, onboarding.interviewAvatar)
         assertFalse(CloudOnboarding.parse(Json.parseToJsonElement("""{"finished":false,"gates":[]}""") as JsonObject).interviewed)
+    }
+
+    /** The AI step named for Claude (`offers_focus: claude`): Claude's find first, and the card's action imports it. */
+    @Test fun anAiStepFocusedOnClaudeImportsWhatTheComputerHas() {
+        val offered = listOf(ChatItem("a1", ChatRole.Agent, "Use your Claude plan?", null, "", offersStep = "inference", offersFocus = "claude"))
+        val gpt = FoundSignIn("c1/gpt", "Mac", FoundSignIn.State.Ready, "codex", "ChatGPT", "plus")
+        val claude = FoundSignIn("c1/claude", "Mac", FoundSignIn.State.Ready, "claude-code", "Claude", "max")
+        val card = setupCards(offered, mapOf("inference" to SetupStepLive(found = listOf(gpt, claude)))).getValue("a1")
+        assertEquals(listOf("c1/claude", "c1/gpt"), card.found.map { it.id })
+        assertEquals(claude, card.focusedFound)
+        // Nothing of Claude's found: its sign-in instead; an unknown focus is none.
+        assertEquals(null, card.copy(found = listOf(gpt)).focusedFound)
+        assertEquals("claude", card.aiFocus)
+        assertEquals(null, card.copy(focus = "gemini").aiFocus)
     }
 }

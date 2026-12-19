@@ -108,6 +108,15 @@ internal object SetupStepCardSpec {
     val name = happyTextStyle(fontSize = 14, lineHeight = 19)
     val lookPadding = 14.dp
     val pickGap = 10.dp
+    /** A found sign-in's row: its mark, what it is and where, and its Import, one height in every state. */
+    val foundGap = 8.dp
+    val foundRow = 52.dp
+    val foundMark = 32.dp
+    val foundMarkRadius = 9.dp
+    val foundGlyph = 18.dp
+    val importWidth = 100.dp
+    val foundTitle = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold)
+    val foundNote = happyTextStyle(fontSize = 13, lineHeight = 17)
 }
 
 object SetupStepCardTags {
@@ -125,6 +134,10 @@ object SetupStepCardTags {
     const val THEMES = "onboarding-chat-themes"
     fun look(id: String) = "onboarding-chat-theme-$id"
     const val PICK = "onboarding-chat-theme-pick"
+    /** The AI step's sign-ins found on the person's own computers ([FoundSignInRow]). */
+    const val FOUND = "onboarding-chat-found"
+    fun found(id: String) = "onboarding-chat-found-$id"
+    const val IMPORT = "onboarding-chat-found-import"
 }
 
 /** A card's words, as it stands. */
@@ -174,11 +187,17 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
             if (!card.required) other = s(R.string.cloud_chat_step_later) to SetupStepAction.Skip
         }
         SetupStepCard.Kind.Inference -> {
+            val claude = card.aiFocus == "claude"
+            val focused = card.focusedFound
             name = s(R.string.cloud_chat_step_inference_title)
-            body = s(R.string.cloud_chat_step_inference_body)
-            primary = s(R.string.cloud_chat_step_inference_primary)
-            busy = s(R.string.cloud_chat_step_inference_busy)
-            waiting = s(R.string.cloud_chat_step_inference_waiting)
+            body = s(if (claude) R.string.cloud_chat_step_inference_body_claude else R.string.cloud_chat_step_inference_body)
+            primary = when {
+                focused != null -> stringResource(R.string.cloud_chat_found_import_named, foundWhat(focused))
+                claude -> s(R.string.cloud_chat_step_inference_primary_claude)
+                else -> s(R.string.cloud_chat_step_inference_primary)
+            }
+            busy = if (focused != null) s(R.string.cloud_chat_found_importing) else s(R.string.cloud_chat_step_inference_busy)
+            waiting = s(if (claude) R.string.cloud_chat_step_inference_waiting_claude else R.string.cloud_chat_step_inference_waiting)
             skipped = s(R.string.cloud_chat_step_inference_skipped)
             other = s(R.string.tools_ask_user_question_other) to SetupStepAction.More
         }
@@ -214,6 +233,40 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
             waiting = s(R.string.cloud_chat_step_teammates_waiting)
             skipped = s(R.string.cloud_chat_step_teammates_skipped)
         }
+        // The walk's own screens for these, opened from the card ([com.slopus.happy.ui.gates.ChatGateRoute]).
+        SetupStepCard.Kind.Profile -> {
+            name = s(R.string.cloud_chat_step_profile_title)
+            body = s(R.string.cloud_chat_step_profile_body)
+            primary = s(R.string.cloud_chat_step_profile_primary)
+            busy = s(R.string.cloud_chat_step_working)
+            waiting = s(R.string.cloud_chat_step_working)
+            skipped = s(R.string.cloud_chat_step_other_skipped)
+        }
+        SetupStepCard.Kind.Card -> {
+            name = s(R.string.cloud_onboarding_card_title)
+            body = s(R.string.cloud_onboarding_card_body)
+            primary = s(R.string.cloud_chat_step_card_primary)
+            busy = s(R.string.cloud_chat_step_payment_waiting)
+            waiting = s(R.string.cloud_chat_step_payment_waiting)
+            skipped = s(R.string.cloud_chat_step_other_skipped)
+        }
+        SetupStepCard.Kind.Credit -> {
+            name = s(R.string.cloud_onboarding_credit_title)
+            body = s(if (card.required) R.string.cloud_onboarding_credit_body_required else R.string.cloud_onboarding_credit_body)
+            primary = s(R.string.cloud_chat_step_credit_primary)
+            busy = s(R.string.cloud_chat_step_payment_waiting)
+            waiting = s(R.string.cloud_chat_step_payment_waiting)
+            skipped = s(R.string.cloud_chat_step_other_skipped)
+        }
+        // This phone is the app: what it came to, one line ([SetupStepResultLine]); notifications, while it is open.
+        SetupStepCard.Kind.MobileApp -> {
+            name = s(R.string.cloud_onboarding_step_mobile_app)
+            body = s(R.string.cloud_onboarding_notifications_body)
+            primary = s(R.string.cloud_onboarding_notifications_title)
+            busy = s(R.string.cloud_chat_step_working)
+            waiting = s(R.string.cloud_chat_step_working)
+            skipped = s(R.string.cloud_chat_step_other_skipped)
+        }
         SetupStepCard.Kind.Other -> {
             name = card.step.replaceFirstChar(Char::uppercase)
             body = s(R.string.cloud_chat_step_other_body)
@@ -225,6 +278,7 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
     }
     val done = s(R.string.cloud_chat_step_done)
     val linked = card.subject?.takeIf { card.kind == SetupStepCard.Kind.Computer }?.let { stringResource(R.string.cloud_chat_step_computer_linked, it) }
+        ?: s(R.string.cloud_chat_step_mobile_done).takeIf { card.kind == SetupStepCard.Kind.MobileApp && (card.phase as? SetupStepCard.Phase.Done)?.label.isNullOrEmpty() }
     return when (val phase = card.phase) {
         // The phone isn't in yet: its one action spins while it gets there, or is Try again once that failed.
         SetupStepCard.Phase.Pending if !card.acts -> SetupStepWords(
@@ -273,7 +327,7 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
  * saying "Continued below" beside a down arrow.
  */
 @Composable
-internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (SetupStepAction) -> Unit, modifier: Modifier = Modifier) {
+internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (SetupStepAction) -> Unit, modifier: Modifier = Modifier, onImport: (FoundSignIn) -> Unit = {}) {
     val spec = SetupStepCardSpec
     val words = setupStepWords(card)
     val dark = HappyTheme.colors.dark
@@ -311,6 +365,15 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().testTag(SetupStepCardTags.BODY),
         )
+        // The AI step: what was found on the person's own computers, between how it is done and its own actions.
+        if (card.found.isNotEmpty() && card.phase != SetupStepCard.Phase.Continued) {
+            Spacer(Modifier.height(spec.foundGap))
+            Column(Modifier.fillMaxWidth().testTag(SetupStepCardTags.FOUND), verticalArrangement = Arrangement.spacedBy(spec.foundGap)) {
+                for (found in card.found) {
+                    androidx.compose.runtime.key(found.id) { FoundSignInRow(found, ink, dark, enabled = card.open && card.acts, onImport = { onImport(found) }) }
+                }
+            }
+        }
         Spacer(Modifier.height(spec.footGap))
         // What the foot holds: the actions, or the result's box.
         val acting = card.phase == SetupStepCard.Phase.Pending || card.phase == SetupStepCard.Phase.Working
@@ -510,6 +573,110 @@ private fun StepResult(phase: SetupStepCard.Phase, text: String, ink: Color, dar
     }
 }
 
+/** The provider row whose mark a found sign-in wears, by its vendor as the runner names it. */
+internal fun foundMark(provider: String): com.slopus.happy.ui.gates.AiProvider = when (provider) {
+    "codex", "openai" -> com.slopus.happy.ui.gates.AiProvider.ChatGpt
+    "claude-code", "anthropic" -> com.slopus.happy.ui.gates.AiProvider.Claude
+    "grok", "xai" -> com.slopus.happy.ui.gates.AiProvider.Xai
+    "bedrock" -> com.slopus.happy.ui.gates.AiProvider.Bedrock
+    else -> com.slopus.happy.ui.gates.AiProvider.Custom
+}
+
+/** What a found sign-in is: "Claude Max", "OpenAI API key", "ChatGPT sign-in". */
+@Composable
+internal fun foundWhat(found: FoundSignIn): String = when {
+    found.key -> stringResource(R.string.cloud_chat_found_key, found.service)
+    found.plan != null -> "${found.service} ${found.plan.replaceFirstChar(Char::uppercase)}"
+    else -> stringResource(R.string.cloud_chat_found_sign_in, found.service)
+}
+
+/** What a found sign-in is, where: "Claude Max on MacBook", "OpenAI API key on your computer". */
+@Composable
+internal fun foundTitle(found: FoundSignIn): String {
+    val what = foundWhat(found)
+    return found.computer?.let { stringResource(R.string.cloud_chat_found_on, what, it) } ?: stringResource(R.string.cloud_chat_found_on_yours, what)
+}
+
+/**
+ * One found sign-in on the AI step's card, [SetupStepCardSpec.foundRow] tall in every state so nothing moves as it
+ * turns: the provider's mark, "Claude Max on MacBook", and at its end Import, spinning while it goes, then a green
+ * check and Imported; one that failed says why under it, with Try again. A computer being looked on has a spinner and
+ * says so; one with nothing found, a quiet dash.
+ */
+@Composable
+internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabled: Boolean, onImport: () -> Unit) {
+    val spec = SetupStepCardSpec
+    val shape = RoundedCornerShape(spec.foundMarkRadius)
+    Row(
+        Modifier.fillMaxWidth().height(spec.foundRow).testTag(SetupStepCardTags.found(found.id)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (found.state) {
+            FoundSignIn.State.Looking, FoundSignIn.State.NoneFound -> Box(
+                Modifier.size(spec.foundMark).clip(shape).background(ink.copy(alpha = if (dark) 0.14f else 0.07f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (found.state == FoundSignIn.State.Looking) {
+                    CircularProgressIndicator(modifier = Modifier.size(spec.foundGlyph - 2.dp), color = ink.copy(alpha = 0.7f), strokeWidth = 2.dp)
+                } else {
+                    Icon(Ionicon.RemoveCircleOutline, spec.foundGlyph, ink.copy(alpha = 0.5f))
+                }
+            }
+            else -> com.slopus.happy.ui.gates.AiMark(foundMark(found.provider), size = spec.foundMark, radius = spec.foundMarkRadius, glyph = spec.foundGlyph)
+        }
+        Spacer(Modifier.width(spec.tileGap))
+        Column(Modifier.weight(1f)) {
+            val title = when (found.state) {
+                FoundSignIn.State.Looking -> found.computer?.let { stringResource(R.string.cloud_chat_found_looking, it) } ?: stringResource(R.string.cloud_chat_found_looking_yours)
+                FoundSignIn.State.NoneFound -> found.computer?.let { stringResource(R.string.cloud_chat_found_none, it) } ?: stringResource(R.string.cloud_chat_found_none_yours)
+                else -> foundWhat(found)
+            }
+            val quiet = found.state == FoundSignIn.State.Looking || found.state == FoundSignIn.State.NoneFound
+            Text(
+                title,
+                style = if (quiet) spec.foundNote else spec.foundTitle,
+                color = if (quiet) ink.copy(alpha = StartSpec.SECONDARY_ALPHA) else ink,
+                maxLines = if (quiet) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // Where it was found, under what it is; why it failed, in its place.
+            if (!quiet) {
+                val failed = found.state as? FoundSignIn.State.Failed
+                Text(
+                    failed?.let { it.message ?: stringResource(R.string.cloud_chat_found_failed) }
+                        ?: found.computer?.let { stringResource(R.string.cloud_chat_found_where, it) } ?: stringResource(R.string.cloud_chat_found_where_yours),
+                    style = spec.foundNote,
+                    color = if (failed != null) HappyTheme.colors.textDestructive else ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        when (found.state) {
+            FoundSignIn.State.Ready, FoundSignIn.State.Importing, is FoundSignIn.State.Failed -> {
+                Spacer(Modifier.width(spec.foundGap))
+                RoundButton(
+                    title = stringResource(if (found.state is FoundSignIn.State.Failed) R.string.team_server_try_again else R.string.cloud_chat_found_import),
+                    onClick = onImport,
+                    // One width in every state (Import, Importing, Try again): the title beside it never moves.
+                    modifier = Modifier.width(spec.importWidth).testTag(SetupStepCardTags.IMPORT),
+                    size = RoundButtonSize.Small,
+                    enabled = enabled && found.state != FoundSignIn.State.Importing,
+                    loading = found.state == FoundSignIn.State.Importing,
+                    // The spinner alone: the row says what it is.
+                )
+            }
+            FoundSignIn.State.Imported -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(spec.foundGap))
+                Icon(Ionicon.CheckmarkCircle, spec.foundGlyph, HappyTheme.colors.success)
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.cloud_chat_found_imported), style = spec.foundNote, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
+            }
+            else -> Unit
+        }
+    }
+}
+
 /** A step's picture on its tile: the tool's own logo, else a glyph in the ink. */
 @Composable
 private fun StepTile(kind: SetupStepCard.Kind, ink: Color, dark: Boolean) {
@@ -531,6 +698,9 @@ private fun StepTile(kind: SetupStepCard.Kind, ink: Color, dark: Boolean) {
                 SetupStepCard.Kind.Inference -> Ionicon.SparklesOutline
                 SetupStepCard.Kind.Plugins -> Ionicon.ExtensionPuzzleOutline
                 SetupStepCard.Kind.Teammates -> Ionicon.PeopleOutline
+                SetupStepCard.Kind.Profile -> Ionicon.PersonOutline
+                SetupStepCard.Kind.MobileApp -> Ionicon.PhonePortraitOutline
+                SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit -> Ionicon.CardOutline
                 else -> Ionicon.CheckboxOutline
             },
             spec.glyph,

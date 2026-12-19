@@ -127,16 +127,22 @@ data class OnboardingGate(
     sealed interface Kind {
         data object Profile : Kind
         /** [connected]: the team's or the person's own providers; [freeModel]: the operator's free model runs meanwhile. */
-        data class Inference(val connected: List<String>, val freeModel: Boolean) : Kind
+        /**
+         * [found]: the person's own computers whose last look found sign-ins to import (`data.found`), by id, each with
+         * its name where it has one ([com.slopus.happy.agent.InferenceDiscovery]).
+         */
+        data class Inference(val connected: List<String>, val freeModel: Boolean, val found: Map<String, String?> = emptyMap()) : Kind
         /** The plugins asked for; with none required, any one active completes it. */
         data class Plugins(val required: List<String>, val plugins: List<Plugin>) : Kind {
             data class Plugin(val id: String, val name: String, val required: Boolean, val active: Boolean)
         }
         /**
          * One of the person's computers runs their agents' work: added on a computer, so a phone passes it over
-         * ([OnboardingPlan.passesOver]). [own]: one of the person's own computers runs work now.
+         * ([OnboardingPlan.passesOver]). [own]: one of the person's own computers runs work now. [mine]: the
+         * person's own computers, by id, each with its name where it has one: what the AI step looks on for
+         * sign-ins to import ([com.slopus.happy.agent.InferenceDiscovery]).
          */
-        data class Computer(val own: Boolean = false) : Kind
+        data class Computer(val own: Boolean = false, val mine: Map<String, String?> = emptyMap()) : Kind
         data class Teammates(val invited: Boolean, val members: Int) : Kind
         /** [registered]: a live push registration from a phone. */
         data class MobileApp(val registered: Boolean, val appStoreUrl: String?, val playStoreUrl: String?) : Kind
@@ -224,8 +230,16 @@ data class OnboardingGate(
 
         private fun kind(id: String, data: JsonObject): Kind = when (id) {
             "profile" -> Kind.Profile
-            "computer" -> Kind.Computer(data["own"].bool ?: false)
-            "inference" -> Kind.Inference(data["connected"].strings.orEmpty(), data["freeModel"].bool ?: false)
+            "computer" -> Kind.Computer(
+                data["own"].bool ?: false,
+                // Only the person's own and the team's shared ones are listed; a private one is theirs.
+                data["computers"].arr.orEmpty().mapNotNull { it.obj }.filter { it["access"].str == "private" }
+                    .mapNotNull { c -> c["id"].str?.let { id -> id to c["name"].str?.takeIf(String::isNotBlank) } }.toMap(),
+            )
+            "inference" -> Kind.Inference(
+                data["connected"].strings.orEmpty(), data["freeModel"].bool ?: false,
+                data["found"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull { f -> f["computerId"].str?.let { id -> id to f["computer"].str?.takeIf(String::isNotBlank) } }.toMap(),
+            )
             "plugins" -> Kind.Plugins(
                 data["required"].strings.orEmpty(),
                 data["plugins"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull { p ->
