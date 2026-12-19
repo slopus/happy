@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.forms
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -110,23 +112,36 @@ class FormTrayTest {
     }
 
     @Test
-    fun aCollapsedTrayShowsItsFirstCardAndExpandsToAll() {
+    fun theTrayShowsOneFormAndPagesThroughThem() {
         val tray = FormTrayState(Source())
         val pending = FormOrder.pending(listOf(question, impostor, join), "a")
         rule.setHappyContent { FormTray(pending, tray) }
         rule.node(FormTags.card("f1")).assertExists()
         rule.node(FormTags.card("f2")).assertDoesNotExist()
-        rule.onNodeWithText("3 waiting").assertExists()
-        // The system form wears Happy's badge, the agents' never do.
-        rule.onAllNodesWithTag(FormTags.ORIGIN, useUnmergedTree = true).assertCountEquals(1)
-        rule.node(FormTags.BLOCKED).assertExists()
-        rule.onNodeWithText("Action blocked: join private computer “core”", substring = true, useUnmergedTree = true).assertExists()
-        rule.node(FormTags.TRAY_HEADER).performClick()
+        rule.onNodeWithText("1 of 3", useUnmergedTree = true).assertExists()
+        // The system form says Happy; the agents' say Agent, whatever they claim.
+        rule.onNodeWithText("Happy", useUnmergedTree = true).assertExists()
+        rule.node(FormTags.NEXT).performClick()
         rule.waitForIdle()
         rule.node(FormTags.card("f2")).assertExists()
-        rule.node(FormTags.card("f3")).assertExists()
-        rule.onAllNodesWithTag(FormTags.ORIGIN, useUnmergedTree = true).assertCountEquals(3)
-        rule.onAllNodesWithText("Agent", useUnmergedTree = true).assertCountEquals(2)
+        rule.node(FormTags.card("f1")).assertDoesNotExist()
+        rule.onNodeWithText("2 of 3", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Agent", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun anAnsweredFormGivesWayToTheNext() {
+        val tray = FormTrayState(Source())
+        var pending by androidx.compose.runtime.mutableStateOf(FormOrder.pending(listOf(question, impostor, join), "a"))
+        rule.setHappyContent { FormTray(pending, tray) }
+        rule.node(FormTags.card("f1")).assertExists()
+        pending = pending.drop(1)
+        rule.waitForIdle()
+        rule.node(FormTags.card("f2")).assertExists()
+        rule.onNodeWithText("1 of 2", useUnmergedTree = true).assertExists()
+        pending = emptyList()
+        rule.waitForIdle()
+        rule.node(FormTags.TRAY).assertDoesNotExist()
     }
 
     private class Source : FormSource {

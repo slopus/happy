@@ -3499,17 +3499,21 @@ by `FormWire`), `FormSource`, the one seam to the server, with
 critical-red, and only a system form names the action it blocks. The
 `topLabel` is shown verbatim, in the chat list too (styled by
 `summary.security` alone), and a record's verb is the form's `outcome`,
-never guessed from a button. `ui/forms/FormViews.kt` draws the tray over the
-composer (`ConversationScreen(formTray = …)`: the first card in tray order,
-up to two slivers and "N waiting" / Show all), each card (countdown red in
-its last 30 s, ```diff fences as the chat's diff, the Gen UI document's
-fields and submits or the `actions` alone, a write-only field for a secret),
-the transcript's one line (`ConversationRow.FormRecord`, `FormRecordRow`) and
-home's label and count (`AgentFeedRow.Conversation.forms`). Nothing reads
-`HttpFormSource` yet: it waits for health's `capabilities.genuiForms`. Debug
+never guessed from a button. `ui/forms/FormViews.kt` draws the tray over
+the composer (`ConversationScreen(formTray = …)`) the way Steve asked
+(2026-12-19, "too loud"): one calm card at a time in neutral surface colours,
+no red frame, pill or stack. The top label carries security, critical and
+urgent in words, with only a small glyph (muted red for system security);
+"2 of 4" with ‹ › and a swipe pages between forms; an answered form gives way
+to the next, and the tray goes with the last. The foot says who raised it
+("Happy" or "Agent") and the time left in plain figures, red only in its
+last 10 s. A ```diff fence folds behind "Show changes". The transcript keeps
+one line per settled form (`ConversationRow.FormRecord`, `FormRecordRow`);
+home shows the label in textSecondary and a neutral count
+(`AgentFeedRow.Conversation.forms`). Nothing reads `HttpFormSource` yet: it waits for health's `capabilities.genuiForms`. Debug
 builds: `FormsFixturesActivity` (`--es forms.scene chat|list`,
 `--es forms.theme dark`, `--es forms.only join|handbook|question|secret|readonly`,
-`--ez forms.expanded true`, `--ez forms.resolved true`); `FormTrayTest`.
+`--ei forms.page 1`, `--ez forms.resolved true`); `FormTrayTest`.
 
 ### Mermaid
 
