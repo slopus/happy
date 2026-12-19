@@ -61,7 +61,7 @@ final class LinkPreviewsTests: XCTestCase {
         XCTAssertEqual(LinkPreview.url(in: "`https://code.com` then https://real.com"), "https://real.com")
         XCTAssertNil(LinkPreview.url(in: "```\nhttps://fenced.com\n```"))
         XCTAssertEqual(LinkPreview.url(in: "[x](happy://artifacts/abc) https://real.com"), "https://real.com")
-        XCTAssertNil(LinkPreview.url(in: "https://link.happy.page/#abc"))
+        XCTAssertNil(LinkPreview.url(in: "https://link.happy.page/#1/m1n2b3v4c5x6z7l8k9j0h1g2/agents/x"))
     }
 
     // MARK: The cache

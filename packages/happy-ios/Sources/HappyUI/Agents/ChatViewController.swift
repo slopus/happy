@@ -1407,6 +1407,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // References in messages read as the names they have now.
         if snapshot.references != references {
             let shown = subagentReferences
+            if snapshot.references.linkPreviews != references.linkPreviews { ultra.keepNewest() }
             references = snapshot.references
             if subagentReferences != shown { replan() }
         }

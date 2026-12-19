@@ -490,7 +490,8 @@ public struct MessageLayout: Equatable, Sendable {
     /// else it shows (`ArtifactCardLayout`).
     public var artifactCard: CGRect? = nil
     /// The card of the first web link the message holds, where it links
-    /// no artifact (`LinkPreviewCardLayout`), in the artifact card's place.
+    /// no artifact (`LinkPreviewCardLayout`): inside the bubble, under the
+    /// words, the time under it.
     public var linkCard: LinkPreviewCardLayout? = nil
     /// Another person's message (`Author`): their name inside the bubble
     /// on the first of a run, and their face beside the last.
@@ -644,6 +645,7 @@ public struct MessageLayout: Equatable, Sendable {
         var foldControl: CGRect?
         var deliveryFrame: CGRect?
         var deliveryPill: CGRect?
+        var linkFrame: LinkPreviewCardLayout?
         if let text {
             let measure = max(0, maxBubble - 2 * padH)
             var textSize = text.size(fitting: measure)
@@ -663,11 +665,20 @@ public struct MessageLayout: Equatable, Sendable {
                 }
             }
             var content = CGSize(width: contentWidth, height: textSize.height + (controlSize.map { M.foldGap + $0.height } ?? 0))
+            // A web link's card closes the words inside the bubble, across
+            // its column (a picture link's no wider than its picture); the
+            // bubble is as wide as it, and the time goes under it.
+            let card = artifactCard ? nil : linkCard.map { LinkPreviewCardLayout(content: $0, width: measure) }
+            let cardTop = content.height + bubbles.blockGap
+            if let card {
+                content.width = max(content.width, card.frame.width)
+                content.height = cardTop + card.frame.height
+            }
             var placedDelivery: CGRect?
             if let delivery, let rule = bubbles.time {
                 // Desktop's: the words wrap alone; the time shares their last
                 // line when it fits after it, else has its own under them.
-                let last = controlSize?.width ?? trailing?.size(fitting: measure).width ?? textSize.width
+                let last = card != nil ? measure : controlSize?.width ?? trailing?.size(fitting: measure).width ?? textSize.width
                 let extra = max(0, rule.gap - MessageStatusLayout.Metrics.gap)
                 let time = delivery.size.width + extra
                 let inline = last + time <= measure
@@ -676,7 +687,7 @@ public struct MessageLayout: Equatable, Sendable {
                 placedDelivery = CGRect(x: 0, y: content.height + padBottom - rule.bottom - delivery.size.height, width: delivery.size.width, height: delivery.size.height)
             } else if let delivery {
                 // The last line is Show full's when the text folds.
-                let last = controlSize?.width ?? trailing?.size(fitting: textSize.width).width
+                let last = card != nil ? content.width : controlSize?.width ?? trailing?.size(fitting: textSize.width).width
                 let placement = delivery.place(text: content, trailing: last, available: measure)
                 content = placement.content
                 placedDelivery = placement.frame
@@ -706,6 +717,7 @@ public struct MessageLayout: Equatable, Sendable {
             }
             let placed = CGRect(x: frame.minX + padH, y: frame.minY + head, width: textSize.width, height: textSize.height)
             textFrame = placed
+            linkFrame = card?.offsetBy(dx: placed.minX, dy: placed.minY + cardTop)
             deliveryFrame = placedDelivery?.offsetBy(dx: placed.minX, dy: placed.minY)
             if let controlSize {
                 foldControl = CGRect(x: placed.minX, y: placed.maxY + M.foldGap, width: controlSize.width, height: controlSize.height)
@@ -768,21 +780,6 @@ public struct MessageLayout: Equatable, Sendable {
             }
             artifactFrame = frame
             bottom = frame.maxY
-        }
-        // Else a web link's, as wide, a picture link's no wider than its
-        // picture, against the same edge.
-        var linkFrame: LinkPreviewCardLayout?
-        if let linkCard, !artifactCard {
-            let measure = min(maxBubble, MediaFlow.messageMaxWidth)
-            if bubble != nil || !pictureFrames.isEmpty || !cardFrames.isEmpty { bottom += bubbles.blockGap }
-            var card = LinkPreviewCardLayout(content: linkCard, width: measure)
-            var y = bottom
-            if let barName, pictureFrames.isEmpty, cardFrames.isEmpty {
-                y += bar(over: CGRect(x: author == nil ? right - card.frame.width : left, y: bottom, width: card.frame.width, height: card.frame.height), name: barName)
-            }
-            card = card.offsetBy(dx: author == nil ? right - card.frame.width : left, dy: y)
-            linkFrame = card
-            bottom = card.frame.maxY
         }
         // Their face, beside the last of what the message shows.
         var faceFrame: CGRect?

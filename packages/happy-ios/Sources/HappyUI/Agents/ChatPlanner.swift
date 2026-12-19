@@ -327,9 +327,7 @@ actor ChatPlanner {
                 ChatMediaPlan.ArtifactCard(artifact: artifact, app: key.references.isApp(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest),
                                            preview: key.references.previews[artifact.id])
             }
-            // Else its first web link closes it with that page's card, once
-            // the server has one (desktop's `linkPreviewOf`).
-            let web = item.deleted || linked != nil ? nil : key.references.linkPreview(in: item.text).map { ChatMediaPlan.LinkCard($0, environment: environment) }
+            let page = item.deleted || linked != nil ? nil : key.references.linkPreview(in: item.text)
             let written = ([text] + named).filter { !$0.isEmpty }.joined(separator: "\n\n")
             // Its links read as desktop's: under what they name now.
             var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
@@ -349,6 +347,10 @@ actor ChatPlanner {
             let plain = ChatSpans.plain(segments, style: ChatTextStyles.text, color: words, in: environment, links: key.references)
             let string = Self.mentioning(own ? Self.inked(plain, Palette.ownBubbleInk) : plain, item: item, people: people,
                                          ink: own ? Palette.ownBubbleInk : nil, in: environment)
+            // Else its first web link closes its words with that page's card,
+            // inside the bubble, once the server has one (desktop's `linkPreviewOf`).
+            let inks = ChatMediaPlan.LinkCard.Inks(fill: own ? Palette.ownLinkCard : Palette.otherLinkCard, accent: own ? Palette.ownBubbleInk : Palette.linkCardAccent, text: words)
+            let web = page.map { ChatMediaPlan.LinkCard($0, inks: inks, environment: environment) }
             let body = written.isEmpty ? nil : MeasuredText(string)
             let preview = MeasuredText(string, maxLines: M.foldLines)
             let toggles = opened ? Strings.showLess : Strings.showFull
@@ -412,7 +414,7 @@ actor ChatPlanner {
             // first opens the message, the last closes it.
             let blocks = (layout.bubble == nil ? 0 : 1) + (layout.pictures.isEmpty ? 0 : 1)
             func corners(_ block: Int) -> MessageLayout.Corners {
-                let last = block == blocks - 1 && layout.cards.isEmpty && layout.artifactCard == nil && layout.linkCard == nil
+                let last = block == blocks - 1 && layout.cards.isEmpty && layout.artifactCard == nil
                 return .run(own: own, opens: block == 0 && !continues, closes: last && endsRun)
             }
             func bubbleBox(_ frame: CGRect, block: Int) -> ChatBox {
@@ -520,7 +522,7 @@ actor ChatPlanner {
                 }
             }
             // In a channel a message of only pictures or files is held too, for its actions.
-            let blocksShown = layout.pictures + layout.cards + (layout.artifactCard.map { [$0] } ?? []) + (layout.linkCard.map { [$0.frame] } ?? [])
+            let blocksShown = layout.pictures + layout.cards + (layout.artifactCard.map { [$0] } ?? [])
             if people != nil, layout.bubble == nil, !blocksShown.isEmpty {
                 hits.append(ChatHit(frame: blocksShown.reduce(CGRect.null) { $0.union($1) }, action: .copyMenu(item.text), hold: true))
             }

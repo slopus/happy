@@ -19,13 +19,14 @@ final class LinkPreviewCardLayoutTests: XCTestCase {
         let content = Content(kind: .page, image: CGSize(width: 300, height: 300), title: title, description: .fixed(CGSize(width: 180, height: 36)))
         let card = LinkPreviewCardLayout(content: content, width: 300)
         XCTAssertEqual(card.style, .compact)
-        // The words take what the 64 square and its 12 gap leave of the 280 inside.
-        XCTAssertEqual(offered, [204])
-        XCTAssertEqual(card.site, rect(10, 10, 204, 16))
-        XCTAssertEqual(card.title, rect(10, 28, 204, 40))
-        XCTAssertEqual(card.description, rect(10, 70, 204, 36))
-        XCTAssertEqual(card.image, rect(226, 10, 64, 64))
-        XCTAssertEqual(card.frame, rect(0, 0, 300, 116))
+        // The words take what the 64 square and its 12 gap leave of the 281 past the bar.
+        XCTAssertEqual(offered, [205])
+        XCTAssertEqual(card.bar, rect(0, 0, 3, 114))
+        XCTAssertEqual(card.site, rect(11, 8, 205, 18))
+        XCTAssertEqual(card.title, rect(11, 28, 205, 40))
+        XCTAssertEqual(card.description, rect(11, 70, 205, 36))
+        XCTAssertEqual(card.image, rect(228, 8, 64, 64))
+        XCTAssertEqual(card.frame, rect(0, 0, 300, 114))
         XCTAssertNil(card.play)
     }
 
@@ -34,17 +35,17 @@ final class LinkPreviewCardLayoutTests: XCTestCase {
         let card = LinkPreviewCardLayout(content: content, width: 300)
         XCTAssertEqual(card.style, .large)
         XCTAssertNil(card.description)
-        XCTAssertEqual(card.title, rect(10, 28, 280, 20))
-        XCTAssertEqual(card.image, rect(10, 56, 280, 147))
-        XCTAssertEqual(card.frame, rect(0, 0, 300, 213))
+        XCTAssertEqual(card.title, rect(11, 28, 281, 20))
+        XCTAssertEqual(card.image, rect(11, 56, 281, 148))
+        XCTAssertEqual(card.frame, rect(0, 0, 300, 212))
     }
 
     func testARecordingsPosterSpansTheCardWithItsBadge() {
         let content = Content(kind: .video, image: CGSize(width: 200, height: 200), title: .fixed(CGSize(width: 100, height: 20)), description: nil)
         let card = LinkPreviewCardLayout(content: content, width: 300)
         XCTAssertEqual(card.style, .large)
-        XCTAssertEqual(card.image, rect(10, 56, 280, 280))
-        XCTAssertEqual(card.play, rect(128, 174, 44, 44))
+        XCTAssertEqual(card.image, rect(11, 56, 281, 281))
+        XCTAssertEqual(card.play, rect(129.5, 174.5, 44, 44))
     }
 
     func testAPageWithoutAPictureIsItsWords() {
@@ -52,8 +53,8 @@ final class LinkPreviewCardLayoutTests: XCTestCase {
         let card = LinkPreviewCardLayout(content: content, width: 300, origin: CGPoint(x: 5, y: 7))
         XCTAssertEqual(card.style, .text)
         XCTAssertNil(card.image)
-        XCTAssertEqual(card.frame, rect(5, 7, 300, 58))
-        XCTAssertEqual(card.title, rect(15, 35, 280, 20))
+        XCTAssertEqual(card.frame, rect(5, 7, 300, 56))
+        XCTAssertEqual(card.title, rect(16, 35, 281, 20))
     }
 
     func testAPictureLinkIsThePictureNoWiderThanIt() {
@@ -61,6 +62,7 @@ final class LinkPreviewCardLayoutTests: XCTestCase {
         XCTAssertEqual(wide.style, .image)
         XCTAssertEqual(wide.frame, rect(0, 0, 300, 225))
         XCTAssertEqual(wide.image, wide.frame)
+        XCTAssertNil(wide.bar)
         let small = LinkPreviewCardLayout(content: Content(kind: .image, image: CGSize(width: 120, height: 90), title: nil, description: nil), width: 300)
         XCTAssertEqual(small.frame, rect(0, 0, 120, 90))
         // A tall one stops at 320, as narrow as that makes it, never under 64.
@@ -68,29 +70,38 @@ final class LinkPreviewCardLayoutTests: XCTestCase {
         XCTAssertEqual(tall.frame, rect(0, 0, 64, 320))
     }
 
-    func testALinkCardClosesTheBubbleOnItsSide() throws {
+    func testALinkCardClosesTheWordsInsideTheBubbleTheTimeUnderIt() throws {
         let content = Content(kind: .page, image: nil, title: .fixed(CGSize(width: 100, height: 20)), description: nil)
-        let layout = MessageLayout.user(width: 390, text: .fixed(CGSize(width: 100, height: 24)), linkCard: content, showsStatus: false)
+        let delivery = MessageStatusLayout(time: CGSize(width: 40, height: 14), marks: false)
+        let layout = MessageLayout.user(width: 390, text: .fixed(CGSize(width: 100, height: 24)), linkCard: content, showsStatus: false,
+                                        delivery: delivery, bubbles: .messaging(faces: false))
         let bubble = try XCTUnwrap(layout.bubble)
+        let text = try XCTUnwrap(layout.text)
         let card = try XCTUnwrap(layout.linkCard)
-        // As wide as an artifact's, flush with the bubble's edge, 8 under it.
-        XCTAssertEqual(card.frame.maxX, bubble.maxX)
-        XCTAssertEqual(card.frame.minY, bubble.maxY + MessageLayout.Metrics.blockGap)
-        XCTAssertEqual(card.frame.height, 58)
-        XCTAssertEqual(layout.size.height, card.frame.maxY + MessageLayout.Metrics.marginV)
-        // An artifact the message links to has the card's place.
+        let time = try XCTUnwrap(layout.delivery)
+        // In the bubble, at the words' edge, as wide as the bubble's column.
+        XCTAssertTrue(bubble.contains(card.frame))
+        XCTAssertEqual(card.frame.minX, text.minX)
+        XCTAssertEqual(card.frame.maxX, bubble.maxX - MessageLayout.Metrics.messagingPaddingH)
+        XCTAssertEqual(card.frame.minY, text.maxY + MessageLayout.Bubbles.messaging(faces: false).blockGap)
+        XCTAssertEqual(card.frame.height, 56)
+        // The time on a line of its own under it.
+        XCTAssertGreaterThanOrEqual(time.minY, card.frame.maxY - 0.001)
+        XCTAssertTrue(bubble.contains(time))
+        // An artifact the message links to has its own card instead.
         let both = MessageLayout.user(width: 390, text: .fixed(CGSize(width: 100, height: 24)), artifactCard: true, linkCard: content, showsStatus: false)
         XCTAssertNil(both.linkCard)
         XCTAssertNotNil(both.artifactCard)
     }
 
-    func testAnotherPersonsPictureLinkStartsAtTheirEdge() throws {
+    func testAPictureLinkWidensTheBubbleOnlyToThePicture() throws {
         let content = Content(kind: .image, image: CGSize(width: 120, height: 90), title: nil, description: nil)
-        let layout = MessageLayout.user(width: 390, text: .fixed(CGSize(width: 100, height: 24)), linkCard: content, showsStatus: false,
+        let layout = MessageLayout.user(width: 390, text: .fixed(CGSize(width: 60, height: 24)), linkCard: content, showsStatus: false,
                                         author: .init(name: nil), bubbles: .messaging(faces: true))
         let bubble = try XCTUnwrap(layout.bubble)
         let card = try XCTUnwrap(layout.linkCard)
-        XCTAssertEqual(card.frame.minX, bubble.minX)
         XCTAssertEqual(card.frame.size, CGSize(width: 120, height: 90))
+        XCTAssertEqual(bubble.width, 120 + 1 + 2 * MessageLayout.Metrics.messagingPaddingH)
+        XCTAssertTrue(bubble.contains(card.frame))
     }
 }

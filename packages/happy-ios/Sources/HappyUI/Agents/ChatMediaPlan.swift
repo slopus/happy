@@ -149,27 +149,37 @@ enum ChatMediaPlan {
         return (items, ChatHit(frame: frame, action: .openArtifact(artifact)))
     }
 
-    /// A web link's card (`LinkPreviewCardLayout`, desktop's
-    /// `LinkPreviewCard`): the site's name, the page's title and a few of
-    /// its words, and its picture over its ThumbHash; a tap opens the link.
+    /// A web link's preview in a person's bubble (`LinkPreviewCardLayout`),
+    /// as Telegram draws one: a faint block with a bar down its edge, the
+    /// site's name, the page's title and a few of its words in the bubble's
+    /// ink, and its picture over its ThumbHash; a tap opens the link.
     struct LinkCard {
+        /// The bubble's: its ground faintly, the bar and site's name, and its words.
+        struct Inks {
+            var fill: ColorToken
+            var accent: ColorToken
+            var text: ColorToken
+        }
+
         var preview: LinkPreview
+        var inks: Inks
         /// Its title, at most two lines, and its words, at most three.
         var title: MeasuredText?
         var description: MeasuredText?
 
-        init(_ preview: LinkPreview, environment: TextEnvironment?) {
+        init(_ preview: LinkPreview, inks: Inks, environment: TextEnvironment?) {
             self.preview = preview
+            self.inks = inks
             title = preview.kind == .image ? nil : preview.title.map {
-                MeasuredText(LinkCard.titleStyle.string($0, color: Palette.cardTitle, in: environment), maxLines: 2)
+                MeasuredText(LinkCard.titleStyle.string($0, color: inks.text, in: environment), maxLines: 2)
             }
             description = preview.kind == .image ? nil : preview.description.map {
-                MeasuredText(LinkCard.descriptionStyle.string($0, color: Palette.cardDetail, in: environment), maxLines: 3)
+                MeasuredText(LinkCard.descriptionStyle.string($0, color: inks.text, in: environment), maxLines: 3)
             }
         }
 
-        static let titleStyle = ChatTextStyle(.system(.semibold), size: 14, lineHeight: 20)
-        static let descriptionStyle = ChatTextStyle(.system(.regular), size: 13, lineHeight: 18)
+        static let titleStyle = ChatTextStyle(.system(.semibold), size: 14, lineHeight: 18)
+        static let descriptionStyle = ChatTextStyle(.system(.regular), size: 14, lineHeight: 18)
 
         var content: LinkPreviewCardLayout.Content {
             let kind: LinkPreviewCardLayout.Content.Kind = switch preview.kind {
@@ -193,18 +203,19 @@ enum ChatMediaPlan {
         let picture = preview.image.map { References.Preview(path: $0.path, width: $0.width, height: $0.height, thumbhash: $0.thumbhash) }
         var items: [ChatDrawItem] = []
         if layout.style == .image {
-            items.append(.box(ChatBox(frame: frame, fill: Palette.cardChip, radius: C.radius)))
             if let picture { items.append(.cover(ChatCover(preview: picture, radius: C.radius, rounded: true), frame: frame)) }
             return (items, ChatHit(frame: frame, action: .openURL(preview.url)))
         }
-        items.append(.box(ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: C.border, radius: C.radius)))
+        items.append(.box(ChatBox(frame: frame, fill: card.inks.fill, radius: C.radius)))
+        if let bar = layout.bar {
+            items.append(.box(ChatBox(frame: bar, fill: card.inks.accent, radius: C.radius, corners: [.layerMinXMinYCorner, .layerMinXMaxYCorner])))
+        }
         if let site = layout.site {
-            items.append(line(preview.site, weight: .medium, size: 12, color: Palette.settingsSecondary, frame: site, scale: scale, environment: environment))
+            items.append(line(preview.site, weight: .semiBold, size: 14, color: card.inks.accent, frame: site, scale: scale, environment: environment))
         }
         if let title = card.title, let at = layout.title { items.append(.text(title.layout(for: at), at)) }
         if let description = card.description, let at = layout.description { items.append(.text(description.layout(for: at), at)) }
         if let picture, let image = layout.image {
-            items.append(.box(ChatBox(frame: image, fill: Palette.cardChip, radius: C.imageRadius)))
             items.append(.cover(ChatCover(preview: picture, radius: C.imageRadius, rounded: true), frame: image))
         }
         if let play = layout.play {

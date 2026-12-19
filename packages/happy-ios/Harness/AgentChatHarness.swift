@@ -25,6 +25,8 @@ private struct AgentChatComputer: AgentTransport {
     var unreadable = false
     var ask = false
     var endpointFailure = false
+    /// People's messages with web links, which the server reads as cards.
+    var linkPreviews = false
 
     /// The turn River AI refused: the cluster's `provider_error` with what it sent.
     private static let endpointRefusal: JSONValue = .object([
@@ -56,7 +58,54 @@ private struct AgentChatComputer: AgentTransport {
         ])]),
     ])
 
+    /// Three messages, each closing with a card: a page with a wide picture,
+    /// one with a square, and a picture link.
+    private static let linkRun: JSONValue = .object([
+        "id": .string("links"), "status": .string("completed"), "startedAt": .number(5_000), "endedAt": .number(5_400), "reason": .string("completed"),
+        "messages": .array([
+            message("u-link-3", role: "user", [text("https://images.example.com/sunset.png")]),
+            message("u-link-2", role: "user", [text("Also see [the docs](https://docs.happy.engineering/link-previews) for how cards are drawn")]),
+            message("m-link-1", role: "agent", [text("Got it, reading the issue now.")]),
+            message("u-link-1", role: "user", [text("This is the bug we hit: https://github.com/slopus/happy/issues/1234")]),
+        ]),
+    ])
+
+    private static func linkImage(_ digest: String, _ width: Int, _ height: Int) -> JSONValue {
+        .object(["digest": .string(digest), "width": .number(Double(width)), "height": .number(Double(height)), "thumbhash": .string(ThumbHashEncoder.base64(pictureImage(width: 100, height: 100 * height / width)) ?? "")])
+    }
+
+    private static let wideDigest = "sha256:" + String(repeating: "a1", count: 32)
+    private static let squareDigest = "sha256:" + String(repeating: "b2", count: 32)
+    private static let photoDigest = "sha256:" + String(repeating: "c3", count: 32)
+
+    private static let linkPreviewAnswers: [String: JSONValue] = [
+        "https://github.com/slopus/happy/issues/1234": .object([
+            "kind": .string("page"), "siteName": .string("GitHub"),
+            "title": .string("iOS: messages with links show no preview · Issue #1234 · slopus/happy"),
+            "description": .string("Desktop draws a card under a message with a web link; the iPhone app shows only the address."),
+            "image": linkImage(wideDigest, 1200, 630),
+        ]),
+        "https://docs.happy.engineering/link-previews": .object([
+            "kind": .string("page"), "title": .string("Link previews"),
+            "description": .string("How Happy reads a page's title, words and picture for the card under a message."),
+            "image": linkImage(squareDigest, 256, 256),
+        ]),
+        "https://images.example.com/sunset.png": .object(["kind": .string("image"), "image": linkImage(photoDigest, 800, 600)]),
+    ]
+
+    /// A gradient as a link's picture.
+    private static func pictureImage(width: Int, height: Int) -> CGImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+            let colors = [UIColor.systemOrange.cgColor, UIColor.systemPurple.cgColor] as CFArray
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
+            context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: width, y: height), options: [])
+        }.cgImage!
+    }
+
     private var history: [JSONValue] {
+        if linkPreviews { return Array(Self.runs.prefix(3)) + [Self.linkRun] }
         guard unreadable, case .object(var last)? = Self.runs.last, case .array(var messages)? = last["messages"] else { return Self.runs }
         messages.insert(Self.cancelledCard, at: 1)
         last["messages"] = .array(messages)
@@ -136,6 +185,13 @@ private struct AgentChatComputer: AgentTransport {
                              "slashCommands": .array(slash ? Self.commands : [])])
         } else if ask, path.hasSuffix("/agents/harness/question") {
             value = .object(["question": Self.question])
+        } else if linkPreviews, path.hasPrefix("/v0/link-previews?url="),
+                  let url = String(path.dropFirst("/v0/link-previews?url=".count)).removingPercentEncoding, let answer = Self.linkPreviewAnswers[url] {
+            value = answer
+        } else if linkPreviews, path.hasPrefix("/v0/link-previews/images/") {
+            let digest = String(path.dropFirst("/v0/link-previews/images/".count)).removingPercentEncoding ?? ""
+            let size = digest == Self.wideDigest ? (1200, 630) : digest == Self.squareDigest ? (256, 256) : (800, 600)
+            return HTTP1Response(status: 200, body: UIImage(cgImage: Self.pictureImage(width: size.0, height: size.1)).pngData() ?? Data())
         } else if slash, path.hasSuffix("/slash-commands/code-review/image") {
             return HTTP1Response(status: 200, body: Self.picture)
         } else {
@@ -158,7 +214,8 @@ private struct AgentChatComputer: AgentTransport {
 /// `-hideKeyboardButton` and `-keyboard` work as they do there;
 /// `-unreadable` puts a message that fails the schema in the last turn;
 /// `-ask` leaves the agent waiting on a question; `-endpointFailure` ends
-/// it on a team endpoint's refusal, its Details under it.
+/// it on a team endpoint's refusal, its Details under it; `-linkPreviews`
+/// makes it a Happy Cloud server's, whose people's links close with cards.
 @MainActor
 final class AgentChatHarness {
     private var account: AccountController?
@@ -172,13 +229,21 @@ final class AgentChatHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask"), endpointFailure: arguments.contains("-endpointFailure")) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask"), endpointFailure: arguments.contains("-endpointFailure"), linkPreviews: arguments.contains("-linkPreviews")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: AgentChatHTTP(), connector: AgentChatSockets()
         )
         self.account = account
         do {
             await account.agentConnections.setForeground(false)
-            let connection = try await account.agentConnections.add(.init(address: "agent-chat", port: 1, deviceID: UUID().uuidString, deviceToken: "fixture"), name: "Studio Mac")
+            let connection: AgentConnection
+            if arguments.contains("-linkPreviews") {
+                let origin = HappyCloud.server(named: "acme")
+                connection = try await account.agentConnections.addServer(AgentOrigin(origin),
+                    signIn: ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
+                    access: OAuthAccess(token: "harness", expiresAt: nil), name: "Acme")
+            } else {
+                connection = try await account.agentConnections.add(.init(address: "agent-chat", port: 1, deviceID: UUID().uuidString, deviceToken: "fixture"), name: "Studio Mac")
+            }
             let context = AppContext(account: account, variant: .development, version: "agent-chat")
             guard let session = Session.session(for: connection.id, context: context) else { return }
             let home = AgentHomeViewController(context: context, id: connection.id)

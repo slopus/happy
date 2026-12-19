@@ -359,6 +359,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func follow(_ snapshot: Snapshot) {
         rows = snapshot.allRows
         guard snapshot.references != known else { return }
+        if snapshot.references.linkPreviews != known.linkPreviews { transcript.keepNewest() }
         known = snapshot.references
         referencesChanged()
     }

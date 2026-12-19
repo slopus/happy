@@ -75,6 +75,8 @@ final class AgentChatUltraList: UIView {
     /// The reader opened or folded something: the pass that shows it
     /// stops following too, whatever moved the list since the tap.
     private var holdsPlace = false
+    /// The next pass keeps the newest row on the composer (`keepNewest`).
+    private var keepsNewest = false
     /// How far the list follows the newest row growing by itself
     /// (`ChatFollow.budget`).
     var followBudget: CGFloat = ChatFollow.budget(body: ChatTextStyles.text, scale: .standard) {
@@ -391,6 +393,8 @@ final class AgentChatUltraList: UIView {
         let opens = opensAt != nil && !plans.isEmpty && viewportSize.height > 0
         guard submission != submitted || !transition.isImmediate || opens else { return }
         submitted = submission
+        if keepsNewest { keepsNewest = followsNewest }
+        defer { keepsNewest = false }
         if holdsPlace {
             holdsPlace = false
             list.stopFollowingBottom()
@@ -410,7 +414,7 @@ final class AgentChatUltraList: UIView {
             target = items.firstIndex { $0.identity == identity }.map { .init(index: $0, identity: identity, pointOffset: Double(place.top)) } ?? .bottom
         } else {
             // The conversation opens on its newest row.
-            target = reveals || list.items.isEmpty ? .bottom : nil
+            target = reveals || keepsNewest || list.items.isEmpty ? .bottom : nil
         }
         let eased: ListTransition = if landing != nil && follows {
             // The rows above make room as the send flies in.
@@ -550,6 +554,14 @@ final class AgentChatUltraList: UIView {
             list.scrollTo(ListScrollTarget(index: index, identity: row.identity, pointOffset: Double(rowTop - delta)), transition: .uiKitScroll())
             return
         }
+    }
+
+    /// Something grows in rows already shown that the reader didn't ask
+    /// for (a web link's card coming in its bubble): at the newest row, the
+    /// next pass keeps it on the composer, however much it grows, rather
+    /// than the screen holding still past `followBudget`.
+    func keepNewest() {
+        if followsNewest { keepsNewest = true }
     }
 
     /// The reader opened or folded something: it grows or shrinks under

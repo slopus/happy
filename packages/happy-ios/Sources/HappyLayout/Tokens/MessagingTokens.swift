@@ -57,6 +57,13 @@ extension Palette {
     public static let ownBubble = ColorToken("#006ee6")
     public static let ownBubbleInk = ColorToken("#ffffff")
     public static let ownBubbleQuiet = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.75), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.75))
+    /// A web link's card inside a bubble (`LinkPreviewCardLayout`): the
+    /// bubble's ink faintly over it, as desktop mixes its text colour in.
+    public static let ownLinkCard = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.16), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.16))
+    public static let otherLinkCard = ColorToken(light: RGBA(red: 0.0, green: 0.43, blue: 0.9, alpha: 0.08), dark: RGBA(red: 0.24, green: 0.53, blue: 0.97, alpha: 0.14))
+    /// Its bar and site's name in another person's bubble; in the reader's
+    /// own, the bubble's white.
+    public static let linkCardAccent = ColorToken("#006ee6", "#3e88f7")
     /// A person's name in their bubble, by `MessagingRules.nameHue`: the
     /// same person the same colour on desktop, Android and here, so these
     /// are the shared palette in its order, the light shades for the light
