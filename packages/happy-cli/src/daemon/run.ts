@@ -87,6 +87,7 @@ import { encodeBase64, decodeBase64, decrypt, encrypt } from '@/api/encryption';
 import { CODEX_ACCOUNT_UNSET_ENV, withCodexAccountLaunch, type CodexAccountLaunch } from './codexAccountLaunch';
 import { refreshCodexAccountQuota } from './codexQuotaProbe';
 import { EXPECT_MAGPIE_CONNECTION_ENV, readMagpieModelCatalog } from '@/codex/magpieModelCatalog';
+import { createCodexModelCatalogReader, readCodexModelCatalog } from '@/codex/codexModelCatalog';
 import { collectCodexUsageSnapshot, codexUsageSignature, mergeRecentCodexUsageSnapshot } from '@/codex/codexUsage';
 import { collectRetainedCodexAccountUsage, copyCodexSourceThread, getCodexSourceAccountProfileId } from '@/codex/codexAccountHistory';
 import { collectAgentUsagePatch, mergeAgentUsageBaselines, mergeAgentUsageSnapshots, mergeCodexProbeIntoAgentUsage, type AgentUsagePatch } from '@/usage/collectAgentUsage';
@@ -2546,6 +2547,7 @@ export async function startDaemon(): Promise<void> {
       requestShutdown: () => requestShutdown('happy-app'),
       refreshCodexUsage,
       refreshCodexAccountQuota: refreshBoundCodexAccountQuota,
+      readCodexModelCatalog: createCodexModelCatalogReader((request) => readCodexModelCatalog(request, { api, machineId })),
       refreshAgentUsage,
       projectGoals: createProjectGoalRuntime({
         serverUrl: configuration.serverUrl, token: credentials.token, machineId,

@@ -292,6 +292,7 @@ export const MachineMetadataSchema = z.object({
     shutdownSource: z.enum(['happy-app', 'happy-cli', 'os-signal', 'unknown']).optional(),
     crossAgentContinuation: z.literal(1).optional(),
     magpieModelCatalog: z.literal(1).optional(),
+    codexModelCatalog: z.literal(1).optional(),
     antigravityModelCatalog: z.literal(1).optional(),
     tailscaleDirect: z.literal(1).optional(),
     machineWorkspaceFiles: z.literal(1).optional(),

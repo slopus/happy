@@ -17,6 +17,7 @@ import {
     TailscaleLocalPreviewCloseRequestSchema,
     TailscaleLocalPreviewOpenRequestSchema,
     TailscaleStatusRequestSchema,
+    type CodexModelCatalog,
     type DelegationBatchRequest,
     type DelegationBatchResponse,
     type DelegationRequest,
@@ -173,6 +174,7 @@ type MachineRpcHandlers = {
     requestShutdown: () => void;
     refreshCodexUsage?: () => Promise<void>;
     refreshCodexAccountQuota?: (grant: string) => Promise<{ type: 'success'; accepted: boolean } | { type: 'error'; errorMessage: string }>;
+    readCodexModelCatalog?: (params: unknown) => Promise<CodexModelCatalog>;
     refreshAgentUsage?: (params?: { providers?: Array<'codex' | 'antigravity' | 'claude'>; force?: boolean }) => Promise<{ type: 'success'; agentUsage?: unknown } | { type: 'error'; error: string }>;
     projectGoals?: Pick<ProjectGoalDependencies, 'history' | 'send' | 'conversationCatalog' | 'conversationIndex' | 'releaseConversationCatalog' | 'disposeConversationCatalog'>;
     tailscaleDirect?: TailscaleDirectManager;
@@ -319,6 +321,7 @@ export class ApiMachineClient {
         requestShutdown,
         refreshCodexUsage,
         refreshCodexAccountQuota,
+        readCodexModelCatalog,
         refreshAgentUsage,
         projectGoals,
         resolveMotionSession,
@@ -676,6 +679,12 @@ export class ApiMachineClient {
                 if (!/^[A-Za-z0-9_-]{43}$/.test(grant)) throw new Error('A valid Codex quota probe grant is required');
                 return refreshCodexAccountQuota(grant);
             });
+        }
+        if (this.rpcHandlerManager.hasHandler('codex-model-catalog')) {
+            this.rpcHandlerManager.unregisterHandler('codex-model-catalog');
+        }
+        if (readCodexModelCatalog) {
+            this.rpcHandlerManager.registerHandler('codex-model-catalog', async (params: unknown) => readCodexModelCatalog(params));
         }
         if (refreshAgentUsage) {
             this.rpcHandlerManager.registerHandler('refresh-agent-usage', async (params: unknown) => {
@@ -1185,15 +1194,18 @@ export class ApiMachineClient {
             // installed capabilities only after their RPC registrations have been emitted.
             const advertiseAntigravity = this.rpcHandlerManager.hasHandler('antigravity-model-catalog')
                 && this.machine.metadata?.antigravityModelCatalog !== 1;
+            const advertiseCodexModelCatalog = this.rpcHandlerManager.hasHandler('codex-model-catalog')
+                && this.machine.metadata?.codexModelCatalog !== 1;
             const advertiseMachineWorkspaceFiles = this.rpcHandlerManager.hasHandler('machineWorkspaceReadFile')
                 && this.rpcHandlerManager.hasHandler('machineWorkspaceListDirectory')
                 && this.rpcHandlerManager.hasHandler('machineWorkspaceWriteFile')
                 && this.rpcHandlerManager.hasHandler('machineRipgrep')
                 && this.machine.metadata?.machineWorkspaceFiles !== 1;
-            if (advertiseAntigravity || advertiseMachineWorkspaceFiles) {
+            if (advertiseAntigravity || advertiseCodexModelCatalog || advertiseMachineWorkspaceFiles) {
                 void this.updateMachineMetadata(metadata => ({
                     ...(metadata ?? this.machine.metadata),
                     ...(advertiseAntigravity ? { antigravityModelCatalog: 1 as const } : {}),
+                    ...(advertiseCodexModelCatalog ? { codexModelCatalog: 1 as const } : {}),
                     ...(advertiseMachineWorkspaceFiles ? { machineWorkspaceFiles: 1 as const } : {}),
                 })).catch(error => logger.debug('[API MACHINE] Failed to advertise machine capabilities:', error));
             }
@@ -1287,6 +1299,7 @@ export class ApiMachineClient {
                     ...(metadata || {} as any),
                     crossAgentContinuation: this.crossAgentContinuationAvailable ? 1 : undefined,
                     magpieModelCatalog: 1,
+                    ...(this.rpcHandlerManager.hasHandler('codex-model-catalog') ? { codexModelCatalog: 1 as const } : {}),
                     cliAvailability: newAvailability,
                     resumeSupport: { ...newResumeSupport, rpcAvailable: !!this.resumeSessionHandler },
                 })).catch((err) => {

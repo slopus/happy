@@ -15,7 +15,12 @@ const mocks = vi.hoisted(() => ({
     getWebhook: vi.fn(),
     confirm: vi.fn(),
     efforts: [] as Array<{ key: string; name: string }>,
-    machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, homeDir: '/work', host: 'Machine' } }] as Array<{ id: string; active: boolean; metadata: { scheduledTasks: number; scheduledTasksGenericWebhook?: number; homeDir: string; host: string } }>,
+    fallbackMetadata: null as { models?: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null,
+    codexCatalog: { catalog: null as { source: 'codex-native' | 'codex-account'; observedAt: number; models: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, refresh: vi.fn() },
+    claudeCatalog: { catalog: null as { source: 'claude-native'; observedAt: number; models: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, refresh: vi.fn() },
+    codexCatalogArgs: null as Record<string, unknown> | null,
+    claudeCatalogArgs: null as Record<string, unknown> | null,
+    machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, codexModelCatalog: 1, homeDir: '/work', host: 'Machine' } }] as Array<{ id: string; active: boolean; metadata: { scheduledTasks: number; scheduledTasksGenericWebhook?: number; codexModelCatalog?: number; homeDir: string; host: string } }>,
     sessions: [] as Array<{ id: string; updatedAt: number; metadata?: { machineId?: string; path?: string; name?: string; flavor?: string } }>,
 }));
 vi.mock('react-native', () => ({ View: 'View', Text: 'Text', TextInput: 'TextInput', Pressable: 'Pressable', ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'web' } }));
@@ -35,8 +40,28 @@ vi.mock('@/sync/storage', () => ({ useAllMachines: () => mocks.machines, useAllS
 vi.mock('@/utils/sessionUtils', () => ({ getSessionName: (session: { id: string; metadata?: { name?: string } }) => session.metadata?.name ?? session.id }));
 vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: () => true }));
 vi.mock('@/hooks/useCodexAccounts', () => ({ useCodexAccounts: () => ({ loading: false, error: null, bindings: [] }) }));
-vi.mock('@/utils/newSessionModelMetadata', () => ({ getLatestSessionModelMetadata: () => null }));
-vi.mock('@/components/modelModeOptions', () => ({ getSuggestedModelModes: () => [], getEffortLevelsForModel: () => mocks.efforts }));
+vi.mock('@/hooks/useCodexModelCatalog', () => ({
+    useCodexModelCatalog: (args: Record<string, unknown>) => {
+        mocks.codexCatalogArgs = args;
+        return mocks.codexCatalog;
+    },
+}));
+vi.mock('@/hooks/useClaudeModelCatalog', () => ({
+    useClaudeModelCatalog: (args: Record<string, unknown>) => {
+        mocks.claudeCatalogArgs = args;
+        return mocks.claudeCatalog;
+    },
+}));
+vi.mock('@/utils/newSessionModelMetadata', () => ({ getLatestSessionModelMetadata: () => mocks.fallbackMetadata }));
+vi.mock('@/components/modelModeOptions', () => ({
+    getSuggestedModelModes: (_flavor: string, metadata?: { models?: Array<{ code: string; value: string }> } | null) =>
+        metadata?.models?.map(model => ({ key: model.code, name: model.value })) ?? [],
+    getEffortLevelsForModel: (_flavor: string, modelKey: string, metadata?: { models?: Array<{ code: string; supportedEffortLevels?: string[] }> } | null) => {
+        const supported = metadata?.models?.find(model => model.code === modelKey)?.supportedEffortLevels;
+        if (supported) return supported.map(level => ({ key: level, name: level }));
+        return mocks.efforts;
+    },
+}));
 
 const renderers: ReturnType<typeof TestRenderer.create>[] = [];
 beforeEach(() => {
@@ -46,8 +71,13 @@ beforeEach(() => {
     mocks.getWebhook.mockReset().mockResolvedValue({ enabled: false, hookPath: null, hasSecret: false, signature: null, filters: [], maxDeliveryAgeMinutes: null });
     mocks.confirm.mockReset().mockResolvedValue(true);
     mocks.efforts = [];
+    mocks.fallbackMetadata = null;
+    mocks.codexCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn().mockResolvedValue(undefined) };
+    mocks.claudeCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn().mockResolvedValue(undefined) };
+    mocks.codexCatalogArgs = null;
+    mocks.claudeCatalogArgs = null;
     mocks.sessions = [];
-    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, homeDir: '/work', host: 'Machine' } }];
+    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, codexModelCatalog: 1, homeDir: '/work', host: 'Machine' } }];
 });
 afterEach(async () => {
     await act(async () => { for (const renderer of renderers.splice(0)) renderer.unmount(); });
@@ -319,4 +349,78 @@ it('loads webhook policy once when converting a timed task, stays locked on GET 
         { path: 'body.edit', op: 'equals', value: 'after' },
         { path: 'body.keep', op: 'in', value: ['x,y', 'z'] },
     ]);
+});
+
+it('prefers live Codex model catalog over stale session history and supports manual refresh', async () => {
+    mocks.fallbackMetadata = { models: [{ code: 'gpt-6.2-sol', value: 'GPT-6.2-Sol' }] };
+    mocks.codexCatalog.catalog = {
+        source: 'codex-native',
+        observedAt: 10,
+        models: [
+            { code: 'gpt-6.3-astra', value: 'GPT-6.3-Astra', supportedEffortLevels: ['low', 'high', 'max', 'ultra'] },
+            { code: 'gpt-6.2-sol', value: 'GPT-6.2-Sol', supportedEffortLevels: ['medium'] },
+        ],
+    };
+
+    const renderer = await renderEditor({ task: task(), onClose: () => {} });
+    expect(mocks.codexCatalogArgs).toMatchObject({ machineId: 'machine', directory: '/work', enabled: true });
+
+    const modelOptions = choice(renderer, 'scheduled-task-model').props.options as Array<{ key: string; name: string }>;
+    expect(modelOptions.map(option => option.key)).toEqual(['', 'gpt-6.3-astra', 'gpt-6.2-sol']);
+
+    await act(async () => { choice(renderer, 'scheduled-task-model').props.onChange('gpt-6.3-astra'); });
+    await act(async () => { button(renderer, 'scheduled-task-advanced').props.onPress(); });
+    const effortOptions = choice(renderer, 'scheduled-task-effort').props.options as Array<{ key: string }>;
+    expect(effortOptions.map(option => option.key)).toEqual(['', 'low', 'high', 'max']);
+
+    await act(async () => { button(renderer, 'scheduled-task-refresh-models').props.onPress(); });
+    expect(mocks.codexCatalog.refresh).toHaveBeenCalledOnce();
+});
+
+it('falls back to cached Codex session models when the machine has not advertised live codex catalog support', async () => {
+    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, homeDir: '/work', host: 'Machine' } }];
+    mocks.fallbackMetadata = { models: [{ code: 'gpt-6.2-sol', value: 'GPT-6.2-Sol' }] };
+
+    const renderer = await renderEditor({ task: task(), onClose: () => {} });
+    expect(mocks.codexCatalogArgs).toMatchObject({ enabled: false });
+    const modelOptions = choice(renderer, 'scheduled-task-model').props.options as Array<{ key: string }>;
+    expect(modelOptions.map(option => option.key)).toEqual(['', 'gpt-6.2-sol']);
+    expect(button(renderer, 'scheduled-task-refresh-models')).toBeUndefined();
+});
+
+it('supports live Claude model and effort selection and saves chosen values', async () => {
+    mocks.claudeCatalog.catalog = {
+        source: 'claude-native',
+        observedAt: 20,
+        models: [
+            { code: 'default', value: 'Default' },
+            { code: 'claude-opus-4-6', value: 'Claude Opus 4.6', supportedEffortLevels: ['medium', 'high', 'max'] },
+            { code: 'claude-sonnet-4-6', value: 'Claude Sonnet 4.6', supportedEffortLevels: ['low', 'medium', 'high'] },
+        ],
+    };
+
+    const renderer = await renderEditor({ task: task({ agent: 'claude' }), onClose: () => {} });
+    expect(mocks.claudeCatalogArgs).toMatchObject({ machineId: 'machine', directory: '/work', enabled: true });
+
+    const modelOptions = choice(renderer, 'scheduled-task-model').props.options as Array<{ key: string; name: string }>;
+    expect(modelOptions.map(option => option.key)).toEqual(['', 'claude-opus-4-6', 'claude-sonnet-4-6']);
+
+    await act(async () => {
+        choice(renderer, 'scheduled-task-model').props.onChange('claude-opus-4-6');
+        button(renderer, 'scheduled-task-advanced').props.onPress();
+    });
+    const effortOptions = choice(renderer, 'scheduled-task-effort').props.options as Array<{ key: string }>;
+    expect(effortOptions.map(option => option.key)).toEqual(['', 'medium', 'high', 'max']);
+
+    await act(async () => { choice(renderer, 'scheduled-task-effort').props.onChange('high'); });
+    await act(async () => { button(renderer, 'scheduled-task-refresh-models').props.onPress(); });
+    expect(mocks.claudeCatalog.refresh).toHaveBeenCalledOnce();
+
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({
+        agent: 'claude',
+        model: 'claude-opus-4-6',
+        effort: 'high',
+    });
 });

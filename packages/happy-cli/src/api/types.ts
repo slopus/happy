@@ -159,6 +159,7 @@ export const MachineMetadataSchema = z.object({
   happyLibDir: z.string(),
   crossAgentContinuation: z.literal(1).optional(),
     magpieModelCatalog: z.literal(1).optional(),
+    codexModelCatalog: z.literal(1).optional(),
     antigravityModelCatalog: z.literal(1).optional(),
   tailscaleDirect: z.literal(1).optional(),
   machineWorkspaceFiles: z.literal(1).optional(),

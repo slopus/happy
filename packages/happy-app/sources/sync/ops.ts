@@ -2,7 +2,14 @@ import { AntigravityModelCatalogSchema, type AntigravityModelCatalog } from '@sl
 import { z } from 'zod';
 import { asyncQuestionResponseSchema, type AsyncQuestionAction, type AsyncQuestionResponse } from '@slopus/happy-wire';
 import { PortableContextHeadSchema, type PortableContextHead, ConversationPrepareRequestSchema, ConversationPrepareResponseSchema, type SideChatMetadata } from '@slopus/happy-wire';
-import { CodexMagpieCatalogSchema, type CodexMagpieCatalog, ClaudeModelCatalogSchema, type ClaudeModelCatalog } from '@slopus/happy-wire';
+import {
+    CodexMagpieCatalogSchema,
+    type CodexMagpieCatalog,
+    CodexModelCatalogSchema,
+    type CodexModelCatalog,
+    ClaudeModelCatalogSchema,
+    type ClaudeModelCatalog,
+} from '@slopus/happy-wire';
 /**
  * Session operations for remote procedure calls
  * Provides strictly typed functions for all session-related RPC operations
@@ -1008,6 +1015,36 @@ export async function machineGetClaudeModelCatalog(machineId: string, directory:
         timeoutMs: 25_000, overallTimeoutMs: 25_000,
     });
     return ClaudeModelCatalogSchema.parse(result);
+}
+
+export async function machineGetCodexModelCatalog(
+    machineId: string,
+    directory: string,
+    options?: { expectedCodexAccountProfileId?: string | null },
+): Promise<CodexModelCatalog> {
+    let grant: string | undefined;
+    let actualProfileId: string | null = null;
+    const { TokenStorage } = await import('@/auth/tokenStorage');
+    const credentials = await TokenStorage.getCredentials().catch(() => null);
+    if (credentials) {
+        try {
+            const authorization = await createCodexSessionGrant(credentials, machineId);
+            grant = authorization.grant;
+            actualProfileId = authorization.profile.id;
+        } catch (error) {
+            if (!(error instanceof CodexAccountError) || error.code !== 'codex-account-unbound') throw error;
+        }
+    }
+    if (options?.expectedCodexAccountProfileId !== undefined && actualProfileId !== options.expectedCodexAccountProfileId) {
+        throw new CodexAccountError('binding-version-conflict');
+    }
+    const result = await apiSocket.machineRPC<unknown, { directory: string; codexSessionGrant?: string }>(
+        machineId,
+        'codex-model-catalog',
+        { directory, ...(grant ? { codexSessionGrant: grant } : {}) },
+        { timeoutMs: 30_000, overallTimeoutMs: 35_000 },
+    );
+    return CodexModelCatalogSchema.parse(result);
 }
 
 export async function sessionAbort(sessionId: string): Promise<void> {

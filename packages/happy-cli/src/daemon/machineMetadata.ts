@@ -23,6 +23,7 @@ export const initialMachineMetadata: MachineMetadata = {
   happyLibDir: projectPath(),
   cliAvailability: detectCLIAvailability(),
   magpieModelCatalog: 1,
+  codexModelCatalog: 1,
   antigravityModelCatalog: 1,
   tailscaleDirect: 1,
   machineWorkspaceFiles: 1,

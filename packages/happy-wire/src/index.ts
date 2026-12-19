@@ -32,6 +32,7 @@ export * from './claudeModelCatalog';
 export * from "./goalReview";
 
 export * from './codexMagpieCatalog';
+export * from './codexModelCatalog';
 export * from './scheduledTasks';
 export * from './scheduledTaskWebhook';
 export * from './delegation';

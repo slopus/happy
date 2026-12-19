@@ -839,6 +839,20 @@ describe('ApiMachineClient socket reconnection', () => {
         expect(refreshCodexAccountQuota).toHaveBeenCalledWith('a'.repeat(43));
     });
 
+    it('registers codex-model-catalog RPC handler when provided', async () => {
+        const readCodexModelCatalog = vi.fn().mockResolvedValue({
+            source: 'codex-native',
+            observedAt: 1,
+            models: [{ code: 'gpt-6.3-astra', value: 'GPT-6.3-Astra' }],
+        });
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        client.setRPCHandlers({ spawnSession: vi.fn(), stopSession: vi.fn(), requestShutdown: vi.fn(), readCodexModelCatalog });
+        const handler = rpcHandlers.get('codex-model-catalog');
+        expect(handler).toBeDefined();
+        await expect(handler?.({ directory: '/repo' })).resolves.toMatchObject({ source: 'codex-native' });
+        expect(readCodexModelCatalog).toHaveBeenCalledWith({ directory: '/repo' });
+    });
+
     it('uses the ordinary startup RPC for a fresh explicit Magpie launch', async () => {
         const spawnSession = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'magpie-session' });
         const client = new ApiMachineClient('fake-token', makeMachine());
