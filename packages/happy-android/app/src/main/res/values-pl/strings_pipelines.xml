@@ -186,7 +186,7 @@
     <string name="pipelines_version_latest">%1$s · Najnowsza</string>
     <string name="pipelines_version_no_message">Bez opisu</string>
     <string name="pipelines_version_title">Wersja %1$d</string>
-    <string name="pipelines_version_by">Opublikował(a)</string>
+    <string name="pipelines_version_by">Opublikowana przez</string>
     <string name="pipelines_version_published">Opublikowano</string>
     <string name="pipelines_version_loading">Wczytywanie wersji…</string>
     <string name="pipelines_version_failed">Nie udało się wczytać wersji</string>
