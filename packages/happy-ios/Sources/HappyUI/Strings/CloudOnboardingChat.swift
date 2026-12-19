@@ -19,6 +19,10 @@ extension Strings {
 
         /// Under an answer that hasn't reached the server after a few tries.
         static let reconnecting = "Reconnecting…"
+        /// The phone couldn't sign in to the server a setup step is done on; it keeps trying.
+        static let notJoined = "Couldn’t connect to your server for this step. Trying again…"
+        /// The agent hasn't moved on for much longer than it takes.
+        static let stalled = "This is taking longer than it should."
 
         static func problem(_ problem: OnboardingChatState.Problem) -> String {
             let reason: OnboardingChatState.Reason

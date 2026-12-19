@@ -110,4 +110,50 @@ final class OnboardingChatStepsLayoutTests: XCTestCase {
         XCTAssertEqual(L.lane(over: placed.height, bar: true, answer: 44, waits: true), 180 - 12 + L.restingFooter)
         XCTAssertEqual(L.themes(count: 0, column: column).cells, [])
     }
+
+    /// The options and the looks lie in the transcript, under the agent's
+    /// words, from its bubbles' edge: their own frames start at the block's origin.
+    func testTheOptionsAndLooksAreBlocksOfTheTranscript() {
+        let side = L.cardWidth(column: 370, gutter: 36)
+        let options = L.inlineOptions([CGSize(width: 100, height: 20), CGSize(width: 200, height: 20)], width: side)
+        XCTAssertEqual(options.frames[0].origin, .zero)
+        XCTAssertEqual(options.size, CGSize(width: 334, height: 44 + 8 + 44), "the second wraps under the first")
+        let rows: [L.Row] = [.agent(CGSize(width: 200, height: 24)), .card(options.size)]
+        let placed = L.transcript(rows, column: column, gutter: 36).rows
+        XCTAssertEqual(placed[1].frame.minX, placed[0].frame.minX, "level with the agent's bubbles")
+        XCTAssertEqual(placed[1].frame.maxX, column.maxX, "as far as the person's bubbles reach")
+        let looks = L.inlineThemes(count: 3, width: side)
+        XCTAssertEqual(looks.ground.origin, .zero)
+        XCTAssertEqual(looks.height, 104 + 12 + 44)
+    }
+
+    /// The agent's latest batch starts with its words after the person's,
+    /// or after a step's result; its dots are no batch.
+    func testTheBatchIsTheAgentsLatestWords() {
+        let rows: [L.Row] = [.agent(CGSize(width: 10, height: 10)), .user(CGSize(width: 10, height: 10)), .agent(CGSize(width: 10, height: 10)),
+                             .card(CGSize(width: 10, height: 10)), .agent(CGSize(width: 10, height: 10)), .typing]
+        XCTAssertEqual(L.batch(rows), 2)
+        XCTAssertEqual(L.batch(rows, turns: [4]), 4)
+        XCTAssertEqual(L.batch([.typing]), nil)
+        XCTAssertEqual(L.batch(Array(rows.prefix(2)) + [.typing]), 0)
+    }
+
+    /// A new batch comes to 30% down what's in sight, with the room under
+    /// it added; room is never taken away, and the scroll never goes back up.
+    func testANewBatchComesToNearTheMiddleAndRoomIsKept() {
+        // 874 tall: 62 over (the bar), 104 under (the text bar's room): 708 in sight.
+        let first = L.follow(content: 400, kept: 0, batch: 300, batchTop: 300, last: 380, offset: -62, frame: 874, top: 62, bottom: 104)
+        XCTAssertEqual(first.offset, 300 - 62 - 0.3 * 708, accuracy: 0.001)
+        XCTAssertEqual(first.height, 300 + 0.7 * 708, accuracy: 0.001)
+        // The options go and the answer and dots come: nothing moves, the room stays.
+        let answered = L.follow(content: 360, kept: first.height, batch: 300, batchTop: nil, last: 430, offset: first.offset, frame: 874, top: 62, bottom: 104)
+        XCTAssertEqual(answered.offset, first.offset)
+        XCTAssertEqual(answered.height, first.height)
+        // A batch taller than what's in sight shows its start, not its end.
+        let tall = L.follow(content: 2000, kept: 0, batch: 300, batchTop: 300, last: 1990, offset: -62, frame: 874, top: 62, bottom: 104)
+        XCTAssertEqual(tall.offset, 300 - 62 - 12)
+        // Never back up: a scroll already past where a batch would go stays.
+        XCTAssertEqual(L.follow(content: 1400, kept: 0, batch: 100, batchTop: nil, last: nil, offset: 50, frame: 874, top: 62, bottom: 104).offset, 50)
+        XCTAssertEqual(L.lead(visible: 708), (708 * 0.3).rounded() - 12)
+    }
 }

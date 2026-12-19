@@ -62,6 +62,9 @@ public enum OnboardingChatLayout {
         public static let face: CGFloat = 28
         public static let faceGap: CGFloat = 8
         public static let faceTop: CGFloat = 8
+        /// Where the agent's latest batch is brought to, from the top of what
+        /// is in sight: near the middle, easy to tap (Kirill, 2026-12-19).
+        public static let anchor: CGFloat = 0.3
         /// A setup step's card at its widest.
         public static let cardMax: CGFloat = 360
         /// The theme picker: a look's swatch, its name under it, and the pill that picks it.
@@ -136,8 +139,9 @@ public enum OnboardingChatLayout {
     /// `gutter`: the agent's side starts that far in, its face beside it (`faces`).
     /// `turns`: rows that begin a turn whatever is before them (the agent's
     /// words after a step's result, which is said by the step's card and is no row).
-    public static func transcript(_ rows: [Row], column: CGRect, room: CGFloat = 0, gutter: CGFloat = 0, turns: Set<Int> = []) -> (rows: [Placed], height: CGFloat) {
-        var y = Metrics.top
+    /// `lead`: room over the first row (`lead(visible:)`).
+    public static func transcript(_ rows: [Row], column: CGRect, room: CGFloat = 0, gutter: CGFloat = 0, turns: Set<Int> = [], lead: CGFloat = 0) -> (rows: [Placed], height: CGFloat) {
+        var y = Metrics.top + lead
         var placed: [Placed] = []
         var previous: Row?
         let p = Metrics.padding
@@ -282,6 +286,79 @@ public enum OnboardingChatLayout {
     /// the bar gives its room under itself to the bar's room over it.
     public static func openFooter(over: CGFloat) -> CGFloat {
         (over > 0 ? over - Metrics.footerPadding.bottom : 0) + restingFooter
+    }
+
+    /// The options in the transcript, under the agent's words on its side
+    /// (a block `width` wide from the bubbles' edge to the person's): each
+    /// its label's width plus padding, in rows that wrap, left-aligned. The
+    /// block's own frames, from its origin.
+    public static func inlineOptions(_ labels: [CGSize], width: CGFloat) -> (size: CGSize, frames: [CGRect]) {
+        let placed = options(labels, column: CGRect(x: 0, y: 0, width: width, height: 0))
+        let top = Metrics.footerPadding.top
+        let frames = placed.frames.map { $0.offsetBy(dx: 0, dy: -top) }
+        return (CGSize(width: width, height: frames.map(\.maxY).max() ?? 0), frames)
+    }
+
+    /// The theme picker in the transcript, as the options are: the block's
+    /// own frames from its origin, `width` wide.
+    public static func inlineThemes(count: Int, width: CGFloat) -> (height: CGFloat, ground: CGRect, cells: [CGRect], swatches: [CGRect], names: [CGRect], pick: CGRect) {
+        let placed = themes(count: count, column: CGRect(x: 0, y: 0, width: width, height: 0))
+        let up = { (r: CGRect) in r.offsetBy(dx: 0, dy: -Metrics.footerPadding.top) }
+        let pick = up(placed.pick)
+        return (pick.maxY, up(placed.ground), placed.cells.map(up), placed.swatches.map(up), placed.names.map(up), pick)
+    }
+
+    /// The row of `rows` that starts the agent's latest batch: the first of
+    /// its words in its latest turn (after the person's, or after a step's
+    /// result, `turns`). Its dots are no batch: they come into the room the
+    /// last one kept, and the words they turn into are the batch. Where the
+    /// transcript brings a batch to (`follow`). Nil before the agent's first words.
+    public static func batch(_ rows: [Row], turns: Set<Int> = []) -> Int? {
+        var start: Int?
+        var opens = true
+        for (index, row) in rows.enumerated() {
+            if row.side != 0 || turns.contains(index) { opens = true }
+            guard case .agent = row else { continue }
+            if opens { start = index }
+            opens = false
+        }
+        return start
+    }
+
+    /// How far the transcript reaches, and where it is scrolled to, as the
+    /// chat goes on (Kirill, 2026-12-19). The agent's latest batch is
+    /// brought to `anchor` of the way down what is in sight (`visible`, the
+    /// room between the bar over it and the footer under it), so it is near
+    /// the middle and easy to tap; the room under it that takes is added,
+    /// and room once added is never taken away (`kept`), so nothing ever
+    /// moves up because something went. The scroll only ever goes on, down
+    /// the transcript, never back: to the new batch (`batchTop`, its top in
+    /// the content, given only when it is new) and to keep the last row in
+    /// sight (`last`, its foot, given only when something came or the room
+    /// changed), but never so far that the new batch's top leaves sight.
+    /// Offsets are the scroll's own: `-top` shows the content's top.
+    public static func follow(content: CGFloat, kept: CGFloat, batch: CGFloat?, batchTop: CGFloat?, last: CGFloat?,
+                              offset: CGFloat, frame: CGFloat, top: CGFloat, bottom: CGFloat) -> (height: CGFloat, offset: CGFloat) {
+        let visible = max(0, frame - top - bottom)
+        let height = max(kept, content, batch.map { $0 + (1 - Metrics.anchor) * visible } ?? 0)
+        var wanted = offset
+        var reach = -top
+        if let last { reach = max(reach, last + Metrics.bottom - (frame - bottom)) }
+        if let batchTop {
+            reach = max(reach, batchTop - top - Metrics.anchor * visible)
+            // A batch taller than what's in sight shows its start.
+            reach = min(reach, batchTop - top - Metrics.top)
+        }
+        wanted = max(wanted, reach)
+        let most = max(-top, height + bottom - frame)
+        return (height, min(max(wanted, -top), most))
+    }
+
+    /// The room over the transcript's first row: what is in sight at
+    /// `anchor` of the way down, so the agent's first words come in where
+    /// every batch after them does. Measured once for a width.
+    public static func lead(visible: CGFloat) -> CGFloat {
+        max(0, (visible * Metrics.anchor).rounded() - Metrics.top)
     }
 
     /// The theme picker in the footer, in the options' place: the looks in

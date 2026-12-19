@@ -3,8 +3,8 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The onboarding chat's theme picker, in the options' place under the
-/// agent's words: the looks in a row on one ground of the chat's glass (an
+/// The onboarding chat's theme picker, in the options' place in the
+/// transcript, under the agent's words: the looks in a row on one ground of the chat's glass (an
 /// agent bubble's, and its radius), each a swatch with its name, radio-like. Touching one tries it, and the whole app
 /// takes it at once (`onTry`); the pill under them picks the one tried
 /// (`onPick`), which answers the agent as an option does. It is one size
@@ -82,12 +82,10 @@ final class OnboardingThemePicker: UIView {
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: change)
     }
 
-    static func height(count: Int, column: CGRect) -> CGFloat { OnboardingChatLayout.themes(count: count, column: column).height }
-
-    /// The picker lies at the footer's origin, across it: `column` is the
-    /// footer's, and its own. (Never by its frame: it slides in on a transform.)
-    func layout(column: CGRect) {
-        let placed = OnboardingChatLayout.themes(count: looks.count, column: column)
+    /// The picker is a block of the transcript, under the agent's words on
+    /// its side, `width` wide (`OnboardingChatLayout.inlineThemes`).
+    func layout(width: CGFloat) {
+        let placed = OnboardingChatLayout.inlineThemes(count: looks.count, width: width)
         ground.setLayoutFrame(placed.ground)
         for (index, cell) in cells.enumerated() {
             let frame = placed.cells[index]
