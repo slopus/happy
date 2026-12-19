@@ -1,6 +1,19 @@
 package com.slopus.happy.ui.forms
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -99,7 +112,6 @@ import com.slopus.happy.ui.genui.GenUiFormHost
 import com.slopus.happy.ui.genui.GenUiHost
 import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.GenUiView
-import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
@@ -113,13 +125,14 @@ import java.util.Date
 
 object FormTags {
     const val TRAY = "forms.tray"
-    const val TRAY_HEADER = "forms.tray.header"
-    const val TRAY_TOGGLE = "forms.tray.toggle"
     const val CARD = "forms.card"
     const val ORIGIN = "forms.card.origin"
     const val LABEL = "forms.card.label"
+    const val PAGE = "forms.card.page"
+    const val PREVIOUS = "forms.card.previous"
+    const val NEXT = "forms.card.next"
     const val COUNTDOWN = "forms.card.countdown"
-    const val BLOCKED = "forms.card.blocked"
+    const val CHANGES = "forms.card.changes"
     const val ACTION = "forms.card.action."
     const val SECRET = "forms.card.secret"
     const val RECORD = "forms.record"
@@ -130,55 +143,44 @@ object FormTags {
 }
 
 /**
- * The tray and card measures. The card is a surfaceHigh block, radius 16,
- * 12 in; a security card has a 1.5 security-red outline and its header on
- * a 10% red band, every other card a hairline. 8 between cards; behind a
- * collapsed tray's first card, up to two 6 slivers, each 8 narrower a side.
+ * The tray's one card (Steve, 2026-12-19: calm, one at a time): the
+ * composer's own surfaceHigh with a hairline, radius 16, 12 in, 8 from the
+ * sides and over the composer. No frame colour, pill or stack: what a form
+ * is reads from its top label alone.
  */
 object FormSpec {
     val trayMargin = 8.dp
     val radius = 16.dp
     val padding = 12.dp
-    val gap = 8.dp
-    val sliver = 6.dp
-    val sliverInset = 8.dp
-    val tile = 22.dp
-    val tileGlyph = 13.dp
-    val pillHeight = 20.dp
-    val button = 40.dp
-    /** Up to this share of the screen, then the tray scrolls inside. */
-    const val MAX_SHARE = 0.55f
+    val arrow = 28.dp
+    val button = 36.dp
+    /** Under this many milliseconds the countdown turns red: the only red the card has. */
+    const val LAST_MS = 10_000L
+    /** How far a swipe goes before it turns the page. */
+    val swipe = 56.dp
 
-    val label = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.SemiBold)
-    val pill = happyTextStyle(fontSize = 11, lineHeight = 14, weight = FontWeight.SemiBold)
-    val countdown = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.SemiBold).copy(fontFeatureSettings = "tnum")
-    val title = happyTextStyle(fontSize = 16, lineHeight = 21, weight = FontWeight.SemiBold)
+    val label = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.Medium)
+    val page = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.Medium).copy(fontFeatureSettings = "tnum")
+    val title = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold)
     val note = happyTextStyle(fontSize = 12, lineHeight = 16)
-    val blocked = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.Medium)
-    val action = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold)
-    val header = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
+    val foot = happyTextStyle(fontSize = 12, lineHeight = 16).copy(fontFeatureSettings = "tnum")
+    val link = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.Medium)
+    val action = happyTextStyle(fontSize = 14, lineHeight = 18, weight = FontWeight.SemiBold)
     val recordTitle = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.Medium)
     val recordOutcome = happyTextStyle(fontSize = 12, lineHeight = 16)
 }
 
-/** The colours a form's look is drawn in: its category's ink and tile, and the security red's outline. */
 object FormColors {
-    fun tile(category: FormCategory): RowTile = when (category) {
-        FormCategory.Security -> RowTile.Red
-        FormCategory.Development -> RowTile.Indigo
-        FormCategory.General -> RowTile.Blue
-    }
+    /** A security form's one accent: its label's small glyph, in a muted red. */
+    fun security(dark: Boolean) = RowTile.Red.ink(dark).copy(alpha = 0.85f)
 
     fun glyph(look: FormLook, kind: FormKind): Ionicon = when {
         look.security && kind == FormKind.Secret -> Ionicon.KeyOutline
         look.security -> Ionicon.ShieldCheckmarkOutline
         kind == FormKind.HandbookApply -> Ionicon.DocumentTextOutline
         look.category == FormCategory.Development -> Ionicon.CodeSlashOutline
-        kind == FormKind.Secret -> Ionicon.KeyOutline
         else -> Ionicon.ChatbubbleEllipsesOutline
     }
-
-    fun security(dark: Boolean) = RowTile.Red.ink(dark)
 }
 
 /** The wall clock the countdowns read; fixtures hold it still. */
@@ -198,15 +200,17 @@ private fun rememberNow(ticking: Boolean): Long {
 }
 
 /**
- * What one tray answers through: [source] and each form's edits, kept for
- * as long as the chat is open so collapsing the tray or a card scrolled
- * away keeps what was typed.
+ * One chat's tray: which form it shows, and each form's edits, kept while
+ * the chat is open so paging away and back keeps what was typed. The shown
+ * form is kept by its ID; once it is answered (gone from the list) the
+ * form now in its place is shown, the next one, or the last when it was last.
  */
 @Stable
-class FormTrayState(val source: FormSource) {
+class FormTrayState(val source: FormSource, start: Int = 0) {
     private val states = mutableStateMapOf<String, GenUiState>()
     private val secrets = mutableStateMapOf<String, String>()
-    var expanded by mutableStateOf(false)
+    private var shownId by mutableStateOf<String?>(null)
+    private var shownAt by mutableIntStateOf(start)
 
     fun state(formId: String): GenUiState = states.getOrPut(formId) { GenUiState() }
 
@@ -215,113 +219,89 @@ class FormTrayState(val source: FormSource) {
     fun setSecret(formId: String, value: String) {
         secrets[formId] = value
     }
+
+    fun index(forms: List<FormRequest>): Int =
+        forms.indexOfFirst { it.id == shownId }.takeIf { it >= 0 } ?: shownAt.coerceIn(0, maxOf(0, forms.lastIndex))
+
+    fun show(forms: List<FormRequest>, index: Int) {
+        if (index !in forms.indices) return
+        shownId = forms[index].id
+        shownAt = index
+    }
 }
 
 /**
  * The forms waiting in a chat, above its composer and never in the
- * transcript (the transcript keeps one line per form once it is settled,
- * [FormRecordRow]). The most urgent first ([com.slopus.happy.forms.FormOrder.tray]).
- * One form is its card alone. More are the first card with up to two
- * slivers behind it and a header over it: "3 waiting" and Show all, which
- * lays every card out, the tray scrolling inside past [FormSpec.MAX_SHARE]
- * of the screen, and Collapse. 8 from the sides and over the composer, in
- * the composer's column.
+ * transcript (which keeps one line per settled form, [FormRecordRow]):
+ * one card at a time, in tray order ([com.slopus.happy.forms.FormOrder.tray]).
+ * With more than one, "1 of 4" and ‹ › in the card's corner, and a swipe,
+ * move between them; the new card slides in from the side it comes from.
+ * An answered form gives way to the next; with none left the tray goes.
  */
 @Composable
 fun FormTray(forms: List<FormRequest>, tray: FormTrayState, modifier: Modifier = Modifier) {
-    AnimatedVisibility(forms.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-        val shown = remember(forms) { forms }.ifEmpty { return@AnimatedVisibility }
+    // What the tray last showed, so it can leave with its card in place.
+    var last by remember { mutableStateOf(forms) }
+    if (forms.isNotEmpty()) last = forms
+    AnimatedVisibility(forms.isNotEmpty(), modifier, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        val shown = last
+        val index = tray.index(shown)
+        SideEffect { tray.show(shown, index) }
         val now = rememberNow(shown.any { it.expiresAt != null })
-        val maxHeight = LocalConfiguration.current.screenHeightDp.dp * FormSpec.MAX_SHARE
-        Column(
-            modifier
+        val swipe = with(LocalDensity.current) { FormSpec.swipe.toPx() }
+        val order by rememberUpdatedState(shown)
+        Box(
+            Modifier
                 .contentMaxWidth(LocalWindowLayout.current)
                 .padding(horizontal = FormSpec.trayMargin)
                 .padding(bottom = FormSpec.trayMargin)
-                .animateContentSize()
+                .pointerInput(Unit) {
+                    var dragged = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragEnd = {
+                            val at = tray.index(order)
+                            if (dragged < -swipe) tray.show(order, at + 1) else if (dragged > swipe) tray.show(order, at - 1)
+                        },
+                    ) { change, amount ->
+                        dragged += amount
+                        change.consume()
+                    }
+                }
                 .testTag(FormTags.TRAY),
         ) {
-            if (shown.size > 1) TrayHeader(shown, tray)
-            val expanded = tray.expanded && shown.size > 1
-            Column(
-                Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(FormSpec.gap),
-            ) {
-                if (expanded) {
-                    for (form in shown) FormCard(form, tray, now)
-                } else {
-                    FormCard(shown.first(), tray, now)
-                }
+            AnimatedContent(
+                targetState = shown[index],
+                contentKey = { it.id },
+                transitionSpec = {
+                    // Forward when the old form went (answered) or the new one is after it.
+                    val from = order.indexOfFirst { it.id == initialState.id }
+                    val to = order.indexOfFirst { it.id == targetState.id }
+                    val dir = if (from < 0 || to > from) 1 else -1
+                    (slideInHorizontally { it * dir / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it * dir / 3 } + fadeOut()) using SizeTransform(clip = false)
+                },
+                label = "form",
+            ) { form ->
+                FormCard(form, tray, now, page = order.indexOfFirst { it.id == form.id }.coerceAtLeast(0), pages = order.size, onPage = { tray.show(order, it) })
             }
-            if (!expanded) Slivers(shown.size - 1)
         }
     }
 }
 
-@Composable
-private fun TrayHeader(forms: List<FormRequest>, tray: FormTrayState) {
-    val colors = HappyTheme.colors
-    val security = forms.any { FormLook.of(it).security }
-    val waiting = com.slopus.happy.text.pluralResource(R.plurals.forms_waiting, forms.size, forms.size)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button) { tray.expanded = !tray.expanded }
-            .padding(horizontal = 4.dp)
-            .testTag(FormTags.TRAY_HEADER),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (security) FormColors.security(colors.dark) else BlockedDotColor))
-        Spacer(Modifier.width(8.dp))
-        Text(waiting, style = FormSpec.header, color = colors.text, modifier = Modifier.weight(1f))
-        Text(
-            stringResource(if (tray.expanded) R.string.forms_collapse else R.string.forms_show_all),
-            style = FormSpec.header, color = colors.textLink, modifier = Modifier.testTag(FormTags.TRAY_TOGGLE),
-        )
-        Spacer(Modifier.width(2.dp))
-        Icon(if (tray.expanded) Ionicon.ChevronDown else Ionicon.ChevronUp, 14.dp, colors.textLink)
-    }
-    Spacer(Modifier.height(4.dp))
-}
-
-/** The cards under the first, told by their edges: one sliver each, at most two, each narrower than the one above. */
-@Composable
-private fun Slivers(behind: Int) {
-    val colors = HappyTheme.colors
-    for (i in 1..minOf(behind, 2)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = FormSpec.sliverInset * i)
-                .height(FormSpec.sliver)
-                .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
-                .background(if (colors.dark) colors.surfaceHighest.copy(alpha = 1f - 0.3f * i) else colors.surfaceHighest.copy(alpha = 1f - 0.25f * i))
-                .border(0.5.dp, colors.divider, RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)),
-        )
-    }
-}
-
 /**
- * One form. Its header: the category's tile and glyph, the server's top
- * label verbatim, and who raised it, "Happy · Verified" on a solid pill
- * for a system form, "Agent" on an outlined one for any other, so a
- * model's words never pass for Happy's own. A security form (system and
- * `security` only, [FormLook]) is outlined and banded in red. Then
- * Critical, Urgent or Low priority, and the time left (red in its last
- * 30 s); what is blocked; the title; the body, Markdown with ```diff
- * fences drawn as the chat's diff; the document's fields and buttons
- * (or the actions alone, and a write-only field for a secret); and what
- * happens if no one answers.
+ * One form, calm: a line with its glyph and the server's top label
+ * verbatim (a security form's glyph alone in a muted red; "Critical" or
+ * "Urgent" are words of the label, never pills), "1 of 4" ‹ › at its end;
+ * the title; the body, Markdown whose ```diff fences fold behind "Show
+ * changes"; the fields and buttons; and a quiet foot saying who raised it
+ * ("Happy" with a check for the server's own, "Agent" for any other, so a
+ * model's words never pass for Happy's) and the time left in plain
+ * figures, red only in its last 10 s.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FormCard(form: FormRequest, tray: FormTrayState, now: Long, modifier: Modifier = Modifier) {
+fun FormCard(form: FormRequest, tray: FormTrayState, now: Long, modifier: Modifier = Modifier, page: Int = 0, pages: Int = 1, onPage: (Int) -> Unit = {}) {
     val colors = HappyTheme.colors
     val look = FormLook.of(form)
-    val tile = FormColors.tile(look.category)
-    val red = FormColors.security(colors.dark)
     val shape = RoundedCornerShape(FormSpec.radius)
     val left = FormClock.left(form, now)
     Column(
@@ -330,188 +310,135 @@ fun FormCard(form: FormRequest, tray: FormTrayState, now: Long, modifier: Modifi
             .testTag(FormTags.card(form.id))
             .clip(shape)
             .background(colors.surfaceHigh)
-            .border(if (look.security) 1.5.dp else 1.dp, if (look.security) red else colors.divider, shape),
+            .border(1.dp, colors.divider, shape)
+            .padding(horizontal = FormSpec.padding)
+            .padding(top = 6.dp, bottom = FormSpec.padding),
     ) {
-        // The header: its band only on a security form.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(if (look.security) red.copy(alpha = if (colors.dark) 0.18f else 0.08f) else Color.Transparent)
-                .padding(horizontal = FormSpec.padding, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(FormSpec.tile).clip(RoundedCornerShape(6.dp)).background(tile.fill(colors.dark)), contentAlignment = Alignment.Center) {
-                Icon(FormColors.glyph(look, form.kind), FormSpec.tileGlyph, tile.ink(colors.dark))
-            }
-            Spacer(Modifier.width(8.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min = FormSpec.arrow), verticalAlignment = Alignment.CenterVertically) {
+            Icon(FormColors.glyph(look, form.kind), 13.dp, if (look.security) FormColors.security(colors.dark) else colors.textSecondary)
+            Spacer(Modifier.width(6.dp))
             Text(
                 form.topLabel ?: fallbackLabel(look, form.kind),
                 style = FormSpec.label,
-                color = if (look.security) red else tile.ink(colors.dark),
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() }.testTag(FormTags.LABEL),
             )
-            Spacer(Modifier.width(8.dp))
-            OriginBadge(look.trusted)
+            if (pages > 1) Pager(page, pages, onPage)
         }
-        Column(Modifier.padding(start = FormSpec.padding, end = FormSpec.padding, bottom = FormSpec.padding, top = 4.dp)) {
-            val pills = form.severity != FormSeverity.Normal || form.urgency == FormUrgency.Urgent || left != null
-            if (pills) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // Critical's red is a system form's alone; an agent's says it in the neutral pill.
-                        if (form.severity == FormSeverity.Critical) Pill(stringResource(R.string.forms_severity_critical), if (look.critical) red else colors.textSecondary, solid = look.critical)
-                        if (form.urgency == FormUrgency.Urgent) Pill(stringResource(R.string.forms_urgent), BlockedDotColor, solid = false)
-                        if (form.severity == FormSeverity.Low) Pill(stringResource(R.string.forms_severity_low), colors.textSecondary, solid = false)
-                    }
-                    if (left != null) Countdown(left)
-                }
-            }
-            if (form.blocking) Blocked(form, look)
-            Text(form.title, style = FormSpec.title, color = colors.text, modifier = Modifier.padding(top = 2.dp))
-            form.bodyMarkdown?.takeIf { it.isNotBlank() }?.let { Body(it) }
-            Spacer(Modifier.height(10.dp))
-            if (!form.canAnswer) {
-                Text(stringResource(R.string.forms_waiting_for), style = FormSpec.note, color = colors.textSecondary)
-            } else if (left == 0L) {
-                Text(stringResource(R.string.forms_expiring), style = FormSpec.note, color = colors.textSecondary)
-            } else {
-                Answer(form, tray)
-            }
-            timeoutNote(form)?.let { note ->
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Ionicon.TimeOutline, 12.dp, colors.textSecondary)
-                    Spacer(Modifier.width(4.dp))
-                    Text(note, style = FormSpec.note, color = colors.textSecondary)
-                }
-            }
+        Spacer(Modifier.height(4.dp))
+        Text(form.title, style = FormSpec.title, color = colors.text)
+        form.bodyMarkdown?.takeIf { it.isNotBlank() }?.let { Body(form.id, it) }
+        Spacer(Modifier.height(10.dp))
+        if (!form.canAnswer) {
+            Text(stringResource(R.string.forms_waiting_for), style = FormSpec.note, color = colors.textSecondary)
+        } else if (left == 0L) {
+            Text(stringResource(R.string.forms_expiring), style = FormSpec.note, color = colors.textSecondary)
+        } else {
+            Answer(form, tray)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OriginLabel(look.trusted)
+            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.weight(1f))
+            if (left != null && left > 0) Countdown(form, left)
         }
     }
 }
 
-/** Who raised the form: Happy's own on a solid pill with its shield, an agent's outlined, never alike. */
+/** "2 of 4" between ‹ and ›, each a 28 target, faint where there is nowhere to go. */
 @Composable
-fun OriginBadge(trusted: Boolean, modifier: Modifier = Modifier) {
+private fun Pager(page: Int, pages: Int, onPage: (Int) -> Unit) {
     val colors = HappyTheme.colors
-    val shape = RoundedCornerShape(50)
-    if (trusted) {
-        val happy = stringResource(R.string.forms_origin_happy)
-        val verified = stringResource(R.string.forms_origin_verified)
-        Row(
-            modifier
-                .testTag(FormTags.ORIGIN)
-                .semantics(mergeDescendants = true) { contentDescription = "$happy, $verified" }
-                .height(FormSpec.pillHeight)
-                .clip(shape)
-                .background(colors.text)
-                .padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Ionicon.ShieldCheckmarkOutline, 12.dp, colors.surface)
-            Spacer(Modifier.width(4.dp))
-            Text("$happy · $verified", style = FormSpec.pill, color = colors.surface, maxLines = 1)
-        }
-    } else {
-        Row(
-            modifier
-                .testTag(FormTags.ORIGIN)
-                .height(FormSpec.pillHeight)
-                .border(1.dp, colors.divider, shape)
-                .padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Ionicon.SparklesOutline, 11.dp, colors.textSecondary)
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.forms_origin_agent), style = FormSpec.pill, color = colors.textSecondary, maxLines = 1)
-        }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = 8.dp)) {
+        PagerArrow(Ionicon.ChevronBack, page > 0, stringResource(R.string.forms_previous), FormTags.PREVIOUS) { onPage(page - 1) }
+        Text(stringResource(R.string.forms_page, page + 1, pages), style = FormSpec.page, color = colors.textSecondary, modifier = Modifier.testTag(FormTags.PAGE))
+        PagerArrow(Ionicon.ChevronForward, page < pages - 1, stringResource(R.string.forms_next), FormTags.NEXT) { onPage(page + 1) }
     }
 }
 
 @Composable
-private fun Pill(text: String, ink: Color, solid: Boolean) {
-    val shape = RoundedCornerShape(50)
+private fun PagerArrow(glyph: Ionicon, enabled: Boolean, said: String, tag: String, onClick: () -> Unit) {
+    val colors = HappyTheme.colors
     Box(
         Modifier
-            .height(FormSpec.pillHeight)
-            .clip(shape)
-            .background(if (solid) ink else ink.copy(alpha = 0.12f))
-            .padding(horizontal = 7.dp),
+            .size(FormSpec.arrow)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = said }
+            .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = FormSpec.pill, color = if (solid) Color.White else ink, maxLines = 1)
+        Icon(glyph, 14.dp, colors.textSecondary.copy(alpha = if (enabled) 1f else 0.3f))
     }
 }
 
-/** The time left, ticking; red in its last 30 s. TalkBack hears it as "1:42 left to answer", politely. */
+/** Who raised the form, quietly: "Happy" with a check for the server's own, "Agent" for a model's; never alike. */
 @Composable
-private fun Countdown(leftMs: Long) {
+fun OriginLabel(trusted: Boolean, modifier: Modifier = Modifier) {
     val colors = HappyTheme.colors
-    val close = leftMs < FormClock.CLOSE_MS
-    val ink = if (close) FormColors.security(colors.dark) else colors.textSecondary
-    val said = if (leftMs == 0L) stringResource(R.string.forms_time_up) else stringResource(R.string.forms_time_left, FormClock.countdown(leftMs))
-    Row(
-        Modifier
-            .testTag(FormTags.COUNTDOWN)
-            .semantics(mergeDescendants = true) { contentDescription = said; liveRegion = LiveRegionMode.Polite }
-            .height(FormSpec.pillHeight)
-            .clip(RoundedCornerShape(50))
-            .background(ink.copy(alpha = 0.12f))
-            .padding(horizontal = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Ionicon.TimerOutline, 12.dp, ink)
+    Row(modifier.testTag(FormTags.ORIGIN), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (trusted) Ionicon.CheckmarkCircle else Ionicon.SparklesOutline, 12.dp, colors.textSecondary)
         Spacer(Modifier.width(4.dp))
-        Text(FormClock.countdown(leftMs), style = FormSpec.countdown, color = ink)
+        Text(stringResource(if (trusted) R.string.forms_origin_happy else R.string.forms_origin_agent), style = FormSpec.foot, color = colors.textSecondary, maxLines = 1)
     }
 }
 
-/**
- * What waits on the answer. A system form names the action it holds
- * ("Action blocked: join private computer “core”", from its server
- * action) on a warning band with a lock; an agent's only says the agent
- * waits, on a quiet one: no model can claim to hold something of Happy's.
- */
+/** The time left in plain figures with what happens then ("Denied in 1:42 if no one answers"); red in the last 10 s. */
 @Composable
-private fun Blocked(form: FormRequest, look: FormLook) {
+private fun Countdown(form: FormRequest, leftMs: Long) {
     val colors = HappyTheme.colors
-    val ink = if (look.trusted) BlockedDotColor else colors.textSecondary
-    val text = if (look.trusted) {
-        blockedAction(form)?.let { stringResource(R.string.forms_blocked, it) } ?: stringResource(R.string.forms_blocked_until)
-    } else stringResource(R.string.forms_agent_waiting)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(ink.copy(alpha = if (colors.dark) 0.16f else 0.10f))
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .testTag(FormTags.BLOCKED),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(if (look.trusted) Ionicon.LockClosed else Ionicon.HourglassOutline, 13.dp, ink)
-        Spacer(Modifier.width(6.dp))
-        Text(text, style = FormSpec.blocked, color = if (look.trusted) colors.text else colors.textSecondary)
+    val time = FormClock.countdown(leftMs)
+    val timeout = form.onTimeout
+    val text = when (timeout?.action) {
+        TimeoutAction.Deny -> stringResource(R.string.forms_deny_in, time)
+        TimeoutAction.Cancel -> stringResource(R.string.forms_cancel_in, time)
+        TimeoutAction.Default -> stringResource(R.string.forms_default_in, time, defaultWords(form, timeout.values))
+        null -> stringResource(R.string.forms_time_left, time)
     }
+    Text(
+        text,
+        style = FormSpec.foot,
+        color = if (leftMs < FormSpec.LAST_MS) colors.textDestructive else colors.textSecondary,
+        maxLines = 2,
+        textAlign = TextAlign.End,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(FormTags.COUNTDOWN),
+    )
 }
 
+/** Markdown, each ```diff fence folded behind "Show changes" (with its +/− counts) and drawn as the chat's diff when opened. */
 @Composable
-private fun blockedAction(form: FormRequest): String? = when (form.serverAction) {
-    "join_computer" -> form.serverActionTarget?.let { stringResource(R.string.forms_blocked_join, it) }
-    else -> null
-}
-
-/** Markdown, with each ```diff fence drawn as the chat's own diff (syntax, word emphasis, +/− counts). */
-@Composable
-private fun Body(markdown: String) {
+private fun Body(formId: String, markdown: String) {
+    val colors = HappyTheme.colors
     val parts = remember(markdown) { FormBody.split(markdown) }
+    var open by rememberSaveable(formId) { mutableStateOf(false) }
     for (part in parts) {
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         when (part) {
             is FormBody.Part.Prose -> MarkdownView(remember(part.text) { parseMarkdown(part.text) }, modifier = Modifier.fillMaxWidth())
-            is FormBody.Part.Diff -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))) {
-                DiffChunk(DiffSource.Patch(part.patch), showLineNumbers = false)
+            is FormBody.Part.Diff -> Column(Modifier.fillMaxWidth()) {
+                val (added, removed) = remember(part.patch) { FormBody.counts(part.patch) }
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(role = Role.Button) { open = !open }
+                        .padding(vertical = 4.dp)
+                        .testTag(FormTags.CHANGES),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(if (open) R.string.forms_hide_changes else R.string.forms_show_changes), style = FormSpec.link, color = colors.textLink)
+                    Spacer(Modifier.width(6.dp))
+                    Text("+$added −$removed", style = FormSpec.foot, color = colors.textSecondary)
+                    Spacer(Modifier.width(2.dp))
+                    Icon(if (open) Ionicon.ChevronUp else Ionicon.ChevronDown, 12.dp, colors.textLink)
+                }
+                AnimatedVisibility(open) {
+                    Box(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(10.dp))) {
+                        DiffChunk(DiffSource.Patch(part.patch), showLineNumbers = false)
+                    }
+                }
             }
         }
     }
@@ -599,25 +526,23 @@ private fun Answer(form: FormRequest, tray: FormTrayState) {
     }
 }
 
+/** A button: the primary filled in the app's ink, any other on a hairline; no red. */
 @Composable
 private fun ActionButton(action: FormAction, sending: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val colors = HappyTheme.colors
     val shape = RoundedCornerShape(FormSpec.button / 2)
-    val red = FormColors.security(colors.dark)
-    val (ground, ink, line) = when (action.style) {
-        FormActionStyle.Primary -> Triple(colors.button.primaryBackground, colors.button.primaryTint, Color.Transparent)
-        FormActionStyle.Destructive -> Triple(Color.Transparent, red, red.copy(alpha = 0.5f))
-        FormActionStyle.Secondary -> Triple(Color.Transparent, colors.text, colors.divider)
-    }
+    val primary = action.style == FormActionStyle.Primary
+    val ground = if (primary) colors.button.primaryBackground else Color.Transparent
+    val ink = if (primary) colors.button.primaryTint else colors.text
     Box(
         Modifier
             .testTag(FormTags.ACTION + action.id)
             .heightIn(min = FormSpec.button)
             .clip(shape)
             .background(if (enabled || sending) ground else ground.copy(alpha = ground.alpha * 0.4f))
-            .border(1.dp, line, shape)
+            .border(1.dp, if (primary) Color.Transparent else colors.divider, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         ShimmerText(
@@ -664,17 +589,6 @@ private fun fallbackLabel(look: FormLook, kind: FormKind): String {
     return "$category · $need"
 }
 
-@Composable
-private fun timeoutNote(form: FormRequest): String? {
-    form.expiresAt ?: return null
-    val timeout = form.onTimeout ?: return null
-    return when (timeout.action) {
-        TimeoutAction.Deny -> stringResource(R.string.forms_timeout_deny)
-        TimeoutAction.Cancel -> stringResource(R.string.forms_timeout_cancel)
-        TimeoutAction.Default -> stringResource(R.string.forms_timeout_default, defaultWords(form, timeout.values))
-    }
-}
-
 /** A timeout's default answer in words: the option's label where the document has one, else the value. */
 private fun defaultWords(form: FormRequest, values: JsonObject?): String {
     val value = values?.values?.firstOrNull()?.let { (it as? JsonPrimitive)?.content ?: it.toString() }.orEmpty()
@@ -698,7 +612,7 @@ fun FormRecordRow(form: FormRequest?, ref: FormRef?, modifier: Modifier = Modifi
     val outcomeKind = form?.outcome
     val (glyph, ink) = when {
         outcomeKind == FormOutcome.Approved || outcomeKind == FormOutcome.Applied -> Ionicon.CheckmarkCircle to colors.success
-        outcomeKind == FormOutcome.Denied || outcomeKind == FormOutcome.Dismissed -> Ionicon.CloseCircle to colors.textDestructive
+        outcomeKind == FormOutcome.Denied || outcomeKind == FormOutcome.Dismissed -> Ionicon.CloseCircle to colors.textSecondary
         status == FormStatus.Answered -> Ionicon.CheckmarkCircleOutline to colors.textSecondary
         status == FormStatus.Expired -> Ionicon.TimeOutline to colors.textSecondary
         else -> Ionicon.RemoveCircleOutline to colors.textSecondary
@@ -781,63 +695,36 @@ private fun deviceWords(platform: String): String? = when (platform) {
 }
 
 /**
- * A chat's forms in the chat list: the server's top label on the row's
- * second line, in security red with a shield for a security form, in the
- * warning orange with an hourglass where something waits on it, else quiet; and
- * the count at the row's end on the same colour.
+ * A chat's forms in the chat list, quiet: the server's top label verbatim
+ * under the title in textSecondary, a small glyph before it (a shield only
+ * where the summary says security), and the count at the row's end. No red.
  */
 @Composable
 fun FormListLabel(summary: PendingSummary, modifier: Modifier = Modifier) {
     val colors = HappyTheme.colors
-    val look = FormLook.of(summary)
-    val ink = formListInk(summary)
-    val text = summary.topLabel ?: stringResource(
-        when {
-            summary.blocking && look.trusted -> R.string.forms_list_blocked
-            look.security -> R.string.forms_list_security
-            else -> R.string.forms_list_general
-        },
-    )
+    val text = summary.topLabel ?: stringResource(if (summary.security) R.string.forms_list_security else R.string.forms_list_general)
     Row(modifier.testTag(FormTags.LIST_LABEL), verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            // The summary doesn't say who raised the form, so only security wears a mark of Happy's own; a lock never shows here.
-            when {
-                look.security -> Ionicon.ShieldCheckmarkOutline
-                summary.blocking -> Ionicon.HourglassOutline
-                else -> Ionicon.ChatbubbleEllipsesOutline
-            },
-            12.dp, ink,
-        )
+        Icon(if (summary.security) Ionicon.ShieldCheckmarkOutline else Ionicon.ChatbubbleEllipsesOutline, 12.dp, colors.textSecondary)
         Spacer(Modifier.width(4.dp))
-        Text(text, style = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.Medium), color = if (ink == colors.textSecondary) colors.textSecondary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** The count of forms waiting, on [formListInk]'s colour. */
+/** How many forms wait: a small neutral pill. */
 @Composable
 fun FormListBadge(summary: PendingSummary, modifier: Modifier = Modifier, size: Dp = 20.dp) {
-    val ink = formListInk(summary)
+    val colors = HappyTheme.colors
     Box(
         modifier
             .testTag(FormTags.LIST_BADGE)
             .heightIn(min = size)
             .widthIn(min = size)
             .clip(RoundedCornerShape(50))
-            .background(if (ink == HappyTheme.colors.textSecondary) HappyTheme.colors.textSecondary.copy(alpha = 0.7f) else ink)
+            .background(colors.text.copy(alpha = if (colors.dark) 0.16f else 0.08f))
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(summary.count.toString(), style = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.SemiBold), color = Color.White)
-    }
-}
-
-@Composable
-private fun formListInk(summary: PendingSummary): Color {
-    val colors = HappyTheme.colors
-    return when {
-        summary.security -> FormColors.security(colors.dark)
-        summary.blocking || summary.urgent -> BlockedDotColor
-        else -> colors.textSecondary
+        Text(summary.count.toString(), style = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.Medium).copy(fontFeatureSettings = "tnum"), color = colors.textSecondary)
     }
 }
 
@@ -860,5 +747,11 @@ object FormBody {
         }
         markdown.substring(at).trim().takeIf { it.isNotEmpty() }?.let { parts += Part.Prose(it) }
         return parts
+    }
+
+    /** A patch's added and removed lines, file headers left out. */
+    fun counts(patch: String): Pair<Int, Int> {
+        val lines = patch.lines()
+        return lines.count { it.startsWith("+") && !it.startsWith("+++") } to lines.count { it.startsWith("-") && !it.startsWith("---") }
     }
 }

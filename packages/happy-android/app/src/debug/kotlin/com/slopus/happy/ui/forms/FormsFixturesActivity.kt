@@ -49,10 +49,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * ```
  * adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.forms.FormsFixturesActivity \
  *   [--es forms.scene chat|list] [--es forms.theme dark] [--es forms.only join|handbook|question|secret|readonly]
- *   [--ez forms.expanded true] [--ez forms.resolved true]
+ *   [--ei forms.page 1] [--ez forms.resolved true]
  * ```
  * The chat's tray holds the four waiting fixtures (or `forms.only`'s one),
- * collapsed unless `forms.expanded`; its transcript ends with the records of
+ * one at a time, opened on `forms.page` (from 0); its transcript ends with the records of
  * the settled ones, and of each one answered here. `forms.resolved` leaves
  * nothing waiting.
  */
@@ -74,7 +74,7 @@ class FormsFixturesActivity : ComponentActivity() {
             }
         }
         val source = FixtureFormSource(forms)
-        val tray = FormTrayState(source).apply { expanded = intent.getBooleanExtra("forms.expanded", false) }
+        val tray = FormTrayState(source, start = intent.getIntExtra("forms.page", 0))
         val conversation = Conversation(
             api = ConversationApi(script(now)),
             signals = MutableSharedFlow<ConversationSignal>(extraBufferCapacity = 8),
