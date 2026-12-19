@@ -1,27 +1,25 @@
 {
- "persona": "Sam Rivera, freelance iOS developer, found Happy on X, wants to monitor coding agents from iPhone; ChatGPT Plus, code on GitHub, MacBook in bag",
+ "persona": "Sam Rivera, indie developer, solo side project, Codex with ChatGPT Plus, code on GitHub, found Happy on social media, on iPhone",
  "device": "iPhone",
  "model": "anthropic/fable-5-2",
  "items": [
   {
    "role": "agent",
-   "text": "Hi Sam. I'm here to get Happy set up with you, which takes a few minutes.\n\nWhat brought you to Happy?",
+   "text": "Hi Sam. I'll get you set up in a few minutes. First, what do you want Happy for?",
    "kind": "reply",
    "options": [
-    "Build something",
-    "Run my coding agents from anywhere",
-    "Help my team ship",
-    "Hand off busywork",
-    "Just curious"
+    "Coding",
+    "Managing my business",
+    "Personal assistant"
    ],
    "step": null,
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Hi Sam. I'm here to get Happy set up with you, which takes a few minutes.\\n\\nWhat brought you to Happy?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"build\",\"label\":\"Build something\"},{\"id\":\"remote_agents\",\"label\":\"Run my coding agents from anywhere\"},{\"id\":\"team_ship\",\"label\":\"Help my team ship\"},{\"id\":\"busywork\",\"label\":\"Hand off busywork\"},{\"id\":\"curious\",\"label\":\"Just curious\"}]}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Hi Sam. I'll get you set up in a few minutes. First, what do you want Happy for?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"coding\",\"label\":\"Coding\"},{\"id\":\"business\",\"label\":\"Managing my business\"},{\"id\":\"personal\",\"label\":\"Personal assistant\"}]}}]"
   },
   {
    "role": "user",
-   "text": "Run my coding agents from anywhere",
+   "text": "Coding",
    "kind": "tap",
    "options": null,
    "step": null,
@@ -31,23 +29,21 @@
   },
   {
    "role": "agent",
-   "text": "That's the main thing Happy does: agents work on your own computer, and you follow, answer and approve from the phone.\n\nWhich agents are you running today?",
+   "text": "Coding it is. Which AI do you use today?",
    "kind": "reply",
    "options": [
-    "Claude Code",
-    "Codex / ChatGPT",
-    "Both",
-    "Something else",
-    "None yet"
+    "ChatGPT",
+    "Claude",
+    "Neither yet"
    ],
    "step": null,
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"That's the main thing Happy does: agents work on your own computer, and you follow, answer and approve from the phone.\\n\\nWhich agents are you running today?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"claude_code\",\"label\":\"Claude Code\"},{\"id\":\"codex\",\"label\":\"Codex / ChatGPT\"},{\"id\":\"both\",\"label\":\"Both\"},{\"id\":\"other\",\"label\":\"Something else\"},{\"id\":\"none_yet\",\"label\":\"None yet\"}]}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Coding it is. Which AI do you use today?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"chatgpt\",\"label\":\"ChatGPT\"},{\"id\":\"claude\",\"label\":\"Claude\"},{\"id\":\"neither\",\"label\":\"Neither yet\"}]}}]"
   },
   {
    "role": "user",
-   "text": "Codex / ChatGPT",
+   "text": "ChatGPT",
    "kind": "tap",
    "options": null,
    "step": null,
@@ -57,65 +53,13 @@
   },
   {
    "role": "agent",
-   "text": "Good, Happy can run on the ChatGPT account you already have, so it isn't another model subscription.\n\nHow did you hear about Happy?",
-   "kind": "reply",
-   "options": [
-    "Friend or colleague",
-    "X / Twitter",
-    "GitHub",
-    "Hacker News or Reddit",
-    "YouTube or a podcast",
-    "Search",
-    "Other"
-   ],
-   "step": null,
-   "focus": null,
-   "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Good, Happy can run on the ChatGPT account you already have, so it isn't another model subscription.\\n\\nHow did you hear about Happy?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"friend\",\"label\":\"Friend or colleague\"},{\"id\":\"x\",\"label\":\"X / Twitter\"},{\"id\":\"github\",\"label\":\"GitHub\"},{\"id\":\"hn_reddit\",\"label\":\"Hacker News or Reddit\"},{\"id\":\"youtube_podcast\",\"label\":\"YouTube or a podcast\"},{\"id\":\"search\",\"label\":\"Search\"},{\"id\":\"other\",\"label\":\"Other\"}]}}]"
-  },
-  {
-   "role": "user",
-   "text": "X / Twitter",
-   "kind": "tap",
-   "options": null,
-   "step": null,
-   "focus": null,
-   "outcome": null,
-   "raw": null
-  },
-  {
-   "role": "agent",
-   "text": "Noted. Is this just for you, or will others be working with you?",
-   "kind": "reply",
-   "options": [
-    "Just me",
-    "Me and a few others",
-    "My team or company"
-   ],
-   "step": null,
-   "focus": null,
-   "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Noted. Is this just for you, or will others be working with you?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"just_me\",\"label\":\"Just me\"},{\"id\":\"few_others\",\"label\":\"Me and a few others\"},{\"id\":\"team\",\"label\":\"My team or company\"}]}}]"
-  },
-  {
-   "role": "user",
-   "text": "Just me",
-   "kind": "tap",
-   "options": null,
-   "step": null,
-   "focus": null,
-   "outcome": null,
-   "raw": null
-  },
-  {
-   "role": "agent",
-   "text": "Just you, then. Next, agents need an AI to run on: sign in with your ChatGPT account here and they'll use it.",
+   "text": "Then sign in with ChatGPT and Happy runs on the plan you already have, no second subscription.",
    "kind": "reply",
    "options": null,
    "step": "inference",
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Just you, then. Next, agents need an AI to run on: sign in with your ChatGPT account here and they'll use it.\",\"input\":{\"kind\":\"step\",\"step\":\"inference\"}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Then sign in with ChatGPT and Happy runs on the plan you already have, no second subscription.\",\"input\":{\"kind\":\"step\",\"step\":\"inference\"}}]"
   },
   {
    "role": "user",
@@ -129,18 +73,40 @@
   },
   {
    "role": "agent",
-   "text": "ChatGPT is connected. Since your agents work with code, where do your repos live?",
+   "text": "ChatGPT Plus is connected. Who is this for?",
+   "kind": "reply",
+   "options": [
+    "Just me",
+    "May invite collaborators later"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"ChatGPT Plus is connected. Who is this for?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"just_me\",\"label\":\"Just me\"},{\"id\":\"collaborators\",\"label\":\"May invite collaborators later\"}]}}]"
+  },
+  {
+   "role": "user",
+   "text": "Just me",
+   "kind": "tap",
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null
+  },
+  {
+   "role": "agent",
+   "text": "Solo it is. Where does your code live?",
    "kind": "reply",
    "options": [
     "GitHub",
     "GitLab",
-    "Both",
     "Neither"
    ],
    "step": null,
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"ChatGPT is connected. Since your agents work with code, where do your repos live?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"github\",\"label\":\"GitHub\"},{\"id\":\"gitlab\",\"label\":\"GitLab\"},{\"id\":\"both\",\"label\":\"Both\"},{\"id\":\"neither\",\"label\":\"Neither\"}]}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Solo it is. Where does your code live?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"github\",\"label\":\"GitHub\"},{\"id\":\"gitlab\",\"label\":\"GitLab\"},{\"id\":\"neither\",\"label\":\"Neither\"}]}}]"
   },
   {
    "role": "user",
@@ -154,13 +120,13 @@
   },
   {
    "role": "agent",
-   "text": "Connect GitHub and agents can open, review and update pull requests and issues for you.",
+   "text": "Connect GitHub and your agents can open, review and update pull requests and issues.",
    "kind": "reply",
    "options": null,
    "step": "plugins",
    "focus": "github",
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Connect GitHub and agents can open, review and update pull requests and issues for you.\",\"input\":{\"kind\":\"step\",\"step\":\"plugins\",\"focus\":\"github\"}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Connect GitHub and your agents can open, review and update pull requests and issues.\",\"input\":{\"kind\":\"step\",\"step\":\"plugins\",\"focus\":\"github\"}}]"
   },
   {
    "role": "user",
@@ -203,7 +169,7 @@
    "step": null,
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Midnight it is. Want to see a trick?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"show_me\",\"label\":\"Show me\"},{\"id\":\"skip\",\"label\":\"Skip\"}]}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Dark it is. Want to see a trick?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"show\",\"label\":\"Show me\"},{\"id\":\"skip\",\"label\":\"Skip\"}]}}]"
   },
   {
    "role": "user",
@@ -217,33 +183,13 @@
   },
   {
    "role": "agent",
-   "text": "Get Happy Desktop on your computer and point this phone at the spinning H it shows. That signs Desktop in and pairs the computer, so your agents can work there on your real projects.",
+   "text": "Get Happy Desktop on your computer, then point this phone at the spinning colourful H it shows. That signs Desktop in and pairs the computer, with no password and no code to type.",
    "kind": "reply",
    "options": null,
    "step": "computer",
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Get Happy Desktop on your computer and point this phone at the spinning H it shows. That signs Desktop in and pairs the computer, so your agents can work there on your real projects.\",\"input\":{\"kind\":\"step\",\"step\":\"computer\"}}]"
-  },
-  {
-   "role": "user",
-   "text": "Does my MacBook need to stay on and awake for agents to keep working?",
-   "kind": "typed",
-   "options": null,
-   "step": null,
-   "focus": null,
-   "outcome": null,
-   "raw": null
-  },
-  {
-   "role": "agent",
-   "text": "It needs to be on: agents working on your MacBook stop when it's off. Whether a sleeping Mac counts isn't covered here, so I'd assume awake until you've tried it.\n\nThe pairing card is still here when you're ready.",
-   "kind": "reply",
-   "options": null,
-   "step": "computer",
-   "focus": null,
-   "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"It needs to be on: agents working on your MacBook stop when it's off. Whether a sleeping Mac counts isn't covered here, so I'd assume awake until you've tried it.\\n\\nThe pairing card is still here when you're ready.\",\"input\":{\"kind\":\"step\",\"step\":\"computer\"}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Get Happy Desktop on your computer, then point this phone at the spinning colourful H it shows. That signs Desktop in and pairs the computer, with no password and no code to type.\",\"input\":{\"kind\":\"step\",\"step\":\"computer\"}}]"
   },
   {
    "role": "user",
@@ -257,20 +203,47 @@
   },
   {
    "role": "agent",
-   "text": "Your MacBook Pro is paired, and Desktop is signed in without a password in sight.\n\nOne last thing, entirely optional: a post on X that tags @happy__eng gets you $10 of Happy credit. [Post on X](https://x.com/intent/post?text=Trying%20%40happy__eng%20-%20agents%20that%20work%20on%20my%20own%20computer)",
+   "text": "Sam's MacBook Pro is paired, so your agents can work in your real projects there. What should they start on?",
    "kind": "reply",
    "options": [
-    "Posted, here's the link",
-    "Skip"
+    "Fix a bug",
+    "Review open PRs",
+    "Build a feature"
    ],
    "step": null,
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Your MacBook Pro is paired, and Desktop is signed in without a password in sight.\\n\\nOne last thing, entirely optional: a post on X that tags @happy__eng gets you $10 of Happy credit. [Post on X](https://x.com/intent/post?text=Trying%20%40happy__eng%20-%20agents%20that%20work%20on%20my%20own%20computer)\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"posted\",\"label\":\"Posted, here's the link\"},{\"id\":\"skip\",\"label\":\"Skip\"}]}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Sam's MacBook Pro is paired, so your agents can work in your real projects there. What should they start on?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"fix_bug\",\"label\":\"Fix a bug\"},{\"id\":\"review_prs\",\"label\":\"Review open PRs\"},{\"id\":\"build_feature\",\"label\":\"Build a feature\"}],\"text\":{\"placeholder\":\"Something else? Type it\"}}}]"
   },
   {
    "role": "user",
-   "text": "Posted, here's the link",
+   "text": "Fix the flaky tests in my side project. Does my MacBook have to stay on for that?",
+   "kind": "typed",
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null
+  },
+  {
+   "role": "agent",
+   "text": "For that, yes: running your tests happens on the MacBook, so it needs to be on and awake with Happy Desktop open, and your agents will say so if it isn't. Everything else keeps going in Happy Cloud, like research, documents, new tasks and GitHub, and you can still talk to your agents from this phone.\n\nFlaky tests in your side project it is. One last thing: how did you find Happy?",
+   "kind": "reply",
+   "options": [
+    "Google",
+    "ChatGPT",
+    "Claude",
+    "A friend recommended it",
+    "Social media"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"For that, yes: running your tests happens on the MacBook, so it needs to be on and awake with Happy Desktop open, and your agents will say so if it isn't. Everything else keeps going in Happy Cloud, like research, documents, new tasks and GitHub, and you can still talk to your agents from this phone.\\n\\nFlaky tests in your side project it is. One last thing: how did you find Happy?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"google\",\"label\":\"Google\"},{\"id\":\"chatgpt\",\"label\":\"ChatGPT\"},{\"id\":\"claude\",\"label\":\"Claude\"},{\"id\":\"friend\",\"label\":\"A friend recommended it\"},{\"id\":\"social\",\"label\":\"Social media\"}]}}]"
+  },
+  {
+   "role": "user",
+   "text": "Social media",
    "kind": "tap",
    "options": null,
    "step": null,
@@ -280,13 +253,16 @@
   },
   {
    "role": "agent",
-   "text": "Paste the link to your post here and I'll add the credit.",
+   "text": "Noted. One optional thing: post about Happy on X, tagging @happy__eng, and you get $10 of Happy credit, good for 30 days. [Post on X](https://x.com/intent/post?text=Trying%20%40happy__eng%20-%20agents%20that%20work%20on%20my%20own%20computer)",
    "kind": "reply",
-   "options": null,
+   "options": [
+    "Skip",
+    "I don't use X"
+   ],
    "step": null,
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Paste the link to your post here and I'll add the credit.\",\"input\":{\"kind\":\"text\",\"placeholder\":\"https://x.com/...\"}}]"
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Noted. One optional thing: post about Happy on X, tagging @happy__eng, and you get $10 of Happy credit, good for 30 days. [Post on X](https://x.com/intent/post?text=Trying%20%40happy__eng%20-%20agents%20that%20work%20on%20my%20own%20computer)\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"skip\",\"label\":\"Skip\"},{\"id\":\"no_x\",\"label\":\"I don't use X\"}],\"text\":{\"placeholder\":\"Paste the link to your post\"}}}]"
   },
   {
    "role": "user",
@@ -324,15 +300,15 @@
   },
   {
    "role": "agent",
-   "text": "The $10 of credit is on your account. You're set, Sam: your Chief of Staff will help you start a first task.",
+   "text": "The $10 of Happy credit is on your account, good for 30 days. You're set: your Chief of Staff will help you start on fixing the flaky tests in your side project.",
    "kind": "complete",
    "options": null,
    "step": null,
    "focus": null,
    "outcome": null,
-   "raw": "[{\"tool\":\"onboarding_complete\",\"text\":\"The $10 of credit is on your account. You're set, Sam: your Chief of Staff will help you start a first task.\"}]"
+   "raw": "[{\"tool\":\"onboarding_complete\",\"text\":\"The $10 of Happy credit is on your account, good for 30 days. You're set: your Chief of Staff will help you start on fixing the flaky tests in your side project.\"}]"
   }
  ],
  "outcome": "Successful onboarding_complete after 14 agent turns; inference, plugins (GitHub), computer done; teammates never offered; X credit granted.",
- "notes": "Questions and steps interleaved naturally: use case, follow-up on which agent, how heard, team size, then AI step, GitHub, theme, trick, post. It led with use case and asked how they heard about Happy in turn 3.\nTyped question mid-computer-step (does the MacBook need to stay on/awake) was handled well: answered from facts, said sleep behaviour isn't covered, re-showed the card. No invented claims; 'signed in without a password in sight' is mild flourish.\nTheme, trick and X offer felt fairly natural and brief; X offer was labelled optional. Trick was never named as a sign-in surprise, just 'Want to see a trick?'. It never hinted the post isn't checked; on pasting the link it called the credit tool immediately without a reply, then confirmed '$10 of credit is on your account'.\nTone: plain, no exclamation marks or hype. Minor filler: 'Good, Happy can run on the ChatGPT account...', 'Noted.', 'Midnight it is.' Teammates step was skipped silently (Just me), fine. The final complete says 'You're set, Sam' as required."
+ "notes": "Option counts in order: use case 3, which AI 3, who it's for 2, GitHub/GitLab 3, trick 2, first task 3 (plus text box), how found 5, X post 2 (plus text box). Theme picker had no options count.\nEvery answer that pointed at a step was followed by that step in the very next turn (ChatGPT -> inference, GitHub -> plugins, Show me -> computer); no breaks. Team step never offered (Just me), fine.\nText boxes: first task (beside 3 options) and X link (beside 2 options); none on the basic questions.\nClaims beyond instructions: 'running your tests happens on the MacBook, so it needs to be on and awake with Happy Desktop open' (awake is a mild extension); first-task options 'Fix a bug / Review open PRs / Build a feature' were generic, ignoring Sam's earlier hints.\nOddities: the typed answer (flaky tests + MacBook question) was answered and the agent jumped straight to 'how did you find Happy' with no confirmation of the task option; the theme step came before the trick as the flow says; complete message is a bit long; 'Noted.' filler used."
 }

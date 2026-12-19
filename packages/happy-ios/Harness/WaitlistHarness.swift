@@ -353,6 +353,8 @@ actor WaitlistCloud: HTTPTransport {
                     }
                     return HTTPResponse(status: 200, body: answer, headers: ["Content-Type": "application/json"])
                 case ("POST", "/v1/servers/s1/onboarding-chat/complete"):
+                    // `-chatSlowComplete`: the server takes its time, so Complete is seen at work (a recording ends there).
+                    if ProcessInfo.processInfo.arguments.contains("-chatSlowComplete") { try? await Task.sleep(for: .seconds(6)) }
                     made = true
                     return json(200, #"{"server":{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}}"#)
                 default: break

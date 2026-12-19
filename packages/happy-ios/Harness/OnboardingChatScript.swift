@@ -29,12 +29,20 @@ actor OnboardingChatScript {
         /// The look a played pick named.
         var optionId: String?
 
+        /// The input the agent asked for, as its call said it.
+        private var input: [String: Any]? {
+            guard let raw, let calls = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [[String: Any]] else { return nil }
+            return calls.first?["input"] as? [String: Any]
+        }
+
         /// `theme`, or a text input's placeholder, as the agent asked.
         var asked: (kind: String, placeholder: String?)? {
-            guard let raw, let calls = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [[String: Any]],
-                  let input = calls.first?["input"] as? [String: Any], let kind = input["kind"] as? String else { return nil }
+            guard let input, let kind = input["kind"] as? String else { return nil }
             return (kind, input["placeholder"] as? String)
         }
+
+        /// The agent's options take words too (`"text": {"placeholder"?}` in its input): the placeholder it gave, "" for none.
+        var words: String? { (input?["text"] as? [String: Any]).map { $0["placeholder"] as? String ?? "" } }
     }
     private struct Recording: Decodable { var items: [Line] }
 
@@ -175,9 +183,17 @@ actor OnboardingChatScript {
         // recording's person typed an answer to (a question under a step's card).
         let typedNext = played < lines.count && lines[played].role == "user" && lines[played].kind == "typed"
         var open = status == "waiting" && !(awaiting is NSNull) && (input["kind"] as? String == "text" || typedNext)
-        if status == "waiting", input["kind"] as? String == "options", wordsToo {
-            input["text"] = ["placeholder": "Or say it in your own words"]
-            open = true
+        if status == "waiting", input["kind"] as? String == "options" {
+            if let words = last?.words {
+                // Options with a text box beside them, as the agent asked.
+                input["text"] = words.isEmpty ? [String: Any]() : ["placeholder": words]
+                open = true
+            } else if wordsToo {
+                input["text"] = ["placeholder": "Or say it in your own words"]
+                open = true
+            } else if open {
+                input["text"] = [String: Any]()
+            }
         }
         var body: [String: Any] = ["status": status, "items": (min(seen, played)..<played).map(item), "input": input, "awaiting": awaiting,
                                    "server": server, "cursor": String(played)]

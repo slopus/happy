@@ -318,6 +318,9 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         edited()
         // Gone at once, not a beat later when the chat says it is sending.
         UIView.animate(withDuration: 0.15) { self.bar.alpha = 0 }
+        // The box is gone until the agent offers it again, and the keyboard with it: now, with the send, so
+        // nothing that comes after (the agent's dots, its face) is carried down by it.
+        if state.steady { text.resignFirstResponder() }
         Task { await chat.send(.text(words)) }
     }
 
