@@ -35,6 +35,11 @@ class SessionInfoTest {
         assertEquals("Set-Location -LiteralPath 'C:\\Users\\test\\project'; happy codex --resume 019ccca5", meta.resumeCommand())
     }
 
+    @Test fun agyResumesItsAcpSession() {
+        val meta = metadata(path = "/tmp/project") { put("flavor", "agy"); put("acpSessionId", "acp-1") }
+        assertEquals("cd '/tmp/project' && happy agy --resume acp-1", meta.resumeCommand())
+    }
+
     @Test fun bareResumeWithoutAPathAndNothingWithoutAnId() {
         assertEquals("happy claude --resume $claudeId", metadata(path = "") { put("flavor", "claude"); put("claudeSessionId", claudeId) }.resumeCommand())
         assertNull(metadata(path = "/tmp/project") { put("flavor", "claude") }.resumeCommand())
