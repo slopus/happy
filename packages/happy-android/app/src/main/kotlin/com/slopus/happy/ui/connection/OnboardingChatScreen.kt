@@ -171,6 +171,8 @@ internal object OnboardingChatSpec {
     val send = 40.dp
     val option = 56.dp
     val optionGap = 10.dp
+    /** Where a long run of options has more to scroll to, its edge fades over this: shorter than a Cloud step's, so the labels stay clear. */
+    val optionFade = 20.dp
     /** Under the input, and between the transcript's last row and what is under it. */
     val floor = 12.dp
     val text = happyTextStyle(fontSize = 16, lineHeight = 23)
@@ -302,7 +304,10 @@ internal fun OnboardingChatPage(
  *   offers at its top (options, the looks) and the field on its floor, the
  *   field only where the input takes words (a text input, or options or a
  *   card with `text_open`) and gone once they are sent, until the agent
- *   offers it again. The two never overlap. Each comes and goes with a fade
+ *   offers it again. The two never overlap. A long run of options scrolls
+ *   by itself, leaving the transcript 160 plus its fade and floor over it
+ *   (half the room on a short window); an edge with more beyond fades over
+ *   20. Each comes and goes with a fade
  *   where it stands, and nothing above moves for it. The answer's bubble
  *   takes the lane's place only once what was offered has faded (140 ms),
  *   so it is never drawn over the options or the field.
@@ -550,7 +555,11 @@ private fun ChatPage(
             maxRate = OnboardingChatSpec.SKY_RATE,
             held = { list.isScrollInProgress || scroll.isScrollInProgress },
         )
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
+            // A long run of options scrolls by itself under the question: the transcript keeps a raised step's list room,
+            // its top fade and the floor over them, or half the room on a short window.
+            val area = (maxHeight - if (canGoBack) CloudSpec.barHeight else 0.dp).coerceAtLeast(0.dp)
+            val optionsMax = area - minOf(area / 2, CloudSpec.raisedListRoom + OnboardingChatSpec.fade + OnboardingChatSpec.floor)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val column = minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2
                 val bubbleMax = column * OnboardingChatSpec.WIDTH
@@ -656,10 +665,16 @@ private fun ChatPage(
                     onSend(draft)
                     draft = ""
                 }
-                @Composable fun Choice(input: ChatInput, bottom: Dp) {
+                @Composable fun Choice(input: ChatInput, bottom: Dp, max: Dp = Dp.Infinity) {
                     when (input) {
-                        is ChatInput.Options -> Column_(Modifier.padding(bottom = bottom)) {
-                            Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap)) {
+                        is ChatInput.Options -> Column_(Modifier.heightIn(max = max).padding(bottom = bottom)) {
+                            val scroll = rememberScrollState()
+                            Column(
+                                Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS)
+                                    .fadedEdges(scroll, height = OnboardingChatSpec.optionFade)
+                                    .verticalScroll(scroll),
+                                verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap),
+                            ) {
                                 input.options.forEach { option -> OptionRow(option.label, ink) { onPick(option) } }
                             }
                         }
@@ -698,7 +713,9 @@ private fun ChatPage(
                         ) { lane ->
                             // Over the field its gap, alone the floor's.
                             Box(Modifier.onSizeChanged { if (lane == offered) room.choice = it.height }) {
-                                Choice(lane.choice, if (lane.words) OnboardingChatSpec.optionGap else OnboardingChatSpec.floor)
+                                // Over the field, what the options may take leaves the field its room.
+                                val field = if (lane.words) with(density) { fieldRoom.toDp() } else 0.dp
+                                Choice(lane.choice, if (lane.words) OnboardingChatSpec.optionGap else OnboardingChatSpec.floor, max = (optionsMax - field).coerceAtLeast(OnboardingChatSpec.option))
                             }
                         }
                         androidx.compose.animation.AnimatedVisibility(
