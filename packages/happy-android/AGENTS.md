@@ -3516,9 +3516,9 @@ form (happy-cluster `docs/genui-forms.md`, contract v1.1, branch
 `genui-forms-api`). `forms/` holds the model (`FormRequest`, read leniently
 by `FormWire`), `FormSource`, the one seam to the server, with
 `HttpFormSource` for its routes and `form.*` events, and `FormLook`: only
-`origin == "system" && security` gets the security red, the shield and
-"Happy · Verified"; an agent's form always reads "Agent" and is never
-critical-red, and only a system form names the action it blocks. The
+`origin == "system" && security` gets the security glyph (a small shield
+or key in the top label); no origin words are shown anywhere (Steve), so
+that glyph is the whole anti-impersonation mark. The
 `topLabel` is shown verbatim, in the chat list too (styled by
 `summary.security` alone), and a record's verb is the form's `outcome`,
 never guessed from a button. `ui/forms/FormViews.kt` draws the tray over
@@ -3527,9 +3527,11 @@ the composer (`ConversationScreen(formTray = …)`) the way Steve asked
 no red frame, pill or stack. The top label carries security, critical and
 urgent in words, with only a small glyph (muted red for system security);
 "2 of 4" with ‹ › and a swipe pages between forms; an answered form gives way
-to the next, and the tray goes with the last. The foot says who raised it
-("Happy" or "Agent") and the time left in plain figures, red only in its
-last 10 s. A ```diff fence folds behind "Show changes". The transcript keeps
+to the next, and the tray goes with the last. The card shares the composer's edges
+(`ConversationComposerSpec.inset`) and corners (`cardShape`); it caps at
+55% of the chat less the keyboard, its middle scrolling and its buttons
+pinned. A foot shows the time left in plain figures, red only in its last
+10 s. A ```diff fence folds behind "Show changes". The transcript keeps
 one line per settled form (`ConversationRow.FormRecord`, `FormRecordRow`);
 home shows the label in textSecondary and a neutral count
 (`AgentFeedRow.Conversation.forms`). Nothing reads `HttpFormSource` yet: it waits for health's `capabilities.genuiForms`. Debug

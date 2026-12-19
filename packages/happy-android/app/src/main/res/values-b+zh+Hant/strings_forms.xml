@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="forms_origin_agent">智慧代理</string>
     <string name="forms_category_security">安全</string>
     <string name="forms_category_development">開發</string>
     <string name="forms_category_general">一般</string>

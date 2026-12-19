@@ -41,7 +41,9 @@ import com.slopus.happy.ui.layout.ProvideWindowLayout
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
 import com.slopus.happy.ui.theme.happyTextStyle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 
 /**
  * Debug builds only: GenUI Forms over [FixtureFormSource], in a real
@@ -49,7 +51,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * ```
  * adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.forms.FormsFixturesActivity \
  *   [--es forms.scene chat|list] [--es forms.theme dark] [--es forms.only join|handbook|question|secret|readonly]
- *   [--ei forms.page 1] [--ez forms.resolved true]
+ *   [--ei forms.page 1] [--ez forms.resolved true] [--ez forms.arrive true]
+ *   (`forms.only big`: a large handbook review and a large question)
  * ```
  * The chat's tray holds the four waiting fixtures (or `forms.only`'s one),
  * one at a time, opened on `forms.page` (from 0); its transcript ends with the records of
@@ -65,8 +68,11 @@ class FormsFixturesActivity : ComponentActivity() {
         val scene = intent.getStringExtra("forms.scene") ?: "chat"
         val only = intent.getStringExtra("forms.only")
         val resolved = intent.getBooleanExtra("forms.resolved", false)
+        val arrive = intent.getBooleanExtra("forms.arrive", false)
         val forms = FormFixtures.all(now).let { all ->
             when {
+                arrive -> all.filter { !it.pending }
+                only == "big" -> all.filter { !it.pending } + FormFixtures.big(now)
                 resolved -> all.filter { !it.pending }
                 only == "readonly" -> all.filter { !it.pending } + FormFixtures.readOnly(now)
                 only != null -> all.filter { !it.pending || it.id == "frm_$only" }
@@ -74,6 +80,13 @@ class FormsFixturesActivity : ComponentActivity() {
             }
         }
         val source = FixtureFormSource(forms)
+        // `forms.arrive`: nothing waits at first; the join form comes, then the rest, as `form.created` would bring them.
+        if (arrive) lifecycleScope.launch {
+            delay(intent.getLongExtra("forms.arriveDelay", 2_000))
+            source.arrive(FormFixtures.join(System.currentTimeMillis()))
+            delay(2_500)
+            FormFixtures.pendingOnly(System.currentTimeMillis()).drop(1).forEach { source.arrive(it) }
+        }
         val tray = FormTrayState(source, start = intent.getIntExtra("forms.page", 0))
         val conversation = Conversation(
             api = ConversationApi(script(now)),
