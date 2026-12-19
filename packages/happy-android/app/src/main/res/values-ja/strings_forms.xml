@@ -52,4 +52,6 @@
     <string name="forms_secret_note">サーバーのシークレットストアに直接保存されます。エージェントには見えません。</string>
     <string name="forms_action_approved">承認済み</string>
     <string name="forms_action_denied">拒否済み</string>
+    <string name="forms_action_applied">適用済み</string>
+    <string name="forms_action_dismissed">却下</string>
 </resources>

@@ -73,4 +73,6 @@
     <string name="forms_secret_note">Goes straight to the server’s secret store. The agent never sees it.</string>
     <string name="forms_action_approved">Approved</string>
     <string name="forms_action_denied">Denied</string>
+    <string name="forms_action_applied">Applied</string>
+    <string name="forms_action_dismissed">Dismissed</string>
 </resources>

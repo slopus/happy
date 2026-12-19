@@ -4,6 +4,7 @@ import com.slopus.happy.forms.AnsweredBy
 import com.slopus.happy.forms.FormAnswerer
 import com.slopus.happy.forms.FormDevice
 import com.slopus.happy.forms.FormOrder
+import com.slopus.happy.forms.FormOutcome
 import com.slopus.happy.forms.FormReply
 import com.slopus.happy.forms.FormRequest
 import com.slopus.happy.forms.FormResponse
@@ -28,10 +29,10 @@ object FormFixtures {
     /** Every fixture at [now]: four waiting, and four already settled for the transcript. */
     fun all(now: Long): List<FormRequest> = listOf(
         join(now), handbook(now), question(now), secret(now),
-        settled("frm_done_join", "Let “Deploy bot” use joy?", now - 3_600_000, """"status":"answered","origin":"system","security":true,"kind":"join_computer","actions":[{"id":"approve","label":"Approve","style":"primary"},{"id":"deny","label":"Deny","style":"destructive"}],"response":{"action":"approve","values":{},"by":"person","answeredBy":{"userId":"u-steve","name":"Steve"},"answeredAt":${now - 3_540_000},"device":{"deviceId":"d1","platform":"ios","appVersion":"2026.12.5","name":"Steve’s iPhone"}}"""),
-        settled("frm_done_timeout", "Run the database migration on prod?", now - 3_000_000, """"status":"expired","origin":"system","security":true,"kind":"permission","expiresAt":${now - 2_880_000},"onTimeout":{"action":"deny"},"response":{"action":"deny","values":{},"by":"timeout","answeredAt":${now - 2_880_000}}"""),
-        settled("frm_done_question", "Which branch should the release go out from?", now - 2_400_000, """"status":"answered","origin":"agent","kind":"question","actions":[{"id":"send","label":"Send","style":"primary"}],"response":{"action":"send","values":{"branch":"main"},"by":"person","answeredBy":{"userId":"u-ada","name":"Ada"},"answeredAt":${now - 2_300_000},"device":{"deviceId":"d2","platform":"desktop","appVersion":"2026.12.4"}}"""),
-        settled("frm_done_cancel", "Pick a name for the new bot", now - 1_800_000, """"status":"canceled","origin":"agent","kind":"question","resolution":{"reason":"The person replied in the chat."}"""),
+        settled("frm_done_join", "Let “Deploy bot” use joy?", now - 3_600_000, """"status":"answered","outcome":"approved","origin":"system","security":true,"kind":"join_computer","actions":[{"id":"approve","label":"Approve","style":"primary"},{"id":"deny","label":"Deny","style":"destructive"}],"response":{"action":"approve","values":{},"by":"person","answeredBy":{"userId":"u-steve","name":"Steve"},"answeredAt":${now - 3_540_000},"device":{"deviceId":"d1","platform":"ios","appVersion":"2026.12.5","name":"Steve’s iPhone"}}"""),
+        settled("frm_done_timeout", "Run the database migration on prod?", now - 3_000_000, """"status":"expired","outcome":"expired","origin":"system","security":true,"kind":"permission","expiresAt":${now - 2_880_000},"onTimeout":{"action":"deny"},"response":{"action":"deny","values":{},"by":"timeout","answeredAt":${now - 2_880_000}}"""),
+        settled("frm_done_question", "Which branch should the release go out from?", now - 2_400_000, """"status":"answered","outcome":"answered","origin":"agent","kind":"question","actions":[{"id":"send","label":"Send","style":"primary"}],"response":{"action":"send","values":{"branch":"main"},"by":"person","answeredBy":{"userId":"u-ada","name":"Ada"},"answeredAt":${now - 2_300_000},"device":{"deviceId":"d2","platform":"desktop","appVersion":"2026.12.4"}}"""),
+        settled("frm_done_cancel", "Pick a name for the new bot", now - 1_800_000, """"status":"canceled","outcome":"canceled","origin":"agent","kind":"question","resolution":{"reason":"The person replied in the chat."}"""),
     )
 
     fun pendingOnly(now: Long) = all(now).filter { it.pending }
@@ -49,7 +50,7 @@ object FormFixtures {
          "topLabel":"Security · Computer access","topLabelKey":"security.computer_access",
          "title":"Let “Deploy bot” use core?",
          "bodyMarkdown":"**core** is Kirill’s private computer. Deploy bot will be able to run commands, read and write files in its workspace, and reach the network from there.",
-         "document":${joinDocument()},
+         "document":null,
          "actions":[{"id":"approve","label":"Approve","style":"primary"},{"id":"deny","label":"Deny","style":"destructive"}],
          "createdAt":${now - 18_000},"expiresAt":${now + 102_000},"onTimeout":{"action":"deny","values":null},
          "audience":{"kind":"users","userIds":["u-steve"]},"canAnswer":true,"status":"pending","route":"server_action",
@@ -100,8 +101,6 @@ object FormFixtures {
     /** The handbook form as someone without `handbook.apply` sees it. */
     fun readOnly(now: Long) = handbook(now).copy(id = "frm_readonly", canAnswer = false)
 
-    private fun joinDocument() = buttons("deny" to "Deny" to "secondary-danger", "approve" to "Approve" to "primary")
-
     private fun buttons(vararg buttons: Pair<Pair<String, String>, String>): String {
         val elements = buttons.joinToString(",") { (idLabel, variant) ->
             val (id, label) = idLabel
@@ -138,6 +137,12 @@ class FixtureFormSource(initial: List<FormRequest>, private val clock: () -> Lon
         if (!form.pending) return FormReply.Closed(form)
         val answered = form.copy(
             status = FormStatus.Answered,
+            outcome = when (action) {
+                "approve" -> FormOutcome.Approved
+                "deny", "reject", "decline" -> FormOutcome.Denied
+                "apply" -> FormOutcome.Applied
+                else -> FormOutcome.Answered
+            },
             response = FormResponse(action, values, AnsweredBy.Person, FormAnswerer("u-steve", "Steve"), clock(), FormDevice("fixture", "android", "2026.12.6")),
         )
         forms0.update { list -> list.map { if (it.id == formId) answered else it } }

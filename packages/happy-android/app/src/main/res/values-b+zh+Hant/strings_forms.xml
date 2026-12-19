@@ -52,4 +52,6 @@
     <string name="forms_secret_note">直接存入伺服器的密鑰庫，智慧代理永遠看不到。</string>
     <string name="forms_action_approved">已核准</string>
     <string name="forms_action_denied">已拒絕</string>
+    <string name="forms_action_applied">已套用</string>
+    <string name="forms_action_dismissed">已略過</string>
 </resources>

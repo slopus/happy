@@ -70,6 +70,7 @@ import com.slopus.happy.forms.FormCategory
 import com.slopus.happy.forms.FormClock
 import com.slopus.happy.forms.FormKind
 import com.slopus.happy.forms.FormLook
+import com.slopus.happy.forms.FormOutcome
 import com.slopus.happy.forms.FormRef
 import com.slopus.happy.forms.FormReply
 import com.slopus.happy.forms.FormRequest
@@ -581,7 +582,8 @@ private fun Answer(form: FormRequest, tray: FormTrayState) {
         GenUiView(document, host = host, state = state, inset = 0.dp)
     } else {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (action in form.actions) {
+            // The primary action last, at the end where the thumb is: Deny, then Approve.
+            for (action in form.actions.sortedBy { if (it.style == FormActionStyle.Primary) 1 else 0 }) {
                 val needsSecret = form.kind == FormKind.Secret && action.style == FormActionStyle.Primary
                 ActionButton(
                     action,
@@ -693,10 +695,10 @@ fun FormRecordRow(form: FormRequest?, ref: FormRef?, modifier: Modifier = Modifi
     val title = form?.title ?: ref?.title ?: return
     val status = form?.status ?: ref?.status ?: FormStatus.Pending
     val outcome = form?.let { outcomeWords(it) } ?: ref?.outcome ?: statusWords(status, null)
-    val approved = form?.response?.let { it.by == AnsweredBy.Person && pastTense(it.action, form) == R.string.forms_action_approved } == true
+    val outcomeKind = form?.outcome
     val (glyph, ink) = when {
-        status == FormStatus.Answered && approved -> Ionicon.CheckmarkCircle to colors.success
-        status == FormStatus.Answered && form?.response?.let { pastTense(it.action, form) } == R.string.forms_action_denied -> Ionicon.CloseCircle to colors.textDestructive
+        outcomeKind == FormOutcome.Approved || outcomeKind == FormOutcome.Applied -> Ionicon.CheckmarkCircle to colors.success
+        outcomeKind == FormOutcome.Denied || outcomeKind == FormOutcome.Dismissed -> Ionicon.CloseCircle to colors.textDestructive
         status == FormStatus.Answered -> Ionicon.CheckmarkCircleOutline to colors.textSecondary
         status == FormStatus.Expired -> Ionicon.TimeOutline to colors.textSecondary
         else -> Ionicon.RemoveCircleOutline to colors.textSecondary
@@ -729,7 +731,7 @@ private fun outcomeWords(form: FormRequest): String {
     val response = form.response
     return when {
         form.status == FormStatus.Answered && response != null && response.by == AnsweredBy.Person -> {
-            val did = stringResource(pastTense(response.action, form))
+            val did = stringResource(pastTense(form.outcome))
             val who = response.answeredBy?.name ?: "—"
             val context = LocalContext.current
             val time = remember(response.answeredAt) { android.text.format.DateFormat.getTimeFormat(context).format(Date(response.answeredAt)) }
@@ -737,10 +739,10 @@ private fun outcomeWords(form: FormRequest): String {
             if (device != null) stringResource(R.string.forms_record_answered, did, who, time, device)
             else stringResource(R.string.forms_record_answered_no_device, did, who, time)
         }
-        form.status == FormStatus.Expired || response?.by == AnsweredBy.Timeout -> when (form.onTimeout?.action) {
+        form.status == FormStatus.Expired || response?.by == AnsweredBy.Timeout -> when (form.onTimeout?.action ?: response?.action?.takeIf { it == "deny" }?.let { TimeoutAction.Deny }) {
             TimeoutAction.Deny -> stringResource(R.string.forms_record_expired_deny)
             TimeoutAction.Cancel -> stringResource(R.string.forms_record_expired_cancel)
-            TimeoutAction.Default -> stringResource(R.string.forms_record_expired_default, defaultWords(form, form.onTimeout.values ?: response?.values))
+            TimeoutAction.Default -> stringResource(R.string.forms_record_expired_default, defaultWords(form, form.onTimeout?.values ?: response?.values))
             null -> stringResource(R.string.forms_record_expired)
         }
         else -> statusWords(form.status, form.resolution)
@@ -760,18 +762,14 @@ private fun statusWords(status: FormStatus, reason: String?): String {
     return if (reason.isNullOrBlank()) word else "$word — $reason"
 }
 
-/** "Approved", "Denied" or "Answered", by the pressed button's id and style. */
-private fun pastTense(action: String, form: FormRequest): Int {
-    val style = form.actions.firstOrNull { it.id == action }?.style
-    return when {
-        action in APPROVE || style == FormActionStyle.Primary && form.kind != FormKind.Question && form.kind != FormKind.Form -> R.string.forms_action_approved
-        action in DENY || style == FormActionStyle.Destructive -> R.string.forms_action_denied
-        else -> R.string.forms_record_answer
-    }
+/** The record's verb, from the server's [FormOutcome]: never guessed from a button. */
+private fun pastTense(outcome: FormOutcome?): Int = when (outcome) {
+    FormOutcome.Approved -> R.string.forms_action_approved
+    FormOutcome.Denied -> R.string.forms_action_denied
+    FormOutcome.Applied -> R.string.forms_action_applied
+    FormOutcome.Dismissed -> R.string.forms_action_dismissed
+    else -> R.string.forms_record_answer
 }
-
-private val APPROVE = setOf("approve", "allow", "apply", "accept", "join")
-private val DENY = setOf("deny", "reject", "decline", "refuse")
 
 @Composable
 private fun deviceWords(platform: String): String? = when (platform) {

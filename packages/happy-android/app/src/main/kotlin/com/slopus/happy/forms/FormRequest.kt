@@ -45,6 +45,9 @@ enum class FormActionStyle { Primary, Destructive, Secondary }
 /** Who settled a form: a person, its clock, or the server's own code. */
 enum class AnsweredBy { Person, Timeout, System }
 
+/** How a form ended, in the server's word (contract v1.1); null while it waits. Unknown words read [Answered]. */
+enum class FormOutcome { Approved, Denied, Applied, Dismissed, Answered, Expired, Canceled, Superseded }
+
 /** One of the document's `submit` elements, summarised for a one-line row and notification actions. */
 @Immutable
 data class FormAction(val id: String, val label: String, val style: FormActionStyle = FormActionStyle.Secondary)
@@ -107,6 +110,7 @@ data class FormRequest(
     val response: FormResponse? = null,
     /** Why it was canceled or superseded, in the server's words. */
     val resolution: String? = null,
+    val outcome: FormOutcome? = null,
     val serverAction: String? = null,
     /** What the server action acts on, as its params name it (a computer's name): "join private computer “core”". */
     val serverActionTarget: String? = null,
@@ -200,6 +204,7 @@ object FormWire {
             },
             response = (o["response"] as? JsonObject)?.let(::response),
             resolution = (o["resolution"] as? JsonObject)?.str("reason"),
+            outcome = o.str("outcome")?.let(::outcome),
             serverAction = (o["serverAction"] as? JsonObject)?.str("type"),
             serverActionTarget = ((o["serverAction"] as? JsonObject)?.get("params") as? JsonObject)?.let { it.str("computerName") ?: it.str("name") },
             version = o.str("version"),
@@ -252,6 +257,17 @@ object FormWire {
         "plugin_setup" -> FormKind.PluginSetup
         "purchase" -> FormKind.Purchase
         else -> FormKind.Other
+    }
+
+    private fun outcome(value: String): FormOutcome = when (value) {
+        "approved" -> FormOutcome.Approved
+        "denied" -> FormOutcome.Denied
+        "applied" -> FormOutcome.Applied
+        "dismissed" -> FormOutcome.Dismissed
+        "expired" -> FormOutcome.Expired
+        "canceled", "cancelled" -> FormOutcome.Canceled
+        "superseded" -> FormOutcome.Superseded
+        else -> FormOutcome.Answered
     }
 
     private fun severity(value: String?): FormSeverity = when (value) {

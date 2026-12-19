@@ -55,4 +55,6 @@
     <string name="forms_secret_note">Попадёт прямо в хранилище секретов сервера. Агент его не увидит.</string>
     <string name="forms_action_approved">Одобрено</string>
     <string name="forms_action_denied">Отклонено</string>
+    <string name="forms_action_applied">Применено</string>
+    <string name="forms_action_dismissed">Отклонено</string>
 </resources>

@@ -44,12 +44,12 @@ class HttpFormSource(private val client: AgentClient, private val device: FormDe
         summaries0.value = (o["summaries"] as? JsonArray).orEmpty().mapNotNull { FormWire.summary(it as? JsonObject) }.associateBy { it.agentId }
     }
 
-    /** One `form.*` event's payload: its form replaces the one kept, and its summary the agent's. */
+    /** One `form.*` event's payload, `{agentId, form, summary}`: its form replaces the one kept, and its summary (null: none left) the agent's. */
     fun event(type: String, payload: JsonObject) {
         if (!type.startsWith("form.")) return
         val form = (payload["form"] as? JsonObject)?.let(FormWire::form) ?: return
         all.update { it + (form.id to form) }
-        setSummary(form.agentId, FormWire.summary(payload["summary"] as? JsonObject))
+        setSummary(payload.str("agentId") ?: form.agentId, FormWire.summary(payload["summary"] as? JsonObject))
         publish()
     }
 
@@ -68,8 +68,9 @@ class HttpFormSource(private val client: AgentClient, private val device: FormDe
         }
         val reply = try {
             val response = client.send("POST", "/v0/forms/${AgentClient.escape(formId)}/answer", body, headers)
-            val form = (parse(response.text)?.get("form") as? JsonObject)?.let(FormWire::form)
-            if (form != null) FormReply.Taken(form) else FormReply.Retry
+            val o = parse(response.text)
+            val form = (o?.get("form") as? JsonObject)?.let(FormWire::form)
+            if (form != null) FormReply.Taken(form, o.str("outcome")) else FormReply.Retry
         } catch (e: CancellationException) {
             throw e
         } catch (e: AgentApiException) {
