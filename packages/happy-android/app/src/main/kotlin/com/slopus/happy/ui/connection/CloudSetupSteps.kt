@@ -73,6 +73,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.viewModelScope
+import com.slopus.happy.onboarding.DesktopHandoff
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -80,7 +83,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * ([ComputerSignInRoute.chat]): the chat's card then waits for the computer.
  */
 internal object ChatApprovals {
-    val approved = MutableStateFlow(emptySet<String>())
+    /** By connection: the computer approved, by its name where the sign-in had one. */
+    val approved = MutableStateFlow(emptyMap<String, String?>())
 }
 
 /** Each gate as a setup step stands: done or skipped as the server says; a plugins gate also says each plugin, as `plugins:<id>`. */
@@ -154,22 +158,34 @@ internal class CloudSetupSteps(
     val connection = MutableStateFlow<String?>(null)
     val session: AgentSession? get() = connection.value?.let(graph.agentSessions::session)
 
+    /** The computer this phone approved, by name, and whether it has signed in and is joining. */
+    private val computer = MutableStateFlow<String?>(null)
+    private val linking = MutableStateFlow(false)
+
     /** What the person started or approved here, by [SetupStepCard.key]. */
     private val marks = MutableStateFlow(emptyMap<String, SetupStepCard.Phase>())
     private val gates = MutableStateFlow(emptyMap<String, SetupStepLive>())
     private val runs = HashMap<String, Job>()
     private var kept: ChatLook? = null
 
-    override val live: StateFlow<Map<String, SetupStepLive>> = combine(gates, marks) { gates, marks ->
+    override val live: StateFlow<Map<String, SetupStepLive>> = combine(gates, marks, computer, linking) { gates, marks, computer, linking ->
         // The server's word of a gate wins; until it has one, what was started here shows.
-        gates + marks.filter { (key, _) -> gates[key]?.phase.let { it == null || it == SetupStepCard.Phase.Pending } }
+        val live = gates + marks.filter { (key, _) -> gates[key]?.phase.let { it == null || it == SetupStepCard.Phase.Pending } }
             .mapValues { (key, phase) -> SetupStepLive(phase, gates[key]?.required ?: false) }
+        // The computer's step names the computer it waits on, joins and links.
+        live["computer"]?.let { step -> live + ("computer" to step.copy(subject = computer, linking = linking && step.phase == SetupStepCard.Phase.Waiting)) } ?: live
     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** The server's own word of the gates ([gates]), never what was started here ([marks]). */
     override val settled: StateFlow<Map<String, Boolean>> = gates.map { it.settledSteps() }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     override val acts = MutableStateFlow(false)
+
+    /** The last sign-in to the chat's server failed: the cards say so, with Try again ([retry]), and it is tried again by itself. */
+    override val trouble = MutableStateFlow(false)
+
+    /** Try again now: the sign-in's wait cut short. */
+    private val kick = MutableStateFlow(0)
 
     override val look: StateFlow<String> = graph.theme.resolution.map { it.choice.wire }.stateIn(scope, SharingStarted.Eagerly, graph.theme.resolution.value.choice.wire)
 
@@ -180,11 +196,18 @@ internal class CloudSetupSteps(
         woken.value = true
     }
 
+    override fun retry() {
+        kick.update { it + 1 }
+    }
+
     init {
         scope.launch {
             woken.first { it }
-            // Signed in while it chats; a server that isn't letting the person in yet is asked again.
+            // Signed in while it chats; a server that isn't letting the person in yet is asked again, sooner when the
+            // person taps Try again. Never silently: the cards say it failed until it is in.
+            var tries = 0
             while (connection.value == null) {
+                val asked = kick.value
                 connection.value = try {
                     join()
                 } catch (e: CancellationException) {
@@ -192,21 +215,44 @@ internal class CloudSetupSteps(
                 } catch (_: Exception) {
                     null
                 }
-                if (connection.value == null) delay(RETRY_MS)
+                if (connection.value != null) break
+                trouble.value = true
+                val wait = (RETRY_MS shl tries.coerceAtMost(3)).coerceAtMost(MAX_RETRY_MS)
+                tries++
+                withTimeoutOrNull(wait) { kick.first { it != asked } }
+                trouble.value = false
             }
+            trouble.value = false
             acts.value = true
             kept?.let(::save)
             val driver = session?.onboarding ?: return@launch
             // Read once as its link starts, the chat on screen ([AgentSessions.chatShown]), then once for each
             // `onboarding.updated` of its stream ([OnboardingDriver]).
-            driver.answered.filterNotNull().collectLatest { gates.value = it.setupLive() }
+            driver.answered.filterNotNull().collectLatest { answer ->
+                gates.value = answer.setupLive()
+                // Desktop signed in with the grant this phone approved: the computer is joining now.
+                val handoff = answer.desktopHandoff
+                if (handoff != null && (handoff.pairRedeemed || handoff.desktop == true || handoff.state == DesktopHandoff.State.Desktop ||
+                        handoff.state == DesktopHandoff.State.Paired)) linking.value = true
+            }
         }
         scope.launch {
-            // Approved on this phone: the card waits for the computer, its gate the server's to turn.
-            combine(ChatApprovals.approved, connection) { approved, id -> id != null && id in approved }.first { it }
-            mark("computer", SetupStepCard.Phase.Waiting)
+            // Approved on this phone: the card waits for the computer, its gate the server's to turn; for so long, then
+            // it is the person's again (scan again, or Later), never a wait without end.
+            combine(ChatApprovals.approved, connection) { approved, id -> id?.takeIf { it in approved }?.let { approved[it] ?: "" } }
+                .filterNotNull()
+                .collectLatest { name ->
+                    computer.value = name.ifEmpty { null }
+                    mark("computer", SetupStepCard.Phase.Waiting)
+                    delay(COMPUTER_PATIENCE_MS)
+                    if (marks.value["computer"] == SetupStepCard.Phase.Waiting) {
+                        mark("computer", null)
+                        connection.value?.let { id -> ChatApprovals.approved.update { it - id } }
+                    }
+                }
         }
     }
+
 
     private fun mark(key: String, phase: SetupStepCard.Phase?) = marks.update { if (phase == null) it - key else it + (key to phase) }
 
@@ -238,7 +284,8 @@ internal class CloudSetupSteps(
     }
 
     override fun perform(action: SetupStepAction, card: SetupStepCard) {
-        val session = session ?: return
+        // Not in yet: the tap is the person asking for it now.
+        val session = session ?: return retry()
         val client = session.client
         when (action) {
             SetupStepAction.Cancel -> {
@@ -304,11 +351,20 @@ internal class CloudSetupSteps(
     }
 
     companion object {
-        private const val RETRY_MS = 5_000L
+        private const val RETRY_MS = 3_000L
+        private const val MAX_RETRY_MS = 30_000L
+
+        /** How long the computer's card waits for the computer it approved before it is the person's again. */
+        private const val COMPUTER_PATIENCE_MS = 300_000L
 
         /** How long a card works on a step that goes on in the browser before it is the person's again. */
         private const val PATIENCE_MS = 120_000L
     }
+}
+
+/** The chat steps' host, kept with the page's entry. */
+internal class StepsKeeper : androidx.lifecycle.ViewModel() {
+    var host: CloudSetupSteps? = null
 }
 
 /**
@@ -320,7 +376,10 @@ internal class CloudSetupSteps(
 @Composable
 internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, server: CloudServer, join: suspend () -> String?): CloudSetupSteps {
     val scope = rememberCoroutineScope()
-    val host = remember(server.id) { CloudSetupSteps(graph, scope, join) }
+    // Kept with the page's entry, not its composition: what was started or approved outlives the scanner, a computer's
+    // approval or a plugin's page on top, and the sign-in isn't made again each time the chat comes back.
+    val keeper = androidx.lifecycle.viewmodel.compose.viewModel<StepsKeeper>(key = "cloud-setup-steps-${server.id}")
+    val host = keeper.host ?: CloudSetupSteps(graph, keeper.viewModelScope, join).also { keeper.host = it }
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
     val scanner = rememberQrScanner()

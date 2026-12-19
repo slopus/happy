@@ -25,8 +25,14 @@ data class SetupStepCard(
     val phase: Phase = Phase.Pending,
     /** A required step has no Skip. */
     val required: Boolean = false,
-    /** Something here can do the step; false, its actions show dimmed. */
+    /** Something here can do the step; false, the phone is still getting ready for it (its action spins), or failed to ([trouble]). */
     val acts: Boolean = true,
+    /** Getting ready failed: the card says so, and its action is Try again. */
+    val trouble: Boolean = false,
+    /** What the step is about, where the phone knows it: the computer approved. */
+    val subject: String? = null,
+    /** The computer approved has signed in and is joining. */
+    val linking: Boolean = false,
 ) {
     enum class Kind { Computer, Inference, GitHub, GitLab, Plugins, Teammates, Other }
 
@@ -74,7 +80,14 @@ data class SetupStepCard(
  * A step as the phone itself knows it between the chat's reads: what the
  * person started here, and what they approved and the server hasn't said yet.
  */
-data class SetupStepLive(val phase: SetupStepCard.Phase = SetupStepCard.Phase.Pending, val required: Boolean = false)
+data class SetupStepLive(
+    val phase: SetupStepCard.Phase = SetupStepCard.Phase.Pending,
+    val required: Boolean = false,
+    /** The computer approved here, by name. */
+    val subject: String? = null,
+    /** The computer approved here has signed in and is joining. */
+    val linking: Boolean = false,
+)
 
 /** What a card's controls ask for. */
 enum class SetupStepAction {
@@ -100,7 +113,7 @@ enum class SetupStepAction {
  * (what the phone knows) and shows the result. No card changes size for
  * any of it.
  */
-fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMap(), acts: Boolean = true): Map<String, SetupStepCard> {
+fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMap(), acts: Boolean = true, trouble: Boolean = false): Map<String, SetupStepCard> {
     val cards = LinkedHashMap<String, SetupStepCard>()
     items.forEachIndexed { index, item ->
         val step = item.offersStep?.takeIf { item.role == ChatRole.Agent } ?: return@forEachIndexed
@@ -115,7 +128,10 @@ fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMa
             next.step?.skipped == true -> SetupStepCard.Phase.Skipped
             else -> SetupStepCard.Phase.Done(next.text)
         }
-        cards[item.id] = SetupStepCard(item.id, step, item.offersFocus, phase, known?.required ?: false, acts)
+        cards[item.id] = SetupStepCard(
+            item.id, step, item.offersFocus, phase, known?.required ?: false, acts, trouble = trouble && !acts,
+            subject = known?.subject, linking = known?.linking ?: false,
+        )
     }
     return cards
 }
@@ -157,8 +173,14 @@ interface SetupStepHost {
      */
     val settled: StateFlow<Map<String, Boolean>> get() = NothingSettled
 
-    /** False until something here can do a step (the phone signed in to the chat's server): the cards' actions show dimmed. */
+    /** False until something here can do a step (the phone signed in to the chat's server): the cards' actions spin meanwhile. */
     val acts: StateFlow<Boolean>
+
+    /** Getting ready failed (and is tried again by itself): the cards say so and offer [retry]. */
+    val trouble: StateFlow<Boolean> get() = NoTrouble
+
+    /** Try getting ready again now. */
+    fun retry() {}
 
     /** The look on now ([ChatLook.id]): the one the theme input rings. */
     val look: StateFlow<String>
@@ -177,6 +199,8 @@ interface SetupStepHost {
     /** Keeps [look] as the account's synced theme setting (`ui.theme`), so every device follows. */
     fun keep(look: ChatLook)
 }
+
+private val NoTrouble: StateFlow<Boolean> = MutableStateFlow(false)
 
 /** A host with no server to say anything of the steps. */
 private val NothingSettled: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())

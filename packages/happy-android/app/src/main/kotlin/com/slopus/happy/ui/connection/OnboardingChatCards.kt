@@ -72,8 +72,6 @@ import com.slopus.happy.ui.theme.happyTextStyle
  * numbers ([OnboardingChatSpec]): a card is a bigger bubble from the agent.
  */
 internal object SetupStepCardSpec {
-    /** The card fills the agent's side of the column, to this at most. */
-    val maxWidth = 360.dp
     val padding = 16.dp
     val tile = 40.dp
     val tileRadius = 12.dp
@@ -164,7 +162,14 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
             body = ""
             primary = s(R.string.onboarding_scan_button)
             busy = s(R.string.cloud_chat_step_computer_busy)
-            waiting = s(R.string.cloud_chat_step_computer_waiting)
+            // Approved here: waiting for it to sign in, then joining, each by its name where the phone knows it.
+            val named = card.subject
+            waiting = when {
+                card.linking && named != null -> stringResource(R.string.cloud_chat_step_computer_linking_named, named)
+                card.linking -> s(R.string.cloud_chat_step_computer_linking)
+                named != null -> stringResource(R.string.cloud_chat_step_computer_waiting_named, named)
+                else -> s(R.string.cloud_chat_step_computer_waiting)
+            }
             skipped = s(R.string.cloud_chat_step_skipped)
             if (!card.required) other = s(R.string.cloud_chat_step_later) to SetupStepAction.Skip
         }
@@ -219,7 +224,14 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
         }
     }
     val done = s(R.string.cloud_chat_step_done)
+    val linked = card.subject?.takeIf { card.kind == SetupStepCard.Kind.Computer }?.let { stringResource(R.string.cloud_chat_step_computer_linked, it) }
     return when (val phase = card.phase) {
+        // The phone isn't in yet: its one action spins while it gets there, or is Try again once that failed.
+        SetupStepCard.Phase.Pending if !card.acts -> SetupStepWords(
+            name, body, if (card.trouble) s(R.string.team_server_try_again) else primary, s(R.string.cloud_chat_step_connecting), null, SetupStepAction.Skip,
+            status = s(if (card.trouble) R.string.cloud_chat_step_offline else if (card.required) R.string.cloud_chat_step_required else R.string.cloud_chat_step_optional),
+            result = "",
+        )
         SetupStepCard.Phase.Pending -> SetupStepWords(
             name, body, primary, busy, other?.first, other?.second ?: SetupStepAction.Skip,
             status = s(if (card.required) R.string.cloud_chat_step_required else R.string.cloud_chat_step_optional), result = "",
@@ -227,7 +239,7 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
         // Their part is done: the foot says what it waits on.
         SetupStepCard.Phase.Waiting -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = s(R.string.cloud_chat_step_approved), result = "$waiting…")
         SetupStepCard.Phase.Working -> SetupStepWords(name, body, primary, busy, s(R.string.common_cancel), SetupStepAction.Cancel, status = waiting, result = "")
-        is SetupStepCard.Phase.Done -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = done, result = phase.label.ifEmpty { done })
+        is SetupStepCard.Phase.Done -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = done, result = linked ?: phase.label.ifEmpty { done })
         SetupStepCard.Phase.Skipped -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = s(R.string.cloud_chat_step_skipped), result = skipped)
         // The earlier of two cards for one step: what it is, and where it went on.
         SetupStepCard.Phase.Continued -> SetupStepWords(
@@ -241,7 +253,7 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
  * One setup step's card: the agent's bubble, bigger. The same ground as its
  * bubbles ([agentBubble]: the surface at 96%, a soft shadow, a light
  * hairline), radius 22, padded 16; as wide as the agent's side of the
- * column, 360 at most.
+ * column, to the person's bubbles' trailing edge (Kirill).
  *
  * Spec: a 40 tile (radius 12, the ink at 7%, 14% in the dark; the step's
  * glyph at 22 in the ink, or a tool's own logo filling it), 12 on, the
@@ -269,7 +281,7 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
     val shown by animateFloatAsState(if (card.phase == SetupStepCard.Phase.Continued) spec.DIMMED else 1f, tween(220), label = "dim")
     Column(
         modifier
-            .widthIn(max = spec.maxWidth)
+            // The agent's side of the column, to the person's bubbles' trailing edge.
             .fillMaxWidth()
             .testTag(SetupStepCardTags.card(card.item))
             .agentBubble(shape, ink)
@@ -315,8 +327,9 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
                             onClick = { onAction(SetupStepAction.Primary) },
                             modifier = Modifier.weight(1f).testTag(SetupStepCardTags.PRIMARY),
                             size = RoundButtonSize.Normal,
-                            enabled = card.acts,
-                            loading = card.phase == SetupStepCard.Phase.Working,
+                            // Never a dead control: spinning while the phone gets ready, Try again once that failed.
+                            enabled = card.acts || card.trouble,
+                            loading = card.phase == SetupStepCard.Phase.Working || !card.acts && !card.trouble,
                             loadingTitle = words.busy,
                         )
                     } else {
@@ -404,8 +417,9 @@ internal fun ComputerStepFoot(card: SetupStepCard, ink: Color, onAction: (SetupS
                     onClick = { onAction(SetupStepAction.Primary) },
                     modifier = Modifier.weight(1f).testTag(SetupStepCardTags.PRIMARY),
                     display = RoundButtonDisplay.Rainbow,
-                    enabled = card.acts,
-                    loading = card.phase == SetupStepCard.Phase.Working,
+                    enabled = card.acts || card.trouble,
+                    loading = card.phase == SetupStepCard.Phase.Working || !card.acts && !card.trouble,
+                    loadingTitle = words.busy.takeIf { !card.acts },
                 )
                 words.secondary?.let { word ->
                     Box(
@@ -427,6 +441,19 @@ internal fun ComputerStepFoot(card: SetupStepCard, ink: Color, onAction: (SetupS
         } else {
             StepResult(card.phase, words.result, ink, dark, bubble = true)
         }
+    }
+}
+
+/**
+ * A step that was over when its card first showed, as one line on the agent's side: what it came to, in the result's
+ * own box on a bubble's ground (a green check with the server's words, a quiet dash and "Skipped"). Never the whole
+ * card for something already done.
+ */
+@Composable
+internal fun SetupStepResultLine(card: SetupStepCard, ink: Color) {
+    val words = setupStepWords(card)
+    Box(Modifier.fillMaxWidth().height(SetupStepCardSpec.foot).testTag(SetupStepCardTags.card(card.item))) {
+        StepResult(card.phase, words.result, ink, HappyTheme.colors.dark, bubble = true)
     }
 }
 

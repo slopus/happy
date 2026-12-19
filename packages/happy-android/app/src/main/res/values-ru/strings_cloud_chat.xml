@@ -55,4 +55,9 @@
     <string name="cloud_chat_step_other_body">Этот шаг выполняется в Happy Desktop или в Настройках.</string>
     <string name="cloud_chat_step_other_skipped">Это есть в Настройках.</string>
     <string name="cloud_chat_theme_use">Выбрать: %1$s</string>
+    <string name="cloud_chat_step_offline">Не удалось подключиться</string>
+    <string name="cloud_chat_step_computer_waiting_named">Ждём %1$s</string>
+    <string name="cloud_chat_step_computer_linking">Подключаем ваш компьютер</string>
+    <string name="cloud_chat_step_computer_linking_named">Подключаем %1$s</string>
+    <string name="cloud_chat_step_computer_linked">Подключён %1$s</string>
 </resources>

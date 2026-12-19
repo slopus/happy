@@ -55,4 +55,9 @@
     <string name="cloud_chat_step_other_body">Ten krok kończy się w Happy Desktop lub w Ustawieniach.</string>
     <string name="cloud_chat_step_other_skipped">Jest w Ustawieniach.</string>
     <string name="cloud_chat_theme_use">Użyj: %1$s</string>
+    <string name="cloud_chat_step_offline">Nie udało się połączyć</string>
+    <string name="cloud_chat_step_computer_waiting_named">Czekamy na %1$s</string>
+    <string name="cloud_chat_step_computer_linking">Łączenie komputera</string>
+    <string name="cloud_chat_step_computer_linking_named">Łączenie z %1$s</string>
+    <string name="cloud_chat_step_computer_linked">Połączono %1$s</string>
 </resources>

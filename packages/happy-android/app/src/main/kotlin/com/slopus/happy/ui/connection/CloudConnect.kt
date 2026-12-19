@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.connection.nameFromEmail
+
 import android.os.SystemClock
 import androidx.activity.result.ActivityResultLauncher
 import androidx.browser.auth.AuthTabIntent
@@ -737,7 +739,20 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
             surface = graph.signInSurface(), joinedVia = CloudJoinVia.SignIn.takeUnless { address in made },
         )
         flow.startWith(address) { admitted.pass }
-        val end = withTimeoutOrNull(30_000) { flow.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed || it is ServerSignInState.NeedsName } }
+        suspend fun ended() = withTimeoutOrNull(30_000) {
+            flow.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed || it is ServerSignInState.NeedsName && !it.saving }
+        }
+        var end = ended()
+        // A new member with no name on this server (an email-only account has none): never a stop. The profile is saved
+        // with the name the account has, else one made from the email, and the person can change it in Settings.
+        (end as? ServerSignInState.NeedsName)?.takeIf { !it.failed }?.let { asking ->
+            val name = asking.suggested?.trim()?.takeIf { it.isNotEmpty() }
+                ?: nameFromEmail(asking.email ?: graph.cloudLastSignIn.label.value?.email)
+            if (name != null) {
+                flow.submitName(name)
+                end = ended()
+            }
+        }
         val done = end as? ServerSignInState.Done
         if (done == null) {
             flow.close()

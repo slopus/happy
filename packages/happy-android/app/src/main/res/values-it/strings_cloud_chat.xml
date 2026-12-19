@@ -55,4 +55,9 @@
     <string name="cloud_chat_step_other_body">Questo passaggio si completa in Happy Desktop o in Impostazioni.</string>
     <string name="cloud_chat_step_other_skipped">È in Impostazioni.</string>
     <string name="cloud_chat_theme_use">Usa %1$s</string>
+    <string name="cloud_chat_step_offline">Impossibile connettersi</string>
+    <string name="cloud_chat_step_computer_waiting_named">In attesa di %1$s</string>
+    <string name="cloud_chat_step_computer_linking">Connessione del computer</string>
+    <string name="cloud_chat_step_computer_linking_named">Connessione a %1$s</string>
+    <string name="cloud_chat_step_computer_linked">%1$s collegato</string>
 </resources>
