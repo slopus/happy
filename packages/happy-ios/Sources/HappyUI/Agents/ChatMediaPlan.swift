@@ -193,6 +193,8 @@ enum ChatMediaPlan {
 
         /// What VoiceOver reads of it.
         var label: String { [preview.title, preview.site].compactMap { $0 }.joined(separator: ", ") }
+        /// Its button's name for VoiceOver, which opens the link as a tap does.
+        var button: String { Strings.open(preview.title ?? preview.site) }
     }
 
     static func draw(_ card: LinkCard, layout: LinkPreviewCardLayout, environment: TextEnvironment?) -> (items: [ChatDrawItem], hit: ChatHit) {
@@ -204,7 +206,7 @@ enum ChatMediaPlan {
         var items: [ChatDrawItem] = []
         if layout.style == .image {
             if let picture { items.append(.cover(ChatCover(preview: picture, radius: C.radius, rounded: true), frame: frame)) }
-            return (items, ChatHit(frame: frame, action: .openURL(preview.url)))
+            return (items, ChatHit(frame: frame, action: .openURL(preview.url), label: card.button))
         }
         items.append(.box(ChatBox(frame: frame, fill: card.inks.fill, radius: C.radius)))
         if let bar = layout.bar {
@@ -222,7 +224,7 @@ enum ChatMediaPlan {
             items.append(.box(ChatBox(frame: play, fill: Palette.mediaBadge, radius: play.height / 2)))
             items.append(.icon(.ionicons("play"), size: 20, frame: play.insetBy(dx: (play.width - 20) / 2, dy: (play.height - 20) / 2), tint: Palette.mediaBadgeText))
         }
-        return (items, ChatHit(frame: frame, action: .openURL(preview.url)))
+        return (items, ChatHit(frame: frame, action: .openURL(preview.url), label: card.button))
     }
 
     /// One line exactly the frame's height, the glyphs centred in it.

@@ -2123,7 +2123,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // A row with media reads as its message, then each picture or
         // recording on its own, and each card as what it opens.
         let cards = plan.hits.sorted { $0.frame.minY < $1.frame.minY }.compactMap { hit -> UIAccessibilityElement? in
-            guard let label = self.cardLabel(hit.action) else { return nil }
+            guard let label = hit.label ?? self.cardLabel(hit.action) else { return nil }
             let card = UIAccessibilityElement(accessibilityContainer: row)
             card.accessibilityLabel = label
             card.accessibilityTraits = .button

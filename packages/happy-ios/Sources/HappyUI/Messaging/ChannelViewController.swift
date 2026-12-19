@@ -1134,7 +1134,17 @@ extension ChannelViewController: AgentChatTranscriptHost {
         } ?? []
         let channel = actions(plan.id).map { item in UIAccessibilityCustomAction(name: item.title) { _ in item.run(); return true } }
         view.accessibilityCustomActions = selects + channel
-        let media = view.mediaViews
+        // A web link's card reads as a button that opens it.
+        let cards: [Any] = plan.hits.compactMap { hit -> UIAccessibilityElement? in
+            guard let label = hit.label else { return nil }
+            let card = UIAccessibilityElement(accessibilityContainer: view)
+            card.accessibilityLabel = label
+            card.accessibilityTraits = .button
+            card.accessibilityIdentifier = "card"
+            card.accessibilityFrameInContainerSpace = hit.frame
+            return card
+        }
+        let media = (view.mediaViews as [Any]) + cards
         view.isAccessibilityElement = media.isEmpty
         guard !media.isEmpty else { view.accessibilityElements = nil; return }
         let message = UIAccessibilityElement(accessibilityContainer: view)

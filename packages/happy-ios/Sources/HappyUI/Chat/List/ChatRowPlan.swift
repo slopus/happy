@@ -418,5 +418,8 @@ struct ChatHit {
     var action: ChatRowAction
     /// Answers a long press rather than a tap.
     var hold = false
+    /// What VoiceOver reads of it as a button of its own, where the row
+    /// has one for it (a web link's card).
+    var label: String? = nil
 }
 #endif
