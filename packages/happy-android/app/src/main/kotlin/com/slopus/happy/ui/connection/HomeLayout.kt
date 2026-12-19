@@ -389,6 +389,7 @@ class HomeLayout internal constructor(
 
     /** The space [direction] away from the one shown exists. */
     internal fun canStep(direction: Int): Boolean {
+        if (!HOME_SPACES_SHOWN) return false
         val spaces = state.spaces
         val at = spaces.indexOf(state.space)
         return carry == null && at + direction in spaces.indices
@@ -559,6 +560,12 @@ fun Modifier.homeLayoutGestures(layout: HomeLayout, rtl: Boolean): Modifier = th
             layout.swipeEnd(direction, if (ended) velocity.calculateVelocity().x else 0f, rtl)
         }
     }
+
+/**
+ * The strip of spaces, and swiping between them, are put away for now, as
+ * on desktop (Steve, 2026-12-19): home shows the current space alone.
+ */
+internal val HOME_SPACES_SHOWN = false
 
 /** An item of home's list pushed sideways with the space it belongs to while a swipe is on. */
 fun Modifier.homeLayoutSwipe(layout: HomeLayout?): Modifier =

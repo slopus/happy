@@ -531,7 +531,7 @@ fun AgentHomeScreen(
                                         Banner(banner, action, if (reduceMotion) Modifier else Modifier.animateItem(BANNER_FADE_IN, BANNER_PLACEMENT, BANNER_FADE_OUT))
                                     }
                                     // The spaces' strip over the shown space's cards, which slide under it between spaces.
-                                    if (layout != null) item(key = "layout-strip", contentType = "layout-strip") {
+                                    if (layout != null && HOME_SPACES_SHOWN) item(key = "layout-strip", contentType = "layout-strip") {
                                         SpaceStrip(layout, actions.sectionAdds, Modifier.padding(top = AgentHomeSpec.contentTop))
                                     }
                                 }

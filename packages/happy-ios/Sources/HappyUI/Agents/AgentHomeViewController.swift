@@ -398,7 +398,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         navigationItem.leftBarButtonItems = usesDrawer ? [menuItem] : [switcher.barItem]
         let upTheSide = hasVerticalBar && !sidebar && !showsSignedOut
         switcher.buttonsAside = upTheSide
-        shownSpaces = v2.arrangement != nil && !showsSignedOut
+        shownSpaces = Self.spacesShown && v2.arrangement != nil && !showsSignedOut
         let spaces = shownSpaces ? spacesItem : nil
         if upTheSide {
             // Down the vertical bar under ☰: the call, spaces, search, compose.
@@ -450,9 +450,14 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         return item
     }()
 
+    /// The spaces menu, and switching between spaces, are put away for
+    /// now, as on desktop (Steve, 2026-12-19): home shows the current
+    /// space alone.
+    private static let spacesShown = false
+
     /// The spaces menu shown in the bar, and whether there is one.
     private func arrangementChanged() {
-        let menu = v2.spacesMenu()
+        let menu = Self.spacesShown ? v2.spacesMenu() : nil
         spacesItem.menu = menu
         if (menu != nil) != shownSpaces { updateBar() }
     }

@@ -98,7 +98,8 @@ final class SidebarLayoutUITests: XCTestCase {
         shot("6-removed")
     }
 
-    func testTheSpacesMenuShowsMakesAndDeletesSpaces() {
+    func testTheSpacesMenuShowsMakesAndDeletesSpaces() throws {
+        try XCTSkipIf(true, "The spaces menu is put away for now, as on desktop.")
         let app = launch()
         XCTAssertTrue(any(app, "row:space:Quarterly report").waitForExistence(timeout: 30))
         Thread.sleep(forTimeInterval: 1)
