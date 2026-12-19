@@ -433,9 +433,13 @@ win:
   `capabilities.homeCards` (`AgentSession.homeCards`, `HomeCardsStore`):
   `GET /v0/home-cards` on every connect (an app start, a server switch, a
   reconnect) and on `home_cards.updated`, in memory only; a failed read is
-  logged and shows none. A card is id, title, text, an optional icon (an
-  https picture, else an emoji) and its action's label; its context and
-  prompt never reach the phone. They stand on a task's new work (not a
+  logged and shows none. A card is id, title, text, an icon and its
+  action's label; its context and prompt never reach the phone. The icon
+  is the card's `image` if it has one, else its `emoji`, else none: an
+  image is one the agent uploaded, kept by the server at a path of its own
+  (`/v0/home-cards/images/<digest>`, never an address elsewhere), read with
+  the member's bearer through `AgentPicture` (kept by path and ThumbHash)
+  over its ThumbHash, transparency kept, with no tile behind it. They stand on a task's new work (not a
   bot's choice or a private task) in the wand's and note's place
   (`HomeCardsRoom`): collapsed, "Hello again 👋" over the first card's pill
   (radius 28, one line each) with up to two narrower ones peeking 8 under

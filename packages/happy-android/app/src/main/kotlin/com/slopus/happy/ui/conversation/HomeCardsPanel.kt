@@ -35,7 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -57,7 +57,7 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.HomeCard
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.components.RemoteImage
+import com.slopus.happy.ui.connection.AgentPicture
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -86,6 +86,7 @@ object HomeCardsSpec {
     val radius = 28.dp
     val padding = 16.dp
     val icon = 48.dp
+    val imageRadius = 12.dp
     /** An emoji's glyph in the [icon] box. */
     val emoji = 32.dp
     val iconGap = 12.dp
@@ -328,7 +329,7 @@ fun HomeCardFull(card: HomeCard, starting: String?, onStart: () -> Unit, modifie
     }
 }
 
-/** The card's picture in a [HomeCardsSpec.icon] box: its emoji, or its picture rounded; nothing without one. */
+/** The card's picture in a [HomeCardsSpec.icon] box: its image (over its ThumbHash), else its emoji; nothing without either. */
 @Composable
 private fun HomeCardIcon(card: HomeCard) {
     val icon = card.icon ?: return
@@ -339,12 +340,13 @@ private fun HomeCardIcon(card: HomeCard) {
                 val size = with(LocalDensity.current) { HomeCardsSpec.emoji.toSp() }
                 Text(icon.text, style = TextStyle(fontSize = size, lineHeight = size), maxLines = 1, softWrap = false, color = colors.text)
             }
-            is HomeCard.Icon.Image -> RemoteImage(
-                icon.url,
-                contentDescription = null,
-                modifier = Modifier.size(HomeCardsSpec.icon).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop,
-                background = colors.surfaceHighest,
+            // The server's image, read once with the member's bearer over its ThumbHash, transparency kept.
+            is HomeCard.Icon.Image -> AgentPicture(
+                icon.path,
+                icon.thumbhash,
+                Modifier.size(HomeCardsSpec.icon),
+                RoundedCornerShape(HomeCardsSpec.imageRadius),
+                background = Color.Transparent,
             )
         }
     }

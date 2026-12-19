@@ -48,18 +48,24 @@ class HomeCardsPanelTest {
         HomeCard("audit", "Audit a dependency", "Check one package for risk", HomeCard.Icon.Emoji("🔍"), "Audit the dependency"),
         HomeCard("grinder", "Compare grinders", "A table of the best home grinders under $500", HomeCard.Icon.Emoji("☕"), "Build grinder comparison"),
         HomeCard("plain", "No picture", "", null, "Go"),
+        HomeCard("pic", "Pictured", "From the server", HomeCard.Icon.Image("/v0/home-cards/images/abc", "1QcSHQRnh493V4dIh4eXh1h4kJUI", 512, 512), "Open"),
     )
     private var state by mutableStateOf(ConversationState(created = false, loaded = true, newWork = NewWork(WorkChoice(), bots = false)))
     private var shownCards by mutableStateOf(cards)
     private var starting by mutableStateOf<String?>(null)
     private val started = mutableListOf<String>()
 
+    private val fetched = mutableListOf<String>()
+    private val pictures = com.slopus.happy.agent.AgentPictures("c1") { path -> fetched += path; ByteArray(0) }
+
     private fun show() = rule.setHappyContent {
-        ConversationScreen(
-            state,
-            ConversationScreenActions(),
-            homeCards = HomeCardsShown(shownCards, starting) { started += it.id },
-        )
+        androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides pictures) {
+            ConversationScreen(
+                state,
+                ConversationScreenActions(),
+                homeCards = HomeCardsShown(shownCards, starting) { started += it.id },
+            )
+        }
     }
 
     @Test fun `collapsed, the greeting stands over the first card with two peeking under it, centred in new work's room`() {
@@ -134,6 +140,34 @@ class HomeCardsPanelTest {
         rule.node(HomeCardsTags.action("audit")).assertIsNotEnabled()
         rule.node(HomeCardsTags.action("audit")).performClick()
         assertEquals(listOf("grinder"), started)
+    }
+
+    @Test fun `a card's image is read from the server once, in the icon's 48, and an emoji stays an emoji`() {
+        shownCards = listOf(cards[3], cards[0])
+        show()
+        rule.waitForIdle()
+        assertEquals(listOf("/v0/home-cards/images/abc"), fetched)
+        val icon = rule.node(HomeCardsTags.icon("pic")).bounds
+        assertDp("48", 48, icon.width)
+        assertDp("square", icon.width, icon.height)
+        rule.node(HomeCardsTags.STACK).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("🔍", useUnmergedTree = true).assertExists()
+        assertEquals("kept, not read again", 1, fetched.size)
+        // No icon: no box, the words start at the card's inset.
+        shownCards = listOf(cards[2])
+        rule.waitForIdle()
+        rule.node(HomeCardsTags.icon("plain")).assertDoesNotExist()
+    }
+
+    @Test fun `an image's ThumbHash keeps its transparency`() {
+        val hash = HomeCardsShots.iconHash()
+        val picture = com.slopus.happy.ui.components.ThumbHash.decode(hash)!!
+        val bitmap = com.slopus.happy.ui.components.ThumbHash.toBitmap(picture)
+        val corner = android.graphics.Color.alpha(bitmap.getPixel(0, 0))
+        val middle = android.graphics.Color.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+        assertTrue("the corner shows through ($corner)", corner < 128)
+        assertTrue("the middle is solid ($middle)", middle > 200)
     }
 
     @Test fun `without cards, new work is as it was`() {
