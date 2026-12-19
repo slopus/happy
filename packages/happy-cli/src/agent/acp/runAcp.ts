@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { ApiClient } from '@/api/api';
 import type { ApiSessionClient } from '@/api/apiSession';
+import type { Metadata, Session as ApiSession } from '@/api/types';
 import type { AgentMessage } from '@/agent/core';
 import { AcpBackend, type AcpPermissionHandler } from './AcpBackend';
 import { DefaultTransport } from '@/agent/transport';
@@ -12,10 +13,11 @@ import { MessageQueue2 } from '@/utils/MessageQueue2';
 import { hashObject } from '@/utils/deterministicJson';
 import { Credentials, readSettings } from '@/persistence';
 import { initialMachineMetadata } from '@/daemon/run';
-import { createSessionMetadata } from '@/utils/createSessionMetadata';
+import { createSessionMetadata, type BackendFlavor } from '@/utils/createSessionMetadata';
 import { setupOfflineReconnection } from '@/utils/setupOfflineReconnection';
 import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
-import { encodeBase64 } from '@/api/encryption';
+import { consumeReconnectEnvironment, type ReconnectEnvironment } from '@/daemon/sessionEnvironment';
+import { decodeBase64, encodeBase64 } from '@/api/encryption';
 import { registerKillSessionHandler } from '@/claude/registerKillSessionHandler';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
 import { projectPath } from '@/projectPath';
@@ -30,7 +32,6 @@ import {
 } from './sessionConfigMetadata';
 import type { SessionConfigOption, SessionModeState, SessionModelState } from '@agentclientprotocol/sdk';
 
-const TURN_TIMEOUT_MS = 5 * 60 * 1000;
 const ACP_EVENT_PREVIEW_CHARS = 240;
 const ACP_RAW_PREVIEW_CHARS = 2000;
 const ACP_COLOR_RESET = '\u001b[0m';
@@ -228,6 +229,11 @@ function formatAcpMessageForFrontend(agentName: string, msg: AgentMessage, detai
   }
 }
 
+/** Tool call start/end envelopes, which `--hide-tool-calls` keeps from the app. */
+export function isToolCallEnvelope(envelope: SessionEnvelope): boolean {
+  return envelope.ev.t === 'tool-call-start' || envelope.ev.t === 'tool-call-end';
+}
+
 function formatEnvelopeForServerLog(agentName: string, envelope: SessionEnvelope): AcpFormattedLog {
   if (envelope.ev.t === 'text') {
     const thinkingPrefix = envelope.ev.thinking ? 'thinking' : 'text';
@@ -269,6 +275,7 @@ function formatEnvelopeForServerLog(agentName: string, envelope: SessionEnvelope
 type AcpSwitchMode = {
   permissionMode?: string;
   model?: string | null;
+  effort?: string | null;
 };
 
 type AcpSelectableOption = {
@@ -321,7 +328,7 @@ function flattenSelectOptions(options: unknown): AcpSelectableOption[] {
 
 function extractConfigSelector(
   configOptions: SessionConfigOption[],
-  category: 'mode' | 'model',
+  category: 'mode' | 'model' | 'thought_level',
 ): AcpConfigSelector | null {
   const optionMatchesCategory = (option: SessionConfigOption): boolean => {
     if (option.category === category) {
@@ -332,6 +339,9 @@ function extractConfigSelector(
     const name = normalizeComparable(option.name);
     if (category === 'model') {
       return id.includes('model') || name.includes('model');
+    }
+    if (category === 'thought_level') {
+      return ['thought', 'effort', 'reasoning'].some((word) => id.includes(word) || name.includes(word));
     }
     return id.includes('mode') || id.includes('permission') || name.includes('mode') || name.includes('permission');
   };
@@ -353,7 +363,7 @@ function normalizeComparable(value: string): string {
   return value.trim().toLowerCase();
 }
 
-function resolveRequestedCode(options: AcpSelectableOption[], requested: string): string | null {
+export function resolveRequestedCode(options: AcpSelectableOption[], requested: string): string | null {
   for (const option of options) {
     if (option.code === requested || option.value === requested) {
       return option.code;
@@ -365,6 +375,14 @@ function resolveRequestedCode(options: AcpSelectableOption[], requested: string)
     if (normalizeComparable(option.code) === normalizedRequested || normalizeComparable(option.value) === normalizedRequested) {
       return option.code;
     }
+  }
+
+  // The app labels agy models with their effort ("Gemini 4 Neon (Medium)"); the
+  // effort comes separately, so match the name without it. Exact names with a
+  // parenthesis of their own ("Orchestrator (Carbon)") matched above.
+  const withoutEffort = /^(.*\S)\s+\((?:low|medium|high|extra|xhigh|max|minimal|none)\)$/i.exec(requested.trim());
+  if (withoutEffort) {
+    return resolveRequestedCode(options, withoutEffort[1]);
   }
 
   return null;
@@ -404,10 +422,23 @@ function resolveRequestedLegacyModelCode(models: SessionModelState, requested: s
   return null;
 }
 
-class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPermissionHandler {
+/**
+ * Happy permission modes the generic ACP handler approves on its own. ACP agents
+ * may have no mode of their own for them (agy offers only default, accept-edits
+ * and plan), so the session's request reaches the agent as an unknown mode and
+ * every tool call would still ask.
+ */
+export const ACP_AUTO_APPROVE_MODES: ReadonlySet<string> = new Set(['yolo', 'bypassPermissions']);
+
+export class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPermissionHandler {
   private readonly logPrefix: string;
 
-  constructor(session: ApiSessionClient, agentName: string) {
+  /** `getPermissionMode` is read per request, so a mode change applies to the next tool call. */
+  constructor(
+    session: ApiSessionClient,
+    agentName: string,
+    private readonly getPermissionMode: () => string | undefined = () => undefined,
+  ) {
     super(session);
     this.logPrefix = `[${agentName}]`;
   }
@@ -417,6 +448,13 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
   }
 
   async handleToolCall(toolCallId: string, toolName: string, input: unknown): Promise<PermissionResult> {
+    const mode = this.getPermissionMode();
+    if (mode && ACP_AUTO_APPROVE_MODES.has(mode)) {
+      // Not recorded in agent state: the app draws every completed request as a
+      // "Ran ... Yes" permission box, and the map grows by one per tool call.
+      logger.debug(`${this.logPrefix} Auto-approving tool ${toolName} (${toolCallId}) in ${mode} mode`);
+      return { decision: 'approved' };
+    }
     return new Promise<PermissionResult>((resolve, reject) => {
       this.pendingRequests.set(toolCallId, {
         resolve,
@@ -433,8 +471,25 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
 type PendingTurn = {
   resolve: () => void;
   reject: (err: Error) => void;
-  timeout: NodeJS.Timeout;
 };
+
+/** The resume-in-place session the daemon hands a resumed child (HAPPY_RECONNECT_*). */
+function readReconnectEnvironment(env: ReconnectEnvironment): Omit<ApiSession, 'metadata' | 'agentState'> | null {
+  const id = env.HAPPY_RECONNECT_SESSION_ID;
+  const key = env.HAPPY_RECONNECT_ENCRYPTION_KEY;
+  const variant = env.HAPPY_RECONNECT_ENCRYPTION_VARIANT as 'legacy' | 'dataKey' | undefined;
+  if (!id || !key || !variant) {
+    return null;
+  }
+  return {
+    id,
+    seq: parseInt(env.HAPPY_RECONNECT_SEQ || '0', 10),
+    encryptionKey: decodeBase64(key),
+    encryptionVariant: variant,
+    metadataVersion: parseInt(env.HAPPY_RECONNECT_METADATA_VERSION || '0', 10),
+    agentStateVersion: parseInt(env.HAPPY_RECONNECT_AGENT_STATE_VERSION || '0', 10),
+  };
+}
 
 function resolveSessionFlavor(agentName: string): 'gemini' | 'opencode' | 'acp' {
   if (agentName === 'gemini') {
@@ -453,6 +508,29 @@ export async function runAcp(opts: {
   args: string[];
   startedBy?: 'daemon' | 'terminal';
   verbose?: boolean;
+  /** The agent's session id to resume (`happy acp --resume <id>`). */
+  resumeSessionId?: string;
+  /** Don't send tool calls to the app (`happy acp --hide-tool-calls`). */
+  hideToolCalls?: boolean;
+  /** Session flavor; defaults by agent name (gemini, opencode, else acp). */
+  flavor?: BackendFlavor;
+  /** Model, effort and permission mode for the first turn (daemon spawn args). */
+  initialModel?: string;
+  initialEffort?: string;
+  initialPermissionMode?: string;
+  /**
+   * A message that arrives mid-turn cancels that turn (ACP session/cancel) and
+   * goes next, instead of waiting for the turn to end. The session stays up.
+   */
+  interruptOnMessage?: boolean;
+  /**
+   * Send a message that arrives mid-turn as a new prompt at once, without
+   * cancelling. agy takes it as steering: the running prompt resolves and the
+   * new one carries on with the work in progress (tool calls and subagents keep
+   * running). The turn ends when the latest prompt resolves. Wins over
+   * interruptOnMessage.
+   */
+  steerOnMessage?: boolean;
 }): Promise<void> {
   const verbose = opts.verbose === true;
   const sessionTag = randomUUID();
@@ -470,12 +548,22 @@ export async function runAcp(opts: {
   });
 
   const { state, metadata } = createSessionMetadata({
-    flavor: resolveSessionFlavor(opts.agentName),
+    flavor: opts.flavor ?? resolveSessionFlavor(opts.agentName),
     machineId: settings.machineId,
     startedBy: opts.startedBy,
     sandbox: settings.sandboxConfig,
   });
-  const response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
+
+  // Set by the daemon to resume in place: reattach to the existing Happy
+  // session (same chat in the app) instead of creating a new one.
+  const reconnect = readReconnectEnvironment(consumeReconnectEnvironment());
+  let response: ApiSession | null;
+  if (reconnect) {
+    logger.debug(`[${opts.agentName}] Reconnecting to existing session ${reconnect.id}`);
+    response = { ...reconnect, metadata, agentState: state };
+  } else {
+    response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
+  }
   if (response) {
     logAcp('muted', `Happy Session ID: ${response.id}`);
   }
@@ -497,6 +585,17 @@ export async function runAcp(opts: {
   });
   session = initialSession;
 
+  // On reconnect, un-archive the session and don't replay its old messages.
+  if (reconnect) {
+    session.suppressNextArchiveSignal();
+    await session.skipExistingMessages();
+    session.updateMetadata((meta) => ({
+      ...meta,
+      lifecycleState: 'running',
+      archivedBy: undefined,
+    }));
+  }
+
   if (response) {
     try {
       await notifyDaemonSessionStarted(response.id, metadata, {
@@ -511,17 +610,24 @@ export async function runAcp(opts: {
     }
   }
 
-  permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName);
+  let currentPermissionMode: string | undefined = opts.initialPermissionMode;
+  permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName, () => currentPermissionMode);
   // Drop any permission requests left in agent state from a previous CLI
   // process that died while a tool prompt was open — see the matching
   // call in claudeRemoteLauncher for the full rationale.
   permissionHandler.reset('Previous CLI process exited before responding');
   const sessionManager = new AcpSessionManager();
   const messageQueue = new MessageQueue2<AcpSwitchMode>((mode) => hashObject(mode));
-  let currentPermissionMode: string | undefined;
-  let currentModel: string | null | undefined;
+  let currentModel: string | null | undefined = opts.initialModel;
+  let currentEffort: string | null | undefined = opts.initialEffort;
   let modeSelector: AcpConfigSelector | null = null;
   let modelSelector: AcpConfigSelector | null = null;
+  let thoughtLevelSelector: AcpConfigSelector | null = null;
+  /** True from sending a prompt until the agent answers it: the ACP turn. */
+  let promptInFlight = false;
+  // Each prompt sent gets a number; only the latest one's resolution ends the
+  // turn (an earlier one resolves early when a steering prompt replaces it).
+  let promptGeneration = 0;
   let legacyModes: SessionModeState | null = null;
   let legacyModels: SessionModelState | null = null;
   let sawSlashCommands = false;
@@ -545,6 +651,7 @@ export async function runAcp(opts: {
     permissionHandler,
     transportHandler: new DefaultTransport(opts.agentName),
     verbose,
+    resumeSessionId: opts.resumeSessionId,
   });
 
   let thinking = false;
@@ -558,7 +665,6 @@ export async function runAcp(opts: {
     if (!pendingTurn) {
       return;
     }
-    clearTimeout(pendingTurn.timeout);
     const current = pendingTurn;
     pendingTurn = null;
     if (error) {
@@ -568,13 +674,74 @@ export async function runAcp(opts: {
     current.resolve();
   };
 
+  // A turn ends when the agent answers session/prompt (ACP's end of turn), not
+  // on an idle status: agents go idle between tool calls, and a turn that runs
+  // subagents or a long build can last hours. Kill and backend errors still
+  // end it early through clearPendingTurn.
   const waitForTurnEnd = () => new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      pendingTurn = null;
-      reject(new Error(`Timed out waiting for ${opts.agentName} to finish the turn`));
-    }, TURN_TIMEOUT_MS);
-    pendingTurn = { resolve, reject, timeout };
+    pendingTurn = { resolve, reject };
   });
+
+  // Send a prompt; when it resolves, end the turn unless a later prompt
+  // (steering) has been sent since.
+  const startPrompt = (sessionId: string, text: string) => {
+    const generation = ++promptGeneration;
+    backend.sendPrompt(sessionId, text).then(
+      () => {
+        if (generation === promptGeneration) {
+          clearPendingTurn();
+        } else {
+          logger.debug(`[${opts.agentName}] Prompt ${generation} resolved; prompt ${promptGeneration} carries the turn on`);
+        }
+      },
+      (error) => {
+        const failure = error instanceof Error ? error : new Error(String(error));
+        if (generation === promptGeneration) {
+          clearPendingTurn(failure);
+        } else {
+          logger.debug(`[${opts.agentName}] Superseded prompt ${generation} failed:`, failure);
+        }
+      },
+    );
+  };
+
+  const setThinking = (next: boolean) => {
+    if (thinking !== next) {
+      thinking = next;
+      session.keepAlive(thinking, 'remote');
+    }
+  };
+
+  // agy's pickers in the app key models by display name ("Gemini 4 Carbon": its
+  // effort levels and the model meta it sends), so publish names as codes.
+  // Requests by name still resolve to the agent's own ids (resolveRequestedCode).
+  const withAgentModelCodes = (metadata: Metadata): Metadata => {
+    if (opts.flavor !== 'agy' || !metadata.models) {
+      return metadata;
+    }
+    const current = metadata.models.find((model) => model.code === metadata.currentModelCode);
+    return {
+      ...metadata,
+      models: metadata.models.map((model) => ({ ...model, code: model.value })),
+      ...(current ? { currentModelCode: current.value } : {}),
+    };
+  };
+
+  // AcpBackend.cancel reports status 'stopped' ("Cancelled by user"), which
+  // otherwise reads as the agent going away and ends the whole session: a stop
+  // (abort) or an interrupt must only end the turn.
+  let cancellingTurn = false;
+  const cancelTurn = async () => {
+    if (!acpSessionId) {
+      return;
+    }
+    cancellingTurn = true;
+    try {
+      await backend.cancel(acpSessionId);
+    } finally {
+      cancellingTurn = false;
+    }
+  };
 
   const stopRunnerFromBackendStatus = (status: 'error' | 'stopped', detail?: string) => {
     const reason = detail
@@ -588,6 +755,9 @@ export async function runAcp(opts: {
 
   const sendEnvelopes = (envelopes: SessionEnvelope[]) => {
     for (const envelope of envelopes) {
+      if (opts.hideToolCalls && isToolCallEnvelope(envelope)) {
+        continue;
+      }
       if (verbose) {
         const formatted = formatEnvelopeForServerLog(opts.agentName, envelope);
         logAcp('muted', formatted.text);
@@ -685,6 +855,24 @@ export async function runAcp(opts: {
     }
   };
 
+  const switchEffortIfRequested = async (requestedEffort: string): Promise<void> => {
+    if (!requestedEffort || !thoughtLevelSelector) {
+      return;
+    }
+    const resolved = resolveRequestedCode(thoughtLevelSelector.options, requestedEffort);
+    if (!resolved) {
+      logger.debug(`[${opts.agentName}] Ignoring unknown ACP thought level request: ${requestedEffort}`);
+      return;
+    }
+    if (resolved === thoughtLevelSelector.currentCode) {
+      return;
+    }
+    const switched = await backend.setSessionConfigOption(thoughtLevelSelector.configId, resolved);
+    if (switched) {
+      thoughtLevelSelector.currentCode = resolved;
+    }
+  };
+
   const onBackendMessage = (msg: AgentMessage) => {
     if (verbose) {
       logAcp('muted', `Outgoing raw backend message from ${opts.agentName}: ${formatUnknownForConsole(msg, ACP_RAW_PREVIEW_CHARS)}`);
@@ -723,6 +911,7 @@ export async function runAcp(opts: {
 
         modeSelector = extractConfigSelector(configOptions, 'mode');
         modelSelector = extractConfigSelector(configOptions, 'model');
+        thoughtLevelSelector = extractConfigSelector(configOptions, 'thought_level');
         if (verbose) {
           if (modeSelector) {
             sawModes = true;
@@ -744,7 +933,7 @@ export async function runAcp(opts: {
           }
         }
         session.updateMetadata((currentMetadata) =>
-          mergeAcpSessionConfigIntoMetadata(currentMetadata, { configOptions }),
+          withAgentModelCodes(mergeAcpSessionConfigIntoMetadata(currentMetadata, { configOptions })),
         );
       }
     }
@@ -761,7 +950,7 @@ export async function runAcp(opts: {
           }
         }
         session.updateMetadata((currentMetadata) =>
-          mergeAcpSessionConfigIntoMetadata(currentMetadata, { modes }),
+          withAgentModelCodes(mergeAcpSessionConfigIntoMetadata(currentMetadata, { modes })),
         );
       }
     }
@@ -778,7 +967,7 @@ export async function runAcp(opts: {
           }
         }
         session.updateMetadata((currentMetadata) =>
-          mergeAcpSessionConfigIntoMetadata(currentMetadata, { models }),
+          withAgentModelCodes(mergeAcpSessionConfigIntoMetadata(currentMetadata, { models })),
         );
       }
     }
@@ -799,7 +988,7 @@ export async function runAcp(opts: {
           };
         }
         session.updateMetadata((currentMetadata) =>
-          mergeAcpSessionConfigIntoMetadata(currentMetadata, { currentModeId }),
+          withAgentModelCodes(mergeAcpSessionConfigIntoMetadata(currentMetadata, { currentModeId })),
         );
       }
     }
@@ -808,15 +997,12 @@ export async function runAcp(opts: {
       const suffix = msg.detail ? `: ${msg.detail}` : '';
       const statusLine = `Status: ${msg.status}${suffix}`;
       logAcp('muted', statusLine);
-      const nextThinking = msg.status === 'running';
-      if (thinking !== nextThinking) {
-        thinking = nextThinking;
-        session.keepAlive(thinking, 'remote');
-      }
-      if (msg.status === 'idle') {
-        clearPendingTurn();
-      }
-      if (msg.status === 'error' || msg.status === 'stopped') {
+      // Idle between tool calls is not the end of the turn: keep "thinking" on
+      // while the prompt is open (see waitForTurnEnd).
+      setThinking(promptInFlight || msg.status === 'running');
+      if (msg.status === 'stopped' && cancellingTurn && !shouldExit) {
+        logger.debug(`[${opts.agentName}] Turn cancelled; the session stays up`);
+      } else if (msg.status === 'error' || msg.status === 'stopped') {
         stopRunnerFromBackendStatus(msg.status, msg.detail);
       }
     }
@@ -856,10 +1042,31 @@ export async function runAcp(opts: {
       logger.debug(`[${opts.agentName}] Requested ACP model: ${currentModel ?? 'null'}`);
     }
 
+    if (message.meta && Object.prototype.hasOwnProperty.call(message.meta, 'effort')) {
+      currentEffort = message.meta.effort ?? null;
+      logger.debug(`[${opts.agentName}] Requested ACP thought level: ${currentEffort ?? 'null'}`);
+    }
+
+    if (opts.steerOnMessage && promptInFlight && acpSessionId) {
+      logger.debug(`[${opts.agentName}] Message arrived mid-turn; sending it now as steering`);
+      logAcp('incoming', `Incoming steering prompt: ${formatUnknownForConsole(message.content.text, ACP_EVENT_PREVIEW_CHARS)}`);
+      startPrompt(acpSessionId, message.content.text);
+      return;
+    }
+
     messageQueue.push(message.content.text, {
       permissionMode: currentPermissionMode,
       model: currentModel,
+      effort: currentEffort,
     });
+
+    if (opts.interruptOnMessage && promptInFlight && acpSessionId) {
+      logger.debug(`[${opts.agentName}] Message arrived mid-turn; cancelling the turn so it goes next`);
+      permissionHandler.abortAll();
+      cancelTurn().catch((error) => {
+        logger.debug(`[${opts.agentName}] Cancel for interrupt failed:`, error);
+      });
+    }
   });
   session.keepAlive(thinking, 'remote');
 
@@ -869,9 +1076,7 @@ export async function runAcp(opts: {
 
   async function handleAbort() {
     try {
-      if (acpSessionId) {
-        await backend.cancel(acpSessionId);
-      }
+      await cancelTurn();
       permissionHandler.reset();
       abortController.abort();
     } catch (error) {
@@ -892,6 +1097,12 @@ export async function runAcp(opts: {
   try {
     const started = await backend.startSession();
     acpSessionId = started.sessionId;
+    const agentSessionId = backend.agentSessionId;
+    if (agentSessionId) {
+      logAcp('incoming', `${opts.agentName} session ${agentSessionId}${opts.resumeSessionId ? ' (resumed)' : ''}; resume it with: happy acp --resume ${agentSessionId} ...`);
+      // What the daemon's resume (the app's resume button) reattaches to.
+      session.updateMetadata((currentMetadata) => ({ ...currentMetadata, acpSessionId: agentSessionId }));
+    }
     if (verbose) {
       if (!sawSlashCommands) {
         logAcp('muted', `Outgoing slash commands from ${opts.agentName}: not reported yet`);
@@ -932,8 +1143,18 @@ export async function runAcp(opts: {
         if (typeof batch.mode.model === 'string' && batch.mode.model.length > 0) {
           await switchModelIfRequested(batch.mode.model);
         }
-        await backend.sendPrompt(acpSessionId, batch.message);
-        await turnEnded;
+        if (typeof batch.mode.effort === 'string' && batch.mode.effort.length > 0) {
+          await switchEffortIfRequested(batch.mode.effort);
+        }
+        promptInFlight = true;
+        setThinking(true);
+        startPrompt(acpSessionId, batch.message);
+        try {
+          await turnEnded;
+        } finally {
+          promptInFlight = false;
+          setThinking(false);
+        }
         sendEnvelopes(sessionManager.endTurn('completed'));
         session.sendSessionEvent({ type: 'ready' });
         if (verbose) {

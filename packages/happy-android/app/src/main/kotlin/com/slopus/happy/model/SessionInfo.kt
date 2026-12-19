@@ -21,11 +21,12 @@ data class ResumeCommandBlock(val lines: List<String>, val copyText: String)
 
 private fun SessionMetadata.isWindows() = os?.lowercase() == "win32"
 
-/** resumeCommand.ts `buildResumeCommandBlock`: cd into the folder, then `happy claude|codex --resume`. */
+/** resumeCommand.ts `buildResumeCommandBlock`: cd into the folder, then `happy claude|codex|agy --resume`. */
 fun SessionMetadata?.resumeCommandBlock(): ResumeCommandBlock? {
     if (this == null || client?.id == "rig" || (raw["capabilities"] as? JsonObject)?.get("resume") == JsonPrimitive(false)) return null
     val invocation = when {
         (flavor == "codex" || flavor == "openai" || flavor == "gpt") && !codexThreadId.isNullOrEmpty() -> "happy codex --resume $codexThreadId"
+        flavor == "agy" && !acpSessionId.isNullOrEmpty() -> "happy agy --resume $acpSessionId"
         !claudeSessionId.isNullOrEmpty() -> "happy claude --resume $claudeSessionId"
         else -> return null
     }
