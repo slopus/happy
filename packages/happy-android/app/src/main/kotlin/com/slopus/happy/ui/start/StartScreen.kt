@@ -250,7 +250,7 @@ internal fun StartActions(
     fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
     Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
         ConnectToggle(
-            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
+            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.start_toggle_cloud)),
             tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
             badges = listOf(null, stringResource(if (waitlist) R.string.start_toggle_beta_waitlist else R.string.start_toggle_beta)),
             selected = way.ordinal,
@@ -262,7 +262,7 @@ internal fun StartActions(
         )
         Spacer(Modifier.height(ConnectToggleSpec.gap))
         RoundButton(
-            title = stringResource(if (way == StartWay.Cloud) R.string.start_cloud_action else R.string.start_computer_action),
+            title = stringResource(if (way == StartWay.Cloud) R.string.common_continue else R.string.start_computer_action),
             onClick = onStart,
             loading = connecting,
             modifier = Modifier.tag(StartTags.CONNECT),
