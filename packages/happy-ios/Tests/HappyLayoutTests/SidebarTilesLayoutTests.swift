@@ -66,27 +66,57 @@ final class SidebarTilesLayoutTests: XCTestCase {
     }
 
     /// In the grouped list the tiles stand on the ground: no card, no
-    /// cell, the cards before and after them a card's gap away.
+    /// cell, the cards before and after them a tile's gap away (desktop's
+    /// grid spacing).
     func testTilesStandBetweenCardsOnTheGround() {
         typealias G = GroupedSidebarMetrics
+        let gap = SidebarTilesLayout.gap
         let rows: [SidebarLayout.Row] = [
             SidebarLayout.Row(kind: .row),
             SidebarLayout.Row(kind: .separator),
             SidebarLayout.Row(kind: .tiles, tileCount: 5),
             SidebarLayout.Row(kind: .separator),
             SidebarLayout.Row(kind: .row),
+            SidebarLayout.Row(kind: .separator),
+            SidebarLayout.Row(kind: .row),
         ]
         let result = SidebarLayout.layout(rows, width: 390, top: G.contentTop, bottom: G.contentBottom, scale: 3, style: .grouped)
         let rowHeight = SidebarLayout.height(.row)
-        let tilesTop = G.contentTop + rowHeight + G.cardGap
+        let tilesTop = G.contentTop + rowHeight + gap
         XCTAssertEqual(result.frames[2].box, CGRect(x: 16, y: tilesTop, width: 358, height: 112))
         XCTAssertNil(result.frames[2].cell)
         XCTAssertEqual(result.frames[2].tiles.count, 5)
         XCTAssertEqual(result.frames[2].tiles[4].minY, tilesTop + 60)
-        XCTAssertEqual(result.frames[4].box.minY, tilesTop + 112 + G.cardGap)
-        XCTAssertEqual(result.groups.map(\.rows), [0..<1, 4..<5], "the tiles are in no card")
+        XCTAssertEqual(result.frames[4].box.minY, tilesTop + 112 + gap)
+        XCTAssertEqual(result.frames[6].box.minY, result.frames[4].box.maxY + G.cardGap, "two cards keep a card's gap")
+        XCTAssertEqual(result.groups.map(\.rows), [0..<1, 4..<5, 6..<7], "the tiles are in no card")
         let slots = SidebarLayout.slots(rows, result, width: 390)
         let tiles = SidebarLayout.local(result.frames[2], top: slots[1].frame.minY)
-        XCTAssertEqual(tiles.tiles[0].minY, G.cardGap, "the tiles move with their slot")
+        XCTAssertEqual(tiles.tiles[0].minY, gap, "the tiles move with their slot")
+    }
+
+    /// An avatars widget's grid: three large tiles to a line, each the
+    /// bot's 44 picture 10 from its top over one 16 line of its name.
+    func testAvatarsAreThreeLargeTilesToALine() {
+        let grid = SidebarTilesLayout.Grid.avatars
+        XCTAssertEqual(grid.columns, 3)
+        XCTAssertEqual(grid.tileHeight, 10 + 44 + 6 + 16 + 8)
+        XCTAssertEqual(grid.radius, 12)
+        XCTAssertEqual(SidebarTilesLayout.height(count: 3, grid: grid), 84)
+        XCTAssertEqual(SidebarTilesLayout.height(count: 4, grid: grid), 84 * 2 + SidebarTilesLayout.gap)
+        let frames = SidebarTilesLayout.frames(count: 3, box: CGRect(x: 16, y: 100, width: 358, height: 84), scale: 1, grid: grid)
+        let width = (358 - 2 * SidebarTilesLayout.gap) / 3
+        XCTAssertEqual(frames.map(\.minX), [16, (16 + width + SidebarTilesLayout.gap).rounded(), (16 + 2 * (width + SidebarTilesLayout.gap)).rounded()])
+        XCTAssertEqual(frames.map(\.height), [84, 84, 84])
+        XCTAssertEqual(frames[2].maxX, 374, "the last column ends at the card's edge")
+        let tile = CGRect(x: 16, y: 100, width: 114, height: 84)
+        XCTAssertEqual(SidebarTilesLayout.avatar(in: tile), CGRect(x: 51, y: 110, width: 44, height: 44))
+        XCTAssertEqual(SidebarTilesLayout.name(in: tile), CGRect(x: 22, y: 160, width: 102, height: 16))
+
+        let row = SidebarLayout.Row(kind: .tiles, tileCount: 2, tileGrid: grid)
+        XCTAssertEqual(SidebarLayout.height(row), 84)
+        let result = SidebarLayout.layout([row], width: 390, top: 0, bottom: 0, scale: 3, style: .grouped)
+        XCTAssertEqual(result.frames[0].tiles.count, 2)
+        XCTAssertEqual(result.frames[0].tiles[0].height, 84)
     }
 }

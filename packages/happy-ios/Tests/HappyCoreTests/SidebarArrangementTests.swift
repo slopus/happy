@@ -101,7 +101,7 @@ final class SidebarArrangementTests: XCTestCase {
 
     func testWidgetsAndSpaces() {
         let widget = home.applying(.widgetCreate(spaceId: "home", widgetId: "local-w", kind: .icons))
-        XCTAssertEqual(widget.spaces[0].widgets.map(\.id), ["pins", "tiles", "local-w"])
+        XCTAssertEqual(widget.spaces[0].widgets.map(\.id), ["local-w", "pins", "tiles"], "a new widget goes first")
         let gone = home.applying(.widgetRemove(spaceId: "home", widgetId: "pins"))
         XCTAssertEqual(gone.spaces[0].widgets.map(\.id), ["tiles"])
         XCTAssertEqual(gone.spaces[0].recents, ["nav:activity", "nav:artifacts", "task:landing", "task:crash"], "its items to the top of the recents, in order")
@@ -127,9 +127,50 @@ final class SidebarArrangementTests: XCTestCase {
         XCTAssertEqual(sent(.spaceRename(spaceId: "s1", name: "Ideas")), .init(method: "PATCH", path: "/v0/sidebar/spaces/s1", body: ["name": "Ideas", "mutationId": "m1"]))
         XCTAssertEqual(sent(.spaceMove(spaceId: "s1", afterSpaceId: nil)).body, ["afterSpaceId": .null, "mutationId": "m1"])
         XCTAssertEqual(sent(.spaceRemove(spaceId: "s1")), .init(method: "DELETE", path: "/v0/sidebar/spaces/s1", body: ["mutationId": "m1"]))
-        XCTAssertEqual(sent(.widgetCreate(spaceId: "s1", widgetId: "local-w", kind: .icons)), .init(method: "POST", path: "/v0/sidebar/spaces/s1/widgets", body: ["kind": "icons", "mutationId": "m1"]))
+        XCTAssertEqual(sent(.widgetCreate(spaceId: "s1", widgetId: "local-w", kind: .icons)), .init(method: "POST", path: "/v0/sidebar/spaces/s1/widgets", body: ["kind": "icons", "afterWidgetId": .null, "mutationId": "m1"]))
         XCTAssertEqual(sent(.widgetMove(spaceId: "s1", widgetId: "w1", afterWidgetId: "w2")), .init(method: "PATCH", path: "/v0/sidebar/widgets/w1", body: ["afterWidgetId": "w2", "mutationId": "m1"]))
         XCTAssertEqual(sent(.widgetRemove(spaceId: "s1", widgetId: "w1")), .init(method: "DELETE", path: "/v0/sidebar/widgets/w1", body: ["mutationId": "m1"]))
+    }
+
+    /// An avatars widget (migration 0415) holds bots only, three at most;
+    /// one already in it moves within it when full.
+    func testAnAvatarsWidgetIsReadAndTakesOnlyThreeBots() throws {
+        func entry(_ item: String, _ key: String) -> JSONValue {
+            .object(["spaceId": "home", "item": .string(item), "widgetId": "large", "orderKey": .string(key)])
+        }
+        guard case .object(var fields) = Self.sidebar(extra: [entry("bot:b", "b"), entry("bot:a", "a")]), case .array(var spaces) = fields["spaces"],
+              case .object(var homeSpace) = spaces[1], case .array(var widgets) = homeSpace["widgets"] else { return XCTFail() }
+        widgets.append(["id": "large", "kind": "avatars", "orderKey": "0"])
+        homeSpace["widgets"] = .array(widgets)
+        spaces[1] = .object(homeSpace)
+        fields["spaces"] = .array(spaces)
+        let read = try XCTUnwrap(SidebarArrangement.read(.object(fields)))
+        let large = try XCTUnwrap(read.spaces[0].widgets.first)
+        XCTAssertEqual(large.kind, .avatars, "in the server's order: first")
+        XCTAssertEqual(large.items, ["bot:a", "bot:b"])
+        XCTAssertEqual(SidebarArrangement.WidgetKind(rawValue: "avatars"), .avatars)
+
+        func into(_ layout: SidebarArrangement, _ item: String, after: SidebarArrangement.Op.Place = .stays) -> SidebarArrangement {
+            layout.applying(.itemMove(spaceId: "home", item: item, widgetId: "large", after: after))
+        }
+        XCTAssertEqual(into(read, "task:crash"), read, "not a bot: refused")
+        XCTAssertEqual(into(read, "nav:activity"), read, "not a bot: refused")
+        let full = into(read, "bot:happy")
+        XCTAssertEqual(full.spaces[0].widgets[0].items, ["bot:a", "bot:b", "bot:happy"], "a third bot fits")
+        XCTAssertEqual(full.spaces[0].widgets.first { $0.id == "tiles" }?.items, [], "and leaves where it stood")
+        let fourth = full.applying(.itemOpen(spaceId: "home", item: "bot:research"))
+        XCTAssertEqual(into(fourth, "bot:research"), fourth, "a fourth: refused")
+        XCTAssertEqual(into(full, "bot:happy", after: .first).spaces[0].widgets[0].items, ["bot:happy", "bot:a", "bot:b"], "reordering a full one works")
+        XCTAssertFalse(full.spaces[0].widgets[0].admits("bot:research"))
+        XCTAssertTrue(full.spaces[0].widgets[0].admits("bot:a"))
+        XCTAssertTrue(SidebarArrangement.Widget(id: "l", kind: .list, items: []).admits("task:x"))
+        let listed = full.applying(.itemMove(spaceId: "home", item: "bot:a", widgetId: "pins", after: .stays))
+        XCTAssertEqual(listed.spaces[0].widgets[0].items, ["bot:b", "bot:happy"], "out of it to elsewhere is fine")
+
+        let made = read.applying(.widgetCreate(spaceId: "home", widgetId: "local-a", kind: .avatars))
+        XCTAssertEqual(made.spaces[0].widgets.map(\.id), ["local-a", "large", "pins", "tiles"])
+        XCTAssertEqual(SidebarArrangement.Op.widgetCreate(spaceId: "home", widgetId: "local-a", kind: .avatars).request(mutationId: "m1").body,
+                       ["kind": "avatars", "afterWidgetId": .null, "mutationId": "m1"])
     }
 
     func testAChangeQueuedBeforeACreationWasAnsweredNamesWhatTheServerMade() {

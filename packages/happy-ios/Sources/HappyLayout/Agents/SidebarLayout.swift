@@ -37,10 +37,13 @@ public enum SidebarLayout {
         public var hasDetail: Bool
         /// A `tiles` row's tiles.
         public var tileCount: Int
+        /// A `tiles` row's grid: an icons widget's, or an avatars widget's.
+        public var tileGrid: SidebarTilesLayout.Grid
 
-        public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, hasAdd: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false, tileCount: Int = 0) {
+        public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, hasAdd: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false, tileCount: Int = 0, tileGrid: SidebarTilesLayout.Grid = .icons) {
             self.kind = kind
             self.tileCount = tileCount
+            self.tileGrid = tileGrid
             self.hasAdd = hasAdd
             self.depth = depth
             self.hasMark = hasMark
@@ -122,7 +125,7 @@ public enum SidebarLayout {
 
     /// How tall `row` stands: its kind's height, a `tiles` row its lines'.
     public static func height(_ row: Row) -> CGFloat {
-        row.kind == .tiles ? SidebarTilesLayout.height(count: row.tileCount) : height(row.kind)
+        row.kind == .tiles ? SidebarTilesLayout.height(count: row.tileCount, grid: row.tileGrid) : height(row.kind)
     }
 
 
@@ -156,7 +159,7 @@ public enum SidebarLayout {
             }
             switch row.kind {
             case .tiles:
-                frame.tiles = SidebarTilesLayout.frames(count: row.tileCount, box: box, scale: scale)
+                frame.tiles = SidebarTilesLayout.frames(count: row.tileCount, box: box, scale: scale, grid: row.tileGrid)
             case .separator:
                 frame.rule = CGRect(x: boxX, y: (midY - M.line / 2).rounded(.down), width: boxWidth, height: M.line)
             case .section:

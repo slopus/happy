@@ -1142,9 +1142,11 @@ final class SidebarList: UIView {
                 shown[last].box = shown[last].box.union(box)
                 continue
             }
-            guard row.depth == 0, let arranged = row.arranged else { continue }
+            // A place that would refuse it (a full avatars widget, or one
+            // for bots only) is not one it can land in.
+            guard row.depth == 0, let arranged = row.arranged, SidebarArrangementRows.admits(row, item: item) else { continue }
             if row.kind == .tiles {
-                shown.append(.init(kind: .tiles(items: row.tiles.compactMap(\.arranged?.item)), place: arranged.widgetId, box: box))
+                shown.append(.init(kind: .tiles(items: row.tiles.compactMap(\.arranged?.item), grid: row.avatars ? .avatars : .icons), place: arranged.widgetId, box: box))
             } else if let rowItem = arranged.item {
                 shown.append(.init(kind: .row(item: rowItem), place: arranged.widgetId, box: box))
             } else {
@@ -1205,7 +1207,7 @@ final class SidebarList: UIView {
                   let tile = held.view.tile(at: held.index, in: self) else { return }
             let row = held.view.rows[held.index]
             beginCarry(rowId: row.id, item: row.arranged?.item, image: tile.view.picture(scale: traitCollection.displayScale),
-                       radius: SidebarTilesLayout.radius, box: tile.frame, start: held.start)
+                       radius: held.view.grid.radius, box: tile.frame, start: held.start)
         }
     }
 

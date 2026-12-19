@@ -10,6 +10,8 @@ import UltraView
 /// what the item's row says in its corner: a working signal, a question or
 /// a new item's dot. A tap opens the item; a hold shows its menu over its
 /// conversation and carries it once the finger moves, as a row's does.
+/// An avatars widget's tiles are drawn large: each bot's picture over its
+/// name (`SidebarTilesLayout.Grid.avatars`).
 @MainActor
 final class SidebarTilesItem: ListRow {
     let identity: String
@@ -42,6 +44,7 @@ final class SidebarTilesView: ListRowView {
 
     var rows: [Row] { item.entry.row.tiles }
     var frames: [CGRect] { item.entry.drawing.frame.tiles }
+    var grid: SidebarTilesLayout.Grid { item.entry.row.avatars ? .avatars : .icons }
 
     /// The item whose tile a finger carries: its place stays empty.
     var carried: String? {
@@ -76,7 +79,7 @@ final class SidebarTilesView: ListRowView {
         }
         while tiles.count > rows.count { tiles.removeLast().removeFromSuperview() }
         for (tile, row) in zip(tiles, rows) {
-            tile.apply(row, selected: row.id == item.owner?.selectedRowId, images: item.owner?.images)
+            tile.apply(row, large: next.entry.row.avatars, selected: row.id == item.owner?.selectedRowId, images: item.owner?.images)
             tile.accessibilityCustomActions = item.owner?.actions(forTile: row)
         }
         applyCarried()
@@ -179,7 +182,7 @@ final class SidebarTilesView: ListRowView {
 
 /// One tile: its item's mark on a quiet rounded square, lit under a finger
 /// and while its screen is shown, and what the item's row says in its
-/// top corner.
+/// top corner. Large, an avatars widget's: the bot's picture over its name.
 @MainActor
 final class SidebarTileView: UIView {
     private let fill = UIView()
@@ -190,8 +193,10 @@ final class SidebarTileView: UIView {
     private let signal = WorkingSignalView()
     private let corner = UIImageView()
     private let dot = UIView()
+    private let name = UILabel()
     private var row: Row?
     private var shownMark: Row.Mark?
+    private var large = false
 
     var selected = false { didSet { if selected != oldValue { applyFill() } } }
     var pressed = false { didSet { if pressed != oldValue { applyFill() } } }
@@ -209,17 +214,27 @@ final class SidebarTileView: UIView {
         placeholder.liveHost = picture
         corner.contentMode = .center
         dot.layer.cornerRadius = Metrics.newDot / 2
-        for view in [fill, glyphTile, picture, signal, corner, dot] { addSubview(view) }
+        name.font = .systemFont(ofSize: SidebarTilesLayout.Avatar.nameSize, weight: .medium)
+        name.textAlignment = .center
+        name.lineBreakMode = .byTruncatingTail
+        name.isHidden = true
+        for view in [fill, glyphTile, picture, signal, corner, dot, name] { addSubview(view) }
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func apply(_ row: Row, selected: Bool, images: Images?) {
+    func apply(_ row: Row, large: Bool = false, selected: Bool, images: Images?) {
         self.row = row
         self.selected = selected
-        if shownMark != row.mark || glyphTile.isHidden == (RowView.tint(row) != nil) { applyMark(row, images: images) }
+        let resized = large != self.large
+        self.large = large
+        fill.layer.cornerRadius = large ? SidebarTilesLayout.Avatar.radius : SidebarTilesLayout.radius
+        name.isHidden = !large
+        name.text = row.label
+        name.textColor = UIColor(Palette.rowText)
+        if resized || shownMark != row.mark || glyphTile.isHidden == (RowView.tint(row) != nil) { applyMark(row, images: images) }
         let tint = RowView.tint(row)
         glyphTile.backgroundColor = tint.map { UIColor($0.fill) }
         if picture.contentMode == .center { picture.tintColor = tint.map { UIColor($0.ink) } ?? UIColor(Palette.rowText) }
@@ -254,11 +269,14 @@ final class SidebarTileView: UIView {
         picture.image = nil
         picture.isHidden = false
         picture.contentMode = .scaleAspectFill
-        picture.layer.cornerRadius = GroupedSidebarMetrics.tileRadius
+        let side = large ? SidebarTilesLayout.Avatar.picture : SidebarTilesLayout.mark
+        let radius = large ? SidebarTilesLayout.Avatar.pictureRadius : GroupedSidebarMetrics.tileRadius
+        picture.layer.cornerRadius = radius
+        glyphTile.layer.cornerRadius = radius
         glyphTile.isHidden = true
         switch row.mark {
         case .none, .seedling:
-            placeholder.show(seed: row.targetId ?? row.id, side: SidebarTilesLayout.mark) { [weak self] in self?.picture.image = $0 }
+            placeholder.show(seed: row.targetId ?? row.id, side: side) { [weak self] in self?.picture.image = $0 }
         case .happy:
             picture.image = ClayIconImages.chiefOfStaff
         case .clay(let slug):
@@ -271,18 +289,19 @@ final class SidebarTileView: UIView {
             picture.layer.cornerRadius = 0
             picture.image = Glyphs.image(name, size: glyphTile.isHidden ? Metrics.glyph : GroupedSidebarMetrics.tileGlyph)
         case .placeholder(let seed):
-            placeholder.show(seed: seed, side: SidebarTilesLayout.mark) { [weak self] in self?.picture.image = $0 }
+            placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
         case .image(let path, let thumbhash):
-            markPicture.load(path, thumbhash: thumbhash, pixels: Int(SidebarTilesLayout.mark * 3), images: images, into: picture)
+            markPicture.load(path, thumbhash: thumbhash, pixels: Int(side * 3), images: images, into: picture)
         }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         fill.frame = bounds
-        let mark = SidebarTilesLayout.mark(in: bounds)
+        let mark = large ? SidebarTilesLayout.avatar(in: bounds) : SidebarTilesLayout.mark(in: bounds)
         picture.frame = mark
         glyphTile.frame = mark
+        name.frame = large ? SidebarTilesLayout.name(in: bounds) : .zero
         // What the row says stands in the tile's top right.
         let badge = SidebarTilesLayout.badge(in: bounds)
         corner.frame = badge

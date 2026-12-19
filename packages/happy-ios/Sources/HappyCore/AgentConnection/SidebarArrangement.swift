@@ -13,9 +13,11 @@ import HappyWire
 /// It is independent of the old sidebar's own order (`SidebarReorder`).
 public struct SidebarArrangement: Equatable, Sendable, Codable {
     /// A widget is one block of pinned items: `list` draws them as rows,
-    /// `icons` as a grid of tiles, the way Arc pins its favourites.
+    /// `icons` as a grid of tiles, the way Arc pins its favourites, and
+    /// `avatars` as the same grid drawn large: bots only, `Limits.avatars`
+    /// at most.
     public enum WidgetKind: String, Equatable, Sendable, Codable {
-        case list, icons
+        case list, icons, avatars
     }
 
     public struct Widget: Equatable, Sendable, Codable {
@@ -28,6 +30,14 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             self.id = id
             self.kind = kind
             self.items = items
+        }
+
+        /// Whether `item` may stand here: anything in a list or icons; in
+        /// avatars a bot, while there is room or it is there already. The
+        /// server refuses the rest (`not_a_bot`, `too_many_avatars`).
+        public func admits(_ item: String) -> Bool {
+            guard kind == .avatars else { return true }
+            return item.hasPrefix("bot:") && (items.contains(item) || items.count < Limits.avatars)
         }
     }
 
@@ -108,6 +118,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         public static let spaces = 24
         public static let widgets = 16
         public static let pinned = 96
+        /// Bots in an avatars widget.
+        public static let avatars = 3
     }
 
     /// The app's own pages, which every new space starts with pinned.
@@ -199,7 +211,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         case spaceRename(spaceId: String, name: String)
         case spaceMove(spaceId: String, afterSpaceId: String?)
         case spaceRemove(spaceId: String)
-        /// `widgetId`: the ID the new widget is shown under until the server names it.
+        /// `widgetId`: the ID the new widget is shown under until the server
+        /// names it. A new widget goes first in its space.
         case widgetCreate(spaceId: String, widgetId: String, kind: WidgetKind)
         case widgetMove(spaceId: String, widgetId: String, afterWidgetId: String?)
         case widgetRemove(spaceId: String, widgetId: String)
@@ -274,7 +287,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             case .spaceRemove(let id):
                 return Request(method: "DELETE", path: space(id), body: body([:]))
             case .widgetCreate(let id, _, let kind):
-                return Request(method: "POST", path: space(id) + "/widgets", body: body(["kind": .string(kind.rawValue)]))
+                return Request(method: "POST", path: space(id) + "/widgets", body: body(["kind": .string(kind.rawValue), "afterWidgetId": .null]))
             case .widgetMove(_, let id, let after):
                 return Request(method: "PATCH", path: widget(id), body: body(["afterWidgetId": optional(after)]))
             case .widgetRemove(_, let id):
@@ -339,7 +352,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             return changing(spaceId) { space in
                 guard space.widgets.count < Limits.widgets, !space.widgets.contains(where: { $0.id == widgetId }) else { return nil }
                 var space = space
-                space.widgets.append(Widget(id: widgetId, kind: kind))
+                space.widgets.insert(Widget(id: widgetId, kind: kind), at: 0)
                 return space
             }
         case .widgetMove(let spaceId, let widgetId, let after):
@@ -367,6 +380,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 let there = list.contains(item)
                 if after == .stays, there, !space.hidden.contains(item) { return nil }
                 if let target, !there, space.widgets[target].items.count >= Limits.pinned { return nil }
+                if let target, !space.widgets[target].admits(item) { return nil }
                 let placed: [String]
                 switch after {
                 case .stays: placed = target != nil ? list + [item] : [item] + list

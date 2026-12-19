@@ -59,6 +59,17 @@ final class SidebarDropLayoutTests: XCTestCase {
         XCTAssertEqual(drop(100, 340), .init(place: "w3", index: 0))
     }
 
+    /// Among an avatars widget's large tiles, three to a line.
+    func testAmongAvatarsInTheirOwnGrid() {
+        let avatars: [SidebarDropLayout.Shown] = [
+            .init(kind: .tiles(items: ["bot:a", "bot:b"], grid: .avatars), place: "large", box: CGRect(x: 16, y: 0, width: 358, height: 84)),
+        ]
+        func drop(_ x: CGFloat) -> SidebarDropLayout.Drop? { SidebarDropLayout.drop(center: CGPoint(x: x, y: 40), item: "bot:z", shown: avatars) }
+        XCTAssertEqual(drop(30), .init(place: "large", index: 0))
+        XCTAssertEqual(drop(150), .init(place: "large", index: 1), "past the first third's middle")
+        XCTAssertEqual(drop(300), .init(place: "large", index: 2))
+    }
+
     func testNothingShownNowhereToLand() {
         XCTAssertNil(SidebarDropLayout.drop(center: .zero, item: "bot:a", shown: []))
     }
