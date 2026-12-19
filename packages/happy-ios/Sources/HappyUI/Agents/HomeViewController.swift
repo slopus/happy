@@ -1050,7 +1050,14 @@ final class HomeViewController: UIViewController {
         let notifications = MenuItem(title: Strings.Messaging.notifications, icon: "notifications-outline") { [weak self] in
             self?.messagingNotifications(id, library: library)
         }
-        var groups = [[mark, notifications]]
+        // As desktop: hidden until its next message; still in it, still unread.
+        let hide = MenuItem(title: Strings.Messaging.hideFromSidebar, icon: "eye-off-outline") { [weak self] in
+            Task { @MainActor in
+                do { try await library.setHidden(id, true) }
+                catch { self?.showMessagingError(error) }
+            }
+        }
+        var groups = [[mark, notifications], [hide]]
         if row.mark == .glyph("hash") || row.mark == .glyph("lock-closed-outline") {
             groups.append([MenuItem(title: Strings.Messaging.leave, icon: "exit-outline", destructive: true) { [weak self] in
                 Task { @MainActor in

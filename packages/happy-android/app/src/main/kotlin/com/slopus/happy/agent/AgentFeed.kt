@@ -451,11 +451,13 @@ data class AgentFeed(
                 if (pipelines) rows += AgentFeedRow.Pipelines
             }
             // Channels and DMs after the places, above the bots, as iOS lists them (SidebarRows).
+            // What the reader hid has no row: the server's layout never places it, so it
+            // would stand on top of the recents for good.
             if (messaging?.available == true) {
                 rows += AgentFeedRow.Section(AgentFeedSection.Channels)
-                messaging.named.forEach { rows += channelRow(it) }
+                messaging.named.forEach { if (!it.membership.hidden) rows += channelRow(it) }
                 rows += AgentFeedRow.Section(AgentFeedSection.DirectMessages)
-                messaging.dms.forEach { rows += channelRow(it) }
+                messaging.dms.forEach { if (!it.membership.hidden) rows += channelRow(it) }
             }
             // Kept though every bot is hidden: its + may make the first ([withoutEmptyBots] drops it where it can't).
             rows += AgentFeedRow.Section(AgentFeedSection.Bots)

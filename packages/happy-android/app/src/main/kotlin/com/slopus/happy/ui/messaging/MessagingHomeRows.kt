@@ -63,6 +63,7 @@ object MessagingTags {
     const val MARK_READ = "messaging.menu.read"
     const val MARK_UNREAD = "messaging.menu.unread"
     const val LEAVE = "messaging.menu.leave"
+    const val HIDE = "messaging.menu.hide"
     const val FOLLOW = "messaging.menu.follow"
     const val NOTIFICATIONS = "messaging.menu.notifications"
     fun notify(level: NotifyLevel) = "messaging.menu.notify.${level.wire}"
@@ -101,11 +102,13 @@ class MessagingRowActions(
     val onNotify: (channelId: String, NotifyLevel?) -> Unit,
     /** `messaging.channels.create`: the person may make channels. */
     val canCreate: Boolean = true,
+    /** Hide from sidebar, as desktop: until its next message. */
+    val onHide: (channelId: String) -> Unit = {},
 ) {
     /** These actions with [also] told of every channel or DM opened. */
     fun withOpen(also: (channelId: String) -> Unit) = MessagingRowActions(
         { channelId -> also(channelId); onOpen(channelId) },
-        onCreate, onBrowse, onNewDm, onMarkRead, onMarkUnread, onLeave, onNotify, canCreate,
+        onCreate, onBrowse, onNewDm, onMarkRead, onMarkUnread, onLeave, onNotify, canCreate, onHide,
     )
 }
 
@@ -259,7 +262,7 @@ fun UnreadBadge(unread: Int, mentioned: Boolean, modifier: Modifier = Modifier, 
     }
 }
 
-/** A row's hold: mark read or unread, how it notifies (checked where it stands), and, for a channel, leave. */
+/** A row's hold: mark read or unread, how it notifies (checked where it stands), hide from sidebar, and, for a channel, leave. */
 @Composable
 private fun ChannelMenu(
     expanded: Boolean,
@@ -297,6 +300,7 @@ private fun ChannelMenu(
                 supporting = notifyWords(notify),
                 leading = { Icon(Ionicon.NotificationsOutline, 20.dp, colors.text) },
             )
+            HappyMenuItem(stringResource(R.string.messaging_hide), { close(); actions.onHide(channelId) }, Modifier.testTag(MessagingTags.HIDE), leading = { Icon(Ionicon.EyeOffOutline, 20.dp, colors.text) })
             if (!dm) {
                 HappyMenuItem(stringResource(R.string.messaging_leave), { close(); actions.onLeave(channelId) }, Modifier.testTag(MessagingTags.LEAVE), destructive = true, leading = { Icon(Ionicon.ExitOutline, 20.dp, colors.textDestructive) })
             }

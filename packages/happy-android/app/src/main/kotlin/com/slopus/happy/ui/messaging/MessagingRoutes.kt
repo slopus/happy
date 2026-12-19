@@ -136,6 +136,7 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             onLeave = { id -> run { leave(id) } },
             onNotify = { id, level -> run { setNotify(id, level) } },
             canCreate = canCreate,
+            onHide = { id -> run { setHidden(id, true) } },
         )
     }
     return actions to notice

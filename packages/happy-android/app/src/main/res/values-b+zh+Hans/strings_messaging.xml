@@ -11,6 +11,7 @@
     <string name="messaging_mark_unread">标为未读</string>
     <string name="messaging_mark_unread_here">从这里标为未读</string>
     <string name="messaging_leave">退出频道</string>
+    <string name="messaging_hide">从侧边栏隐藏</string>
     <string name="messaging_channel_default">频道默认通知</string>
     <string name="messaging_my_notifications">我的通知</string>
     <string name="messaging_follow_default">使用频道默认设置</string>

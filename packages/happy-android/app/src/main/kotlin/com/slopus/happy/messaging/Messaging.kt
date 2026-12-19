@@ -124,6 +124,8 @@ data class Membership(
     val joinedAt: Long = 0,
     val notify: NotifyLevel = NotifyLevel.Mentions,
     val notifyInherited: Boolean = false,
+    /** Taken out of the reader's list until its next message; they are still in it, and it still counts unread. */
+    val hidden: Boolean = false,
 ) {
     internal fun following(channel: Channel): Membership =
         if (!channel.isDm && notifyInherited && channel.defaultNotify != null) copy(notify = channel.defaultNotify) else this
@@ -139,6 +141,7 @@ data class Membership(
                 ChannelRole.of(o["role"].str), o["joinedAt"].long ?: 0,
                 NotifyLevel.of(o["notify"].str) ?: default(kind).notify,
                 kind != ChannelKind.Dm && o["notifyInherited"].bool == true,
+                o["hidden"].bool == true,
             )
         }
     }

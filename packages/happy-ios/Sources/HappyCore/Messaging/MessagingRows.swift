@@ -31,10 +31,12 @@ public enum MessagingRows {
 
     /// The rows for `channels`, nil-free: empty when messaging isn't
     /// offered. `names` names the people, `photos` their pictures' ThumbHashes.
+    /// What the person hid from their list has no row: the server's layout
+    /// never places it, so it would stand on top of the recents for good.
     public static func make(_ channels: [MessagingWire.JoinedChannel], me: String?, names: [String: String], photos: [String: String?],
                             labels: Labels = Labels()) -> [Row] {
         var rows: [Row] = []
-        let list = MessagingRules.sorted(channels)
+        let list = MessagingRules.sorted(channels.filter { !$0.membership.hidden })
         var channelsHeading = Row(id: channelsSection, nodeId: channelsSection, kind: .section, label: labels.channels)
         channelsHeading.add = .channel
         rows.append(channelsHeading)

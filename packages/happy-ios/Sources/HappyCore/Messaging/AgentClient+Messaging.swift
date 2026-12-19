@@ -105,6 +105,11 @@ extension AgentClient {
                                  json: .object(["notify": .string(notify.wireValue)]), key: "membership")
     }
 
+    public func setChannelHidden(_ id: String, _ hidden: Bool) async throws -> MessagingWire.Membership {
+        try await messagingValue(MessagingWire.Membership.self, "PATCH", "/channels/\(Self.escape(id))/membership",
+                                 json: .object(["hidden": .bool(hidden)]), key: "membership")
+    }
+
     /// The DM with exactly the person and `userIds`, found or made.
     public func openDM(userIds: [String]) async throws -> MessagingWire.JoinedChannel {
         try await messagingValue(MessagingWire.JoinedChannel.self, "POST", "/dms", json: .object(["userIds": .array(userIds.map(JSONValue.string))]))

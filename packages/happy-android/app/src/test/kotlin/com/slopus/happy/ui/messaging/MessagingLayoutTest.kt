@@ -267,6 +267,17 @@ class MessagingLayoutTest {
         rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("dms")).assertExists()
     }
 
+    /** The server's layout never places what the reader hid, so a row for it would stand on top for good. */
+    @Test
+    fun whatTheReaderHidHasNoRow() {
+        val list = MessagingFixtures.list.copy(channels = MessagingFixtures.list.channels.map {
+            if (it.id == "d-group" || it.id == "c-random") it.copy(membership = it.membership.copy(hidden = true)) else it
+        })
+        val ids = feed(list).rows.mapNotNull { (it as? AgentFeedRow.Channel)?.channelId ?: (it as? AgentFeedRow.DirectMessage)?.channelId }
+        assertEquals(setOf("c-general", "c-design", "c-releases", "d-grace"), ids.toSet())
+        assertEquals(4, ids.size)
+    }
+
     @Test
     fun aServerWithoutMessagingHasNoSections() {
         val rows = feed(MessagingList(available = false, loaded = true)).rows

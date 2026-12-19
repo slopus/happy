@@ -11,6 +11,7 @@
     <string name="messaging_mark_unread">Marcar como no leído</string>
     <string name="messaging_mark_unread_here">Marcar como no leído desde aquí</string>
     <string name="messaging_leave">Salir del canal</string>
+    <string name="messaging_hide">Ocultar de la barra lateral</string>
     <string name="messaging_channel_default">Notificaciones predeterminadas del canal</string>
     <string name="messaging_my_notifications">Mis notificaciones</string>
     <string name="messaging_follow_default">Usar la opción predeterminada del canal</string>

@@ -21,6 +21,7 @@ public protocol MessagingRoutes: Sendable {
     func joinChannel(_ id: String) async throws -> MessagingWire.JoinedChannel
     func leaveChannel(_ id: String) async throws
     func setChannelNotify(_ id: String, _ notify: MessagingWire.NotifyChoice) async throws -> MessagingWire.Membership
+    func setChannelHidden(_ id: String, _ hidden: Bool) async throws -> MessagingWire.Membership
     func openDM(userIds: [String]) async throws -> MessagingWire.JoinedChannel
     func channelMessages(_ id: String, beforeSeq: Int?, afterSeq: Int?, limit: Int) async throws -> MessagingWire.MessagePage
     func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage
@@ -453,6 +454,32 @@ public actor MessagingLibrary {
             if let before, let index = state.channels.firstIndex(where: { $0.id == channelId }) {
                 state.channels[index].membership = before
                 state.channels[index].followDefault()
+                publish()
+            }
+            throw error
+        }
+    }
+
+    /// Hides the channel from the person's list (or shows it) at once;
+    /// back if the server refuses. They stay in it, and its next message
+    /// shows it again.
+    public func setHidden(_ channelId: String, _ hidden: Bool) async throws {
+        guard let index = state.channels.firstIndex(where: { $0.id == channelId }) else { return }
+        let before = state.channels[index].membership
+        guard before.hidden != hidden else { return }
+        state.channels[index].membership.hidden = hidden
+        publish()
+        do {
+            let membership = try await routes.setChannelHidden(channelId, hidden)
+            if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
+                state.channels[index].membership = membership
+                state.channels[index].followDefault()
+                save()
+                publish()
+            }
+        } catch {
+            if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
+                state.channels[index].membership = before
                 publish()
             }
             throw error

@@ -115,15 +115,19 @@ public enum MessagingWire {
         public var joinedAt: Double
         public var notify: Notify
         public var notifyInherited: Bool
+        /// Taken out of the person's list until its next message; they
+        /// are still in it, and it still counts as unread.
+        public var hidden: Bool
 
-        public init(role: Role = .member, joinedAt: Double = 0, notify: Notify, notifyInherited: Bool = false) {
+        public init(role: Role = .member, joinedAt: Double = 0, notify: Notify, notifyInherited: Bool = false, hidden: Bool = false) {
             self.role = role
             self.joinedAt = joinedAt
             self.notify = notify
             self.notifyInherited = notifyInherited
+            self.hidden = hidden
         }
 
-        enum CodingKeys: String, CodingKey { case role, joinedAt, notify, notifyInherited }
+        enum CodingKeys: String, CodingKey { case role, joinedAt, notify, notifyInherited, hidden }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -131,6 +135,7 @@ public enum MessagingWire {
             joinedAt = (try? c.decodeIfPresent(Double.self, forKey: .joinedAt)) ?? 0
             notify = (try? c.decodeIfPresent(Notify.self, forKey: .notify)) ?? .mentions
             notifyInherited = (try? c.decodeIfPresent(Bool.self, forKey: .notifyInherited)) ?? false
+            hidden = (try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? false
         }
     }
 

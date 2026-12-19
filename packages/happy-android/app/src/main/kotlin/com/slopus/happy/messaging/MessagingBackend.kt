@@ -64,6 +64,8 @@ interface MessagingBackend {
     suspend fun join(channelId: String): JoinedChannel
     suspend fun leave(channelId: String)
     suspend fun notify(channelId: String, level: NotifyLevel?): Membership
+    /** Hides the channel from the reader's list, or shows it again. */
+    suspend fun hide(channelId: String, hidden: Boolean): Membership
     /** The DM of the reader and [userIds], found or made. */
     suspend fun openDm(userIds: List<String>): JoinedChannel
     suspend fun messages(channelId: String, beforeSeq: Long? = null, afterSeq: Long? = null, limit: Int = PAGE): MessagePage
@@ -174,6 +176,11 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         // Older servers can omit the effective preference when acknowledging an override.
         if (level != null) (saved ?: Membership()).copy(notify = level, notifyInherited = false)
         else saved ?: throw MessagingException(MessagingRefusal.Failed)
+    }
+
+    override suspend fun hide(channelId: String, hidden: Boolean): Membership = refusals {
+        val answer = client.decode<JsonObject>("PATCH", "${channelPath(channelId)}/membership", buildJsonObject { put("hidden", hidden) })
+        (Membership.parse(answer["membership"], ChannelKind.Channel) ?: throw MessagingException(MessagingRefusal.Failed)).copy(hidden = hidden)
     }
 
     override suspend fun openDm(userIds: List<String>): JoinedChannel = refusals {

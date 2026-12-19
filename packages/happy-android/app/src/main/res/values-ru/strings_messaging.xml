@@ -11,6 +11,7 @@
     <string name="messaging_mark_unread">Отметить как непрочитанное</string>
     <string name="messaging_mark_unread_here">Непрочитано отсюда</string>
     <string name="messaging_leave">Покинуть канал</string>
+    <string name="messaging_hide">Скрыть с боковой панели</string>
     <string name="messaging_channel_default">Уведомления канала по умолчанию</string>
     <string name="messaging_my_notifications">Мои уведомления</string>
     <string name="messaging_follow_default">Как в настройках канала</string>

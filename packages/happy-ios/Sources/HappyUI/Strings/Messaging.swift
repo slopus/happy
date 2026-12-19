@@ -18,6 +18,7 @@ extension Strings {
         static let markAsRead = "Mark as read"
         static let markUnreadFromHere = "Mark unread from here"
         static let leave = "Leave"
+        static let hideFromSidebar = "Hide from sidebar"
         static let leaveChannel = "Leave channel"
         static let notifications = "Notifications"
         static let notifyAll = "All new messages"

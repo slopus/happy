@@ -212,10 +212,13 @@ public enum MessagingRules {
             joined.channel.lastSeq = max(joined.channel.lastSeq, message.seq)
             joined.channel.lastMessageAt = max(joined.channel.lastMessageAt ?? 0, message.createdAt)
             guard message.seq > joined.read.lastSeq else {
+                joined.membership.hidden = false
                 next[index] = joined
                 return .changed(sorted(next))
             }
             joined.read.lastSeq = message.seq
+            // A new message shows a hidden channel again to every member.
+            joined.membership.hidden = false
             if !message.isService, message.authorUserId == me {
                 // Posting reads the channel up to the message and clears a mark.
                 joined.read.readSeq = max(joined.read.readSeq, message.seq)

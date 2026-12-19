@@ -289,7 +289,9 @@ class MessagingSource(
                 mentions = (advanced.mentions + if (me() in message.mentions) 1 else 0).coerceAtMost(ReadState.CAP),
             )
         }
-        change { list -> list.map { if (it.id == joined.id) JoinedChannel(channel, joined.membership, read) else it } }
+        // A new message shows a hidden channel again to every member, as the server does.
+        val membership = joined.membership.copy(hidden = false)
+        change { list -> list.map { if (it.id == joined.id) JoinedChannel(channel, membership, read) else it } }
     }
 
     @Synchronized
@@ -319,6 +321,21 @@ class MessagingSource(
             val saved = backend.notify(channelId, level)
             val current = state.value[channelId]?.membership ?: return
             putMembership(channelId, current.copy(notify = saved.notify, notifyInherited = saved.notifyInherited))
+        } catch (e: MessagingException) {
+            putMembership(channelId, previous)
+            throw e
+        }
+    }
+
+    /** Hides [channelId] from the reader's list (or shows it) at once, back if the server refuses; its next message shows it again. */
+    suspend fun setHidden(channelId: String, hidden: Boolean) {
+        val previous = state.value[channelId]?.membership ?: return
+        if (previous.hidden == hidden) return
+        putMembership(channelId, previous.copy(hidden = hidden))
+        try {
+            val saved = backend.hide(channelId, hidden)
+            val current = state.value[channelId]?.membership ?: return
+            putMembership(channelId, current.copy(hidden = saved.hidden))
         } catch (e: MessagingException) {
             putMembership(channelId, previous)
             throw e
@@ -405,6 +422,7 @@ class MessagingSource(
                 put("joinedAt", joined.membership.joinedAt)
                 put("notify", joined.membership.notify.wire)
                 put("notifyInherited", joined.membership.notifyInherited)
+                put("hidden", joined.membership.hidden)
             })
             put("read", buildJsonObject {
                 put("readSeq", joined.read.readSeq)
