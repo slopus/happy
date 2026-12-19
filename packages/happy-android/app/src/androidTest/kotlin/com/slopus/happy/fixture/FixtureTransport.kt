@@ -7,12 +7,20 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.decode
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.conversation.AgentRequest
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayOutputStream
 import java.util.Collections
+
+/** A reference outside the catalog goes through the same fixture transport as an artifact. */
+internal suspend fun AgentClient.fixtureAgent(id: String): JsonObject =
+    decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(id)}").getValue("agent").jsonObject
 
 /**
  * A paired agent that exists only in this test's memory. It answers the

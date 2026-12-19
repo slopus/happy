@@ -132,8 +132,12 @@ class LinkChipsDeviceShots {
         connection = id
         val here = { url: com.slopus.happy.agent.HappyUrl -> url.instanceId == INSTANCE }
         val catalog = MutableStateFlow(CATALOG)
-        val files = ArtifactClient(AgentClient(Agent(request), "fixture"))
-        val reader = ReferenceReader(scope, catalog, emptyFlow(), readArtifact = { files.artifact(it) }, readUsers = { emptyMap() })
+        val client = AgentClient(Agent(request), "fixture")
+        val files = ArtifactClient(client)
+        val reader = ReferenceReader(
+            scope, catalog, emptyFlow(),
+            readArtifact = { files.artifact(it) }, readUsers = { emptyMap() }, readAgent = client::fixtureAgent,
+        )
         val conversation = Conversation(
             api = ConversationApi(request),
             signals = emptyFlow(),
