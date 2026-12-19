@@ -1388,13 +1388,30 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
 - Release and preview bundles request native debug symbols at `FULL`; inspect
   their `BUNDLE-METADATA` before upload and follow the release skill's "Debug symbols" rules.
 - There is no Android CI: run `assembleDebug assembleRelease
-  testDebugUnitTest :crypto:test` locally. Without signing secrets or a voice
+  testDebugUnitTest :crypto:test` locally, in one invocation (`:app:bundleRelease`
+  too for a store build: it shares R8 with `assembleRelease`). Without signing secrets or a voice
   agent, set `HAPPY_RELEASE_WITHOUT_CALL_AGENT=1`.
 
 The JDK toolchain (21) is provisioned by the foojay resolver if the machine
 only has a JRE. In the agent sandbox Gradle needs network and local sockets:
 run it with full access and keep caches in the workspace, e.g.
 `GRADLE_USER_HOME=$PWD/../../.context/gradle-home ./gradlew …`.
+
+Builds and unit tests also run on x86_64 Linux (core; not happy-arm, which
+Robolectric doesn't run on). It needs JDK 21, an SDK with platform 37 and
+build-tools 36, the NDK from `libs.versions.toml`, and rustup's three Android
+targets with `cargo-ndk` for the calls core. Device checks stay on a phone or
+the Macs. `tools/warm/build.sh` resets a clone of `main` under
+`~/.cache/happy-android` to `origin/main` and runs the release flow's builds
+and tests in one Gradle invocation on a warm `GRADLE_USER_HOME` there
+(`gradle-home`, with the machine's own `gradle.properties`); its header says
+how to schedule it. Build any other checkout with
+`GRADLE_USER_HOME=$HOME/.cache/happy-android/gradle-home` to share its
+dependencies and build cache. `buildCallsCore` goes through the build cache,
+so a checkout of a commit already built skips the Rust. Unit tests run in
+`happy.testForks` JVMs (default a quarter of the cores, at most four; a build
+box sets more). `HAPPY_GRADLE_CACHE_URL` adds a shared HTTP build cache
+(`settings.gradle.kts`), written to only with `HAPPY_GRADLE_CACHE_PUSH=1`.
 
 Crypto vectors (`crypto/src/test/resources/happy-ts-vectors.json`) and send
 vectors (`app/src/test/resources/happy-ts-send-vectors.json`) are preserved
