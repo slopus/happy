@@ -14,5 +14,5 @@
     <string name="shares_error_too_many">Слишком много людей сразу. Выберите меньше.</string>
     <string name="shares_error_failed">Happy не удалось подключиться, чтобы поделиться. Попробуйте ещё раз.</string>
     <string name="shares_new">Новое</string>
-    <string name="shares_shared_by">%1$s поделился(-ась)</string>
+    <string name="shares_shared_by">От %1$s</string>
 </resources>

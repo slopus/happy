@@ -37,7 +37,7 @@
     <string name="tool_review_unproven">Не проверено</string>
     <string name="tool_review_why">Причина</string>
     <string name="tool_review_timed_out">Проверка не уложилась во время</string>
-    <string name="tool_review_unavailable">Проверяющий был недоступен</string>
+    <string name="tool_review_unavailable">Проверка была недоступна</string>
     <string name="tool_review_risk">Риск</string>
     <string name="tool_review_asked">Запрошено</string>
     <string name="tool_review_access">Доступ</string>

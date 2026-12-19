@@ -34,7 +34,7 @@
     <string name="turn_waiting">Ждёт</string>
     <string name="turn_waited">Ожидание</string>
     <string name="turn_for_subagents">субагентов</string>
-    <string name="turn_shell">Shell</string>
+    <string name="turn_shell">Оболочка</string>
     <string name="turn_reading">Читает</string>
     <string name="turn_read">Прочитано</string>
     <string name="turn_editing">Редактирует</string>

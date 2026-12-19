@@ -36,7 +36,7 @@
     <string name="pipelines_run_failed">Не удалось загрузить запуск</string>
     <string name="pipelines_run_missing">Запуск не найден</string>
     <string name="pipelines_run_missing_footer">На этом сервере нет такого запуска.</string>
-    <string name="pipelines_run_started_by">Кто запустил</string>
+    <string name="pipelines_run_started_by">Кем запущен</string>
     <string name="pipelines_run_queued">В очереди с</string>
     <string name="pipelines_run_started">Начат</string>
     <string name="pipelines_run_ended">Завершён</string>
@@ -186,7 +186,7 @@
     <string name="pipelines_version_latest">%1$s · Последняя</string>
     <string name="pipelines_version_no_message">Без описания</string>
     <string name="pipelines_version_title">Версия %1$d</string>
-    <string name="pipelines_version_by">Опубликовал</string>
+    <string name="pipelines_version_by">Автор</string>
     <string name="pipelines_version_published">Опубликована</string>
     <string name="pipelines_version_loading">Загружаем версию…</string>
     <string name="pipelines_version_failed">Не удалось загрузить версию</string>

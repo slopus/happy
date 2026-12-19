@@ -21,7 +21,7 @@
     <string name="todo_mark_done">Отметить «%1$s» выполненным</string>
     <string name="todo_mark_not_done">Отметить «%1$s» невыполненным</string>
     <string name="todo_delete_heading">Удалить заголовок «%1$s»</string>
-    <string name="todo_added_by">Добавил(а) %1$s</string>
+    <string name="todo_added_by">Добавлено: %1$s</string>
     <string name="todo_done">Выполнено</string>
     <string name="todo_not_done">Не выполнено</string>
     <string name="todo_heading">Заголовок</string>
