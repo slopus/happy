@@ -242,9 +242,11 @@ final class GenUIInteraction {
 
     /// A done element keeps its label and colours, its leading glyph a
     /// check (a failed one's an `x` in the danger tone); a pressable row
-    /// that is done takes the accent's soft ground. VoiceOver hears "Set
-    /// up" (a plugin), "Saved" (a secret) or "Failed". Its state can go
-    /// back to none: an optimistic mark the server didn't take.
+    /// that is done takes the accent's soft ground, as does an applied
+    /// handbook button, which takes no more presses. VoiceOver hears "Set
+    /// up" (a plugin), "Applied" (handbook pages), "Saved" (a secret) or
+    /// "Failed". Its state can go back to none: an optimistic mark the
+    /// server didn't take.
     fileprivate func showSaved(_ key: String) {
         guard let mark = secrets[key] else { return }
         let state = answers.state(key)
@@ -258,9 +260,18 @@ final class GenUIInteraction {
                 glyph.state = state
                 redraw?()
             }
+            // Applied pages are done for good: the button keeps the chosen look and takes no more presses.
+            if mark.applies, state == .done {
+                mark.node.onPress = nil
+                mark.node.pressedOpacity = nil
+                mark.node.updateStyle { style in
+                    style.backgroundColor = Color(GenUITone.accent.fill)
+                    style.borderColor = Color(GenUITone.accent.ink)
+                }
+            }
         }
         mark.node.accessibility.hint = switch state {
-        case .done: mark.plugin ? Strings.GenUI.setUp : Strings.GenUI.saved
+        case .done: mark.plugin ? Strings.GenUI.setUp : mark.applies ? Strings.GenUI.applied : Strings.GenUI.saved
         case .failed: Strings.GenUI.failed
         case .none: nil
         }

@@ -96,7 +96,7 @@ public enum GenUIMessage {
         switch action {
         case .message, .copy, .plugin, .billing: true
         case .open(let address): opens(address)
-        case .tool, .secret, .clusterSecret, .submit, .unsupported: false
+        case .tool, .secret, .clusterSecret, .handbookApply, .submit, .unsupported: false
         }
     }
 

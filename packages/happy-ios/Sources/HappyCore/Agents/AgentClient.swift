@@ -48,8 +48,8 @@ public final class AgentClient: Sendable {
     public let chatReads = ChatReads()
     /// Routes of a feature the person turned off for their account.
     public let featureRefusals = FeatureRefusals()
-    /// Gen UI `plugin` elements' submissions: one each, under the same IDs.
-    public let pluginSubmissions = GenUIPluginSubmissions()
+    /// Gen UI `plugin` and `handbook_apply` elements' submissions: one each, under the same IDs.
+    public let actionSubmissions = GenUIActionSubmissions()
     /// Gen UI forms' answers: one each, under the same ID on every try.
     public let formSubmissions = GenUIFormSubmissions()
     /// The agents whose delivered notifications go: the person wrote there.

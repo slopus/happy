@@ -26,7 +26,7 @@ enum GenUIActionRunner {
             PluginScreens.open(pluginId: id, session: session, from: controller)
         case .billing:
             BillingViewController.open(session: session, from: controller)
-        case .message, .secret, .clusterSecret, .tool, .submit, .unsupported:
+        case .message, .secret, .clusterSecret, .handbookApply, .tool, .submit, .unsupported:
             return false
         }
         return true
@@ -80,10 +80,46 @@ enum GenUIActionRunner {
             tracker.isSubmitting = true
             let title = catalog.name(of: pluginId)
             Task { @MainActor in
-                let submission = await client.pluginSubmissions.submission(card: card, element: key)
+                let submission = await client.actionSubmissions.submission(card: card, element: key)
                 await tracker.begin(submission.optimistic(kind: "plugin", title: title, userId: tracker.me, plugin: pluginId))
-                tracker.end(await client.pluginSubmissions.submit(submission, via: client))
+                tracker.end(await client.actionSubmissions.submit(submission, via: client))
                 tracker.isSubmitting = false
+            }
+        }
+    }
+
+    /// Elements whose pages are being applied, by card and key: a second
+    /// tap waits for the first's answer.
+    private static var applying: Set<String> = []
+
+    /// Applies a `handbook_apply` element's pages, all or none: submitted
+    /// to its card as desktop does, under the same IDs on every try. It is
+    /// marked done only when the server says it applied them; a refusal
+    /// marks it failed and shows the server's reason.
+    static func applyHandbook(_ pages: [GenUIHandbookPage], key: String, card: GenUICard, in block: GenUIBlockView,
+                              session: Session, from controller: UIViewController) {
+        let answers = block.interaction.answers
+        let running = "\(card.answersKey)/\(key)"
+        guard answers.state(key) != .done, applying.insert(running).inserted else { return }
+        let client = session.client
+        let me = session.snapshot.references.me
+        let title = pages.map(\.title).joined(separator: ", ")
+        Task { @MainActor [weak controller] in
+            let submission = await client.actionSubmissions.submission(card: card, element: key)
+            let answer = await client.actionSubmissions.submit(submission, via: client)
+            applying.remove(running)
+            switch answer {
+            case .stored(let result):
+                let applied = result.flatMap { $0.isHandbookApply && !$0.isFailure ? $0 : nil }
+                answers.setLocal(key, applied ?? submission.optimistic(kind: "handbook_apply", title: title, userId: me))
+            case .refused(let code, let message):
+                var failed = submission.optimistic(kind: "handbook_apply", title: title, userId: me)
+                failed.messageId = nil
+                failed.outcome = .failure(code: code, message: message)
+                answers.setLocal(key, failed)
+                if let controller { Alerts.show(Strings.Common.error, message ?? code, on: controller) }
+            case .failed, .notSetUp:
+                if let controller { Alerts.show(Strings.Common.error, Strings.Server.failedToConnectToServer, on: controller) }
             }
         }
     }

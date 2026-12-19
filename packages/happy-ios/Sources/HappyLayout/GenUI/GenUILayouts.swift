@@ -100,6 +100,29 @@ public enum GenUIMetrics {
         CGFloat(min(max(lines, 1), codeMaxLines)) * codeLine
     }
 
+    /// The longest side of one piece of a code block's text, in points.
+    public static let codeTile: CGFloat = 512
+
+    /// The pieces a code block's unwrapped text of `size` is drawn in,
+    /// row by row: each at most `codeTile` square, so a line thousands of
+    /// points long stays under a layer's bitmap limit, and only the pieces
+    /// near what is scrolled into view are drawn.
+    public static func codeTiles(_ size: CGSize) -> [CGRect] {
+        guard size.width > 0, size.height > 0 else { return [] }
+        var tiles: [CGRect] = []
+        var y: CGFloat = 0
+        while y < size.height {
+            let height = min(codeTile, size.height - y)
+            var x: CGFloat = 0
+            while x < size.width {
+                tiles.append(CGRect(x: x, y: y, width: min(codeTile, size.width - x), height: height))
+                x += codeTile
+            }
+            y += codeTile
+        }
+        return tiles
+    }
+
     public static func ratio(_ shape: String) -> CGFloat {
         switch shape {
         case "square": 1
