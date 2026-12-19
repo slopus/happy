@@ -3077,6 +3077,9 @@ export function SideChatSplitStage({
     const mainChromeRef = React.useRef<HTMLDivElement | null>(null);
     const scrollRafRef = React.useRef<number | null>(null);
     const snapSuspendTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pinSnapGuardRaf1Ref = React.useRef<number | null>(null);
+    const pinSnapGuardRaf2Ref = React.useRef<number | null>(null);
+    const prevTrackOriginRef = React.useRef<{ pinActive: boolean; sideScrollLeft: number } | null>(null);
     const stripScrollLeftRef = React.useRef(0);
     const savedScrollLeftRef = React.useRef(0);
     const wasStripScrollActiveRef = React.useRef(false);
@@ -3473,7 +3476,22 @@ export function SideChatSplitStage({
         onMainPaneScrollOffsetChange?.(offset);
     }, [isStripMode, mainShowsMainChat, maximizedPaneId, onMainPaneScrollOffsetChange, stageVisible, stripLayout.pinMainActive]);
 
+    const clearPinSnapGuard = React.useCallback(() => {
+        if (pinSnapGuardRaf1Ref.current !== null) {
+            cancelAnimationFrame(pinSnapGuardRaf1Ref.current);
+            pinSnapGuardRaf1Ref.current = null;
+        }
+        if (pinSnapGuardRaf2Ref.current !== null) {
+            cancelAnimationFrame(pinSnapGuardRaf2Ref.current);
+            pinSnapGuardRaf2Ref.current = null;
+        }
+    }, []);
+
     // Preserve horizontal scroll across maximize/restore, collapse/reopen, and pinMain toggles.
+    // On real Chromium, shifting side panes by ±(mainWidth + gap) while scroll-snap-type is active
+    // triggers CSS Scroll Snap Level 1 re-snapping onto the shifted previously-snapped child
+    // (teleporting scrollLeft by ±430px). Suspending scroll-snap across the transition frame and
+    // locking scrollLeft to stripScrollLeftRef keeps Main and every side column pixel-stationary.
     React.useLayoutEffect(() => {
         const scroller = stripScrollRef.current;
         const activeNow = Boolean(stageVisible && isStripMode && !maximizedPaneId);
@@ -3481,6 +3499,8 @@ export function SideChatSplitStage({
         wasStripScrollActiveRef.current = activeNow;
 
         if (!activeNow) {
+            clearPinSnapGuard();
+            prevTrackOriginRef.current = null;
             if (wasActive && scroller) {
                 savedScrollLeftRef.current = Math.round(scroller.scrollLeft);
             }
@@ -3493,19 +3513,36 @@ export function SideChatSplitStage({
             return;
         }
 
-        const maxScroll = Math.max(0, stripLayout.sideContentWidth - stripLayout.sideScrollWidth);
-        let nextLeft = scroller ? scroller.scrollLeft : stripScrollLeftRef.current;
+        const prevOrigin = prevTrackOriginRef.current;
+        const trackOriginChanged = Boolean(
+            wasActive
+            && prevOrigin
+            && (prevOrigin.pinActive !== stripLayout.pinMainActive || prevOrigin.sideScrollLeft !== stripLayout.sideScrollLeft),
+        );
+        prevTrackOriginRef.current = {
+            pinActive: stripLayout.pinMainActive,
+            sideScrollLeft: stripLayout.sideScrollLeft,
+        };
 
-        if (!wasActive && savedScrollLeftRef.current > 0) {
-            // Restore saved horizontal scroll position on unmaximize / reopen.
-            nextLeft = Math.max(0, Math.min(maxScroll, savedScrollLeftRef.current));
-            if (scroller) scroller.scrollLeft = nextLeft;
-        } else if (nextLeft > maxScroll) {
-            // Because pinned sideScrollLeft + sideRect.scrollX equals unpinned sideRect.scrollX
-            // when Main is at index 0, keeping the same scrollLeft (clamped to maxScroll) keeps
-            // side columns stationary across pinMain toggles and keeps Main visible at scrollLeft=0.
-            nextLeft = maxScroll;
-            if (scroller) scroller.scrollLeft = nextLeft;
+        const maxScroll = Math.max(0, stripLayout.sideContentWidth - stripLayout.sideScrollWidth);
+        let nextLeft: number;
+
+        if (trackOriginChanged && scroller) {
+            // Suspend snap BEFORE touching scrollLeft so Chromium cannot re-snap onto the shifted column.
+            clearPinSnapGuard();
+            scroller.style.scrollSnapType = 'none';
+            nextLeft = Math.max(0, Math.min(maxScroll, stripScrollLeftRef.current));
+            scroller.scrollLeft = nextLeft;
+        } else {
+            nextLeft = scroller ? scroller.scrollLeft : stripScrollLeftRef.current;
+            if (!wasActive && savedScrollLeftRef.current > 0) {
+                // Restore saved horizontal scroll position on unmaximize / reopen.
+                nextLeft = Math.max(0, Math.min(maxScroll, savedScrollLeftRef.current));
+                if (scroller) scroller.scrollLeft = nextLeft;
+            } else if (nextLeft > maxScroll) {
+                nextLeft = maxScroll;
+                if (scroller) scroller.scrollLeft = nextLeft;
+            }
         }
 
         const rounded = Math.round(nextLeft);
@@ -3513,9 +3550,24 @@ export function SideChatSplitStage({
         savedScrollLeftRef.current = rounded;
         syncMainScrollOffset(rounded);
         setStripScrollLeftState(prev => (prev === rounded ? prev : rounded));
-    }, [isStripMode, maximizedPaneId, stageVisible, stripLayout.pinMainActive, stripLayout.sideContentWidth, stripLayout.sideScrollWidth, syncMainScrollOffset]);
+
+        if (trackOriginChanged && scroller) {
+            // Keep scroll-snap suspended across the layout + paint frames so Chromium CSS Scroll Snap
+            // Level 1 cannot re-snap onto the shifted side column, then restore user snap preference.
+            pinSnapGuardRaf1Ref.current = requestAnimationFrame(() => {
+                pinSnapGuardRaf1Ref.current = null;
+                pinSnapGuardRaf2Ref.current = requestAnimationFrame(() => {
+                    pinSnapGuardRaf2Ref.current = null;
+                    if (stripScrollRef.current && snapSuspendTimerRef.current === null) {
+                        stripScrollRef.current.style.scrollSnapType = getSplitStripPreferences().snap ? 'x proximity' : 'none';
+                    }
+                });
+            });
+        }
+    }, [clearPinSnapGuard, isStripMode, maximizedPaneId, stageVisible, stripLayout.pinMainActive, stripLayout.sideContentWidth, stripLayout.sideScrollLeft, stripLayout.sideScrollWidth, syncMainScrollOffset]);
 
     React.useEffect(() => () => {
+        clearPinSnapGuard();
         if (scrollRafRef.current !== null) {
             cancelAnimationFrame(scrollRafRef.current);
             scrollRafRef.current = null;
@@ -3525,7 +3577,7 @@ export function SideChatSplitStage({
             snapSuspendTimerRef.current = null;
         }
         onMainPaneScrollOffsetChange?.(0);
-    }, [onMainPaneScrollOffsetChange]);
+    }, [clearPinSnapGuard, onMainPaneScrollOffsetChange]);
 
     // Latest layout/status refs so RAF scroll handler avoids 60fps React re-renders unless visibility actually changes.
     const stripLayoutRef = React.useRef(stripLayout);
@@ -3582,6 +3634,7 @@ export function SideChatSplitStage({
     const scrollStripTo = React.useCallback((targetLeft: number, smooth = true) => {
         const scroller = stripScrollRef.current;
         if (!scroller) return;
+        clearPinSnapGuard();
         const layout = stripLayoutRef.current;
         const maxScroll = Math.max(0, layout.sideContentWidth - layout.sideScrollWidth);
         const clamped = Math.max(0, Math.min(maxScroll, Math.round(targetLeft)));
@@ -3598,7 +3651,7 @@ export function SideChatSplitStage({
             syncMainScrollOffset(clamped);
             setStripScrollLeftState(clamped);
         }
-    }, [syncMainScrollOffset]);
+    }, [clearPinSnapGuard, syncMainScrollOffset]);
 
     const scrollToStripPane = React.useCallback((paneId: string, align: 'start' | 'nearest' = 'start') => {
         focusPane(parentRootSessionId, paneId);
@@ -3615,6 +3668,11 @@ export function SideChatSplitStage({
     }, [scrollToStripPane]);
 
     const handleUpdateStripPreferences = React.useCallback((patch: Partial<SplitStripPreferences>) => {
+        // Suspend scroll-snap BEFORE React mutates column offsets on pinMain toggle so Chromium
+        // never triggers CSS Scroll Snap re-snapping during commit.
+        if (patch.pinMain !== undefined && stripScrollRef.current) {
+            stripScrollRef.current.style.scrollSnapType = 'none';
+        }
         setSplitStripPreferences(patch);
         if (patch.mode === 'grid') {
             pendingFocusRestoreRef.current = true;
@@ -3762,6 +3820,9 @@ export function SideChatSplitStage({
             }
             if (event.code === 'KeyP' || event.key.toLowerCase() === 'p') {
                 event.preventDefault();
+                if (stripScrollRef.current) {
+                    stripScrollRef.current.style.scrollSnapType = 'none';
+                }
                 setSplitStripPreferences(prev => ({ ...prev, pinMain: !prev.pinMain }));
                 return;
             }
@@ -3926,6 +3987,9 @@ export function SideChatSplitStage({
                 const movingMain = payload.tabId === MAIN_SESSION_TAB_ID;
                 if ((movingMain && zone !== 'center') || (targetIsMain && zone === 'left')) {
                     // Honor the user's explicit drag placement instead of silently snapping Main back to slot 0.
+                    if (stripScrollRef.current) {
+                        stripScrollRef.current.style.scrollSnapType = 'none';
+                    }
                     setSplitStripPreferences({ pinMain: false });
                 }
             }
@@ -4597,6 +4661,7 @@ export function SideChatSplitStage({
                     overflowX: 'auto',
                     overflowY: 'hidden',
                     scrollSnapType: stripPrefs.snap ? 'x proximity' : 'none',
+                    overflowAnchor: 'none',
                     overscrollBehaviorX: 'contain',
                     zIndex: stripLayout.pinMainActive ? 3 : 1,
                     pointerEvents: 'auto',

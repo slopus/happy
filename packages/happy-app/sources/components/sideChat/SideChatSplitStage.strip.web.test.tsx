@@ -568,12 +568,22 @@ describe('SideChatSplitStage horizontal scrollable strip mode', () => {
         act(() => { scroller.dispatchEvent(new Event('scroll')); });
         await act(async () => { await flushAnimationFrames(); });
 
-        // Toggling pinMain off/on keeps side columns stationary at the EXACT same scrollLeft
-        // because pinned (sideScrollLeft + scrollX_pinned) === unpinned (scrollX_unpinned).
+        // Toggling pinMain off/on keeps side columns stationary at the EXACT same scrollLeft,
+        // sets overflow-anchor: none, and suspends scroll-snap-type across the transition frames
+        // so Chromium CSS Scroll Snap Level 1 cannot re-snap onto shifted columns.
+        expect(scroller.style.overflowAnchor).toBe('none');
         act(() => { (document.querySelector('[data-testid=split-strip-pin-main]') as HTMLButtonElement).click(); });
+        expect(scroller.style.scrollSnapType).toBe('none');
         expect(scroller.scrollLeft).toBe(428);
+        await act(async () => { await flushAnimationFrames(3); });
+        expect(scroller.scrollLeft).toBe(428);
+        expect(scroller.style.scrollSnapType).toBe('x proximity');
+
         act(() => { (document.querySelector('[data-testid=split-strip-pin-main]') as HTMLButtonElement).click(); });
+        expect(scroller.style.scrollSnapType).toBe('none');
+        await act(async () => { await flushAnimationFrames(3); });
         expect(scroller.scrollLeft).toBe(428);
+        expect(scroller.style.scrollSnapType).toBe('x proximity');
 
         // Maximize -> Restore preserves scrollLeft without resetting back to pane #2
         const maxBtn = document.querySelector(`[data-testid="split-pane-maximize-${sidePaneId}"]`) as HTMLButtonElement;
