@@ -9,6 +9,7 @@ import { EmptySessionsTablet, shouldShowSessionEmptyState } from '@/components/E
 import { Text } from '@/components/StyledText';
 import { Typography } from '@/constants/Typography';
 import { buildSessionRowData, storage, type SessionRowData, useIsDataReady } from '@/sync/storage';
+import type { Session } from '@/sync/storageTypes';
 import { useConversationSessions } from '@/hooks/useConversationSessions';
 import { sync } from '@/sync/sync';
 import { t } from '@/text';
@@ -105,11 +106,27 @@ function groupSessionsByDate(sessions: SessionRowData[]): SessionHistoryItem[] {
     return items;
 }
 
+export interface SessionHistoryListProps {
+    readonly variant?: SessionHistoryListVariant;
+    /** Optional pre-filtered archived sessions provided by a host (e.g. ArchivedSessionsSettingsView). */
+    readonly sessionsOverride?: readonly Session[];
+    /** Custom empty fallback rendered when sessionsOverride is empty due to active filters. */
+    readonly emptyFallback?: React.ReactNode;
+    readonly selectionMode?: boolean;
+    readonly selectedIds?: ReadonlySet<string>;
+    readonly onStartSelection?: (sessionId: string) => void;
+    readonly onToggleSelection?: (sessionId: string) => void;
+}
+
 export const SessionHistoryList = React.memo(function SessionHistoryList({
     variant = 'page',
-}: {
-    variant?: SessionHistoryListVariant;
-}) {
+    sessionsOverride,
+    emptyFallback,
+    selectionMode = false,
+    selectedIds,
+    onStartSelection,
+    onToggleSelection,
+}: SessionHistoryListProps) {
     const styles = stylesheet;
     const scrollState = useSidebarScrollState<SessionHistoryItem>('history');
     const safeArea = useSafeAreaInsets();
@@ -117,11 +134,16 @@ export const SessionHistoryList = React.memo(function SessionHistoryList({
     const isDataReady = useIsDataReady();
     const pathname = usePathname();
     const sidebar = variant === 'sidebar';
-    const groupedItems = React.useMemo(
-        () => groupSessionsByDate((allSessions ?? [])
-            .filter(isSessionArchived)
-            .map((session) => buildSessionRowData(session))),
+
+    const totalArchivedCount = React.useMemo(
+        () => (allSessions ?? []).filter(isSessionArchived).length,
         [allSessions],
+    );
+
+    const groupedItems = React.useMemo(
+        () => groupSessionsByDate((sessionsOverride ?? (allSessions ?? []).filter(isSessionArchived))
+            .map((session) => buildSessionRowData(session))),
+        [allSessions, sessionsOverride],
     );
     const showEmptyState = shouldShowSessionEmptyState(groupedItems.length);
     const scrollIntent = React.useMemo(() => new SessionHistoryScrollIntent(), [showEmptyState]);
@@ -131,7 +153,7 @@ export const SessionHistoryList = React.memo(function SessionHistoryList({
         return () => clearTimeout(timer);
     }, [isDataReady, pathname, sidebar]);
     const hasSessions = (allSessions?.length ?? 0) > 0;
-    const hasArchivedSessions = groupedItems.length > 0;
+    const hasArchivedSessions = totalArchivedCount > 0;
     React.useEffect(() => {
         if (!isDataReady || !hasSessions || hasArchivedSessions) return;
         let cancelled = false;
@@ -160,22 +182,33 @@ export const SessionHistoryList = React.memo(function SessionHistoryList({
 
         const { session } = item;
         const selected = pathname === `/session/${session.id}`;
+        const bulkSelected = selectionMode && Boolean(selectedIds?.has(session.id));
 
         return (
             <View testID={`session-history-row-${session.id}`}>
-                <CompactSessionRow selected={selected} session={session} showLocation />
+                <CompactSessionRow
+                    selected={selected}
+                    bulkSelected={bulkSelected}
+                    selectionMode={selectionMode}
+                    onStartSelection={onStartSelection}
+                    onToggleSelection={onToggleSelection}
+                    session={session}
+                    showLocation
+                />
             </View>
         );
-    }, [pathname, styles]);
+    }, [onStartSelection, onToggleSelection, pathname, selectedIds, selectionMode, sidebar, styles]);
 
     const content = showEmptyState
         ? (
-            <EmptySessionsTablet
-                description={t('sessionHistory.archiveEmptyDescription')}
-                icon="archive-outline"
-                showNewSessionAction={false}
-                title={t('sessionHistory.archiveEmpty')}
-            />
+            emptyFallback ?? (
+                <EmptySessionsTablet
+                    description={t('sessionHistory.archiveEmptyDescription')}
+                    icon="archive-outline"
+                    showNewSessionAction={false}
+                    title={t('sessionHistory.archiveEmpty')}
+                />
+            )
         )
         : (
             <FlatList

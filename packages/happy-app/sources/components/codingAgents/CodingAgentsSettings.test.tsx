@@ -3,45 +3,119 @@ import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error test renderer is supplied by the workspace.
 import TestRenderer from 'react-test-renderer';
+
 const mocks = vi.hoisted(() => ({
-    configured: {} as Record<string, string[]>, inspect: vi.fn(), update: vi.fn(), online: true,
+    configured: {} as Record<string, string[]>,
+    overrides: {} as Record<string, Record<string, string>>,
+    inspect: vi.fn(),
+    update: vi.fn(),
+    reconcile: vi.fn(),
+    online: true,
 }));
-vi.mock('react-native', () => ({ View: 'View', Text: 'Text', Pressable: 'Pressable', Switch: 'Switch', ActivityIndicator: 'ActivityIndicator' }));
+
+vi.mock('react-native', () => ({
+    View: 'View',
+    Text: 'Text',
+    Pressable: 'Pressable',
+    Switch: 'Switch',
+    ActivityIndicator: 'ActivityIndicator',
+    ScrollView: 'ScrollView',
+    Platform: { OS: 'ios', select: (v: Record<string, unknown>) => v.ios ?? v.default },
+    useWindowDimensions: () => ({ width: 1024, height: 800 }),
+}));
 vi.mock('expo-router', () => ({ useLocalSearchParams: () => ({ machineId: 'm1' }) }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
-vi.mock('react-native-unistyles', () => ({ useUnistyles: () => ({ theme: { colors: {} } }), StyleSheet: { hairlineWidth: 1, create: (fn: any) => fn({ colors: {} }) } }));
+vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
+vi.mock('@/components/layout', () => ({ layout: { maxWidth: 800 } }));
+vi.mock('react-native-unistyles', () => ({
+    useUnistyles: () => ({
+        theme: {
+            colors: {
+                surface: '#111',
+                surfaceHigh: '#181818',
+                surfacePressed: '#222',
+                surfaceSelected: '#283544',
+                divider: '#333',
+                text: '#fff',
+                textSecondary: '#aaa',
+                textLink: '#6ea8fe',
+                accent: '#00ff88',
+                groupped: { sectionTitle: '#999' },
+                modal: { backdrop: 'rgba(0,0,0,0.4)', border: '#444' },
+            },
+        },
+    }),
+    StyleSheet: { hairlineWidth: 1, create: (fn: any) => fn({ colors: {} }) },
+}));
 vi.mock('@/components/ItemList', () => ({ ItemList: 'ItemList' }));
-vi.mock('@/components/ItemGroup', () => ({ ItemGroup: 'ItemGroup' }));
-vi.mock('@/components/Item', () => ({ Item: 'Item' }));
 vi.mock('./CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
 vi.mock('./codingAgentOps', () => ({ inspectCodingAgents: mocks.inspect, updateCodingAgent: mocks.update }));
 vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: () => mocks.online }));
-vi.mock('@/hooks/useNewSessionDraft', () => ({ useNewSessionDraft: (selector: any) => selector({ selectedMachineId: 'm1' }) }));
-vi.mock('@/text', () => ({ t: (key: string) => key }));
+vi.mock('@/hooks/useNewSessionDraft', () => ({
+    useNewSessionDraft: Object.assign(
+        (selector: any) => selector({ selectedMachineId: 'm1' }),
+        { getState: () => ({ reconcileCodexDefaults: mocks.reconcile }) },
+    ),
+}));
+vi.mock('@/text', () => ({ getCurrentLanguage: () => 'zh-Hans', t: (key: string) => key }));
 vi.mock('@/sync/storage', async () => {
-    const React = await import('react');
-    const machines = [{ id: 'm1', metadata: { displayName: 'Mac', cliAvailability: { codex: true, claude: true } } }];
+    const ReactModule = await import('react');
+    const machines = [
+        { id: 'm1', metadata: { displayName: 'Mac', cliAvailability: { codex: true, claude: true } } },
+        { id: 'm2', metadata: { displayName: 'Mac Mini', cliAvailability: { codex: true } } },
+    ];
     return {
         useAllMachines: () => machines,
         storage: { getState: () => ({ settings: { codingAgentMachines: mocks.configured } }) },
-        useSettingMutable: () => {
-            const [value, setValue] = React.useState(mocks.configured);
-            return [value, (next: Record<string, string[]>) => { mocks.configured = next; setValue(next); }];
+        useSettingMutable: (key: string) => {
+            if (key === 'agentDefaultOverrides') {
+                const [value, setValue] = ReactModule.useState(mocks.overrides);
+                return [value, (next: Record<string, Record<string, string>>) => {
+                    mocks.overrides = next;
+                    setValue(next);
+                }];
+            }
+            const [value, setValue] = ReactModule.useState(mocks.configured);
+            return [value, (next: Record<string, string[]>) => {
+                mocks.configured = next;
+                setValue(next);
+            }];
         },
     };
 });
+
 import CodingAgentsSettings from './CodingAgentsSettings';
-const agent = { id: 'claude', installed: true, executable: '/cli/claude', version: '1.0.0', latestVersion: '1.1.0', source: 'npm', reason: 'update-available', updateToken: '00000000-0000-4000-8000-000000000001' };
+
+const agent = {
+    id: 'claude',
+    installed: true,
+    executable: '/cli/claude',
+    version: '1.0.0',
+    latestVersion: '1.1.0',
+    source: 'npm',
+    reason: 'update-available',
+    updateToken: '00000000-0000-4000-8000-000000000001',
+};
+
+function findHostByTestID(root: any, testID: string) {
+    return root.find((node: any) => typeof node.type === 'string' && node.props.testID === testID);
+}
+
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-    mocks.configured = {}; mocks.online = true; vi.clearAllMocks();
+    mocks.configured = {};
+    mocks.overrides = {};
+    mocks.online = true;
+    vi.clearAllMocks();
     mocks.inspect.mockResolvedValue({ agents: [agent], checkedAt: 1 });
 });
-describe('coding agent settings', () => {
-    it('detects without checking remote versions, and explicitly saves per-machine enabled agents', async () => {
+
+describe('coding agent settings (unified Master-Detail)', () => {
+    it('detects without checking remote versions, uses a scope dropdown for machines, and explicitly saves per-machine enabled agents', async () => {
         let renderer: any;
         await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
         expect(mocks.inspect).toHaveBeenCalledWith('m1', false);
+        expect(findHostByTestID(renderer.root, 'coding-agents-machine-select')).toBeDefined();
         const enabled = (id: string) => renderer.root.findByProps({ testID: `coding-agent-enable-${id}` });
         expect(enabled('codex').props.value).toBe(true);
         expect(enabled('claude').props.value).toBe(false);
@@ -54,6 +128,7 @@ describe('coding agent settings', () => {
         expect(mocks.configured.m1).toEqual([]);
         act(() => renderer.unmount());
     });
+
     it('hides retired Gemini CLI and OpenClaw and excludes old opt-ins from the enabled count', async () => {
         mocks.configured = { m1: ['gemini', 'openclaw', 'codex'] };
         mocks.inspect.mockResolvedValue({ agents: [agent, { ...agent, id: 'gemini' }, { ...agent, id: 'openclaw' }], checkedAt: 1 });
@@ -66,11 +141,13 @@ describe('coding agent settings', () => {
         expect(mocks.configured.m1).toEqual(['gemini', 'openclaw', 'codex']);
         act(() => renderer.unmount());
     });
-    it('checks on click, performs one update and consumes its token', async () => {
+
+    it('switches detail pane to Claude, checks on click, performs one update and consumes its token', async () => {
         let renderer: any;
         mocks.update.mockResolvedValue({ success: true, reason: 'updated', agent: { ...agent, version: '1.1.0', updateToken: undefined } });
         await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
-        await act(async () => renderer.root.findByProps({ testID: 'coding-agent-check-claude' }).props.onPress());
+        act(() => findHostByTestID(renderer.root, 'coding-agent-select-claude').props.onPress());
+        await act(async () => findHostByTestID(renderer.root, 'coding-agent-check-claude').props.onPress());
         expect(mocks.inspect).toHaveBeenLastCalledWith('m1', true, 'claude');
         expect(renderer.root.findAllByProps({ testID: 'coding-agents-check' })).toHaveLength(0);
         const button = renderer.root.findByProps({ accessibilityLabel: 'codingAgents.update Claude Code' });
@@ -80,16 +157,41 @@ describe('coding agent settings', () => {
         expect(renderer.root.findAllByProps({ accessibilityLabel: 'codingAgents.update Claude Code' })).toHaveLength(0);
         act(() => renderer.unmount());
     });
-    it('keeps other agent versions and update actions when a row is checked', async () => {
+
+    it('keeps other agent versions and update actions when a provider is checked', async () => {
         const codex = { ...agent, id: 'codex', version: '2.0.0', latestVersion: '2.1.0' };
-        mocks.inspect.mockResolvedValueOnce({ agents: [agent, codex] }).mockResolvedValueOnce({ agents: [{ ...agent, version: '1.1.0', updateToken: undefined }] });
+        mocks.inspect
+            .mockResolvedValueOnce({ agents: [agent, codex] })
+            .mockResolvedValueOnce({ agents: [{ ...agent, version: '1.1.0', updateToken: undefined }] });
         let renderer: any;
         await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
-        await act(async () => renderer.root.findByProps({ testID: 'coding-agent-check-claude' }).props.onPress());
+        act(() => findHostByTestID(renderer.root, 'coding-agent-select-claude').props.onPress());
+        await act(async () => findHostByTestID(renderer.root, 'coding-agent-check-claude').props.onPress());
         expect(mocks.inspect).toHaveBeenLastCalledWith('m1', true, 'claude');
         const row = renderer.root.findByProps({ testID: 'coding-agent-row-codex' });
         expect(row.findAllByType('Text').some((node: any) => String(node.props.children).includes('2.0.0'))).toBe(true);
+        act(() => findHostByTestID(renderer.root, 'coding-agent-select-codex').props.onPress());
         expect(renderer.root.findAllByProps({ accessibilityLabel: 'codingAgents.update Codex' })).toHaveLength(1);
+        act(() => renderer.unmount());
+    });
+
+    it('configures default permission/model/effort inside the selected provider detail pane via dropdown and per-field reset', async () => {
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
+        act(() => findHostByTestID(renderer.root, 'coding-agent-select-claude').props.onPress());
+
+        const permTrigger = findHostByTestID(renderer.root, 'agent-default-select-claude-permissionMode');
+        act(() => permTrigger.props.onPress());
+        act(() => findHostByTestID(renderer.root, 'agent-default-option-claude-permissionMode-plan').props.onPress());
+
+        expect(mocks.overrides).toEqual({ claude: { permissionMode: 'plan' } });
+        expect(mocks.reconcile).toHaveBeenCalled();
+
+        // Single-field reset button appears and clears only that field
+        const resetButton = findHostByTestID(renderer.root, 'agent-default-reset-claude-permissionMode');
+        act(() => resetButton.props.onPress());
+        expect(mocks.overrides).toEqual({});
+
         act(() => renderer.unmount());
     });
 

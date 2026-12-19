@@ -773,11 +773,17 @@ describe('StewardSettingsManager (P1-4, P2-2, P2-3, P2-10, P2-15)', () => {
         });
         expect(deferredWrites).toHaveLength(1);
         await act(async () => {
-            renderer!.root.findByProps({ testID: 'steward-machine-m-b' }).props.onPress();
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-select').props.onPress();
+        });
+        await act(async () => {
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-m-b').props.onPress();
             await new Promise(resolve => setTimeout(resolve, 0));
         });
         await act(async () => {
-            renderer!.root.findByProps({ testID: 'steward-machine-m-a' }).props.onPress();
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-select').props.onPress();
+        });
+        await act(async () => {
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-m-a').props.onPress();
             await new Promise(resolve => setTimeout(resolve, 0));
         });
         await act(async () => {
@@ -808,7 +814,10 @@ describe('StewardSettingsManager (P1-4, P2-2, P2-3, P2-10, P2-15)', () => {
         expect(renderer!.root.findAllByProps({ testID: 'steward-memory-editor' }).length).toBeGreaterThan(0);
 
         await act(async () => {
-            renderer!.root.findByProps({ testID: 'steward-machine-m-b' }).props.onPress();
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-select').props.onPress();
+        });
+        await act(async () => {
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-m-b').props.onPress();
         });
         expect(renderer!.root.findAllByProps({ testID: 'steward-memory-editor' })).toHaveLength(0);
         expect(renderer!.root.findByProps({ testID: 'steward-custom-model-input' }).props.value).toBe('');
@@ -1067,7 +1076,10 @@ describe('useSessionSteward (P1-1, P2-2, P2-12)', () => {
         });
         // Switch to cold machine m-b (fetchStewardState pending)
         act(() => {
-            renderer!.root.findByProps({ testID: 'steward-machine-m-b' }).props.onPress();
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-select').props.onPress();
+        });
+        act(() => {
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-m-b').props.onPress();
         });
         // Click stepper '+' while m-b has NOT loaded -> MUST be blocked (never send default 2+1=3)!
         await act(async () => {
@@ -1535,8 +1547,14 @@ describe('useSessionSteward (P1-1, P2-2, P2-12)', () => {
             setMockMachineActive('m-a', false);
         });
         expect(renderer!.root.findAllByProps({ testID: 'steward-machine-offline-banner' }).length).toBeGreaterThan(0);
+        await act(async () => {
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-select').props.onPress();
+        });
         expect(renderer!.root.findAllByProps({ testID: 'steward-machine-m-a' }).length).toBeGreaterThan(0);
         expect(renderer!.root.findAllByProps({ testID: 'steward-machine-m-b' }).length).toBeGreaterThan(0);
+        await act(async () => {
+            renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-machine-select').props.onPress();
+        });
         // Stepper click while A is offline MUST NOT write to A or B!
         await act(async () => {
             renderer!.root.findByProps({ testID: 'steward-minTurns-inc' }).props.onPress();
@@ -1777,8 +1795,8 @@ describe('Steward model assignments', () => {
         expect(options()).toHaveLength(0);
         await act(async () => { renderer!.root.findByProps({ testID: 'steward-assignments' }).props.onPress(); });
         expect(options()).toHaveLength(9);
-        await act(async () => { renderer!.root.findByProps({ title: 'steward.assignmentScope' }).props.onPress(); });
-        await act(async () => { renderer!.root.findByProps({ title: '/repo/one' }).props.onPress(); });
+        await act(async () => { renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-assignment-scope-select').props.onPress(); });
+        await act(async () => { renderer!.root.find((n: any) => typeof n.type === 'string' && n.props.testID === 'steward-assignment-scope-/repo/one').props.onPress(); });
         await act(async () => { renderer!.root.findByProps({ testID: 'steward-route-backend' }).props.onPress(); });
         expect(Modal.show).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({
             project: '/repo/one', work: 'backend', route: { connection: 'codex', model: 'gpt-6.3-astra', effort: 'max' },

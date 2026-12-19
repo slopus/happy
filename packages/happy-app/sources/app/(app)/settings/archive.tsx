@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { SessionHistoryList } from '@/components/SessionHistoryList';
+import { ArchivedSessionsSettingsView } from '@/components/settings/ArchivedSessionsSettingsView';
 
 export default function ArchivedSessionsSettings() {
-    return <SessionHistoryList variant="page" />;
+    return <ArchivedSessionsSettingsView />;
 }

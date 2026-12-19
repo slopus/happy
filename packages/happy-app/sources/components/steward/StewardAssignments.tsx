@@ -5,10 +5,14 @@ import {
 } from '@slopus/happy-wire';
 import { Item } from '@/components/Item';
 import { ItemGroup } from '@/components/ItemGroup';
+import { SettingsRow } from '@/components/settings/SettingsRow';
+import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
 import { useAllSessions } from '@/sync/storage';
 import { t } from '@/text';
 import { connections, routeLabel, workName } from './stewardAssignment';
 import { useRouteDialog } from './useRouteDialog';
+
+const GLOBAL_SCOPE_VALUE = '__global__';
 
 type Props = {
     machineId: string; directory: string | null; routing?: StewardRouting; enabled: boolean; saving: boolean;
@@ -18,20 +22,37 @@ type Props = {
 function AssignmentList({ machineId, directory, routing, enabled, saving, patch }: Props) {
     const sessions = useAllSessions();
     const [project, select] = React.useState<string | null>(null);
-    const [showProjects, toggle] = React.useState(false);
     const open = useRouteDialog(JSON.stringify([machineId, project, enabled]));
     const projects = new Set([
         ...sessions.filter(s => s.metadata?.machineId === machineId).map(s => s.metadata?.path),
         ...(routing?.rules ?? []).map(rule => rule.project),
     ].filter((p): p is string => !!p && p.length <= 512));
     const editable = enabled && !saving;
+    const scopeOptions: SettingsSelectOption<string>[] = [
+        { value: GLOBAL_SCOPE_VALUE, label: t('steward.globalScope'), testID: 'steward-assignment-scope-global' },
+        ...Array.from(projects).map((path) => ({
+            value: path,
+            label: path,
+            testID: `steward-assignment-scope-${path}`,
+        })),
+    ];
     return <>
-        <Item title={t('steward.assignmentScope')} subtitle={project ?? t('steward.globalScope')}
-            onPress={() => toggle(v => !v)} />
-        {showProjects && [null, ...projects].map(path => (
-            <Item key={path ?? 'global'} title={path ?? t('steward.globalScope')} selected={project === path}
-                showChevron={false} onPress={() => { select(path); toggle(false); }} />
-        ))}
+        <SettingsRow
+            title={t('steward.assignmentScope')}
+            subtitle={project ?? t('steward.globalScope')}
+            control={
+                <SettingsSelect
+                    testID="steward-assignment-scope-select"
+                    accessibilityLabel={t('steward.assignmentScope')}
+                    title={t('steward.assignmentScope')}
+                    value={project ?? GLOBAL_SCOPE_VALUE}
+                    options={scopeOptions}
+                    searchable={scopeOptions.length > 6}
+                    align="right"
+                    onChange={(nextValue) => select(nextValue === GLOBAL_SCOPE_VALUE ? null : nextValue)}
+                />
+            }
+        />
         {StewardWorkSchema.options.map(work => {
             const route = stewardRoute(routing, project, work);
             const custom = routing?.rules.some(rule => rule.work === work && rule.project === project);

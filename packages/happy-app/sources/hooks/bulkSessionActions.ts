@@ -1,4 +1,4 @@
-import { sessionArchive, sessionDelete, sessionKill, sessionRequestArchiveMetadata, sessionUpdateMetadata } from '@/sync/ops';
+import { sessionArchive, sessionDelete, sessionKill, sessionRequestArchiveMetadata, sessionRestoreMetadata, sessionUpdateMetadata } from '@/sync/ops';
 import { sync } from '@/sync/sync';
 import type { Metadata, Session } from '@/sync/storageTypes';
 import { assertAccountRuntime } from '@/auth/accountRuntime';
@@ -239,6 +239,14 @@ export async function bulkArchiveSessions(sessions: Session[]): Promise<void> {
         } catch (error) {
             throw new BulkSessionActionError('archive', completedIds, session.id, planned.slice(index + 1).map(next => next.id), error);
         }
+    }
+}
+
+export async function bulkRestoreSessions(sessions: Session[]): Promise<void> {
+    const planned = await resolveSessionsForBulkAction(sessions);
+    for (const session of planned) {
+        const latest = storage.getState().sessions[session.id] ?? session;
+        await sessionRestoreMetadata(latest);
     }
 }
 

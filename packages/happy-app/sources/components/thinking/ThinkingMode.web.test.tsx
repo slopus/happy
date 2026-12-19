@@ -10,7 +10,7 @@ vi.mock('@/sync/messageStagingQueueRuntime', () => ({ stageSessionMessage: mocks
 vi.mock('react-native-unistyles', () => ({ useUnistyles: () => ({ theme: { colors: {} } }) }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 vi.mock('@/components/DesktopDialogFrame', () => ({ DesktopDialogFrame: () => null }));
-vi.mock('@/components/Item', () => ({ Item: () => null }));
+vi.mock('@/components/settings/SettingsRow', () => ({ SettingsRow: () => null }));
 vi.mock('@/components/Switch', () => ({ Switch: () => null }));
 vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
 vi.mock('@/modal', () => ({ Modal: { alert: vi.fn() } }));

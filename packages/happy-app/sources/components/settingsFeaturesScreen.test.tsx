@@ -9,8 +9,12 @@ import TestRenderer from 'react-test-renderer';
 
 vi.mock('react-native', () => ({
     Platform: { OS: 'web' },
+    Pressable: 'Pressable',
+    Text: 'Text',
+    View: 'View',
 }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
 vi.mock('@/components/Item', () => ({
     Item: ({ rightElement }: { rightElement?: React.ReactNode }) => rightElement ?? null,
 }));
@@ -23,7 +27,19 @@ vi.mock('@/sync/storage', () => ({
 }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('react-native-unistyles', () => ({
-    useUnistyles: () => ({ theme: { colors: { accent: '#00ff88' } } }),
+    StyleSheet: { hairlineWidth: 1, create: (fn: any) => fn({ colors: {} }) },
+    useUnistyles: () => ({
+        theme: {
+            colors: {
+                accent: '#00ff88',
+                divider: '#333',
+                surfacePressed: '#222',
+                text: '#fff',
+                textLink: '#6ea8fe',
+                textSecondary: '#aaa',
+            },
+        },
+    }),
 }));
 
 describe('FeaturesSettingsScreen 可访问语义', () => {

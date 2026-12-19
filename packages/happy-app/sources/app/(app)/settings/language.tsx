@@ -1,70 +1,61 @@
 import React from 'react';
-import { Ionicons } from '@expo/vector-icons';
-import { Item } from '@/components/Item';
+import * as Localization from 'expo-localization';
 import { ItemGroup } from '@/components/ItemGroup';
 import { ItemList } from '@/components/ItemList';
-import { useSettingMutable } from '@/sync/storage';
-import { useUnistyles } from 'react-native-unistyles';
-import { t, getLanguageNativeName, SUPPORTED_LANGUAGES, SUPPORTED_LANGUAGE_CODES, type SupportedLanguage } from '@/text';
-import { Modal } from '@/modal';
+import { SettingsRow } from '@/components/settings/SettingsRow';
+import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
 import { useUpdates } from '@/hooks/useUpdates';
-import * as Localization from 'expo-localization';
+import { Modal } from '@/modal';
+import { useSettingMutable } from '@/sync/storage';
+import { t, getLanguageNativeName, SUPPORTED_LANGUAGES, SUPPORTED_LANGUAGE_CODES, type SupportedLanguage } from '@/text';
 
 type LanguageOption = 'auto' | SupportedLanguage;
 
-interface LanguageItem {
-    key: LanguageOption;
-    title: string;
-    subtitle?: string;
-}
-
 export default function LanguageSettingsScreen() {
-    const { theme } = useUnistyles();
     const [preferredLanguage, setPreferredLanguage] = useSettingMutable('preferredLanguage');
     const { reloadApp } = useUpdates();
 
-    // Get device locale for automatic detection
     const deviceLocale = Localization.getLocales()?.[0]?.languageTag ?? 'en-US';
     const deviceLanguage = deviceLocale.split('-')[0].toLowerCase();
-    const detectedLanguageName = deviceLanguage in SUPPORTED_LANGUAGES ? 
-                                 getLanguageNativeName(deviceLanguage as keyof typeof SUPPORTED_LANGUAGES) : 
-                                 getLanguageNativeName('en');
+    const detectedLanguageName = deviceLanguage in SUPPORTED_LANGUAGES
+        ? getLanguageNativeName(deviceLanguage as keyof typeof SUPPORTED_LANGUAGES)
+        : getLanguageNativeName('en');
 
-    // Current selection
-    const currentSelection: LanguageOption = preferredLanguage === null ? 'auto' : 
-                                           SUPPORTED_LANGUAGE_CODES.includes(preferredLanguage as SupportedLanguage) ? 
-                                           preferredLanguage as SupportedLanguage : 'auto';
+    const currentSelection: LanguageOption = preferredLanguage === null
+        ? 'auto'
+        : SUPPORTED_LANGUAGE_CODES.includes(preferredLanguage as SupportedLanguage)
+            ? (preferredLanguage as SupportedLanguage)
+            : 'auto';
 
-    // Language options - dynamically generated from supported languages
-    const languageOptions: LanguageItem[] = [
+    const languageOptions = React.useMemo<SettingsSelectOption<LanguageOption>[]>(() => [
         {
-            key: 'auto',
-            title: t('settingsLanguage.automatic'),
-            subtitle: `${t('settingsLanguage.automaticSubtitle')} (${detectedLanguageName})`
+            value: 'auto',
+            label: t('settingsLanguage.automatic'),
+            triggerLabel: `${t('settingsLanguage.automatic')} (${detectedLanguageName})`,
+            description: `${t('settingsLanguage.automaticSubtitle')} (${detectedLanguageName})`,
+            testID: 'settings-language-option-auto',
         },
-        ...SUPPORTED_LANGUAGE_CODES.map(code => ({
-            key: code,
-            title: getLanguageNativeName(code)
-        }))
-    ];
+        ...SUPPORTED_LANGUAGE_CODES.map((code) => ({
+            value: code,
+            label: getLanguageNativeName(code),
+            testID: `settings-language-option-${code}`,
+        })),
+    ], [detectedLanguageName]);
 
     const handleLanguageChange = async (newLanguage: LanguageOption) => {
         if (newLanguage === currentSelection) {
-            return; // No change
+            return;
         }
 
-        // Show confirmation modal
         const confirmed = await Modal.confirm(
             t('settingsLanguage.needsRestart'),
-            t('settingsLanguage.needsRestartMessage')
+            t('settingsLanguage.needsRestartMessage'),
         );
 
         if (confirmed) {
-            // Update the preference
             const newPreference = newLanguage === 'auto' ? null : newLanguage;
             setPreferredLanguage(newPreference);
 
-            // Small delay to ensure setting is saved
             setTimeout(() => {
                 reloadApp();
             }, 100);
@@ -73,33 +64,32 @@ export default function LanguageSettingsScreen() {
 
     return (
         <ItemList style={{ paddingTop: 0 }}>
-            <ItemGroup 
-                title={t('settingsLanguage.currentLanguage')} 
+            <ItemGroup
+                title={t('settingsLanguage.currentLanguage')}
                 footer={t('settingsLanguage.description')}
             >
-                {languageOptions.map((option) => (
-                    <Item
-                        key={option.key}
-                        title={option.title}
-                        subtitle={option.subtitle}
-                        icon={<Ionicons 
-                            name="language-outline" 
-                            size={29} 
-                            color={theme.colors.accent} 
-                        />}
-                        rightElement={
-                            currentSelection === option.key ? (
-                                <Ionicons 
-                                    name="checkmark" 
-                                    size={20} 
-                                    color={theme.colors.accent} 
-                                />
-                            ) : null
-                        }
-                        onPress={() => handleLanguageChange(option.key)}
-                        showChevron={false}
-                    />
-                ))}
+                <SettingsRow
+                    title={t('settings.language')}
+                    subtitle={currentSelection === 'auto'
+                        ? `${t('settingsLanguage.automaticSubtitle')} (${detectedLanguageName})`
+                        : getLanguageNativeName(currentSelection)}
+                    showReset={currentSelection !== 'auto'}
+                    resetLabel={t('settingsLanguage.automatic')}
+                    onReset={() => { void handleLanguageChange('auto'); }}
+                    control={
+                        <SettingsSelect
+                            testID="settings-language-select"
+                            accessibilityLabel={t('settingsLanguage.currentLanguage')}
+                            title={t('settingsLanguage.currentLanguage')}
+                            value={currentSelection}
+                            options={languageOptions}
+                            searchable={languageOptions.length > 8}
+                            align="right"
+                            menuMinWidth={240}
+                            onChange={(next) => { void handleLanguageChange(next); }}
+                        />
+                    }
+                />
             </ItemGroup>
         </ItemList>
     );

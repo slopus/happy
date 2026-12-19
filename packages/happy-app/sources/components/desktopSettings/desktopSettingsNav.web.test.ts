@@ -62,6 +62,8 @@ describe('desktopSettingsNav', () => {
         expect(resolveActiveSettingsSection('settings/index', { section: 'connections' })).toBe('connections');
         expect(resolveActiveSettingsSection('settings/index', { section: 'machines' })).toBe('machines');
         expect(resolveActiveSettingsSection('settings/index', { section: 'about' })).toBe('about');
+        expect(resolveActiveSettingsSection('settings/coding-agents')).toBe('coding-agents');
+        expect(resolveActiveSettingsSection('settings/agents')).toBe('coding-agents');
         expect(resolveActiveSettingsSection('settings/skill')).toBe('skills');
         expect(resolveActiveSettingsSection('settings/voice/language')).toBe('voice');
         expect(resolveActiveSettingsSection('settings/connect/claude')).toBe('connections');
@@ -101,6 +103,9 @@ describe('desktopSettingsNav', () => {
 
         const profileMatches = searchDesktopSettings('昵称', items, true);
         expect(profileMatches[0]?.item.id).toBe('profile');
+
+        const defaultsMatches = searchDesktopSettings('默认', items, true);
+        expect(defaultsMatches.map((m) => m.item.id)).toContain('coding-agents');
 
         expect(searchDesktopSettings('dev logs', items, true)).toHaveLength(0);
         const devItems = getSearchableDesktopSettingsItems(true);

@@ -1,15 +1,17 @@
 import * as React from 'react';
-import { View, TextInput, ActivityIndicator, Platform } from 'react-native';
+import { ActivityIndicator, Platform, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { useSettingsRouter } from '@/components/DesktopSettingsNavigation';
 import { Item } from '@/components/Item';
 import { ItemGroup } from '@/components/ItemGroup';
 import { ItemList } from '@/components/ItemList';
-import { useAllMachines } from '@/sync/storage';
-import { scanSkills, type SkillEntry } from '@/sync/skills';
-import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { layout } from '@/components/layout';
+import { SettingsScopeBar } from '@/components/settings/SettingsScopeBar';
+import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
+import { scanSkills, type SkillEntry } from '@/sync/skills';
+import { useAllMachines } from '@/sync/storage';
 import { t } from '@/text';
-import { useSettingsRouter } from '@/components/DesktopSettingsNavigation';
 
 export default React.memo(function SkillsScreen() {
     const { theme } = useUnistyles();
@@ -19,8 +21,6 @@ export default React.memo(function SkillsScreen() {
 
     const [selectedMachineId, setSelectedMachineId] = React.useState<string | null>(null);
 
-    // Default selected machine to the first online machine; keep selection valid
-    // as the machine list changes underneath us.
     React.useEffect(() => {
         if (machines.length === 0) {
             if (selectedMachineId !== null) setSelectedMachineId(null);
@@ -36,7 +36,6 @@ export default React.memo(function SkillsScreen() {
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState<string | null>(null);
     const [query, setQuery] = React.useState('');
-    // Bump to force a reload (retry) for the same machine.
     const [reloadToken, setReloadToken] = React.useState(0);
 
     React.useEffect(() => {
@@ -71,12 +70,21 @@ export default React.memo(function SkillsScreen() {
         if (!q) return skills;
         return skills.filter((s) => {
             if (s.name.toLowerCase().includes(q)) return true;
-            return s.triggers.some((t) => t.toLowerCase().includes(q));
+            return s.triggers.some((trigger) => trigger.toLowerCase().includes(q));
         });
     }, [skills, query]);
 
     const personal = React.useMemo(() => filtered.filter((s) => s.source === 'personal'), [filtered]);
     const plugin = React.useMemo(() => filtered.filter((s) => s.source === 'plugin'), [filtered]);
+
+    const machineOptions = React.useMemo<SettingsSelectOption<string>[]>(
+        () => machines.map((m) => ({
+            value: m.id,
+            label: m.metadata?.displayName || m.metadata?.host || m.id,
+            testID: `skills-machine-option-${m.id}`,
+        })),
+        [machines],
+    );
 
     const openSkill = React.useCallback((skill: SkillEntry) => {
         router.push({
@@ -91,19 +99,17 @@ export default React.memo(function SkillsScreen() {
             title={skill.name}
             subtitle={skill.triggers.join(' · ') || skill.description}
             subtitleLines={2}
-            icon={<Ionicons name="cube-outline" size={29} color={theme.colors.textSecondary} />}
             onPress={() => openSkill(skill)}
         />
-    ), [openSkill, theme]);
+    ), [openSkill]);
 
-    // No online machine: dead-end but with a clear hint, not an error.
     if (machines.length === 0) {
         return (
             <ItemList>
                 <ItemGroup>
                     <Item
                         title={t('settingsSkills.noMachines')}
-                        icon={<Ionicons name="desktop-outline" size={29} color={theme.colors.textSecondary} />}
+                        icon={<Ionicons name="desktop-outline" size={24} color={theme.colors.textSecondary} />}
                         showChevron={false}
                     />
                 </ItemGroup>
@@ -112,35 +118,29 @@ export default React.memo(function SkillsScreen() {
     }
 
     return (
-        <ItemList>
-            {/* Machine switcher (only when there is more than one) */}
+        <ItemList style={{ paddingTop: 0 }}>
+            {/* Compact scope bar machine switcher (replaces stacked machine radio group) */}
             {machines.length > 1 && (
-                <View
-                    accessibilityRole="radiogroup"
-                    accessibilityLabel={t('settingsSkills.machine')}
-                >
-                    <ItemGroup title={t('settingsSkills.machine')}>
-                        {machines.map((m) => {
-                            const name = m.metadata?.displayName || m.metadata?.host || m.id;
-                            const isSelected = m.id === selectedMachineId;
-                            return (
-                                <Item
-                                    key={m.id}
-                                    title={name}
-                                    icon={<Ionicons name="desktop-outline" size={29} color={theme.colors.textSecondary} />}
-                                    selected={isSelected}
-                                    showChevron={false}
-                                    rightElement={isSelected ? (
-                                        <Ionicons name="checkmark" size={22} color={theme.colors.button.primary.background} />
-                                    ) : undefined}
-                                    onPress={() => setSelectedMachineId(m.id)}
-                                    accessibilityRole="radio"
-                                    aria-checked={isSelected}
-                                />
-                            );
-                        })}
-                    </ItemGroup>
-                </View>
+                <SettingsScopeBar
+                    testID="skills-scope-bar"
+                    items={[{
+                        key: 'machine',
+                        label: t('settingsSkills.machine'),
+                        control: (
+                            <SettingsSelect
+                                testID="skills-machine-select"
+                                accessibilityLabel={t('settingsSkills.machine')}
+                                title={t('settingsSkills.machine')}
+                                size="compact"
+                                align="left"
+                                value={selectedMachineId}
+                                options={machineOptions}
+                                triggerIcon={<Ionicons name="laptop-outline" size={14} color={theme.colors.textSecondary} />}
+                                onChange={(nextMachineId) => setSelectedMachineId(nextMachineId)}
+                            />
+                        ),
+                    }]}
+                />
             )}
 
             {/* Search */}
@@ -163,49 +163,48 @@ export default React.memo(function SkillsScreen() {
                 </View>
             </View>
 
-            {/* Loading */}
             {loading && (
                 <View style={styles.centered}>
                     <ActivityIndicator size="small" color={theme.colors.textSecondary} />
                 </View>
             )}
 
-            {/* Error — never a dead end, always offer retry */}
             {!loading && error && (
                 <ItemGroup title={t('common.error')} footer={error}>
                     <Item
                         title={t('settingsSkills.scanFailed')}
                         subtitle={error}
                         subtitleLines={3}
-                        icon={<Ionicons name="alert-circle-outline" size={29} color="#FF3B30" />}
+                        icon={<Ionicons name="alert-circle-outline" size={24} color={theme.colors.textDestructive ?? theme.colors.textSecondary} />}
                         showChevron={false}
                     />
                     <Item
                         title={t('common.retry')}
-                        icon={<Ionicons name="refresh" size={29} color={theme.colors.button.primary.background} />}
-                        onPress={() => setReloadToken((t) => t + 1)}
+                        icon={<Ionicons name="refresh" size={24} color={theme.colors.button.primary.background} />}
+                        onPress={() => setReloadToken((token) => token + 1)}
                         showChevron={false}
                     />
                 </ItemGroup>
             )}
 
-            {/* Success */}
             {!loading && !error && (
                 <>
                     {personal.length === 0 && plugin.length === 0 && (
                         <ItemGroup>
                             <Item
                                 title={query.trim() ? t('settingsSkills.noMatches') : t('settingsSkills.empty')}
-                                icon={<Ionicons name="cube-outline" size={29} color={theme.colors.textSecondary} />}
+                                icon={<Ionicons name="cube-outline" size={24} color={theme.colors.textSecondary} />}
                                 showChevron={false}
                             />
                         </ItemGroup>
                     )}
+
                     {personal.length > 0 && (
                         <ItemGroup title={t('settingsSkills.personalGroup')}>
                             {personal.map(renderSkill)}
                         </ItemGroup>
                     )}
+
                     {plugin.length > 0 && (
                         <ItemGroup title={t('settingsSkills.pluginGroup')}>
                             {plugin.map(renderSkill)}
@@ -230,20 +229,19 @@ const stylesheet = StyleSheet.create((theme) => ({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: theme.colors.surface,
-        borderRadius: 12,
+        borderRadius: 10,
         paddingHorizontal: 12,
-        height: 44,
+        paddingVertical: 9,
         borderWidth: 1,
         borderColor: theme.colors.divider,
     },
     searchInput: {
         flex: 1,
-        fontSize: 16,
+        fontSize: 14.5,
         color: theme.colors.text,
-        paddingVertical: 0,
     } as any,
     centered: {
-        paddingVertical: 48,
+        paddingVertical: 32,
         alignItems: 'center',
         justifyContent: 'center',
     },

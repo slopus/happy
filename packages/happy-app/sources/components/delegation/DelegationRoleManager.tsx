@@ -8,6 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { DelegationRoleCreateInputSchema, type DelegationRole } from '@slopus/happy-wire';
 import { Item } from '@/components/Item';
+import { SettingsRow } from '@/components/settings/SettingsRow';
+import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
 import { useIsDesktopModalScene } from '@/components/DesktopModalScene';
 import { navigateDesktopModalBack } from '@/navigation/desktopModalNavigation';
 import { Typography } from '@/constants/Typography';
@@ -63,22 +65,44 @@ export const DelegationRoleManager = React.memo(function DelegationRoleManager({
     const owner = JSON.stringify([selection?.key, selection?.generation, selection?.serverUrl, !!account]);
     const caches = React.useMemo(() => accountCaches(owner), [owner]);
     const [selectedId, setSelectedId] = React.useState<string | null>(initialMachineId ?? null);
-    const [choosing, setChoosing] = React.useState(false);
     React.useEffect(() => { if (initialMachineId) setSelectedId(initialMachineId); }, [initialMachineId]);
     React.useEffect(() => {
         if (!selectedId && machines.length) setSelectedId(machines.find(machine => machine.active && machine.metadata?.delegationRoles === 1)?.id ?? machines[0].id);
     }, [selectedId, machines]);
     const machine = machines.find(item => item.id === selectedId);
     const configure = onConfigureWithAI ?? ((request: RoleConfigurationRequest) => openRoleConfiguration(router, request));
+    const machineOptions = React.useMemo<SettingsSelectOption<string>[]>(
+        () => machines.map(item => ({
+            value: item.id,
+            label: item.metadata?.displayName ?? item.metadata?.host ?? item.id,
+            description: !item.active
+                ? t('delegation.offline')
+                : item.metadata?.delegationRoles !== 1
+                    ? t('delegation.rolesProtocolHint')
+                    : undefined,
+            testID: `delegation-machine-${item.id}`,
+        })),
+        [machines],
+    );
     const machineSelector = <View style={styles.machineSection}>
-        <Item title={t('delegation.machine')} detail={machine?.metadata?.displayName ?? machine?.metadata?.host ?? t('delegation.chooseMachine')}
+        <SettingsRow
+            title={t('delegation.machine')}
             subtitle={!machines.length ? t('delegation.noMachines') : machine && !machine.active ? t('delegation.offline') : undefined}
-            onPress={() => setChoosing(value => !value)} aria-expanded={choosing} testID="delegation-machine-picker"
-            style={styles.machineRow} titleStyle={styles.detailLabel} detailStyle={styles.detailValue} />
-        {choosing ? machines.map(item => <Item key={item.id} title={item.metadata?.displayName ?? item.metadata?.host ?? item.id}
-            subtitle={!item.active ? t('delegation.offline') : item.metadata?.delegationRoles !== 1 ? t('delegation.rolesProtocolHint') : undefined}
-            onPress={() => { setSelectedId(item.id); setChoosing(false); }} selected={item.id === selectedId}
-            accessibilityRole="radio" aria-checked={item.id === selectedId} showChevron={false} testID={`delegation-machine-${item.id}`} />) : null}
+            showDivider={false}
+            control={
+                <SettingsSelect
+                    testID="delegation-machine-picker"
+                    accessibilityLabel={t('delegation.machine')}
+                    title={t('delegation.machine')}
+                    placeholder={t('delegation.chooseMachine')}
+                    value={selectedId}
+                    options={machineOptions}
+                    disabled={!machines.length}
+                    align="right"
+                    onChange={(nextId) => setSelectedId(nextId)}
+                />
+            }
+        />
     </View>;
     return <View style={styles.host}>
         <Stack.Screen options={{ headerShown: false }} />
@@ -125,7 +149,6 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
     const [showModels, setShowModels] = React.useState(false);
     const modelModal = React.useRef<string | null>(null);
     React.useEffect(() => () => { if (modelModal.current) Modal.hide(modelModal.current); }, []);
-    const [showEfforts, setShowEfforts] = React.useState(false);
     const [advanced, setAdvanced] = React.useState(cache.advanced ?? false);
     const changeAdvanced = (next: boolean) => { cache.advanced = next; setAdvanced(next); };
     const scope = React.useRef<typeof controller.scope | null>(controller.scope);
@@ -244,7 +267,7 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
         if (view === 'edit') setDraft(next);
     }, [roles, selectedId, view, draft, canManage, controller.loading, controller.error, cache, machine.id]);
     const changeView = (next: ViewName) => {
-        cache.view = next; setView(next); setFailure(null); setFieldError(null); setShowModels(false); setShowEfforts(false);
+        cache.view = next; setView(next); setFailure(null); setFieldError(null); setShowModels(false);
         if (next === 'list') { lastRequestedRole.current = undefined; router.setParams({ roleId: undefined, roleConfigurationReturn: undefined }); }
     };
     const edit = (patch: Partial<Draft>) => {
@@ -273,7 +296,7 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
     };
     const back = async (exit = false) => {
         if (busy) return;
-        if (!exit && view === 'create' && step === 2) { scrollPositions.delete('create:1'); cache.step = 1; setStep(1); setShowModels(false); setShowEfforts(false); return; }
+        if (!exit && view === 'create' && step === 2) { scrollPositions.delete('create:1'); cache.step = 1; setStep(1); setShowModels(false); return; }
         const token = controller.scope;
         if (dirty) {
             const approved = await Modal.confirm(t('delegation.unsavedTitle'), t('delegation.unsavedHint'), { confirmText: t('delegation.discardChanges'), cancelText: t('delegation.keepEditing'), destructive: true });
@@ -360,7 +383,7 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
         if (busy) return;
         if (modelModal.current) { Modal.hide(modelModal.current); return; }
         const token = controller.scope;
-        setShowEfforts(false); setShowModels(true);
+        setShowModels(true);
         const modalId = Modal.show({ component: RoleModelPicker, accessibilityLabel: t('delegation.chooseModel'), props: {
             models, selectedCode: draft.model,
             onSelect: (code: string) => { if (current(token)) edit({ model: code, effort: '' }); },
@@ -391,16 +414,38 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
     const execution = <>
         <Field label={t('delegation.agent')}><View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={t('delegation.agent')}>
             {(['codex', 'antigravity'] as const).map(agent => <Choice key={agent} label={agentLabel(agent)} selected={draft.agent === agent} disabled={busy}
-                icon={<CodingAgentIcon agent={agent} size={22} />} onPress={() => { if (draft.agent !== agent) { edit({ agent, model: '', effort: '' }); setShowModels(false); setShowEfforts(false); } }} testID={`delegation-settings-agent-${agent}`} />)}
+                icon={<CodingAgentIcon agent={agent} size={22} />} onPress={() => { if (draft.agent !== agent) { edit({ agent, model: '', effort: '' }); setShowModels(false); } }} testID={`delegation-settings-agent-${agent}`} />)}
         </View></Field>
         <Item title={t('delegation.model')} detail={modelLabel(draft.model || undefined)} onPress={chooseModel} disabled={busy} aria-expanded={showModels} testID="delegation-settings-model-picker" />
         {draft.agent === 'codex' && machine.metadata?.magpieModelCatalog === 1 ? <Item title={t('delegation.refreshModels')} disabled={busy || catalogBusy || !canManage} loading={catalogBusy} onPress={() => { void refreshModels(); }} showChevron={false} testID="delegation-settings-model-refresh" /> : null}
-        <Item title={t('delegation.effort')} detail={draft.effort || t('delegation.nativeDefault')} onPress={() => { setShowEfforts(value => !value); setShowModels(false); }} disabled={busy} aria-expanded={showEfforts} testID="delegation-settings-effort-picker" />
-        {showEfforts ? <View accessibilityRole="radiogroup" accessibilityLabel={t('delegation.effort')}>
-            <Item title={t('delegation.nativeDefault')} selected={!draft.effort} onPress={() => { edit({ effort: '' }); setShowEfforts(false); }} showChevron={false} />
-            {model?.supportedEffortLevels?.map(effort => <Item key={effort} title={effort} selected={draft.effort === effort} onPress={() => { edit({ effort }); setShowEfforts(false); }} showChevron={false} testID={`delegation-effort-${effort}`} />)}
-            {!model?.supportedEffortLevels?.length ? <Text style={styles.hintBlock}>{t('delegation.defaultModelHint')}</Text> : null}
-        </View> : null}
+        <SettingsRow
+            title={t('delegation.effort')}
+            showReset={Boolean(draft.effort)}
+            resetLabel={t('delegation.nativeDefault')}
+            onReset={() => edit({ effort: '' })}
+            disabled={busy}
+            showDivider={false}
+            control={
+                <SettingsSelect
+                    testID="delegation-settings-effort-picker"
+                    accessibilityLabel={t('delegation.effort')}
+                    title={t('delegation.effort')}
+                    value={draft.effort || '__native_default__'}
+                    displayLabel={draft.effort || t('delegation.nativeDefault')}
+                    disabled={busy}
+                    align="right"
+                    options={[
+                        { value: '__native_default__', label: t('delegation.nativeDefault'), testID: 'delegation-effort-default' },
+                        ...(model?.supportedEffortLevels ?? []).map((effort) => ({
+                            value: effort,
+                            label: effort,
+                            testID: `delegation-effort-${effort}`,
+                        })),
+                    ]}
+                    onChange={(nextEffort) => edit({ effort: nextEffort === '__native_default__' ? '' : nextEffort })}
+                />
+            }
+        />
         <Text style={styles.hintBlock}>{t('delegation.defaultModelHint')}</Text>
         <View style={styles.toggle}><View style={styles.toggleCopy}><Text style={styles.toggleLabel}>{t('delegation.allowAutoSelect')}</Text><Text style={styles.hint}>{t('delegation.enabledAutoHint')}</Text></View><Switch accessibilityLabel={t('delegation.allowAutoSelect')} testID="delegation-settings-auto" value={draft.autoDelegate} onValueChange={autoDelegate => edit({ autoDelegate })} disabled={busy} /></View>
         <Item title={t('delegation.advancedSettings')} detail={t(advanced ? 'delegation.collapse' : 'delegation.expand')} onPress={() => changeAdvanced(!advanced)} showChevron={false} aria-expanded={advanced} testID="delegation-settings-advanced" />

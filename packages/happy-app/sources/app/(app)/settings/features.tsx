@@ -1,16 +1,13 @@
 import { Platform } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useUnistyles } from 'react-native-unistyles';
-import { Item } from '@/components/Item';
 import { ItemGroup } from '@/components/ItemGroup';
 import { ItemList } from '@/components/ItemList';
-import { useSettingMutable, useLocalSettingMutable } from '@/sync/storage';
+import { SettingsRow } from '@/components/settings/SettingsRow';
 import { Switch } from '@/components/Switch';
-import { t } from '@/text';
 import { ThinkingModeSetting } from '@/components/thinking/ThinkingMode';
+import { useLocalSettingMutable, useSettingMutable } from '@/sync/storage';
+import { t } from '@/text';
 
 export default function FeaturesSettingsScreen() {
-    const { theme } = useUnistyles();
     const [experiments, setExperiments] = useSettingMutable('experiments');
     const [analyticsOptOut, setAnalyticsOptOut] = useSettingMutable('analyticsOptOut');
     const [agentInputEnterToSend, setAgentInputEnterToSend] = useSettingMutable('agentInputEnterToSend');
@@ -28,43 +25,37 @@ export default function FeaturesSettingsScreen() {
                 footer={t('featuresInterface.footer')}
             >
                 <ThinkingModeSetting />
-                <Item
+                <SettingsRow
                     title={`${t('session.forkAction')} / ${t('session.duplicateAction')}`}
-                    icon={<Ionicons name="git-branch-outline" size={29} color={theme.colors.accent} />}
-                    rightElement={
+                    control={
                         <Switch
                             accessibilityLabel={`${t('session.forkAction')} / ${t('session.duplicateAction')}`}
                             value={expResumeSession}
                             onValueChange={setExpResumeSession}
                         />
                     }
-                    showChevron={false}
                 />
-                <Item
+                <SettingsRow
                     title={t('featuresInterface.fileDiffsSidebar')}
                     subtitle={t('featuresInterface.fileDiffsSidebarSubtitle')}
-                    icon={<Ionicons name="git-branch-outline" size={29} color="#5AC8FA" />}
-                    rightElement={
+                    control={
                         <Switch
                             accessibilityLabel={t('featuresInterface.fileDiffsSidebar')}
                             value={fileDiffsSidebar}
                             onValueChange={setFileDiffsSidebar}
                         />
                     }
-                    showChevron={false}
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsFeatures.groupToolCalls')}
                     subtitle={t('settingsFeatures.groupToolCallsSubtitle')}
-                    icon={<Ionicons name="layers-outline" size={29} color="#AF52DE" />}
-                    rightElement={
+                    control={
                         <Switch
                             accessibilityLabel={t('settingsFeatures.groupToolCalls')}
                             value={groupToolCalls}
                             onValueChange={setGroupToolCalls}
                         />
                     }
-                    showChevron={false}
                 />
             </ItemGroup>
 
@@ -73,46 +64,39 @@ export default function FeaturesSettingsScreen() {
                 title={t('settingsFeatures.experiments')}
                 footer={t('settingsFeatures.experimentsDescription')}
             >
-                <Item
+                <SettingsRow
                     title={t('settingsFeatures.experimentalFeatures')}
                     subtitle={experiments ? t('settingsFeatures.experimentalFeaturesEnabled') : t('settingsFeatures.experimentalFeaturesDisabled')}
-                    icon={<Ionicons name="flask-outline" size={29} color="#5856D6" />}
-                    rightElement={
+                    control={
                         <Switch
                             accessibilityLabel={t('settingsFeatures.experimentalFeatures')}
                             value={experiments}
                             onValueChange={setExperiments}
                         />
                     }
-                    showChevron={false}
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsFeatures.markdownCopyV2')}
                     subtitle={t('settingsFeatures.markdownCopyV2Subtitle')}
-                    icon={<Ionicons name="text-outline" size={29} color="#34C759" />}
-                    rightElement={
+                    control={
                         <Switch
                             accessibilityLabel={t('settingsFeatures.markdownCopyV2')}
                             value={markdownCopyV2}
                             onValueChange={setMarkdownCopyV2}
                         />
                     }
-                    showChevron={false}
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsFeatures.hideInactiveSessions')}
                     subtitle={t('settingsFeatures.hideInactiveSessionsSubtitle')}
-                    icon={<Ionicons name="eye-off-outline" size={29} color="#FF9500" />}
-                    rightElement={
+                    control={
                         <Switch
                             accessibilityLabel={t('settingsFeatures.hideInactiveSessions')}
                             value={hideInactiveSessions}
                             onValueChange={setHideInactiveSessions}
                         />
                     }
-                    showChevron={false}
                 />
-                {/* 图片上传已转正为默认功能，不再作为实验开关展示 */}
             </ItemGroup>
 
             {/* Privacy */}
@@ -120,39 +104,35 @@ export default function FeaturesSettingsScreen() {
                 title={t('settingsFeatures.privacy')}
                 footer={t('settingsFeatures.privacyDescription')}
             >
-                <Item
+                <SettingsRow
                     title={t('settingsFeatures.disableAnalytics')}
                     subtitle={analyticsOptOut ? t('settingsFeatures.analyticsDisabled') : t('settingsFeatures.analyticsEnabled')}
-                    icon={<Ionicons name="analytics-outline" size={29} color="#FF3B30" />}
-                    rightElement={
+                    control={
                         <Switch
                             accessibilityLabel={t('settingsFeatures.disableAnalytics')}
                             value={analyticsOptOut}
                             onValueChange={setAnalyticsOptOut}
                         />
                     }
-                    showChevron={false}
                 />
             </ItemGroup>
 
             {/* Web-only Features */}
             {Platform.OS === 'web' && (
-                <ItemGroup 
+                <ItemGroup
                     title={t('settingsFeatures.webFeatures')}
                     footer={t('settingsFeatures.webFeaturesDescription')}
                 >
-                    <Item
+                    <SettingsRow
                         title={t('settingsFeatures.enterToSend')}
                         subtitle={agentInputEnterToSend ? t('settingsFeatures.enterToSendEnabled') : t('settingsFeatures.enterToSendDisabled')}
-                        icon={<Ionicons name="return-down-forward-outline" size={29} color={theme.colors.accent} />}
-                        rightElement={
+                        control={
                             <Switch
                                 accessibilityLabel={t('settingsFeatures.enterToSend')}
                                 value={agentInputEnterToSend}
                                 onValueChange={setAgentInputEnterToSend}
                             />
                         }
-                        showChevron={false}
                     />
                 </ItemGroup>
             )}

@@ -1,6 +1,5 @@
 import * as React from 'react';
 import { Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useUnistyles } from 'react-native-unistyles';
 import { Item } from './Item';
 import { ItemGroup } from './ItemGroup';
@@ -47,7 +46,6 @@ export function BrowserNotificationSettings() {
         <Item
             title={label('任务完成通知', 'Task completion notifications')}
             subtitle={description}
-            icon={<Ionicons name="notifications-outline" size={27} color={theme.colors.accent} />}
             rightElement={<Switch value={enabled} disabled={busy || unavailable} onValueChange={async (value) => {
                 setTestResult(null);
                 setEnabled(value);

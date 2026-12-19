@@ -27,6 +27,7 @@ export interface ItemProps {
     icon?: React.ReactNode;
     leftElement?: React.ReactNode;
     rightElement?: React.ReactNode;
+    showDetailWithRightElement?: boolean;
     onPress?: () => void;
     onLongPress?: () => void;
     disabled?: boolean;
@@ -109,7 +110,7 @@ const stylesheet = StyleSheet.create((theme, runtime) => ({
         letterSpacing: -0.41,
     },
     divider: {
-        height: Platform.select({ ios: 0.33, default: 0 }),
+        height: Platform.select({ ios: 0.33, web: StyleSheet.hairlineWidth ?? 1, default: 0 }),
         backgroundColor: theme.colors.divider,
     },
     pressablePressed: {
@@ -137,6 +138,7 @@ export const Item = React.memo<ItemProps>((props) => {
         icon,
         leftElement,
         rightElement,
+        showDetailWithRightElement = false,
         onPress,
         onLongPress,
         disabled,
@@ -270,11 +272,11 @@ export const Item = React.memo<ItemProps>((props) => {
 
                 {/* Right Section */}
                 <View style={styles.rightSection}>
-                    {detail && !rightElement ? (
+                    {detail && (!rightElement || showDetailWithRightElement) ? (
                         <Text 
                             style={[
                                 styles.detail, 
-                                { marginRight: showAccessory ? 6 : 0 },
+                                { marginRight: showAccessory || rightElement ? 6 : 0 },
                                 detailStyle
                             ]}
                             numberOfLines={1}

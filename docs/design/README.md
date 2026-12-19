@@ -11,6 +11,7 @@
 | 对话中查看角色、设置或其他辅助内容 | [对话流程连续性](overlay-interaction-standard.md#会话中的辅助内容不打断主流程) |
 | 每次需求更新及任何输入区域增量 | [输入区域变更原则](composer-interaction-standard.md)，新增内容、位置和触发方式须有明确确认 |
 | 菜单、下拉、输入建议、弹窗或 Sheet | [浮层与关闭交互](overlay-interaction-standard.md) |
+| 设置页面、样式层级、下拉选择器、作用域条或配置行 | [设置页面前端设计与交互约束](settings-interaction-standard.md)，约束组件复用、表面层级、密度与交互，禁止内联展开与盲点循环 |
 | 清单/Tag 分组与详情 | [PC Tag 清单分组](pc-tag-list-groups.md)，作为该功能专用规则，不泛化为所有页面结构 |
 
 ## 每次设计前，先交代五件事

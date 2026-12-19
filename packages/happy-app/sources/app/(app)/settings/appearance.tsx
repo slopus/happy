@@ -1,24 +1,26 @@
+import * as React from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Item } from '@/components/Item';
-import { ItemGroup } from '@/components/ItemGroup';
-import { DesktopSkinPicker } from '@/components/DesktopSkinPicker';
-import { ItemList } from '@/components/ItemList';
-import { useSettingMutable, useLocalSettingMutable } from '@/sync/storage';
-import { useUnistyles, StyleSheet } from 'react-native-unistyles';
-import { Switch } from '@/components/Switch';
-import { applyTheme } from '@/unistyles';
-import { runThemeTransition } from '@/components/ThemeTransition';
-import { GradientIcon } from '@/components/GradientIcon';
-import { ACCENTS } from '@/themePacks';
-import { Typography } from '@/constants/Typography';
-import { Platform, Pressable, View, Text } from 'react-native';
 import { Image } from 'expo-image';
+import { Platform, Pressable, Text, View } from 'react-native';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { DesktopSkinPicker } from '@/components/DesktopSkinPicker';
+import { ItemGroup } from '@/components/ItemGroup';
+import { ItemList } from '@/components/ItemList';
 import { MASCOT_IDS, getMascotImage, getMascotName, getMascotTheme } from '@/components/mascots';
+import { SettingsRow } from '@/components/settings/SettingsRow';
+import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
+import { Switch } from '@/components/Switch';
+import { runThemeTransition } from '@/components/ThemeTransition';
+import { Typography } from '@/constants/Typography';
+import { useLocalSettingMutable, useSettingMutable } from '@/sync/storage';
 import { t } from '@/text';
+import { ACCENTS } from '@/themePacks';
+import { applyTheme } from '@/unistyles';
 import { useIsTablet } from '@/utils/responsive';
 
-// Define known avatar styles for this version of the app
 type KnownAvatarStyle = 'pixelated' | 'gradient' | 'brutalist';
+type ThemePreferenceOption = 'adaptive' | 'light' | 'dark';
+type DiffStyleOption = 'unified' | 'split';
 
 const isKnownAvatarStyle = (style: string): style is KnownAvatarStyle => {
     return style === 'pixelated' || style === 'gradient' || style === 'brutalist';
@@ -42,31 +44,68 @@ export default function AppearanceSettingsScreen() {
     const [mascot, setMascot] = useLocalSettingMutable('mascot');
     const [hapticFeedbackEnabled, setHapticFeedbackEnabled] = useLocalSettingMutable('hapticFeedbackEnabled');
 
-    // Ensure we have a valid style for display, defaulting to gradient for unknown values
     const displayStyle: KnownAvatarStyle = isKnownAvatarStyle(avatarStyle) ? avatarStyle : 'gradient';
-    
+    const currentDiffStyle: DiffStyleOption = diffStyle === 'split' ? 'split' : 'unified';
+
+    const themeOptions = React.useMemo<SettingsSelectOption<ThemePreferenceOption>[]>(() => [
+        {
+            value: 'adaptive',
+            label: t('settingsAppearance.themeOptions.adaptive'),
+            description: t('settingsAppearance.themeDescriptions.adaptive'),
+        },
+        {
+            value: 'light',
+            label: t('settingsAppearance.themeOptions.light'),
+            description: t('settingsAppearance.themeDescriptions.light'),
+        },
+        {
+            value: 'dark',
+            label: t('settingsAppearance.themeOptions.dark'),
+            description: t('settingsAppearance.themeDescriptions.dark'),
+        },
+    ], []);
+
+    const diffStyleOptions = React.useMemo<SettingsSelectOption<DiffStyleOption>[]>(() => [
+        { value: 'unified', label: t('settingsAppearance.diffStyleOptions.unified') },
+        { value: 'split', label: t('settingsAppearance.diffStyleOptions.split') },
+    ], []);
+
+    const avatarStyleOptions = React.useMemo<SettingsSelectOption<KnownAvatarStyle>[]>(() => [
+        { value: 'pixelated', label: t('settingsAppearance.avatarOptions.pixelated') },
+        { value: 'gradient', label: t('settingsAppearance.avatarOptions.gradient') },
+        { value: 'brutalist', label: t('settingsAppearance.avatarOptions.brutalist') },
+    ], []);
+
+    const themeSubtitle = themePreference === 'adaptive'
+        ? t('settingsAppearance.themeDescriptions.adaptive')
+        : themePreference === 'light'
+            ? t('settingsAppearance.themeDescriptions.light')
+            : t('settingsAppearance.themeDescriptions.dark');
+
     return (
         <ItemList style={{ paddingTop: 0 }}>
-
             {/* Theme Settings */}
             <ItemGroup title={t('settingsAppearance.theme')} footer={t('settingsAppearance.themeDescription')}>
-                <Item
+                <SettingsRow
                     title={t('settings.appearance')}
-                    subtitle={themePreference === 'adaptive' ? t('settingsAppearance.themeDescriptions.adaptive') : themePreference === 'light' ? t('settingsAppearance.themeDescriptions.light') : t('settingsAppearance.themeDescriptions.dark')}
-                    icon={<Ionicons name="contrast-outline" size={29} color={theme.colors.status.connecting} />}
-                    detail={themePreference === 'adaptive' ? t('settingsAppearance.themeOptions.adaptive') : themePreference === 'light' ? t('settingsAppearance.themeOptions.light') : t('settingsAppearance.themeOptions.dark')}
-                    onPress={() => {
-                        const currentIndex = themePreference === 'adaptive' ? 0 : themePreference === 'light' ? 1 : 2;
-                        const nextIndex = (currentIndex + 1) % 3;
-                        const nextTheme = nextIndex === 0 ? 'adaptive' : nextIndex === 1 ? 'light' : 'dark';
-                        
-                        // 带 crossfade 过渡切换明暗
-                        runThemeTransition(() => {
-                            setThemePreference(nextTheme);
-                            applyTheme(themePack, nextTheme);
-                        });
-                    }}
-                    testID="appearance-theme-preference"
+                    subtitle={themeSubtitle}
+                    control={
+                        <SettingsSelect
+                            testID="appearance-theme-preference"
+                            accessibilityLabel={t('settings.appearance')}
+                            title={t('settings.appearance')}
+                            value={themePreference}
+                            options={themeOptions}
+                            align="right"
+                            menuMinWidth={240}
+                            onChange={(nextTheme) => {
+                                runThemeTransition(() => {
+                                    setThemePreference(nextTheme);
+                                    applyTheme(themePack, nextTheme);
+                                });
+                            }}
+                        />
+                    }
                 />
                 {/* 主题配色包选择器 — 一排色板，点选即切换 */}
                 <View style={styles.swatchRow}>
@@ -120,7 +159,6 @@ export default function AppearanceSettingsScreen() {
                                 key={id}
                                 style={styles.mascotItem}
                                 onPress={() => runThemeTransition(() => {
-                                    // 选吉祥物即联动切换它绑定的主题配色（带 crossfade 过渡；色板仍保留可微调）
                                     setMascot(id);
                                     const pack = getMascotTheme(id);
                                     setThemePack(pack as typeof themePack);
@@ -155,172 +193,129 @@ export default function AppearanceSettingsScreen() {
                 </View>
             </ItemGroup>
 
-            {/* Text Settings */}
-            {/* <ItemGroup title="Text" footer="Adjust text size and font preferences">
-                <Item
-                    title="Text Size"
-                    subtitle="Make text larger or smaller"
-                    icon={<Ionicons name="text-outline" size={29} color="#FF9500" />}
-                    detail="Default"
-                    onPress={() => { }}
-                    disabled
-                />
-                <Item
-                    title="Font"
-                    subtitle="Choose your preferred font"
-                    icon={<Ionicons name="text-outline" size={29} color="#FF9500" />}
-                    detail="System"
-                    onPress={() => { }}
-                    disabled
-                />
-            </ItemGroup> */}
-
             {/* Display Settings */}
             <ItemGroup title={t('settingsAppearance.display')} footer={t('settingsAppearance.displayDescription')}>
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.inlineToolCalls')}
                     subtitle={t('settingsAppearance.inlineToolCallsDescription')}
-                    icon={<GradientIcon name="code-slash" colors={['#7B8CFF', '#5856D6']} />}
-                    rightElement={
+                    control={
                         <Switch
+                            accessibilityLabel={t('settingsAppearance.inlineToolCalls')}
                             value={viewInline}
                             onValueChange={setViewInline}
                         />
                     }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.expandTodoLists')}
                     subtitle={t('settingsAppearance.expandTodoListsDescription')}
-                    icon={<Ionicons name="checkmark-done-outline" size={29} color="#5856D6" />}
-                    rightElement={
+                    control={
                         <Switch
+                            accessibilityLabel={t('settingsAppearance.expandTodoLists')}
                             value={expandTodos}
                             onValueChange={setExpandTodos}
                         />
                     }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.hapticFeedback')}
                     subtitle={t('settingsAppearance.hapticFeedbackDescription')}
-                    icon={<Ionicons name="phone-portrait-outline" size={29} color="#5856D6" />}
-                    rightElement={
+                    control={
                         <Switch
+                            accessibilityLabel={t('settingsAppearance.hapticFeedback')}
                             value={hapticFeedbackEnabled}
                             onValueChange={setHapticFeedbackEnabled}
                         />
                     }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.showLineNumbersInDiffs')}
                     subtitle={t('settingsAppearance.showLineNumbersInDiffsDescription')}
-                    icon={<Ionicons name="list-outline" size={29} color="#5856D6" />}
-                    rightElement={
+                    control={
                         <Switch
+                            accessibilityLabel={t('settingsAppearance.showLineNumbersInDiffs')}
                             value={showLineNumbers}
                             onValueChange={setShowLineNumbers}
                         />
                     }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.showLineNumbersInToolViews')}
                     subtitle={t('settingsAppearance.showLineNumbersInToolViewsDescription')}
-                    icon={<Ionicons name="code-working-outline" size={29} color="#5856D6" />}
-                    rightElement={
+                    control={
                         <Switch
+                            accessibilityLabel={t('settingsAppearance.showLineNumbersInToolViews')}
                             value={showLineNumbersInToolViews}
                             onValueChange={setShowLineNumbersInToolViews}
                         />
                     }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.wrapLinesInDiffs')}
                     subtitle={t('settingsAppearance.wrapLinesInDiffsDescription')}
-                    icon={<Ionicons name="return-down-forward-outline" size={29} color="#5856D6" />}
-                    rightElement={
+                    control={
                         <Switch
+                            accessibilityLabel={t('settingsAppearance.wrapLinesInDiffs')}
                             value={wrapLinesInDiffs}
                             onValueChange={setWrapLinesInDiffs}
                         />
                     }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.diffStyle')}
                     subtitle={t('settingsAppearance.diffStyleDescription')}
-                    icon={<Ionicons name="git-compare-outline" size={29} color="#5856D6" />}
-                    detail={diffStyle === 'split' ? t('settingsAppearance.diffStyleOptions.split') : t('settingsAppearance.diffStyleOptions.unified')}
-                    onPress={() => setDiffStyle(diffStyle === 'unified' ? 'split' : 'unified')}
+                    control={
+                        <SettingsSelect
+                            testID="appearance-diff-style"
+                            accessibilityLabel={t('settingsAppearance.diffStyle')}
+                            title={t('settingsAppearance.diffStyle')}
+                            value={currentDiffStyle}
+                            options={diffStyleOptions}
+                            align="right"
+                            menuMinWidth={180}
+                            onChange={(nextStyle) => setDiffStyle(nextStyle)}
+                        />
+                    }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.alwaysShowContextSize')}
                     subtitle={t('settingsAppearance.alwaysShowContextSizeDescription')}
-                    icon={<Ionicons name="analytics-outline" size={29} color="#5856D6" />}
-                    rightElement={
+                    control={
                         <Switch
+                            accessibilityLabel={t('settingsAppearance.alwaysShowContextSize')}
                             value={alwaysShowContextSize}
                             onValueChange={setAlwaysShowContextSize}
                         />
                     }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.avatarStyle')}
                     subtitle={t('settingsAppearance.avatarStyleDescription')}
-                    icon={<Ionicons name="person-circle-outline" size={29} color="#5856D6" />}
-                    detail={displayStyle === 'pixelated' ? t('settingsAppearance.avatarOptions.pixelated') : displayStyle === 'brutalist' ? t('settingsAppearance.avatarOptions.brutalist') : t('settingsAppearance.avatarOptions.gradient')}
-                    onPress={() => {
-                        const currentIndex = displayStyle === 'pixelated' ? 0 : displayStyle === 'gradient' ? 1 : 2;
-                        const nextIndex = (currentIndex + 1) % 3;
-                        const nextStyle = nextIndex === 0 ? 'pixelated' : nextIndex === 1 ? 'gradient' : 'brutalist';
-                        setAvatarStyle(nextStyle);
-                    }}
+                    control={
+                        <SettingsSelect
+                            testID="appearance-avatar-style"
+                            accessibilityLabel={t('settingsAppearance.avatarStyle')}
+                            title={t('settingsAppearance.avatarStyle')}
+                            value={displayStyle}
+                            options={avatarStyleOptions}
+                            align="right"
+                            menuMinWidth={180}
+                            onChange={(nextStyle) => setAvatarStyle(nextStyle)}
+                        />
+                    }
                 />
-                <Item
+                <SettingsRow
                     title={t('settingsAppearance.showFlavorIcons')}
                     subtitle={t('settingsAppearance.showFlavorIconsDescription')}
-                    icon={<Ionicons name="apps-outline" size={29} color="#5856D6" />}
-                    rightElement={
+                    control={
                         <Switch
+                            accessibilityLabel={t('settingsAppearance.showFlavorIcons')}
                             value={showFlavorIcons}
                             onValueChange={setShowFlavorIcons}
                         />
                     }
                 />
-                {/* <Item
-                    title="Compact Mode"
-                    subtitle="Reduce spacing between elements"
-                    icon={<Ionicons name="contract-outline" size={29} color="#5856D6" />}
-                    disabled
-                    rightElement={
-                        <Switch
-                            value={false}
-                            disabled
-                        />
-                    }
-                />
-                <Item
-                    title="Show Avatars"
-                    subtitle="Display user and assistant avatars"
-                    icon={<Ionicons name="person-circle-outline" size={29} color="#5856D6" />}
-                    disabled
-                    rightElement={
-                        <Switch
-                            value={true}
-                            disabled
-                        />
-                    }
-                /> */}
             </ItemGroup>
-
-            {/* Colors */}
-            {/* <ItemGroup title="Colors" footer="Customize accent colors and highlights">
-                <Item
-                    title="Accent Color"
-                    subtitle="Choose your accent color"
-                    icon={<Ionicons name="color-palette-outline" size={29} color="#FF3B30" />}
-                    detail="Blue"
-                    onPress={() => { }}
-                    disabled
-                />
-            </ItemGroup> */}
         </ItemList>
     );
 }

@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useUnistyles } from 'react-native-unistyles';
 import { DesktopDialogFrame } from '@/components/DesktopDialogFrame';
-import { Item } from '@/components/Item';
+import { SettingsRow } from '@/components/settings/SettingsRow';
 import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
 import { Modal } from '@/modal';
@@ -73,11 +73,9 @@ function useThinkingStyle(): React.CSSProperties {
 function saveFailed() { Modal.alert(t('common.error'), t('thinkingMode.localSaveFailed')); }
 
 export function ThinkingModeSetting() {
-    const { theme } = useUnistyles();
     const preferences = useThinkingPreferences();
-    return <Item title={t('thinkingMode.title')} subtitle={t('thinkingMode.settingDescription')}
-        icon={<Ionicons name="bulb-outline" size={29} color={theme.colors.accent} />}
-        showChevron={false} rightElement={<Switch accessibilityLabel={t('thinkingMode.title')}
+    return <SettingsRow title={t('thinkingMode.title')} subtitle={t('thinkingMode.settingDescription')}
+        control={<Switch accessibilityLabel={t('thinkingMode.title')}
             value={preferences.enabled} onValueChange={value => { if (!preferences.setEnabled(value)) saveFailed(); }} />} />;
 }
 

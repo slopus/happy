@@ -11,7 +11,6 @@ export type DesktopSettingsSectionId =
     | 'archive'
     | 'voice'
     | 'coding-agents'
-    | 'agents'
     | 'delegation-roles'
     | 'steward'
     | 'custom-instructions'
@@ -135,15 +134,11 @@ export const ALL_DESKTOP_SETTINGS_ITEMS: readonly DesktopSettingsNavItem[] = [
         routeName: 'settings/coding-agents',
         icon: 'code-slash-outline',
         getLabel: () => t('settings.codingAgents'),
-        keywords: ['coding', 'agents', 'claude', 'codex', 'opencode', 'gemini', 'cli', '编程', '智能体', '助手'],
-    },
-    {
-        id: 'agents',
-        groupId: 'agents',
-        routeName: 'settings/agents',
-        icon: 'options-outline',
-        getLabel: () => t('settings.agentDefaults'),
-        keywords: ['defaults', 'model', 'effort', 'permission', 'mode', '默认', '模型', '权限', '思考强度', '智能体默认'],
+        keywords: [
+            'coding', 'agents', 'providers', 'claude', 'codex', 'opencode', 'antigravity', 'gemini', 'cli',
+            'defaults', 'model', 'effort', 'permission', 'mode',
+            '编程', '智能体', '智能体提供方', '智能体默认', '助手', '默认', '模型', '权限', '推理强度', '思考强度',
+        ],
     },
     {
         id: 'delegation-roles',
@@ -329,8 +324,7 @@ export function resolveActiveSettingsSection(
     if (routeName === 'settings/sound') return 'sound';
     if (routeName === 'settings/archive') return 'archive';
     if (routeName === 'settings/voice' || routeName === 'settings/voice/language') return 'voice';
-    if (routeName === 'settings/coding-agents') return 'coding-agents';
-    if (routeName === 'settings/agents') return 'agents';
+    if (routeName === 'settings/coding-agents' || routeName === 'settings/agents') return 'coding-agents';
     if (routeName === 'settings/delegation-roles') return 'delegation-roles';
     if (routeName === 'settings/steward') return 'steward';
     if (routeName === 'settings/custom-instructions') return 'custom-instructions';

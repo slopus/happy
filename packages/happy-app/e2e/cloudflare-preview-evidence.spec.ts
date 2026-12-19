@@ -110,7 +110,7 @@ test.describe('Happy-managed Cloudflare preview PC Web evidence', () => {
                 await page.goto(authenticatedRoute('/settings/appearance'));
                 await page.getByTestId('appearance-theme-pack-gingham').click();
                 await page.getByTestId('appearance-theme-preference').click();
-                await page.getByTestId('appearance-theme-preference').click();
+                await page.getByTestId('appearance-theme-preference-option-dark').click();
                 await expect(page.locator('html')).toHaveClass(/ginghamDark/);
                 await page.getByTestId(`session-row-${fixture.sessionId}`).click();
             } else {

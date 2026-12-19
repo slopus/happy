@@ -21,6 +21,8 @@ import { useIsDesktopModalScene } from '@/components/DesktopModalScene';
 import { Item } from '@/components/Item';
 import { ItemGroup } from '@/components/ItemGroup';
 import { ItemList } from '@/components/ItemList';
+import { SettingsScopeBar } from '@/components/settings/SettingsScopeBar';
+import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
 import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
 import { Modal } from '@/modal';
@@ -441,6 +443,16 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
     const preferenceRules = snapshot.memories.filter(m => m.kind === 'preference');
     const modelRows = Object.entries(activeBucket.byModel);
 
+    const stewardMachineOptions = React.useMemo<SettingsSelectOption<string>[]>(
+        () => stewardMachines.map((machine) => ({
+            value: machine.id,
+            label: machine.metadata?.displayName || machine.metadata?.host || machine.id,
+            description: !machine.active ? t('codingAgents.offline') : undefined,
+            testID: `steward-machine-${machine.id}`,
+        })),
+        [stewardMachines],
+    );
+
     if (!selectedMachineId) {
         return (
             <ItemList>
@@ -459,30 +471,26 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
         <ItemList>
             {inDesktopModal && <StewardDraftGuard dirty={dirty} />}
             {stewardMachines.length > 1 && (
-                <ItemGroup title={t('steward.machineGroup')}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                        {stewardMachines.map(machine => {
-                            const selected = machine.id === selectedMachineId;
-                            return (
-                                <Pressable
-                                    key={machine.id}
-                                    testID={`steward-machine-${machine.id}`}
-                                    accessibilityRole="button"
-                                    onPress={() => setSelectedMachineId(machine.id)}
-                                    style={({ pressed }) => [
-                                        styles.choiceChip,
-                                        selected && styles.choiceChipSelected,
-                                        pressed && styles.choiceChipPressed,
-                                    ]}
-                                >
-                                    <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>
-                                        {machine.metadata?.host || machine.id}
-                                    </Text>
-                                </Pressable>
-                            );
-                        })}
-                    </ScrollView>
-                </ItemGroup>
+                <SettingsScopeBar
+                    testID="steward-machine-scope-bar"
+                    items={[{
+                        key: 'machine',
+                        label: t('steward.machineGroup'),
+                        control: (
+                            <SettingsSelect
+                                testID="steward-machine-select"
+                                accessibilityLabel={t('steward.machineGroup')}
+                                title={t('steward.machineGroup')}
+                                size="compact"
+                                align="left"
+                                value={selectedMachineId}
+                                options={stewardMachineOptions}
+                                triggerIcon={<Ionicons name="laptop-outline" size={14} color={theme.colors.textSecondary} />}
+                                onChange={(nextMachineId) => setSelectedMachineId(nextMachineId)}
+                            />
+                        ),
+                    }]}
+                />
             )}
 
             {!selectedMachineActive && (
