@@ -53,23 +53,58 @@ public enum Worktrees {
         basePath: String,
         name: String = randomName()
     ) async -> Result<Created, Failure> {
-        let check = await bash(ops, machineId, "git rev-parse --git-dir", basePath)
+        let check = await bash(ops, machineId, "git worktree list --porcelain -z", basePath)
         guard check.success else {
             // -1 is the call itself failing, not git saying no.
             return .failure(check.exitCode == -1
                 ? .unreachable(check.stderr.isEmpty ? "Failed to connect to machine" : check.stderr)
                 : .notAGitRepository)
         }
-        var result = await bash(ops, machineId, "git worktree add -b \(name) \(directory)/\(name)", basePath)
+        let fields = check.stdout.split(separator: "\0", maxSplits: 2)
+        guard fields.count >= 2, fields[0].hasPrefix("worktree "), fields[1].hasPrefix("HEAD ") else {
+            return .failure(.notAGitRepository)
+        }
+        let root = String(fields[0].dropFirst("worktree ".count))
+        guard !root.isEmpty else { return .failure(.notAGitRepository) }
+
+        // With --separate-git-dir the first entry can be the Git metadata directory.
+        let top = await bash(ops, machineId, "git rev-parse --show-toplevel", root)
+        guard top.success, top.stdout == root + "\n" || top.stdout == root + "\r\n" else {
+            return .failure(.notAGitRepository)
+        }
+
+        // Place siblings in the main checkout but branch from the selected session's HEAD.
+        var startPoint = ""
+        if root != basePath {
+            let head = await bash(ops, machineId, "git rev-parse --verify HEAD", basePath)
+            if head.success {
+                let revision = head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard [40, 64].contains(revision.count), revision.allSatisfy(\.isHexDigit) else {
+                    return .failure(.failed("Failed to create worktree"))
+                }
+                startPoint = " \(revision)"
+            } else {
+                // An unborn main checkout can still create an orphan worktree.
+                let selected = await bash(ops, machineId, "git rev-parse --show-toplevel", basePath)
+                guard head.exitCode == 128, selected.success, selected.stdout == top.stdout else {
+                    return .failure(.failed(head.stderr.isEmpty ? "Failed to create worktree" : head.stderr))
+                }
+            }
+        }
+
+        func add(_ branch: String) async -> SessionBashResponse {
+            await bash(ops, machineId, "git worktree add -b \(branch) \(directory)/\(branch)\(startPoint)", root)
+        }
+        var result = await add(name)
         if result.success {
-            return .success(Created(path: "\(basePath)/\(directory)/\(name)", branch: name))
+            return .success(Created(path: "\(root)/\(directory)/\(name)", branch: name))
         }
         if result.stderr.contains("already exists") {
             for suffix in 2...4 {
                 let numbered = "\(name)-\(suffix)"
-                result = await bash(ops, machineId, "git worktree add -b \(numbered) \(directory)/\(numbered)", basePath)
+                result = await add(numbered)
                 if result.success {
-                    return .success(Created(path: "\(basePath)/\(directory)/\(numbered)", branch: numbered))
+                    return .success(Created(path: "\(root)/\(directory)/\(numbered)", branch: numbered))
                 }
             }
         }
