@@ -14,7 +14,7 @@
     <string name="compute_empty_manage">Afegeix un ordinador perquè els agents tinguin on treballar.</string>
     <string name="compute_empty_use">Encara no s’ha unit cap ordinador a aquest servidor. Pots afegir-ne un de privat teu.</string>
     <string name="compute_computers_title">Ordinadors</string>
-    <string name="compute_computers_footer_manage">Els agents trien un ordinador i s’hi uneixen. Un ordinador compartit el poden fer servir els agents de qualsevol membre; un de privat, només els del seu propietari.</string>
+    <string name="compute_computers_footer_manage">Els agents trien un ordinador i s’hi uneixen. Un ordinador compartit el poden fer servir els agents de qualsevol membre; un de privat, només els de qui n’és titular.</string>
     <string name="compute_computers_footer_use">Els agents trien un ordinador i s’hi uneixen. Pots afegir un ordinador privat teu.</string>
     <string name="compute_no_computers">Encara no s’ha unit cap ordinador.</string>
     <string name="compute_add">Afegeix un ordinador</string>
@@ -59,7 +59,7 @@
     <string name="compute_create_failed">No hi ha ordre d’instal·lació</string>
     <string name="compute_no_command">Happy Cloud no ha enviat cap ordre d’instal·lació.</string>
     <string name="compute_create">Crea l’ordre d’instal·lació</string>
-    <string name="compute_install_shared">Executa-ho com a administrador a l\'ordinador que faran servir els agents del servidor. Instal·la el supervisor de Happy per a tot el sistema i uneix l\'ordinador com a compartit.</string>
+    <string name="compute_install_shared">Executa-ho amb privilegis d\'administració a l\'ordinador que faran servir els agents del servidor. Instal·la el supervisor de Happy per a tot el sistema i uneix l\'ordinador com a compartit.</string>
     <string name="compute_install_private">Executa-ho al teu propi ordinador, amb la teva sessió. Instal·la el supervisor de Happy i uneix l’ordinador com a teu.</string>
     <string name="compute_command_note">L’ordre funciona una sola vegada i conté un secret, així que no la comparteixis.</string>
     <string name="compute_expires">Caduca el %1$s</string>

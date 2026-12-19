@@ -61,7 +61,7 @@
     <string name="messaging_join">Uneix-t’hi</string>
     <string name="messaging_browse_empty">No hi ha cap altre canal públic per unir-s’hi.</string>
     <string name="messaging_loading">S’està carregant…</string>
-    <string name="messaging_admin">Administrador</string>
+    <string name="messaging_admin">Admin</string>
     <string name="messaging_remove_member">Treu del canal</string>
     <string name="messaging_archive">Arxiva el canal</string>
     <string name="messaging_archive_title">Vols arxivar #%1$s?</string>

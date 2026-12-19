@@ -158,7 +158,7 @@
     <string name="pipelines_triggers_footer">Questi agenti la avviano con run_pipeline finché è attiva.</string>
     <string name="pipelines_triggers_none">Ancora nessun agente può avviarla.</string>
     <string name="pipelines_permissions">Permessi</string>
-    <string name="pipelines_permissions_footer">Il massimo concedibile a qualsiasi nodo. Ogni nodo ha solo ciò che elenca lui stesso.</string>
+    <string name="pipelines_permissions_footer">Il massimo concedibile a qualsiasi nodo. Ogni nodo ha solo ciò che elenca.</string>
     <string name="pipelines_permissions_none">Nulla concesso: i suoi nodi possono solo calcolare.</string>
     <string name="pipelines_node_permissions">Permessi di ogni nodo</string>
     <string name="pipelines_nothing_granted">Nulla concesso</string>
