@@ -23,6 +23,7 @@
     <string name="cloud_chat_step_skip">略過</string>
     <string name="cloud_chat_step_later">稍後</string>
     <string name="cloud_chat_step_approved">已在這支手機上核准</string>
+    <string name="cloud_chat_step_continued">下方繼續</string>
     <string name="cloud_chat_step_working">進行中</string>
     <string name="cloud_chat_step_connecting">正在連線</string>
     <string name="cloud_chat_step_connect_later">稍後可在設定中連接。</string>

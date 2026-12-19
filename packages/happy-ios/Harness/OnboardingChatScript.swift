@@ -53,8 +53,15 @@ actor OnboardingChatScript {
 
     /// How long the agent takes to answer.
     private let pace: Double
+    /// Every options input takes words too (`-chatTextOpen`), as a server may open any of them.
+    private let wordsToo: Bool
 
-    init(lines: [Line], upTo: Int? = nil, holds: Bool = false, avatar: String = "founder", pace: Double = 1.4) {
+    /// A server before the setup steps (`-chatOld`): it says neither `text_open` nor whose face the agent has.
+    private let old: Bool
+
+    init(lines: [Line], upTo: Int? = nil, holds: Bool = false, avatar: String = "founder", pace: Double = 1.4, wordsToo: Bool = false, old: Bool = false) {
+        self.wordsToo = wordsToo
+        self.old = old
         self.lines = lines
         self.pace = pace
         played = min(lines.count, max(0, (upTo ?? -1) + 1))
@@ -82,6 +89,10 @@ actor OnboardingChatScript {
         case "skipped":
             lines.append(Line(role: "user", text: "Skipped", kind: "step", step: step, outcome: "skipped"))
             lines.append(Line(role: "agent", text: "Skipped. It’s in Settings whenever you want it.", kind: "reply", options: ["Go on", "Not now"]))
+        case "continued":
+            // Asked about in between: the step is offered again, and that card is the live one.
+            lines.append(Line(role: "user", text: "Can I do this later?", kind: "typed"))
+            lines.append(Line(role: "agent", text: "Yes, it stays in Settings. It is still here when you want it.", kind: "reply", step: step, focus: focus))
         default: break
         }
         return lines
@@ -160,8 +171,21 @@ actor OnboardingChatScript {
                 }
             }
         }
-        return ["status": status, "items": (min(seen, played)..<played).map(item), "input": input, "awaiting": awaiting,
-                "avatar": avatar, "text_open": true, "server": server, "cursor": String(played)]
+        // Words are taken only where the agent's input offers them: a text input, or one the
+        // recording's person typed an answer to (a question under a step's card).
+        let typedNext = played < lines.count && lines[played].role == "user" && lines[played].kind == "typed"
+        var open = status == "waiting" && !(awaiting is NSNull) && (input["kind"] as? String == "text" || typedNext)
+        if status == "waiting", input["kind"] as? String == "options", wordsToo {
+            input["text"] = ["placeholder": "Or say it in your own words"]
+            open = true
+        }
+        var body: [String: Any] = ["status": status, "items": (min(seen, played)..<played).map(item), "input": input, "awaiting": awaiting,
+                                   "server": server, "cursor": String(played)]
+        if !old {
+            body["avatar"] = avatar
+            body["text_open"] = open
+        }
+        return body
     }
 
     /// `GET …/onboarding-chat?after&wait`: at once when something is new, else after the wait (a second at most here).

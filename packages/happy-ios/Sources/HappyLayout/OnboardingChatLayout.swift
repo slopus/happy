@@ -252,17 +252,29 @@ public enum OnboardingChatLayout {
         return (rows.isEmpty ? 0 : y + Metrics.footerPadding.bottom, frames)
     }
 
-    /// The footer with open text: the options over the text bar, the bar
-    /// on the floor.
-    /// `answer`: the tallest bubble an option would make as the person's
-    /// answer. The options keep at least that bubble's room (a turn's gap
-    /// and the bubble), so the one tapped turns into its bubble in the room
-    /// they had and nothing above moves.
-    public static func openFooter(options labels: [CGSize], column: CGRect, answer: CGFloat = 0) -> (height: CGFloat, frames: [CGRect]) {
-        let placed = options(labels, column: column)
-        guard !labels.isEmpty else { return (openFooter(over: 0), placed.frames) }
-        let least = answer > 0 ? Metrics.turnGap + answer + Metrics.footerPadding.bottom : 0
-        return (openFooter(over: max(placed.height, least)), placed.frames)
+    /// The lane under the transcript, on a server with setup steps: how
+    /// tall the footer is for what the agent waits for. One place for all
+    /// of it: the options or the looks at its top, right under the agent's
+    /// words (`over`: their height with the footer's padding; 0: none), and
+    /// the text bar on its floor where the input takes words (`bar`), 8
+    /// under them, never over them.
+    ///
+    /// While the agent waits (`waits`) the lane is never less than what
+    /// follows the answer: the person's bubble (`answer`: the tallest an
+    /// option would make, one line for words; 0 where a card is the answer)
+    /// a turn's gap under, and the agent's dots a turn's gap under that. So
+    /// the answer and the dots come into room the lane already had, and
+    /// nothing above them moves when the options or the bar go.
+    ///
+    /// With an answer on its way (`sent`) the dots come next, and their
+    /// room is there before them: a long answer raises the transcript as
+    /// it lands, and the agent's dots and face come in where they stay.
+    public static func lane(over: CGFloat, bar: Bool, answer: CGFloat, waits: Bool, sent: Bool = false) -> CGFloat {
+        let floor = Metrics.footerPadding.bottom
+        let natural = bar ? openFooter(over: over) : max(over, floor)
+        let dots = Metrics.turnGap + Metrics.typing.height
+        if waits { return max(natural, (answer > 0 ? Metrics.turnGap + answer : 0) + dots + floor) }
+        return sent ? max(natural, dots + floor) : natural
     }
 
     /// The footer's height with open text and something `over` tall (its
@@ -301,13 +313,14 @@ public enum OnboardingChatLayout {
     /// The screen: the transcript from the top to the footer, the footer
     /// on the keyboard or the safe area's bottom, whichever is higher.
     /// `keyboardTop` is the keyboard's top in the view; nil while it is
-    /// down. The transcript ends `restingFooter` over that line however
-    /// little the footer holds, and higher only for a taller one (options
-    /// in two rows).
-    public static func screen(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat?, footer: CGFloat) -> (transcript: CGRect, footer: CGRect) {
+    /// down. The transcript ends `resting` over that line however little
+    /// the footer holds (the text bar's room; 0 where the footer is a
+    /// `lane`, which says its own), and higher only for a taller one
+    /// (options in two rows).
+    public static func screen(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat?, footer: CGFloat, resting: CGFloat = restingFooter) -> (transcript: CGRect, footer: CGRect) {
         let floor = min(size.height - safeArea.bottom, keyboardTop ?? size.height)
         let footerFrame = CGRect(x: 0, y: floor - footer, width: size.width, height: footer)
-        return (CGRect(x: 0, y: 0, width: size.width, height: max(0, floor - max(footer, restingFooter))), footerFrame)
+        return (CGRect(x: 0, y: 0, width: size.width, height: max(0, floor - max(footer, resting))), footerFrame)
     }
 
     /// The dots' hop: each rises `dotHop` and lands, a beat after the one

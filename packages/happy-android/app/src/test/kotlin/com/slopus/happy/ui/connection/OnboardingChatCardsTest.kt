@@ -19,6 +19,7 @@ import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatLook
+import com.slopus.happy.connection.ChatMessage
 import com.slopus.happy.connection.ChatOption
 import com.slopus.happy.connection.ChatRole
 import com.slopus.happy.connection.ChatStatus
@@ -50,6 +51,7 @@ class OnboardingChatCardsTest {
     private val phases = listOf(
         SetupStepCard.Phase.Pending, SetupStepCard.Phase.Working, SetupStepCard.Phase.Waiting, SetupStepCard.Phase.Done("Connected GitHub as sam"),
         SetupStepCard.Phase.Done("Paired Sam's MacBook Pro (scanned the colorful H from the phone)"), SetupStepCard.Phase.Skipped,
+        SetupStepCard.Phase.Continued,
     )
     private val steps = listOf("computer" to null, "inference" to null, "plugins" to "github", "plugins" to "gitlab", "plugins" to null, "teammates" to null, "payment" to null)
 
@@ -108,7 +110,7 @@ class OnboardingChatCardsTest {
     private val offer = listOf(ChatItem("a1", ChatRole.Agent, "Sign in with your ChatGPT account here.", null, "t", offersStep = "inference"))
 
     @Test fun theCardSitsUnderItsMessageOnTheAgentsSideWithTheFaceBesideTheMessage() {
-        screen(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1", textOpen = true, avatar = ChatAvatar.Founder))
+        screen(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1", textOpen = true, steady = true, avatar = ChatAvatar.Founder))
         val face = rule.node(SetupStepCardTags.FACE).bounds
         val card = rule.node(SetupStepCardTags.card("a1")).bounds
         // The column is 20 in; the face 28, then 8: every agent row starts 36 further in.
@@ -120,12 +122,36 @@ class OnboardingChatCardsTest {
         val words = rule.onNodeWithText("Sign in with your ChatGPT account here.", useUnmergedTree = true).bounds
         assertEquals(true, words.bottom < card.top)
         assertEquals(true, face.top < words.top)
-        // Open text: the field is there under an open step.
+        // The server offers words under the step: the field is there.
         rule.node(OnboardingChatTags.FIELD).assertExists()
     }
 
+    @Test fun theFieldIsOnlyWhereWordsAreOfferedAndNeverUnderTheOptions() {
+        val asked = listOf(ChatItem("a1", ChatRole.Agent, "What brought you to Happy?", null, "t"))
+        val options = ChatInput.Options(listOf("Build something", "Run my coding agents from anywhere", "Help my team ship", "Hand off busywork", "Just curious").mapIndexed { i, label -> ChatOption("o$i", label) })
+        var state by mutableStateOf(OnboardingChatState(items = asked, status = ChatStatus.Waiting, input = options, awaiting = "a1", steady = true, avatar = ChatAvatar.Founder))
+        rule.setHappyContent { OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = {}) }
+        // Options alone: no field at all.
+        rule.node(OnboardingChatTags.FIELD).assertDoesNotExist()
+        val alone = rule.node(OnboardingChatTags.OPTIONS).bounds
+        val words = rule.onNodeWithText("What brought you to Happy?", useUnmergedTree = true).bounds
+        assertEquals(true, words.bottom < alone.top)
+        // Words offered too: the field comes under the options, the two apart.
+        state = state.copy(input = options.copy(placeholder = "Or say it in your own words"), textOpen = true)
+        rule.waitForIdle()
+        val over = rule.node(OnboardingChatTags.OPTIONS).bounds
+        val field = rule.node(OnboardingChatTags.FIELD).bounds
+        assertEquals("the options end over the field", true, over.bottom < field.top)
+        rule.onNodeWithText("Or say it in your own words", useUnmergedTree = true).assertExists()
+        // The answer on its way: the field goes with the options.
+        state = state.copy(pending = PendingChatMessage("a1", ChatMessage.Text("Something else"), "Something else"))
+        rule.waitForIdle()
+        rule.node(OnboardingChatTags.FIELD).assertDoesNotExist()
+        rule.node(OnboardingChatTags.OPTIONS).assertDoesNotExist()
+    }
+
     @Test fun theCardKeepsItsPlaceAndSizeWhenItsStepIsDone() {
-        var state by mutableStateOf(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1", textOpen = true, avatar = ChatAvatar.Happy))
+        var state by mutableStateOf(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1", steady = true, avatar = ChatAvatar.Happy))
         rule.setHappyContent { OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = {}) }
         val before = rule.node(SetupStepCardTags.card("a1")).bounds
         // The server's own item for the step, and the agent waiting on nothing yet.
@@ -145,7 +171,7 @@ class OnboardingChatCardsTest {
         screen(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1"))
         rule.node(SetupStepCardTags.FACE).assertDoesNotExist()
         assertDp("card left", 20, rule.node(SetupStepCardTags.card("a1")).bounds.left)
-        // A server before open text: no field under a step's card.
+        // A server before the steps: no field under a step's card.
         rule.node(OnboardingChatTags.FIELD).assertDoesNotExist()
     }
 
@@ -167,7 +193,7 @@ class OnboardingChatCardsTest {
         val looks = Looks("system")
         val picked = mutableListOf<ChatOption>()
         val items = listOf(ChatItem("a1", ChatRole.Agent, "Pick a look for Happy.", null, "t"))
-        screen(OnboardingChatState(items = items, status = ChatStatus.Waiting, input = ChatInput.Theme(ChatLook.STANDARD), awaiting = "a1", textOpen = true), looks, picked)
+        screen(OnboardingChatState(items = items, status = ChatStatus.Waiting, input = ChatInput.Theme(ChatLook.STANDARD), awaiting = "a1", steady = true), looks, picked)
         val before = rule.node(SetupStepCardTags.THEMES).bounds
         rule.onNodeWithText("Use System").assertExists()
         rule.node(SetupStepCardTags.look("dark")).performClick()

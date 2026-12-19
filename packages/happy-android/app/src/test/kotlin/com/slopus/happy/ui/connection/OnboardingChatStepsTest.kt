@@ -37,9 +37,9 @@ class OnboardingChatStepsTest {
             result("r2", "teammates", skipped = true),
         )
         val cards = setupCards(items, mapOf("plugins:github" to SetupStepLive(SetupStepCard.Phase.Working, required = true)))
-        // Offered twice, the same on both cards.
-        assertEquals(SetupStepCard.Phase.Done("Paired Sam's MacBook Pro"), cards.getValue("a1").phase)
-        assertEquals(cards.getValue("a1").phase, cards.getValue("a2").phase)
+        // Offered twice: the newest card has what the step came to, the earlier says it goes on below.
+        assertEquals(SetupStepCard.Phase.Continued, cards.getValue("a1").phase)
+        assertEquals(SetupStepCard.Phase.Done("Paired Sam's MacBook Pro"), cards.getValue("a2").phase)
         assertEquals(SetupStepCard.Phase.Working, cards.getValue("a3").phase)
         assertTrue(cards.getValue("a3").required)
         assertEquals(SetupStepCard.Kind.GitHub, cards.getValue("a3").kind)
@@ -47,6 +47,32 @@ class OnboardingChatStepsTest {
         assertEquals(SetupStepCard.Phase.Skipped, cards.getValue("a4").phase)
         assertFalse(cards.getValue("a4").open)
         assertEquals(listOf("a1", "a2", "a3", "a4"), cards.keys.toList())
+    }
+
+    @Test fun aStepOfferedAgainLeavesTheEarlierCardContinuedBelow() {
+        val twice = listOf(agent("a1", step = "computer"), user("u1", "Does it need to stay on?", "a1"), agent("a2", step = "computer"))
+        var cards = setupCards(twice)
+        assertEquals(SetupStepCard.Phase.Continued, cards.getValue("a1").phase)
+        assertFalse("nothing to press on the earlier card", cards.getValue("a1").open)
+        assertEquals(SetupStepCard.Phase.Pending, cards.getValue("a2").phase)
+        assertTrue(cards.getValue("a2").open)
+        // What the phone knows between reads shows on the live card alone.
+        for (phase in listOf(SetupStepCard.Phase.Working, SetupStepCard.Phase.Waiting, SetupStepCard.Phase.Done(), SetupStepCard.Phase.Skipped)) {
+            cards = setupCards(twice, mapOf("computer" to SetupStepLive(phase, required = true)))
+            assertEquals(SetupStepCard.Phase.Continued, cards.getValue("a1").phase)
+            assertEquals(phase, cards.getValue("a2").phase)
+        }
+        // And so does what the step came to.
+        cards = setupCards(twice + result("r1", "computer", "Paired"), mapOf("computer" to SetupStepLive(SetupStepCard.Phase.Done())))
+        assertEquals(SetupStepCard.Phase.Continued, cards.getValue("a1").phase)
+        assertEquals(SetupStepCard.Phase.Done("Paired"), cards.getValue("a2").phase)
+        // A step that came to something and is offered once more: the first card keeps what it came to.
+        cards = setupCards(listOf(agent("a1", step = "teammates"), result("r1", "teammates", skipped = true), agent("a2", step = "teammates")))
+        assertEquals(SetupStepCard.Phase.Skipped, cards.getValue("a1").phase)
+        assertEquals(SetupStepCard.Phase.Pending, cards.getValue("a2").phase)
+        // Another step's card in between changes nothing for either.
+        cards = setupCards(listOf(agent("a1", step = "computer"), agent("a2", step = "inference"), agent("a3", step = "computer")))
+        assertEquals(listOf(SetupStepCard.Phase.Continued, SetupStepCard.Phase.Pending, SetupStepCard.Phase.Pending), cards.values.map { it.phase })
     }
 
     @Test fun aStepThePhoneApprovedWaitsUntilTheChatSaysItIsDone() {
@@ -86,27 +112,38 @@ class OnboardingChatStepsTest {
         assertEquals(listOf(0.dp, OnboardingChatSpec.gapTurn, OnboardingChatSpec.gapTurn, OnboardingChatSpec.gapRun), rows.map { it.gap })
     }
 
-    @Test fun openTextKeepsTheFieldAndAnswersTheNewestMessage() {
+    @Test fun theFieldShowsOnlyWhileTheInputOffersWords() {
         val items = listOf(agent("a1"), user("u1", "Just me", "a1"), agent("a2", step = "computer"))
-        val waiting = OnboardingChatState(items = items, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a2", textOpen = true)
-        // Under an open step's card: the field, nothing over it, and words go to the card's message.
-        assertTrue(waiting.textShown)
-        assertEquals(ChatInput.None, waiting.shownChoice)
-        assertEquals("a2", waiting.textReplyTo)
-        assertEquals(ChatInput.Step("computer"), waiting.awaitedStep)
-        // Options and looks stack over the field.
+        val card = OnboardingChatState(items = items, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a2", steady = true)
+        // A step's card alone, options alone, the looks: no field.
         val options = ChatInput.Options(listOf(ChatOption("a", "A")))
-        assertEquals(options, waiting.copy(input = options).shownChoice)
-        assertEquals(ChatInput.Theme(ChatLook.STANDARD), waiting.copy(input = ChatInput.Theme(ChatLook.STANDARD)).shownChoice)
-        // An answer on its way hides what was offered, never the field; the agent at work too.
-        val pending = waiting.copy(input = options, pending = PendingChatMessage("a2", ChatMessage.Option("a"), "A"))
+        assertFalse(card.textShown)
+        assertNull(card.textReplyTo)
+        assertFalse(card.copy(input = options).textShown)
+        assertFalse(card.copy(input = ChatInput.Theme(ChatLook.STANDARD)).textShown)
+        assertEquals(options, card.copy(input = options).shownChoice)
+        // The server offers words under the card: the field, nothing over it, and they go to the card's message.
+        val open = card.copy(textOpen = true)
+        assertTrue(open.textShown)
+        assertEquals(ChatInput.None, open.shownChoice)
+        assertEquals("a2", open.textReplyTo)
+        assertEquals(ChatInput.Step("computer"), open.awaitedStep)
+        // Options that take words too: the field under them, with their placeholder.
+        val both = open.copy(input = options.copy(placeholder = "Or say it in your own words"))
+        assertEquals(both.input, both.shownChoice)
+        assertTrue(both.textShown)
+        assertEquals("Or say it in your own words", both.placeholder)
+        // A text input is the field's own, whatever the server says of open text.
+        assertTrue(card.copy(input = ChatInput.Text("e.g. acme")).textShown)
+        // Once an answer is on its way the field goes with what was offered, and stays gone while the agent writes.
+        val pending = both.copy(pending = PendingChatMessage("a2", ChatMessage.Text("Something else"), "Something else"))
         assertEquals(ChatInput.None, pending.shownChoice)
-        assertTrue(pending.textShown)
-        assertTrue(waiting.copy(status = ChatStatus.Working, awaiting = null).textShown)
-        assertEquals("a2", waiting.copy(status = ChatStatus.Completable, awaiting = null, input = ChatInput.None).textReplyTo)
+        assertFalse(pending.textShown)
+        assertFalse(open.copy(status = ChatStatus.Working, awaiting = null).textShown)
+        assertNull(open.copy(status = ChatStatus.Completable, awaiting = null, input = ChatInput.None).textReplyTo)
         // Finishing, or past its limits: nothing more to say.
-        assertFalse(waiting.copy(completing = true).textShown)
-        assertFalse(waiting.copy(problem = ChatProblem.Limited).textShown)
+        assertFalse(open.copy(completing = true).textShown)
+        assertFalse(open.copy(problem = ChatProblem.Limited).textShown)
         // Before the agent's first message there is nothing to answer.
         assertFalse(OnboardingChatState(textOpen = true).textShown)
     }

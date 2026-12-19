@@ -25,6 +25,9 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
         /// Finished, with what it came to (`Connected GitHub (sam)`).
         case done(String)
         case skipped
+        /// Offered again further down before it came to anything: this card
+        /// is the earlier one, and says so. It never turns into a result.
+        case continued
     }
 
     /// The agent item it belongs to.
@@ -71,11 +74,13 @@ public struct SetupStepLive: Equatable, Sendable {
 extension OnboardingChatState {
     /// The cards of the transcript, by the agent item each belongs to.
     ///
-    /// A card's phase is its step's, not its message's: the chat's own item
-    /// for the step (`step`, after the card) settles it, and until then
-    /// `live` says what the server observes. So a step offered twice (the
-    /// person asked something in between) shows the same on both cards, and
-    /// neither changes size.
+    /// A card follows what comes after it for its step: the chat's own
+    /// item for the step (`step`) settles it with what the step came to.
+    /// The step offered again before that (the person asked something in
+    /// between) leaves the earlier card `continued`, for good: one card of
+    /// a step is live at a time, the newest, and only it follows `live`
+    /// (what the server observes) and shows the result. No card changes
+    /// size for any of it.
     public func setupCards(live: [String: SetupStepLive] = [:], acts: Bool = true) -> [String: SetupStepCard] {
         var cards: [String: SetupStepCard] = [:]
         for (index, item) in items.enumerated() where item.role == .agent {
@@ -83,8 +88,12 @@ extension OnboardingChatState {
             // A card narrowed to one plugin follows that plugin, else its gate.
             let known = item.offersFocus.flatMap { live[step + ":" + $0] } ?? live[step]
             var card = SetupStepCard(item: item.id, step: step, focus: item.offersFocus, phase: known?.phase ?? .pending, required: known?.required ?? false, acts: acts)
-            if let result = items[(index + 1)...].first(where: { $0.role == .user && $0.step?.id == step }), let outcome = result.step?.outcome {
-                card.phase = outcome == .skipped ? .skipped : .done(result.text)
+            // What comes first after it: the step's result, or the step offered again.
+            let next = items[(index + 1)...].first { ($0.role == .user && $0.step?.id == step) || ($0.role == .agent && $0.offersStep == step) }
+            if let next, next.role == .agent {
+                card.phase = .continued
+            } else if let outcome = next?.step?.outcome {
+                card.phase = outcome == .skipped ? .skipped : .done(next?.text ?? "")
             }
             cards[item.id] = card
         }

@@ -23,6 +23,7 @@
     <string name="cloud_chat_step_skip">Omet</string>
     <string name="cloud_chat_step_later">Més tard</string>
     <string name="cloud_chat_step_approved">Aprovat en aquest telèfon</string>
+    <string name="cloud_chat_step_continued">Continua més avall</string>
     <string name="cloud_chat_step_working">En curs</string>
     <string name="cloud_chat_step_connecting">Connectant</string>
     <string name="cloud_chat_step_connect_later">Connecta’l més tard a Configuració.</string>

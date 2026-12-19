@@ -42,6 +42,12 @@ data class SetupStepCard(
         data class Done(val label: String = "") : Phase
 
         data object Skipped : Phase
+
+        /**
+         * Offered again further down before it came to anything: this card is the earlier one, and says so.
+         * It never turns into a result.
+         */
+        data object Continued : Phase
     }
 
     val kind: Kind
@@ -84,22 +90,28 @@ enum class SetupStepAction {
 /**
  * The cards of [items], by the agent item each belongs to.
  *
- * A card's phase is its step's, not its message's: the chat's own item for
- * the step ([ChatItem.step], after the card) settles it, and until then
- * [live] says what the phone knows. So a step offered twice (the person
- * asked something in between) shows the same on both cards, and neither
- * changes size.
+ * A card follows what comes after it for its step: the chat's own item for
+ * the step ([ChatItem.step]) settles it with what the step came to. The
+ * step offered again before that (the person asked something in between)
+ * leaves the earlier card [SetupStepCard.Phase.Continued], for good: one
+ * card of a step is live at a time, the newest, and only it follows [live]
+ * (what the phone knows) and shows the result. No card changes size for
+ * any of it.
  */
 fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMap(), acts: Boolean = true): Map<String, SetupStepCard> {
     val cards = LinkedHashMap<String, SetupStepCard>()
     items.forEachIndexed { index, item ->
         val step = item.offersStep?.takeIf { item.role == ChatRole.Agent } ?: return@forEachIndexed
         val known = item.offersFocus?.let { live["$step:$it"] } ?: live[step]
-        val result = items.subList(index + 1, items.size).firstOrNull { it.role == ChatRole.User && it.step?.id == step }
+        // What comes first after it: the step's result, or the step offered again.
+        val next = items.subList(index + 1, items.size).firstOrNull {
+            (it.role == ChatRole.User && it.step?.id == step) || (it.role == ChatRole.Agent && it.offersStep == step)
+        }
         val phase = when {
-            result?.step == null -> known?.phase ?: SetupStepCard.Phase.Pending
-            result.step.skipped -> SetupStepCard.Phase.Skipped
-            else -> SetupStepCard.Phase.Done(result.text)
+            next == null -> known?.phase ?: SetupStepCard.Phase.Pending
+            next.role == ChatRole.Agent -> SetupStepCard.Phase.Continued
+            next.step?.skipped == true -> SetupStepCard.Phase.Skipped
+            else -> SetupStepCard.Phase.Done(next.text)
         }
         cards[item.id] = SetupStepCard(item.id, step, item.offersFocus, phase, known?.required ?: false, acts)
     }

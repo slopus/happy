@@ -31,6 +31,7 @@ extension Strings {
         static let later = "Later"
         static let cancel = "Cancel"
         static let approved = "Approved on this phone"
+        static let continued = "Continued below"
 
         static func words(_ card: SetupStepCard) -> Words {
             let name: String, body: String, primary: String, busy: String, waiting: String, skippedResult: String
@@ -101,6 +102,10 @@ extension Strings {
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: done, result: label.isEmpty ? done : label)
             case .skipped:
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: skipped, result: skippedResult)
+            case .continued:
+                // The earlier of two cards for one step: what it is, and where it went on.
+                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip,
+                             status: card.required ? required : optional, result: continued)
             }
         }
     }

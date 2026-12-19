@@ -26,6 +26,7 @@ class OnboardingChatContractTest {
         )
         assertEquals(ChatInput.Step("plugins", "github"), read.input)
         assertTrue(read.textOpen)
+        assertTrue(read.steady)
         assertEquals(ChatAvatar.Founder, read.avatar)
         assertEquals("plugins" to "github", read.items[0].offersStep to read.items[0].offersFocus)
         assertNull(read.items[0].step)
@@ -42,9 +43,22 @@ class OnboardingChatContractTest {
         assertEquals(listOf("system", "light", "dark"), ChatLook.STANDARD.map { it.id })
     }
 
+    @Test fun optionsMayTakeWordsToo() {
+        val both = chat(""""input":{"kind":"options","options":[{"id":"code","label":"Building software"}],"text":{"placeholder":"Or say it in your own words"}},"text_open":true""")
+        assertEquals(ChatInput.Options(listOf(ChatOption("code", "Building software")), placeholder = "Or say it in your own words"), both.input)
+        assertTrue(both.textOpen)
+        // Words offered with no placeholder of their own.
+        assertEquals(ChatInput.Options(listOf(ChatOption("code", "Building software"))), chat(""""input":{"kind":"options","options":[{"id":"code","label":"Building software"}],"text":{}},"text_open":true""").input)
+        // Options alone: the server says so, and it is still one with the steps.
+        val alone = chat(""""input":{"kind":"options","options":[{"id":"code","label":"Building software"}]},"text_open":false""")
+        assertFalse(alone.textOpen)
+        assertTrue(alone.steady)
+    }
+
     @Test fun aServerBeforeTheStepsReadsAsItDid() {
         val old = chat(""""input":{"kind":"options","options":[{"id":"code","label":"Building software"}]}""", """{"id":"a1","role":"agent","text":"Hi","option_id":null,"created_at":"t"}""")
         assertFalse(old.textOpen)
+        assertFalse(old.steady)
         assertNull(old.avatar)
         assertEquals(ChatInput.Options(listOf(ChatOption("code", "Building software"))), old.input)
         assertNull(old.items.single().offersStep)

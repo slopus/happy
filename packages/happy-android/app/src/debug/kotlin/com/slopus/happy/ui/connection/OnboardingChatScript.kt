@@ -36,7 +36,7 @@ import kotlinx.serialization.json.contentOrNull
  * Debug builds only: a recorded onboarding chat (`assets/onboarding/chat-phone.json`,
  * the interview's own recording: agent and user lines in order, each agent
  * line with the options, step or input it asked for) played as the server
- * would say it: open text, a face, setup steps answered by the server's own
+ * would say it: words taken only where its input offers them, a face, setup steps answered by the server's own
  * item once [finishStep] is told, the theme input and Complete. The agent's
  * tool calls in the recording are not the chat's and are left out. The
  * person's lines are whatever is sent; the recording's own are [next], for a
@@ -49,6 +49,8 @@ internal class ScriptedOnboardingChat(
     private val avatar: ChatAvatar? = ChatAvatar.Founder,
     /** Opens with this many of the recording's lines already said. */
     upTo: Int = 0,
+    /** Every options input takes words too, as a server may open any of them. */
+    private val wordsToo: Boolean = false,
 ) : OnboardingChatApi {
     class Line(val agent: Boolean, val text: String, val kind: String, val options: List<String>, val step: String?, val focus: String?, val skipped: Boolean, val raw: String)
 
@@ -134,14 +136,24 @@ internal class ScriptedOnboardingChat(
             else -> ChatStatus.Waiting
         }
         val waiting = status == ChatStatus.Waiting
+        var input = if (waiting) input(line) else ChatInput.None
+        // Words are taken only where the agent's input offers them: a text input, or one the recording's person typed
+        // an answer to (a question under a step's card).
+        val typedNext = lines.getOrNull(now.at)?.let { !it.agent && it.kind == "typed" } == true
+        var open = waiting && (input is ChatInput.Text || typedNext)
+        if (wordsToo && input is ChatInput.Options) {
+            input = input.copy(placeholder = "Or say it in your own words")
+            open = true
+        }
         return OnboardingChat(
             status = status,
             items = now.items.drop(seen),
-            input = if (waiting) input(line) else ChatInput.None,
+            input = input,
             server = SERVER,
             cursor = "${now.items.size}/${status.name}",
             awaiting = now.items.lastOrNull { it.role == ChatRole.Agent }?.id.takeIf { waiting },
-            textOpen = true,
+            textOpen = open,
+            steady = true,
             avatar = avatar,
         )
     }

@@ -59,15 +59,17 @@ class OnboardingChatOpenTextTest {
         assertNull(sent.pending)
         assertNull(sent.problem)
         assertEquals(card.id, sent.items.last { it.role == ChatRole.User }.replyTo)
-        // The agent answers and offers the step again; both cards are the one step's.
+        // The agent answers and offers the step again: that card is the live one, and the earlier says it goes on below.
         val again = withTimeout(5_000) { model.state.first { it.status == ChatStatus.Waiting && it.items.size > sent.items.size } }
         assertEquals(ChatInput.Step("computer"), again.input)
-        assertEquals(2, setupCards(again.items).values.count { it.step == "computer" && it.phase == SetupStepCard.Phase.Pending })
+        assertEquals(listOf(SetupStepCard.Phase.Continued, SetupStepCard.Phase.Pending), setupCards(again.items).values.filter { it.step == "computer" }.map { it.phase })
 
-        // The computer is paired: the server's own item, never an answer of the person's, settles both cards.
+        // The computer is paired: the server's own item, never an answer of the person's, settles the live card alone.
         script.finishStep("computer")
         val done = withTimeout(5_000) { model.state.first { s -> s.items.any { it.step?.id == "computer" } && s.status == ChatStatus.Waiting } }
-        assertTrue(setupCards(done.items).values.filter { it.step == "computer" }.all { it.phase is SetupStepCard.Phase.Done })
+        val cards = setupCards(done.items).values.filter { it.step == "computer" }
+        assertEquals(SetupStepCard.Phase.Continued, cards.first().phase)
+        assertTrue(cards.last().phase is SetupStepCard.Phase.Done)
         assertTrue(done.input is ChatInput.Options)
         launch(main) { model.hide() }.join()
     }

@@ -78,6 +78,7 @@ final class OnboardingChatStepsTests: XCTestCase {
     func testWithoutOpenTextTheBarIsOnlyForATextInput() throws {
         let options = try state(#""status":"waiting","items":[\#(agent("0"))],"input":{"kind":"options","options":[{"id":"a","label":"A"}]},"awaiting":"0""#)
         XCTAssertFalse(options.textOpen)
+        XCTAssertFalse(options.steady, "the chat as it was")
         XCTAssertFalse(options.textShown)
         XCTAssertNil(options.textReplyTo)
         let text = try state(#""status":"waiting","items":[\#(agent("0"))],"input":{"kind":"text","placeholder":null},"awaiting":"0""#)
@@ -88,34 +89,49 @@ final class OnboardingChatStepsTests: XCTestCase {
         XCTAssertNil(working.avatar)
     }
 
-    func testOpenTextAnswersTheLatestAgentItemWhateverItOffers() throws {
+    /// The bar shows only while the agent's input offers words: a text
+    /// input, or options or a card the server opens to them (`text_open`).
+    func testTheBarShowsOnlyWhileTheInputOffersWords() throws {
+        // Options alone, on a server with the steps: no bar.
+        let options = try state(#""status":"waiting","items":[\#(agent("0"))],"input":{"kind":"options","options":[{"id":"a","label":"A"}]},"awaiting":"0","text_open":false"#)
+        XCTAssertTrue(options.steady)
+        XCTAssertFalse(options.textShown)
+        XCTAssertNil(options.textReplyTo)
+        // Options that take words too: tap one or type, to the same message.
+        let either = try state(#""status":"waiting","items":[\#(agent("0"))],"input":{"kind":"options","options":[{"id":"a","label":"A"}],"text":{"placeholder":"Or say it"}},"awaiting":"0","text_open":true"#)
+        XCTAssertEqual(either.shownInput, .options([.init(id: "a", label: "A")], placeholder: "Or say it"))
+        XCTAssertTrue(either.textShown)
+        XCTAssertEqual(either.textReplyTo, "0")
+        XCTAssertEqual(either.textPlaceholder, "Or say it")
+        // A card that takes a question.
         let card = try state(#""status":"waiting","items":[\#(agent("0")),\#(user("1", replyTo: "0", "Hi")),\#(agent("2", #","offers_step":"computer""#))],"input":{"kind":"step","step":"computer"},"awaiting":"2","text_open":true"#)
         XCTAssertTrue(card.textShown)
         XCTAssertEqual(card.textReplyTo, "2")
+        XCTAssertNil(card.textPlaceholder)
         XCTAssertEqual(card.awaitedStep?.id, "computer")
-        // While the agent works, and while Complete is offered.
-        let working = try state(#""status":"working","items":[\#(agent("0")),\#(user("1", replyTo: "0", "Hi"))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
-        XCTAssertEqual(working.textReplyTo, "0")
-        let completable = try state(#""status":"completable","items":[\#(agent("0"))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
-        XCTAssertEqual(completable.textReplyTo, "0")
-        XCTAssertTrue(completable.completable)
-        // Not once it is over, and not before the agent's first words.
-        let completed = try state(#""status":"completed","items":[\#(agent("0"))],"input":{"kind":"none"},"awaiting":null,"text_open":false"#)
-        XCTAssertFalse(completed.textShown)
-        let empty = try state(#""status":"working","items":[],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
-        XCTAssertFalse(empty.textShown)
+        // A text input, whatever `text_open` says.
+        let text = try state(#""status":"waiting","items":[\#(agent("0"))],"input":{"kind":"text","placeholder":"https://x.com/…"},"awaiting":"0","text_open":false"#)
+        XCTAssertTrue(text.textShown)
+        XCTAssertEqual(text.textPlaceholder, "https://x.com/…")
+        // Not while the agent works, nor with Complete offered, nor once it is over.
+        for status in ["working", "completable", "completed"] {
+            let state = try state(#""status":"\#(status)","items":[\#(agent("0"))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
+            XCTAssertFalse(state.textShown, status)
+            XCTAssertNil(state.textReplyTo, status)
+        }
     }
 
-    /// The bar stays while words are on their way; nothing more goes out until they landed.
-    func testOpenTextKeepsTheBarWhileAnAnswerIsOnItsWay() throws {
-        var state = try state(#""status":"waiting","items":[\#(agent("0"))],"input":{"kind":"options","options":[{"id":"a","label":"A"}]},"awaiting":"0","text_open":true"#)
-        state.sending = .init(replyTo: "0", reply: .text("A question"))
+    /// Once the person has answered, the bar is gone until the agent offers it again.
+    func testTheBarGoesOnceAnAnswerIsOnItsWay() throws {
+        var state = try state(#""status":"waiting","items":[\#(agent("0"))],"input":{"kind":"options","options":[{"id":"a","label":"A"}],"text":{}},"awaiting":"0","text_open":true"#)
         XCTAssertTrue(state.textShown)
+        state.sending = .init(replyTo: "0", reply: .text("A question"))
+        XCTAssertFalse(state.textShown)
         XCTAssertNil(state.textReplyTo)
         XCTAssertEqual(state.shownInput, OnboardingChatInput.none)
     }
 
-    /// With open text one agent item takes several messages: only the same words to it say these landed.
+    /// Words beside options or a card: only words of the person's to that message, the same or new, say these landed.
     func testOpenTextSettlesWordsByTheWordsThemselves() throws {
         let state = try state(#""status":"waiting","items":[\#(agent("0")),\#(user("1", replyTo: "0", "First"))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
         let second = OnboardingChatPendingStore.Pending(replyTo: "0", reply: .text("Second"))
@@ -123,6 +139,9 @@ final class OnboardingChatStepsTests: XCTestCase {
         XCTAssertFalse(state.settles(second, by: nothing))
         let landed = try read(#""status":"working","items":[\#(user("2", replyTo: "0", "Second"))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
         XCTAssertTrue(state.settles(second, by: landed))
+        // Their words as the server kept them (trimmed, say): new with this read, to the same message.
+        let kept = try read(#""status":"working","items":[\#(user("2", replyTo: "0", "second"))],"input":{"kind":"none"},"awaiting":null,"text_open":false"#)
+        XCTAssertTrue(state.settles(second, by: kept))
         // A step's own item to the same message is not the person's words.
         let step = try read(#""status":"working","items":[\#(user("2", replyTo: "0", "Second", #","step":{"id":"computer","outcome":"done"}"#))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
         XCTAssertFalse(state.settles(second, by: step))
@@ -133,23 +152,56 @@ final class OnboardingChatStepsTests: XCTestCase {
     // MARK: Cards
 
     func testACardStaysWithTheMessageThatOfferedItAndFollowsItsStep() throws {
-        let offered = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"computer""#)),\#(user("1", replyTo: "0", "Does it need to stay on?")),\#(agent("2", #","offers_step":"computer""#))],"input":{"kind":"step","step":"computer"},"awaiting":"2","text_open":true"#)
+        let offered = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"computer""#))],"input":{"kind":"step","step":"computer"},"awaiting":"0","text_open":true"#)
         var cards = offered.setupCards()
-        XCTAssertEqual(Set(cards.keys), ["0", "2"])
+        XCTAssertEqual(Set(cards.keys), ["0"])
+        XCTAssertEqual(cards["0"]?.kind, .computer)
         XCTAssertEqual(cards["0"]?.phase, .pending)
-        XCTAssertEqual(cards["2"]?.kind, .computer)
-        XCTAssertTrue(cards["2"]?.open == true)
-        // What the server sees between reads shows on both.
+        // What the server sees between reads shows on it.
         cards = offered.setupCards(live: ["computer": SetupStepLive(phase: .waiting, required: false)])
         XCTAssertEqual(cards["0"]?.phase, .waiting)
-        XCTAssertEqual(cards["2"]?.phase, .waiting)
-        XCTAssertTrue(cards["2"]?.open == true)
-        // The chat's own item settles both, with what the step came to.
-        let done = try state(#""status":"working","items":[\#(agent("0", #","offers_step":"computer""#)),\#(user("1", replyTo: "0", "Does it need to stay on?")),\#(agent("2", #","offers_step":"computer""#)),\#(user("3", replyTo: "2", "Paired Sam's MacBook Pro", #","step":{"id":"computer","outcome":"done"}"#))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
+        XCTAssertTrue(cards["0"]?.open == true)
+        // The chat's own item settles it, with what the step came to.
+        let done = try state(#""status":"working","items":[\#(agent("0", #","offers_step":"computer""#)),\#(user("1", replyTo: "0", "Paired Sam's MacBook Pro", #","step":{"id":"computer","outcome":"done"}"#))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
         cards = done.setupCards(live: ["computer": SetupStepLive(phase: .pending)])
         XCTAssertEqual(cards["0"]?.phase, .done("Paired Sam's MacBook Pro"))
+        XCTAssertFalse(cards["0"]?.open == true)
+    }
+
+    /// The person asked something in between and the step was offered
+    /// again: the newest card is the live one, and the earlier says it
+    /// goes on below, whatever the step does after.
+    func testAStepOfferedAgainLeavesTheEarlierCardContinuedBelow() throws {
+        let twice = #"\#(agent("0", #","offers_step":"computer""#)),\#(user("1", replyTo: "0", "Does it need to stay on?")),\#(agent("2", #","offers_step":"computer""#))"#
+        let offered = try state(#""status":"waiting","items":[\#(twice)],"input":{"kind":"step","step":"computer"},"awaiting":"2","text_open":true"#)
+        var cards = offered.setupCards()
+        XCTAssertEqual(Set(cards.keys), ["0", "2"])
+        XCTAssertEqual(cards["0"]?.phase, .continued)
+        XCTAssertFalse(cards["0"]?.open == true, "nothing to press on the earlier card")
+        XCTAssertEqual(cards["2"]?.phase, .pending)
+        XCTAssertTrue(cards["2"]?.open == true)
+        // What the server sees between reads shows on the live card alone.
+        for phase in [SetupStepCard.Phase.working, .waiting, .done(""), .skipped] {
+            cards = offered.setupCards(live: ["computer": SetupStepLive(phase: phase, required: true)])
+            XCTAssertEqual(cards["0"]?.phase, .continued)
+            XCTAssertEqual(cards["2"]?.phase, phase)
+        }
+        // And so does what the step came to.
+        let done = try state(#""status":"working","items":[\#(twice),\#(user("3", replyTo: "2", "Paired Sam's MacBook Pro", #","step":{"id":"computer","outcome":"done"}"#))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
+        cards = done.setupCards(live: ["computer": SetupStepLive(phase: .done(""))])
+        XCTAssertEqual(cards["0"]?.phase, .continued)
         XCTAssertEqual(cards["2"]?.phase, .done("Paired Sam's MacBook Pro"))
-        XCTAssertFalse(cards["2"]?.open == true)
+        // A step that came to something and is offered once more: the first card keeps what it came to.
+        let again = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"teammates""#)),\#(user("1", replyTo: "0", "Skipped", #","step":{"id":"teammates","outcome":"skipped"}"#)),\#(agent("2", #","offers_step":"teammates""#))],"input":{"kind":"step","step":"teammates"},"awaiting":"2","text_open":true"#)
+        cards = again.setupCards(live: ["teammates": SetupStepLive(phase: .pending)])
+        XCTAssertEqual(cards["0"]?.phase, .skipped)
+        XCTAssertEqual(cards["2"]?.phase, .pending)
+        // Another step's card in between changes nothing for either.
+        let mixed = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"computer""#)),\#(agent("1", #","offers_step":"inference""#)),\#(agent("2", #","offers_step":"computer""#))],"input":{"kind":"step","step":"computer"},"awaiting":"2","text_open":true"#)
+        cards = mixed.setupCards()
+        XCTAssertEqual(cards["0"]?.phase, .continued)
+        XCTAssertEqual(cards["1"]?.phase, .pending)
+        XCTAssertEqual(cards["2"]?.phase, .pending)
     }
 
     func testASkippedStepAndAFocusedPlugin() throws {

@@ -49,7 +49,8 @@ final class WaitlistHarness {
         // conversation, with its setup steps' cards; `-chatScript card -card
         // <gate> [-focus github|gitlab] -phase pending|working|done|skipped`:
         // one card in one phase. `-chatUpTo <n>` starts with the lines up to
-        // the n-th said and `-chatHold` keeps the agent from going on;
+        // the n-th said and `-chatHold` keeps the agent from going on; `-chatTextOpen`
+        // opens every options input to words too;
         // `-stepWorking <gate>` shows that step's card working.
         var script: OnboardingChatScript?
         if let name = value("-chatScript") {
@@ -58,7 +59,8 @@ final class WaitlistHarness {
                 : OnboardingChatScript.recording("onboarding-chat-" + name)
             let played = OnboardingChatScript(lines: lines, upTo: name == "card" ? lines.count - 1 : value("-chatUpTo").flatMap(Int.init),
                                               holds: arguments.contains("-chatHold"), avatar: arguments.contains("-happyAvatar") ? "happy" : "founder",
-                                              pace: value("-chatPace").flatMap(Double.init) ?? (arguments.contains("-chatAuto") ? 3.4 : 1.4))
+                                              pace: value("-chatPace").flatMap(Double.init) ?? (arguments.contains("-chatAuto") ? 3.4 : 1.4),
+                                              wordsToo: arguments.contains("-chatTextOpen"), old: arguments.contains("-chatOld"))
             script = played
             // `-phase waiting`: the person's part done, the card waiting on the computer.
             let working = value("-stepWorking") ?? (name == "card" && (phase == "working" || phase == "waiting") ? value("-card") ?? "computer" : nil)

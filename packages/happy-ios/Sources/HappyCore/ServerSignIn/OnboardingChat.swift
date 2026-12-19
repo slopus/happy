@@ -97,7 +97,9 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
     /// No input at all: hidden, not disabled.
     case none
     case text(placeholder: String?)
-    case options([Option])
+    /// Options to tap. Where the server also takes words for them
+    /// (`text_open`, the input's `text`), `placeholder` is the text bar's.
+    case options([Option], placeholder: String? = nil)
     /// One setup step's card, under the agent's words; `focus` narrows a
     /// `plugins` card to one plugin.
     case step(id: String, focus: String?)
@@ -133,13 +135,16 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
         public static let standard = [Look(id: "system", label: "System"), Look(id: "light", label: "Light"), Look(id: "dark", label: "Dark")]
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, placeholder, options, step, focus, themes }
+    private enum CodingKeys: String, CodingKey { case kind, placeholder, options, step, focus, themes, text }
+    private struct Words: Decodable { var placeholder: String? }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(String.self, forKey: .kind) {
         case "text": self = .text(placeholder: try container.decodeIfPresent(String.self, forKey: .placeholder))
-        case "options": self = .options(try container.decode([Option].self, forKey: .options))
+        case "options":
+            let words = (try? container.decodeIfPresent(Words.self, forKey: .text)) ?? nil
+            self = .options(try container.decode([Option].self, forKey: .options), placeholder: words?.placeholder)
         case "step":
             guard let id = try? container.decodeIfPresent(String.self, forKey: .step), !id.isEmpty else { self = .none; return }
             self = .step(id: id, focus: try? container.decodeIfPresent(String.self, forKey: .focus))
@@ -209,7 +214,7 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public var server: CloudServer
     public var cursor: String
     public var answer: OnboardingChatAnswer?
-    /// The person may write at any point, whatever the agent is doing
+    /// The agent's input takes words too, beside what it offers
     /// (`text_open`); nil from a server that doesn't say.
     public var textOpen: Bool?
     /// nil from a server that doesn't say: no face is shown.
@@ -425,8 +430,14 @@ public struct OnboardingChatState: Equatable, Sendable {
     public var input: OnboardingChatInput = .none
     /// The agent item the input answers.
     public var awaiting: String?
-    /// The server takes words at any point (`text_open`).
+    /// What the agent waits for takes words too, beside the options or the
+    /// card it offers (`text_open`): the text bar shows with them.
     public private(set) var textOpen = false
+    /// The server is one with setup steps (it says `text_open`, or whose
+    /// face the agent has): under the transcript is one steady lane, where
+    /// an input coming or going moves nothing. One before them keeps the
+    /// chat as it was.
+    public private(set) var steady = false
     /// Whose face the agent has; nil until a read says.
     public var avatar: InterviewAvatar?
     public var server: CloudServer?
@@ -462,25 +473,27 @@ public struct OnboardingChatState: Equatable, Sendable {
     }
 
     /// The agent item words typed now would answer; nil: nothing can be
-    /// typed. With open text that is the latest agent item, whatever it
-    /// offers and whether or not the agent is working; else the item a text
-    /// input waits on.
+    /// typed. Words are taken only while the agent's input offers them: a
+    /// text input, or any other the server opens to text (`text_open`).
     public var textReplyTo: String? {
-        guard !signedOut, !completing, sending == nil else { return nil }
-        if case .read? = problem { return nil }
-        if textOpen, status != nil, status != .completed { return items.last(where: { $0.role == .agent })?.id }
-        if case .text = shownInput { return awaiting }
-        return nil
+        guard !signedOut, !completing else { return nil }
+        switch shownInput {
+        case .none: return nil
+        case .text: return awaiting
+        default: return textOpen ? awaiting : nil
+        }
     }
 
-    /// The text bar shows: with open text it stays up while an answer is on
-    /// its way and while the agent works, so it never comes and goes.
-    public var textShown: Bool {
-        if textOpen, !signedOut, !completing, status != nil, status != .completed {
-            if case .read? = problem { return false }
-            return items.contains { $0.role == .agent }
+    /// The text bar shows: only while the agent's input offers it. Once
+    /// the person has answered it is gone until the agent offers it again.
+    public var textShown: Bool { textReplyTo != nil }
+
+    /// The text bar's placeholder, as the input shown gives one.
+    public var textPlaceholder: String? {
+        switch shownInput {
+        case .text(let placeholder), .options(_, let placeholder): placeholder
+        default: nil
         }
-        return textReplyTo != nil
     }
 
     /// Complete shows under the last agent item.
@@ -491,12 +504,15 @@ public struct OnboardingChatState: Equatable, Sendable {
     /// (it no longer waits on that message). Either way it is settled, so
     /// the answer sent and the transcript's item never show together.
     func settles(_ pending: OnboardingChatPendingStore.Pending, by read: OnboardingChatRead) -> Bool {
-        // With open text one agent item may take several messages, and words
-        // are taken while the agent works: only the same words to the same
-        // item say this one landed (the server takes those as one message).
-        if read.textOpen ?? textOpen, case .text(let words) = pending.reply {
-            let same = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo && item.step == nil && item.text == words }
-            return read.items.contains(where: same) || items.contains(where: same)
+        // Where words go beside options or a card, the item they answer has
+        // other items of the person's too (the step's own, words sent to it
+        // before): only words of theirs to that item, the same or new with
+        // this read, say this one landed.
+        if steady || read.textOpen != nil, case .text(let words) = pending.reply {
+            let own = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo && item.step == nil }
+            let known = Set(items.map(\.id))
+            let came = read.items + [read.answer?.item].compactMap { $0 }
+            return came.contains { own($0) && ($0.text == words || !known.contains($0.id)) } || items.contains { own($0) && $0.text == words }
         }
         let answered = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo }
         if read.items.contains(where: answered) || items.contains(where: answered) { return true }
@@ -510,6 +526,7 @@ public struct OnboardingChatState: Equatable, Sendable {
         if let item = read.answer?.item, known.insert(item.id).inserted { items.append(item) }
         status = read.status
         textOpen = read.textOpen ?? false
+        if read.textOpen != nil || read.avatar != nil { steady = true }
         if let face = read.avatar { avatar = face }
         input = read.status == .waiting ? read.input : .none
         let asking = read.status == .waiting ? read.awaiting : nil

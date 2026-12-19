@@ -2,6 +2,7 @@ package com.slopus.happy.ui.connection
 
 import android.os.Bundle
 import android.widget.Toast
+import androidx.compose.ui.semantics.getOrNull
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -62,6 +63,9 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
         if (savedInstanceState == null) prefs.edit().clear().apply()
         setContent {
             val fixture = viewModel { ChatFixture(scene, intent, { assets.open("onboarding/chat-phone.json").bufferedReader().use { it.readText() } }, PrefsPendingAnswers(prefs)) }
+            fixture.rows = ::rowBounds
+            fixture.density = resources.displayMetrics.density
+            fixture.trace = intent.getBooleanExtra("trace", false)
             val model = fixture.model
             val look by (fixture.host?.look ?: fixture.look).collectAsStateWithLifecycle()
             val preference = when (look) {
@@ -109,16 +113,49 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
             }
         }
     }
+
+    /**
+     * Each transcript row's top and height in the window, by its key, as laid out and animated now
+     * ([OnboardingChatTags.row]); and under `@options`, `@field` and `@face<n>` what the lane holds and the faces.
+     */
+    private fun rowBounds(): Map<String, Pair<Float, Float>> {
+        fun roots(view: android.view.View): List<androidx.compose.ui.node.RootForTest> =
+            listOfNotNull(view as? androidx.compose.ui.node.RootForTest) + ((view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).flatMap { roots(group.getChildAt(it)) } } ?: emptyList())
+        val found = HashMap<String, Pair<Float, Float>>()
+        var faces = 0
+        fun walk(node: androidx.compose.ui.semantics.SemanticsNode) {
+            val tag = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)
+            val name = when {
+                tag == null -> null
+                tag.startsWith(ROW) -> tag.removePrefix(ROW)
+                // Beside the rows: what the lane holds and the faces, `@` first so no row is taken for one.
+                tag == OnboardingChatTags.OPTIONS || tag == SetupStepCardTags.THEMES -> "@options"
+                tag == OnboardingChatTags.FIELD -> "@field"
+                tag == SetupStepCardTags.FACE -> "@face${faces++}"
+                else -> null
+            }
+            // Composed and not laid out yet, it is nowhere and no size: not on screen.
+            if (name != null && node.size.height > 0) found[name] = node.positionInRoot.y to node.size.height.toFloat()
+            node.children.forEach(::walk)
+        }
+        roots(window.decorView).forEach { walk(it.semanticsOwner.unmergedRootSemanticsNode) }
+        return found
+    }
+
+    private companion object {
+        val ROW = OnboardingChatTags.row("")
+    }
 }
 
 /**
  * One fixture's chat, model and steps, kept over a rotation. Beside the scenes above:
  * `phone`, the recorded interview ([ScriptedOnboardingChat]) with its setup steps played by
  * [ScriptStepHost] (`--ei upTo n` opens with n of its lines said, `--el pace ms` is the agent's
- * time over a turn, `--ez auto true` plays the person's lines too, logging `TOUR SHOT nn-what`
- * at each place worth a picture); `card`, one step's card under its message
+ * time over a turn, `--ez textOpen true` has every options input take words too, `--ez trace true` logs every frame's rows as
+ * `TOUR`'s `TRACE` lines, `--ez auto true` plays the person's lines too, logging `TOUR SHOT nn-what`
+ * at each place worth a picture and `TOUR HOLD` with how far anything moved); `card`, one step's card under its message
  * (`--es card computer|inference|github|gitlab|plugins|teammates|other`,
- * `--es phase pending|working|waiting|done|skipped`, `--ez required true`); and `theme`, the
+ * `--es phase pending|working|waiting|done|skipped|continued`, `--ez required true`); and `theme`, the
  * theme input. Everywhere `--es theme light|dark` is the look it opens in, `--es avatar
  * happy|none` the face, and `--es type "words"` sends words once the field takes them.
  */
@@ -130,7 +167,7 @@ internal class ChatFixture(scene: String, intent: android.content.Intent, record
         else -> ChatAvatar.Founder
     }
     private val script = if (scene == "phone") {
-        ScriptedOnboardingChat(recording(), intent.getLongExtra("pace", 1500), avatar, intent.getIntExtra("upTo", 0))
+        ScriptedOnboardingChat(recording(), intent.getLongExtra("pace", 1500), avatar, intent.getIntExtra("upTo", 0), wordsToo = intent.getBooleanExtra("textOpen", false))
     } else {
         null
     }
@@ -146,61 +183,162 @@ internal class ChatFixture(scene: String, intent: android.content.Intent, record
     private val api: OnboardingChatApi = script ?: card ?: if (scene == "theme") CardScene.theme(avatar) else FakeOnboardingChat(scene)
     val model = OnboardingChatModel(api, FakeOnboardingChat.SERVER.id, answers)
 
-    /** Plays the person's lines of the recording, as someone would: a moment to read, then the answer. */
+    /** Where each row of the transcript is in the window, by its key: its top and its height, in px. The activity's to give. */
+    var rows: () -> Map<String, Pair<Float, Float>> = { emptyMap() }
+    var density = 1f
+    var trace = false
+
+    /**
+     * Plays the person's lines of the recording, as someone would: a moment to read, then the answer. At each answer
+     * and each change of a card it logs `TOUR HOLD <what>` with how far what was on screen went, in dp: `moved` the
+     * transcript as a whole (0: nothing moved), `shift` any row against the others, `grew` any row's size, and `peak`
+     * the furthest any row was from its place in any frame on the way; `dots` says the agent's dots were in by then.
+     * A typed message is a new row, so `moved` is that row and `beyond` anything more.
+     */
     suspend fun play(done: (CloudServer) -> Unit) {
         val script = script ?: return
         val host = host ?: return
         var shot = 0
-        suspend fun shoot(what: String, settle: Long = 1100) {
+        var before = emptyMap<String, Pair<Float, Float>>()
+        var peak = 0f
+        var watching: kotlinx.coroutines.Job? = null
+        fun transcript() = rows().filterKeys { !it.startsWith("@") }
+        fun dp(px: Float) = "%.1f".format(px / density)
+        fun watch() {
+            before = transcript()
+            peak = 0f
+            watching?.cancel()
+            watching = viewModelScope.launch {
+                while (true) {
+                    kotlinx.coroutines.android.awaitFrame()
+                    val now = rows()
+                    for ((key, was) in before) now[key]?.let { peak = maxOf(peak, kotlin.math.abs(it.first - was.first), kotlin.math.abs(it.second - was.second)) }
+                }
+            }
+        }
+        // The faces, the whole way, frame by frame: each stays where it is in its row, and for the half second after it
+        // comes its row's foot stays where it came. One that came from anywhere else would show here as `face`.
+        var travel = 0f
+        var seen = 0
+        val faces = viewModelScope.launch {
+            class Face(val within: Float, val foot: Float, val since: Long)
+            val known = HashMap<String, Face>()
+            var last = ""
+            while (true) {
+                val at = kotlinx.coroutines.android.awaitFrame()
+                val now = rows()
+                val line = now.entries.sortedBy { it.value.first }.joinToString(" ") { "${it.key}:${dp(it.value.first)}+${dp(it.value.second)}" }
+                if (line != last && trace) android.util.Log.i("ChatTour", "TRACE ${at / 1_000_000 % 100000} $line")
+                last = line
+                val agents = now.filterKeys { it.startsWith("agent-") }
+                for ((_, face) in now.filterKeys { it.startsWith("@face") }) {
+                    val (key, row) = agents.entries.firstOrNull { face.first >= it.value.first - 1 && face.first <= it.value.first + it.value.second } ?: continue
+                    val foot = row.first + row.second
+                    val first = known.getOrPut(key) { Face(face.first - row.first, foot, at) }
+                    travel = maxOf(travel, kotlin.math.abs(face.first - row.first - first.within))
+                    if (at - first.since < 500_000_000L) travel = maxOf(travel, kotlin.math.abs(foot - first.foot))
+                    seen++
+                }
+            }
+        }
+        /** What the lane holds now: the options or the looks, the field, and the room between them where both show. */
+        fun lane(index: Int) {
+            val now = rows()
+            val options = now["@options"]
+            val field = now["@field"]
+            val gap = if (options != null && field != null) dp(field.first - options.first - options.second) else "-"
+            android.util.Log.i("ChatTour", "TOUR LANE $index options=${if (options != null) 1 else 0} field=${if (field != null) 1 else 0} gap=$gap")
+        }
+        /** How far what was on screen at the last answer went since, for the agent's words and its next input: up (negative) only. */
+        fun said(index: Int) {
+            if (before.isEmpty()) return
+            val now = transcript()
+            val moves = before.mapNotNull { (key, was) -> now[key]?.let { it.first - was.first } }.sorted()
+            android.util.Log.i("ChatTour", "TOUR SAID $index moved=${dp(moves.getOrNull(moves.size / 2) ?: 0f)} face=${dp(travel)}")
+            travel = 0f
+        }
+        fun hold(what: String) {
+            val after = transcript()
+            val moves = before.mapNotNull { (key, was) -> after[key]?.let { it.first - was.first to it.second - was.second } }
+            val moved = moves.map { it.first }.sorted().getOrNull(moves.size / 2) ?: 0f
+            val shift = moves.maxOfOrNull { kotlin.math.abs(it.first - moved) } ?: 0f
+            val grew = moves.maxOfOrNull { kotlin.math.abs(it.second) } ?: 0f
+            val state = model.state.value
+            val dots = if (state.status == ChatStatus.Working && state.pending == null) 1 else 0
+            var line = "TOUR HOLD $what moved=${dp(moved)} shift=${dp(shift)} grew=${dp(grew)} peak=${if (what == "typed") "-" else dp(peak)} dots=$dots rows=${moves.size}"
+            if (what == "typed") {
+                val row = after.filterKeys { it.startsWith("user-") && it !in before }.values.firstOrNull()?.second ?: 0f
+                line += " row=${dp(row)} beyond=${dp(kotlin.math.abs(moved) - row)}"
+            }
+            android.util.Log.i("ChatTour", "$line face=${dp(travel)}")
+            travel = 0f
+        }
+        suspend fun shoot(what: String, settle: Long = 1100, held: String? = null) {
             delay(settle)
+            held?.let(::hold)
             android.util.Log.i("ChatTour", "TOUR SHOT %02d-%s".format(++shot, what))
             delay(1500)
         }
         suspend fun settled() = model.state.first { it.status != ChatStatus.Working && it.pending == null && it.items.isNotEmpty() }
+        var turn = 0
         while (true) {
+            watching?.cancel()
             val state = settled()
             delay(250)
             if (model.state.value != state) continue
             if (state.status == ChatStatus.Completable) {
-                shoot("completable")
+                delay(900)
+                said(turn)
+                android.util.Log.i("ChatTour", "TOUR FACE samples=$seen")
+                shoot("completable", 200)
                 model.complete(done)
                 shoot("completing", 300)
+                faces.cancel()
                 return
             }
             val line = script.next ?: return
             val asked = state.input
+            // Its motion over: the message landed, its input in.
+            delay(900)
+            said(turn)
+            lane(turn)
+            turn++
             when {
                 line.kind == "step" -> {
                     val card = setupCards(state.items).values.last { it.step == line.step && it.open }
-                    shoot("${card.step}-pending")
+                    shoot("${card.step}-pending", 200)
+                    watch()
                     host.perform(SetupStepAction.Primary, card)
-                    shoot("${card.step}-working", 500)
+                    shoot("${card.step}-working", 500, held = "working")
                     if (card.kind == SetupStepCard.Kind.Computer) {
                         host.live.first { it[card.key]?.phase == SetupStepCard.Phase.Waiting }
-                        shoot("${card.step}-waiting", 500)
+                        shoot("${card.step}-waiting", 500, held = "waiting")
                     }
                     model.state.first { s -> s.items.any { it.step?.id == card.step } }
-                    shoot("${card.step}-done", 900)
+                    shoot("${card.step}-done", 900, held = "done")
                 }
                 asked is ChatInput.Theme -> {
-                    shoot("theme")
+                    shoot("theme", 200)
+                    watch()
                     val pick = asked.looks.first { it.id == "dark" }
                     host.show(pick)
-                    shoot("theme-tried", 900)
+                    shoot("theme-tried", 900, held = "theme-dark")
                     host.keep(pick)
                     model.pick(pick.id, "Picked the ${pick.label} theme")
-                    shoot("theme-picked", 400)
+                    shoot("theme-picked", 1000, held = "tap")
                 }
                 asked is ChatInput.Options && line.kind == "tap" -> {
-                    shoot("asked")
+                    shoot("asked", 200)
+                    watch()
                     val option = asked.options.firstOrNull { it.label == line.text } ?: asked.options.first()
                     model.pick(option.id, option.label)
-                    shoot("answered", 400)
+                    shoot("answered", 1000, held = "tap")
                 }
                 else -> {
-                    shoot("typing")
+                    shoot("typing", 200)
+                    watch()
                     model.send(line.text)
-                    shoot("typed", 400)
+                    shoot("typed", 1000, held = "typed")
                 }
             }
         }
@@ -262,18 +400,23 @@ internal class CardScene private constructor(private val chat: OnboardingChat, v
                 if (phase == "done" || phase == "skipped") {
                     add(ChatItem("u0", ChatRole.User, if (phase == "done") came else "Skipped", null, "", "a0", step = ChatStepResult(step, skipped = phase == "skipped")))
                 }
+                // Asked about in between: the step is offered again, and that card is the live one.
+                if (phase == "continued") {
+                    add(ChatItem("u0", ChatRole.User, "Can I do this later?", null, "", "a0"))
+                    add(ChatItem("a1", ChatRole.Agent, "Yes, it stays in Settings. It is still here when you want it.", null, "", offersStep = step, offersFocus = focus))
+                }
             }
             val over = phase == "done" || phase == "skipped"
             return OnboardingChat(
                 if (over) ChatStatus.Working else ChatStatus.Waiting, items, if (over) ChatInput.None else ChatInput.Step(step, focus), FakeOnboardingChat.SERVER,
-                "1", "a0".takeUnless { over }, textOpen = true, avatar = avatar,
+                "1", items.last { it.role == ChatRole.Agent }.id.takeUnless { over }, steady = true, avatar = avatar,
             )
         }
 
         fun theme(avatar: ChatAvatar?) = CardScene(
             OnboardingChat(
                 ChatStatus.Waiting, listOf(ChatItem("a0", ChatRole.Agent, "GitHub is connected. Pick a look for Happy.", null, "")), ChatInput.Theme(ChatLook.STANDARD),
-                FakeOnboardingChat.SERVER, "1", "a0", textOpen = true, avatar = avatar,
+                FakeOnboardingChat.SERVER, "1", "a0", steady = true, avatar = avatar,
             ),
             emptyMap(),
         )

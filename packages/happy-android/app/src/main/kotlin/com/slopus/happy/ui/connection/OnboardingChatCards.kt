@@ -2,6 +2,7 @@ package com.slopus.happy.ui.connection
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -88,6 +89,8 @@ internal object SetupStepCardSpec {
     val resultGlyph = 18.dp
     val resultInset = 14.dp
     val resultGap = 8.dp
+    /** How much of an earlier card's words shows, once its step is offered again below. */
+    const val DIMMED = 0.55f
     /** The agent's face beside the first bubble of its turn, and the room every agent row keeps for it. */
     val face = 28.dp
     val faceGap = 8.dp
@@ -215,6 +218,11 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
         SetupStepCard.Phase.Working -> SetupStepWords(name, body, primary, busy, s(R.string.common_cancel), SetupStepAction.Cancel, status = waiting, result = "")
         is SetupStepCard.Phase.Done -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = done, result = phase.label.ifEmpty { done })
         SetupStepCard.Phase.Skipped -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = s(R.string.cloud_chat_step_skipped), result = skipped)
+        // The earlier of two cards for one step: what it is, and where it went on.
+        SetupStepCard.Phase.Continued -> SetupStepWords(
+            name, body, primary, busy, null, SetupStepAction.Skip,
+            status = s(if (card.required) R.string.cloud_chat_step_required else R.string.cloud_chat_step_optional), result = s(R.string.cloud_chat_step_continued),
+        )
     }
 }
 
@@ -237,7 +245,9 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
  *
  * Every state is the same size (the width, and the body's three lines,
  * decide it alone), so a step that finishes changes nothing around it: the
- * foot cross-fades in place.
+ * foot cross-fades in place. The earlier card of a step offered again
+ * stays as it is, all it says at 55% on the same ground, its foot's box
+ * saying "Continued below" beside a down arrow.
  */
 @Composable
 internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (SetupStepAction) -> Unit, modifier: Modifier = Modifier) {
@@ -245,12 +255,15 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
     val words = setupStepWords(card)
     val dark = HappyTheme.colors.dark
     val shape = RoundedCornerShape(OnboardingChatSpec.radius)
+    val shown by animateFloatAsState(if (card.phase == SetupStepCard.Phase.Continued) spec.DIMMED else 1f, tween(220), label = "dim")
     Column(
         modifier
             .widthIn(max = spec.maxWidth)
             .fillMaxWidth()
             .testTag(SetupStepCardTags.card(card.item))
             .agentBubble(shape, ink)
+            // The ground stays a bubble's; what is on it dims.
+            .alpha(shown)
             .padding(spec.padding),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,6 +346,7 @@ private fun StepResult(phase: SetupStepCard.Phase, text: String, ink: Color, dar
         when (phase) {
             is SetupStepCard.Phase.Done -> Icon(Ionicon.CheckmarkCircle, spec.resultGlyph, HappyTheme.colors.success)
             SetupStepCard.Phase.Skipped -> Icon(Ionicon.RemoveCircleOutline, spec.resultGlyph, ink.copy(alpha = 0.5f))
+            SetupStepCard.Phase.Continued -> Icon(Ionicon.ArrowDownCircleOutline, spec.resultGlyph, ink.copy(alpha = 0.5f))
             else -> CircularProgressIndicator(modifier = Modifier.size(spec.resultGlyph - 2.dp), color = ink.copy(alpha = 0.7f), strokeWidth = 2.dp)
         }
         Spacer(Modifier.width(spec.resultGap))

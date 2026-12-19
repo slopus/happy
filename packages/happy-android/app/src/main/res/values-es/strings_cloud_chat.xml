@@ -23,6 +23,7 @@
     <string name="cloud_chat_step_skip">Omitir</string>
     <string name="cloud_chat_step_later">Más tarde</string>
     <string name="cloud_chat_step_approved">Aprobado en este teléfono</string>
+    <string name="cloud_chat_step_continued">Continúa más abajo</string>
     <string name="cloud_chat_step_working">En curso</string>
     <string name="cloud_chat_step_connecting">Conectando</string>
     <string name="cloud_chat_step_connect_later">Conéctalo más tarde en Ajustes.</string>

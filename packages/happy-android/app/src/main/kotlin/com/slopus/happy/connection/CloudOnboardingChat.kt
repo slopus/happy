@@ -79,7 +79,8 @@ sealed interface ChatInput {
 
     data class Text(val placeholder: String?) : ChatInput
 
-    data class Options(val options: List<ChatOption>) : ChatInput
+    /** [placeholder]: the field's, where the options take words too (`text`), typed instead of a tap. */
+    data class Options(val options: List<ChatOption>, val placeholder: String? = null) : ChatInput
 
     /** The agent waits on the setup step [step]: the server answers it itself once the step is done or skipped. */
     data class Step(val step: String, val focus: String? = null) : ChatInput
@@ -99,8 +100,10 @@ data class OnboardingChat(
     val server: CloudServer,
     val cursor: String?,
     val awaiting: String? = null,
-    /** `text_open`: words are taken at any time, as an answer to the newest agent item. False from a server before it. */
+    /** `text_open`: the input takes words now (a text input, or options or a card that offer them too). */
     val textOpen: Boolean = false,
+    /** The server says `text_open` at all: one with the setup steps. False from a server before them. */
+    val steady: Boolean = false,
     /** Null from a server before the faces. */
     val avatar: ChatAvatar? = null,
 )
@@ -271,6 +274,7 @@ internal object OnboardingChatJson {
                         val option = element as? JsonObject ?: return@mapNotNull null
                         ChatOption(option.text("id") ?: return@mapNotNull null, option.text("label").orEmpty())
                     },
+                    placeholder = (input?.get("text") as? JsonObject).text("placeholder")?.takeIf { it.isNotBlank() },
                 )
                 // A kind from a newer server: the person can still answer in words.
                 else -> ChatInput.Text(null)
@@ -281,6 +285,7 @@ internal object OnboardingChatJson {
         return OnboardingChat(
             status, items, if (waiting) input else ChatInput.None, server(body), body.text("cursor"), body.text("awaiting").takeIf { waiting },
             textOpen = (body["text_open"] as? JsonPrimitive)?.booleanOrNull == true,
+            steady = (body["text_open"] as? JsonPrimitive)?.booleanOrNull != null || ChatAvatar.from(body.text("avatar")) != null,
             avatar = ChatAvatar.from(body.text("avatar")),
         )
     }

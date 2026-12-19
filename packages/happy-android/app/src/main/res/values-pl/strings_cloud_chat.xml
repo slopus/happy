@@ -23,6 +23,7 @@
     <string name="cloud_chat_step_skip">Pomiń</string>
     <string name="cloud_chat_step_later">Później</string>
     <string name="cloud_chat_step_approved">Zatwierdzono na tym telefonie</string>
+    <string name="cloud_chat_step_continued">Ciąg dalszy poniżej</string>
     <string name="cloud_chat_step_working">W toku</string>
     <string name="cloud_chat_step_connecting">Łączenie</string>
     <string name="cloud_chat_step_connect_later">Połącz później w Ustawieniach.</string>

@@ -55,19 +55,46 @@ final class OnboardingChatStepsLayoutTests: XCTestCase {
         XCTAssertEqual(L.faces(rows, placed: together, column: column).count, 1)
     }
 
-    func testOpenTextKeepsTheBarOnTheFloorUnderTheOptions() {
-        // Nothing offered: the bar's room alone.
-        XCTAssertEqual(L.openFooter(options: [], column: column).height, L.restingFooter)
-        // One row of options: 8 over them, 44, then the bar's own 8 + 50 + 12.
-        let label = CGSize(width: 60, height: 20)
-        let one = L.openFooter(options: [label, label], column: column)
-        XCTAssertEqual(one.height, 8 + 44 + 70)
-        XCTAssertEqual(one.frames[0].minY, 8)
-        // Room for the answer's bubble (a turn's gap and 44) where one row is less.
-        XCTAssertEqual(L.openFooter(options: [label, label], column: column, answer: 44).height, 14 + 44 + 70)
-        // Rows enough already: nothing added.
-        let many = Array(repeating: CGSize(width: 150, height: 20), count: 5)
-        XCTAssertEqual(L.openFooter(options: many, column: column, answer: 44).height, L.openFooter(options: many, column: column).height)
+    /// The lane under the transcript: the options at its top, the bar on
+    /// its floor, never one over the other, and never less than what
+    /// follows the answer.
+    func testTheLaneKeepsTheOptionsOverTheBarAndTheAnswersRoom() {
+        let label = CGSize(width: 100, height: 20)
+        let one = L.options([label, label], column: column)
+        XCTAssertEqual(one.height, 8 + 44 + 12)
+        let four = L.options(Array(repeating: CGSize(width: 250, height: 20), count: 4), column: column)
+        XCTAssertEqual(four.height, 8 + 4 * 44 + 3 * 8 + 12)
+        // Nothing offered and nothing waited for: the footer's own 12.
+        XCTAssertEqual(L.lane(over: 0, bar: false, answer: 0, waits: false), 12)
+        // Four rows of options: theirs alone (the answer's room is less).
+        XCTAssertEqual(L.lane(over: four.height, bar: false, answer: 44, waits: true), four.height)
+        // With the bar: it starts 8 under the last option's row, 50 tall, 12 over the floor.
+        let both = L.lane(over: four.height, bar: true, answer: 44, waits: true)
+        XCTAssertEqual(both, four.height - 12 + 8 + 50 + 12)
+        let bar = L.textBar(column: column, field: 50)
+        let field = bar.field.offsetBy(dx: 0, dy: both - bar.height)
+        XCTAssertEqual(field.minY - four.frames[3].maxY, 8, "the bar under the options, never on them")
+        // One row: less than what follows a tap, so the lane keeps that: a turn's gap and the
+        // answer's bubble (14 + 44), a turn's gap and the dots (14 + 40), and its own 12.
+        XCTAssertEqual(L.lane(over: one.height, bar: false, answer: 44, waits: true), 14 + 44 + 14 + 40 + 12)
+        XCTAssertEqual(L.lane(over: one.height, bar: true, answer: 44, waits: true), 14 + 44 + 14 + 40 + 12)
+        // The bar alone: a line of words and the dots have their room over it.
+        XCTAssertEqual(L.lane(over: 0, bar: true, answer: 44, waits: true), 124)
+        XCTAssertEqual(L.lane(over: 0, bar: true, answer: 0, waits: false), L.restingFooter)
+        // A card is the answer: the dots' room under it.
+        XCTAssertEqual(L.lane(over: 0, bar: false, answer: 0, waits: true), 14 + 40 + 12)
+        // An answer on its way: the dots' room is there before them, whatever the answer took.
+        XCTAssertEqual(L.lane(over: 0, bar: false, answer: 0, waits: false, sent: true), 14 + 40 + 12)
+        XCTAssertEqual(L.lane(over: 0, bar: false, answer: 0, waits: false, sent: false), 12)
+    }
+
+    /// A lane says its own room: the transcript ends at it, with no bar's room kept under.
+    func testTheTranscriptEndsAtTheLane() {
+        let size = CGSize(width: 402, height: 874)
+        let safe = LayoutInsets(top: 62, left: 0, bottom: 34, right: 0)
+        XCTAssertEqual(L.screen(size: size, safeArea: safe, keyboardTop: nil, footer: 12, resting: 0).transcript.height, 874 - 34 - 12)
+        XCTAssertEqual(L.screen(size: size, safeArea: safe, keyboardTop: nil, footer: 12).transcript.height, 874 - 34 - L.restingFooter)
+        XCTAssertEqual(L.screen(size: size, safeArea: safe, keyboardTop: 500, footer: 124, resting: 0).footer, CGRect(x: 0, y: 376, width: 402, height: 124))
     }
 
     func testTheThemePickerIsOneSizeWhateverIsTried() {
@@ -80,7 +107,7 @@ final class OnboardingChatStepsLayoutTests: XCTestCase {
         XCTAssertEqual(placed.names[0], CGRect(x: 16, y: 80, width: 123, height: 18))
         XCTAssertEqual(placed.pick, CGRect(x: 16, y: 124, width: 370, height: 44))
         XCTAssertEqual(placed.height, 180)
-        XCTAssertEqual(L.openFooter(over: placed.height), 180 - 12 + L.restingFooter)
+        XCTAssertEqual(L.lane(over: placed.height, bar: true, answer: 44, waits: true), 180 - 12 + L.restingFooter)
         XCTAssertEqual(L.themes(count: 0, column: column).cells, [])
     }
 }

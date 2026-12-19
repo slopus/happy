@@ -9,7 +9,8 @@ import UIKit
 /// (`SetupStepCardLayout`). It is one size in every phase. Its foot holds
 /// the actions while the step is open and what the step came to once it is
 /// over, in the same box, so a card turns into its finished state where it
-/// is and nothing around it moves.
+/// is and nothing around it moves. The earlier card of a step offered again
+/// stays as it is, its words dimmed, its foot saying it goes on below.
 final class SetupStepCardView: UIView {
     /// A control was pressed.
     var onAction: ((SetupStepCard, SetupStepAction) -> Void)?
@@ -35,6 +36,8 @@ final class SetupStepCardView: UIView {
     static let titleStyle = TextStyle(.semiBold, size: 17, lineHeight: SetupStepCardLayout.Metrics.titleLine, maxScale: 1.1)
     static let statusStyle = TextStyle(.regular, size: 13, lineHeight: SetupStepCardLayout.Metrics.statusLine, maxScale: 1.1)
     static let bodyStyle = TextStyle(.regular, size: 15, lineHeight: SetupStepCardLayout.Metrics.bodyLine, maxScale: 1.1)
+    /// How much of an earlier card's words shows.
+    static let dimmed: CGFloat = 0.55
     static let resultLongStyle = TextStyle(.regular, size: 13, lineHeight: SetupStepCardLayout.Metrics.resultLongLine, maxScale: 1)
 
     override init(frame: CGRect) {
@@ -126,8 +129,14 @@ final class SetupStepCardView: UIView {
         resultSpinner.color = UIColor(Palette.startTextSecondary)
         if card.phase == .waiting { resultSpinner.startAnimating() } else { resultSpinner.stopAnimating() }
         resultGlyph.isHidden = card.phase == .waiting
-        resultLong.color = card.phase == .skipped ? Palette.startTextSecondary : Palette.startText
-        if case .done = card.phase {
+        resultLong.color = card.phase == .skipped || card.phase == .continued ? Palette.startTextSecondary : Palette.startText
+        // The earlier card of two: all it says is dimmed, on the same ground.
+        for view in [tile, title, status, body, result] as [UIView] { view.alpha = card.phase == .continued ? Self.dimmed : 1 }
+        if card.phase == .continued {
+            resultText.color = Palette.startTextSecondary
+            resultGlyph.image = UIImage.icon(.ionicons("arrow-down-circle-outline"), size: M.resultGlyph)
+                .withTintColor(UIColor(Palette.startTextSecondary), renderingMode: .alwaysOriginal)
+        } else if case .done = card.phase {
             resultText.color = Palette.startText
             resultGlyph.image = UIImage.icon(.ionicons("checkmark-circle"), size: M.resultGlyph).withTintColor(UIColor(Palette.success), renderingMode: .alwaysOriginal)
         } else {
