@@ -1,6 +1,26 @@
 package com.slopus.happy.ui.forms
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.slopus.happy.genui.Action
+import com.slopus.happy.genui.BoxRole
+import com.slopus.happy.genui.ButtonVariant
+import com.slopus.happy.genui.Element
+import com.slopus.happy.genui.RenderDocument
+import com.slopus.happy.genui.Tone
+import com.slopus.happy.ui.components.rememberReduceMotion
+import com.slopus.happy.ui.conversation.ConversationComposerSpec
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.slideInHorizontally
@@ -126,7 +146,6 @@ import java.util.Date
 object FormTags {
     const val TRAY = "forms.tray"
     const val CARD = "forms.card"
-    const val ORIGIN = "forms.card.origin"
     const val LABEL = "forms.card.label"
     const val PAGE = "forms.card.page"
     const val PREVIOUS = "forms.card.previous"
@@ -135,6 +154,7 @@ object FormTags {
     const val CHANGES = "forms.card.changes"
     const val ACTION = "forms.card.action."
     const val SECRET = "forms.card.secret"
+    const val SCROLL = "forms.card.scroll"
     const val RECORD = "forms.record"
     const val LIST_LABEL = "forms.list.label"
     const val LIST_BADGE = "forms.list.badge"
@@ -143,15 +163,14 @@ object FormTags {
 }
 
 /**
- * The tray's one card (Steve, 2026-12-19: calm, one at a time): the
- * composer's own surfaceHigh with a hairline, radius 16, 12 in, 8 from the
- * sides and over the composer. No frame colour, pill or stack: what a form
+ * The tray's one card (Steve, 2026-12-19: calm, one at a time): surfaceHigh
+ * with a hairline in the composer's own edges and corners, 12 in. No frame colour, pill or stack: what a form
  * is reads from its top label alone.
  */
 object FormSpec {
-    val trayMargin = 8.dp
-    val radius = 16.dp
     val padding = 12.dp
+    /** The card's most height, as a share of the chat less the keyboard; past it the middle scrolls. */
+    const val MAX_SHARE = 0.55f
     val arrow = 28.dp
     val button = 36.dp
     /** Under this many milliseconds the countdown turns red: the only red the card has. */
@@ -234,27 +253,48 @@ class FormTrayState(val source: FormSource, start: Int = 0) {
  * The forms waiting in a chat, above its composer and never in the
  * transcript (which keeps one line per settled form, [FormRecordRow]):
  * one card at a time, in tray order ([com.slopus.happy.forms.FormOrder.tray]).
- * With more than one, "1 of 4" and ‹ › in the card's corner, and a swipe,
- * move between them; the new card slides in from the side it comes from.
- * An answered form gives way to the next; with none left the tray goes.
+ * The card shares the composer's column, edges ([ConversationComposerSpec.inset])
+ * and corners ([ConversationComposerSpec.cardShape]), and stands on the
+ * composer's own top margin. With more than one form, "1 of 4" and ‹ › in
+ * the card's corner, and a swipe, move between them.
+ *
+ * Motion (none with Remove animations, scaled with the system's animation
+ * scale otherwise): the tray grows up out of the composer and fades in
+ * when the first form arrives, and shrinks back into it with the last;
+ * a new form slides in from the side it comes from, an answered one gives
+ * way forwards, and the card's height follows on a spring.
+ *
+ * The card is never taller than [FormSpec.MAX_SHARE] of the chat (the
+ * window less its bars and the keyboard); past that its middle scrolls and
+ * its label, pager, buttons and foot stay put.
  */
 @Composable
 fun FormTray(forms: List<FormRequest>, tray: FormTrayState, modifier: Modifier = Modifier) {
+    val reduce = rememberReduceMotion()
     // What the tray last showed, so it can leave with its card in place.
     var last by remember { mutableStateOf(forms) }
     if (forms.isNotEmpty()) last = forms
-    AnimatedVisibility(forms.isNotEmpty(), modifier, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+    AnimatedVisibility(
+        forms.isNotEmpty(),
+        modifier,
+        enter = if (reduce) EnterTransition.None else expandVertically(spring(stiffness = Spring.StiffnessMediumLow), expandFrom = Alignment.Bottom) + fadeIn(tween(220, 60)),
+        exit = if (reduce) ExitTransition.None else shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow), shrinkTowards = Alignment.Bottom) + fadeOut(tween(160)),
+    ) {
         val shown = last
         val index = tray.index(shown)
         SideEffect { tray.show(shown, index) }
         val now = rememberNow(shown.any { it.expiresAt != null })
-        val swipe = with(LocalDensity.current) { FormSpec.swipe.toPx() }
+        val density = LocalDensity.current
+        val swipe = with(density) { FormSpec.swipe.toPx() }
+        // The chat: the window less its bars and, while it is up, the keyboard.
+        val window = LocalWindowInfo.current.containerSize.height
+        val safe = WindowInsets.safeDrawing
+        val cap = with(density) { ((window - safe.getTop(density) - safe.getBottom(density)).coerceAtLeast(0) * FormSpec.MAX_SHARE).toDp() }
         val order by rememberUpdatedState(shown)
         Box(
             Modifier
                 .contentMaxWidth(LocalWindowLayout.current)
-                .padding(horizontal = FormSpec.trayMargin)
-                .padding(bottom = FormSpec.trayMargin)
+                .padding(horizontal = ConversationComposerSpec.inset)
                 .pointerInput(Unit) {
                     var dragged = 0f
                     detectHorizontalDragGestures(
@@ -273,16 +313,24 @@ fun FormTray(forms: List<FormRequest>, tray: FormTrayState, modifier: Modifier =
             AnimatedContent(
                 targetState = shown[index],
                 contentKey = { it.id },
+                contentAlignment = Alignment.BottomCenter,
                 transitionSpec = {
-                    // Forward when the old form went (answered) or the new one is after it.
-                    val from = order.indexOfFirst { it.id == initialState.id }
-                    val to = order.indexOfFirst { it.id == targetState.id }
-                    val dir = if (from < 0 || to > from) 1 else -1
-                    (slideInHorizontally { it * dir / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it * dir / 3 } + fadeOut()) using SizeTransform(clip = false)
+                    if (reduce) {
+                        EnterTransition.None togetherWith ExitTransition.None using SizeTransform(clip = false) { _, _ -> snap() }
+                    } else {
+                        // Forwards when the old form went (answered) or the new one is after it.
+                        val from = order.indexOfFirst { it.id == initialState.id }
+                        val to = order.indexOfFirst { it.id == targetState.id }
+                        val dir = if (from < 0 || to > from) 1 else -1
+                        val slide = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                        (slideInHorizontally(slide) { it * dir / 3 } + fadeIn(tween(220, 60))) togetherWith
+                            (slideOutHorizontally(slide) { -it * dir / 3 } + fadeOut(tween(150))) using
+                            SizeTransform(clip = false) { _, _ -> spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntSize.VisibilityThreshold) }
+                    }
                 },
                 label = "form",
             ) { form ->
-                FormCard(form, tray, now, page = order.indexOfFirst { it.id == form.id }.coerceAtLeast(0), pages = order.size, onPage = { tray.show(order, it) })
+                FormCard(form, tray, now, maxHeight = cap, page = order.indexOfFirst { it.id == form.id }.coerceAtLeast(0), pages = order.size, onPage = { tray.show(order, it) })
             }
         }
     }
@@ -292,29 +340,42 @@ fun FormTray(forms: List<FormRequest>, tray: FormTrayState, modifier: Modifier =
  * One form, calm: a line with its glyph and the server's top label
  * verbatim (a security form's glyph alone in a muted red; "Critical" or
  * "Urgent" are words of the label, never pills), "1 of 4" ‹ › at its end;
- * the title; the body, Markdown whose ```diff fences fold behind "Show
- * changes"; the fields and buttons; and a quiet foot saying who raised it
- * ("Happy" with a check for the server's own, "Agent" for any other, so a
- * model's words never pass for Happy's) and the time left in plain
- * figures, red only in its last 10 s.
+ * the title, the body (Markdown whose ```diff fences fold behind "Show
+ * changes") and the fields, which scroll past [maxHeight]; then, pinned,
+ * the buttons and, where it expires, the time left in plain figures, red
+ * only in its last 10 s. A hairline over the buttons says there is more
+ * above them. No word says who raised it (Steve): the only mark of the
+ * server's own is the label's shield or key, which [FormLook] gives a
+ * system form with `security` alone, so a model can't draw one.
  */
 @Composable
-fun FormCard(form: FormRequest, tray: FormTrayState, now: Long, modifier: Modifier = Modifier, page: Int = 0, pages: Int = 1, onPage: (Int) -> Unit = {}) {
+fun FormCard(
+    form: FormRequest,
+    tray: FormTrayState,
+    now: Long,
+    modifier: Modifier = Modifier,
+    maxHeight: Dp = Dp.Infinity,
+    page: Int = 0,
+    pages: Int = 1,
+    onPage: (Int) -> Unit = {},
+) {
     val colors = HappyTheme.colors
     val look = FormLook.of(form)
-    val shape = RoundedCornerShape(FormSpec.radius)
+    val shape = ConversationComposerSpec.cardShape
     val left = FormClock.left(form, now)
+    val answer = rememberFormAnswer(form, tray)
+    val scroll = rememberScrollState()
+    val inset = Modifier.padding(horizontal = FormSpec.padding)
     Column(
         modifier
             .fillMaxWidth()
+            .heightIn(max = maxHeight)
             .testTag(FormTags.card(form.id))
             .clip(shape)
             .background(colors.surfaceHigh)
-            .border(1.dp, colors.divider, shape)
-            .padding(horizontal = FormSpec.padding)
-            .padding(top = 6.dp, bottom = FormSpec.padding),
+            .border(1.dp, colors.divider, shape),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = FormSpec.arrow), verticalAlignment = Alignment.CenterVertically) {
+        Row(inset.padding(top = 6.dp).fillMaxWidth().heightIn(min = FormSpec.arrow), verticalAlignment = Alignment.CenterVertically) {
             Icon(FormColors.glyph(look, form.kind), 13.dp, if (look.security) FormColors.security(colors.dark) else colors.textSecondary)
             Spacer(Modifier.width(6.dp))
             Text(
@@ -327,24 +388,31 @@ fun FormCard(form: FormRequest, tray: FormTrayState, now: Long, modifier: Modifi
             )
             if (pages > 1) Pager(page, pages, onPage)
         }
-        Spacer(Modifier.height(4.dp))
-        Text(form.title, style = FormSpec.title, color = colors.text)
-        form.bodyMarkdown?.takeIf { it.isNotBlank() }?.let { Body(form.id, it) }
-        Spacer(Modifier.height(10.dp))
-        if (!form.canAnswer) {
-            Text(stringResource(R.string.forms_waiting_for), style = FormSpec.note, color = colors.textSecondary)
-        } else if (left == 0L) {
-            Text(stringResource(R.string.forms_expiring), style = FormSpec.note, color = colors.textSecondary)
-        } else {
-            Answer(form, tray)
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(scroll)
+                .then(inset)
+                .padding(top = 4.dp)
+                .testTag(FormTags.SCROLL),
+        ) {
+            Text(form.title, style = FormSpec.title, color = colors.text)
+            form.bodyMarkdown?.takeIf { it.isNotBlank() }?.let { Body(form.id, it) }
+            Spacer(Modifier.height(10.dp))
+            when {
+                !form.canAnswer -> Text(stringResource(R.string.forms_waiting_for), style = FormSpec.note, color = colors.textSecondary)
+                left == 0L -> Text(stringResource(R.string.forms_expiring), style = FormSpec.note, color = colors.textSecondary)
+                else -> answer.Fields()
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OriginLabel(look.trusted)
-            Spacer(Modifier.width(12.dp))
-            Spacer(Modifier.weight(1f))
-            if (left != null && left > 0) Countdown(form, left)
+        if (form.canAnswer && left != 0L && answer.actions.isNotEmpty()) {
+            if (scroll.maxValue > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
+            answer.Actions(inset.padding(top = 10.dp))
         }
+        if (left != null && left > 0) {
+            Box(inset.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.CenterEnd) { Countdown(form, left) }
+        }
+        Spacer(Modifier.height(FormSpec.padding))
     }
 }
 
@@ -375,17 +443,6 @@ private fun PagerArrow(glyph: Ionicon, enabled: Boolean, said: String, tag: Stri
     }
 }
 
-/** Who raised the form, quietly: "Happy" with a check for the server's own, "Agent" for a model's; never alike. */
-@Composable
-fun OriginLabel(trusted: Boolean, modifier: Modifier = Modifier) {
-    val colors = HappyTheme.colors
-    Row(modifier.testTag(FormTags.ORIGIN), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (trusted) Ionicon.CheckmarkCircle else Ionicon.SparklesOutline, 12.dp, colors.textSecondary)
-        Spacer(Modifier.width(4.dp))
-        Text(stringResource(if (trusted) R.string.forms_origin_happy else R.string.forms_origin_agent), style = FormSpec.foot, color = colors.textSecondary, maxLines = 1)
-    }
-}
-
 /** The time left in plain figures with what happens then ("Denied in 1:42 if no one answers"); red in the last 10 s. */
 @Composable
 private fun Countdown(form: FormRequest, leftMs: Long) {
@@ -413,12 +470,12 @@ private fun Countdown(form: FormRequest, leftMs: Long) {
 private fun Body(formId: String, markdown: String) {
     val colors = HappyTheme.colors
     val parts = remember(markdown) { FormBody.split(markdown) }
-    var open by rememberSaveable(formId) { mutableStateOf(false) }
-    for (part in parts) {
+    for ((i, part) in parts.withIndex()) {
         Spacer(Modifier.height(4.dp))
         when (part) {
             is FormBody.Part.Prose -> MarkdownView(remember(part.text) { parseMarkdown(part.text) }, modifier = Modifier.fillMaxWidth())
             is FormBody.Part.Diff -> Column(Modifier.fillMaxWidth()) {
+                var open by rememberSaveable(formId, i) { mutableStateOf(false) }
                 val (added, removed) = remember(part.patch) { FormBody.counts(part.patch) }
                 Row(
                     Modifier
@@ -445,84 +502,147 @@ private fun Body(formId: String, markdown: String) {
 }
 
 /**
- * How the person answers. A document is drawn by Gen UI with its fields
- * and `submit` buttons (FORMS.md), each send going to [FormTrayState.source];
- * without one the [FormRequest.actions] are buttons, and a secret's form
- * gets a write-only field whose value goes in the answer's `secret` alone.
+ * How the person answers one form, in two parts so the card can scroll the
+ * first and pin the second: [Fields] (the document's inputs, or a secret's
+ * write-only field) and [Actions] (the buttons). A document's own `submit`
+ * buttons are taken out of it and drawn as [actions], pinned; each checks
+ * the inputs as Gen UI's submit does and sends to [FormTrayState.source].
  */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Answer(form: FormRequest, tray: FormTrayState) {
-    val colors = HappyTheme.colors
-    val state = tray.state(form.id)
-    val scope = rememberCoroutineScope()
-    val couldNotSend = stringResource(R.string.forms_send_failed)
-    val document = form.document
-    val draft = state.form
-    val send: (String, JsonObject) -> Unit = { action, values ->
-        if (draft.sending == null) {
-            val order = document?.let { d -> GenUiForms.inputs(d).map { it.second.name } }.orEmpty()
-            val answerId = draft.idFor(JsonObject(mapOf("element" to JsonPrimitive(action), "values" to values)))
-            draft.begin(action)
-            scope.launch {
-                val secret = tray.secret(form.id).takeIf { form.kind == FormKind.Secret && it.isNotEmpty() }
-                var reply: FormReply = FormReply.Retry
-                for (attempt in 0 until 3) {
-                    if (attempt > 0) delay(500L shl attempt)
-                    reply = try {
-                        tray.source.answer(form.id, answerId, action, values, secret)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        FormReply.Retry
-                    }
-                    if (reply != FormReply.Retry) break
-                }
-                if (reply is FormReply.Taken) tray.setSecret(form.id, "")
-                draft.settle(reply.toAnswer(action, values), order, couldNotSend)
-            }
+@Stable
+private class FormAnswering(val form: FormRequest, val tray: FormTrayState, val send: (String, JsonObject) -> Unit) {
+    val draft get() = tray.state(form.id).form
+
+    /** The buttons: the form's actions, else its document's submits. */
+    val actions: List<FormAction> = form.actions.ifEmpty { form.document?.let(FormDocuments::submits).orEmpty() }
+
+    /** The document without the submits [actions] draws. */
+    val document = form.document?.let { FormDocuments.withoutSubmits(it, actions.map { a -> a.id }.toSet()) }
+
+    fun press(action: String) {
+        val doc = form.document
+        if (doc == null || form.kind == FormKind.Secret) return send(action, JsonObject(emptyMap()))
+        val inputs = GenUiForms.inputs(doc).map { it.second }
+        val values = inputs.associate { it.name to (draft.values[it.name] ?: GenUiForms.initial(it)) }
+        val errors = GenUiForms.check(inputs, values)
+        draft.mark(errors, inputs.map { it.name })
+        if (errors.isEmpty()) send(action, GenUiForms.values(inputs, values))
+    }
+
+    @Composable
+    fun Fields() {
+        val colors = HappyTheme.colors
+        if (form.kind == FormKind.Secret) {
+            HappyTextField(
+                value = tray.secret(form.id),
+                onValueChange = { tray.setSecret(form.id, it) },
+                placeholder = stringResource(R.string.forms_secret_placeholder),
+                textStyle = happyTextStyle(fontSize = 15, lineHeight = 20),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                minHeight = 44.dp,
+                cornerRadius = 10.dp,
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth().border(1.dp, colors.divider, RoundedCornerShape(10.dp)).testTag(FormTags.SECRET),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.forms_secret_note), style = FormSpec.note, color = colors.textSecondary)
+            return
         }
-    }
-    if (form.kind == FormKind.Secret) {
-        HappyTextField(
-            value = tray.secret(form.id),
-            onValueChange = { tray.setSecret(form.id, it) },
-            placeholder = stringResource(R.string.forms_secret_placeholder),
-            textStyle = happyTextStyle(fontSize = 15, lineHeight = 20),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            minHeight = 44.dp,
-            cornerRadius = 10.dp,
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth().border(1.dp, colors.divider, RoundedCornerShape(10.dp)).testTag(FormTags.SECRET),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(stringResource(R.string.forms_secret_note), style = FormSpec.note, color = colors.textSecondary)
-        Spacer(Modifier.height(10.dp))
-    }
-    if (document != null && form.kind != FormKind.Secret) {
+        val doc = document ?: return
+        if (!doc.drawable) return
+        val state = tray.state(form.id)
         val open = GenUiForm("wait", FormState.Open, form.expiresAt, null)
-        val host = remember(form.id, document) {
+        val host = remember(form.id, doc) {
             GenUiHost(form = GenUiFormHost(form = { open }, served = { true }, send = { element, values, _ -> send(element, values) }))
         }
-        GenUiView(document, host = host, state = state, inset = 0.dp)
-    } else {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The primary action last, at the end where the thumb is: Deny, then Approve.
-            for (action in form.actions.sortedBy { if (it.style == FormActionStyle.Primary) 1 else 0 }) {
-                val needsSecret = form.kind == FormKind.Secret && action.style == FormActionStyle.Primary
-                ActionButton(
-                    action,
-                    sending = draft.sending == action.id,
-                    enabled = draft.sending == null && (!needsSecret || tray.secret(form.id).isNotBlank()),
-                ) { send(action.id, JsonObject(emptyMap())) }
+        GenUiView(doc, host = host, state = state, inset = 0.dp)
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    fun Actions(modifier: Modifier) {
+        val colors = HappyTheme.colors
+        val draft = draft
+        Column(modifier.fillMaxWidth()) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The primary action last, at the end where the thumb is: Deny, then Approve.
+                for (action in actions.sortedBy { if (it.style == FormActionStyle.Primary) 1 else 0 }) {
+                    val needsSecret = form.kind == FormKind.Secret && action.style == FormActionStyle.Primary
+                    ActionButton(
+                        action,
+                        sending = draft.sending == action.id,
+                        enabled = draft.sending == null && (!needsSecret || tray.secret(form.id).isNotBlank()),
+                    ) { press(action.id) }
+                }
+            }
+            draft.failure?.let { failure ->
+                Spacer(Modifier.height(6.dp))
+                Text(failure, style = FormSpec.note, color = colors.textDestructive)
             }
         }
     }
-    draft.failure?.let { failure ->
-        Spacer(Modifier.height(6.dp))
-        Text(failure, style = FormSpec.note, color = colors.textDestructive)
+}
+
+@Composable
+private fun rememberFormAnswer(form: FormRequest, tray: FormTrayState): FormAnswering {
+    val scope = rememberCoroutineScope()
+    val couldNotSend = stringResource(R.string.forms_send_failed)
+    return remember(form, tray) {
+        lateinit var answering: FormAnswering
+        answering = FormAnswering(form, tray) { action, values ->
+            val draft = answering.draft
+            if (draft.sending == null) {
+                val order = form.document?.let { d -> GenUiForms.inputs(d).map { it.second.name } }.orEmpty()
+                val answerId = draft.idFor(JsonObject(mapOf("element" to JsonPrimitive(action), "values" to values)))
+                draft.begin(action)
+                scope.launch {
+                    val secret = tray.secret(form.id).takeIf { form.kind == FormKind.Secret && it.isNotEmpty() }
+                    var reply: FormReply = FormReply.Retry
+                    for (attempt in 0 until 3) {
+                        if (attempt > 0) delay(500L shl attempt)
+                        reply = try {
+                            tray.source.answer(form.id, answerId, action, values, secret)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            FormReply.Retry
+                        }
+                        if (reply != FormReply.Retry) break
+                    }
+                    if (reply is FormReply.Taken) tray.setSecret(form.id, "")
+                    draft.settle(reply.toAnswer(action, values), order, couldNotSend)
+                }
+            }
+        }
+        answering
+    }
+}
+
+/** A form's document as the tray draws it: its `submit` buttons lifted out, to be pinned under it. */
+object FormDocuments {
+    fun submits(document: RenderDocument): List<FormAction> = document.elements.mapNotNull { (key, e) ->
+        (e as? Element.Button)?.takeIf { it.action is Action.Submit }?.let {
+            FormAction(
+                key, it.label,
+                when {
+                    it.variant == ButtonVariant.Primary -> FormActionStyle.Primary
+                    it.tone == Tone.Danger || it.tone == Tone.Red -> FormActionStyle.Destructive
+                    else -> FormActionStyle.Secondary
+                },
+            )
+        }
+    }
+
+    /** [document] without the submit buttons named [ids], and any actions row they leave empty. */
+    fun withoutSubmits(document: RenderDocument, ids: Set<String>): RenderDocument {
+        val drop = document.elements.filter { (key, e) -> key in ids && e is Element.Button && e.action is Action.Submit }.keys
+        if (drop.isEmpty()) return document
+        fun prune(elements: Map<String, Element>, gone: Set<String>) =
+            (elements - gone).mapValues { (_, e) -> if (e is Element.Box) e.copy(children = e.children - gone) else e }
+        val kept = prune(document.elements, drop)
+        val empty = kept.filter { (_, e) -> e is Element.Box && e.role == BoxRole.Actions && e.children.isEmpty() }.keys
+        return document.copy(elements = prune(kept, empty))
     }
 }
 

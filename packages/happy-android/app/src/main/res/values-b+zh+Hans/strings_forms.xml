@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="forms_origin_agent">智能体</string>
     <string name="forms_category_security">安全</string>
     <string name="forms_category_development">开发</string>
     <string name="forms_category_general">通用</string>

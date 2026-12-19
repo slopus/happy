@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="forms_origin_agent">Agent</string>
     <string name="forms_category_security">Bezpieczeństwo</string>
     <string name="forms_category_development">Programowanie</string>
     <string name="forms_category_general">Ogólne</string>

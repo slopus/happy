@@ -6,9 +6,6 @@
     once answered, and the chat list's line.
 -->
 <resources>
-    <!-- Who made the form: Happy itself (trusted) or the chat's agent. -->
-    <string name="forms_origin_happy" translatable="false">Happy</string>
-    <string name="forms_origin_agent">Agent</string>
     <!-- A form's subject, the first half of its top label. -->
     <string name="forms_category_security">Security</string>
     <string name="forms_category_development">Development</string>

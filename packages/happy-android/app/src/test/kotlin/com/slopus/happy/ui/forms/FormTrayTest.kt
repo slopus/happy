@@ -119,14 +119,14 @@ class FormTrayTest {
         rule.node(FormTags.card("f1")).assertExists()
         rule.node(FormTags.card("f2")).assertDoesNotExist()
         rule.onNodeWithText("1 of 3", useUnmergedTree = true).assertExists()
-        // The system form says Happy; the agents' say Agent, whatever they claim.
-        rule.onNodeWithText("Happy", useUnmergedTree = true).assertExists()
+        // No origin words: only the security glyph tells the server's own form.
+        rule.onNodeWithText("Happy", useUnmergedTree = true).assertDoesNotExist()
         rule.node(FormTags.NEXT).performClick()
         rule.waitForIdle()
         rule.node(FormTags.card("f2")).assertExists()
         rule.node(FormTags.card("f1")).assertDoesNotExist()
         rule.onNodeWithText("2 of 3", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Agent", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Agent", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

@@ -149,7 +149,15 @@ object ConversationComposerSpec {
     val rest = 48.dp
     val restCorner = 24.dp
     val openCorner = 28.dp
-    val margin = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    /**
+     * In from the column's edges on each side: the pill's, its suggestions'
+     * and the forms tray's ([com.slopus.happy.ui.forms.FormTray]), so all
+     * three share one pair of edges.
+     */
+    val inset = 12.dp
+    /** The open card's shape, which the forms tray's card wears too. */
+    val cardShape = RoundedCornerShape(openCorner)
+    val margin = PaddingValues(horizontal = inset, vertical = 8.dp)
     val fieldPadding = 16.dp
     /** Above and below the field's words. */
     val fieldVertical = 12.dp
@@ -708,7 +716,7 @@ private fun ComposerViewport(
         // one pixel from the minimum touch surface at fractional densities.
         val vertical = if (compact) ((constraints.maxHeight - minimumCompact.roundToPx()).coerceAtLeast(0) / 2).coerceAtMost(8.dp.roundToPx()) else 8.dp.roundToPx()
         val bottom = if (compact || meter == null) vertical else ContextMeterSpec.height.roundToPx()
-        val horizontal = 12.dp.roundToPx()
+        val horizontal = ConversationComposerSpec.inset.roundToPx()
         val inner = constraints.copy(minWidth = 0, minHeight = 0).offset(-2 * horizontal, -vertical - bottom)
         val placeables = subcompose(Unit) { content(compact) }.map { it.measure(inner) }
         val shown = if (compact) null else meter?.let { row -> subcompose(Slot.METER, row).map { it.measure(Constraints()) } }
@@ -750,7 +758,7 @@ internal fun ComposerSuggestionDock(autocomplete: com.slopus.happy.ui.autocomple
             .fillMaxWidth()
             .height(0.dp)
             .offset(y = ConversationComposerSpec.margin.calculateTopPadding())
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = ConversationComposerSpec.inset)
             .wrapContentHeight(Alignment.Bottom, unbounded = true),
     ) { com.slopus.happy.ui.autocomplete.ComposerSuggestions(autocomplete, backdrop = backdrop) }
 }

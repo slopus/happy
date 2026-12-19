@@ -37,6 +37,8 @@ object FormFixtures {
 
     fun pendingOnly(now: Long) = all(now).filter { it.pending }
 
+    fun big(now: Long) = listOf(bigHandbook(now), bigQuestion(now))
+
     private fun form(json: String): FormRequest = FormWire.form(FormWire.parse(json) as JsonObject) ?: error("bad fixture")
 
     private fun settled(id: String, title: String, at: Long, rest: String) =
@@ -98,6 +100,50 @@ object FormFixtures {
         """,
     )
 
+    /** A large handbook review: three pages, each with a long diff. */
+    fun bigHandbook(now: Long): FormRequest {
+        fun page(name: String, n: Int): String {
+            val lines = (1..n).joinToString("\\n") { i -> if (i % 3 == 0) "-Old step $i of $name." else if (i % 3 == 1) "+New step $i of $name, said more plainly." else " Context line $i." }
+            return "**$name**\\n\\n```diff\\n--- a/$name.md\\n+++ b/$name.md\\n@@ -1,$n +1,$n @@\\n$lines\\n```"
+        }
+        val body = listOf(page("Releasing Happy iOS & Android", 18), page("Computers: Macs only for iOS", 14), page("Talking to Users", 12)).joinToString("\\n\\n")
+        return form(
+            """
+            {"id":"frm_big_handbook","agentId":"$AGENT","origin":"system","security":false,"kind":"handbook_apply","category":"development",
+             "topLabel":"Handbook · Review","title":"Apply 3 handbook pages?",
+             "bodyMarkdown":"The agent rewrote three pages after this week’s releases. Each change is below; nothing applies until you approve.\n\n$body",
+             "actions":[{"id":"apply","label":"Approve & Apply","style":"primary"},{"id":"reject","label":"Reject","style":"secondary"}],
+             "createdAt":${now - 200_000},"canAnswer":true,"status":"pending","route":"server_action"}
+            """,
+        )
+    }
+
+    /** A large agent question: seven options and a text area. */
+    fun bigQuestion(now: Long) = form(
+        """
+        {"id":"frm_big_question","agentId":"$AGENT","origin":"agent","kind":"question","category":"development","blocking":true,
+         "topLabel":"Question · Agent waiting","title":"How should the release notes be written?",
+         "bodyMarkdown":"I have the changelog for 2026.12.6: 41 commits, 9 user-visible changes. Pick a style and tell me anything to leave out.",
+         "document":{"genuiRender":1,"root":"root","elements":{
+           "root":{"type":"box","props":{"gap":"blocks"},"children":["style","notes","actions"]},
+           "style":{"type":"input","props":{"name":"style","kind":"select","label":"Style","required":true,"layout":"list","options":[
+             {"value":"short","label":"Short bullets","description":"One line per change"},
+             {"value":"story","label":"A short story","description":"What changed and why, in prose"},
+             {"value":"grouped","label":"Grouped by area","description":"Chat, Home, Settings…"},
+             {"value":"store","label":"Store-ready","description":"Fits the App Store’s 4,000 characters"},
+             {"value":"internal","label":"Internal only","description":"With commit links"},
+             {"value":"both","label":"Store and internal","description":"Two versions"},
+             {"value":"skip","label":"Skip the notes this time"}]}},
+           "notes":{"type":"input","props":{"name":"notes","kind":"multiline","label":"Anything to leave out?","placeholder":"e.g. the voice call fixes"}},
+           "actions":{"type":"box","props":{"role":"actions","direction":"row","gap":"inline","justify":"end"},"children":["send"]},
+           "send":{"type":"button","props":{"label":"Send","action":{"type":"submit","values":{}},"variant":"primary"}}
+         }},
+         "actions":[{"id":"send","label":"Send","style":"primary"}],
+         "createdAt":${now - 100_000},"expiresAt":${now + 900_000},"onTimeout":{"action":"default","values":{"style":"short"}},
+         "canAnswer":true,"status":"pending","route":"tool_result"}
+        """,
+    )
+
     /** The handbook form as someone without `handbook.apply` sees it. */
     fun readOnly(now: Long) = handbook(now).copy(id = "frm_readonly", canAnswer = false)
 
@@ -126,6 +172,12 @@ object FormFixtures {
 
 /** The forms in memory: an answer is taken after a moment, as Steve on this phone. */
 class FixtureFormSource(initial: List<FormRequest>, private val clock: () -> Long = System::currentTimeMillis) : FormSource {
+    /** A form the server raised just now, as `form.created` brings it. */
+    fun arrive(form: FormRequest) {
+        forms0.update { it + form }
+        summaries0.value = summarise(forms0.value)
+    }
+
     private val forms0 = MutableStateFlow(initial)
     private val summaries0 = MutableStateFlow(summarise(initial))
     override val forms: StateFlow<List<FormRequest>> = forms0
