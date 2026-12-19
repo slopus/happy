@@ -18,6 +18,8 @@ public struct ChatPrefill: Equatable, Sendable {
     public static let agentAvatar = ChatPrefill(prefix: "Change your avatar to ")
     /// Bots' "+": the team's admin bot makes bots, so the ask goes to it.
     public static let newBot = ChatPrefill(prefix: "Create a bot that ")
+    /// The empty Automations screen's ask: the Chief of Staff sets one up.
+    public static let newAutomation = ChatPrefill(prefix: "Create an automation that ")
 
     /// What the composer shows, given the draft the conversation already
     /// had. The draft is kept, two lines under the ask, never dropped and

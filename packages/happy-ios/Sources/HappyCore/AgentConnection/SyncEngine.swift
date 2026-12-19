@@ -59,6 +59,9 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The automata the person sees, by their conversation's agent ID: a
     /// conversation that is one offers Share… and names it to the viewers.
     public var automata: [String: Automaton] = [:]
+    /// The same automata in the server's order, for the Automations screen;
+    /// nil until a read of them succeeds, as on a server that has none.
+    public var automataListed: [Automaton]?
 
     public func serves(_ flag: String) -> Bool { capabilities.contains(flag) }
     /// The tasks whose agents are cleaning up before their archive: a chat
@@ -156,6 +159,7 @@ public actor SyncEngine {
     var sharesHeld: [Shares.Entry] = []
     var sharesRead = (reading: false, again: false)
     var automataHeld: [String: Automaton] = [:]
+    var automataListed: [Automaton]?
     var automataRead = (reading: false, again: false, done: false)
     /// Opened here and told to the server, kept seen over a read that may
     /// have begun before the server took it.
@@ -1488,7 +1492,7 @@ public actor SyncEngine {
         if var desktop {
             tellMessaging(me: desktop.profile?.userId)
             // What the person changed here, over what the server last said.
-            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines),
+            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), automations: automataListed != nil,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
@@ -1507,6 +1511,7 @@ public actor SyncEngine {
             snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
             snapshot.shares = sharesShown
             snapshot.automata = automataHeld
+            snapshot.automataListed = automataListed
             shownRows = Dictionary(snapshot.rows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
             snapshot.userId = desktop.profile?.userId
             snapshot.profilePhoto = desktop.profile?.photo?.thumbhash
@@ -2454,14 +2459,15 @@ extension SyncEngine {
         }
     }
 
-    private func landAutomata(_ read: [String: Automaton]?) {
+    private func landAutomata(_ read: [Automaton]?) {
         let again = automataRead.again
         automataRead.reading = false
         automataRead.again = false
         if again { readAutomata(); return }
         automataRead.done = true
-        guard let read, !stopped, read != automataHeld else { return }
-        automataHeld = read
+        guard let read, !stopped, read != automataListed else { return }
+        automataListed = read
+        automataHeld = Automaton.byAgent(read)
         derive()
     }
 }

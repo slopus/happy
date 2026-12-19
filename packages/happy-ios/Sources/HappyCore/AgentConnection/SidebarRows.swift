@@ -24,7 +24,7 @@ public enum SidebarRows {
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
-                            messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = []) -> [Row] {
+                            automations: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = []) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
@@ -100,8 +100,8 @@ public enum SidebarRows {
             guard attention?["hidden"] != .bool(true) else { return }
             agentRow(agent, depth: 0, label: bot.name, owner: bot, kind: "bot", muted: attention?["muted"] == .bool(true))
         }
-        // Desktop's first group: Activity and Artifacts, then Plugins and
-        // Pipelines, and the person's chats and vaults where they are shown
+        // Desktop's first group: Activity, Artifacts and Automations, then
+        // Plugins and Pipelines, and the person's chats and vaults where they are shown
         // (`SurfaceKinds`). Documents, todo lists and calendars are
         // artifacts, under Artifacts. Every bot, the Chief of Staff among
         // them, is the person's own conversation, listed with the bots.
@@ -119,6 +119,10 @@ public enum SidebarRows {
             rows.append(row)
         }
         rows.append(Row(id: "direct:artifacts", nodeId: "direct:artifacts", kind: .space, label: "Artifacts", mark: .glyph("doc"), targetKind: "artifacts"))
+        // Desktop's Automations, under Artifacts, on a server that has automata.
+        if automations {
+            rows.append(Row(id: "direct:automations", nodeId: "direct:automations", kind: .space, label: "Automations", mark: .glyph(Rows.automatonGlyph), targetKind: "automations"))
+        }
         if plugins {
             rows.append(Row(id: "direct:plugins", nodeId: "direct:plugins", kind: .space, label: "Plugins", mark: .glyph("plugin"), targetKind: "plugins"))
         }

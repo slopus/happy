@@ -167,7 +167,8 @@ public enum Shares {
 }
 
 /// An automaton as `GET /v0/automata` lists it: what the phone needs to
-/// know a conversation is one, share it and name it to the viewers stream.
+/// know a conversation is one, share it, name it to the viewers stream and
+/// list it on the Automations screen.
 public struct Automaton: Equatable, Sendable, Decodable {
     public var id: String
     public var name: String
@@ -177,17 +178,51 @@ public struct Automaton: Equatable, Sendable, Decodable {
     public var archivedAt: Double?
     /// The person may share it; missing is no.
     public var canShare: Bool
+    /// Where it stands, as its agents last wrote it; nil from a server
+    /// that sends none, or one the app can't read.
+    public var status: Status?
+    /// Who may see it besides its owner: nil is everyone on the server.
+    public var audience: [String]?
+    /// Its picture's ThumbHash where it has a picture, empty where the
+    /// server names one without it.
+    public var avatar: String?
 
-    public init(id: String, name: String, username: String? = nil, agentId: String? = nil, archivedAt: Double? = nil, canShare: Bool = false) {
+    /// An automaton's status: an activity's states, words and outcome.
+    public struct Status: Equatable, Sendable {
+        public enum State: String, Sendable { case ongoing, blocked, paused, completed }
+        public enum Outcome: String, Sendable { case success, failure, canceled }
+
+        public var state: State
+        /// Only with `completed`.
+        public var outcome: Outcome?
+        public var title: String
+        public var summary: String
+        /// When it was last written, in milliseconds.
+        public var updatedAt: Double
+
+        public init(state: State, outcome: Outcome? = nil, title: String, summary: String = "", updatedAt: Double) {
+            self.state = state
+            self.outcome = outcome
+            self.title = title
+            self.summary = summary
+            self.updatedAt = updatedAt
+        }
+    }
+
+    public init(id: String, name: String, username: String? = nil, agentId: String? = nil, archivedAt: Double? = nil, canShare: Bool = false,
+                status: Status? = nil, audience: [String]? = nil, avatar: String? = nil) {
         self.id = id
         self.name = name
         self.username = username
         self.agentId = agentId
         self.archivedAt = archivedAt
         self.canShare = canShare
+        self.status = status
+        self.audience = audience
+        self.avatar = avatar
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, username, agentId, archivedAt, canShare }
+    enum CodingKeys: String, CodingKey { case id, name, username, agentId, archivedAt, canShare, status, audience, avatar }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -197,21 +232,58 @@ public struct Automaton: Equatable, Sendable, Decodable {
         agentId = (try? container.decodeIfPresent(String.self, forKey: .agentId)) ?? nil
         archivedAt = (try? container.decodeIfPresent(Double.self, forKey: .archivedAt)) ?? nil
         canShare = (try? container.decodeIfPresent(Bool.self, forKey: .canShare)) ?? false
+        let status = (try? container.decodeIfPresent(JSONValue.self, forKey: .status)) ?? nil
+        self.status = status.flatMap(Self.status)
+        let audience = (try? container.decodeIfPresent(JSONValue.self, forKey: .audience)) ?? nil
+        // Anything but a list of people is everyone, as desktop reads it.
+        if audience?["kind"]?.stringValue == "users", let ids = audience?["userIds"]?.arrayValue {
+            self.audience = ids.compactMap(\.stringValue)
+        } else {
+            self.audience = nil
+        }
+        let avatar = (try? container.decodeIfPresent(JSONValue.self, forKey: .avatar)) ?? nil
+        self.avatar = avatar?["thumbhash"]?.stringValue ?? (avatar?["url"]?.stringValue == nil ? nil : "")
     }
 
-    /// `GET /v0/automata`'s list, by conversation: the ones not archived
-    /// that have one. The list is `automata`, or `automaton` on a server
-    /// that names it so; one the app can't read is passed over.
-    static func byAgent(_ answer: JSONValue) -> [String: Automaton] {
+    /// A status as desktop reads it: a known state, its words and its
+    /// time; `completed` comes with an outcome and nothing else does.
+    static func status(_ value: JSONValue) -> Status? {
+        guard let state = value["state"]?.stringValue.flatMap(Status.State.init(rawValue:)),
+              let title = value["title"]?.stringValue, let updatedAt = value["updatedAt"]?.numberValue else { return nil }
+        let outcome = value["outcome"]?.stringValue.flatMap(Status.Outcome.init(rawValue:))
+        guard (state == .completed) == (outcome != nil) else { return nil }
+        return Status(state: state, outcome: outcome, title: title, summary: value["summary"]?.stringValue ?? "", updatedAt: updatedAt)
+    }
+
+    /// Seen by only some of the server's people.
+    public var restricted: Bool { audience != nil }
+
+    /// Where its picture is read from, as a bot's is.
+    public var avatarPath: String? { avatar.map { _ in "/v0/automata/\(AgentClient.escape(id))/avatar" } }
+
+    /// `GET /v0/automata`'s list in the server's order: the ones not
+    /// archived. The list is `automata`, or `automaton` on a server that
+    /// names it so; one the app can't read is passed over.
+    static func listed(_ answer: JSONValue) -> [Automaton] {
         let list = answer["automata"]?.arrayValue ?? answer["automaton"]?.arrayValue ?? answer.arrayValue ?? []
-        var found: [String: Automaton] = [:]
-        for value in list {
+        return list.compactMap { value in
             guard let data = try? JSONEncoder().encode(value), let automaton = try? JSONDecoder().decode(Automaton.self, from: data),
-                  automaton.archivedAt == nil, let agentId = automaton.agentId, !agentId.isEmpty else { continue }
+                  automaton.archivedAt == nil else { return nil }
+            return automaton
+        }
+    }
+
+    /// The listed ones by conversation: those that have one.
+    static func byAgent(_ listed: [Automaton]) -> [String: Automaton] {
+        var found: [String: Automaton] = [:]
+        for automaton in listed {
+            guard let agentId = automaton.agentId, !agentId.isEmpty else { continue }
             found[agentId] = automaton
         }
         return found
     }
+
+    static func byAgent(_ answer: JSONValue) -> [String: Automaton] { byAgent(listed(answer)) }
 }
 
 extension AgentClient {
@@ -239,8 +311,8 @@ extension AgentClient {
         _ = try await send("POST", "/v0/shares/seen", json: .object(["item": .string(item.key), "mutationId": .string(mutationId)]))
     }
 
-    /// The automata the person sees, by conversation (`GET /v0/automata`).
-    public func automata() async throws -> [String: Automaton] {
-        Automaton.byAgent(try await decode(JSONValue.self, "GET", "/v0/automata"))
+    /// The automata the person sees, in the server's order (`GET /v0/automata`).
+    public func automata() async throws -> [Automaton] {
+        Automaton.listed(try await decode(JSONValue.self, "GET", "/v0/automata"))
     }
 }
