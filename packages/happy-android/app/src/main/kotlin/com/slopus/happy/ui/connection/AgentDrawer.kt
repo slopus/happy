@@ -76,7 +76,7 @@ object AgentDrawerTags {
 
 /**
  * What an agent connection's drawer lists (Steve, every phone): Home, then home's places
- * in a fixed order (Activity, Artifacts, Plugins, Pipelines, each where
+ * in a fixed order (Activity, Artifacts, Automations, Plugins, Pipelines, each where
  * the connection has it), then shortcuts to the opened Spaces. Each is keyed as the
  * stack names its root ([MainPanelKey]); Home is [HOME].
  */
@@ -85,7 +85,7 @@ data class AgentDrawerItems(val places: List<AgentFeedRow>) {
     companion object {
         const val HOME = "home"
 
-        private val order = listOf(MainPanelKey.INBOX, MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES)
+        private val order = listOf(MainPanelKey.INBOX, MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.AUTOMATIONS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES)
 
         fun of(feed: AgentFeed): AgentDrawerItems {
             val places = feed.places()
@@ -291,6 +291,7 @@ private fun placeName(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Artifacts -> stringResource(R.string.artifacts_title)
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
+    AgentFeedRow.Automations -> stringResource(R.string.automations_title)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)
     is AgentFeedRow.Inbox -> stringResource(R.string.tabs_inbox)
     else -> ""

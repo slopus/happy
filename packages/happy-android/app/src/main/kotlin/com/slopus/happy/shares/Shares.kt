@@ -92,7 +92,10 @@ data class SharedEntry(
     }
 }
 
-/** An automaton the reader sees (`GET /v0/automata`): its conversation ([agentId]) is where it opens and is viewed. */
+/**
+ * An automaton the reader sees (`GET /v0/automata`): its conversation ([agentId]) is where it opens and is viewed.
+ * [restricted]: its audience is named people (`users`), not everyone. [thumbhash]: it has a picture, at [picturePath].
+ */
 @Immutable
 data class AutomatonInfo(
     val id: String,
@@ -101,7 +104,12 @@ data class AutomatonInfo(
     val username: String? = null,
     val archived: Boolean = false,
     val canShare: Boolean = false,
+    val restricted: Boolean = false,
+    val thumbhash: String? = null,
+    val status: AutomatonStatus? = null,
 ) {
+    val picturePath: String? get() = thumbhash?.let { "/v0/automata/${AgentClient.escape(id)}/avatar" }
+
     companion object {
         fun parse(element: JsonElement?): AutomatonInfo? {
             val o = element.obj ?: return null
@@ -112,6 +120,53 @@ data class AutomatonInfo(
                 username = o["username"].str,
                 archived = !o["archivedAt"].isNullOrAbsent,
                 canShare = o["canShare"].bool == true,
+                restricted = o["audience"].obj?.get("kind").str == "users",
+                thumbhash = o["avatar"].obj?.get("thumbhash").str,
+                status = AutomatonStatus.parse(o["status"]),
+            )
+        }
+    }
+}
+
+/** Where an automaton stands, as an activity's state does: `ongoing`, `blocked`, `paused` or `completed`, the last with how it ended. */
+enum class AutomatonState { Ongoing, Blocked, Paused, Completed }
+
+/** How a completed automaton ended. */
+enum class AutomatonOutcome { Success, Failure, Canceled }
+
+/** An automaton's `status`: its state, [outcome] once completed, its [title], and the agent's own pill words ([label]); [updatedAt] in ms. */
+@Immutable
+data class AutomatonStatus(
+    val state: AutomatonState,
+    val outcome: AutomatonOutcome?,
+    val title: String,
+    val summary: String,
+    val updatedAt: Long,
+    val label: String? = null,
+) {
+    companion object {
+        fun parse(element: JsonElement?): AutomatonStatus? {
+            val o = element.obj ?: return null
+            val state = when (o["state"].str) {
+                "ongoing" -> AutomatonState.Ongoing
+                "blocked" -> AutomatonState.Blocked
+                "paused" -> AutomatonState.Paused
+                "completed" -> AutomatonState.Completed
+                else -> return null
+            }
+            val outcome = when (o["outcome"].str) {
+                "success" -> AutomatonOutcome.Success
+                "failure" -> AutomatonOutcome.Failure
+                "canceled" -> AutomatonOutcome.Canceled
+                else -> null
+            }
+            return AutomatonStatus(
+                state = state,
+                outcome = outcome,
+                title = o["title"].str.orEmpty(),
+                summary = o["summary"].str.orEmpty(),
+                updatedAt = o["updatedAt"].long ?: return null,
+                label = o["status"].obj?.get("label").str?.takeIf { it.isNotBlank() },
             )
         }
     }
@@ -206,6 +261,8 @@ class SharesStore(
         val entries: List<SharedEntry> = emptyList(),
         /** By the automaton's conversation. */
         val automata: Map<String, AutomatonInfo> = emptyMap(),
+        /** Every automaton the reader sees, in the server's order, archived ones too; null until a read succeeded (no automata here). */
+        val listed: List<AutomatonInfo>? = null,
     ) {
         fun entry(item: ShareItem): SharedEntry? = entries.firstOrNull { it.item == item }
 
@@ -290,8 +347,9 @@ class SharesStore(
     }
 
     private suspend fun readAutomata() {
-        val automata = client.automata().filter { it.agentId != null }.associateBy { it.agentId!! }
-        stateFlow.update { it.copy(automata = automata) }
+        val listed = client.automata()
+        val automata = listed.filter { it.agentId != null }.associateBy { it.agentId!! }
+        stateFlow.update { it.copy(automata = automata, listed = listed) }
     }
 
     private fun publish() {

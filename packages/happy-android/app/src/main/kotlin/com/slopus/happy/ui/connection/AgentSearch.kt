@@ -266,7 +266,7 @@ sealed interface AgentSearchResult {
         val title: String = "",
         val detail: String? = null,
     ) : AgentSearchResult {
-        /** Home's own pages (Activity, Artifacts, Plugins, Pipelines), which only the phone has, draw as home draws them. */
+        /** Home's own pages (Activity, Artifacts, Automations, Plugins, Pipelines), which only the phone has, draw as home draws them. */
         val drawn: AgentSearchResult?
             get() = local.takeIf { (it as? Home)?.item?.row?.homePage == true }
     }
@@ -785,6 +785,7 @@ fun AgentSearchResults(
     onOpenInbox: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
+    onOpenAutomations: () -> Unit = {},
     /** Opens what the daemon found that the phone draws no row of; null for what opens nothing (a project, as on home). */
     onOpenHit: (SearchHit) -> (() -> Unit)? = { null },
     /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures People wear. */
@@ -836,6 +837,7 @@ fun AgentSearchResults(
                         onOpenArtifacts = onOpenArtifacts,
                         onOpenPlugins = onOpenPlugins,
                         onOpenPipelines = onOpenPipelines,
+                        onOpenAutomations = onOpenAutomations,
                         onOpenSurface = onOpenSurface,
                         onOpenFeed = onOpenFeed,
                         onOpenInbox = onOpenInbox,

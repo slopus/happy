@@ -124,6 +124,7 @@ class HomeRowOpeners(
     val onOpenSpace: (String, Boolean) -> Unit,
     val messaging: com.slopus.happy.ui.messaging.MessagingRowActions?,
     val onOpenInbox: () -> Unit,
+    val onOpenAutomations: () -> Unit = {},
 ) {
     fun open(row: AgentFeedRow) {
         when (row) {
@@ -132,6 +133,7 @@ class HomeRowOpeners(
             is AgentFeedRow.OpenSpace -> onOpenSpace(row.id, row.preview)
             AgentFeedRow.Plugins -> onOpenPlugins()
             AgentFeedRow.Pipelines -> onOpenPipelines()
+            AgentFeedRow.Automations -> onOpenAutomations()
             is AgentFeedRow.Feed -> onOpenFeed()
             is AgentFeedRow.Inbox -> onOpenInbox()
             is AgentFeedRow.Surface -> onOpenSurface(row)
@@ -420,6 +422,7 @@ private fun tileLabel(row: AgentFeedRow): String = when (row) {
     is AgentFeedRow.OpenSpace -> row.title
     AgentFeedRow.Artifacts -> stringResource(R.string.artifacts_title)
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
+    AgentFeedRow.Automations -> stringResource(R.string.automations_title)
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)
     is AgentFeedRow.Inbox -> stringResource(R.string.tabs_inbox)

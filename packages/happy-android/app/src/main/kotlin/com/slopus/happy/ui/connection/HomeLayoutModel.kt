@@ -63,6 +63,7 @@ data class HomeLayoutBlocks(
                     is AgentFeedRow.Feed -> if (inbox) places += row else start(SidebarItem.ACTIVITY, row, false)
                     AgentFeedRow.Artifacts -> start(SidebarItem.ARTIFACTS, row, false)
                     AgentFeedRow.Pipelines -> start(SidebarItem.PIPELINES, row, false)
+                    AgentFeedRow.Automations -> start(SidebarItem.AUTOMATIONS, row, false)
                     is AgentFeedRow.OpenSpace -> start(SidebarItem.space(row.id), row, false)
                     is AgentFeedRow.Channel -> start(SidebarItem.channel(row.channelId), row, true)
                     is AgentFeedRow.DirectMessage -> start(SidebarItem.channel(row.channelId), row, true)

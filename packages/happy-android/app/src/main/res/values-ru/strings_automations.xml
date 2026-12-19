@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automations_title">Автоматизации</string>
+    <string name="automations_loading">Загрузка автоматизаций…</string>
+    <string name="automations_empty">Автоматизаций пока нет</string>
+    <string name="automations_empty_body">Автоматизации — это агенты, которые постоянно работают над чем-то для вас. Попросите Chief of Staff настроить одну, и она появится здесь.</string>
+    <string name="automations_ask_chief">Спросить Chief of Staff</string>
+    <string name="automations_ask_chief_draft">"Настрой автоматизацию, которая "</string>
+    <string name="automations_restricted">Видят только некоторые люди</string>
+    <string name="automations_state_ongoing">Идёт</string>
+    <string name="automations_state_blocked">Заблокирована</string>
+    <string name="automations_state_paused">На паузе</string>
+    <string name="automations_state_completed">Завершена</string>
+    <string name="automations_outcome_success">Успешно</string>
+    <string name="automations_outcome_failure">Ошибка</string>
+    <string name="automations_outcome_canceled">Отменена</string>
+    <string name="automations_updated">Обновлено %1$s назад</string>
+    <string name="automations_updated_now">Обновлено только что</string>
+</resources>

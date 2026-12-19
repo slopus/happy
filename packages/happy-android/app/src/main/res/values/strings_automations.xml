@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Automations (ui/automations/): home's Automations row on a server with automata, and the list of
+  them. Words follow desktop's Automations page. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="automations_title">Automations</string>
+    <string name="automations_loading">Loading automations…</string>
+    <string name="automations_empty">No automations yet</string>
+    <string name="automations_empty_body">Automations are agents that keep working on something for you. Ask the Chief of Staff to set one up and it appears here.</string>
+    <string name="automations_ask_chief">Ask the Chief of Staff</string>
+    <string name="automations_ask_chief_draft">"Set up an automation that "</string>
+    <string name="automations_restricted">Only some people can see it</string>
+    <string name="automations_state_ongoing">Ongoing</string>
+    <string name="automations_state_blocked">Blocked</string>
+    <string name="automations_state_paused">Paused</string>
+    <string name="automations_state_completed">Completed</string>
+    <string name="automations_outcome_success">Succeeded</string>
+    <string name="automations_outcome_failure">Failed</string>
+    <string name="automations_outcome_canceled">Canceled</string>
+    <string name="automations_updated">Updated %1$s ago</string>
+    <string name="automations_updated_now">Updated just now</string>
+</resources>
