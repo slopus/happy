@@ -70,6 +70,9 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private let hint = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .right)
     private let complete = RoundButton(title: Strings.CloudOnboardingChat.complete)
     private let footer = UIView()
+    /// The options, at the footer's top: they scroll there when they are
+    /// taller than the room the agent's words leave them.
+    private let answers = AnswerScroll()
     private let bar = UIView()
     private let field = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let text = UITextField()
@@ -219,6 +222,12 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         // Hidden by its alpha only: the field keeps the keyboard while an
         // answer is on its way, and `shows.bar` keeps it from taking anything.
         bar.alpha = 0
+        answers.contentInsetAdjustmentBehavior = .never
+        answers.scrollsToTop = false
+        answers.delaysContentTouches = false
+        answers.showsHorizontalScrollIndicator = false
+        answers.accessibilityIdentifier = "cloud-chat-options"
+        footer.addSubview(answers)
         footer.addSubview(bar)
         view.addSubview(footer)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -485,6 +494,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let offered: [OnboardingChatInput.Option] = if case .options(let list, _) = input { list } else { [] }
         if offered != shownOptions {
             gone += options
+            answers.contentOffset = .zero
             options = offered.enumerated().map { index, option in
                 let button = RoundButton(title: option.label, size: .normal, display: .inverted)
                 button.glass = .regular
@@ -494,7 +504,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
                     guard let self, let button else { return }
                     picked(option, from: button)
                 }
-                footer.addSubview(button)
+                answers.addSubview(button)
                 return button
             }
             shownOptions = offered
@@ -540,8 +550,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         UIView.performWithoutAnimation {
             // What leaves the footer (the options, the looks) fades where it
             // is on the screen: the footer's room changing carries nothing off.
-            for leaving in gone where state.steady && leaving.superview === footer {
-                let center = footer.convert(leaving.center, to: view)
+            for leaving in gone where state.steady && (leaving.superview === footer || leaving.superview === answers) {
+                let center = leaving.superview?.convert(leaving.center, to: view) ?? leaving.center
                 view.insertSubview(leaving, belowSubview: footer)
                 leaving.center = center
                 leaving.isUserInteractionEnabled = false
@@ -701,9 +711,14 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
 
         // The footer: what the agent waits for.
         let barLayout = OnboardingChatLayout.textBar(column: column, field: OnboardingChatLayout.Metrics.field)
-        let labels = options.map { $0.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 50)) }
+        let labels = options.map { $0.label.measurable }
         var footerHeight = barLayout.height
         var frames: [CGRect] = []
+        // Options taller than the room there is scroll under the agent's last words, which stay in sight.
+        let barBottom = navigationController.map { $0.navigationBar.frame.maxY } ?? safe.top
+        let floor = min(size.height - safe.bottom, draggedTop ?? keyboardTop ?? size.height)
+        let limit = OnboardingChatLayout.footerLimit(floor: floor, top: barBottom, rows: rows.map(\.0))
+        var offered: CGFloat = 0
         if state.steady {
             // One lane (`OnboardingChatLayout.lane`): the options or the looks at its top, under the
             // agent's words, and the text bar on its floor where the input takes words.
@@ -716,7 +731,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
                 put(themes, CGRect(x: 0, y: 0, width: size.width, height: over)) { themes.layout(column: column) }
             } else if !options.isEmpty {
                 let placed = OnboardingChatLayout.options(labels, column: column)
-                over = placed.height
+                offered = placed.height
+                over = min(placed.height, OnboardingChatLayout.optionsRoom(limit: limit, bar: shows.bar))
                 frames = placed.frames
                 answer = options.map { ChatBubble.height(of: $0.title, width: textWidth) }.max() ?? 0
             }
@@ -729,6 +745,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             // and only what needs more moves what is above it, up.
             if laidWidth != size.width { held = nil }
             if let kept = held, kept - content > footerHeight { footerHeight = kept - content }
+            if !options.isEmpty { footerHeight = min(footerHeight, limit) }
             held = content + footerHeight
         } else {
             // A server before the steps: the bar keeps its room, as ever.
@@ -738,7 +755,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
                 put(themes, CGRect(x: 0, y: 0, width: size.width, height: own)) { themes.layout(column: column) }
             } else if !options.isEmpty {
                 let placed = OnboardingChatLayout.options(labels, column: column)
-                footerHeight = max(footerHeight, placed.height)
+                offered = placed.height
+                footerHeight = min(max(footerHeight, placed.height), limit)
                 frames = placed.frames
             }
             // An answer just given: the room its options had is kept until what
@@ -752,6 +770,11 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         laidWidth = size.width
         reach = content + footerHeight
         for (button, frame) in zip(options, frames) { put(button, frame) }
+        let room = OnboardingChatLayout.optionsShown(footer: footerHeight, bar: shows.bar)
+        answers.setLayoutFrame(CGRect(x: 0, y: 0, width: size.width, height: room))
+        answers.contentSize = CGSize(width: size.width, height: offered)
+        answers.isScrollEnabled = offered > room + 0.5
+        answers.isUserInteractionEnabled = !options.isEmpty
         let screen = OnboardingChatLayout.screen(size: size, safeArea: safe, keyboardTop: draggedTop ?? keyboardTop, footer: footerHeight,
                                                  resting: state.steady ? 0 : OnboardingChatLayout.restingFooter)
         footer.setLayoutFrame(screen.footer)
@@ -762,7 +785,6 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         send.setLayoutFrame(barLayout.send)
         text.setLayoutFrame(OnboardingChatLayout.typed(in: barLayout.field, send: barLayout.send))
 
-        let barBottom = navigationController.map { $0.navigationBar.frame.maxY } ?? safe.top
         // Where a row that is there already stands on the screen, before and after: whether this pass moves the transcript.
         let anchor = rows.first { !$0.1.bounds.isEmpty && $0.1.alpha > 0 }?.1
         let onScreen = { [scroll] in anchor.map { $0.center.y - $0.bounds.height / 2 - scroll.contentOffset.y + scroll.frame.minY } }
@@ -889,6 +911,12 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         }
         motion.startAnimation()
     }
+}
+
+/// Long answers can fill the footer: a drag that starts on one scrolls
+/// them, and doesn't pick it.
+private final class AnswerScroll: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }
 
 extension CloudOnboardingChatViewController: UITextFieldDelegate {

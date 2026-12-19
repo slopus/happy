@@ -57,6 +57,8 @@ public enum OnboardingChatLayout {
         public static let optionGap: CGFloat = 8
         public static let optionHeight: CGFloat = 44
         public static let optionPadding: CGFloat = RoundButtonMetrics.of(.normal).paddingHorizontal + 2
+        /// The least of the transcript kept in sight over options that scroll.
+        public static let questionRoom: CGFloat = 120
         /// The agent's face, beside the first bubble of each of its turns
         /// and level with that bubble's first line, and the gap to the bubble.
         public static let face: CGFloat = 28
@@ -226,7 +228,17 @@ public enum OnboardingChatLayout {
     /// The options in the footer, each its label's width plus padding (as
     /// wide as the column at most), in rows that wrap, left-aligned.
     public static func options(_ labels: [CGSize], column: CGRect) -> (height: CGFloat, frames: [CGRect]) {
-        let widths = labels.map { min(column.width, ceil($0.width) + 2 * Metrics.optionPadding) }
+        options(labels.map { Measurable.fixed($0) }, column: column)
+    }
+
+    /// The options, each as tall as its button draws its label at the width
+    /// it is given: a label too long for the column wraps in its pill, and
+    /// the pill grows to hold it, so no option is drawn over the next.
+    public static func options(_ labels: [Measurable], column: CGRect) -> (height: CGFloat, frames: [CGRect]) {
+        let widths = labels.map { min(column.width, ceil($0.size(fitting: .greatestFiniteMagnitude).width) + 2 * Metrics.optionPadding) }
+        let heights = zip(labels, widths).map { label, width in
+            max(Metrics.optionHeight, RoundButtonLayout(.init(width: width, size: .normal, display: .inverted, label: label)).size.height)
+        }
         var rows: [[Int]] = []
         var used: CGFloat = 0
         for (index, w) in widths.enumerated() {
@@ -244,12 +256,39 @@ public enum OnboardingChatLayout {
             if r > 0 { y += Metrics.optionGap }
             var x = column.minX
             for index in row {
-                frames[index] = CGRect(x: x, y: y, width: widths[index], height: Metrics.optionHeight)
+                frames[index] = CGRect(x: x, y: y, width: widths[index], height: heights[index])
                 x += widths[index] + Metrics.optionGap
             }
-            y += Metrics.optionHeight
+            y += row.map { heights[$0] }.max() ?? Metrics.optionHeight
         }
         return (rows.isEmpty ? 0 : y + Metrics.footerPadding.bottom, frames)
+    }
+
+    /// The most the footer may take when what it offers is taller than the
+    /// screen has room for: the transcript keeps the agent's last words
+    /// (the last `.agent` of `rows`) in sight under the bar, or half the
+    /// room where they are longer, and at least `questionRoom`; the options
+    /// then scroll in what is left. `floor`: the keyboard's top or the safe
+    /// area's bottom; `top`: the bar's bottom.
+    public static func footerLimit(floor: CGFloat, top: CGFloat, rows: [Row]) -> CGFloat {
+        let room = max(0, floor - top)
+        let question = rows.reversed().lazy.compactMap { row -> CGFloat? in
+            if case .agent(let words) = row { ceil(words.height) + Metrics.padding.vertical } else { nil }
+        }.first ?? 0
+        let keep = max(Metrics.questionRoom, min(Metrics.top + question + Metrics.bottom, room / 2))
+        return max(restingFooter, room - keep)
+    }
+
+    /// How tall the options may show over the bar (`bar`) in a footer no
+    /// taller than `limit`: what is left above the bar's room.
+    public static func optionsRoom(limit: CGFloat, bar: Bool) -> CGFloat {
+        bar ? max(0, limit - restingFooter + Metrics.footerPadding.bottom) : limit
+    }
+
+    /// The options' room in a footer `footer` tall: all of it, or what is
+    /// over the bar's where the bar shows. Taller options scroll in it.
+    public static func optionsShown(footer: CGFloat, bar: Bool) -> CGFloat {
+        max(0, bar ? footer - restingFooter + Metrics.footerPadding.bottom : footer)
     }
 
     /// The lane under the transcript, on a server with setup steps: how

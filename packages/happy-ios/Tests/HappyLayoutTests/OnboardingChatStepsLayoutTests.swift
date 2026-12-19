@@ -88,6 +88,52 @@ final class OnboardingChatStepsLayoutTests: XCTestCase {
         XCTAssertEqual(L.lane(over: 0, bar: false, answer: 0, waits: false, sent: false), 12)
     }
 
+    /// An answer too long for one line wraps in its pill, and the pill is
+    /// as tall as its lines: the next option starts 8 under it, never on it.
+    func testAWrappedOptionIsAsTallAsItsLines() {
+        let column = CGRect(x: 16, y: 0, width: 343, height: 0)
+        // 20 a line at the width the button gives its label; 297 is one line's natural width.
+        let lines = { (count: CGFloat) in Measurable { width in CGSize(width: min(width, 297 * count), height: 20 * (297 * count / max(1, width)).rounded(.up)) } }
+        let short = Measurable.fixed(CGSize(width: 120, height: 20))
+        let placed = L.options([short, lines(3), short, short], column: column)
+        // Three lines and the inverted button's 8 over and under: 76.
+        XCTAssertEqual(placed.frames[1], CGRect(x: 16, y: 8 + 44 + 8, width: 343, height: 76))
+        XCTAssertEqual(placed.frames[2].minY, placed.frames[1].maxY + 8)
+        XCTAssertEqual(placed.frames[3].minY, placed.frames[2].minY, "short ones still share a row")
+        XCTAssertEqual(placed.height, placed.frames[3].maxY + 12)
+        for (i, a) in placed.frames.enumerated() {
+            for b in placed.frames[(i + 1)...] { XCTAssertTrue(a.intersection(b).isNull || a.intersection(b).isEmpty, "\(a) on \(b)") }
+        }
+        // One-line options are as before: 44 tall.
+        XCTAssertEqual(L.options([short, short], column: column).frames.map(\.height), [44, 44])
+    }
+
+    /// Options taller than the screen leaves them scroll under the agent's
+    /// last words, which stay in sight over them, keyboard down or up.
+    func testTallOptionsLeaveTheQuestionInSight() {
+        let question: [L.Row] = [.agent(CGSize(width: 232, height: 96))]
+        // An SE's room under its bar (64) down to the safe area's bottom (667): the question's
+        // 12 + 116 + 16 is under half of it, so all of it stays; the footer takes the rest.
+        XCTAssertEqual(L.footerLimit(floor: 667, top: 64, rows: question), 603 - 144)
+        // The keyboard up (its top at 409): the question still fits in half the room.
+        XCTAssertEqual(L.footerLimit(floor: 409, top: 64, rows: question), 345 - 144)
+        // A question longer than half the room keeps half.
+        XCTAssertEqual(L.footerLimit(floor: 409, top: 64, rows: [.agent(CGSize(width: 232, height: 200))]), 345 - 172.5)
+        // A one-line question keeps the least room, 120.
+        XCTAssertEqual(L.footerLimit(floor: 667, top: 64, rows: [.agent(CGSize(width: 100, height: 24))]), 603 - 120)
+        // Never less than the bar's own room.
+        XCTAssertEqual(L.footerLimit(floor: 200, top: 64, rows: question), L.restingFooter)
+        // Over the bar, the options have what the bar's room leaves; they show in the same.
+        let limit = L.footerLimit(floor: 667, top: 64, rows: question)
+        XCTAssertEqual(L.optionsRoom(limit: limit, bar: true), limit - 70 + 12)
+        XCTAssertEqual(L.optionsShown(footer: limit, bar: true), L.optionsRoom(limit: limit, bar: true))
+        XCTAssertEqual(L.optionsRoom(limit: limit, bar: false), limit)
+        XCTAssertEqual(L.optionsShown(footer: limit, bar: false), limit)
+        // Options that fit show whole: their footer is the lane, and they show in all of their own height.
+        let fits = L.options([Measurable.fixed(CGSize(width: 120, height: 20))], column: column).height
+        XCTAssertEqual(L.optionsShown(footer: L.openFooter(over: fits), bar: true), fits)
+    }
+
     /// A lane says its own room: the transcript ends at it, with no bar's room kept under.
     func testTheTranscriptEndsAtTheLane() {
         let size = CGSize(width: 402, height: 874)
