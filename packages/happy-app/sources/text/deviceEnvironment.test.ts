@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { en as defaults } from './_default';
 import { en } from './translations/en';
-import { ca } from './translations/ca';
-import { es } from './translations/es';
-import { it as italian } from './translations/it';
-import { pl } from './translations/pl';
-import { pt } from './translations/pt';
-import { ru } from './translations/ru';
-import { ja } from './translations/ja';
 import { zhHans } from './translations/zh-Hans';
-import { zhHant } from './translations/zh-Hant';
 
-const locales = { en, ca, es, it: italian, pl, pt, ru, ja, 'zh-Hans': zhHans, 'zh-Hant': zhHant };
+const locales = { en, 'zh-Hans': zhHans };
 const technicalLabels = new Set(['githubCli', 'pawsCli', 'cloudflareWrangler', 'cloudflared',
     'egoAppVersion', 'egoCliVersion', 'egoChromiumVersion', 'egoNodeVersion']);
 const params = { ready: 2, total: 5, version: 'VERSION_TEST', from: 'FROM_TEST',

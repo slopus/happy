@@ -490,19 +490,20 @@ describe('ComposeHome session hydration recovery', () => {
         } finally { act(() => renderer.unmount()); }
     });
 
-    it('retains ordinary image mode and its launcher styles outside a role handoff', async () => {
+    it('keeps the retired early image-style gallery offline even when the plugin is installed or route params match', async () => {
         mocks.imagePluginInstalled = true;
         const imageAgent = createBuiltinImageStyleAgent();
-        mocks.agents = [imageAgent]; mocks.routeParams = { agentId: imageAgent.id };
+        mocks.agents = [imageAgent]; mocks.routeParams = { agentId: imageAgent.id, mode: 'image-styles' };
         let renderer: any;
         await act(async () => {
             useComposeDraft.getState().setImages([]);
             renderer = TestRenderer.create(<ComposeHome variant="screen" />);
         });
         try {
-            expect(renderer.root.findAllByProps({ testID: 'compose-home-image-agent-panel' })).toHaveLength(1);
-            expect(renderer.root.findAllByType('ImageStyleGallerySheet')).toHaveLength(1);
-            expect(renderer.root.findByType('MessageComposer').props.placeholder).toBe('agents.imagePromptPlaceholder');
+            expect(renderer.root.findAllByProps({ testID: 'compose-home-image-agent-panel' })).toHaveLength(0);
+            expect(renderer.root.findAllByProps({ testID: 'compose-home-creation-rail' })).toHaveLength(0);
+            expect(renderer.root.findAllByType('ImageStyleGallerySheet')).toHaveLength(0);
+            expect(renderer.root.findByType('MessageComposer').props.placeholder).toBe('composeHome.placeholder');
             expect(mocks.agents[0]).toEqual(imageAgent);
         } finally { act(() => renderer.unmount()); }
     });

@@ -70,8 +70,43 @@ config.resolver.blockList = [
 // instances mean two `options` objects — preact/hooks patches one,
 // @pierre/trees renders against the other, currentComponent stays undefined,
 // `r.__H` crashes. Pin to the CJS bundles so everyone shares state.
+//
+// Apply the same single-instance CJS pinning to @slopus/happy-wire and root
+// zod@4 so ESM route chunks do not bundle a duplicate ESM copy of happy-wire +
+// zod alongside the CJS copy in index, and prune Zod v4's 60+ static locale
+// files down to English and Simplified Chinese.
 const preactCjsPath = require.resolve('preact');
 const preactHooksCjsPath = require.resolve('preact/hooks');
+const happyWireCjsPath = path.join(monorepoRoot, 'packages/happy-wire/dist/index.cjs');
+const happyWireAiServicesCjsPath = path.join(monorepoRoot, 'packages/happy-wire/dist/aiServices.cjs');
+const zodCjsPath = fs.realpathSync(require.resolve('zod'));
+const zodDir = path.dirname(zodCjsPath);
+const zodLocalesShimPath = path.resolve(__dirname, 'sources/utils/zodLocalesShim.cjs');
+const zodCanonicalFileMap = new Map();
+for (const rel of [
+  'index.js',
+  'v4/index.js',
+  'v4/core/index.js',
+  'v4/mini/index.js',
+  'v4-mini/index.js',
+  'mini/index.js',
+  'v3/index.js',
+]) {
+  const esmPath = path.join(zodDir, rel);
+  const cjsPath = esmPath.replace(/\.js$/, '.cjs');
+  if (fs.existsSync(cjsPath)) {
+    zodCanonicalFileMap.set(esmPath, cjsPath);
+  }
+}
+for (const rel of [
+  'locales/index.cjs',
+  'locales/index.js',
+  'v4/locales/index.cjs',
+  'v4/locales/index.js',
+]) {
+  zodCanonicalFileMap.set(path.join(zodDir, rel), zodLocalesShimPath);
+}
+
 const baseResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === 'preact') {
@@ -80,10 +115,34 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === 'preact/hooks') {
     return { filePath: preactHooksCjsPath, type: 'sourceFile' };
   }
-  if (baseResolveRequest) {
-    return baseResolveRequest(context, moduleName, platform);
+  if (moduleName === '@slopus/happy-wire') {
+    return { filePath: happyWireCjsPath, type: 'sourceFile' };
   }
-  return context.resolveRequest(context, moduleName, platform);
+  if (moduleName === '@slopus/happy-wire/ai-services') {
+    return { filePath: happyWireAiServicesCjsPath, type: 'sourceFile' };
+  }
+  const resolution = baseResolveRequest
+    ? baseResolveRequest(context, moduleName, platform)
+    : context.resolveRequest(context, moduleName, platform);
+  if (
+    resolution &&
+    resolution.type === 'sourceFile' &&
+    resolution.filePath &&
+    /[/\\]zod[/\\]/.test(resolution.filePath)
+  ) {
+    let mapped = zodCanonicalFileMap.get(resolution.filePath);
+    if (!mapped) {
+      try {
+        mapped = zodCanonicalFileMap.get(fs.realpathSync(resolution.filePath));
+      } catch {
+        // Ignore transient or virtual paths
+      }
+    }
+    if (mapped) {
+      return { filePath: mapped, type: 'sourceFile' };
+    }
+  }
+  return resolution;
 };
 
 // Enable inlineRequires for proper Skia and Reanimated loading

@@ -425,7 +425,8 @@ test('[PLUGIN-INSTALL-LIFECYCLE] 画廊插件通过真实 API 完成安装与卸
         await expect(page).toHaveURL(/\/generated-images$/);
 
         await page.goto(authenticatedRoute('/'));
-        await expect(page.getByTestId('compose-home-creation-rail')).toBeVisible();
+        // 早期首页生图风格画廊入口已下线，安装生图画廊插件后仍通过 /generated-images 浏览，不再在首页挂载 creation rail。
+        await expect(page.getByTestId('compose-home-creation-rail')).toHaveCount(0);
 
         await pluginButton.click();
         await expect(page.getByTestId('plugin-marketplace-desktop-dialog')).toBeVisible();

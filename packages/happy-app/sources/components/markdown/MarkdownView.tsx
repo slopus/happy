@@ -25,13 +25,7 @@ import { isHttpMarkdownLink } from './linkUtils';
 import { openExternalUrl } from '@/utils/openExternalUrl';
 import { useOpenSessionFile } from '@/hooks/useOpenSessionFile';
 import { hapticsLight } from '../haptics';
-import {
-    MAX_IMAGE_STYLE_OPTION_COUNT,
-    buildImageStyleContinuationPrompt,
-    parseImageStyleOptions,
-    type ParsedImageStyleOption,
-} from '@/components/agents/imageStyleOptions';
-import { MAX_IMAGE_AGENT_VARIANTS_PER_STYLE } from '@/components/agents/imageAgentPrompt';
+import { formatLegacyImageStyleOptionLabel, hasLegacyImageStyleOption } from '@/utils/imageStyleOptionMarker';
 import { CodeBlockCopyButton } from './CodeBlockCopyButton';
 import {
     getMarkdownTypography,
@@ -125,7 +119,8 @@ export const MarkdownView = React.memo((props: {
             const isQuestion = (candidate: typeof block | undefined) => candidate?.type === 'text'
                 && /[?？:：]$/.test(candidate.content.map(span => span.text).join('').trim());
             const isQuestionCard = (candidate: typeof block | undefined) => candidate?.type === 'options'
-                && Boolean(props.onOptionPress) && parseImageStyleOptions(candidate.items).length === 0;
+                && Boolean(props.onOptionPress)
+                && !hasLegacyImageStyleOption(candidate.items);
             const first = index === 0;
             const last = index === blockList.length - 1;
             const renderBlock = () => {
@@ -464,18 +459,39 @@ function RenderOptionsBlock(props: {
     inactive?: boolean;
     onDismiss?: (key: string) => Promise<void>;
 }) {
-    const imageStyleOptions = React.useMemo(() => parseImageStyleOptions(props.items), [props.items]);
+    const isRetiredImageStyleGroup = React.useMemo(() => hasLegacyImageStyleOption(props.items), [props.items]);
+    const typography = useMarkdownTypography();
 
-    if (props.onOptionPress && !props.response && !props.inactive && imageStyleOptions.length > 0) {
+    if (isRetiredImageStyleGroup) {
         return (
-            <RenderImageStyleOptionsBlock
-                items={imageStyleOptions}
-                first={props.first}
-                last={props.last}
-                onOptionPress={props.onOptionPress}
-                variant={props.variant}
-                responseKey={props.responseKey}
-            />
+            <View
+                testID="markdown-retired-image-style-options"
+                style={[
+                    style.optionsContainer,
+                    props.variant === 'foldedPrompt' && style.foldedOptionsContainer,
+                    props.first && style.first,
+                    props.last && style.last,
+                ]}
+            >
+                {props.items.map((item, index) => (
+                    <View
+                        key={index}
+                        testID={`retired-image-style-option-${index}`}
+                        style={[style.optionItem, props.variant === 'foldedPrompt' && style.foldedOptionItem]}
+                    >
+                        <Text
+                            selectable={props.selectable}
+                            style={[
+                                style.optionText,
+                                props.variant === 'foldedPrompt' && style.foldedOptionText,
+                                typography.body,
+                            ]}
+                        >
+                            {formatLegacyImageStyleOptionLabel(item)}
+                        </Text>
+                    </View>
+                ))}
+            </View>
         );
     }
 
@@ -663,128 +679,6 @@ function RenderQuestionOptions(props: {
                     </View>
                 </View>
             ) : null}
-        </View>
-    );
-}
-
-function RenderImageStyleOptionsBlock(props: {
-    items: ParsedImageStyleOption[];
-    first: boolean;
-    last: boolean;
-    onOptionPress: (option: Option) => void | Promise<void>;
-    variant: MarkdownViewVariant;
-    responseKey?: string;
-}) {
-    const typography = useMarkdownTypography();
-    const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
-    const [drawCount, setDrawCount] = React.useState(1);
-    const selectedStyles = React.useMemo(() => {
-        const selected = new Set(selectedIds);
-        return props.items
-            .filter((item) => selected.has(item.style.id))
-            .map((item) => item.style);
-    }, [props.items, selectedIds]);
-    const selectedCount = selectedIds.length;
-
-    const toggle = React.useCallback((item: ParsedImageStyleOption) => {
-        setSelectedIds((current) => {
-            if (current.includes(item.style.id)) {
-                return current.filter((id) => id !== item.style.id);
-            }
-            if (current.length >= MAX_IMAGE_STYLE_OPTION_COUNT) {
-                return current;
-            }
-            return [...current, item.style.id];
-        });
-    }, []);
-
-    const submit = React.useCallback(() => {
-        if (selectedStyles.length === 0) return;
-        void Promise.resolve(props.onOptionPress({
-            title: buildImageStyleContinuationPrompt(selectedStyles, { variantsPerStyle: drawCount }),
-            ...(props.responseKey ? { responseKey: props.responseKey } : {}),
-        }))
-            .catch(() => Modal.alert(t('common.error'), t('common.retry')));
-    }, [drawCount, props, selectedStyles]);
-
-    return (
-        <View style={[style.optionsContainer, style.imageStyleOptionsContainer, props.variant === 'foldedPrompt' && style.foldedImageStyleOptionsContainer, props.first && style.first, props.last && style.last]}>
-            <View style={style.imageStyleOptionGrid}>
-                {props.items.map((item) => {
-                    const selected = selectedIds.includes(item.style.id);
-                    return (
-                        <Pressable
-                            key={item.style.id}
-                            style={({ pressed }) => [
-                                style.imageStyleOptionChip,
-                                props.variant === 'foldedPrompt' && style.foldedImageStyleOptionChip,
-                                selected && style.imageStyleOptionChipSelected,
-                                pressed && style.optionItemPressed,
-                            ]}
-                            onPress={() => toggle(item)}
-                        >
-                            <Text
-                                selectable={false}
-                                style={[
-                                    style.imageStyleOptionText,
-                                    props.variant === 'foldedPrompt' && style.foldedImageStyleOptionText,
-                                    selected && style.imageStyleOptionTextSelected,
-                                    typography.strong,
-                                ]}
-                                numberOfLines={2}
-                            >
-                                {item.title}
-                            </Text>
-                            {selected && (
-                                <Ionicons name="checkmark-circle" size={15} color={style.imageStyleOptionCheck.color} />
-                            )}
-                        </Pressable>
-                    );
-                })}
-            </View>
-            <View style={style.imageStyleDrawRow}>
-                <View style={style.imageStyleDrawLabel}>
-                    <Ionicons name="dice-outline" size={15} color={style.imageStyleDrawLabelText.color} />
-                    <Text style={[style.imageStyleDrawLabelText, typography.strong]} numberOfLines={1}>
-                        {t('agents.imageVariantsPerStyle', { count: drawCount })}
-                    </Text>
-                </View>
-                <View style={style.imageStyleDrawOptions}>
-                    {Array.from({ length: MAX_IMAGE_AGENT_VARIANTS_PER_STYLE }, (_, index) => index + 1).map((count) => {
-                        const selected = drawCount === count;
-                        return (
-                            <Pressable
-                                key={count}
-                                onPress={() => setDrawCount(count)}
-                                style={({ pressed }) => [
-                                    style.imageStyleDrawOption,
-                                    selected && style.imageStyleDrawOptionSelected,
-                                    pressed && style.optionItemPressed,
-                                ]}
-                            >
-                                <Text style={[style.imageStyleDrawOptionText, selected && style.imageStyleDrawOptionTextSelected, typography.strong]}>
-                                    {count}
-                                </Text>
-                            </Pressable>
-                        );
-                    })}
-                </View>
-            </View>
-            <Pressable
-                style={({ pressed }) => [
-                    style.imageStyleOptionSend,
-                    props.variant === 'foldedPrompt' && style.foldedImageStyleOptionSend,
-                    selectedCount === 0 && style.imageStyleOptionSendDisabled,
-                    pressed && selectedCount > 0 && style.optionItemPressed,
-                ]}
-                disabled={selectedCount === 0}
-                onPress={submit}
-            >
-                <Text style={[style.imageStyleOptionSendText, typography.strong]}>
-                    {t('common.continue')} · {selectedCount}/{MAX_IMAGE_STYLE_OPTION_COUNT}
-                </Text>
-                <Ionicons name="arrow-up" size={16} color={style.imageStyleOptionSendIcon.color} />
-            </Pressable>
         </View>
     );
 }
@@ -1257,52 +1151,6 @@ const style = StyleSheet.create((theme) => ({
     questionSkip: { minHeight: 40, borderWidth: 1, borderColor: theme.colors.divider, borderRadius: 20, backgroundColor: theme.colors.surface, paddingHorizontal: 14, justifyContent: 'center' },
     questionSend: { minHeight: 40, borderRadius: 20, backgroundColor: theme.colors.text, paddingHorizontal: 16, justifyContent: 'center' },
     questionSendText: { ...Typography.default('semiBold'), fontSize: 14, color: theme.colors.surface },
-    imageStyleOptionsContainer: {
-        backgroundColor: theme.colors.surfaceHigh,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: theme.colors.divider,
-        padding: 8,
-    },
-    foldedImageStyleOptionsContainer: {
-        backgroundColor: 'transparent',
-        borderWidth: 0,
-        borderRadius: 8,
-        padding: 0,
-    },
-    imageStyleOptionGrid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
-    },
-    imageStyleOptionChip: {
-        minHeight: 42,
-        minWidth: 96,
-        maxWidth: 150,
-        flexGrow: 1,
-        flexBasis: '30%',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 6,
-        backgroundColor: theme.colors.surfaceHighest,
-        borderRadius: 9,
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        borderWidth: 1,
-        borderColor: theme.colors.divider,
-    },
-    foldedImageStyleOptionChip: {
-        minHeight: 34,
-        minWidth: 86,
-        borderRadius: 8,
-        paddingHorizontal: 8,
-        paddingVertical: 6,
-    },
-    imageStyleOptionChipSelected: {
-        borderColor: theme.colors.accent,
-        backgroundColor: theme.colors.surface,
-    },
     optionItemRecommended: {
         borderColor: theme.colors.accent,
     },
@@ -1338,95 +1186,6 @@ const style = StyleSheet.create((theme) => ({
         fontSize: 11.5,
         lineHeight: 16,
         color: theme.colors.textSecondary,
-    },
-    imageStyleOptionText: {
-        ...Typography.default('semiBold'),
-        flex: 1,
-        fontSize: 13,
-        lineHeight: 17,
-        color: theme.colors.text,
-    },
-    foldedImageStyleOptionText: {
-        fontSize: 12,
-        lineHeight: 16,
-    },
-    imageStyleOptionTextSelected: {
-        color: theme.colors.text,
-    },
-    imageStyleOptionCheck: {
-        color: theme.colors.accent,
-    },
-    imageStyleDrawRow: {
-        minHeight: 34,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        paddingHorizontal: 2,
-    },
-    imageStyleDrawLabel: {
-        flex: 1,
-        minWidth: 0,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-    },
-    imageStyleDrawLabelText: {
-        ...Typography.default('semiBold'),
-        fontSize: 12,
-        color: theme.colors.textSecondary,
-    },
-    imageStyleDrawOptions: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-    },
-    imageStyleDrawOption: {
-        width: 28,
-        height: 24,
-        borderRadius: 12,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: theme.colors.surfaceHighest,
-        borderWidth: 1,
-        borderColor: theme.colors.divider,
-    },
-    imageStyleDrawOptionSelected: {
-        backgroundColor: theme.colors.text,
-        borderColor: theme.colors.text,
-    },
-    imageStyleDrawOptionText: {
-        ...Typography.default('semiBold'),
-        fontSize: 12,
-        color: theme.colors.textSecondary,
-    },
-    imageStyleDrawOptionTextSelected: {
-        color: theme.colors.surface,
-    },
-    imageStyleOptionSend: {
-        marginTop: 2,
-        height: 38,
-        borderRadius: 19,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        backgroundColor: theme.colors.text,
-    },
-    foldedImageStyleOptionSend: {
-        height: 34,
-        borderRadius: 17,
-    },
-    imageStyleOptionSendDisabled: {
-        opacity: 0.35,
-    },
-    imageStyleOptionSendText: {
-        ...Typography.default('semiBold'),
-        fontSize: 13,
-        color: theme.colors.surface,
-    },
-    imageStyleOptionSendIcon: {
-        color: theme.colors.surface,
     },
     optionItem: {
         flexDirection: 'row',

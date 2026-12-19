@@ -1,42 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { en as defaultEn } from './_default';
-import { ca } from './translations/ca';
 import { en } from './translations/en';
-import { es } from './translations/es';
-import { it as itTranslations } from './translations/it';
-import { ja } from './translations/ja';
-import { pl } from './translations/pl';
-import { pt } from './translations/pt';
-import { ru } from './translations/ru';
 import { zhHans } from './translations/zh-Hans';
-import { zhHant } from './translations/zh-Hant';
 
 const translations = {
     defaultEn,
     en,
-    ca,
-    es,
-    it: itTranslations,
-    ja,
-    pl,
-    pt,
-    ru,
     zhHans,
-    zhHant,
 };
 
 const restartRequiredTitles = {
     defaultEn: 'Restart Required',
     en: 'Restart Required',
-    ca: 'Cal reiniciar',
-    es: 'Se requiere reiniciar',
-    it: 'Riavvio necessario',
-    ja: '再起動が必要です',
-    pl: 'Wymagane ponowne uruchomienie',
-    pt: 'É necessário reiniciar',
-    ru: 'Требуется перезапуск',
     zhHans: '需要重启应用',
-    zhHant: '需要重新啟動應用程式',
 } as const;
 
 const staticDeveloperKeys = [
@@ -105,15 +81,7 @@ describe('deviceEnvironment translations', () => {
     const rescanGuidance = {
         defaultEn: /scan again/,
         en: /scan again/,
-        ca: /torna a escanejar/,
-        es: /vuelve a escanear/,
-        it: /ripeti la scansione/,
-        ja: /もう一度スキャン/,
-        pl: /skanuj ponownie/,
-        pt: /verifique novamente/,
-        ru: /выполните сканирование/,
         zhHans: /重新扫描/,
-        zhHant: /重新掃描/,
     } as const;
     const required = [
         'title', 'subtitle', 'fleetReady', 'scanAll', 'scanning', 'previewAlignment',

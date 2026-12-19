@@ -116,9 +116,12 @@ export const SettingsView = React.memo(function SettingsView() {
         if (preferredLanguage === null || preferredLanguage === undefined) {
             const deviceLocale = Localization.getLocales()?.[0]?.languageTag ?? 'en-US';
             const deviceLanguage = deviceLocale.split('-')[0].toLowerCase();
-            const detectedLanguageName = deviceLanguage in SUPPORTED_LANGUAGES
-                ? getLanguageNativeName(deviceLanguage as keyof typeof SUPPORTED_LANGUAGES)
-                : getLanguageNativeName('en');
+            const detectedLanguage = deviceLanguage === 'zh' && 'zh-Hans' in SUPPORTED_LANGUAGES
+                ? 'zh-Hans'
+                : deviceLanguage in SUPPORTED_LANGUAGES
+                    ? (deviceLanguage as keyof typeof SUPPORTED_LANGUAGES)
+                    : 'en';
+            const detectedLanguageName = getLanguageNativeName(detectedLanguage);
             return `${t('settingsLanguage.automatic')} (${detectedLanguageName})`;
         }
         if (preferredLanguage in SUPPORTED_LANGUAGES) {

@@ -4282,76 +4282,16 @@ test('桌面问候语与输入框内容列对齐且代表性中文标题保持�
     expect(representativeGreetingFitsOneLine).toBe(true);
 });
 
-test('桌面图片效果使用有边界的居中弹窗且支持 Escape 关闭', async ({ page }) => {
+test('桌面 /new?mode=image-styles 保持早期生图风格画廊下线且回退到常规输入页', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const imageModeUrl = new URL(authenticatedRoute('/new'));
     imageModeUrl.searchParams.set('mode', 'image-styles');
     await page.goto(imageModeUrl.toString());
 
-    const imagePanel = page.getByTestId('compose-home-image-agent-panel');
-    await expect(imagePanel).toBeVisible();
-    const imagePanelBox = await imagePanel.boundingBox();
-    expect(imagePanelBox).not.toBeNull();
-    expect(imagePanelBox!.width).toBeLessThanOrEqual(800);
-
-    await page.getByTestId('compose-home-image-effect-action').click();
-    const dialog = page.getByTestId('image-style-gallery-dialog');
-    await expect(dialog).toBeVisible();
-
-    const dialogBox = await dialog.boundingBox();
-    expect(dialogBox).not.toBeNull();
-    expect(dialogBox!.width).toBeLessThanOrEqual(1040);
-    expect(dialogBox!.height).toBeLessThanOrEqual(760);
-    expect(dialogBox!.x).toBeGreaterThanOrEqual(32);
-    expect(dialogBox!.y).toBeGreaterThanOrEqual(32);
-
-    const categoriesFit = await page.getByTestId('image-style-gallery-categories').evaluate((element) => ({
-        horizontal: element.scrollWidth <= element.clientWidth,
-        vertical: element.scrollHeight <= element.clientHeight,
-    }));
-    expect(categoriesFit).toEqual({ horizontal: true, vertical: true });
-
-    await page.getByRole('button', { name: /GitHub Skills/ }).click();
-    const githubSkillCovers = dialog.locator('img');
-    await expect(githubSkillCovers).toHaveCount(6);
-    await expect.poll(async () => githubSkillCovers.evaluateAll((images) => images.every((image) => {
-        const element = image as HTMLImageElement;
-        return element.complete && element.naturalWidth > 0 && element.naturalHeight > 0;
-    }))).toBe(true);
-    const coverLayout = await githubSkillCovers.evaluateAll((images) => images.map((image) => {
-        const element = image as HTMLImageElement;
-        const imageBox = element.getBoundingClientRect();
-        const parentBox = element.parentElement!.getBoundingClientRect();
-        return {
-            naturalRatio: element.naturalWidth / element.naturalHeight,
-            displayedRatio: imageBox.width / imageBox.height,
-            fillsParent: Math.abs(imageBox.width - parentBox.width) <= 1
-                && Math.abs(imageBox.height - parentBox.height) <= 1,
-        };
-    }));
-    for (const cover of coverLayout) {
-        expect(cover.naturalRatio).toBeCloseTo(4 / 3, 2);
-        expect(cover.displayedRatio).toBeCloseTo(cover.naturalRatio, 1);
-        expect(cover.fillsParent).toBe(true);
-    }
-    if (process.env.HAPPY_E2E_EVIDENCE_PATH) {
-        await page.screenshot({ path: process.env.HAPPY_E2E_EVIDENCE_PATH });
-    }
-    if (process.env.HAPPY_E2E_EVIDENCE_BOTTOM_PATH) {
-        await githubSkillCovers.last().evaluate((image) => {
-            let element: HTMLElement | null = image.parentElement;
-            while (element) {
-                if (element.scrollHeight > element.clientHeight) {
-                    element.scrollTop = element.scrollHeight;
-                }
-                element = element.parentElement;
-            }
-        });
-        await page.screenshot({ path: process.env.HAPPY_E2E_EVIDENCE_BOTTOM_PATH });
-    }
-
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('compose-home-greeting')).toBeVisible();
+    await expect(page.getByTestId('compose-home-image-agent-panel')).toHaveCount(0);
+    await expect(page.getByTestId('compose-home-creation-rail')).toHaveCount(0);
+    await expect(page.getByTestId('image-style-gallery-dialog')).toHaveCount(0);
 });
 
 test('手机首页抽屉与账户菜单保持全宽对齐且不显示我的 Agent', async ({ page, request }, testInfo) => {

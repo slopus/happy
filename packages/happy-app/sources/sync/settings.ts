@@ -264,9 +264,9 @@ export function settingsParse(settings: unknown): Settings {
         return { ...settingsDefaults, ...unknownFields };
     }
 
-    // Migration: Convert old 'zh' language code to 'zh-Hans'
-    if (parsed.data.preferredLanguage === 'zh') {
-        console.log('[Settings Migration] Converting language code from "zh" to "zh-Hans"');
+    // Migration: Convert legacy Chinese language codes ('zh', 'zh-Hant') to 'zh-Hans'
+    if (parsed.data.preferredLanguage === 'zh' || parsed.data.preferredLanguage === 'zh-Hant') {
+        console.log(`[Settings Migration] Converting language code from "${parsed.data.preferredLanguage}" to "zh-Hans"`);
         parsed.data.preferredLanguage = 'zh-Hans';
     }
 

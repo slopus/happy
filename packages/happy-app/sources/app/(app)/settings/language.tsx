@@ -17,9 +17,12 @@ export default function LanguageSettingsScreen() {
 
     const deviceLocale = Localization.getLocales()?.[0]?.languageTag ?? 'en-US';
     const deviceLanguage = deviceLocale.split('-')[0].toLowerCase();
-    const detectedLanguageName = deviceLanguage in SUPPORTED_LANGUAGES
-        ? getLanguageNativeName(deviceLanguage as keyof typeof SUPPORTED_LANGUAGES)
-        : getLanguageNativeName('en');
+    const detectedLanguage = deviceLanguage === 'zh' && 'zh-Hans' in SUPPORTED_LANGUAGES
+        ? 'zh-Hans'
+        : deviceLanguage in SUPPORTED_LANGUAGES
+            ? (deviceLanguage as keyof typeof SUPPORTED_LANGUAGES)
+            : 'en';
+    const detectedLanguageName = getLanguageNativeName(detectedLanguage);
 
     const currentSelection: LanguageOption = preferredLanguage === null
         ? 'auto'

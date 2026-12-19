@@ -67,12 +67,6 @@ vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('./linkUtils', () => ({ isHttpMarkdownLink: (url: string) => url.startsWith('http') }));
 vi.mock('@/utils/openExternalUrl', () => ({ openExternalUrl: vi.fn() }));
 vi.mock('../haptics', () => ({ hapticsLight: vi.fn() }));
-vi.mock('@/components/agents/imageStyleOptions', () => ({
-    MAX_IMAGE_STYLE_OPTION_COUNT: 3,
-    buildImageStyleContinuationPrompt: vi.fn(),
-    parseImageStyleOptions: () => [],
-}));
-vi.mock('@/components/agents/imageAgentPrompt', () => ({ MAX_IMAGE_AGENT_VARIANTS_PER_STYLE: 4 }));
 vi.mock('./CodeBlockCopyButton', () => ({ CodeBlockCopyButton: 'CodeBlockCopyButton' }));
 
 import { WEB_DEFAULT_FONT_FAMILY } from '@/constants/Typography';
@@ -81,6 +75,7 @@ import { FileWorkspaceContext } from '@/components/fileWorkspace/context';
 import { FileWorkspaceController } from '@/components/fileWorkspace/controller';
 import { openExternalUrl } from '@/utils/openExternalUrl';
 import { decodeFilePath } from '@/utils/filePathEncoding';
+import { extractOptionGroupsFromMarkdown } from '@/sync/stewardTurn';
 
 const MARKDOWN = [
     '# Heading',
@@ -563,4 +558,120 @@ it('exposes point-pick targets only when the document opts in, without changing 
     expect(targets()).toHaveLength(0);
     expect(renderer.root.findAllByType('Text').some((node: any) => node.props.children?.props?.spans?.[0]?.text === 'Body paragraph.')).toBe(true);
     act(() => renderer.unmount());
+});
+
+describe('MarkdownView retired image-style options', () => {
+    it('renders historical and mixed image-style options non-interactively while preserving nested and subsequent option responseKeys', async () => {
+        const onOptionPress = vi.fn();
+        const markdown = [
+            '推荐续生成选项：',
+            '<options>',
+            '<option>[[gpt-image-style:ghibli-dream]] 吉卜力梦境</option>',
+            '<option>普通混合项</option>',
+            '</options>',
+            '',
+            '> 嵌套里的确认？',
+            '> <options>',
+            '> <option>保留原图</option>',
+            '> <option>重新生成</option>',
+            '> </options>',
+            '',
+            '接下来怎么做？',
+            '<options>',
+            '<option>继续优化</option>',
+            '<option>结束</option>',
+            '</options>',
+        ].join('\n');
+
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <MarkdownView
+                    markdown={markdown}
+                    optionKey="msg-1"
+                    onOptionPress={onOptionPress}
+                />,
+            );
+        });
+
+        try {
+            // Historical/mixed image-style group stays non-interactive and strips raw markers.
+            const retiredGroup = renderer.root.findByProps({ testID: 'markdown-retired-image-style-options' });
+            expect(retiredGroup.findAllByType('Pressable')).toHaveLength(0);
+            expect(textNode(renderer, '推荐续生成选项：')).toBeDefined();
+            expect(textNode(renderer, '吉卜力梦境')).toBeDefined();
+            expect(textNode(renderer, '普通混合项')).toBeDefined();
+            expect(textNode(renderer, '[[gpt-image-style:ghibli-dream]] 吉卜力梦境')).toBeUndefined();
+
+            // Nested blockquote options and trailing ordinary options remain interactive
+            // and keep exact responseKey parity with stewardTurn.extractOptionGroupsFromMarkdown.
+            const extractedGroups = extractOptionGroupsFromMarkdown(markdown, 'msg-1');
+            expect(extractedGroups).toEqual([
+                { key: 'msg-1:q2:1', items: ['保留原图', '重新生成'] },
+                { key: 'msg-1:4', items: ['继续优化', '结束'] },
+            ]);
+
+            const questionCards = renderer.root.findAllByProps({ testID: 'markdown-question-card' });
+            expect(questionCards).toHaveLength(2);
+
+            // Submit the first option in the nested blockquote card and verify responseKey.
+            act(() => {
+                questionCards[0].findByProps({ testID: 'question-option-0' }).props.onPress();
+            });
+            await act(async () => {
+                await questionCards[0].findByProps({ testID: 'question-send' }).props.onPress();
+            });
+            expect(onOptionPress).toHaveBeenCalledWith({
+                title: '保留原图',
+                responseKey: 'msg-1:q2:1',
+                optionIndex: 0,
+            });
+
+            // Submit the second option in the trailing card and verify responseKey.
+            act(() => {
+                questionCards[1].findByProps({ testID: 'question-option-1' }).props.onPress();
+            });
+            await act(async () => {
+                await questionCards[1].findByProps({ testID: 'question-send' }).props.onPress();
+            });
+            expect(onOptionPress).toHaveBeenCalledWith({
+                title: '结束',
+                responseKey: 'msg-1:4',
+                optionIndex: 1,
+            });
+        } finally {
+            act(() => renderer.unmount());
+        }
+    });
+
+    it('falls back to style id when a historical marker has no label and stays non-interactive even with a saved response', () => {
+        const onOptionPress = vi.fn();
+        const markdown = [
+            '<options>',
+            '<option>[[gpt-image-style:cyberpunk-neon]]</option>',
+            '</options>',
+        ].join('\n');
+
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <MarkdownView
+                    markdown={markdown}
+                    optionKey="msg-legacy"
+                    optionResponse={{ status: 'answered', answer: 'old', updatedAt: 1 }}
+                    onOptionPress={onOptionPress}
+                />,
+            );
+        });
+
+        try {
+            const retiredGroup = renderer.root.findByProps({ testID: 'markdown-retired-image-style-options' });
+            expect(retiredGroup.findAllByType('Pressable')).toHaveLength(0);
+            expect(textNode(renderer, 'cyberpunk-neon')).toBeDefined();
+            expect(textNode(renderer, '[[gpt-image-style:cyberpunk-neon]]')).toBeUndefined();
+            expect(onOptionPress).not.toHaveBeenCalled();
+        } finally {
+            act(() => renderer.unmount());
+        }
+    });
 });

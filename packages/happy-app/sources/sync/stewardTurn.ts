@@ -1,6 +1,6 @@
 import type { StewardDigestMessage, StewardOptionGroup } from '@slopus/happy-wire';
-import { parseImageStyleOptions } from '@/components/agents/imageStyleOptions';
 import { parseMarkdown } from '@/components/markdown/parseMarkdown';
+import { hasLegacyImageStyleOption } from '@/utils/imageStyleOptionMarker';
 import { messageOptionKey } from './messageOptionResponses';
 import type { Message } from './typesMessage';
 
@@ -32,15 +32,15 @@ export function extractOptionGroupsFromMarkdown(text: string, optionKey: string)
             if (block.type === 'blockquote' && Array.isArray(block.blocks)) {
                 walk(block.blocks, `${keyPrefix}q${index}:`);
             } else if (block.type === 'options' && Array.isArray(block.items)) {
-                // Check the FULL unfiltered group against parseImageStyleOptions BEFORE slicing to 12
-                // so a 13th+ image-style item matches MarkdownView's picker detection (R4 P2-5).
+                // Check the FULL unfiltered group against the image-style marker BEFORE slicing to 12
+                // so a 13th+ legacy image-style item still skips the entire group (R4 P2-5).
                 const rawItems = block.items.map(item => item.trim()).filter(Boolean);
                 const groupKey = `${optionKey}:${keyPrefix}${index}`;
                 const cappedItems = rawItems.slice(0, 12);
                 // Skip groups whose key exceeds 256 chars or any option exceeds 400 chars (wire schema cap),
                 // so long option text never fails advise validation and drops normal suggestions (R6 P2-7).
                 const fitsWireLimit = groupKey.length <= 256 && cappedItems.every(item => item.length <= 400);
-                if (rawItems.length > 0 && fitsWireLimit && parseImageStyleOptions(rawItems).length === 0) {
+                if (rawItems.length > 0 && fitsWireLimit && !hasLegacyImageStyleOption(rawItems)) {
                     groups.push({ key: groupKey, items: cappedItems });
                 }
             }
