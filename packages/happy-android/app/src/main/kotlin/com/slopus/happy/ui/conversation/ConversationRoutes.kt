@@ -629,6 +629,33 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val receiptBoard = remember(session, conversation) { agentReceipts(session, conversation.agentId) }
     val receipts = rememberReceipts(receiptBoard, features.readReceipts, state.rows)
     var readsOf by remember(conversation) { mutableStateOf<String?>(null) }
+    // The server's home cards, on new work only: an action starts its card as a new task, which opens in this chat's place.
+    val homeCards by session.homeCards.cards.collectAsStateWithLifecycle()
+    var startingCard by remember(conversation) { mutableStateOf<String?>(null) }
+    var cardProblem by remember(conversation) { mutableStateOf<com.slopus.happy.conversation.Problem?>(null) }
+    // Each card's task id, so a start tapped again after a lost answer is the same task.
+    val cardTasks = remember(conversation) { HashMap<String, String>() }
+    val startCard: (com.slopus.happy.agent.HomeCard) -> Unit = { card ->
+        if (startingCard == null) {
+            startingCard = card.id
+            scope.launch {
+                try {
+                    val (mode, device) = conversation.cardStart() ?: throw IllegalStateException("No model is set up on this computer.")
+                    val taskId = cardTasks.getOrPut(card.id) { ConversationApi.clientId() }
+                    val started = session.homeCards.start(card.id, mode.json(), taskId, device)
+                    started.answer["task"].obj?.let { session.upsertTask(it, started.answer["membership"].obj) }
+                    if (nav.currentBackStackEntry === entry) nav.openConversationInPlace(route.connectionId, started.agentId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("HomeCards", "Couldn't start card ${card.id}: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
+                    cardProblem = Conversation.describe(e)
+                } finally {
+                    startingCard = null
+                }
+            }
+        }
+    }
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
@@ -650,6 +677,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             draft = draft,
             task = task,
             privateTask = session.catalog.value.isPrivate(taskJson),
+            homeCards = if (route.agentId == null || state.newWork != null) HomeCardsShown(homeCards, startingCard, startCard) else null,
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,
@@ -744,6 +772,12 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     } } }
     readsOf?.let { messageId ->
         ReadBySheet(receiptBoard, messageId, remember(session, you, someone) { val names = reactorNames(session, you, someone); { id: String -> names(com.slopus.happy.conversation.Reactor(false, id)) } }) { readsOf = null }
+    }
+    cardProblem?.let { problem ->
+        HappyAlert(
+            Alert(stringResource(R.string.home_cards_start_failed), problemText(problem), listOf(AlertButton(stringResource(R.string.common_ok)))),
+            onDismiss = { cardProblem = null },
+        )
     }
     state.alert?.let { problemText(it) }?.let {
         val title = stringResource(R.string.common_error)
