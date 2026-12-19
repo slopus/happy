@@ -13,10 +13,8 @@ extension Strings {
         static var showChanges: String { "Show changes" }
         static var hideChanges: String { "Hide changes" }
         static func timeLeft(_ time: String) -> String { "\(time) left" }
-        static var happy: String { "Happy" }
-        static var agent: String { "Agent" }
-        static var fromHappy: String { "Asked by Happy" }
-        static var fromAgent: String { "Asked by the agent" }
+        /// What VoiceOver says of the shield on Happy's own security prompt.
+        static var securityCheck: String { "Security check" }
         static var secretValue: String { "Paste the secret value" }
         static var secretMissing: String { "Paste the value first" }
         static var cannotAnswer: String { "Waiting for someone who can answer this" }

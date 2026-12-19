@@ -26,7 +26,7 @@ public enum FormOrder {
 /// tone and shield, whatever an agent's title or label claims.
 public struct FormLook: Equatable, Sendable {
     public enum Tone: Equatable, Sendable {
-        /// Happy's own security prompt: red, the shield, the Happy badge.
+        /// Happy's own security prompt: the shield.
         case security
         /// Something waits on it (an escalation, a blocked tool).
         case blocked
@@ -34,18 +34,15 @@ public struct FormLook: Equatable, Sendable {
         case general
     }
 
-    /// Who is asking, on the badge: Happy itself, or the conversation's agent.
-    public enum Source: Equatable, Sendable { case happy, agent }
-
     public var tone: Tone
-    public var source: Source
-    /// A glyph name from happy-app's Ionicons.
-    public var glyph: String
+    /// The one mark of Happy's own security prompt (`trusted`), a glyph
+    /// name from happy-app's Ionicons; every other form has none, so no
+    /// agent's form can wear it, whatever it says of itself.
+    public var glyph: String?
     /// The severity said in words beside the label; nil for normal.
     public var severity: FormRequest.Severity?
 
     public init(_ form: FormRequest) {
-        source = form.origin == .system ? .happy : .agent
         if form.trusted { tone = .security }
         else if form.blocking && form.origin == .system { tone = .blocked }
         // An agent never borrows Happy's tones, whatever it says of itself:
@@ -54,23 +51,10 @@ public struct FormLook: Equatable, Sendable {
         else { tone = .general }
         // Nor its loudness: only Happy's own forms are critical.
         severity = form.severity == .normal || (form.severity == .critical && form.origin == .agent) ? nil : form.severity
-        glyph = Self.glyph(form, tone: tone)
+        glyph = form.trusted ? Self.shield : nil
     }
 
-    static func glyph(_ form: FormRequest, tone: Tone) -> String {
-        // The shield is Happy's own security prompt's alone.
-        if form.trusted { return "shield-checkmark-outline" }
-        if form.origin == .agent { return form.category == .development ? "code-slash" : "chatbubble-ellipses-outline" }
-        switch form.kind {
-        case .joinComputer: return "desktop-outline"
-        case .secret: return "key-outline"
-        case .handbookApply: return "book-outline"
-        case .permission: return "lock-closed-outline"
-        case .purchase: return "card-outline"
-        case .pluginSetup: return "extension-puzzle-outline"
-        default: return "help-circle-outline"
-        }
-    }
+    public static let shield = "shield-checkmark-outline"
 
     /// The top label as the card says it: the server's words, then
     /// critical or urgent as one more word. Only Happy's own forms may be

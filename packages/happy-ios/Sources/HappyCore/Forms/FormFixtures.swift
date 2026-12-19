@@ -19,6 +19,9 @@ public enum FormFixtures {
         /// Forms across `GroupedHomeHarness`'s conversations, for the
         /// chat list; `agentId` is not used.
         case home
+        /// Two tall forms: a question with many options and a text area,
+        /// and four handbook pages with a long diff.
+        case large
     }
 
     public static let me = (userId: "u-steve", name: "Steve")
@@ -32,6 +35,7 @@ public enum FormFixtures {
         case .home:
             json = [join("release-agent", now), permission("crash-agent", now), question("landing-agent", now, blocking: false),
                     handbook("happy-agent", now), secret("happy-agent", now)]
+        case .large: json = [bigQuestion(agentId, now), bigHandbook(agentId, now)]
         }
         return json.compactMap(FormRequest.init(json:))
     }
@@ -97,6 +101,49 @@ public enum FormFixtures {
          "actions": [{"id": "save", "label": "Save secret", "style": "primary"}, {"id": "deny", "label": "Deny", "style": "destructive"}],
          "createdAt": \(Int(now - 120_000)), "route": "server_action",
          "serverAction": {"type": "secret", "params": {"host": "api.stripe.com"}}, "status": "pending", "canAnswer": true}
+        """)
+    }
+
+    /// An agent's long question: seven options, a branch and a text area.
+    static func bigQuestion(_ agentId: String, _ now: Double) -> JSONValue {
+        let options = [("web", "Web app", "Next.js on Vercel, about 4 min"), ("ios", "iOS app", "Simulator build and UI tests, about 12 min"),
+                       ("android", "Android app", "Gradle and Robolectric, about 9 min"), ("desktop", "Desktop app", "Electron on macOS and Linux"),
+                       ("cluster", "Happy Cluster", "Rust on core, about 20 min"), ("docs", "Docs site", "Static build, under a minute"),
+                       ("cli", "CLI", "npm package, about 2 min")]
+            .map { #"{"value": "\#($0.0)", "label": "\#($0.1)", "description": "\#($0.2)"}"# }.joined(separator: ", ")
+        let select = #"{"type": "input", "props": {"name": "targets", "kind": "select", "label": "What should I release?", "required": true, "multiple": true, "layout": "list", "options": [\#(options)]}}"#
+        let branch = #"{"type": "input", "props": {"name": "branch", "kind": "text", "label": "Branch", "default": "main"}}"#
+        let notes = #"{"type": "input", "props": {"name": "notes", "kind": "multiline", "label": "Release notes", "placeholder": "Anything the changelog should say"}}"#
+        return json("""
+        {"id": "frm_question_big", "agentId": "\(agentId)", "toolCallId": "call_question_big", "origin": "agent",
+         "kind": "question", "category": "development", "severity": "normal", "urgency": "normal", "blocking": true,
+         "topLabel": "Question · Agent waiting", "title": "Which apps go out in tonight’s release?",
+         "bodyMarkdown": "Everything below passed CI on **main** an hour ago. Pick what ships; I’ll cut the builds, write the changelog from your notes and stop before anything reaches a store.",
+         "document": \(document([select, branch, notes, button("skip", "Not tonight", variant: "secondary"), button("ship", "Release", variant: "primary")])),
+         "actions": [{"id": "ship", "label": "Release", "style": "primary"}, {"id": "skip", "label": "Not tonight", "style": "secondary"}],
+         "createdAt": \(Int(now - 45_000)), "expiresAt": \(Int(now + 1_200_000)), "onTimeout": {"action": "cancel"},
+         "route": "tool_result", "status": "pending", "canAnswer": true}
+        """)
+    }
+
+    /// Four handbook pages at once, each with a long diff.
+    static func bigHandbook(_ agentId: String, _ now: Double) -> JSONValue {
+        let pages = ["Computers: Macs only for iOS", "Core rules", "Releasing Happy iOS & Android", "Talking to Users"]
+        let codes = pages.enumerated().map { index, page in
+            let lines = (1...14).map { line in line % 3 == 0 ? "-Old guidance, line \(line), as it was written before." : line % 3 == 1 ? "+New guidance, line \(line): clearer, with the reason why." : " Unchanged context, line \(line)." }
+            let patch = (["@@ -\(index * 20 + 1),12 +\(index * 20 + 1),14 @@"] + lines).joined(separator: #"\n"#)
+            return #"{"type": "code", "props": {"text": "\#(patch)", "language": "diff", "title": "\#(page)"}}"#
+        }
+        return json("""
+        {"id": "frm_handbook_big", "agentId": "\(agentId)", "toolCallId": "call_handbook_big", "origin": "system",
+         "kind": "handbook_apply", "category": "development", "severity": "normal", "urgency": "normal", "blocking": false,
+         "topLabel": "Handbook · Review", "title": "Apply 4 handbook pages?",
+         "bodyMarkdown": "Proposed edits to **Computers: Macs only for iOS**, **Core rules**, **Releasing Happy iOS & Android** and **Talking to Users**, from this week’s retro.",
+         "document": \(document(codes + [button("reject", "Reject", variant: "secondary"), button("apply", "Approve & apply", variant: "primary")])),
+         "actions": [{"id": "apply", "label": "Approve & apply", "style": "primary"}, {"id": "reject", "label": "Reject", "style": "secondary"}],
+         "createdAt": \(Int(now - 90_000)), "audience": {"kind": "permission", "permission": "handbook.apply"},
+         "route": "server_action", "serverAction": {"type": "handbook_apply", "params": {"pages": ["computers", "core-rules", "releasing-mobile", "talking-to-users"]}},
+         "status": "pending", "canAnswer": true}
         """)
     }
 

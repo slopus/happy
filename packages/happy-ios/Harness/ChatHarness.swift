@@ -109,7 +109,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if arguments.contains("-chatDark") { window.overrideUserInterfaceStyle = .dark }
         if arguments.contains("-chatLight") { window.overrideUserInterfaceStyle = .light }
         #if DEBUG || HAPPY_FIXTURES
-        // `-forms pending|resolved|trust|home`: GenUI Forms from fixtures, for any screen.
+        // `-forms pending|resolved|trust|home|large`: GenUI Forms from fixtures, for any screen.
         if let index = arguments.firstIndex(of: "-forms"), arguments.indices.contains(index + 1), let set = FormFixtures.Set(rawValue: arguments[index + 1]) {
             let now = Date().timeIntervalSince1970 * 1000
             var forms = FormFixtures.forms(set, agentId: "harness", now: now)
@@ -123,7 +123,17 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
                let index = forms.firstIndex(where: { $0.isPending && $0.expiresAt != nil }) {
                 forms[index].expiresAt = now + seconds * 1000
             }
-            FormInbox.shared.connect(FixtureFormTransport(forms: forms, expires: !arguments.contains("-formsStill")))
+            let transport = FixtureFormTransport(forms: forms, expires: !arguments.contains("-formsStill"))
+            // `-formsArriveIn <seconds>`: the forms come that long after the screen, as the server's events would.
+            if let flag = arguments.firstIndex(of: "-formsArriveIn"), arguments.indices.contains(flag + 1), let seconds = Double(arguments[flag + 1]) {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(seconds))
+                    FormInbox.shared.connect(transport)
+                    FormInbox.shared.load(agentId: "harness")
+                }
+            } else {
+                FormInbox.shared.connect(transport)
+            }
             // `-formsAnswerInbox`: the first form is answered elsewhere (another device), not through the tray.
             if arguments.contains("-formsAnswerInbox") {
                 Task { @MainActor in

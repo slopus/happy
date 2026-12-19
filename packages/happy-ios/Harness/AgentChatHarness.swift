@@ -212,6 +212,28 @@ final class AgentChatHarness {
                     chat.pageFormsForHarness(page)
                 }
             }
+            // `-formsScript next@2,answer@4,...`: the tray driven as a finger
+            // would, each step that many seconds after the screen: next, back,
+            // answer, changes, scroll, focus.
+            if let flag = arguments.firstIndex(of: "-formsScript"), arguments.indices.contains(flag + 1) {
+                for step in arguments[flag + 1].split(separator: ",") {
+                    let parts = step.split(separator: "@")
+                    guard parts.count == 2, let at = Double(parts[1]) else { continue }
+                    let name = String(parts[0])
+                    Task {
+                        try? await Task.sleep(for: .seconds(at))
+                        switch name {
+                        case "next": chat.turnFormsForHarness(1)
+                        case "back": chat.turnFormsForHarness(-1)
+                        case "answer": chat.answerFormForHarness()
+                        case "changes": chat.showFormChangesForHarness()
+                        case "scroll": chat.scrollFormForHarness()
+                        case "focus": chat.focusFormFieldForHarness()
+                        default: break
+                        }
+                    }
+                }
+            }
             // `-draft /co`: the composer holds it, as typed.
             if let index = arguments.firstIndex(of: "-draft"), arguments.indices.contains(index + 1) {
                 let draft = arguments[index + 1]

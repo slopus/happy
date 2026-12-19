@@ -3,30 +3,51 @@ import HappyCore
 import HappyIcons
 import HappyLayout
 import HappyWire
+import UltraView
 import UIKit
 
 /// The answer to a form from the tray: the submit element, every field's
 /// value, a secret form's value; what the server made of it.
 typealias FormAnswering = @MainActor (_ form: FormRequest, _ action: String, _ values: [String: JSONValue], _ secret: String?) async -> FormReply
 
+/// How the tray moves: UIKit's spring, critically damped, for its coming,
+/// going, height and pages, and the same curve for the transcript's foot
+/// (UltraList's damped spring at 180 stiffness is UIKit's spring of this
+/// duration with no bounce), so the rows go with the tray's top.
+enum FormMotion {
+    static let spring: TimeInterval = 0.4683
+    static let list = ListTransition.spring(0.8, damping: 26.83)
+    /// With Reduce Motion: a fade this long, nothing travels.
+    static let calm: TimeInterval = 0.2
+    /// How far the tray rises as it comes in.
+    static let rise: CGFloat = 16
+    /// How far a page slides as the next comes in.
+    static let slide: CGFloat = 56
+}
+
 /// The forms waiting in a conversation, one at a time, in a tray on the
 /// composer's card (`FormTrayLayout`): most urgent first, "2 of 4" with
 /// arrows (and a swipe) between them. An answered form says how it went
 /// for a moment, then the next one takes its place; with none left the
-/// tray goes.
+/// tray is empty, and the screen lets it go (`onResize`).
 final class FormTrayView: UIView {
     var onAnswer: FormAnswering?
-    /// The tray's height may have changed: lay the screen out again.
+    /// The tray's height or its forms changed: the screen moves it.
     var onResize: (() -> Void)?
     /// The most the tray may take; past it, the card scrolls.
-    var maxHeight: CGFloat = .greatestFiniteMagnitude
+    var maxHeight: CGFloat = .greatestFiniteMagnitude {
+        didSet { if maxHeight != oldValue { setNeedsLayout() } }
+    }
+    /// The composer's corners, which the card takes.
+    var radius: CGFloat = MobileComposerMetrics.mobile.shellRadius {
+        didSet { card.radius = radius }
+    }
 
     private(set) var forms: [FormRequest] = []
     private(set) var page = 0
     private let count = UILabel()
     private let back = FormArrowButton(glyph: "chevron-back")
     private let forward = FormArrowButton(glyph: "chevron-forward")
-    private let scroll = UIScrollView()
     private let card = FormCardView()
     private var clock: Timer?
     /// The form whose answer is on its way, and the list that came while it was.
@@ -46,14 +67,12 @@ final class FormTrayView: UIView {
         forward.accessibilityLabel = Strings.Forms.next
         addSubview(back)
         addSubview(forward)
-        scroll.showsVerticalScrollIndicator = false
-        scroll.clipsToBounds = false
-        addSubview(scroll)
         card.onAnswer = { [weak self] form, action, values, secret in
             await self?.answer(form, action: action, values: values, secret: secret) ?? .failed
         }
         card.onHeight = { [weak self] in self?.resized() }
-        scroll.addSubview(card)
+        card.radius = radius
+        addSubview(card)
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
             swipe.direction = direction
@@ -80,30 +99,44 @@ final class FormTrayView: UIView {
     private func apply(_ forms: [FormRequest], keeping current: String?) {
         let gone = current != nil && !forms.contains { $0.id == current }
         let before = self.forms.count
+        // The last one goes as it is, saying how it went.
+        guard !forms.isEmpty else {
+            self.forms = []
+            page = 0
+            runClock()
+            if before > 0 { resized() }
+            return
+        }
+        let shownBefore = self.forms.indices.contains(page) ? self.forms[page].id : nil
         self.forms = forms
         if let current, let index = forms.firstIndex(where: { $0.id == current }) { page = index }
         page = min(page, max(0, forms.count - 1))
-        isHidden = forms.isEmpty
-        if gone, !forms.isEmpty { slide(1) }
-        showPage()
+        let turning = shownBefore != nil && shownBefore != forms[page].id
+        showPage(sliding: gone || turning ? 1 : 0)
         runClock()
-        if forms.count != before || gone { resized() }
+        if forms.count != before || gone || turning { resized() }
     }
 
-    private func showPage() {
+    /// The page's form on the card, the one before sliding away first
+    /// (`direction`: 1 on, -1 back, 0 in place).
+    private func showPage(sliding direction: Int = 0) {
         guard forms.indices.contains(page) else { return }
+        let ghost = direction != 0 && window != nil ? card.snapshotView(afterScreenUpdates: false) : nil
         card.show(forms[page], now: Self.now)
         count.text = Strings.Forms.page(page + 1, of: forms.count)
         count.accessibilityLabel = count.text
         back.isEnabled = page > 0
         forward.isEnabled = page < forms.count - 1
+        if let ghost { slide(direction, from: ghost) }
         setNeedsLayout()
     }
 
     /// The tray at `width` as it stands.
     func layout(width: CGFloat) -> FormTrayLayout {
-        FormTrayLayout(width: width, card: forms.isEmpty ? 0 : card.layout(width: width).size.height, pages: forms.count,
-                       countWidth: count.sizeThatFits(CGSize(width: width, height: 28)).width, maxHeight: maxHeight)
+        let cap = FormTrayLayout.cardMaxHeight(maxHeight, pages: forms.count)
+        return FormTrayLayout(width: width, card: forms.isEmpty ? card.bounds.height : card.layout(width: width, maxHeight: cap).size.height,
+                              pages: max(forms.count, card.form == nil ? 0 : 1),
+                              countWidth: count.sizeThatFits(CGSize(width: width, height: 28)).width)
     }
 
     override func layoutSubviews() {
@@ -114,14 +147,18 @@ final class FormTrayView: UIView {
         if let frame = placed.count { count.frame = frame }
         if let frame = placed.previous { back.frame = frame }
         if let frame = placed.next { forward.frame = frame }
-        scroll.frame = placed.scroll
-        scroll.contentSize = placed.card.size
-        // Clipped only while it scrolls, so the card's shadow shows otherwise.
-        let scrolls = placed.card.height > placed.scroll.height + 0.5
-        scroll.isScrollEnabled = scrolls
-        scroll.clipsToBounds = scrolls
-        if card.transform == .identity { card.frame = placed.card }
+        card.maxHeight = FormTrayLayout.cardMaxHeight(maxHeight, pages: forms.count)
+        // Through bounds and centre: they hold while a page slides.
+        card.bounds = CGRect(origin: .zero, size: placed.card.size)
+        card.center = CGPoint(x: placed.card.midX, y: placed.card.midY)
     }
+
+    /// Brings `view`, in the card, into sight.
+    func reveal(_ view: UIView, above: CGFloat) {
+        card.reveal(view, above: above)
+    }
+
+    // MARK: Harness
 
     /// For the harness: the shown handbook form's changes opened.
     func showChangesForHarness() {
@@ -137,14 +174,24 @@ final class FormTrayView: UIView {
         Task { _ = await answer(form, action: action.id, values: [:], secret: nil) }
     }
 
+    /// For the harness: a page on, or back, as the arrows do.
+    func turnForHarness(_ by: Int) { turn(by) }
+
+    /// For the harness: the card scrolled to its foot and back, slowly.
+    func scrollForHarness() { card.scrollForHarness() }
+
+    /// For the harness: the card's first text field takes the keyboard.
+    func focusFieldForHarness() { card.focusFieldForHarness() }
+
+    // MARK: Pages
+
     /// One page on, or back.
     private func turn(_ by: Int) {
         let to = page + by
         guard !settling, forms.indices.contains(to) else { return }
         UISelectionFeedbackGenerator().selectionChanged()
         page = to
-        slide(by)
-        showPage()
+        showPage(sliding: by)
         resized()
     }
 
@@ -160,24 +207,29 @@ final class FormTrayView: UIView {
         turn(swipe.direction == .left ? 1 : -1)
     }
 
-    /// The card that was there slides away and the new one comes in after it.
-    private func slide(_ direction: Int) {
-        guard window != nil, !UIAccessibility.isReduceMotionEnabled, let ghost = card.snapshotView(afterScreenUpdates: false) else { return }
+    /// The card that was there (`ghost`) slides away the way the pages go
+    /// and the new one comes in after it, on the tray's spring, while the
+    /// screen springs the tray to the new one's height. With Reduce
+    /// Motion the two only cross-fade.
+    private func slide(_ direction: Int, from ghost: UIView) {
+        let calm = UIAccessibility.isReduceMotionEnabled
         ghost.frame = card.frame
-        scroll.addSubview(ghost)
-        let shift = CGFloat(direction) * 48
+        insertSubview(ghost, belowSubview: card)
+        let shift = calm ? 0 : CGFloat(direction) * FormMotion.slide
         card.alpha = 0
         card.transform = CGAffineTransform(translationX: shift, y: 0)
-        UIView.animate(withDuration: 0.26, delay: 0, options: [.curveEaseOut]) {
+        let changes = {
             ghost.alpha = 0
             ghost.transform = CGAffineTransform(translationX: -shift, y: 0)
             self.card.alpha = 1
             self.card.transform = .identity
-        } completion: { _ in
-            ghost.removeFromSuperview()
-            self.setNeedsLayout()
         }
+        let done: (Bool) -> Void = { _ in ghost.removeFromSuperview() }
+        if calm { UIView.animate(withDuration: FormMotion.calm, delay: 0, options: [.allowUserInteraction], animations: changes, completion: done) }
+        else { UIView.animate(springDuration: FormMotion.spring, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction], animations: changes, completion: done) }
     }
+
+    // MARK: Answering
 
     private func answer(_ form: FormRequest, action: String, values: [String: JSONValue], secret: String?) async -> FormReply {
         sending = form.id
@@ -258,14 +310,26 @@ fileprivate final class FormArrowButton: UIControl {
     }
 }
 
-/// One form (`FormCardLayout`), in the composer's own surface: a quiet top
-/// line (the server's label, who asks, the countdown), its words, and its
-/// Gen UI document, whose fields and buttons answer it. Happy's own
-/// security prompt differs only in that line: the shield and the label in
-/// the text's ink, which no agent's form can have.
+/// One form (`FormCardLayout`), in the composer's own surface and with its
+/// corners: a quiet top line (the server's label and the countdown), its
+/// words and its Gen UI document's fields, which scroll when the card is
+/// tall, and its buttons, pinned at its foot. Happy's own security prompt
+/// differs only in that line: the small shield, and the label in the
+/// text's ink. No agent's form can have the shield, and no form says who
+/// sent it in words.
 final class FormCardView: UIView {
     var onAnswer: FormAnswering?
     var onHeight: (() -> Void)?
+    var radius: CGFloat = MobileComposerMetrics.mobile.shellRadius {
+        didSet {
+            surface.layer.cornerRadius = radius
+            setNeedsLayout()
+        }
+    }
+    /// The most the card may take; past it, its middle scrolls.
+    var maxHeight: CGFloat = .greatestFiniteMagnitude {
+        didSet { if maxHeight != oldValue { setNeedsLayout() } }
+    }
 
     private(set) var form: FormRequest?
     private let surface = UIView()
@@ -273,16 +337,19 @@ final class FormCardView: UIView {
     private let frosted = UIView()
     private let glyph = UIImageView()
     private let label = UILabel()
-    private let origin = UILabel()
     private let countdown = UILabel()
+    private let scroll = UIScrollView()
     private let title = UILabel()
     private let body = UILabel()
     private let secure = FormSecureField()
     private let link = UIButton(type: .system)
+    /// The document's words and fields, in the scroll; its buttons, pinned.
     private let block = GenUIBlockView()
+    private let buttons = GenUIBlockView()
     private let fallback = FormFallbackActions()
     private let status = UILabel()
     private var genUIForm: GenUIForm?
+    private var halves: (body: GenUIRenderDocument?, actions: GenUIRenderDocument?) = (nil, nil)
     private var loaded: (document: GenUIRenderDocument, width: CGFloat)?
     private var problem: String?
     private var settled: FormRecord?
@@ -294,41 +361,47 @@ final class FormCardView: UIView {
         super.init(frame: frame)
         layer.shadowColor = UIColor(Palette.shadow).cgColor
         surface.clipsToBounds = true
-        surface.layer.cornerRadius = FormCardLayout.Metrics.radius
+        surface.layer.cornerRadius = radius
         surface.layer.cornerCurve = .continuous
         addSubview(surface)
         surface.addSubview(material)
         frosted.backgroundColor = UIColor(Palette.composerFrostedOverlay)
         frosted.isUserInteractionEnabled = false
         surface.addSubview(frosted)
+        glyph.accessibilityLabel = Strings.Forms.securityCheck
+        glyph.isAccessibilityElement = true
         surface.addSubview(glyph)
         label.font = Fonts.ui(.semiBold, size: 12)
         label.lineBreakMode = .byTruncatingTail
         surface.addSubview(label)
-        origin.font = Fonts.ui(.medium, size: 12)
-        origin.textColor = UIColor(Palette.textSecondary)
-        surface.addSubview(origin)
         countdown.font = Fonts.tabular(Fonts.ui(.medium, size: 12))
+        countdown.textAlignment = .right
         surface.addSubview(countdown)
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.alwaysBounceVertical = false
+        scroll.keyboardDismissMode = .interactive
+        surface.addSubview(scroll)
         title.font = Fonts.ui(.semiBold, size: 16)
         title.textColor = UIColor(Palette.text)
         title.numberOfLines = 0
-        surface.addSubview(title)
+        scroll.addSubview(title)
         body.numberOfLines = 0
-        surface.addSubview(body)
-        surface.addSubview(secure)
+        scroll.addSubview(body)
+        scroll.addSubview(secure)
         link.titleLabel?.font = Fonts.ui(.medium, size: 14)
         link.tintColor = UIColor(Palette.radioActive)
         link.contentHorizontalAlignment = .leading
         link.addAction(UIAction { [weak self] _ in self?.toggleChanges() }, for: .primaryActionTriggered)
-        surface.addSubview(link)
+        scroll.addSubview(link)
         block.onHeight = { [weak self] _ in self?.onHeight?() }
-        surface.addSubview(block)
-        fallback.onPick = { [weak self] action in self?.answerFallback(action) }
-        surface.addSubview(fallback)
+        scroll.addSubview(block)
         status.font = Fonts.ui(.regular, size: 12)
         status.numberOfLines = 0
         surface.addSubview(status)
+        buttons.onHeight = { [weak self] _ in self?.onHeight?() }
+        surface.addSubview(buttons)
+        fallback.onPick = { [weak self] action in self?.answerFallback(action) }
+        surface.addSubview(fallback)
         applyAppearance()
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyAppearance() }
     }
@@ -347,44 +420,66 @@ final class FormCardView: UIView {
             settled = nil
             showsChanges = false
             secure.clear()
+            scroll.contentOffset = .zero
         }
         let look = FormLook(form)
         let ink = UIColor(form.trusted ? Palette.text : Palette.textSecondary)
-        glyph.image = .icon(.ionicons(look.glyph), size: FormCardLayout.Metrics.glyph)
+        glyph.image = look.glyph.map { .icon(.ionicons($0), size: FormCardLayout.Metrics.glyph) }
+        glyph.isHidden = look.glyph == nil
         glyph.tintColor = ink
         label.text = FormLook.label(form)
         label.textColor = ink
-        origin.text = look.source == .happy ? Strings.Forms.happy : Strings.Forms.agent
-        origin.accessibilityLabel = look.source == .happy ? Strings.Forms.fromHappy : Strings.Forms.fromAgent
         title.text = form.title
         body.attributedText = form.bodyMarkdown.map(Self.markdown)
         body.isHidden = form.bodyMarkdown == nil
         secure.isHidden = form.kind != .secret
         secure.placeholder = Strings.Forms.secretValue
         fallback.show(form.actions)
+        halves = form.document.map(FormDocument.split) ?? (nil, nil)
         bindForm(form)
         showDocument()
         tick(now: now)
-        accessibilityElements = [label, origin, countdown, title, body, secure, link, block, fallback, status].filter { !$0.isHidden }
+        accessibilityElements = [glyph, label, countdown, title, body, secure, link, block, status, buttons, fallback].filter { !$0.isHidden }
         setNeedsLayout()
         onHeight?()
     }
 
     /// A handbook form keeps its changes behind "Show changes": its
     /// buttons stand alone until they are opened.
-    private var foldsChanges: Bool { form?.kind == .handbookApply && form?.document != nil }
+    private var foldsChanges: Bool { form?.kind == .handbookApply && halves.body != nil }
 
     private func showDocument() {
         guard let form else { return }
         let folded = foldsChanges && !showsChanges
         link.isHidden = !foldsChanges
         link.setTitle(showsChanges ? Strings.Forms.hideChanges : Strings.Forms.showChanges, for: .normal)
-        block.isHidden = form.document == nil || folded
-        fallback.isHidden = !block.isHidden || form.actions.isEmpty
+        block.isHidden = halves.body == nil || folded
+        buttons.isHidden = halves.actions == nil
+        fallback.isHidden = !buttons.isHidden || form.actions.isEmpty
     }
 
     /// For the harness: a handbook form's changes opened.
     func showChangesForHarness() { if foldsChanges, !showsChanges { toggleChanges() } }
+
+    /// For the harness: the scroll to its foot over two seconds, then back.
+    func scrollForHarness() {
+        let foot = CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height))
+        UIView.animate(withDuration: 2.4, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+            self.scroll.contentOffset = foot
+        } completion: { _ in
+            UIView.animate(withDuration: 1.6, delay: 0.8, options: [.curveEaseInOut, .allowUserInteraction]) { self.scroll.contentOffset = .zero }
+        }
+    }
+
+    /// For the harness: the first text field or area takes the keyboard.
+    func focusFieldForHarness() {
+        func first(in view: UIView) -> UIView? {
+            if view is UITextView || (view is UITextField && !view.isDescendant(of: secure)) { return view }
+            for sub in view.subviews { if let found = first(in: sub) { return found } }
+            return nil
+        }
+        _ = first(in: block)?.becomeFirstResponder()
+    }
 
     private func toggleChanges() {
         showsChanges.toggle()
@@ -393,14 +488,20 @@ final class FormCardView: UIView {
         onHeight?()
     }
 
+    /// Brings `view`, in the scrolling part, into sight, `above` over it too.
+    func reveal(_ view: UIView, above: CGFloat) {
+        guard view.isDescendant(of: scroll) else { return }
+        layoutIfNeeded()
+        let frame = view.convert(view.bounds, to: scroll).insetBy(dx: 0, dy: -8)
+        scroll.scrollRectToVisible(CGRect(x: frame.minX, y: frame.minY - above, width: frame.width, height: frame.height + above), animated: true)
+    }
+
     /// The answer was taken: how it went, until the next form shows.
     func settle(_ record: FormRecord) {
         settled = record
-        block.isUserInteractionEnabled = false
-        fallback.isUserInteractionEnabled = false
+        for view in [block, buttons, fallback] as [UIView] { view.isUserInteractionEnabled = false }
         UIView.animate(withDuration: 0.2) {
-            self.block.alpha = 0.45
-            self.fallback.alpha = 0.45
+            for view in [self.block, self.buttons, self.fallback] as [UIView] { view.alpha = 0.45 }
         }
         tick(now: now)
     }
@@ -430,7 +531,7 @@ final class FormCardView: UIView {
         }
     }
 
-    func layout(width: CGFloat) -> FormCardLayout {
+    func layout(width: CGFloat, maxHeight: CGFloat? = nil) -> FormCardLayout {
         let text = FormCardLayout.textWidth(width)
         let fits = CGSize(width: text, height: .greatestFiniteMagnitude)
         if let document = form?.document, loaded?.document != document || loaded?.width != text, text > 0 { load(document, width: text) }
@@ -440,16 +541,17 @@ final class FormCardView: UIView {
             return CGSize(width: ceil(size.width), height: ceil(size.height))
         }
         return FormCardLayout(.init(
-            width: width, labelHeight: ceil(label.font.lineHeight),
-            origin: measure(origin),
+            width: width, labelHeight: ceil(label.font.lineHeight), glyph: !glyph.isHidden,
             // As wide as its widest, so it doesn't move each second.
             countdown: countdown.isHidden ? nil : CGSize(width: max(measure(countdown).width, 34), height: measure(countdown).height),
             title: ceil(title.sizeThatFits(fits).height),
             body: body.isHidden ? nil : ceil(body.sizeThatFits(fits).height),
             secure: !secure.isHidden,
             link: link.isHidden ? nil : CGSize(width: ceil(link.sizeThatFits(line).width), height: 22),
-            document: !block.isHidden ? ceil(block.sizeThatFits(fits).height) : !fallback.isHidden ? FormFallbackActions.height : nil,
-            status: status.isHidden ? nil : ceil(status.sizeThatFits(fits).height)
+            document: block.isHidden ? nil : ceil(block.sizeThatFits(fits).height),
+            status: status.isHidden ? nil : ceil(status.sizeThatFits(fits).height),
+            actions: !buttons.isHidden ? ceil(buttons.sizeThatFits(fits).height) : !fallback.isHidden ? FormFallbackActions.height : nil,
+            maxHeight: maxHeight ?? self.maxHeight
         ))
     }
 
@@ -459,34 +561,41 @@ final class FormCardView: UIView {
         surface.frame = bounds
         material.frame = bounds
         frosted.frame = bounds
-        glyph.frame = placed.glyph
+        if let frame = placed.glyph { glyph.frame = frame }
         label.frame = placed.label
-        origin.frame = placed.origin
-        if let frame = placed.countdown {
-            countdown.frame = frame
-            countdown.textAlignment = .right
-        }
+        if let frame = placed.countdown { countdown.frame = frame }
+        scroll.frame = placed.scroll
+        scroll.contentSize = placed.content
+        scroll.isScrollEnabled = placed.scrolls
+        scroll.showsVerticalScrollIndicator = placed.scrolls
         title.frame = placed.title
         if let frame = placed.body { body.frame = frame }
         if let frame = placed.secure { secure.frame = frame }
         if let frame = placed.link { link.frame = frame }
-        if let frame = placed.document {
-            block.frame = frame
+        if let frame = placed.document { block.frame = frame }
+        if let frame = placed.status { status.frame = frame }
+        if let frame = placed.actions {
+            buttons.frame = frame
             fallback.frame = frame
         }
-        if let frame = placed.status { status.frame = frame }
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: FormCardLayout.Metrics.radius).cgPath
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
     }
 
     // MARK: Answering
 
-    /// The document's fields and buttons answer through the tray.
+    /// The document's fields and buttons answer through the tray, the two
+    /// halves bound to the one form.
     private func bindForm(_ form: FormRequest) {
-        block.alpha = form.canAnswer ? 1 : 0.5
-        fallback.alpha = form.canAnswer ? 1 : 0.5
-        block.isUserInteractionEnabled = form.canAnswer
-        fallback.isUserInteractionEnabled = form.canAnswer
-        guard let document = form.document else { genUIForm = nil; block.form = nil; return }
+        for view in [block, buttons, fallback] as [UIView] {
+            view.alpha = form.canAnswer ? 1 : 0.5
+            view.isUserInteractionEnabled = form.canAnswer
+        }
+        guard let document = form.document else {
+            genUIForm = nil
+            block.form = nil
+            buttons.form = nil
+            return
+        }
         let bound = genUIForm?.identity == "form/\(form.id)" ? genUIForm! : GenUIForm(identity: "form/\(form.id)")
         bound.update(document: document, state: GenUIFormState(mode: .wait, state: form.isPending ? .open : .cancelled, expiresAt: form.expiresAt),
                      served: form.canAnswer, call: nil)
@@ -496,13 +605,16 @@ final class FormCardView: UIView {
         }
         genUIForm = bound
         block.form = bound
+        buttons.form = bound
     }
 
     private func load(_ document: GenUIRenderDocument, width: CGFloat) {
         loaded = (document, width)
         var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: true, secretActions: false, plugins: false), sends: false)
         runs.submits = true
-        block.load(document, width: width, traits: GenUITraits(text: nil, displayScale: traitCollection.displayScale), files: nil, runs: runs)
+        let traits = GenUITraits(text: nil, displayScale: traitCollection.displayScale)
+        if let half = halves.body { block.load(half, width: width, traits: traits, files: nil, runs: runs) }
+        if let half = halves.actions { buttons.load(half, width: width, traits: traits, files: nil, runs: runs) }
     }
 
     private func answerFallback(_ action: FormRequest.Action) {
@@ -558,10 +670,11 @@ final class FormCardView: UIView {
         body.attributedText = form?.bodyMarkdown.map(Self.markdown)
     }
 
-    /// The body's markdown as the card draws it: `**bold**` only, the rest as written.
+    /// The body's markdown as the card draws it, in the text's own ink:
+    /// `**bold**` only, the rest as written.
     static func markdown(_ text: String) -> NSAttributedString {
-        let regular: [NSAttributedString.Key: Any] = [.font: Fonts.ui(.regular, size: 14), .foregroundColor: UIColor(Palette.textSecondary)]
-        let bold: [NSAttributedString.Key: Any] = [.font: Fonts.ui(.semiBold, size: 14), .foregroundColor: UIColor(Palette.text)]
+        let regular: [NSAttributedString.Key: Any] = [.font: Fonts.ui(.regular, size: 15), .foregroundColor: UIColor(Palette.text)]
+        let bold: [NSAttributedString.Key: Any] = [.font: Fonts.ui(.semiBold, size: 15), .foregroundColor: UIColor(Palette.text)]
         let result = NSMutableAttributedString()
         for (index, part) in text.components(separatedBy: "**").enumerated() {
             result.append(NSAttributedString(string: part, attributes: index % 2 == 1 ? bold : regular))

@@ -36,20 +36,35 @@ final class FormsTests: XCTestCase {
         XCTAssertFalse(impostor.trusted)
         let look = FormLook(impostor)
         XCTAssertEqual(look.tone, .general)
-        XCTAssertEqual(look.source, .agent)
         XCTAssertNil(look.severity, "only Happy's own forms are critical")
-        XCTAssertEqual(look.glyph, "chatbubble-ellipses-outline")
+        XCTAssertNil(look.glyph, "the shield is Happy's alone")
         XCTAssertEqual(FormLook.label(impostor), "Question · Agent waiting", "nor critical")
         let join = FormLook(form("frm_join"))
         XCTAssertEqual(join.tone, .security)
-        XCTAssertEqual(join.source, .happy)
         XCTAssertEqual(join.severity, .critical)
         XCTAssertEqual(join.glyph, "shield-checkmark-outline")
         XCTAssertEqual(FormLook.label(form("frm_join")), "Security · Computer access · Critical")
-        XCTAssertEqual(FormLook(form("frm_handbook")).glyph, "book-outline")
+        XCTAssertNil(FormLook(form("frm_handbook")).glyph, "Happy's own forms but security prompts have no mark")
         XCTAssertEqual(FormLook(form("frm_handbook")).tone, .development)
-        XCTAssertEqual(FormLook(form("frm_handbook")).source, .happy)
         XCTAssertEqual(FormLook(form("frm_question")).tone, .development)
+    }
+
+    func testADocumentSplitsAtItsButtons() throws {
+        let document = try XCTUnwrap(form("frm_handbook_big", in: .large).document)
+        let (body, actions) = FormDocument.split(document)
+        let bodyTree = try XCTUnwrap(body?.tree())
+        guard case .box(_, let pages) = bodyTree.kind else { return XCTFail("a box") }
+        XCTAssertEqual(pages.count, 4, "the four diffs scroll")
+        let actionsTree = try XCTUnwrap(actions?.tree())
+        guard case .box(_, let buttons) = actionsTree.kind else { return XCTFail("a box") }
+        XCTAssertEqual(buttons.map(\.key), ["reject", "apply"], "the buttons stay pinned")
+        XCTAssertEqual(actions?.inputs.count, 0)
+        XCTAssertEqual(form("frm_question_big", in: .large).document?.inputs.count, 3)
+
+        let join = form("frm_secret")
+        let split = FormDocument.split(try XCTUnwrap(join.document))
+        XCTAssertNil(split.body, "only buttons: nothing scrolls")
+        XCTAssertNotNil(split.actions?.tree())
     }
 
     func testTrayOrder() {
