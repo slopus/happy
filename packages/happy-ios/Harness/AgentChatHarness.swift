@@ -256,6 +256,15 @@ final class AgentChatHarness {
             let probe = ChatScrollProbe(window: window, chat: chat)
             self.probe = probe
             if arguments.contains("-keyboard") { probe.focusComposerWhenFilled() }
+            // `-linkdump`: what VoiceOver reads of the rows on screen, to a file.
+            if arguments.contains("-linkdump") {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(8))
+                    try? LinkPreviewFixture.readout(in: window).joined(separator: "\n")
+                        .write(to: TestScratch.driver.appendingPathComponent("linkdump.txt"), atomically: true, encoding: .utf8)
+                    print("LINKDUMP written")
+                }
+            }
             // `-draft /co`: the composer holds it, as typed.
             if let index = arguments.firstIndex(of: "-draft"), arguments.indices.contains(index + 1) {
                 let draft = arguments[index + 1]

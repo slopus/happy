@@ -1,6 +1,7 @@
 #if canImport(UIKit) && (DEBUG || HAPPY_FIXTURES)
 import Foundation
 import HappyCore
+@testable import HappyUI
 import UIKit
 
 /// #links (`-cluster -messaging -links`): people's messages with web
@@ -107,6 +108,32 @@ enum LinkPreviewFixture {
             return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes)
         }
         return nil
+    }
+
+    /// What VoiceOver finds in each row drawn under `root`, and what a tap
+    /// at each card's middle does there (`ChatPlanView.link(at:)`, then
+    /// `action(at:)`, as a finger's tap and VoiceOver's activation go).
+    @MainActor static func readout(in root: UIView) -> [String] {
+        var lines: [String] = []
+        func walk(_ view: UIView) {
+            guard let canvas = view as? ChatPlanView, let plan = canvas.plan else { return view.subviews.forEach(walk) }
+            if canvas.isAccessibilityElement { lines.append("A11Y \(plan.id) row label=\(canvas.accessibilityLabel ?? "")") }
+            for element in canvas.accessibilityElements ?? [] {
+                if let element = element as? UIAccessibilityElement {
+                    let frame = element.accessibilityFrameInContainerSpace
+                    var line = "A11Y \(plan.id) \(element.accessibilityIdentifier ?? "-") button=\(element.accessibilityTraits.contains(.button)) label=\(element.accessibilityLabel ?? "")"
+                    if element.accessibilityIdentifier == "card" {
+                        let middle = CGPoint(x: frame.midX, y: frame.midY)
+                        line += " tap=" + (canvas.link(at: middle).map { "link(\($0))" } ?? String(describing: canvas.action(at: middle)))
+                    }
+                    lines.append(line)
+                } else if let view = element as? UIView {
+                    lines.append("A11Y \(plan.id) view label=\(view.accessibilityLabel ?? "")")
+                }
+            }
+        }
+        walk(root)
+        return lines
     }
 
     /// A gradient as a link's picture.

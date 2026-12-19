@@ -1455,6 +1455,14 @@ final class ClusterHarness {
                 }
                 for hit in plan.hits { lines.append("  hit \(f(hit.frame)) hold=\(hit.hold) \(hit.action)") }
             }
+            // What VoiceOver reads, from the oldest row to the newest.
+            var read: [String] = []
+            for distance in stride(from: channel.transcript.distanceFromOldest + 1200, through: 0, by: -250) {
+                channel.transcript.scroll(toDistanceFromNewest: distance)
+                try? await Task.sleep(for: .milliseconds(400))
+                for line in LinkPreviewFixture.readout(in: channel.view) where !read.contains(line) { read.append(line) }
+            }
+            lines += read
             try? lines.joined(separator: "\n").write(to: TestScratch.driver.appendingPathComponent("linkdump.txt"), atomically: true, encoding: .utf8)
             print("LINKDUMP written")
         }
