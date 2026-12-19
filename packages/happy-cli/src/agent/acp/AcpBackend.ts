@@ -32,6 +32,7 @@ import type {
   McpServerConfig,
 } from '../core';
 import { logger } from '@/ui/logger';
+import { isPromptRefusal } from './promptRefusal';
 import { delay } from '@/utils/time';
 import packageJson from '../../../package.json';
 
@@ -206,6 +207,12 @@ export interface AcpBackendOptions {
 
   /** Log raw session updates to console */
   verbose?: boolean;
+
+  /**
+   * Resume this agent session (ACP `session/resume`, no history replay) instead
+   * of creating a new one. Startup fails if the agent cannot resume it.
+   */
+  resumeSessionId?: string;
 }
 
 /**
@@ -319,6 +326,10 @@ export class AcpBackend implements AgentBackend {
   private process: ChildProcess | null = null;
   private connection: ClientSideConnection | null = null;
   private acpSessionId: string | null = null;
+  /** The agent's own session id (what `happy acp --resume` takes); null until started. */
+  get agentSessionId(): string | null {
+    return this.acpSessionId;
+  }
   private disposed = false;
   /** Track active tool calls to prevent duplicate events */
   private activeToolCalls = new Set<string>();
@@ -794,7 +805,10 @@ export class AcpBackend implements AgentBackend {
         mcpServers: mcpServers as unknown as NewSessionRequest['mcpServers'],
       };
 
-      logger.debug(`[AcpBackend] Creating new session...`);
+      const resumeSessionId = this.options.resumeSessionId;
+      logger.debug(resumeSessionId
+        ? `[AcpBackend] Resuming session ${resumeSessionId}...`
+        : `[AcpBackend] Creating new session...`);
 
       const sessionResponse = await withRetry(
         async () => {
@@ -802,7 +816,11 @@ export class AcpBackend implements AgentBackend {
           try {
             const result = await Promise.race([
               startupFailurePromise,
-              this.connection!.newSession(newSessionRequest).then((res) => {
+              (resumeSessionId
+                ? this.connection!.resumeSession({ ...newSessionRequest, sessionId: resumeSessionId })
+                    .then((res): NewSessionResponse => ({ ...res, sessionId: resumeSessionId }))
+                : this.connection!.newSession(newSessionRequest)
+              ).then((res) => {
                 if (timeoutHandle) {
                   clearTimeout(timeoutHandle);
                   timeoutHandle = null;
@@ -823,7 +841,7 @@ export class AcpBackend implements AgentBackend {
           }
         },
         {
-          operationName: 'NewSession',
+          operationName: resumeSessionId ? 'ResumeSession' : 'NewSession',
           maxAttempts: RETRY_CONFIG.maxAttempts,
           baseDelayMs: RETRY_CONFIG.baseDelayMs,
           maxDelayMs: RETRY_CONFIG.maxDelayMs,
@@ -1037,7 +1055,13 @@ export class AcpBackend implements AgentBackend {
   private idleResolver: (() => void) | null = null;
   private waitingForResponse = false;
 
-  async sendPrompt(sessionId: SessionId, prompt: string): Promise<void> {
+  /**
+   * @param options.quietRefusal - A prompt the agent refuses (a JSON-RPC error
+   *   answer, see isPromptRefusal) is thrown without the 'error' status, which
+   *   listeners read as the agent having failed. For prompts sent while another
+   *   is running (steering): the running one goes on.
+   */
+  async sendPrompt(sessionId: SessionId, prompt: string, options: { quietRefusal?: boolean } = {}): Promise<void> {
     // Check if prompt contains change_title instruction (via optional callback)
     const promptHasChangeTitle = this.options.hasChangeTitleInstruction?.(prompt) ?? false;
 
@@ -1083,6 +1107,9 @@ export class AcpBackend implements AgentBackend {
     } catch (error) {
       logger.debug('[AcpBackend] Error sending prompt:', error);
       this.waitingForResponse = false;
+      if (options.quietRefusal && isPromptRefusal(error)) {
+        throw error;
+      }
       
       // Extract error details for better error handling
       let errorDetail: string;
