@@ -2297,21 +2297,20 @@ internal object CloudEmail {
 
 /**
  * A Happy Cloud server's sign-in, in place of the plain team server screen:
- * "Connecting to @name…" while the server is found, the browser comes back
- * by itself and the code is exchanged; or why it failed, with Try again
- * and the way back to Your servers. Should the browser stay open (closed by
- * hand), it can be opened again. Never a wait without end: after
- * [ServerSignInFlow.CONNECT_MILLIS] outside the browser it says Happy
+ * "Connecting to @name…" while the account's server token is asked for and
+ * checked with the server; or why it failed, with Try again and the way
+ * back to Your servers. Never a wait without end: after
+ * [ServerSignInFlow.CONNECT_MILLIS] it says Happy
  * couldn't connect, and what the network is doing where that is known. Failing moves nothing: the title, the line's room and the
  * actions' are kept either way.
  */
 @Composable
-fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, inBrowser: Boolean, onOpenBrowser: () -> Unit, onRetry: () -> Unit, onBack: () -> Unit) {
+fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, onRetry: () -> Unit, onBack: () -> Unit) {
     var tries by remember { mutableIntStateOf(0) }
     var timedOut by remember { mutableStateOf(false) }
-    LaunchedEffect(failed, inBrowser, tries) {
+    LaunchedEffect(failed, tries) {
         timedOut = false
-        if (failed != null || inBrowser) return@LaunchedEffect
+        if (failed != null) return@LaunchedEffect
         delay(ServerSignInFlow.CONNECT_MILLIS)
         timedOut = true
     }
@@ -2349,7 +2348,6 @@ fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, i
         title = stringResource(R.string.cloud_connecting, handle),
         body = "",
         art = R.raw.state_boba,
-        secondary = if (inBrowser) CloudAction(stringResource(R.string.team_server_reopen), onOpenBrowser, control = com.slopus.happy.analytics.Control.SignInOpenBrowser) else null,
         steadyButtons = true,
         keepsPrimaryRoom = true,
         onBack = onBack,

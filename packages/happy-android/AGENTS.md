@@ -2123,7 +2123,17 @@ change its wire behaviour on Android alone.
   `refresh_token` grant, `resource` the server, and no account session, so a
   server stays signed in without the account. Signing in
   again on a cloud server does the same while the account is signed in; signed
-  out of it, the server's own browser sign-in opens by itself. Each server is its own connection; one already here
+  out of it (the session is in memory only, so after every restart), the flow
+  waits on the account (`ServerSignInState.AccountRequired`,
+  `ServerSignInFlow.awaitAccount`): the account's welcome opens over the
+  server's screen by itself, and once signed in it pops back there
+  (`CloudFlowPage`) and the server's token is asked for as above; back from
+  the welcome without signing in, the server's screen goes too. **A Happy
+  Cloud server never goes through `/v0/authentication` discovery or a
+  browser sign-in of its own** (`ServerSignInFlow.start` refuses one): what
+  it advertises there is a legacy method the accounts service answers with
+  "Update Happy". Every way in (scan, invite, sign in again, a waitlist let
+  in) goes through `AppGraph.startServerSignIn`. Each server is its own connection; one already here
   just opens. The addresses are the app's own, never typed or pasted, so no
   code and no `instanceId` check them.
   **A server may hold its members out (waitlist).** Before the check, every

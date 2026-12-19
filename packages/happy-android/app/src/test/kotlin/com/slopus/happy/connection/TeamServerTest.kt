@@ -727,6 +727,36 @@ class TeamServerTest {
     private fun requests() = (0 until sso.requestCount).map { sso.takeRequest().let { r -> "${r.method} ${r.target}" } }
 
     @Test
+    fun aCloudServerNeverDiscoversASignInOfItsOwnAndWaitsOnTheAccount() = runBlocking {
+        val base = checkNotNull(HappyCloud.base)
+        val cloudServer = "https://acme.$base"
+        // Generic discovery refuses a Happy Cloud server before anything is asked.
+        val discovered = ServerSignInFlow(scope, connections(), auth)
+        discovered.start(cloudServer)
+        assertEquals(ServerSignInState.Failed(cloudServer, ServerAuthException.Reason.SignInRequired), discovered.state.value)
+        assertEquals(0, sso.requestCount)
+
+        // Signed out of the account: it waits, asking nothing, until the account is back; then the account's token.
+        val server = "https://localhost:${sso.port}"
+        val flow = ServerSignInFlow(scope, connections(), auth)
+        var asked = 0
+        assertFalse(flow.awaitAccount())
+        assertTrue(flow.awaitAccount(server) { asked++; cloudToken(server, "cloud-after-sign-in") })
+        assertEquals(ServerSignInState.AccountRequired(server), flow.state.value)
+        assertEquals(server, flow.state.value.server)
+        delay(100)
+        assertEquals(0, asked)
+        assertEquals(0, sso.requestCount)
+        sso.enqueue(json("""{"access":"active"}"""))
+        sso.enqueue(json("""{"authenticated":true,"userId":"u-cloud","methods":[]}"""))
+        flow.retry()
+        val done = withTimeout(5_000) { flow.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
+        assertTrue(done.toString(), done is ServerSignInState.Done)
+        assertEquals(1, asked)
+        assertEquals(listOf("GET /v0/server/access", "GET /v0/authentication"), requests())
+    }
+
+    @Test
     fun aWaitlistedCloudServerIsAskedAgainAndEnteredOnceItLetsTheMemberIn() = runBlocking {
         val connections = connections()
         val server = "https://localhost:${sso.port}"

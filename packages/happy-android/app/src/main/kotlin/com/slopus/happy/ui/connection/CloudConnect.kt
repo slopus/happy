@@ -928,9 +928,11 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     }
     val signIn by account.signIn.collectAsStateWithLifecycle()
     LaunchedEffect(signIn) {
-        // Begun for an invite: back to its Join screen, which accepts it.
+        // Begun for an invite: back to its Join screen, which accepts it. Begun for a server's sign-in that waits on the
+        // account: back to it, which goes on with the account's token.
         if (signIn != null && driver.flow.value.screen == Screen.SignedOut) {
-            if (!nav.popBackStack<CloudInviteRoute>(inclusive = false)) driver.send(Event.SignedIn)
+            val waiting = graph.serverSignIn.value?.state?.value is ServerSignInState.AccountRequired
+            if (!nav.popBackStack<CloudInviteRoute>(inclusive = false) && !(waiting && nav.popBackStack<ServerSignInRoute>(inclusive = false))) driver.send(Event.SignedIn)
         }
     }
     // What the page last showed, kept while it leaves.
@@ -993,7 +995,7 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
         // Each wait its own Connecting: what the last one said is not this one's.
         else -> key(screen.waits) {
             val failed = if (screen is Screen.Failed) note?.reason ?: ServerAuthException.Reason.Unreachable else null
-            CloudConnectingScreen("@${server.name}", failed, inBrowser = false, onOpenBrowser = {}, onRetry = { driver.send(Event.Retry) }, onBack = back)
+            CloudConnectingScreen("@${server.name}", failed, onRetry = { driver.send(Event.Retry) }, onBack = back)
         }
     }
 }
