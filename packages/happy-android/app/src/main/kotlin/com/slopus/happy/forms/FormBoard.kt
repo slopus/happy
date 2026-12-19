@@ -6,8 +6,8 @@ import kotlinx.serialization.json.JsonObject
 
 /** What the server said to an answer (docs/genui-forms.md 4.4). */
 sealed interface FormReply {
-    /** `200`: taken; [form] is the resolved form. */
-    data class Taken(val form: FormRequest) : FormReply
+    /** `200`: taken; [form] is the resolved form, [outcome] the server's sentence for it ("Approved by Steve"). */
+    data class Taken(val form: FormRequest, val outcome: String? = null) : FormReply
 
     /** `409`: someone or something settled it first; [form] says how. */
     data class Closed(val form: FormRequest?) : FormReply
@@ -71,14 +71,15 @@ data class FormLook(val trusted: Boolean, val security: Boolean, val category: F
 
 object FormOrder {
     /**
-     * The tray's order, the server's too (4.2): security first, then
-     * critical, normal, low, urgent before normal, blocking before not, the
-     * oldest first.
+     * The tray's order, the server's too (contract v1.1): security first,
+     * then critical, normal, low, blocking before not, urgent before
+     * normal, the soonest to expire (none last), the oldest.
      */
     val tray: Comparator<FormRequest> = compareBy<FormRequest> { if (FormLook.of(it).security) 0 else 1 }
         .thenBy { it.severity.ordinal }
-        .thenBy { if (it.urgency == FormUrgency.Urgent) 0 else 1 }
         .thenBy { if (it.blocking) 0 else 1 }
+        .thenBy { if (it.urgency == FormUrgency.Urgent) 0 else 1 }
+        .thenBy { it.expiresAt ?: Long.MAX_VALUE }
         .thenBy { it.createdAt }
 
     fun pending(forms: List<FormRequest>, agentId: String): List<FormRequest> = forms.filter { it.agentId == agentId && it.pending }.sortedWith(tray)

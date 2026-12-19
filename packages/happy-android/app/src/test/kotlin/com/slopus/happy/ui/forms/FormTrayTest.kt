@@ -86,6 +86,23 @@ class FormTrayTest {
     }
 
     @Test
+    fun blockingOutranksUrgentAndTheSoonestToExpireComesFirst() {
+        val urgent = form("""{"id":"u","agentId":"a","title":"u","urgency":"urgent","createdAt":1}""")
+        val blocking = form("""{"id":"b","agentId":"a","title":"b","blocking":true,"createdAt":2}""")
+        val soon = form("""{"id":"s","agentId":"a","title":"s","expiresAt":50,"createdAt":3}""")
+        val later = form("""{"id":"l","agentId":"a","title":"l","expiresAt":90,"createdAt":0}""")
+        val plain = form("""{"id":"p","agentId":"a","title":"p","createdAt":0}""")
+        assertEquals(listOf("b", "u", "s", "l", "p"), FormOrder.pending(listOf(plain, later, soon, urgent, blocking), "a").map { it.id })
+    }
+
+    @Test
+    fun theOutcomeIsTheServers() {
+        assertEquals(com.slopus.happy.forms.FormOutcome.Applied, form("""{"id":"x","agentId":"a","title":"t","status":"answered","outcome":"applied"}""").outcome)
+        assertEquals(com.slopus.happy.forms.FormOutcome.Answered, form("""{"id":"x","agentId":"a","title":"t","status":"answered","outcome":"new_word"}""").outcome)
+        assertNull(join.outcome)
+    }
+
+    @Test
     fun diffFencesAreTheirOwnParts() {
         val parts = FormBody.split("Intro\n\n```diff\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n```\nAfter")
         assertEquals(3, parts.size)

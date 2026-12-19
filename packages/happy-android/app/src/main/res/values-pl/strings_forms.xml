@@ -55,4 +55,6 @@
     <string name="forms_secret_note">Trafia prosto do magazynu sekretów serwera. Agent nigdy jej nie zobaczy.</string>
     <string name="forms_action_approved">Zatwierdzono</string>
     <string name="forms_action_denied">Odrzucono</string>
+    <string name="forms_action_applied">Zastosowano</string>
+    <string name="forms_action_dismissed">Odrzucono</string>
 </resources>

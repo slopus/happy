@@ -54,4 +54,6 @@
     <string name="forms_secret_note">Va direttamente all’archivio dei segreti del server. L’agente non lo vede mai.</string>
     <string name="forms_action_approved">Approvato</string>
     <string name="forms_action_denied">Rifiutato</string>
+    <string name="forms_action_applied">Applicato</string>
+    <string name="forms_action_dismissed">Ignorato</string>
 </resources>

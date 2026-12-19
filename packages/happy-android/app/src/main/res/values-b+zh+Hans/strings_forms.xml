@@ -52,4 +52,6 @@
     <string name="forms_secret_note">直接存入服务器的密钥库，智能体永远看不到。</string>
     <string name="forms_action_approved">已批准</string>
     <string name="forms_action_denied">已拒绝</string>
+    <string name="forms_action_applied">已应用</string>
+    <string name="forms_action_dismissed">已忽略</string>
 </resources>

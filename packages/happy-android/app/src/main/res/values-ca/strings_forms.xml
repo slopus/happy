@@ -54,4 +54,6 @@
     <string name="forms_secret_note">Va directament al magatzem de secrets del servidor. L’agent no el veu mai.</string>
     <string name="forms_action_approved">Aprovat</string>
     <string name="forms_action_denied">Denegat</string>
+    <string name="forms_action_applied">Aplicat</string>
+    <string name="forms_action_dismissed">Descartat</string>
 </resources>

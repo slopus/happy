@@ -3512,14 +3512,16 @@ once per density, so neither is redone as rows enter or a list scrolls.
 
 Every "ask a human" (agent questions, permission and sandbox prompts,
 joining a private computer, handbook reviews, secret requests) becomes one
-form (happy-cluster `docs/genui-forms.md`, contract v1, branch
+form (happy-cluster `docs/genui-forms.md`, contract v1.1, branch
 `genui-forms-api`). `forms/` holds the model (`FormRequest`, read leniently
 by `FormWire`), `FormSource`, the one seam to the server, with
 `HttpFormSource` for its routes and `form.*` events, and `FormLook`: only
 `origin == "system" && security` gets the security red, the shield and
 "Happy · Verified"; an agent's form always reads "Agent" and is never
 critical-red, and only a system form names the action it blocks. The
-`topLabel` is shown verbatim. `ui/forms/FormViews.kt` draws the tray over the
+`topLabel` is shown verbatim, in the chat list too (styled by
+`summary.security` alone), and a record's verb is the form's `outcome`,
+never guessed from a button. `ui/forms/FormViews.kt` draws the tray over the
 composer (`ConversationScreen(formTray = …)`: the first card in tray order,
 up to two slivers and "N waiting" / Show all), each card (countdown red in
 its last 30 s, ```diff fences as the chat's diff, the Gen UI document's
