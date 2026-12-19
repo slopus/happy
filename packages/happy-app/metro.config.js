@@ -1,6 +1,7 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const fs = require("fs");
 const path = require("path");
+const { wrapSerializerWithWebChunkPolicy } = require("./metroChunkPolicy.cjs");
 
 const config = getDefaultConfig(__dirname, {
   // Enable CSS support for web
@@ -82,6 +83,8 @@ const happyWireAiServicesCjsPath = path.join(monorepoRoot, 'packages/happy-wire/
 const zodCjsPath = fs.realpathSync(require.resolve('zod'));
 const zodDir = path.dirname(zodCjsPath);
 const zodLocalesShimPath = path.resolve(__dirname, 'sources/utils/zodLocalesShim.cjs');
+const shikiWebShimPath = path.resolve(__dirname, 'sources/utils/shikiWebShim.web.ts');
+const shikiWasmStubPath = path.resolve(__dirname, 'sources/utils/shikiWasmStub.web.ts');
 const zodCanonicalFileMap = new Map();
 for (const rel of [
   'index.js',
@@ -121,6 +124,12 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === '@slopus/happy-wire/ai-services') {
     return { filePath: happyWireAiServicesCjsPath, type: 'sourceFile' };
   }
+  if (platform === 'web' && moduleName === 'shiki') {
+    return { filePath: shikiWebShimPath, type: 'sourceFile' };
+  }
+  if (platform === 'web' && moduleName === 'shiki/wasm') {
+    return { filePath: shikiWasmStubPath, type: 'sourceFile' };
+  }
   const resolution = baseResolveRequest
     ? baseResolveRequest(context, moduleName, platform)
     : context.resolveRequest(context, moduleName, platform);
@@ -155,5 +164,11 @@ config.transformer.getTransformOptions = async () => ({
     inlineRequires: true, // Critical for @shopify/react-native-skia
   },
 });
+
+if (config.serializer?.customSerializer) {
+  config.serializer.customSerializer = wrapSerializerWithWebChunkPolicy(
+    config.serializer.customSerializer
+  );
+}
 
 module.exports = config;

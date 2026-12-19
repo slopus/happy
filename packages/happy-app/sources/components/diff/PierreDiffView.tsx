@@ -30,43 +30,45 @@ export const PierreDiffView = React.memo(function PierreDiffView(props: PierreDi
 });
 
 // ────────────────────────────────────────────────────────────────────────────
-// Web module loader. Both @pierre/diffs and @pierre/diffs/react are lazy
-// chunks; we resolve them once per app run and memoize the promise so every
-// diff mount after the first one gets a cache hit with no extra render cycle.
+// Web module loader. Both @pierre/diffs and @pierre/diffs/react are loaded
+// through one lazy runtime boundary so Metro keeps them in a single async
+// chunk instead of hoisting their shared core into the eager __common bundle.
 // ────────────────────────────────────────────────────────────────────────────
 
-type PierreMain = typeof import('@pierre/diffs');
-type PierreReact = typeof import('@pierre/diffs/react');
-type PierreBundle = { main: PierreMain; react: PierreReact };
+import type { PierreDiffRuntime } from './pierreDiffRuntime';
+
+type PierreBundle = PierreDiffRuntime;
 
 let pierreBundlePromise: Promise<PierreBundle> | null = null;
 
 function loadPierre(): Promise<PierreBundle> {
     if (!pierreBundlePromise) {
-        pierreBundlePromise = (async () => {
-            // Side-effect import registers the <diffs-container> custom element.
-            const main = await import('@pierre/diffs');
-            const react = await import('@pierre/diffs/react');
-            return { main, react };
-        })();
+        pierreBundlePromise = import('./pierreDiffRuntime')
+            .then((mod) => mod.getPierreDiffRuntime())
+            .catch((error) => {
+                pierreBundlePromise = null;
+                throw error;
+            });
     }
     return pierreBundlePromise;
 }
 
 /**
  * Fire-and-forget prefetch — call once when entering a screen that will show
- * diffs so the lazy chunks are already in cache by the time they're rendered.
+ * diffs so the lazy chunk is already in cache by the time it's rendered.
  */
 export function prefetchPierreDiff(): void {
     if (Platform.OS !== 'web') return;
-    void loadPierre();
+    void loadPierre().catch(() => {});
 }
 
 function usePierreBundle(): PierreBundle | null {
     const [bundle, setBundle] = React.useState<PierreBundle | null>(null);
     React.useEffect(() => {
         let cancelled = false;
-        loadPierre().then((b) => { if (!cancelled) setBundle(b); });
+        loadPierre()
+            .then((b) => { if (!cancelled) setBundle(b); })
+            .catch(() => {});
         return () => { cancelled = true; };
     }, []);
     return bundle;
