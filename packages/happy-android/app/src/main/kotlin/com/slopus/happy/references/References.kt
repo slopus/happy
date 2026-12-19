@@ -43,6 +43,10 @@ data class References(
     val surfaces: Map<String, String> = emptyMap(),
     /** Agents the lists don't hold, as read by ID (`GET /v0/agents/:id`); absent until read. */
     val agentTitles: Map<String, AgentTitle> = emptyMap(),
+    /** The web links read with a card, by the link as written ([LinkPreviewCache.ready]). */
+    val linkPreviews: Map<String, LinkPreview> = emptyMap(),
+    /** The connection reads web links' previews (Happy Cloud): a person's message names the link it asks about. */
+    val readsLinks: Boolean = false,
 ) {
     /** Something a reference can open: a conversation. */
     data class Entity(val label: String, val agentId: String)
@@ -76,6 +80,12 @@ data class References(
         data class Text(override val label: String) : View
         /** A person named in the message: "@" and their name, set apart, and more so when it is the person reading ([me]). */
         data class Mention(override val label: String, val me: Boolean) : View
+    }
+
+    /** The card of [text]'s first web link ([LinkPreview.url], desktop's `linkPreviewOf`), once the server has one; null otherwise. */
+    fun linkPreview(text: String): LinkPreview? {
+        if (linkPreviews.isEmpty()) return null
+        return LinkPreview.url(text)?.let(linkPreviews::get)
     }
 
     /** Words for a reference nobody can resolve, such as "an unavailable artifact". */

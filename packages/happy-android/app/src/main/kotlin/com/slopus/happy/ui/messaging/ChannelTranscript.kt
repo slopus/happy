@@ -149,13 +149,17 @@ internal fun channelRows(
         val first = dawned || divider || before == null || before.authorUserId != message.authorUserId || message.createdAt - before.createdAt > 300_000L
         val words = message.text.takeUnless { message.deleted }.orEmpty()
         val key = "message:${message.id}"
+        val artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) }
+        val link = ConversationRowBuilder.webLink(words, references?.references, artifact)
         rows += ConversationRow.User(
             key = key, messageId = message.id, text = references.plain(words),
             blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, nameOf),
             pictures = emptyList(), delivery = Delivery.Sent, createdAt = message.createdAt,
             files = refs(message.id, if (message.deleted) emptyList() else message.attachments),
             person = ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named),
-            artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) },
+            artifact = artifact,
+            link = link,
+            linkPreview = link?.let { references?.references?.linkPreviews?.get(it) },
         )
         previous = message
     }
@@ -166,10 +170,12 @@ internal fun channelRows(
     for (pending in view.pending) if (pending.id !in received) {
         if (dayOf(pending.createdAt, false)) mine = false
         val key = "message:${pending.id}"
+        val artifact = references?.let { ConversationRowBuilder.artifactCard(key, pending.text, it.references, it.here) }
+        val link = ConversationRowBuilder.webLink(pending.text, references?.references, artifact)
         rows += ConversationRow.User(
             key = key, messageId = pending.id, text = references.plain(pending.text),
             blocks = channelMarkdown(references.resolved(pending.text), pending.mentions, me, nameOf), pictures = emptyList(),
-            artifact = references?.let { ConversationRowBuilder.artifactCard(key, pending.text, it.references, it.here) },
+            artifact = artifact, link = link, linkPreview = link?.let { references?.references?.linkPreviews?.get(it) },
             delivery = if (pending.failed == null) Delivery.Sending else Delivery.Failed(Problem.Unknown),
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
@@ -327,6 +333,7 @@ internal fun ChannelTranscript(
         onOpenArtifact = actions.onOpenArtifact,
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
+        linkPreviews = actions.linkPreviews,
         messageExtras = { messageId, own ->
             if (messages[messageId]?.deleted != false) null
             else {

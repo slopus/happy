@@ -128,6 +128,7 @@ object ConversationRowTags {
     const val ARTIFACT = "conversation.artifact"
     /** The card of an artifact a person's message names, closing its bubble. */
     const val ARTIFACT_LINK = "conversation.artifactLink"
+    const val LINK_PREVIEW = "conversation.linkPreview"
     const val ARTIFACT_SLOT = "conversation.artifact.slot"
     const val COLLABORATOR = "conversation.collaborator"
     const val FAILURE = "conversation.failure"
@@ -209,6 +210,8 @@ class ConversationRowActions(
     val artifactCovers: FeedCovers? = null,
     /** An older computer's pictures, read whole for a card that has no still; null where none is. */
     val artifactThumbnails: ArtifactThumbnails? = null,
+    /** Where web links' previews are read, on Happy Cloud; null where none are, and no message has a card for one. */
+    val linkPreviews: com.slopus.happy.references.LinkPreviewReader? = null,
     /** Opens the run a pipeline's result tells of; null where nothing opens it, and its card is only read. */
     val onOpenPipelineRun: ((PipelineRunNotice) -> Unit)? = null,
     /** Reports a message that couldn't be shown as a bug; null where nothing reports, and its row has no button. */
@@ -642,8 +645,20 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
                 menuExtras = if (person != null) actions.personMenu(row) else emptyList(),
                 peer = peer,
-                closing = row.artifact?.let { artifact -> { ArtifactLinkCard(artifact, actions) } },
+                closing = row.artifact?.let { artifact -> { ArtifactLinkCard(artifact, actions) } }
+                    ?: row.linkPreview?.let { preview -> { LinkPreviewCard(preview, bubble.filled, actions.linkPreviews) } },
+                closingGap = if (row.artifact == null && row.linkPreview != null) LinkPreviewSpec.above else PeerSpec.closingGap,
             )
+            // Its link's preview is asked while it is near the screen, and once more when a failed read may be retried.
+            val link = row.link?.takeIf { person?.deleted != true }
+            val reader = actions.linkPreviews
+            if (link != null && reader != null && row.linkPreview == null) {
+                androidx.compose.runtime.LaunchedEffect(reader, link) {
+                    reader.ask(listOf(link))
+                    kotlinx.coroutines.delay(com.slopus.happy.references.LinkPreviewCache.RETRY_AFTER_MS + 1_000)
+                    reader.ask(listOf(link))
+                }
+            }
         }
     } else if (media) {
         Box(

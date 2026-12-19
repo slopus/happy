@@ -708,6 +708,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     ),
                     artifactCovers = session.feedCovers,
                     artifactThumbnails = thumbnails,
+                    linkPreviews = session.linkPreviews,
                     onRetryLoad = conversation::retryLoad,
                     loadMedia = conversation::media,
                     // A recording streams a range at a time, as iOS's MediaStream asks.

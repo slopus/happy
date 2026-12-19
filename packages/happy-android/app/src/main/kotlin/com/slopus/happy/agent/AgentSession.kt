@@ -1053,6 +1053,25 @@ class AgentSession internal constructor(
             },
             directory = team.users.map { users -> users.mapNotNull { (id, user) -> user.name.takeIf(String::isNotEmpty)?.let { id to it } }.toMap() },
             users = readNames,
+            links = linkPreviews,
+        )
+    }
+
+    /**
+     * The previews of web links in people's messages (iOS Store's
+     * `readLinkPreviews`), on Happy Cloud only: a paired computer serves none.
+     */
+    val linkPreviews: com.slopus.happy.references.LinkPreviewReader? by lazy {
+        if (!client.cloud) return@lazy null
+        com.slopus.happy.references.LinkPreviewReader(
+            scope,
+            read = { url -> checkSessionAllowed(); client.decode<JsonObject>("GET", "/v0/link-previews?url=${AgentClient.escape(url)}") },
+            readPicture = { path ->
+                checkSessionAllowed()
+                val response = client.send("GET", path, category = com.slopus.happy.connection.RequestCategory.File)
+                if (response.status !in 200..299) throw AgentApiException(response.status, null, "No picture")
+                response.body
+            },
         )
     }
 

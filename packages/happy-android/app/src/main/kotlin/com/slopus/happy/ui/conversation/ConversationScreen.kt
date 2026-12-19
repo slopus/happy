@@ -188,6 +188,8 @@ class ConversationScreenActions(
     val artifactCovers: com.slopus.happy.feed.FeedCovers? = null,
     /** An older computer's pictures for artifact cards without a still; null where none are. */
     val artifactThumbnails: com.slopus.happy.ui.artifacts.ArtifactThumbnails? = null,
+    /** Where web links' previews are read, on Happy Cloud; null where none are, and no message has a card for one. */
+    val linkPreviews: com.slopus.happy.references.LinkPreviewReader? = null,
     /** The newest message is on screen while the app is up: unread clears. */
     val onVisible: (Boolean) -> Unit = {},
     /** How a secret request is made and answered; null where this build cannot. */
@@ -371,6 +373,7 @@ fun ConversationScreen(
             genUi = actions.genUi,
             artifactCovers = actions.artifactCovers,
             artifactThumbnails = actions.artifactThumbnails,
+            linkPreviews = actions.linkPreviews,
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
             messageExtras = actions.messageExtras,

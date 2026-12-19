@@ -40,8 +40,11 @@ import kotlin.math.sqrt
  * tool bar and the bar's Share and save.
  *
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.messaging.ReferencesFixturesActivity
- * --es fixture.scene channel|before|model [--es model.file NAME]`: `before`
- * is the channel as it read before references (the raw tag); `model` opens
+ * --es fixture.scene channel|before|links|model [--es model.file NAME]`: `before`
+ * is the channel as it read before references (the raw tag); `links` is a
+ * channel whose messages hold web links with their previews read (a page
+ * with a wide picture, one with a small one, a recording, a picture link and
+ * a page without a picture), as Happy Cloud reads them; `model` opens
  * a torus knot drawn here as STL, or NAME from the app's external files
  * directory (`adb push x.glb /sdcard/Android/data/com.slopus.happy.dev/files/`).
  */
@@ -51,6 +54,7 @@ class ReferencesFixturesActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         when (intent.getStringExtra(SCENE) ?: "channel") {
             "model" -> showModel(intent.getStringExtra(MODEL_FILE))
+            "links" -> showLinks()
             else -> showChannel(references = intent.getStringExtra(SCENE) != "before")
         }
     }
@@ -82,6 +86,56 @@ class ReferencesFixturesActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun showLinks() {
+        val previews = LINKS.associateBy { it.url }
+        val read = References(users = PEOPLE.mapValues { it.value.name }, me = ME, linkPreviews = previews, readsLinks = true)
+        // The pictures drawn here, by digest; nothing is asked of a server.
+        val pictures = LINKS.mapNotNull { it.image }.associate { it.path to picture(it.width.toInt(), it.height.toInt(), it.digest.hashCode()) }
+        val reader = com.slopus.happy.references.LinkPreviewReader(
+            kotlinx.coroutines.MainScope(),
+            read = { throw IllegalStateException("No server") },
+            readPicture = { path -> kotlinx.coroutines.delay(600); pictures.getValue(path) },
+        )
+        setContent {
+            HappyTheme {
+                ProvideWindowLayout {
+                    val actions = remember { ChannelScreenActions(linkPreviews = reader) }
+                    ChannelScreen(LINK_VIEW, ME, PEOPLE, actions, references = ChannelReferences(read) { true })
+                }
+            }
+        }
+    }
+
+    /** A picture [width] by [height] (at most 600 wide) of a sky, a sun and hills, coloured by [seed]. */
+    private fun picture(width: Int, height: Int, seed: Int): ByteArray {
+        val scale = minOf(1f, 600f / width)
+        val w = (width * scale).toInt().coerceAtLeast(1)
+        val h = (height * scale).toInt().coerceAtLeast(1)
+        val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val hue = ((seed % 360) + 360) % 360f
+        fun color(dh: Float, s: Float, v: Float) = android.graphics.Color.HSVToColor(floatArrayOf((hue + dh) % 360, s, v))
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), color(0f, 0.6f, 0.95f), color(40f, 0.5f, 0.75f), android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        paint.color = color(180f, 0.3f, 1f)
+        canvas.drawCircle(w * 0.7f, h * 0.35f, minOf(w, h) * 0.14f, paint)
+        paint.color = color(120f, 0.55f, 0.45f)
+        val hills = android.graphics.Path().apply {
+            moveTo(0f, h * 0.75f)
+            quadTo(w * 0.3f, h * 0.5f, w * 0.6f, h * 0.72f)
+            quadTo(w * 0.8f, h * 0.85f, w.toFloat(), h * 0.65f)
+            lineTo(w.toFloat(), h.toFloat())
+            lineTo(0f, h.toFloat())
+            close()
+        }
+        canvas.drawPath(hills, paint)
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
     }
 
     private fun showModel(name: String?) {
@@ -131,6 +185,53 @@ class ReferencesFixturesActivity : ComponentActivity() {
                 message(2, "u-linus", "Looks good. Owners are in [the plan](happy://artifacts/$ARTIFACT), right?", 20),
                 message(3, ME, "Yes, I added mine. <happy-user id=\"u-grace\"/> can you check the dates?", 5),
                 message(4, "u-grace", "<happy-artifact id=\"$ARTIFACT\"/>", 1),
+            ),
+            members = PEOPLE.keys.map { ChannelMember(it, ChannelRole.Member, NOW) },
+            loaded = true,
+        )
+
+        private const val HASH = "1QcSHQRnh493V4dIh4eXh1h4kJUI"
+
+        private fun digest(n: Int) = "sha256:" + n.toString(16).padStart(2, '0').repeat(32)
+
+        private val LINKS = listOf(
+            com.slopus.happy.references.LinkPreview(
+                "https://github.com/slopus/happy/releases", com.slopus.happy.references.LinkPreview.Kind.Page, "GitHub",
+                "Releases · slopus/happy", "Mobile and web client for Claude Code and Codex: the January release, with link previews in every conversation.",
+                com.slopus.happy.references.LinkPreview.Image(digest(1), 1200.0, 630.0, HASH),
+            ),
+            com.slopus.happy.references.LinkPreview(
+                "https://en.wikipedia.org/wiki/Ada_Lovelace", com.slopus.happy.references.LinkPreview.Kind.Page, "Wikipedia",
+                "Ada Lovelace", "English mathematician and writer, chiefly known for her work on Charles Babbage's proposed mechanical general-purpose computer.",
+                com.slopus.happy.references.LinkPreview.Image(digest(2), 300.0, 300.0, HASH),
+            ),
+            com.slopus.happy.references.LinkPreview(
+                "https://www.youtube.com/watch?v=launch", com.slopus.happy.references.LinkPreview.Kind.Video, "YouTube",
+                "Happy: the launch demo", null,
+                com.slopus.happy.references.LinkPreview.Image(digest(3), 1280.0, 720.0, HASH),
+            ),
+            com.slopus.happy.references.LinkPreview(
+                "https://images.example.com/sunset.jpg", com.slopus.happy.references.LinkPreview.Kind.Image, null, null, null,
+                com.slopus.happy.references.LinkPreview.Image(digest(4), 800.0, 600.0, HASH),
+            ),
+            com.slopus.happy.references.LinkPreview(
+                "https://news.ycombinator.com/item?id=42", com.slopus.happy.references.LinkPreview.Kind.Page, "Hacker News",
+                "Show HN: Happy, Claude Code on your phone", null, null,
+            ),
+        )
+
+        private val LINK_VIEW = ChannelView(
+            joined = JoinedChannel(
+                CHANNEL,
+                Membership(ChannelRole.Member, NOW, NotifyLevel.All),
+                ReadState(readSeq = 5, lastSeq = 5, unread = 0, mentions = 0, markedUnread = false, updatedAt = NOW),
+            ),
+            messages = listOf(
+                message(1, "u-grace", "Release notes are up: https://github.com/slopus/happy/releases", 40),
+                message(2, "u-linus", "Fitting namesake https://en.wikipedia.org/wiki/Ada_Lovelace", 30),
+                message(3, ME, "And the demo: https://www.youtube.com/watch?v=launch", 20),
+                message(4, "u-grace", "https://images.example.com/sunset.jpg", 10),
+                message(5, ME, "Also on the front page https://news.ycombinator.com/item?id=42", 2),
             ),
             members = PEOPLE.keys.map { ChannelMember(it, ChannelRole.Member, NOW) },
             loaded = true,

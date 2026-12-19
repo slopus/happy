@@ -307,6 +307,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onOpenArtifact = { row -> nav.navigate(com.slopus.happy.ui.artifacts.ArtifactRoute(route.connectionId, row.ref.id, row.ref.version, row.ref.type, row.ref.title, row.ref.followsLatest, row.ref.pinned)) },
             artifactCovers = session.feedCovers,
             artifactThumbnails = thumbnails,
+            linkPreviews = session.linkPreviews,
             onJoin = { work.run(context) { source.join(route.channelId) } },
         )
     }

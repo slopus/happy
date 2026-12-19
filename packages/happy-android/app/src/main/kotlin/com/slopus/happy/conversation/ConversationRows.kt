@@ -143,6 +143,10 @@ sealed interface ConversationRow {
         val person: Person? = null,
         /** The artifact the words name, closing the bubble as its card ([ConversationRowBuilder.artifactCard]); null while unread or for none. */
         val artifact: Artifact? = null,
+        /** Its first web link where the connection reads their previews and no [artifact] closes it ([ConversationRowBuilder.webLink]): asked about while on screen. */
+        val link: String? = null,
+        /** That link's preview, closing the bubble as its card, once the server has one. */
+        val linkPreview: com.slopus.happy.references.LinkPreview? = null,
         /** Where the reader's own message stands with its readers (§5, [withReceipts]); null where the server keeps no receipts. */
         val receipt: ReceiptState? = null,
     ) : ConversationRow
@@ -497,7 +501,9 @@ class ConversationRowBuilder(
         }
         rows.firstOrNull { it is ConversationRow.Undisplayable }?.let { UndisplayableLog.once(agentId, it as ConversationRow.Undisplayable) }
         val cards = message.content.mapNotNull { block -> ((block as? Block.ToolCall)?.presentation as? Presentation.Artifact)?.artifactId }
-        val names = cards.isNotEmpty() || message.content.any { it is Block.Text && References.mayHold(it.text) }
+        // A web link's card comes with the references too.
+        val names = cards.isNotEmpty() || message.content.any { it is Block.Text && References.mayHold(it.text) } ||
+            rows.any { it is ConversationRow.User && it.link != null }
         if (names) named?.let { tell -> message.content.forEach { if (it is Block.Text) tell(HappyReferences.linkTags(it.text, here)) } }
         if (references != null) cards.filter { references.artifacts[it] == null }.distinct().takeIf { it.isNotEmpty() }?.let { shown?.invoke(it) }
         // The pictures are read here, on the lane, so the rows find them read on the main thread.
@@ -634,10 +640,14 @@ class ConversationRowBuilder(
                 val delivery = if (message.status == "pending") Delivery.Pending else Delivery.Sent
                 // What it names reads as an agent's does (desktop's `messagePlainTextSegments`): a link under its live name.
                 val blocks = parseMessageMarkdown(resolved(written, references, false, here), hasPage)
+                val artifact = if (fromManager) null else artifactCard("$id:user", written, references, here)
+                val link = if (fromManager) null else webLink(written, references, artifact)
                 return listOf(
                     ConversationRow.User(
                         "$id:user", id, text, blocks, pictures, delivery, message.createdAt, author = message.userId, files = files,
-                        artifact = if (fromManager) null else artifactCard("$id:user", written, references, here),
+                        artifact = artifact,
+                        link = link,
+                        linkPreview = link?.let { references?.linkPreviews?.get(it) },
                     ),
                 )
             }
@@ -735,6 +745,14 @@ class ConversationRowBuilder(
                 shows = if (reference.version == null) "latest" else null, preview = summary,
             )
         }
+
+        /**
+         * The web link a person's message shows a preview of ([LinkPreview.url],
+         * desktop's `messageLinkPreviewUrl`), where the connection reads them
+         * (Happy Cloud) and no [artifact] card closes the message: that wins.
+         */
+        internal fun webLink(text: String, references: References?, artifact: ConversationRow.Artifact?): String? =
+            if (references?.readsLinks != true || artifact != null) null else com.slopus.happy.references.LinkPreview.url(text)
 
         /** [text] with its tags as words and everything else, links among it, as written: what is copied and read aloud. */
         internal fun plain(text: String, references: References?): String =

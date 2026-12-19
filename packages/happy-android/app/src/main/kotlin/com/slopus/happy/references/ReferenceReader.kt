@@ -53,6 +53,8 @@ class ReferenceReader(
     directory: Flow<Map<String, String>> = flowOf(emptyMap()),
     /** Where names read by ID are kept: the connection's, so a DM names its people from the same reads. */
     private val users: MutableStateFlow<Map<String, String>> = MutableStateFlow(emptyMap()),
+    /** The connection's web link previews, on Happy Cloud; null where none are read. */
+    links: LinkPreviewReader? = null,
     private val io: CoroutineContext = Dispatchers.IO,
     /** Where the readings are put together. */
     compute: CoroutineContext = Dispatchers.Default,
@@ -77,22 +79,30 @@ class ReferenceReader(
         override fun hashCode() = agents.hashCode() * 31 + workspaces.hashCode()
     }
 
+    private class Reads(
+        val artifacts: Map<String, References.Artifact>,
+        val summaries: Map<String, ArtifactSummary>,
+        val agentTitles: Map<String, References.AgentTitle>,
+        val links: Map<String, LinkPreview>,
+    )
+
     private fun entities(catalog: AgentCatalog) =
         References.entities(catalog).let { (agents, workspaces) -> Entities(agents, workspaces, catalog.userId, References.surfaces(catalog)) }
 
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(artifacts, summaries, agentTitles, ::Triple), combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
-    ) { entities, (artifacts, summaries, agentTitles), users, missing, words ->
+        combine(artifacts, summaries, agentTitles, links?.ready ?: flowOf(emptyMap()), ::Reads),
+        combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
+    ) { entities, reads, users, missing, words ->
         References(
-            entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words,
-            surfaces = entities.surfaces, agentTitles = agentTitles,
+            entities.agents, entities.workspaces, reads.artifacts, reads.summaries, users = users, me = entities.me, missingUsers = missing, words = words,
+            surfaces = entities.surfaces, agentTitles = reads.agentTitles, linkPreviews = reads.links, readsLinks = links != null,
         )
     }
         .distinctUntilChanged()
         .flowOn(compute)
-        .stateIn(scope, SharingStarted.Eagerly, entities(catalog.value).let { References(it.agents, it.workspaces, me = it.me, surfaces = it.surfaces) })
+        .stateIn(scope, SharingStarted.Eagerly, entities(catalog.value).let { References(it.agents, it.workspaces, me = it.me, surfaces = it.surfaces, readsLinks = links != null) })
 
     /**
      * The conversations whose work runs now, by agent ID, as home's rows

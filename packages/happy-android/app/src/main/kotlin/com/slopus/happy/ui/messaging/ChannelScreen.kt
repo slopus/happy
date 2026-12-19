@@ -129,6 +129,8 @@ class ChannelScreenActions(
     /** Where an artifact card's cover is read; null where none is, and each card keeps its kind's tile. */
     val artifactCovers: com.slopus.happy.feed.FeedCovers? = null,
     val artifactThumbnails: com.slopus.happy.ui.artifacts.ArtifactThumbnails? = null,
+    /** Where web links' previews are read, on Happy Cloud; null where none are, and no message has a card for one. */
+    val linkPreviews: com.slopus.happy.references.LinkPreviewReader? = null,
     /** Joins the public channel read before joining ([ChannelView.preview]). */
     val onJoin: () -> Unit = {},
 )

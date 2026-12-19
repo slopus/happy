@@ -217,6 +217,8 @@ fun UserMessage(
     cards: (@Composable () -> Unit)? = null,
     /** What closes the bubble under its words: the card of an artifact they name. */
     closing: (@Composable () -> Unit)? = null,
+    /** Between the words' last line and [closing]: a web link's preview stands further off than an artifact's card. */
+    closingGap: Dp = PeerSpec.closingGap,
 ) {
     val message = row.message
     val colors = HappyTheme.colors
@@ -295,7 +297,7 @@ fun UserMessage(
                     else -> MarkdownView(blocks, onOptionPress = callbacks.onOptionPress)
                 }
                 // Its gap is from the words' last line, not from their paragraph's own margin under it.
-                if (closing != null && !selectable && !deleted) ClosingCard(if (peer != null && com.slopus.happy.chat.markdown.MarkdownBlock.Text::class.isInstance(blocks.lastOrNull())) MarkdownSpec.textMarginBottom else 0.dp, closing)
+                if (closing != null && !selectable && !deleted) ClosingCard(if (peer != null && com.slopus.happy.chat.markdown.MarkdownBlock.Text::class.isInstance(blocks.lastOrNull())) MarkdownSpec.textMarginBottom else 0.dp, closingGap, closing)
             }
             if (foot && (delivery != null || peer != null)) {
                 val slot = remember { TrailingSlot() }
@@ -651,19 +653,19 @@ fun EventMessage(event: AgentEvent, modifier: Modifier = Modifier) {
 
 /**
  * What closes a bubble under its words ([UserMessage]'s `closing`),
- * [PeerSpec.closingGap] under their last line, [margin] being the
+ * [gap] under their last line, [margin] being the
  * paragraph's own margin already under it: the time can't stand on the
  * words' last line any more, so it goes on a line of its own under it
  * ([TrailingSlot] is cleared once this is measured).
  */
 @Composable
-private fun ClosingCard(margin: Dp, content: @Composable () -> Unit) {
+private fun ClosingCard(margin: Dp, gap: Dp, content: @Composable () -> Unit) {
     val slot = LocalTrailingSlot.current
     androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
         val placeables = measurables.map { it.measure(constraints) }
         slot?.line = null
-        // [PeerSpec.closingGap] under the words' last line: the paragraph's own [margin] under it counts toward it.
-        val top = PeerSpec.closingGap.roundToPx() - margin.roundToPx()
+        // [gap] under the words' last line: the paragraph's own [margin] under it counts toward it.
+        val top = gap.roundToPx() - margin.roundToPx()
         val height = placeables.sumOf { it.height }
         layout(placeables.maxOfOrNull { it.width } ?: 0, (height + top).coerceAtLeast(0)) {
             var y = top
