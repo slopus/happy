@@ -707,7 +707,8 @@ private fun ChatPage(
                     // The field keeps the placeholder it was offered with while it fades, its words sent.
                     var asks by remember { mutableStateOf<String?>(null) }
                     if (state.textShown) asks = state.placeholder
-                    Column(Modifier.fillMaxWidth().heightIn(min = with(density) { top.toDp() }), verticalArrangement = Arrangement.SpaceBetween) {
+                    // Its kept top never reaches over the back bar: with the keyboard up the window is shorter than the top it kept.
+                    Column(Modifier.fillMaxWidth().heightIn(min = minOf(with(density) { top.toDp() }, area)), verticalArrangement = Arrangement.SpaceBetween) {
                         AnimatedContent(
                             targetState = offered,
                             transitionSpec = {
