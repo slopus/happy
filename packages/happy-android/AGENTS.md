@@ -4642,6 +4642,22 @@ way.
   or glyph, then its title on one line over its summary on two, on the
   text's 6% ground at radius 10; a tap opens the artifact. `fixture.scene
   channel` in debug `ReferencesFixturesActivity` shows it.
+- **Web link previews** (iOS's `LinkPreviews.swift`, desktop's
+  `linkPreviewsStore.ts`), on Happy Cloud only, in channels, DMs and agent
+  chats: a person's message without an artifact card (which wins) closes
+  with its first web link's preview (`LinkPreview.url`: a Markdown link or a
+  bare one, never in code, never a share or Cloud web link).
+  `GET /v0/link-previews?url=` is read once per link per connection
+  (`LinkPreviewReader`, `LinkPreviewCache`: loading, ready or none; a
+  failure asked once more after 5 minutes; 1000 links), and only while its
+  row is composed, near the screen; its picture from
+  `/v0/link-previews/images/<digest>`, the ThumbHash in its stated box until
+  then. `References.linkPreviews` carries the cards, so rows are built again
+  when one comes. `LinkPreviewCard` (`LinkPreviewSpec`) is iOS's Telegram
+  block inside the bubble: 10 under the words, 6 over the time, a 3 bar,
+  site, title, words; a wide picture or a poster under them, a small one a
+  64 square beside; a picture link is the picture. `fixture.scene links`
+  in `ReferencesFixturesActivity` shows every kind.
 - `MessagingLayoutTest` pins all of this, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.
