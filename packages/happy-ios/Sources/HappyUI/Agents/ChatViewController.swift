@@ -76,6 +76,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private let newWorkPanel: NewWorkPanel?
     /// The panel has gone, or is going, for good.
     private var newWorkPanelGone = false
+    /// The server's home cards, in the panel's place while there are any
+    /// (`HomeCardsView`); new work's only.
+    private let homeCardsView: HomeCardsView?
+    private var homeCardsWatch: (@MainActor () -> Void)?
+    /// The card being started and the task ID it goes under, kept so a
+    /// second try of the same card answers the same task.
+    private var cardStart: (cardId: String, taskId: String, mutationId: String)?
     /// The proposal cards each row on screen hosts.
     private var rowCards: [String: Set<String>] = [:]
     private(set) var plans: [ChatRowPlan] = []
@@ -307,6 +314,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         self.newTask = newTask
         // No bot is made here for now, on any server (Kirill): new work is a task.
         newWorkPanel = newTask == nil || previewing ? nil : NewWorkPanel(mode: .work, offersBot: false)
+        homeCardsView = newWorkPanel == nil ? nil : HomeCardsView()
         opensFocused = newTask != nil
         // An ask typed in for the person brings the keyboard up too, so
         // they only have to finish the sentence.
@@ -455,6 +463,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             newWorkPanel.onReturn = { [weak self] in self?.card.focus() }
             view.addSubview(newWorkPanel)
             offerPrivate()
+        }
+        if let homeCardsView {
+            homeCardsView.onStart = { [weak self] card in self?.start(card) }
+            // Open, the list wants the room the keyboard takes.
+            homeCardsView.onExpand = { [weak self] expanded in if expanded { self?.view.endEditing(true) } }
+            view.addSubview(homeCardsView)
+            homeCardsWatch = session.homeCards.watch { [weak self] cards in self?.showHomeCards(cards) }
         }
         followDeletion()
         view.addSubview(composerScrim)
@@ -1218,6 +1233,64 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let newWorkPanel, !newWorkPanelGone else { return }
         let layout = newWorkPanel.layout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, bottom: card.minY)
         newWorkPanel.place(layout)
+        if let homeCardsView {
+            if homeCardsView.frame != view.bounds { homeCardsView.frame = view.bounds }
+            homeCardsView.room = (view.safeAreaInsets.top, card.minY, LayoutInsets(view.safeAreaInsets))
+        }
+    }
+
+    // MARK: Home cards
+
+    /// The server's cards, in the panel's place; none, or a private task
+    /// (which a card doesn't start), shows the panel as ever.
+    private func showHomeCards(_ cards: [HomeCard]) {
+        guard let homeCardsView, !newWorkPanelGone else { return }
+        homeCardsView.cards = cards
+        applyHomeCards()
+    }
+
+    private func applyHomeCards() {
+        guard let homeCardsView, let newWorkPanel, !newWorkPanelGone else { return }
+        let shows = !homeCardsView.cards.isEmpty && !newWorkPanel.isPrivate
+        if !shows, homeCardsView.isExpanded { homeCardsView.setExpanded(false, animated: false) }
+        homeCardsView.isHidden = !shows
+        newWorkPanel.isHidden = shows
+        view.setNeedsLayout()
+    }
+
+    /// A card's action: the server makes the task, its context and prompt
+    /// unseen, and its conversation opens in this one's place, the agent's
+    /// reply on its way.
+    private func start(_ card: HomeCard) {
+        guard let homeCardsView, homeCardsView.starting == nil else { return }
+        guard let mode else { return startFailed(nil) }
+        if cardStart?.cardId != card.id { cardStart = (card.id, ClientID.make(), ClientID.make()) }
+        guard let ids = cardStart else { return }
+        homeCardsView.starting = card.id
+        let client = session.client
+        Task { @MainActor [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<String, any Error> in
+                do { return .success(try await client.startHomeCard(card.id, mode: mode, taskId: ids.taskId, mutationId: ids.mutationId)) }
+                catch { return .failure(error) }
+            }.value
+            guard let self else { return }
+            homeCardsView.starting = nil
+            switch result {
+            case .success(let agentId):
+                cardStart = nil
+                let chat = ChatViewController(session: session, agentId: agentId, title: card.title, spaceId: nil, intro: nil)
+                ComposeNavigation.replace(self, with: chat)
+            case .failure(let error):
+                startFailed(error)
+            }
+        }
+    }
+
+    private func startFailed(_ error: (any Error)?) {
+        let message = error.map { Store.describe($0) } ?? Strings.HomeCards.noModel
+        let alert = UIAlertController(title: Strings.HomeCards.startFailed, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: Strings.HomeCards.ok, style: .default))
+        present(alert, animated: true)
     }
 
     /// The first message is in: the panel fades, and the conversation is
@@ -1230,6 +1303,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // never goes down in between.
         if newWorkPanel.name.isFirstResponder { card.focus() }
         newWorkPanel.dismiss()
+        homeCardsWatch?()
+        homeCardsWatch = nil
+        if let homeCardsView, !homeCardsView.isHidden {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+                homeCardsView.alpha = 0
+            } completion: { _ in
+                homeCardsView.isHidden = true
+            }
+        }
         showHeader(animated: true)
     }
 
@@ -1251,6 +1333,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let newWorkPanel, let newTask, !newWorkPanelGone else { return }
         newWorkPanel.setPrivate(on)
         newTask.choice = newWorkPanel.choice
+        applyHomeCards()
         Task { try? await newTask.settlePrivacy() }
     }
 

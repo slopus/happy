@@ -31,6 +31,10 @@ final class Session {
     /// (`OnboardingDriver`).
     private let setup: OnboardingDriver.Setup?
     private var cloudFollowing: Task<Void, Never>?
+    /// The server's home cards, in memory only (`HomeCards`): read as home
+    /// opens (`readHomeCards`) and again when the server says they changed.
+    let homeCards: HomeCards
+    private var homeCardsFollowing: Task<Void, Never>?
     /// What the person's teams let them do on a cloud server; nil until
     /// read, and kept nil if the read fails, so `gate` shows nothing it
     /// would refuse.
@@ -190,6 +194,8 @@ final class Session {
         }
         cloudFollowing?.cancel()
         cloudFollowing = nil
+        homeCardsFollowing?.cancel()
+        homeCardsFollowing = nil
         diagnosing?.cancel()
         diagnosing = nil
         if isCloud { onboarding.stop() }
@@ -233,6 +239,7 @@ final class Session {
         models = ModelState(client: client, offline: offline, store: store, cloud: isCloud)
         drafts = Drafts(offline: offline)
         models.load()
+        homeCards = HomeCards(client: client)
         let updates = store.updates
         following = Task { [weak self] in
             for await snapshot in updates {
@@ -294,6 +301,7 @@ final class Session {
             }
         }
         if isCloud { followCloud() }
+        followHomeCards()
         // AgentConnections owns foreground/background and account switching.
         // Opening an offscreen account's settings never starts another stream.
     }
@@ -325,6 +333,25 @@ final class Session {
     }
 
     private enum CloudPart { case onboarding, permissions, vaults }
+
+    /// Home opened (each launch, each switch to this server): its cards are
+    /// read afresh.
+    func readHomeCards() {
+        homeCards.load()
+    }
+
+    /// The cards again whenever the server says they changed, and after a
+    /// gap in which it may have.
+    private func followHomeCards() {
+        let store = store
+        homeCardsFollowing = Task { [weak self] in
+            let events = await store.events(matching: HomeCards.refreshEvents, onResume: true)
+            for await _ in events {
+                guard !Task.isCancelled, let self else { return }
+                homeCards.load()
+            }
+        }
+    }
     /// A protected settings page gaining focus checks current grants.
     func refreshPermissions() {
         guard isCloud else { return }

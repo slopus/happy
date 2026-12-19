@@ -393,3 +393,17 @@ extension Strings {
         return Calendar.current.isDate(date, inSameDayAs: now) ? time : "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
     }
 }
+
+// Home cards over new work's composer, as desktop's home shows them.
+extension Strings {
+    public enum HomeCards {
+        public static let greeting = "Hello again 👋"
+        public static let ask = "What can I help with?"
+        public static let showAll = "Show all suggestions"
+        public static let close = "Close suggestions"
+        public static let startFailed = "Couldn't start this"
+        /// No model to start on yet: the composer's picker has none.
+        public static let noModel = "Pick a model in the composer first."
+        public static let ok = "OK"
+    }
+}
