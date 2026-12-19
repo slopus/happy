@@ -84,9 +84,64 @@ const previews = create<{
     values: readonly SessionTextPreview[];
     secondary: Record<string, readonly SessionTextPreview[]>;
 }>(() => ({ values: empty, secondary: {} }));
-export const sessionTextStream = new SessionTextStream(values => previews.setState({ values }));
 
-const secondaryStreams = new Map<string, { stream: SessionTextStream; refs: number }>();
+type FrameCoalescedPublisher = {
+    publish: (values: readonly SessionTextPreview[]) => void;
+    cancel: () => void;
+};
+
+function createFrameCoalescedPublisher(
+    commit: (values: readonly SessionTextPreview[]) => void,
+): FrameCoalescedPublisher {
+    let frameId: number | null = null;
+    let pending: readonly SessionTextPreview[] | null = null;
+    let hasVisible = false;
+
+    const cancel = () => {
+        if (frameId !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(frameId);
+        }
+        frameId = null;
+        pending = null;
+    };
+
+    const flush = () => {
+        frameId = null;
+        if (pending === null) return;
+        const next = pending;
+        pending = null;
+        hasVisible = next.length > 0;
+        commit(next);
+    };
+
+    return {
+        publish(values) {
+            // Publish immediately on empty/clear (interrupt, route switch, durable handoff),
+            // on the first non-empty chunk (zero first-token latency), or when rAF is unavailable.
+            if (values.length === 0 || !hasVisible || typeof requestAnimationFrame !== 'function') {
+                cancel();
+                hasVisible = values.length > 0;
+                commit(values);
+                return;
+            }
+            pending = values;
+            if (frameId === null) {
+                frameId = requestAnimationFrame(flush);
+            }
+        },
+        cancel,
+    };
+}
+
+const primaryPublisher = createFrameCoalescedPublisher(values => {
+    previews.setState(state => {
+        if (values.length === 0 && state.values.length === 0) return state;
+        return { values: values.length === 0 ? empty : values };
+    });
+});
+export const sessionTextStream = new SessionTextStream(values => primaryPublisher.publish(values));
+
+const secondaryStreams = new Map<string, { stream: SessionTextStream; publisher: FrameCoalescedPublisher; refs: number }>();
 
 export function activateSecondarySessionTextStream(sessionId: string): void {
     const existing = secondaryStreams.get(sessionId);
@@ -94,15 +149,20 @@ export function activateSecondarySessionTextStream(sessionId: string): void {
         existing.refs += 1;
         return;
     }
-    const stream = new SessionTextStream(values => {
-        previews.setState(state => ({
-            secondary: values.length
-                ? { ...state.secondary, [sessionId]: values }
-                : Object.fromEntries(Object.entries(state.secondary).filter(([key]) => key !== sessionId)),
-        }));
+    const publisher = createFrameCoalescedPublisher(values => {
+        previews.setState(state => {
+            if (values.length === 0) {
+                if (!(sessionId in state.secondary)) return state;
+                const next = { ...state.secondary };
+                delete next[sessionId];
+                return { secondary: next };
+            }
+            return { secondary: { ...state.secondary, [sessionId]: values } };
+        });
     });
+    const stream = new SessionTextStream(values => publisher.publish(values));
     stream.activate(sessionId);
-    secondaryStreams.set(sessionId, { stream, refs: 1 });
+    secondaryStreams.set(sessionId, { stream, publisher, refs: 1 });
 }
 
 export function deactivateSecondarySessionTextStream(sessionId: string): void {
@@ -110,6 +170,7 @@ export function deactivateSecondarySessionTextStream(sessionId: string): void {
     if (!existing) return;
     existing.refs -= 1;
     if (existing.refs > 0) return;
+    existing.publisher.cancel();
     existing.stream.activate(null);
     secondaryStreams.delete(sessionId);
     previews.setState(state => {
@@ -121,9 +182,12 @@ export function deactivateSecondarySessionTextStream(sessionId: string): void {
 }
 
 export function clearSecondarySessionTextStreams(): void {
-    for (const entry of secondaryStreams.values()) entry.stream.activate(null);
+    for (const entry of secondaryStreams.values()) {
+        entry.publisher.cancel();
+        entry.stream.activate(null);
+    }
     secondaryStreams.clear();
-    previews.setState({ secondary: {} });
+    previews.setState(state => Object.keys(state.secondary).length === 0 ? state : { secondary: {} });
 }
 
 export function interruptAllSessionTextStreams(): void {

@@ -34,6 +34,8 @@ describe('conversation anchor rail', () => {
     let width = 800;
     let finePointer = true;
     let resizeCallback: () => void;
+    let resizeObserverCreations = 0;
+    let resizeObserverDisconnects = 0;
     let frames: Array<FrameRequestCallback>;
     const flush = () => act(() => { const pending = frames.splice(0); pending.forEach(callback => callback(0)); });
     const track = () => host.querySelector<HTMLButtonElement>('[data-testid="conversation-anchor-track"]')!;
@@ -43,10 +45,14 @@ describe('conversation anchor rail', () => {
     beforeEach(() => {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         context.theme = appThemes.ginghamDark;
-        width = 800; finePointer = true; frames = [];
+        width = 800; finePointer = true; frames = []; resizeObserverCreations = 0; resizeObserverDisconnects = 0;
         vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
         vi.stubGlobal('cancelAnimationFrame', vi.fn());
-        vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resizeCallback = callback; } observe() {} disconnect() {} });
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback: () => void) { resizeObserverCreations += 1; resizeCallback = callback; }
+            observe() {}
+            disconnect() { resizeObserverDisconnects += 1; }
+        });
         vi.stubGlobal('matchMedia', () => ({ matches: finePointer, addEventListener() {}, removeEventListener() {} }));
         host = document.createElement('div'); viewport = document.createElement('div'); scroll = document.createElement('div');
         viewport.append(scroll); document.body.append(viewport, host);
@@ -141,6 +147,36 @@ describe('conversation anchor rail', () => {
         act(() => history.click());
         expect(props.onOpenList).toHaveBeenCalledOnce();
         expect(props.onAvailabilityChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('keeps observers stable across row updates and ignores streaming DOM mutations without synchronous reflows', async () => {
+        expect(resizeObserverCreations).toBe(1);
+        expect(resizeObserverDisconnects).toBe(0);
+
+        const rowRectSpy = vi.fn(() => rect(0, width, 150));
+        const firstRow = scroll.firstElementChild as HTMLElement;
+        firstRow.getBoundingClientRect = rowRectSpy;
+
+        // Streaming text DOM mutations inside scroll should not schedule layout reads.
+        const streamingNode = document.createElement('span');
+        streamingNode.textContent = 'streaming token';
+        scroll.appendChild(streamingNode);
+        await Promise.resolve();
+        expect(frames).toHaveLength(0);
+        expect(rowRectSpy).not.toHaveBeenCalled();
+
+        // Updating rows/anchors keeps observers attached and schedules a single rAF instead of synchronous reflow.
+        const nextItems = [message('a4', 'agent-text', 'New reply'), ...items];
+        const nextRows = nextItems.toReversed().map(item => ({ id: item.id, renderKey: item.id }));
+        act(() => root.render(<ConversationAnchorRail {...props} items={nextItems} rows={nextRows}
+            anchors={extractUserMessageAnchors(nextItems)} />));
+        expect(resizeObserverCreations).toBe(1);
+        expect(resizeObserverDisconnects).toBe(0);
+        expect(rowRectSpy).not.toHaveBeenCalled();
+        expect(frames).toHaveLength(1);
+
+        flush();
+        expect(rowRectSpy).toHaveBeenCalledTimes(1);
     });
 });
 

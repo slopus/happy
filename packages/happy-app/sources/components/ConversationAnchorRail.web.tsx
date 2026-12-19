@@ -19,8 +19,29 @@ export function ConversationAnchorRail(props: ConversationAnchorRailProps) {
     // turn can leave only one (or no) prompt in the current page.
     const available = size.width >= 520 && size.height >= 180 && size.finePointer
         && (props.anchors.length > 0 || props.hasMoreOlder === true);
-    const data = React.useRef(props);
-    data.current = props;
+    const rowIndexMaps = React.useMemo(() => {
+        const rowIndexes = new Map<string, number>();
+        const anchorIndexes = new Map<string, number>();
+        for (let index = 0; index < props.rows.length; index++) {
+            const row = props.rows[index];
+            rowIndexes.set(row.renderKey, index);
+            anchorIndexes.set(row.id, index);
+        }
+        return { rowIndexes, anchorIndexes };
+    }, [props.rows]);
+    const latestRef = React.useRef({
+        anchors: props.anchors,
+        inverted: props.inverted,
+        composerInset,
+        rowIndexMaps,
+    });
+    latestRef.current = {
+        anchors: props.anchors,
+        inverted: props.inverted,
+        composerInset,
+        rowIndexMaps,
+    };
+    const scheduleRef = React.useRef<(() => void) | null>(null);
 
     React.useEffect(() => {
         const viewport = props.viewportRef.current as unknown as HTMLElement | null;
@@ -30,49 +51,59 @@ export function ConversationAnchorRail(props: ConversationAnchorRailProps) {
         let frame: number | undefined;
         const update = () => {
             frame = undefined;
+            const { anchors, inverted, composerInset: currentInset, rowIndexMaps: maps } = latestRef.current;
             const bounds = viewport.getBoundingClientRect();
-            const height = Math.max(0, bounds.height - composerInset);
+            const height = Math.max(0, bounds.height - currentInset);
+            const finePointer = pointer.matches;
             setSize(previous => previous.width === bounds.width && previous.height === height
-                && previous.finePointer === pointer.matches ? previous
-                : { width: bounds.width, height, finePointer: pointer.matches });
-            const { rows, anchors, inverted } = data.current;
-            const rowIndexes = new Map(rows.map((row, index) => [row.renderKey, index]));
-            const anchorIndexes = new Map(rows.map((row, index) => [row.id, index]));
+                && previous.finePointer === finePointer ? previous
+                : { width: bounds.width, height, finePointer });
+            // Skip per-row layout reads when the rail is hidden or has no prompt anchors.
+            if (bounds.width < 520 || height < 180 || !finePointer || anchors.length === 0) return;
             const top = scroll.getBoundingClientRect().top;
-            const readingLine = top + Math.min(80, scroll.clientHeight / 4);
+            const scrollHeight = scroll.clientHeight;
+            const readingLine = top + Math.min(80, scrollHeight / 4);
             let visibleIndex: number | undefined;
             let nearest = Infinity;
             for (const row of scroll.querySelectorAll<HTMLElement>('[data-transcript-key]')) {
                 const rect = row.getBoundingClientRect();
-                if (rect.bottom <= top || rect.top >= top + scroll.clientHeight) continue;
+                if (rect.bottom <= top || rect.top >= top + scrollHeight) continue;
                 const distance = rect.top <= readingLine && rect.bottom > readingLine ? 0 : Math.abs(rect.top - readingLine);
-                const index = rowIndexes.get(row.dataset.transcriptKey!);
+                const index = maps.rowIndexes.get(row.dataset.transcriptKey!);
                 if (index !== undefined && distance < nearest) { nearest = distance; visibleIndex = index; }
             }
             if (visibleIndex === undefined) return;
             let current = anchors[0]?.id ?? null;
             for (const anchor of anchors) {
-                const index = anchorIndexes.get(anchor.id);
+                const index = maps.anchorIndexes.get(anchor.id);
                 if (index !== undefined && (inverted ? index >= visibleIndex : index <= visibleIndex)) current = anchor.id;
             }
             setCurrentId(current);
         };
         const schedule = () => { if (frame === undefined) frame = requestAnimationFrame(update); };
+        scheduleRef.current = schedule;
         const resize = new ResizeObserver(schedule);
         resize.observe(viewport);
-        if (scroll.firstElementChild) resize.observe(scroll.firstElementChild);
-        const mutation = new MutationObserver(schedule);
-        mutation.observe(scroll, { childList: true, subtree: true });
         scroll.addEventListener('scroll', schedule, { passive: true });
         pointer.addEventListener('change', schedule);
         update();
         return () => {
+            scheduleRef.current = null;
             if (frame !== undefined) cancelAnimationFrame(frame);
-            resize.disconnect(); mutation.disconnect();
+            resize.disconnect();
             scroll.removeEventListener('scroll', schedule);
             pointer.removeEventListener('change', schedule);
         };
-    }, [props.viewportRef, props.listRef, props.rows, props.anchors, composerInset]);
+    }, [props.viewportRef, props.listRef]);
+
+    const dataMountedRef = React.useRef(false);
+    React.useEffect(() => {
+        if (!dataMountedRef.current) {
+            dataMountedRef.current = true;
+            return;
+        }
+        scheduleRef.current?.();
+    }, [props.rows, props.anchors, props.inverted, composerInset]);
 
     React.useEffect(() => { props.onAvailabilityChange(available); }, [available, props.onAvailabilityChange]);
     const activeIndex = props.anchors.findIndex(anchor => anchor.id === activeId);

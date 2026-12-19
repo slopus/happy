@@ -605,12 +605,22 @@ export const storage = create<StorageState>()((set, get) => {
             // console.log(`📊 Storage: applySessions called with ${sessions.length} sessions, active: ${activeSessions.length}, inactive: ${inactiveSessions.length}`);
 
             // Process AgentState updates for sessions that already have messages loaded
-            const updatedSessionMessages = { ...state.sessionMessages };
+            let updatedSessionMessages = state.sessionMessages;
+            let sessionMessagesCloned = false;
+            const ensureMutableSessionMessages = () => {
+                if (!sessionMessagesCloned) {
+                    updatedSessionMessages = { ...state.sessionMessages };
+                    sessionMessagesCloned = true;
+                }
+                return updatedSessionMessages;
+            };
             const updatedSessionFileCache = removedIdSet ? { ...state.sessionFileCache } : state.sessionFileCache;
             let unreadSessionIds = state.unreadSessionIds;
             if (removedIdSet) {
                 for (const sessionId of removedIdSet) {
-                    delete updatedSessionMessages[sessionId];
+                    if (sessionId in updatedSessionMessages) {
+                        delete ensureMutableSessionMessages()[sessionId];
+                    }
                     delete updatedSessionFileCache[sessionId];
                 }
                 const nextUnreadSessionIds = new Set<string>();
@@ -675,7 +685,7 @@ export const storage = create<StorageState>()((set, get) => {
                     const messagesArray = Object.values(mergedMessagesMap)
                         .sort((a, b) => b.createdAt - a.createdAt);
 
-                    updatedSessionMessages[session.id] = {
+                    ensureMutableSessionMessages()[session.id] = {
                         ...existingSessionMessages,
                         messages: messagesArray,
                         messagesMap: mergedMessagesMap,
@@ -814,28 +824,37 @@ export const storage = create<StorageState>()((set, get) => {
                 const messagesArray = Object.values(mergedMessagesMap)
                     .sort((a, b) => b.createdAt - a.createdAt);
 
-                // Update session with todos and latestUsage
-                // IMPORTANT: We extract latestUsage from the mutable reducerState and copy it to the Session object
-                // This ensures latestUsage is available immediately on load, even before messages are fully loaded
+                // Update session with todos and latestUsage only when values actually changed,
+                // so normal messages do not churn state.sessions references and re-render session lists.
                 let updatedSessions = state.sessions;
                 const shouldClearThinking = !!session
+                    && session.thinking === true
                     && hasReadyEvent
                     && latestReadyEventAt !== null
                     && latestReadyEventAt >= session.thinkingAt;
-                const needsUpdate = (reducerResult.todos !== undefined || existingSession.reducerState.latestUsage || shouldEnterPlanMode || shouldClearThinking) && session;
+                const todosChanged = !!session
+                    && reducerResult.todos !== undefined
+                    && !sameTodos(session.todos, reducerResult.todos);
+                const latestUsageChanged = !!session
+                    && !!existingSession.reducerState.latestUsage
+                    && !sameLatestUsage(session.latestUsage, existingSession.reducerState.latestUsage);
+                const permissionModeChanged = !!session
+                    && shouldEnterPlanMode
+                    && session.permissionMode !== 'plan';
+                const needsUpdate = !!session && (todosChanged || latestUsageChanged || permissionModeChanged || shouldClearThinking);
 
                 if (needsUpdate) {
                     updatedSessions = {
                         ...state.sessions,
                         [sessionId]: {
                             ...session,
-                            ...(reducerResult.todos !== undefined && { todos: reducerResult.todos }),
+                            ...(todosChanged && { todos: reducerResult.todos }),
                             // Copy latestUsage from reducerState to make it immediately available
-                            latestUsage: existingSession.reducerState.latestUsage ? {
-                                ...existingSession.reducerState.latestUsage
-                            } : session.latestUsage,
+                            ...(latestUsageChanged && existingSession.reducerState.latestUsage && {
+                                latestUsage: { ...existingSession.reducerState.latestUsage },
+                            }),
                             // Auto-switch to plan mode when EnterPlanMode tool call is detected
-                            ...(shouldEnterPlanMode && { permissionMode: 'plan' }),
+                            ...(permissionModeChanged && { permissionMode: 'plan' }),
                             // 补拉的终止事件只能关闭它所属的旧运行态，不能让更晚开始的
                             // 当前 Turn 被历史消息误标为空闲。
                             ...(shouldClearThinking && { thinking: false })
@@ -1797,11 +1816,51 @@ export function useSessionListViewData(): SessionListViewItem[] | null {
     return storage(useDeepEqual((state) => state.isDataReady ? state.sessionListViewData : null));
 }
 
+function sameLatestUsage(a: Session['latestUsage'], b: Session['latestUsage']): boolean {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    return a.inputTokens === b.inputTokens
+        && a.outputTokens === b.outputTokens
+        && a.cacheCreation === b.cacheCreation
+        && a.cacheRead === b.cacheRead
+        && a.contextSize === b.contextSize
+        && a.timestamp === b.timestamp;
+}
+
+function sameTodos(a: Session['todos'], b: Session['todos']): boolean {
+    if (a === b) return true;
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+        const left = a[i];
+        const right = b[i];
+        if (
+            left.content !== right.content
+            || left.status !== right.status
+            || left.priority !== right.priority
+            || left.id !== right.id
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+const EMPTY_ALL_SESSIONS: Session[] = [];
+const allSessionsCache = new WeakMap<Record<string, Session>, Session[]>();
+
+export function selectAllSessions(state: Pick<StorageState, 'isDataReady' | 'sessions'>): Session[] {
+    if (!state.isDataReady) return EMPTY_ALL_SESSIONS;
+    const cached = allSessionsCache.get(state.sessions);
+    if (cached) return cached;
+    const sorted = Object.values(state.sessions)
+        .filter(s => !isRetiredSession(s))
+        .sort((a, b) => b.updatedAt - a.updatedAt);
+    allSessionsCache.set(state.sessions, sorted);
+    return sorted;
+}
+
 export function useAllSessions(): Session[] {
-    return storage(useShallow((state) => {
-        if (!state.isDataReady) return [];
-        return Object.values(state.sessions).filter(s => !isRetiredSession(s)).sort((a, b) => b.updatedAt - a.updatedAt);
-    }));
+    return storage(useShallow(selectAllSessions));
 }
 
 const EMPTY_AGENT_SPACE_SESSIONS: Session[] = [];
@@ -1815,7 +1874,7 @@ export function useAgentSpaceSessions(machineId: string | null, path: string | n
     const sessions = storage(useShallow((state) => {
         if (!machineId || !path || !state.isDataReady) return EMPTY_AGENT_SPACE_SESSIONS;
         return selectAgentSpaceSessions({
-            sessions: Object.values(state.sessions).filter(s => !isRetiredSession(s)),
+            sessions: selectAllSessions(state),
             machineId,
             agentPath: path,
             homeDir: state.machines[machineId]?.metadata?.homeDir,

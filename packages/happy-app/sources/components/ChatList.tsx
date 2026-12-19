@@ -75,11 +75,26 @@ export const ReadOnlyChatList = React.memo((props: {
     </TranscriptRestrictedContentContext.Provider></TranscriptReadOnlyContext.Provider>;
 });
 
+const EMPTY_MESSAGES: readonly Message[] = [];
+
+/** Subscribe to streaming previews at the transcript leaf so high-frequency tokens do not re-render ConversationTranscript. */
+function SessionStreamingTextPreviews(props: {
+    sessionId: string;
+    isAtLatest: boolean;
+    messages: readonly Message[];
+}) {
+    const textPreviews = useSessionTextPreviews(props.sessionId);
+    const visibleTextPreviews = React.useMemo(
+        () => selectVisibleTextPreviews(props.sessionId, props.isAtLatest, props.messages, textPreviews),
+        [props.sessionId, props.isAtLatest, props.messages, textPreviews],
+    );
+    return <StreamingTextPreviews previews={visibleTextPreviews} />;
+}
+
 const ContinuationChatList = React.memo((props: ChatListProps) => {
     const history = useContinuationHistory(props.session.id, Platform.OS !== 'web');
     const session = useSession(props.session.id) ?? props.session;
     const groupToolCalls = useSetting('groupToolCalls');
-    const previews = useSessionTextPreviews(props.session.id);
     const { canFork, forkFromMessage, forkingFromMessageId } = useSessionQuickActions(session);
     const sections = history.sections.map(section => ({ ...section, reading: section.reading ?? {
         key: section.id, read: () => Promise.resolve(null), save: () => {},
@@ -88,6 +103,10 @@ const ContinuationChatList = React.memo((props: ChatListProps) => {
         blockKey: (id: string) => sync.getMessageWireBlockKey(section.id, id),
     } }));
     const messages = history.sections.flatMap(section => section.messages);
+    const currentSessionMessages = React.useMemo(
+        () => history.sections.find(section => section.id === props.session.id)?.messages ?? EMPTY_MESSAGES,
+        [history.sections, props.session.id],
+    );
     const items = React.useMemo(() => composeContinuationItems(sections, props.session.id,
         groupToolCalls, isSessionTurnActive(session)), [sections, props.session.id, groupToolCalls, session]);
     return <ConversationTranscript replyAgentRelay={history.isAtLatest ? props.replyAgentRelay : undefined} sessionId={props.session.id} metadata={session.metadata}
@@ -117,8 +136,7 @@ const ContinuationChatList = React.memo((props: ChatListProps) => {
         isAtLatest={history.isAtLatest} onJumpToLatest={history.jumpLatest}
         showAnchorNavigation={false} visualTop={<ListHeader />}
         visualBottom={history.isAtLatest ? <>
-            <StreamingTextPreviews previews={selectVisibleTextPreviews(props.session.id, true,
-                history.sections.find(section => section.id === props.session.id)?.messages ?? [], previews)} />
+            <SessionStreamingTextPreviews sessionId={props.session.id} isAtLatest={true} messages={currentSessionMessages} />
             {props.activity}
             <ListFooter sessionId={props.session.id} />
         </> : null} />;
@@ -128,11 +146,6 @@ const SingleSessionChatList = React.memo((props: ChatListProps) => {
     const { messages, isLoaded, hasMoreOlder, olderBeforeSeq, isLoadingOlder, hasMoreNewer, isLoadingNewer, isAtLatest,
         olderError, newerError } = useSessionMessages(props.session.id);
     const session = useSession(props.session.id);
-    const textPreviews = useSessionTextPreviews(props.session.id);
-    const visibleTextPreviews = React.useMemo(
-        () => selectVisibleTextPreviews(props.session.id, isAtLatest, messages, textPreviews),
-        [props.session.id, isAtLatest, messages, textPreviews],
-    );
     const groupToolCalls = useSetting('groupToolCalls');
     const hasPendingPermission = Boolean(
         session?.agentState?.requests && Object.keys(session.agentState.requests).length > 0,
@@ -217,7 +230,7 @@ const SingleSessionChatList = React.memo((props: ChatListProps) => {
             newerError={newerError}
             visualTop={<ListHeader />}
             visualBottom={isAtLatest ? <>
-                <StreamingTextPreviews previews={visibleTextPreviews} />
+                <SessionStreamingTextPreviews sessionId={props.session.id} isAtLatest={isAtLatest} messages={messages} />
                 {props.activity}
                 <ListFooter sessionId={props.session.id} />
             </> : null}

@@ -158,4 +158,58 @@ describe('session text previews', () => {
         expect(getSessionTextPreviews('parent-1').map(p => p.text)).toEqual(['Parent streaming... still alive']);
         sessionTextStream.activate(null);
     });
+
+    it('coalesces burst streaming deltas to one store publish per animation frame while publishing first chunk and clears immediately', async () => {
+        const {
+            sessionTextStream,
+            clearSecondarySessionTextStreams,
+            interruptAllSessionTextStreams,
+            receiveSessionTextStream,
+            getSessionTextPreviews,
+        } = await import('./sessionTextStream');
+
+        const frames = new Map<number, FrameRequestCallback>();
+        let nextFrameId = 1;
+        const cancelSpy = vi.fn((id: number) => { frames.delete(id); });
+        vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+            const id = nextFrameId++;
+            frames.set(id, cb);
+            return id;
+        });
+        vi.stubGlobal('cancelAnimationFrame', cancelSpy);
+
+        try {
+            clearSecondarySessionTextStreams();
+            sessionTextStream.activate('raf-session');
+
+            // First chunk publishes immediately (zero first-token latency).
+            await receiveSessionTextStream(envelope('raf-session'), async () => delta('A'));
+            expect(getSessionTextPreviews('raf-session').map(p => p.text)).toEqual(['A']);
+            expect(frames.size).toBe(0);
+
+            // Rapid subsequent deltas within the same frame coalesce to a single rAF callback.
+            await receiveSessionTextStream(envelope('raf-session'), async () => delta('AB'));
+            await receiveSessionTextStream(envelope('raf-session'), async () => delta('ABC'));
+            await receiveSessionTextStream(envelope('raf-session'), async () => delta('ABCD'));
+            expect(frames.size).toBe(1);
+            expect(getSessionTextPreviews('raf-session').map(p => p.text)).toEqual(['A']);
+
+            // Flushing the animation frame publishes only the latest coalesced text.
+            const pending = [...frames.values()];
+            frames.clear();
+            pending.forEach(cb => cb(16));
+            expect(getSessionTextPreviews('raf-session').map(p => p.text)).toEqual(['ABCD']);
+
+            // Scheduling another delta and interrupting must clear immediately and cancel the pending rAF.
+            await receiveSessionTextStream(envelope('raf-session'), async () => delta('ABCDE'));
+            expect(frames.size).toBe(1);
+            interruptAllSessionTextStreams();
+            expect(cancelSpy).toHaveBeenCalledTimes(1);
+            expect(frames.size).toBe(0);
+            expect(getSessionTextPreviews('raf-session')).toEqual([]);
+        } finally {
+            sessionTextStream.activate(null);
+            vi.unstubAllGlobals();
+        }
+    });
 });
