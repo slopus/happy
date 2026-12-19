@@ -19,4 +19,8 @@
     <string name="sidebar_layout_new">新規</string>
     <string name="sidebar_layout_space_options">%1$s のオプション</string>
     <string name="sidebar_layout_spaces">スペース</string>
+    <string name="sidebar_layout_pin_avatar">大きいアバターとして固定</string>
+    <string name="sidebar_layout_add_avatars">ボットの大きいアバターを追加</string>
+    <string name="sidebar_layout_remove_avatars">ボットの大きいアバターを削除</string>
+    <string name="sidebar_layout_empty_avatars">ここにボットをドラッグすると大きいアバターとして固定されます</string>
 </resources>

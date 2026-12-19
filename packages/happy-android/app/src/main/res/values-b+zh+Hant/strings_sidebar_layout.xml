@@ -19,4 +19,8 @@
     <string name="sidebar_layout_new">新增</string>
     <string name="sidebar_layout_space_options">%1$s 選項</string>
     <string name="sidebar_layout_spaces">空間</string>
+    <string name="sidebar_layout_pin_avatar">固定為大頭像</string>
+    <string name="sidebar_layout_add_avatars">新增機器人大頭像</string>
+    <string name="sidebar_layout_remove_avatars">移除機器人大頭像</string>
+    <string name="sidebar_layout_empty_avatars">將機器人拖到這裡即可固定為大頭像</string>
 </resources>

@@ -23,4 +23,8 @@
     <string name="sidebar_layout_new">New</string>
     <string name="sidebar_layout_space_options">%1$s options</string>
     <string name="sidebar_layout_spaces">Spaces</string>
+    <string name="sidebar_layout_pin_avatar">Pin as large avatar</string>
+    <string name="sidebar_layout_add_avatars">Add large bot avatars</string>
+    <string name="sidebar_layout_remove_avatars">Remove large bot avatars</string>
+    <string name="sidebar_layout_empty_avatars">Drag a bot here to pin it as a large avatar</string>
 </resources>

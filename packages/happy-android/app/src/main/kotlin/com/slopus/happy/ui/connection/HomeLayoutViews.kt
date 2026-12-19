@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -38,6 +39,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Density
+import com.slopus.happy.ui.components.ShimmerSpec
+import com.slopus.happy.ui.components.ShimmerText
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -94,18 +98,35 @@ object HomeLayoutTags {
  * The new sidebar's metrics on home. The strip (desktop's SidebarSpaceBar)
  * stands on the page over the cards, from the titles' keyline: the shown
  * space's name, a dot per space, and the + that makes things. Icons are
- * tiles four to a row in one card, the mark over a quiet ground.
+ * tiles four to a row, each the mark on its own card's ground, 6 apart and 6
+ * from the cards before and after them. Large bot avatars (desktop's avatars
+ * widget) are the same grid drawn large, three to a row: each tile the bot's
+ * 44 avatar (radius 10) over its name, 12 medium on one line, 10 above, 6 at
+ * the sides, 6 between and 8 under, radius 12.
  */
 object HomeLayoutSpec {
     val stripHeight = 44.dp
     val name = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
     val dot = 7.dp
     val dotTarget = 20.dp
-    val tilesPadding = 10.dp
-    val tileGap = 8.dp
+    val tileGap = 6.dp
     val tileHeight = 56.dp
     val tileRadius = 16.dp
     const val TILE_COLUMNS = 4
+    const val AVATAR_COLUMNS = 3
+    val avatar = 44.dp
+    val avatarRadius = 10.dp
+    val avatarTileRadius = 12.dp
+    val avatarTileTop = 10.dp
+    val avatarTileSide = 6.dp
+    val avatarTileBottom = 8.dp
+    val avatarNameGap = 6.dp
+    val avatarName = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.Medium)
+
+    /** A large tile's height: its avatar and one line of its name, which grows with the font. */
+    fun avatarTileHeight(density: Density): Int = with(density) {
+        (avatarTileTop + avatar + avatarNameGap + avatarTileBottom).roundToPx() + avatarName.lineHeight.roundToPx()
+    }
     val emptyHeight = 56.dp
     val empty = happyTextStyle(fontSize = 15, lineHeight = 20)
     val notice = happyTextStyle(fontSize = 15, lineHeight = 20)
@@ -247,6 +268,7 @@ private fun SpaceMenu(layout: HomeLayout, expanded: Boolean, onDismiss: () -> Un
         HappyMenuItem(stringResource(R.string.sidebar_layout_rename_space), { onDismiss(); onRename() }, leading = { Icon(Ionicon.CreateOutline, 20.dp, colors.text) })
         HappyMenuItem(stringResource(R.string.sidebar_layout_add_list), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.List) }, leading = { Icon(Ionicon.ListOutline, 20.dp, colors.text) })
         HappyMenuItem(stringResource(R.string.sidebar_layout_add_icons), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.Icons) }, leading = { Icon(Ionicon.AppsOutline, 20.dp, colors.text) })
+        HappyMenuItem(stringResource(R.string.sidebar_layout_add_avatars), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.Avatars) }, leading = { Icon(Ionicon.PersonCircleOutline, 20.dp, colors.text) })
         HappyMenuItem(
             stringResource(R.string.sidebar_layout_delete_space),
             { onDismiss(); layout.store.removeSpace(state.space.id) },
@@ -261,7 +283,11 @@ private fun SpaceMenu(layout: HomeLayout, expanded: Boolean, onDismiss: () -> Un
 @Composable
 internal fun LayoutEmptyCard(item: AgentHomeItem.LayoutEmpty, layout: HomeLayout, modifier: Modifier = Modifier) {
     val colors = HappyTheme.colors
-    val icons = item.kind == SidebarWidgetKind.Icons
+    val (glyph, hint, removeLabel) = when (item.kind) {
+        SidebarWidgetKind.Icons -> Triple(Ionicon.AppsOutline, R.string.sidebar_layout_empty_icons, R.string.sidebar_layout_remove_icons)
+        SidebarWidgetKind.Avatars -> Triple(Ionicon.PersonCircleOutline, R.string.sidebar_layout_empty_avatars, R.string.sidebar_layout_remove_avatars)
+        SidebarWidgetKind.List -> Triple(Ionicon.PinOutline, R.string.sidebar_layout_empty_list, R.string.sidebar_layout_remove_list)
+    }
     Box(
         modifier
             .contentMaxWidth(LocalWindowLayout.current)
@@ -277,9 +303,9 @@ internal fun LayoutEmptyCard(item: AgentHomeItem.LayoutEmpty, layout: HomeLayout
                 .padding(start = AgentHomeSpec.markInset, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(if (icons) Ionicon.AppsOutline else Ionicon.PinOutline, 20.dp, colors.textSecondary)
+            Icon(glyph, 20.dp, colors.textSecondary)
             Text(
-                stringResource(if (icons) R.string.sidebar_layout_empty_icons else R.string.sidebar_layout_empty_list),
+                stringResource(hint),
                 style = HomeLayoutSpec.empty,
                 color = colors.textSecondary,
                 maxLines = 2,
@@ -289,7 +315,7 @@ internal fun LayoutEmptyCard(item: AgentHomeItem.LayoutEmpty, layout: HomeLayout
             IconButton(onClick = { layout.store.removeWidget(item.widgetId) }, modifier = Modifier.size(40.dp)) {
                 Icon(
                     Ionicon.Close, 18.dp, colors.textSecondary,
-                    contentDescription = stringResource(if (icons) R.string.sidebar_layout_remove_icons else R.string.sidebar_layout_remove_list),
+                    contentDescription = stringResource(removeLabel),
                 )
             }
         }
@@ -297,15 +323,18 @@ internal fun LayoutEmptyCard(item: AgentHomeItem.LayoutEmpty, layout: HomeLayout
 }
 
 /**
- * An icons widget's card: its entries' marks as tiles, [HomeLayoutSpec.TILE_COLUMNS]
- * to a row, in its order. A tap opens the entry as its row would; a hold offers
- * its menu, and held and moved it is carried ([HomeLayout]). Every tile and the
- * card tell the layout where they are, so a finger can find them.
+ * An icons widget's tiles: its entries' marks, [HomeLayoutSpec.TILE_COLUMNS]
+ * to a row, in its order; an avatars widget's ([AgentHomeItem.Tiles.large]),
+ * each bot's avatar over its name, [HomeLayoutSpec.AVATAR_COLUMNS] to a row.
+ * Each tile is a small card of its own, [HomeLayoutSpec.tileGap] apart. A tap
+ * opens the entry as its row would; a hold offers its menu, and held and
+ * moved it is carried ([HomeLayout]). Every tile and the grid tell the layout
+ * where they are, so a finger can find them.
  */
 @Composable
 internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, openers: HomeRowOpeners, selected: String?, modifier: Modifier = Modifier) {
-    val colors = HappyTheme.colors
     val density = LocalDensity.current
+    val large = item.large
     DisposableEffect(layout, item.widgetId) { onDispose { layout.grids.remove(item.widgetId) } }
     Box(
         modifier
@@ -313,40 +342,34 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
             .padding(horizontal = HomeCardSpec.inset)
             .testTag(AgentHomeTags.row(item.key)),
     ) {
-        Box(
-            Modifier
+        Layout(
+            content = {
+                for (row in item.rows) key(row.key) {
+                    LayoutTile(row, layout, openers, selected != null && selected == row.panelKey(), large)
+                }
+            },
+            modifier = Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { layout.grids[item.widgetId] = it.boundsInWindow() }
-                .clip(RoundedCornerShape(HomeCardSpec.radius))
-                .background(colors.surfaceHigh)
-                .padding(HomeLayoutSpec.tilesPadding),
-        ) {
-            Layout(
-                content = {
-                    for (row in item.rows) key(row.key) {
-                        LayoutTile(row, layout, openers, selected != null && selected == row.panelKey())
-                    }
-                },
-            ) { measurables, constraints ->
-                val columns = HomeLayoutSpec.TILE_COLUMNS
-                val gap = with(density) { HomeLayoutSpec.tileGap.roundToPx() }
-                val height = with(density) { HomeLayoutSpec.tileHeight.roundToPx() }
-                val width = ((constraints.maxWidth - gap * (columns - 1)) / columns).coerceAtLeast(0)
-                val placeables = measurables.map { it.measure(Constraints.fixed(width, height)) }
-                val rows = (placeables.size + columns - 1) / columns
-                layout(constraints.maxWidth, (rows * height + (rows - 1).coerceAtLeast(0) * gap).coerceAtLeast(0)) {
-                    placeables.forEachIndexed { index, placeable ->
-                        placeable.place((index % columns) * (width + gap), (index / columns) * (height + gap))
-                    }
+                .onGloballyPositioned { layout.grids[item.widgetId] = it.boundsInWindow() },
+        ) { measurables, constraints ->
+            val columns = if (large) HomeLayoutSpec.AVATAR_COLUMNS else HomeLayoutSpec.TILE_COLUMNS
+            val gap = with(density) { HomeLayoutSpec.tileGap.roundToPx() }
+            val width = ((constraints.maxWidth - gap * (columns - 1)) / columns).coerceAtLeast(0)
+            val height = if (large) HomeLayoutSpec.avatarTileHeight(density) else with(density) { HomeLayoutSpec.tileHeight.roundToPx() }
+            val placeables = measurables.map { it.measure(Constraints.fixed(width, height)) }
+            val rows = (placeables.size + columns - 1) / columns
+            layout(constraints.maxWidth, (rows * height + (rows - 1).coerceAtLeast(0) * gap).coerceAtLeast(0)) {
+                placeables.forEachIndexed { index, placeable ->
+                    placeable.place((index % columns) * (width + gap), (index / columns) * (height + gap))
                 }
             }
         }
     }
 }
 
-/** One tile: the entry's mark, a dot at its corner while it waits or is unread. */
+/** One tile: the entry's mark (large, a bot's avatar over its name), a dot at its corner while it waits or is unread. */
 @Composable
-private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOpeners, selected: Boolean) {
+private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOpeners, selected: Boolean, large: Boolean) {
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
@@ -356,12 +379,13 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
         onDispose { layout.blocks.keyOfRow[row.key]?.let(layout.tiles::remove) }
     }
     val label = tileLabel(row)
+    val shape = RoundedCornerShape(if (large) HomeLayoutSpec.avatarTileRadius else HomeLayoutSpec.tileRadius)
     Box(
         Modifier
             .onGloballyPositioned { coordinates -> layout.blocks.keyOfRow[currentRow.key]?.let { layout.tiles[it] = coordinates.boundsInWindow() } }
             .graphicsLayer { alpha = if (layout.hides(row.key)) 0f else 1f }
-            .clip(RoundedCornerShape(HomeLayoutSpec.tileRadius))
-            .background(if (selected) colors.surfaceSelected else colors.text.copy(alpha = 0.05f))
+            .clip(shape)
+            .background(if (selected) colors.surfaceSelected else colors.surfaceHigh)
             .combinedClickable(
                 role = Role.Button,
                 onLongClick = {
@@ -373,9 +397,40 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
             .testTag(HomeLayoutTags.tile(row.key)),
         contentAlignment = Alignment.Center,
     ) {
-        TileFace(row)
+        if (large) AvatarTileFace(row, label) else TileFace(row)
         ActionMenu(menu, remember(menu) { if (menu) layout.holdActions(row.key) else emptyList() }) { menu = false }
     }
+}
+
+/** A large tile's face, also carried: the bot's avatar over its name, shimmering while it works, and its status. */
+@Composable
+private fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String) {
+    val colors = HappyTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(
+                start = HomeLayoutSpec.avatarTileSide,
+                end = HomeLayoutSpec.avatarTileSide,
+                top = HomeLayoutSpec.avatarTileTop,
+                bottom = HomeLayoutSpec.avatarTileBottom,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(HomeLayoutSpec.avatar)) {
+            if (row is AgentFeedRow.Conversation) ConversationMark(row, HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius)
+            else PlaceMark(row)
+        }
+        ShimmerText(
+            text = name,
+            style = HomeLayoutSpec.avatarName,
+            baseColor = colors.text,
+            highlightColor = ShimmerSpec.sheen(colors.text, colors.surfaceHigh),
+            shimmering = (row as? AgentFeedRow.Conversation)?.running == true,
+            modifier = Modifier.padding(top = HomeLayoutSpec.avatarNameGap),
+        )
+    }
+    TileStatus(row)
 }
 
 /** A tile's face, also carried: the row's mark and its status. */
@@ -396,6 +451,12 @@ private fun BoxScope.TileFace(row: AgentFeedRow) {
             else -> PlaceMark(row)
         }
     }
+    TileStatus(row)
+}
+
+/** A tile's dot at its top end: waiting (blocked) or unread. */
+@Composable
+private fun BoxScope.TileStatus(row: AgentFeedRow) {
     val (blocked, unread) = when (row) {
         is AgentFeedRow.Conversation -> row.blocked to (row.unread || row.mentions > 0)
         is AgentFeedRow.Channel -> false to (row.unread > 0 || row.marked)
@@ -454,14 +515,16 @@ internal fun BoxScope.CarriedEntry(layout: HomeLayout, render: @Composable (Agen
     ) {
         val size = layout.ghostSize()
         if (layout.ghostTile()) {
+            val large = layout.ghostLarge()
+            val shape = RoundedCornerShape(if (large) HomeLayoutSpec.avatarTileRadius else HomeLayoutSpec.tileRadius)
             Box(
                 Modifier
                     .size(with(density) { size.width.toDp() }, with(density) { size.height.toDp() })
-                    .shadow(8.dp, RoundedCornerShape(HomeLayoutSpec.tileRadius))
-                    .clip(RoundedCornerShape(HomeLayoutSpec.tileRadius))
+                    .shadow(8.dp, shape)
+                    .clip(shape)
                     .background(colors.surfaceHigh),
                 contentAlignment = Alignment.Center,
-            ) { TileFace(carry.row) }
+            ) { if (large) AvatarTileFace(carry.row, tileLabel(carry.row)) else TileFace(carry.row) }
         } else {
             Box(Modifier.width(with(density) { size.width.toDp() })) {
                 Box(

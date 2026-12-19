@@ -246,6 +246,109 @@ class SidebarLayoutTest {
         assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks, places = false).any { it.key == "agent-ag-a1" })
     }
 
+    @Test fun readsAvatarsWidgetsAndTheyTakeThreeBotsAlone() {
+        val wire = Json.parseToJsonElement(
+            """
+            {"spaces":[{"id":"s1","name":"Home","orderKey":"a","widgets":[
+                  {"id":"w1","kind":"list","orderKey":"b"},{"id":"wa","kind":"avatars","orderKey":"a"}]}],
+             "entries":[
+               {"spaceId":"s1","item":"bot:a","widgetId":"wa","orderKey":"a"},
+               {"spaceId":"s1","item":"bot:b","widgetId":"wa","orderKey":"b"},
+               {"spaceId":"s1","item":"task:1","widgetId":null,"orderKey":"a"},
+               {"spaceId":"s1","item":"bot:c","widgetId":null,"orderKey":"b"},
+               {"spaceId":"s1","item":"bot:d","widgetId":null,"orderKey":"c"}],
+             "revision":3}
+            """,
+        )
+        val start = SidebarLayout.parse(wire)!!
+        val avatars = start.spaces[0].widgets.first()
+        assertEquals(SidebarWidget("wa", SidebarWidgetKind.Avatars, listOf("bot:a", "bot:b")), avatars)
+        assertTrue(start.spaces[0].pinsAsAvatar("bot:c"))
+        assertFalse(start.spaces[0].pinsAsAvatar("task:1"))
+        // A task is refused, as the server's not_a_bot.
+        assertSame(start, start.apply(SidebarOp.MoveItem("s1", "task:1", "wa")))
+        assertSame(start, start.apply(SidebarOp.MoveItem("s1", "task:1", "wa", "bot:a", placed = true)))
+        val full = start.apply(SidebarOp.MoveItem("s1", "bot:c", "wa", "bot:a", placed = true))
+        assertEquals(listOf("bot:a", "bot:c", "bot:b"), full.spaces[0].widgets[0].items)
+        assertFalse(full.spaces[0].pinsAsAvatar("bot:d"))
+        // A fourth is refused, as too_many_avatars; within a full one the order still changes.
+        assertSame(full, full.apply(SidebarOp.MoveItem("s1", "bot:d", "wa")))
+        val reordered = full.apply(SidebarOp.MoveItem("s1", "bot:b", "wa", null, placed = true))
+        assertEquals(listOf("bot:b", "bot:a", "bot:c"), reordered.spaces[0].widgets[0].items)
+        // Out of it, there is room again.
+        assertTrue(full.apply(SidebarOp.MoveItem("s1", "bot:a", null)).spaces[0].pinsAsAvatar("bot:d"))
+    }
+
+    @Test fun aWidgetMadeHereGoesFirstOrAfterTheOneNamed() {
+        val start = layout(space())
+        val first = start.apply(SidebarOp.CreateWidget("s1", "local-a", SidebarWidgetKind.Avatars))
+        assertEquals(listOf("local-a", "w1"), first.spaces[0].widgets.map { it.id })
+        val after = first.apply(SidebarOp.CreateWidget("s1", "local-b", SidebarWidgetKind.Icons, "local-a"))
+        assertEquals(listOf("local-a", "local-b", "w1"), after.spaces[0].widgets.map { it.id })
+        assertSame(start, start.apply(SidebarOp.CreateWidget("s1", "local-c", SidebarWidgetKind.List, "w9")))
+        val request = SidebarOp.CreateWidget("s1", "local-a", SidebarWidgetKind.Avatars).request("m1") { it }
+        assertEquals("/v0/sidebar/spaces/s1/widgets", request.path)
+        assertEquals("avatars", (request.body["kind"] as JsonPrimitive).content)
+        assertTrue(request.body.containsKey("afterWidgetId"))
+        assertEquals(JsonNull, request.body["afterWidgetId"])
+    }
+
+    @Test fun anAvatarsWidgetsTilesAreLargeAndTheGapsAroundTilesTight() {
+        val blocks = HomeLayoutBlocks.of(feed())
+        val space = space(
+            widgets = listOf(
+                SidebarWidget("wa", SidebarWidgetKind.Avatars, listOf("bot:a")),
+                SidebarWidget("w1", SidebarWidgetKind.List, listOf("nav:activity")),
+            ),
+            recents = listOf("task:1"),
+        )
+        val sections = homeLayoutSections(space, blocks)
+        assertTrue(sections[0].tiles && sections[0].large)
+        assertFalse(sections[1].tiles)
+        val items = homeLayoutItems(sections, blocks, places = false)
+        assertEquals(listOf("layout-wa", "layout-tiles-wa", "layout-w1", "feed", "section-tasks"), items.map { it.key }.take(5))
+        val tiles = items[1] as AgentHomeItem.Tiles
+        assertTrue(tiles.large)
+        assertEquals(listOf("agent-ag-a"), tiles.rows.map { it.key })
+        // The first gap is the list's top; the one after the grid is the tiles' own.
+        assertTrue((items[0] as AgentHomeItem.LayoutGap).first)
+        assertTrue((items[2] as AgentHomeItem.LayoutGap).tight)
+        assertFalse((items[4] as AgentHomeItem.Gap).tight)
+    }
+
+    @Test fun theServerRefusesWhatAnAvatarsWidgetCannotTake() = runTest {
+        val server = SidebarFixtureServer(listOf("bot:a", "bot:b", "bot:c", "bot:d", "task:1"))
+        server.call("GET", SidebarOp.PATH, null)
+        val made = server.call("POST", "/v0/sidebar/spaces/home/widgets", Json.parseToJsonElement("""{"kind":"avatars","afterWidgetId":null}"""))
+        val widgetId = (made["widgetId"] as JsonPrimitive).content
+        assertEquals(widgetId, server.held.spaces[0].widgets.first().id)
+        fun move(item: String) = Json.parseToJsonElement("""{"spaceId":"home","item":"$item","widgetId":"$widgetId"}""")
+        for (bot in listOf("bot:a", "bot:b", "bot:c")) server.call("POST", "/v0/sidebar/entries/move", move(bot))
+        val notABot = runCatching { server.call("POST", "/v0/sidebar/entries/move", move("task:1")) }.exceptionOrNull() as com.slopus.happy.agent.AgentApiException
+        assertEquals(400 to "not_a_bot", notABot.status to notABot.code)
+        val tooMany = runCatching { server.call("POST", "/v0/sidebar/entries/move", move("bot:d")) }.exceptionOrNull() as com.slopus.happy.agent.AgentApiException
+        assertEquals(400 to "too_many_avatars", tooMany.status to tooMany.code)
+        assertEquals(listOf("bot:a", "bot:b", "bot:c"), server.held.spaces[0].widgets.first().items)
+    }
+
+    @Test fun pinningAsALargeAvatarMakesTheWidgetFirstAndStopsWhenFull() = runTest {
+        val rig = Rig(this, implicit = listOf("bot:a", "bot:b", "bot:c", "bot:d", "task:1"))
+        runCurrent()
+        rig.store.pin("task:1", SidebarWidgetKind.Avatars)
+        assertEquals(1, rig.store.state.value.space.widgets.size)
+        for (bot in listOf("bot:a", "bot:b", "bot:c")) rig.store.pin(bot, SidebarWidgetKind.Avatars)
+        settle()
+        val avatars = rig.server.held.spaces[0].widgets.first()
+        assertEquals(SidebarWidgetKind.Avatars, avatars.kind)
+        assertEquals(listOf("bot:a", "bot:b", "bot:c"), avatars.items)
+        val sent = rig.server.asked.size
+        rig.store.pin("bot:d", SidebarWidgetKind.Avatars)
+        assertFalse(rig.store.move("bot:d", avatars.id, "bot:a"))
+        settle()
+        assertEquals(sent, rig.server.asked.size)
+        assertFalse(rig.store.state.value.failed)
+    }
+
     // The store over the server in memory.
 
     /** Background work (the store's reads and writes) runs on its own clock: let it all happen. */
@@ -293,15 +396,17 @@ class SidebarLayoutTest {
         runCurrent()
         rig.server.latency = 300
         rig.store.pin("task:1", SidebarWidgetKind.Icons)
-        val local = rig.store.state.value.space.widgets.last()
+        // Made here, a widget goes first.
+        val local = rig.store.state.value.space.widgets.first()
         assertTrue(local.id.startsWith(SidebarOp.LOCAL))
         assertEquals(listOf("task:1"), local.items)
         rig.store.move("bot:a", local.id, "task:1")
         settle()
-        val icons = rig.server.held.spaces[0].widgets.last()
+        val icons = rig.server.held.spaces[0].widgets.first()
         assertEquals(SidebarWidgetKind.Icons, icons.kind)
         assertEquals(listOf("task:1", "bot:a"), icons.items)
-        assertEquals(icons, rig.store.state.value.space.widgets.last())
+        assertEquals(icons, rig.store.state.value.space.widgets.first())
+        assertEquals(JsonNull, rig.server.asked[0].third!!["afterWidgetId"])
         // Each change once, in order, the second naming the server's widget.
         assertEquals(listOf("/v0/sidebar/spaces/home/widgets", "/v0/sidebar/entries/move", "/v0/sidebar/entries/move"), rig.server.asked.map { it.second })
         assertEquals(icons.id, (rig.server.asked[2].third!!["widgetId"] as JsonPrimitive).content)

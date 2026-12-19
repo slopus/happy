@@ -92,7 +92,10 @@ data class HomeLayoutBlocks(
 @Immutable
 data class HomeLayoutSection(val widget: SidebarWidget?, val keys: List<String>) {
     val id: String get() = widget?.id ?: RECENTS
-    val icons: Boolean get() = widget?.kind == SidebarWidgetKind.Icons
+    /** Drawn as large bot avatars. */
+    val large: Boolean get() = widget?.kind == SidebarWidgetKind.Avatars
+    /** Drawn as a grid of tiles: icons, or large bot avatars. */
+    val tiles: Boolean get() = widget?.kind.let { it == SidebarWidgetKind.Icons || it == SidebarWidgetKind.Avatars }
 
     companion object {
         const val RECENTS = "recents"
@@ -152,10 +155,12 @@ fun List<HomeLayoutSection>.placeOf(key: String): Pair<HomeLayoutSection, Int>? 
 
 /**
  * Home's list for one space: [places] the layout has no item for (where home
- * lists places), each widget's card (rows, or a grid of tiles for icons, or
- * a quiet card saying how to fill an empty one), the recents under their
- * title, then the projects. [folded]'s nested rows are left out: an entry
- * being carried travels alone.
+ * lists places), each widget's card (rows, or a grid of tiles for icons or
+ * large bot avatars, or a quiet card saying how to fill an empty one), the
+ * recents under their title, then the projects. A grid of tiles stands as
+ * close to what is before and after it as its tiles to each other (the gaps
+ * around it are [AgentHomeItem.Gap.tight]). [folded]'s nested rows are left
+ * out: an entry being carried travels alone.
  */
 fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks, places: Boolean, folded: String? = null): List<AgentHomeItem> {
     val out = ArrayList<AgentHomeItem>()
@@ -180,7 +185,7 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks,
         out += AgentHomeItem.LayoutGap(widget.id, first = out.isEmpty())
         when {
             section.keys.isEmpty() -> out += AgentHomeItem.LayoutEmpty(widget.id, widget.kind)
-            widget.kind == SidebarWidgetKind.Icons -> out += AgentHomeItem.Tiles(widget.id, section.keys.mapNotNull { blocks.blocks[it]?.first() })
+            section.tiles -> out += AgentHomeItem.Tiles(widget.id, section.keys.mapNotNull { blocks.blocks[it]?.first() }, widget.kind)
             else -> rows(section.keys)
         }
     }
@@ -191,6 +196,15 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks,
             out += AgentHomeItem.Gap(row.section, first = out.isEmpty())
         } else if (projectSection) {
             out += AgentHomeItem.Row(row, first = false, last = false)
+        }
+    }
+    for (index in out.indices) {
+        val tight = out.getOrNull(index - 1) is AgentHomeItem.Tiles || out.getOrNull(index + 1) is AgentHomeItem.Tiles
+        if (!tight) continue
+        when (val gap = out[index]) {
+            is AgentHomeItem.Gap -> out[index] = gap.copy(tight = true)
+            is AgentHomeItem.LayoutGap -> out[index] = gap.copy(tight = true)
+            else -> Unit
         }
     }
     for (index in out.indices) {
