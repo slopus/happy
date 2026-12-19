@@ -29,6 +29,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private var accessWatch: Watch?
     /// What the rows on screen show, by ID.
     private(set) var artifacts: [String: ArtifactSummary] = [:]
+    /// Opened on Spaces where the server has them (the New Tab page's Go to).
+    private let opensOnSpaces: Bool
 
     struct Applied: Sendable {
         var items: [String: CardItem] = [:]
@@ -44,8 +46,9 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
 
-    init(session: Session) {
+    init(session: Session, opensOnSpaces: Bool = false) {
         self.session = session
+        self.opensOnSpaces = opensOnSpaces
         feed = session.engine.artifacts
         thumbnails = ArtifactThumbnails(session: session)
         super.init(nibName: nil, bundle: nil)
@@ -101,7 +104,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         }
         accessWatch = session.watchAccess { [weak self] in self?.showNew() }
         sections.accessibilityIdentifier = "artifacts-sections"
-        sections.selectedSegmentIndex = 0
+        sections.selectedSegmentIndex = opensOnSpaces ? 1 : 0
         sections.addAction(UIAction { [weak self] _ in self?.showSection() }, for: .valueChanged)
         spaceAccess = session.watch { [weak self] snapshot in
             guard let self else { return }
@@ -110,6 +113,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
             navigationItem.titleView = available ? sections : nil
             if !available {
                 sections.selectedSegmentIndex = 0
+                showSection()
+            } else if sections.selectedSegmentIndex == 1 {
                 showSection()
             }
         }

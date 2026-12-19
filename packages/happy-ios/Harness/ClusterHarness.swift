@@ -553,7 +553,7 @@ actor ClusterServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[\#(bots)],
          "tasks":[{"id":"t1","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"t1-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"t1"}],"surfaces":[],"feedUnread":2,
-         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls)}}}
+         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
         """#
     }
 
@@ -770,6 +770,13 @@ actor ClusterServer: AgentTransport {
         if servesMessaging, method == "GET", let artifact = artifactPreview(path.split(separator: "?").first.map(String.init) ?? path, headers: headers) { return artifact }
         if servesMessaging, method == "PUT", path.contains("/channels/jump/uploads/") { return ok(await jumpUpload(path)) }
         if servesMessaging, method == "POST", path == "/v0/messaging/channels/jump/messages" { return ok(jumpPost(sent)) }
+        // Any other channel's message, as the server answers a post: the New Tab page's send.
+        if servesMessaging, method == "POST", path.hasPrefix("/v0/messaging/channels/"), path.hasSuffix("/messages") {
+            let id = path.split(separator: "/")[3]
+            let message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: String(id), seq: 100, authorUserId: "steve",
+                                                text: sent?["text"]?.stringValue ?? "", createdAt: Date().timeIntervalSince1970 * 1000, version: "preview")
+            return ok(String(decoding: (try? JSONEncoder().encode(["message": message])) ?? Data(), as: UTF8.self))
+        }
         if servesMessaging, method == "PUT", let answer = await messagingUpload(path, headers: headers) { return ok(answer, status: 202) }
         let installation = path.hasPrefix("/v0/plugins/installations/") ? path.dropFirst("/v0/plugins/installations/".count).split(separator: "/").map(String.init) : []
         if servesPipelines, let answer = pipelines.answer(method, path) {
@@ -792,7 +799,11 @@ actor ClusterServer: AgentTransport {
         }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"):
-            let bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
+            var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
+            // `-spaces`: a server with Spaces and Plugins, for the New Tab page's Go to.
+            if ProcessInfo.processInfo.arguments.contains("-spaces"), !bootstrap.contains(#""capabilities":{"#) {
+                bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"spaces":true,"plugins":true}}}"#
+            }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
@@ -809,6 +820,7 @@ actor ClusterServer: AgentTransport {
             return ok(helperJSON)
         case ("GET", "/v0/health"):
             let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : [])
+                + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -1054,6 +1066,71 @@ actor ClusterServer: AgentTransport {
 /// opens on the first screen.
 @MainActor
 final class ClusterHarness {
+    /// The New Tab page, as a finger would use it: `-cycle` picks Thread,
+    /// Channel and DM in turn and writes where each card, the slot and the
+    /// composer were to `newtab-frames.txt` in Documents; `-pick <row>`
+    /// taps a finder's row (`general`, `olga`, `person-ada`, `create`);
+    /// `-query <words>` types into the finder; `-type <words>` into the
+    /// composer; `-send` sends; `-go spaces|plugins|automations` taps Go
+    /// to. Each writes the stack's screens after to `newtab-stack.txt`.
+    private func newTabSteps(chat: ChatViewController, session: Session, navigation: UINavigationController, arguments: [String]) async {
+        let steps = ["-cycle", "-pick", "-query", "-type", "-send", "-go"]
+        guard steps.contains(where: arguments.contains) else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        guard let tab = Self.find(NewTabView.self, in: chat.view) else { return }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if arguments.contains("-cycle") {
+            var lines: [String] = []
+            for start in [NewTab.Start.thread, .channel, .dm, .thread] {
+                tab.onStart?(start)
+                chat.view.layoutIfNeeded()
+                try? await Task.sleep(for: .seconds(0.4))
+                let ids = ["new-tab-thread", "new-tab-channel", "new-tab-dm"]
+                var parts = ids.compactMap { id in Self.find(id, in: tab).map { "\(id)=\(NSCoder.string(for: $0.convert($0.bounds, to: nil)))" } }
+                if let slot = Self.find("new-tab-find", in: tab)?.superview?.superview { parts.append("slot=\(NSCoder.string(for: slot.convert(slot.bounds, to: nil)))") }
+                parts.append("composer=\(NSCoder.string(for: chat.card.convert(chat.card.bounds, to: nil)))")
+                lines.append("\(start.rawValue): " + parts.joined(separator: " "))
+            }
+            lines.append("kinds: " + Set(session.home.allRows.compactMap(\.targetKind)).sorted().joined(separator: ",") + " spaces=\(session.snapshot.references.servesSpaces)")
+            try? lines.joined(separator: "\n").write(to: documents.appendingPathComponent("newtab-frames.txt"), atomically: true, encoding: .utf8)
+        }
+        if let words = value("-query", in: arguments) {
+            tab.field.text = words
+            tab.onQuery?(words)
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        if let row = value("-pick", in: arguments) {
+            let item = tab.items.first { item in
+                switch item {
+                case .create: return row == "create"
+                case .new: return row == "new"
+                case .target(.channel(let id, _)), .target(.dm(let id, _)): return id == row
+                case .target(.people(let ids, _)): return row == "person-" + ids.joined(separator: ",")
+                default: return false
+                }
+            }
+            if let item { tab.onPick?(item) }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        if let words = value("-type", in: arguments) {
+            chat.card.setText(words, selection: NSRange(location: (words as NSString).length, length: 0))
+            chat.agentInputCardDidChangeText(chat.card)
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        if arguments.contains("-send") { tab.onSend?() }
+        if let place = value("-go", in: arguments), let go = NewTabView.Place.allCases.first(where: { "\($0)" == place }) { tab.onPlace?(go) }
+        if arguments.contains("-send") || arguments.contains("-go") {
+            try? await Task.sleep(for: .seconds(2))
+            let stack = navigation.viewControllers.map { String(describing: type(of: $0)) }.joined(separator: " > ")
+            try? stack.write(to: documents.appendingPathComponent("newtab-stack.txt"), atomically: true, encoding: .utf8)
+        }
+    }
+
+    private static func find(_ identifier: String, in view: UIView) -> UIView? {
+        if view.accessibilityIdentifier == identifier { return view }
+        return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
+    }
+
     private static func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
         if let value = view as? T { return value }
         return view.subviews.lazy.compactMap { find(type, in: $0) }.first
@@ -1274,6 +1351,8 @@ final class ClusterHarness {
             case let open? where open.hasPrefix("channel:") || open == "createchannel":
                 await openMessaging(open, session: session, arguments: arguments) { navigation.setViewControllers([home] + $0, animated: false) }
             case "newwork":
+                // `-newtab thread|channel|dm`: the New Tab page's Start, as this device remembers it.
+                if let start = value("-newtab", in: arguments).flatMap(NewTab.Start.init(rawValue:)) { NewTab.saveStart(start) }
                 // New work on a server whose bots its admin bot makes: a task, no Task | Bot.
                 let chat = NewWork.chat(session, task: NewTask(client: session.client))
                 // `-nokeyboard`: as it stands once the keyboard went down.
@@ -1289,6 +1368,7 @@ final class ClusterHarness {
                         cards.onStart?(first)
                     }
                 }
+                await newTabSteps(chat: chat, session: session, navigation: navigation, arguments: arguments)
             case "instructions", "security":
                 let page = PolicyDocumentViewController(document: open == "security" ? .security : .instructions, session: session)
                 navigation.pushViewController(page, animated: false)

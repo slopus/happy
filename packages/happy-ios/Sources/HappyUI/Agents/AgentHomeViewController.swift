@@ -38,7 +38,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         onCompose: { [weak self] in self?.compose() }
     )
     /// Prominent in the round button's fill, black in light and white in
-    /// dark, as the iPad sidebar's New thread is; at the end of the
+    /// dark, as the iPad sidebar's New Tab is; at the end of the
     /// toolbar, or last up a vertical bar.
     private lazy var composeItem: UIBarButtonItem = {
         let item = HeaderBar.composeItem { [weak self] in self?.compose() }

@@ -80,6 +80,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (`HomeCardsView`); new work's only.
     private let homeCardsView: HomeCardsView?
     private var homeCardsWatch: (@MainActor () -> Void)?
+    /// The New Tab page's Thread, Channel and DM, in the panel's place
+    /// (`NewTabController`); new work's only, until its first message.
+    private var newTab: NewTabController?
     /// The card being started and the task ID it goes under, kept so a
     /// second try of the same card answers the same task.
     private var cardStart: (cardId: String, taskId: String, mutationId: String)?
@@ -474,6 +477,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             view.addSubview(homeCardsView)
             homeCardsWatch = session.homeCards.watch { [weak self] cards in self?.showHomeCards(cards) }
         }
+        if newWorkPanel != nil { setUpNewTab() }
         followDeletion()
         view.addSubview(composerScrim)
         jump.isHidden = true
@@ -1110,7 +1114,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// What rides the keyboard: placed from its top, so carried with it.
-    private var keyboardRiders: [UIView] { [card, questionDock, formTray, meter, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
+    private var keyboardRiders: [UIView] { [card, questionDock, formTray, meter, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) + (newTab.map { [$0.view] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -1244,6 +1248,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let newWorkPanel, !newWorkPanelGone else { return }
         let layout = newWorkPanel.layout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, bottom: card.minY)
         newWorkPanel.place(layout)
+        newTab?.view.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, composer: card))
         if let homeCardsView {
             if homeCardsView.frame != view.bounds { homeCardsView.frame = view.bounds }
             homeCardsView.room = (view.safeAreaInsets.top, card.minY, LayoutInsets(view.safeAreaInsets))
@@ -1262,11 +1267,30 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func applyHomeCards() {
         guard let homeCardsView, let newWorkPanel, !newWorkPanelGone else { return }
-        let shows = !homeCardsView.cards.isEmpty && !newWorkPanel.isPrivate
+        // The New Tab page's cards stand in the panel's place, the server's
+        // cards' too; a private task, a thread alone, shows the panel as ever.
+        let tab = newTab != nil && !newWorkPanel.isPrivate
+        newTab?.view.isHidden = !tab
+        let shows = !tab && !homeCardsView.cards.isEmpty && !newWorkPanel.isPrivate
         if !shows, homeCardsView.isExpanded { homeCardsView.setExpanded(false, animated: false) }
         homeCardsView.isHidden = !shows
-        newWorkPanel.isHidden = shows
+        newWorkPanel.isHidden = shows || tab
         view.setNeedsLayout()
+    }
+
+    // MARK: New Tab
+
+    private func setUpNewTab() {
+        let tab = NewTabController(session: session, host: self)
+        newTab = tab
+        tab.text = { [weak self] in self?.card.text ?? "" }
+        tab.hasPictures = { [weak self] in self?.pictures.images.isEmpty == false }
+        tab.clearComposer = { [weak self] in self?.card.setText("", selection: NSRange(location: 0, length: 0)) }
+        // Private is a thread's: it shows while Thread is picked. Nothing
+        // else moves, and nothing animates.
+        tab.onStart = { [weak self] _ in self?.showHeader(animated: false) }
+        view.addSubview(tab.view)
+        applyHomeCards()
     }
 
     /// A card's action: the server makes the task, its context and prompt
@@ -1316,6 +1340,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         newWorkPanel.dismiss()
         homeCardsWatch?()
         homeCardsWatch = nil
+        if let tab = newTab?.view, !tab.isHidden {
+            tab.isUserInteractionEnabled = false
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+                tab.alpha = 0
+            } completion: { _ in
+                tab.isHidden = true
+            }
+        }
         if let homeCardsView, !homeCardsView.isHidden {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
                 homeCardsView.alpha = 0
@@ -1367,7 +1399,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func showHeader(animated: Bool) {
         var items: [HeaderBar.Trailing: UIBarButtonItem] = mayWrite == true ? [.compose: composeItem] : [:]
         if !previewing, let share = automatonShare?.barItem(from: self) { items[.share] = share }
-        let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
+        let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone && (newTab?.shownStart ?? .thread) == .thread ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
     }
@@ -2903,6 +2935,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func send() {
         guard !acceptingSend, !awaitingOriginals else { return }
+        // A channel's or a DM's message, from the New Tab page.
+        if !newWorkPanelGone, newTab?.send() == true { return }
         typing?.stopped()
         let typed = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The mentions shown as "@Name" go as their links.
@@ -3392,6 +3426,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 extension ChatViewController: AgentInputCardDelegate {
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
         updatePrimary()
+        newTab?.textChanged()
         updateSlash()
         updateMentions()
         guard !showingDraft else { return }
