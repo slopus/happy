@@ -194,6 +194,9 @@ object OnboardingChatTags {
     const val OPTIONS = "onboarding-chat-options"
     const val COMPLETE = "onboarding-chat-complete"
     const val PROBLEM = "onboarding-chat-problem"
+
+    /** One row of the transcript with the room over it, by its key (`agent-0`, `user-0`, `card-<item>`). */
+    fun row(key: String) = "onboarding-chat-row-$key"
 }
 
 /**
