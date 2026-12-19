@@ -137,6 +137,24 @@ happy connect status
 | `HAPPY_DISABLE_CAFFEINATE` | Disable macOS sleep prevention |
 | `HAPPY_EXPERIMENTAL` | Enable experimental features |
 
+### macOS sleep prevention
+
+While the daemon is running on macOS, Happy starts `caffeinate -im` to prevent the system from
+idle sleeping. This keeps the daemon reachable so you can start sessions and send prompts from
+your phone or the web app. It does not prevent the display from sleeping.
+
+To disable sleep prevention, set `HAPPY_DISABLE_CAFFEINATE` to `true`, `1`, or `yes` before
+starting the daemon:
+
+```bash
+export HAPPY_DISABLE_CAFFEINATE=1
+happy daemon start
+```
+
+Without sleep prevention, macOS may suspend the daemon while the machine is asleep. New remote
+sessions and queued prompts will not run until the machine wakes and the daemon is available
+again. Stopping the daemon also stops the `caffeinate` process that Happy started.
+
 ### Sandbox (experimental)
 
 Happy can run agents inside an OS-level sandbox to restrict file system and network access.
