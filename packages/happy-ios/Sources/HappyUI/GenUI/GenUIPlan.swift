@@ -98,6 +98,9 @@ struct GenUITextMark {
     let links: [(range: NSRange, url: String)]
     /// What VoiceOver reads.
     let plain: String
+    /// The part of `layout` this mark draws, at its frame's origin; nil for all
+    /// of it. A piece past the first is not read by VoiceOver.
+    var part: CGRect?
 }
 
 struct GenUIScrollMark {
