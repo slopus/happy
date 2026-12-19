@@ -26,22 +26,29 @@ class HomeCardsTest {
 
     private val two = json(
         """{"cards":[
-            {"id":"audit","title":"Audit a dependency","text":"Check one package","icon":"🔍","action":{"label":"Audit the dependency"}},
-            {"id":"pic","title":"Pictured","text":"t","icon":"https://example.com/a.png","action":{"label":"Go"}}
+            {"id":"audit","title":"Audit a dependency","text":"Check one package","emoji":"🔍","image":null,"action":{"label":"Audit the dependency"}},
+            {"id":"pic","title":"Pictured","text":"t","emoji":null,"image":{"url":"/v0/home-cards/images/abc","digest":"abc","mime":"image/png","width":512,"height":256,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI"},"action":{"label":"Go"}}
         ]}""",
     )
+
+    private fun card(icon: String) = HomeCard.parse(json("""{"id":"a","title":"T","action":{"label":"L"}$icon}"""))!!
 
     @Test fun cardsParseAsTheContractHasThem() {
         val cards = HomeCard.parseAll(two)
         assertEquals(listOf("audit", "pic"), cards.map { it.id })
         assertEquals(HomeCard("audit", "Audit a dependency", "Check one package", HomeCard.Icon.Emoji("🔍"), "Audit the dependency"), cards[0])
-        assertEquals(HomeCard.Icon.Image("https://example.com/a.png"), cards[1].icon)
-        // No icon, a null one or a blank one is none; a missing text is empty.
-        assertNull(HomeCard.parse(json("""{"id":"a","title":"T","icon":null,"action":{"label":"L"}}"""))!!.icon)
-        assertNull(HomeCard.parse(json("""{"id":"a","title":"T","icon":"  ","action":{"label":"L"}}"""))!!.icon)
-        assertEquals("", HomeCard.parse(json("""{"id":"a","title":"T","action":{"label":"L"}}"""))!!.text)
-        // Only https is a picture.
-        assertEquals(HomeCard.Icon.Emoji("http://x"), HomeCard.parse(json("""{"id":"a","title":"T","icon":"http://x","action":{"label":"L"}}"""))!!.icon)
+        assertEquals(HomeCard.Icon.Image("/v0/home-cards/images/abc", "1QcSHQRnh493V4dIh4eXh1h4kJUI", 512, 256), cards[1].icon)
+        // The image wins over the emoji; neither, or blank, is none; a missing text is empty.
+        assertEquals("/v0/home-cards/images/x", (card(""","emoji":"🔍","image":{"url":"/v0/home-cards/images/x"}""").icon as HomeCard.Icon.Image).path)
+        assertNull((card(""","image":{"url":"/v0/home-cards/images/x","thumbhash":""}""").icon as HomeCard.Icon.Image).thumbhash)
+        assertNull(card(""","emoji":null,"image":null""").icon)
+        assertNull(card(""","emoji":"  """").icon)
+        assertEquals("", card("").text)
+        // Only a path on this server is an image, never an address elsewhere; the emoji stands instead.
+        assertEquals(HomeCard.Icon.Emoji("☕"), card(""","emoji":"☕","image":{"url":"https://example.com/a.png"}""").icon)
+        assertNull(card(""","image":{"url":"//example.com/a.png"}""").icon)
+        // The old field is no icon.
+        assertNull(card(""","icon":"🔍"""").icon)
         // A card missing what it needs is left out.
         assertNull(HomeCard.parse(json("""{"title":"T","action":{"label":"L"}}""")))
         assertNull(HomeCard.parse(json("""{"id":"a","title":" ","action":{"label":"L"}}""")))

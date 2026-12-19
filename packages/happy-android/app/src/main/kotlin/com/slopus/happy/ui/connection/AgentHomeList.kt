@@ -343,7 +343,15 @@ internal fun AgentPicture(path: String, thumbhash: String?, size: Dp, radius: Dp
 
 /** [AgentPicture] in a box of the caller's size and [shape]: a plugin's squircle, a store preview. */
 @Composable
-internal fun AgentPicture(path: String, thumbhash: String?, modifier: Modifier, shape: Shape, fades: Boolean = true) {
+internal fun AgentPicture(
+    path: String,
+    thumbhash: String?,
+    modifier: Modifier,
+    shape: Shape,
+    fades: Boolean = true,
+    /** Under the picture until it lands; a picture with transparency (a home card's icon) takes none. */
+    background: Color = HappyTheme.colors.surfaceHighest,
+) {
     val pictures = LocalAgentPictures.current
     val bytes by produceState(pictures?.kept(path, thumbhash), pictures, path, thumbhash) {
         value = pictures?.kept(path, thumbhash) ?: try {
@@ -359,7 +367,7 @@ internal fun AgentPicture(path: String, thumbhash: String?, modifier: Modifier, 
         model = bytes,
         contentDescription = null,
         modifier = modifier.clip(shape),
-        background = HappyTheme.colors.surfaceHighest,
+        background = background,
         cacheKey = pictures?.key(path, thumbhash),
         placeholder = rememberThumbHash(thumbhash),
         fades = fades,

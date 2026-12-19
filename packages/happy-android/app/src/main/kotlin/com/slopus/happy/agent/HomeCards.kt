@@ -3,6 +3,7 @@ package com.slopus.happy.agent
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.obj
+import com.slopus.happy.chat.num
 import com.slopus.happy.chat.str
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -34,11 +35,16 @@ data class HomeCard(
     /** What the card's button says ("Audit the dependency"). */
     val actionLabel: String,
 ) {
-    /** The card's picture: an emoji (or other short text), or a picture at an https address. */
+    /** The card's picture: an emoji (or other short text), or an image the server keeps. */
     @Immutable
     sealed interface Icon {
         data class Emoji(val text: String) : Icon
-        data class Image(val url: String) : Icon
+
+        /**
+         * An image uploaded to the server: read from [path] (`/v0/home-cards/images/<digest>`)
+         * with the member's bearer, its [thumbhash] (alpha kept) shown until it lands.
+         */
+        data class Image(val path: String, val thumbhash: String?, val width: Int?, val height: Int?) : Icon
     }
 
     companion object {
@@ -48,9 +54,13 @@ data class HomeCard(
             val id = card["id"].str?.takeIf { it.isNotEmpty() } ?: return null
             val title = card["title"].str?.takeIf { it.isNotBlank() } ?: return null
             val label = card["action"].obj?.get("label").str?.takeIf { it.isNotBlank() } ?: return null
-            val icon = card["icon"].str?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                if (it.startsWith("https://")) Icon.Image(it) else Icon.Emoji(it)
+            // The image if there is one, else the emoji, else none.
+            val image = card["image"].obj?.let { image ->
+                // Only a path on this server: never a picture from elsewhere.
+                val path = image["url"].str?.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: return@let null
+                Icon.Image(path, image["thumbhash"].str?.takeIf { it.isNotEmpty() }, image["width"].num?.toInt(), image["height"].num?.toInt())
             }
+            val icon = image ?: card["emoji"].str?.trim()?.takeIf { it.isNotEmpty() }?.let(Icon::Emoji)
             return HomeCard(id, title, card["text"].str.orEmpty(), icon, label)
         }
 
