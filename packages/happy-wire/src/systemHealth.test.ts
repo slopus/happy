@@ -158,6 +158,37 @@ describe('systemHealth wire schemas and evaluators', () => {
         }));
         expect(clientSlow.level).toBe('warning');
         expect(clientSlow.alerts.map((a) => a.code)).toEqual(['client-rpc-slow', 'client-long-tasks']);
+        expect(clientSlow.alerts[1]).toMatchObject({ level: 'warning', value: 320, unit: 'ms' });
+
+        // Count-triggered critical when max duration is below the critical duration threshold reports count, not misleading ms
+        const clientManyMediumTasks = evaluateClientPerf(makeHealthyClient({
+            longTaskCount60s: 18,
+            longTaskMaxMs: 233,
+        }));
+        expect(clientManyMediumTasks.level).toBe('critical');
+        expect(clientManyMediumTasks.alerts).toEqual([
+            expect.objectContaining({ code: 'client-long-tasks', level: 'critical', value: 18, unit: 'count' }),
+        ]);
+
+        // Duration-triggered critical reports max duration in ms
+        const clientSingleFreeze = evaluateClientPerf(makeHealthyClient({
+            longTaskCount60s: 2,
+            longTaskMaxMs: 920,
+        }));
+        expect(clientSingleFreeze.level).toBe('critical');
+        expect(clientSingleFreeze.alerts).toEqual([
+            expect.objectContaining({ code: 'client-long-tasks', level: 'critical', value: 920, unit: 'ms' }),
+        ]);
+
+        // Count-triggered warning when max duration is below warning duration threshold reports count
+        const clientWarningCountOnly = evaluateClientPerf(makeHealthyClient({
+            longTaskCount60s: 6,
+            longTaskMaxMs: 140,
+        }));
+        expect(clientWarningCountOnly.level).toBe('warning');
+        expect(clientWarningCountOnly.alerts).toEqual([
+            expect.objectContaining({ code: 'client-long-tasks', level: 'warning', value: 6, unit: 'count' }),
+        ]);
 
         expect(combineHealthLevels(['healthy', 'warning', 'critical'])).toBe('critical');
         expect(combineHealthLevels(['healthy', 'warning'])).toBe('warning');

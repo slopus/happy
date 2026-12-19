@@ -133,25 +133,55 @@ export const SystemHealthRailEntry = React.memo(function SystemHealthRailEntry({
     const updatePosition = React.useCallback(() => {
         const node = triggerRef.current as HTMLElement | null;
         if (!node || typeof node.getBoundingClientRect !== 'function') return;
-        setPosition(computeHealthPopoverRect(node.getBoundingClientRect()));
+        const next = computeHealthPopoverRect(node.getBoundingClientRect());
+        setPosition((prev) => (
+            prev.left === next.left
+            && prev.bottom === next.bottom
+            && prev.width === next.width
+            && prev.maxHeight === next.maxHeight
+                ? prev
+                : next
+        ));
     }, [triggerRef]);
 
     React.useLayoutEffect(() => {
         if (!open || typeof window === 'undefined') return;
+        let rafPending = false;
+        let rafId: number | null = null;
+        let cancelled = false;
+        const schedulePositionUpdate = () => {
+            if (cancelled) return;
+            if (typeof window.requestAnimationFrame !== 'function') {
+                updatePosition();
+                return;
+            }
+            if (rafPending) return;
+            rafPending = true;
+            const id = window.requestAnimationFrame(() => {
+                rafPending = false;
+                rafId = null;
+                if (!cancelled) {
+                    updatePosition();
+                }
+            });
+            // Only store handle if callback did not already run synchronously (e.g. test stubs).
+            if (rafPending) {
+                rafId = id;
+            }
+        };
+
         updatePosition();
-        const rafId = typeof window.requestAnimationFrame === 'function'
-            ? window.requestAnimationFrame(updatePosition)
-            : null;
-        window.addEventListener('resize', updatePosition);
-        window.addEventListener('scroll', updatePosition, true);
-        window.addEventListener('transitionend', updatePosition, true);
-        window.visualViewport?.addEventListener('resize', updatePosition);
-        window.visualViewport?.addEventListener('scroll', updatePosition);
+        schedulePositionUpdate();
+        window.addEventListener('resize', schedulePositionUpdate);
+        window.addEventListener('scroll', schedulePositionUpdate, true);
+        window.addEventListener('transitionend', schedulePositionUpdate, true);
+        window.visualViewport?.addEventListener('resize', schedulePositionUpdate);
+        window.visualViewport?.addEventListener('scroll', schedulePositionUpdate);
 
         let observer: ResizeObserver | undefined;
         const node = triggerRef.current as HTMLElement | null;
         if (typeof ResizeObserver !== 'undefined') {
-            observer = new ResizeObserver(updatePosition);
+            observer = new ResizeObserver(schedulePositionUpdate);
             if (node) {
                 observer.observe(node);
                 if (node.parentElement) observer.observe(node.parentElement);
@@ -161,14 +191,17 @@ export const SystemHealthRailEntry = React.memo(function SystemHealthRailEntry({
             }
         }
         return () => {
+            cancelled = true;
+            rafPending = false;
             if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
                 window.cancelAnimationFrame(rafId);
             }
-            window.removeEventListener('resize', updatePosition);
-            window.removeEventListener('scroll', updatePosition, true);
-            window.removeEventListener('transitionend', updatePosition, true);
-            window.visualViewport?.removeEventListener('resize', updatePosition);
-            window.visualViewport?.removeEventListener('scroll', updatePosition);
+            rafId = null;
+            window.removeEventListener('resize', schedulePositionUpdate);
+            window.removeEventListener('scroll', schedulePositionUpdate, true);
+            window.removeEventListener('transitionend', schedulePositionUpdate, true);
+            window.visualViewport?.removeEventListener('resize', schedulePositionUpdate);
+            window.visualViewport?.removeEventListener('scroll', schedulePositionUpdate);
             observer?.disconnect();
         };
     }, [open, triggerRef, updatePosition]);

@@ -349,7 +349,7 @@ export function evaluateClientPerf(
         snapshot.longTaskCount60s >= HEALTH_THRESHOLDS.clientLongTaskCountCritical
         || snapshot.longTaskMaxMs >= HEALTH_THRESHOLDS.clientLongTaskMaxCriticalMs
     ) {
-        if (snapshot.longTaskMaxMs >= HEALTH_THRESHOLDS.clientLongTaskMaxCriticalMs || snapshot.longTaskMaxMs > 0) {
+        if (snapshot.longTaskMaxMs >= HEALTH_THRESHOLDS.clientLongTaskMaxCriticalMs) {
             push('client-long-tasks', 'critical', snapshot.longTaskMaxMs, 'ms');
         } else {
             push('client-long-tasks', 'critical', snapshot.longTaskCount60s, 'count');
@@ -358,7 +358,7 @@ export function evaluateClientPerf(
         snapshot.longTaskCount60s >= HEALTH_THRESHOLDS.clientLongTaskCountWarning
         || snapshot.longTaskMaxMs >= HEALTH_THRESHOLDS.clientLongTaskMaxWarningMs
     ) {
-        if (snapshot.longTaskMaxMs >= HEALTH_THRESHOLDS.clientLongTaskMaxWarningMs || snapshot.longTaskMaxMs > 0) {
+        if (snapshot.longTaskMaxMs >= HEALTH_THRESHOLDS.clientLongTaskMaxWarningMs) {
             push('client-long-tasks', 'warning', snapshot.longTaskMaxMs, 'ms');
         } else {
             push('client-long-tasks', 'warning', snapshot.longTaskCount60s, 'count');

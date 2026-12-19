@@ -60,13 +60,22 @@ function isDocumentVisible(): boolean {
     return document.visibilityState !== 'hidden';
 }
 
+const sessionCountByMap = new WeakMap<object, number>();
+function selectLoadedSessionCount(state: { sessions: Record<string, unknown> }): number {
+    const map = state.sessions;
+    const cached = sessionCountByMap.get(map);
+    if (cached !== undefined) return cached;
+    const count = Object.keys(map).length;
+    sessionCountByMap.set(map, count);
+    return count;
+}
+
 export function useSystemHealth(options: { enabled?: boolean; panelOpen?: boolean } = {}): SystemHealthController {
     const enabled = options.enabled ?? true;
     const panelOpen = options.panelOpen ?? false;
 
     const socketStatus = storage((s) => s.socketStatus);
-    const sessionsMap = storage((s) => s.sessions);
-    const loadedSessions = React.useMemo(() => Object.keys(sessionsMap).length, [sessionsMap]);
+    const loadedSessions = storage(selectLoadedSessionCount);
     const machines = useAllMachines({ includeOffline: true });
     const machineHealthById = useMachineHealthMap();
 

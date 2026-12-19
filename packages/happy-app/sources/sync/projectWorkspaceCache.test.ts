@@ -69,3 +69,31 @@ it('a frozen account cannot persist a deletion into the next runtime', () => {
     removeProjectSessionFromCache('do-not-persist');
     expect(mock.deleted.size).toBe(0);
 });
+
+it('reuses parsed cache across repeated reads until underlying raw storage changes', () => {
+    const mutable = ['a'];
+    writeProjectCache('k1', mutable);
+    writeProjectCache('k2', ['b']);
+    // Post-write caller mutation must never poison the warm in-memory cache
+    mutable.push('mutated');
+
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    try {
+        expect(readProjectCache('k1', schema)?.value).toEqual(['a']);
+        expect(readProjectCache('k2', schema)?.value).toEqual(['b']);
+        expect(readProjectCache('k1', schema)?.value).toEqual(['a']);
+        // Cache stayed warm after writeProjectCache — zero redundant JSON.parse calls
+        expect(parseSpy).toHaveBeenCalledTimes(0);
+
+        // External raw storage replacement invalidates cache and parses once
+        mock.raw = JSON.stringify([
+            { key: 'k1', value: ['expired'], savedAt: Date.now() - 8 * 86400000 },
+            { key: 'k1', value: ['updated'], savedAt: Date.now() },
+        ]);
+        expect(readProjectCache('k1', schema)?.value).toEqual(['updated']);
+        expect(readProjectCache('k1', schema)?.value).toEqual(['updated']);
+        expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally {
+        parseSpy.mockRestore();
+    }
+});

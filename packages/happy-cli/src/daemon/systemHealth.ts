@@ -16,7 +16,14 @@ const EXEC_TIMEOUT_MS = 3_000;
 const FAST_CACHE_TTL_MS = 15_000;
 const PROCESS_CACHE_TTL_MS = 60_000;
 const TOP_PROCESSES_LIMIT = 8;
+const EVENT_LOOP_RESOLUTION_MS = 20;
 const MAX_EVENT_LOOP_LAG_MS = 600_000;
+
+export function adjustEventLoopLagMs(p95Ns: number, resolutionMs: number = EVENT_LOOP_RESOLUTION_MS): number | null {
+    if (!Number.isFinite(p95Ns) || p95Ns < 0) return null;
+    const adjustedMs = Math.max(0, (p95Ns / 1e6) - resolutionMs);
+    return Math.min(MAX_EVENT_LOOP_LAG_MS, Math.round(adjustedMs * 10) / 10);
+}
 
 function cLocaleEnv(): NodeJS.ProcessEnv {
     return { ...process.env, LC_ALL: 'C', LANG: 'C' };
@@ -186,7 +193,13 @@ function classifyProcess(row: RawProcessRow, selfPid: number): { kind: 'worker' 
             if (entry === 'index') {
                 if (firstArg === 'daemon') return null; // daemon itself is reported separately
                 if (!WORKER_SUBCOMMANDS.has(firstArg) && !rest.includes('--started-by')) return null;
-                const agent = WORKER_SUBCOMMANDS.has(firstArg) ? firstArg : 'paws-worker';
+                let agent = WORKER_SUBCOMMANDS.has(firstArg) ? firstArg : 'paws-worker';
+                if (agent === 'acp') {
+                    const secondArg = rest.split(/\s+/, 2)[1] ?? '';
+                    if (secondArg && !secondArg.startsWith('-') && WORKER_SUBCOMMANDS.has(secondArg)) {
+                        agent = secondArg;
+                    }
+                }
                 return { kind: 'worker', agent, role: `${agent}-worker` };
             }
             const agent = entry === 'codexWorkerEntry' ? 'codex'
@@ -196,7 +209,11 @@ function classifyProcess(row: RawProcessRow, selfPid: number): { kind: 'worker' 
         }
     }
 
-    if (baseName === 'codex' || baseName === 'codex.exe' || cmd.includes('/@openai/codex/')) {
+    if (
+        baseName === 'codex'
+        || baseName === 'codex.exe'
+        || ((baseName === 'node' || baseName === 'node.exe') && cmd.includes('/@openai/codex/'))
+    ) {
         return { kind: 'provider', agent: 'codex', role: 'codex-provider' };
     }
     if (baseName === 'claude' || baseName === 'claude.exe' || cmd.includes('/@anthropic-ai/claude-code/')) {
@@ -451,7 +468,7 @@ export function createMachineHealthCollector(options: MachineHealthCollectorOpti
     const readRows = options.processRowReader ?? (() => readProcessRows(platform));
     let elDelay: IntervalHistogram | null = null;
     try {
-        elDelay = monitorEventLoopDelay({ resolution: 20 });
+        elDelay = monitorEventLoopDelay({ resolution: EVENT_LOOP_RESOLUTION_MS });
         elDelay.enable();
     } catch {
         elDelay = null;
@@ -468,10 +485,10 @@ export function createMachineHealthCollector(options: MachineHealthCollectorOpti
     const readEventLoopLagMs = (): number => {
         if (!elDelay) return lastEventLoopLagMs;
         if (elDelay.count > 0) {
-            const p95Ns = elDelay.percentile(95);
+            const adjusted = adjustEventLoopLagMs(elDelay.percentile(95), EVENT_LOOP_RESOLUTION_MS);
             elDelay.reset();
-            if (Number.isFinite(p95Ns) && p95Ns >= 0) {
-                lastEventLoopLagMs = Math.min(MAX_EVENT_LOOP_LAG_MS, Math.round((p95Ns / 1e6) * 10) / 10);
+            if (adjusted !== null) {
+                lastEventLoopLagMs = adjusted;
             }
         }
         return lastEventLoopLagMs;

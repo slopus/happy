@@ -24,8 +24,15 @@ const MACHINE_STALE_MS = 10 * 60_000;
 const MAX_MACHINES_PER_USER = 128;
 const MAX_TRACKED_USERS = 10_000;
 const TOP_ROUTES_LIMIT = 5;
+const EL_RESOLUTION_MS = 20;
 const EL_RESET_INTERVAL_MS = 10_000;
 const MAX_EVENT_LOOP_LAG_MS = 600_000;
+
+export function adjustEventLoopLagMs(p95Ns: number, resolutionMs: number = EL_RESOLUTION_MS): number | null {
+    if (!Number.isFinite(p95Ns) || p95Ns < 0) return null;
+    const adjustedMs = Math.max(0, (p95Ns / 1e6) - resolutionMs);
+    return Math.min(MAX_EVENT_LOOP_LAG_MS, Math.round(adjustedMs * 10) / 10);
+}
 
 function percentile(sorted: readonly number[], p: number): number {
     if (sorted.length === 0) return 0;
@@ -42,7 +49,7 @@ export class SystemHealthTracker {
 
     constructor() {
         try {
-            this.elDelay = monitorEventLoopDelay({ resolution: 20 });
+            this.elDelay = monitorEventLoopDelay({ resolution: EL_RESOLUTION_MS });
             this.elDelay.enable();
         } catch {
             this.elDelay = null;
@@ -131,9 +138,9 @@ export class SystemHealthTracker {
     sampleEventLoopLagMs(now: number = Date.now()): number {
         if (!this.elDelay) return this.lastElLagMs;
         if (this.elDelay.count > 0) {
-            const p95Ns = this.elDelay.percentile(95);
-            if (Number.isFinite(p95Ns) && p95Ns >= 0) {
-                this.lastElLagMs = Math.min(MAX_EVENT_LOOP_LAG_MS, Math.round((p95Ns / 1e6) * 10) / 10);
+            const adjusted = adjustEventLoopLagMs(this.elDelay.percentile(95), EL_RESOLUTION_MS);
+            if (adjusted !== null) {
+                this.lastElLagMs = adjusted;
             }
             // Rate-limit histogram resets so concurrent callers do not zero out lag readings for each other.
             if (now - this.lastElResetAt >= EL_RESET_INTERVAL_MS) {

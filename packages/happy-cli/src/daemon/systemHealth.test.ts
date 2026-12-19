@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+    adjustEventLoopLagMs,
     createMachineHealthCollector,
     parseDarwinSwapUsage,
     parseDarwinVmStatAvailableBytes,
@@ -133,5 +134,36 @@ describe('daemon systemHealth parsers and collector', () => {
         } finally {
             collector.dispose();
         }
+    });
+
+    it('merges acp antigravity workers under antigravity and excludes codex-code-mode-host helpers', () => {
+        const psSample = [
+            ' 80004 49745 200000 00:05:00 /Users/jacky/.nvm/versions/node/v24.20.0/bin/node --no-warnings /Users/jacky/Deployments/paws-cli/dist/index.mjs acp antigravity --happy-starting-mode remote --started-by daemon',
+            ' 80011 80004 300000 00:04:59 /Users/jacky/.local/share/paws-antigravity-egress/official/agy acp',
+            '  4011     1 150000 04:30:00 /Users/jacky/.nvm/versions/node/v24.20.0/bin/node /Users/jacky/Deployments/paws-cli/dist/codexWorkerEntry.mjs codex --started-by daemon',
+            '  4021  4011 400000 04:29:59 /Users/jacky/.local/bin/codex app-server --listen stdio://',
+            '  4475  4021  28000 04:29:30 /Users/jacky/.local/share/codex/releases/0.177.3/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex-code-mode-host --listen grpc+stdio://',
+        ].join('\n');
+
+        const summary = summarizeProcessRows(parsePsOutput(psSample), new Set([80004]), 49745);
+
+        expect(summary.workerProcessCount).toBe(2);
+        expect(summary.providerProcessCount).toBe(2); // agy + codex app-server (NOT codex-code-mode-host)
+        expect(summary.untrackedWorkerCount).toBe(1);
+        expect(summary.processBreakdown.map((b) => [b.agent, b.count])).toEqual([
+            ['codex', 2],
+            ['antigravity', 2],
+        ]);
+        expect(summary.topProcesses.find((p) => p.pid === 80004)?.role).toBe('antigravity-worker');
+        expect(summary.topProcesses.find((p) => p.pid === 4475)).toBeUndefined();
+    });
+
+    it('subtracts event loop monitor resolution baseline deterministically and clamps bounds', () => {
+        expect(adjustEventLoopLagMs(22.1 * 1e6, 20)).toBe(2.1);
+        expect(adjustEventLoopLagMs(18.5 * 1e6, 20)).toBe(0);
+        expect(adjustEventLoopLagMs(170 * 1e6, 20)).toBe(150);
+        expect(adjustEventLoopLagMs(900_000 * 1e6, 20)).toBe(600_000);
+        expect(adjustEventLoopLagMs(-1)).toBeNull();
+        expect(adjustEventLoopLagMs(Number.NaN)).toBeNull();
     });
 });

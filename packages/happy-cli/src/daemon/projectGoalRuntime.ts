@@ -14,6 +14,67 @@ import { createProjectConversationIndex, type ProjectConversationIndexEncryption
 
 type HistorySession = ProjectConversationRawHeader;
 
+const METADATA_CACHE_MAX_ENTRIES = 4_000;
+
+interface SlimSessionMetadata {
+    machineId?: unknown;
+    path?: unknown;
+    name?: string;
+    summary?: { text: string };
+    goalBoard?: { featurePath?: unknown; taskId?: unknown };
+    lifecycleState?: unknown;
+}
+
+const INVALID_PRIMITIVE_SENTINEL = 1;
+
+function projectSmallScalar(value: unknown): unknown {
+    if (value === null || value === undefined || typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') {
+        return value;
+    }
+    return INVALID_PRIMITIVE_SENTINEL;
+}
+
+/**
+ * Projects only the small fields needed by goal history/classification,
+ * dropping large per-session payloads like `skills` (~19 KB) and `models` (~14 KB)
+ * so catalog scans cannot retain or churn gigabytes of V8 heap.
+ */
+function projectSlimMetadata(value: unknown): SlimSessionMetadata | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const raw = value as Record<string, unknown>;
+    const slim: SlimSessionMetadata = {};
+    if ('machineId' in raw) slim.machineId = projectSmallScalar(raw.machineId);
+    if ('path' in raw) slim.path = projectSmallScalar(raw.path);
+    if (typeof raw.name === 'string') slim.name = raw.name;
+    if (
+        raw.summary
+        && typeof raw.summary === 'object'
+        && !Array.isArray(raw.summary)
+        && typeof (raw.summary as Record<string, unknown>).text === 'string'
+    ) {
+        slim.summary = { text: (raw.summary as Record<string, unknown>).text as string };
+    }
+    if (raw.goalBoard && typeof raw.goalBoard === 'object' && !Array.isArray(raw.goalBoard)) {
+        const gb = raw.goalBoard as Record<string, unknown>;
+        const projectedBoard: { featurePath?: unknown; taskId?: unknown } = {};
+        if ('featurePath' in gb) projectedBoard.featurePath = projectSmallScalar(gb.featurePath);
+        if ('taskId' in gb) projectedBoard.taskId = projectSmallScalar(gb.taskId);
+        slim.goalBoard = projectedBoard;
+    }
+    if ('lifecycleState' in raw) {
+        slim.lifecycleState = projectSmallScalar(raw.lifecycleState);
+    }
+    return slim;
+}
+
+function cloneSlimMetadata(slim: SlimSessionMetadata): Metadata {
+    return {
+        ...slim,
+        ...(slim.summary ? { summary: { text: slim.summary.text } } : {}),
+        ...(slim.goalBoard ? { goalBoard: { ...slim.goalBoard } } : {}),
+    } as Metadata;
+}
+
 /** Production relay adapter. Account keys remain in the daemon, never in Task receipts. */
 export function createProjectGoalRuntime(options: {
     serverUrl: string; token: string; machineId: string; legacyKey?: Uint8Array;
@@ -22,6 +83,54 @@ export function createProjectGoalRuntime(options: {
 }): Pick<ProjectGoalDependencies, 'history' | 'send' | 'conversationCatalog' | 'conversationIndex' | 'releaseConversationCatalog' | 'disposeConversationCatalog'> {
     const headers = { Authorization: `Bearer ${options.token}` };
     const encryptionFor = (id: string) => options.findSession(id)?.encryption ?? (options.legacyKey ? { encryptionKey: options.legacyKey, encryptionVariant: 'legacy' as const } : null);
+
+    // Bounded LRU cache of slim decrypted metadata keyed by `(sessionId, metadataVersion, keyFingerprint)`.
+    // Only entries with a numeric metadataVersion are cached so immutable server revisions are never stale.
+    const keyFingerprintCache = new WeakMap<Uint8Array, string>();
+    const fingerprintKey = (key: Uint8Array, variant: 'legacy' | 'dataKey'): string => {
+        let digestHex = keyFingerprintCache.get(key);
+        if (!digestHex) {
+            digestHex = createHash('sha256').update(key).digest('hex').slice(0, 16);
+            keyFingerprintCache.set(key, digestHex);
+        }
+        return `${variant}:${digestHex}`;
+    };
+    const slimMetadataCache = new Map<string, SlimSessionMetadata | null>();
+    const readSlimMetadata = (
+        raw: Readonly<ProjectConversationRawHeader>,
+        key: { encryptionKey: Uint8Array; encryptionVariant: 'legacy' | 'dataKey' },
+    ): SlimSessionMetadata | null => {
+        const cacheKey = typeof raw.metadataVersion === 'number' && Number.isSafeInteger(raw.metadataVersion) && raw.metadataVersion >= 0
+            ? JSON.stringify([raw.id, raw.metadataVersion, fingerprintKey(key.encryptionKey, key.encryptionVariant)])
+            : null;
+        if (cacheKey !== null && slimMetadataCache.has(cacheKey)) {
+            const hit = slimMetadataCache.get(cacheKey)!;
+            // Refresh LRU order
+            slimMetadataCache.delete(cacheKey);
+            slimMetadataCache.set(cacheKey, hit);
+            return hit;
+        }
+        let decrypted: unknown;
+        try {
+            decrypted = decrypt(key.encryptionKey, key.encryptionVariant, decodeBase64(raw.metadata));
+        } catch {
+            return null;
+        }
+        const slim = projectSlimMetadata(decrypted);
+        if (cacheKey !== null && slim !== null) {
+            if (slimMetadataCache.size >= METADATA_CACHE_MAX_ENTRIES) {
+                const oldestKey = slimMetadataCache.keys().next().value;
+                if (oldestKey !== undefined) slimMetadataCache.delete(oldestKey);
+            }
+            slimMetadataCache.set(cacheKey, slim);
+        }
+        return slim;
+    };
+
+    // Singleflight coalescing for history() prevents concurrent goalProjectRead/goalTaskHistory bursts
+    // from triggering N simultaneous full `/v2/sessions` scans and multi-GB V8 spikes, while preserving
+    // conversationCatalog()'s own per-project snapshot isolation.
+    let inFlightHistoryCatalog: Promise<HistorySession[]> | null = null;
     const readCatalog = async (maxBytes?: number) => {
         const sessions: HistorySession[] = [];
         let bytes = 2;
@@ -31,14 +140,16 @@ export function createProjectGoalRuntime(options: {
         // that an older Task has never been executed. There are no timers.
         do {
             const response = await axios.get(`${options.serverUrl}/v2/sessions`, {
-                params: { limit: 200, ...(cursor ? { cursor } : {}) }, headers, timeout: 15000,
+                params: { limit: 200, view: 'catalog', ...(cursor ? { cursor } : {}) }, headers, timeout: 15000,
             });
             if (!Array.isArray(response.data.sessions)) throw new Error('Invalid session catalog');
             for (const row of response.data.sessions) {
-                const header = { id: row.id, metadata: row.metadata, metadataVersion: row.metadataVersion,
+                const header: HistorySession = { id: row.id, metadata: row.metadata, metadataVersion: row.metadataVersion,
                     dataEncryptionKey: row.dataEncryptionKey ?? null, seq: row.seq, updatedAt: row.updatedAt, active: row.active };
-                bytes += Buffer.byteLength(JSON.stringify(header)) + 1;
-                if (maxBytes !== undefined && bytes > maxBytes) throw new Error('Conversation catalog snapshot byte limit exceeded');
+                if (maxBytes !== undefined) {
+                    bytes += Buffer.byteLength(JSON.stringify(header)) + 1;
+                    if (bytes > maxBytes) throw new Error('Conversation catalog snapshot byte limit exceeded');
+                }
                 sessions.push(header);
             }
             if (!response.data.hasNext) break;
@@ -48,13 +159,22 @@ export function createProjectGoalRuntime(options: {
         } while (cursor);
         return sessions;
     };
+    const readHistoryCatalog = (): Promise<HistorySession[]> => {
+        if (inFlightHistoryCatalog) return inFlightHistoryCatalog;
+        const promise = readCatalog().finally(() => {
+            if (inFlightHistoryCatalog === promise) {
+                inFlightHistoryCatalog = null;
+            }
+        });
+        inFlightHistoryCatalog = promise;
+        return promise;
+    };
     const index = createProjectConversationIndex({ serverUrl: options.serverUrl, machineId: options.machineId, path: options.indexPath, encryption: options.indexEncryption });
     const classify = (raw: Readonly<ProjectConversationRawHeader>): GoalProjectConversationCandidate | null | undefined => {
         const key = encryptionFor(raw.id);
         if (!key) return undefined;
-        let value: any;
-        try { value = decrypt(key.encryptionKey, key.encryptionVariant, decodeBase64(raw.metadata)); } catch { return undefined; }
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+        const value = readSlimMetadata(raw, key);
+        if (!value) return undefined;
         if (value.machineId === undefined || value.machineId === null || value.machineId === '') return null;
         if (typeof value.machineId !== 'string') return undefined;
         if (value.machineId !== options.machineId) return null;
@@ -72,7 +192,7 @@ export function createProjectGoalRuntime(options: {
         entries: await index.classify(rows, classify, generation), ...(index.supported ? { indexSupported: true as const } : {}),
     }));
     return {
-        disposeConversationCatalog: () => { catalog.dispose(); index.dispose(); },
+        disposeConversationCatalog: () => { catalog.dispose(); index.dispose(); slimMetadataCache.clear(); inFlightHistoryCatalog = null; },
         conversationCatalog: (projectPath, input) => catalog.page(projectPath, input),
         conversationIndex: async (projectPath, input) => {
             const rows = catalog.read(projectPath, input.snapshotId, input.catalogFingerprint);
@@ -95,7 +215,9 @@ export function createProjectGoalRuntime(options: {
         history: async (featurePath, tasks, historyOptions) => {
             const sessions = historyOptions?.snapshotId
                 ? catalog.read(featurePath, historyOptions.snapshotId, historyOptions.catalogFingerprint)
-                : await readCatalog();
+                : (historyOptions?.fresh || historyOptions?.headerCandidates)
+                    ? await readCatalog()
+                    : await readHistoryCatalog();
             const candidates = historyOptions?.headerCandidates;
             const candidateById = candidates ? new Map(candidates.map(candidate => [candidate.sessionId, candidate])) : undefined;
             if (candidates) {
@@ -113,18 +235,37 @@ export function createProjectGoalRuntime(options: {
                     if (raw.metadataVersion !== candidate.metadataVersion) throw new Error('Session metadata changed; refresh conversations');
                 }
             }
+            const overrideById = historyOptions?.associationOverrides ? new Map<string, NonNullable<typeof historyOptions.associationOverrides>[number]>() : undefined;
+            if (overrideById && historyOptions?.associationOverrides) {
+                for (const row of historyOptions.associationOverrides) {
+                    if (!overrideById.has(row.sessionId)) overrideById.set(row.sessionId, row);
+                }
+            }
+            const realpathCache = new Map<string, string>();
+            const resolveDirectory = async (path: string): Promise<string> => {
+                const cached = realpathCache.get(path);
+                if (cached !== undefined) return cached;
+                const resolved = await realpath(path).catch(() => path);
+                realpathCache.set(path, resolved);
+                return resolved;
+            };
             const result: ProjectSession[] = [];
             for (const raw of sessions) {
                 const candidate = candidateById?.get(raw.id);
-                const override = historyOptions?.associationOverrides?.find(row => row.sessionId === raw.id);
+                const override = overrideById?.get(raw.id);
                 // A durable reassociation can precede its encrypted metadata projection, so old header filters must not hide its current owner.
                 if (candidateById && !candidate && !override?.target) continue;
                 const encryption = candidate ? null : encryptionFor(raw.id);
                 if (!candidate && !encryption) { if (historyOptions?.headersOnly) throw new Error('Complete session history encryption is unavailable'); continue; }
-                const metadata: Metadata | null = candidate ? { path: candidate.directory, machineId: options.machineId,
-                    ...(candidate.featurePath ? { goalBoard: { featurePath: candidate.featurePath, ...(candidate.taskId ? { taskId: candidate.taskId } : {}) } } : {}),
-                    lifecycleState: candidate.lifecycleState } as Metadata
-                    : decrypt(encryption!.encryptionKey, encryption!.encryptionVariant, decodeBase64(raw.metadata)) as Metadata | null;
+                let metadata: Metadata | null;
+                if (candidate) {
+                    metadata = { path: candidate.directory, machineId: options.machineId,
+                        ...(candidate.featurePath ? { goalBoard: { featurePath: candidate.featurePath, ...(candidate.taskId ? { taskId: candidate.taskId } : {}) } } : {}),
+                        lifecycleState: candidate.lifecycleState } as Metadata;
+                } else {
+                    const slim = readSlimMetadata(raw, encryption!);
+                    metadata = slim ? cloneSlimMetadata(slim) : null;
+                }
                 if (!metadata) { if (historyOptions?.headersOnly) throw new Error('Complete session history could not be decrypted'); continue; }
                 if (metadata.machineId !== options.machineId || typeof metadata.path !== 'string') continue;
                 if (override) {
@@ -134,7 +275,7 @@ export function createProjectGoalRuntime(options: {
                     metadata.goalAssociationSuppressed = override.suppressAutomatic;
                 }
                 if (override && !override.target) continue;
-                const directory = await realpath(metadata.path).catch(() => metadata.path);
+                const directory = await resolveDirectory(metadata.path);
                 const task = tasks.find(task => {
                     const directories = task.directories ?? [task.directory];
                     const binding = metadata.goalBoard;

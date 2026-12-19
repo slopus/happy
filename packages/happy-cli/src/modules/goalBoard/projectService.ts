@@ -34,7 +34,7 @@ export type ProjectGoalDependencies = {
     now?: () => number;
     spawn: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
     send: (sessionId: string, prompt: string, localId: string) => Promise<void>;
-    history: (featurePath: string, tasks: Array<{ id: string; directory: string; title?: string; directories?: string[]; sessionIds?: string[]; featurePath?: string }>, options?: { associationOverrides?: GoalAssociationState[]; headersOnly?: true; headerCandidates?: GoalProjectConversationCandidate[]; catalogFingerprint?: string; snapshotId?: string }) => Promise<ProjectSession[]>;
+    history: (featurePath: string, tasks: Array<{ id: string; directory: string; title?: string; directories?: string[]; sessionIds?: string[]; featurePath?: string }>, options?: { associationOverrides?: GoalAssociationState[]; headersOnly?: true; headerCandidates?: GoalProjectConversationCandidate[]; catalogFingerprint?: string; snapshotId?: string; fresh?: true }) => Promise<ProjectSession[]>;
     disposeConversationCatalog?: () => void;
     conversationCatalog?: (projectPath: string, input: { snapshotId?: string; cursor?: string; format?: 'manifest'; sessionIds?: string[] }) => Promise<GoalProjectConversationCatalogPage | GoalProjectConversationCatalogManifestPage>;
     conversationIndex?: (projectPath: string, input: { snapshotId: string; catalogFingerprint: string; entries: GoalProjectConversationIndexEntry[] }) => Promise<{ success: true }>;
@@ -514,7 +514,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         const operation = (async (): Promise<SpawnSessionResult> => {
             const file = join(state, data.action === 'execute' ? 'execution.json' : `chat-${digest(data.requestId)}.json`);
             if (data.action === 'execute') {
-                const historical = await taskHistory(task, entry, await historyWithAssociations(entry.featurePath, [await historyTask(task)]));
+                const historical = await taskHistory(task, entry, await historyWithAssociations(entry.featurePath, [await historyTask(task)], { fresh: true }));
                 const prior = historical.find(session => session.executed);
                 if (prior || ['running', 'review', 'done'].includes(task.status)) {
                     await claim(file, { requestId: 'historical', directory, state: 'historical', sessionId: prior?.sessionId, createdAt: Date.now() });

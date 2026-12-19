@@ -162,3 +162,91 @@ it('uses durable association overrides before stale encrypted header filtering a
     const removed = await runtime().history('/new', [{ id: target.taskId, directory: metadata.path }], { ...options, associationOverrides: [{ ...association, revision: 2, target: null, metadataBinding: null, suppressAutomatic: true }] });
     expect(removed).toEqual([]);
 });
+
+it('coalesces concurrent history catalog scans with view=catalog and caches slim metadata by metadataVersion', async () => {
+    let releasePage!: () => void;
+    const gate = new Promise<void>((resolve) => { releasePage = resolve; });
+    const bloatedMeta = {
+        ...metadata,
+        name: 'Slim title',
+        skills: Array.from({ length: 100 }, (_, i) => ({ name: `skill-${i}`, description: 'x'.repeat(200) })),
+        models: Array.from({ length: 20 }, (_, i) => ({ id: `model-${i}`, label: 'y'.repeat(200) })),
+    };
+    const v1Row = { ...row('cached-session', 0, bloatedMeta as any), metadataVersion: 1 };
+    const v2Row = { ...row('cached-session', 0, { ...metadata, name: 'Updated title' } as any), metadataVersion: 2 };
+
+    let version = 1;
+    vi.mocked(axios.get).mockImplementation(async () => {
+        if (version === 1) await gate;
+        return { data: { sessions: [version === 1 ? v1Row : v2Row], hasNext: false } };
+    });
+
+    const adapter = runtime();
+    const p1 = adapter.history('/archive/feature', [{ id: 'task', directory: metadata.path }], { headersOnly: true });
+    const p2 = adapter.history('/archive/feature', [{ id: 'task', directory: metadata.path }], { headersOnly: true });
+    const p3 = adapter.history('/archive/feature', [{ id: 'task', directory: metadata.path }], { headersOnly: true });
+    releasePage();
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+
+    // All three concurrent callers shared one `/v2/sessions?view=catalog` fetch
+    expect(axios.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(axios.get).mock.calls[0]?.[1]?.params).toMatchObject({ limit: 200, view: 'catalog' });
+    expect(r1[0]?.title).toBe('Slim title');
+    expect(r2[0]?.title).toBe('Slim title');
+    expect(r3[0]?.title).toBe('Slim title');
+    // Heavy skills/models fields are stripped from projected metadata
+    expect((r1[0]?.metadata as any).skills).toBeUndefined();
+    expect((r1[0]?.metadata as any).models).toBeUndefined();
+
+    // When metadataVersion increments on a subsequent read, cache reflects the new revision immediately
+    version = 2;
+    const r4 = await adapter.history('/archive/feature', [{ id: 'task', directory: metadata.path }], { headersOnly: true });
+    expect(axios.get).toHaveBeenCalledTimes(2);
+    expect(r4[0]?.title).toBe('Updated title');
+});
+
+it('bypasses singleflight for fresh reads, recovers after rejection, and keeps cached metadata immutable across overrides', async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const v1Row = { ...row('immutable-session', 0, { ...metadata, goalBoard: { featurePath: '/archive/feature', taskId: 'orig-task' } } as any), metadataVersion: 3 };
+    let callCount = 0;
+    vi.mocked(axios.get).mockImplementation(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+            await firstGate;
+            throw new Error('transient network failure');
+        }
+        return { data: { sessions: [v1Row], hasNext: false } };
+    });
+
+    const adapter = runtime();
+    const failing = adapter.history('/archive/feature', [{ id: 'orig-task', directory: metadata.path }], { headersOnly: true });
+    // Fresh read must not coalesce onto the blocked/failing in-flight scan
+    const freshResult = await adapter.history('/archive/feature', [{ id: 'orig-task', directory: metadata.path }], { headersOnly: true, fresh: true });
+    expect(freshResult.map(s => s.sessionId)).toEqual(['immutable-session']);
+    expect(callCount).toBe(2);
+
+    releaseFirst();
+    await expect(failing).rejects.toThrow('transient network failure');
+
+    // Subsequent non-fresh call recovers cleanly after the previous singleflight rejected
+    const recovered = await adapter.history('/archive/feature', [{ id: 'rebound-task', directory: metadata.path }], {
+        headersOnly: true,
+        associationOverrides: [{
+            sessionId: 'immutable-session',
+            revision: 1,
+            target: { kind: 'task', projectPath: '/archive', featurePath: '/archive/feature', taskId: 'rebound-task', title: 'Rebound', projectTitle: 'Proj' },
+            source: 'manual',
+            suppressAutomatic: false,
+            metadataBinding: { featurePath: '/archive/feature', taskId: 'rebound-task' },
+            updatedAt: 1,
+        }],
+    });
+    expect(recovered.map(s => s.sessionId)).toEqual(['immutable-session']);
+    expect(recovered[0]?.metadata.goalBoard?.taskId).toBe('rebound-task');
+
+    // Without override, the cached slim metadata still has the original taskId (not mutated)
+    const afterOverride = await adapter.history('/archive/feature', [{ id: 'orig-task', directory: metadata.path }], { headersOnly: true });
+    expect(afterOverride.map(s => s.sessionId)).toEqual(['immutable-session']);
+    expect(afterOverride[0]?.metadata.goalBoard?.taskId).toBe('orig-task');
+});

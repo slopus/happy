@@ -324,4 +324,53 @@ describe('SystemHealthMonitor.web overlay & focus contract', () => {
         } as any;
         expect(isEventOwnedByHealthPopover({}, {}, fakeDoc.body, fakeDoc)).toBe(false);
     });
+
+    it('coalesces burst scroll/transition events into a single rAF layout measurement', () => {
+        const queuedRafs: Array<() => void> = [];
+        (window as any).requestAnimationFrame = vi.fn((cb: () => void) => {
+            queuedRafs.push(cb);
+            return queuedRafs.length;
+        });
+        const getBoundingClientRect = vi.fn(() => ({ left: 0, right: 52, top: 400, bottom: 444 }));
+        const triggerNode = { focus: vi.fn(), isConnected: true, getBoundingClientRect };
+        const triggerRef = { current: triggerNode };
+        const popoverRef = { current: { contains: () => false } };
+
+        let tree!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            tree = TestRenderer.create(
+                <SystemHealthRailEntry
+                    open
+                    onOpenChange={vi.fn()}
+                    triggerRef={triggerRef}
+                    popoverRef={popoverRef}
+                />,
+                { createNodeMock: (el: any) => (el.props?.testID === 'sidebar-system-health-button' ? triggerNode : null) },
+            );
+        });
+        // Flush initial mount rAF
+        act(() => {
+            while (queuedRafs.length) queuedRafs.shift()?.();
+        });
+        getBoundingClientRect.mockClear();
+        ((window as any).requestAnimationFrame as ReturnType<typeof vi.fn>).mockClear();
+
+        // Fire 20 capture-phase scroll + transitionend events before next frame
+        act(() => {
+            for (let i = 0; i < 10; i++) {
+                for (const { fn } of listeners.scroll || []) fn({});
+                for (const { fn } of listeners.transitionend || []) fn({});
+            }
+        });
+        // Zero synchronous reflows during event burst, and only 1 rAF queued
+        expect(getBoundingClientRect).toHaveBeenCalledTimes(0);
+        expect((window as any).requestAnimationFrame).toHaveBeenCalledTimes(1);
+
+        act(() => {
+            while (queuedRafs.length) queuedRafs.shift()?.();
+        });
+        expect(getBoundingClientRect).toHaveBeenCalledTimes(1);
+
+        act(() => { tree.unmount(); });
+    });
 });

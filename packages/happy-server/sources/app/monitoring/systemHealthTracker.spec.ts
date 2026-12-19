@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SystemHealthTracker } from './systemHealthTracker';
+import { SystemHealthTracker, adjustEventLoopLagMs } from './systemHealthTracker';
 import type { MachineHealthSnapshot } from '@slopus/happy-wire';
 
 const sampleMachine: MachineHealthSnapshot = {
@@ -112,5 +112,14 @@ describe('SystemHealthTracker', () => {
         } finally {
             tracker.dispose();
         }
+    });
+
+    it('subtracts histogram resolution baseline deterministically and clamps bounds', () => {
+        expect(adjustEventLoopLagMs(22.1 * 1e6, 20)).toBe(2.1);
+        expect(adjustEventLoopLagMs(18.5 * 1e6, 20)).toBe(0);
+        expect(adjustEventLoopLagMs(170 * 1e6, 20)).toBe(150);
+        expect(adjustEventLoopLagMs(900_000 * 1e6, 20)).toBe(600_000);
+        expect(adjustEventLoopLagMs(-5)).toBeNull();
+        expect(adjustEventLoopLagMs(Number.NaN)).toBeNull();
     });
 });

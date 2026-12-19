@@ -177,4 +177,41 @@ describe('sessionRoutes — GET /v2/sessions/:sessionId', () => {
             select: expect.objectContaining({ messages: expect.objectContaining({ orderBy: { seq: 'desc' }, take: 1, select: expect.objectContaining({ content: true, createdAt: true }) }) }),
         }));
     });
+
+    it('supports lean view=catalog on GET /v2/sessions without selecting agentState or messages', async () => {
+        const { agentState: _a, agentStateVersion: _av, messages: _m, ...catalogRow } = ownedSessionRow();
+        setSessionRows([catalogRow]);
+        app = await createApp();
+
+        const response = await app.inject({
+            method: 'GET',
+            url: '/v2/sessions?limit=50&view=catalog',
+            headers: { authorization: 'Bearer user-1' },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            sessions: [{
+                id: 'session-1',
+                seq: 3,
+                metadata: 'encrypted-metadata',
+                metadataVersion: 4,
+                agentState: null,
+                agentStateVersion: 0,
+                dataEncryptionKey: 'AQID',
+                active: true,
+                activeAt: 1_788_523_201_000,
+                createdAt: 1_788_523_200_000,
+                updatedAt: 1_788_523_201_000,
+                lastMessage: null,
+            }],
+            nextCursor: null,
+            hasNext: false,
+        });
+        const callArgs = dbMock.session.findMany.mock.calls[0] as unknown as [{ select?: Record<string, unknown> }] | undefined;
+        const selectArg = callArgs?.[0]?.select;
+        expect(selectArg).toBeDefined();
+        expect(selectArg).not.toHaveProperty('agentState');
+        expect(selectArg).not.toHaveProperty('messages');
+    });
 });

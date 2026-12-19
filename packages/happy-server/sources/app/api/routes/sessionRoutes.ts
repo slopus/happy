@@ -11,23 +11,48 @@ import { replaceSessionHistoryDependencies, SessionDeleteBlockedError } from "@/
 import { afterTx, inTx } from "@/storage/inTx";
 import { SessionHistoryDependenciesSchema } from "@slopus/happy-wire";
 
-const sessionSnapshotSelect = {
+const sessionCatalogSelect = {
     id: true,
     seq: true,
     createdAt: true,
     updatedAt: true,
     metadata: true,
     metadataVersion: true,
-    agentState: true,
-    agentStateVersion: true,
     dataEncryptionKey: true,
     active: true,
     lastActiveAt: true,
+} satisfies Prisma.SessionSelect;
+
+type SessionCatalogRow = Prisma.SessionGetPayload<{ select: typeof sessionCatalogSelect }>;
+
+const sessionSnapshotSelect = {
+    ...sessionCatalogSelect,
+    agentState: true,
+    agentStateVersion: true,
     // One encrypted tail lets clients recover the original thread time without loading history.
     messages: { orderBy: { seq: 'desc' }, take: 1, select: { id: true, seq: true, localId: true, content: true, createdAt: true, updatedAt: true } },
 } satisfies Prisma.SessionSelect;
 
 type SessionSnapshotRow = Prisma.SessionGetPayload<{ select: typeof sessionSnapshotSelect }>;
+
+function serializeSessionCatalogRow(
+    session: SessionCatalogRow,
+) {
+    return {
+        id: session.id,
+        seq: session.seq,
+        metadata: session.metadata,
+        metadataVersion: session.metadataVersion,
+        agentState: null,
+        agentStateVersion: 0,
+        dataEncryptionKey: session.dataEncryptionKey ? Buffer.from(session.dataEncryptionKey).toString('base64') : null,
+        active: session.active,
+        activeAt: session.lastActiveAt.getTime(),
+        createdAt: session.createdAt.getTime(),
+        updatedAt: session.updatedAt.getTime(),
+        lastMessage: null,
+    };
+}
 
 function serializeSessionSnapshot(
     session: SessionSnapshotRow,
@@ -107,12 +132,13 @@ export function sessionRoutes(app: Fastify) {
             querystring: z.object({
                 cursor: z.string().optional(),
                 limit: z.coerce.number().int().min(1).max(200).default(50),
-                changedSince: z.coerce.number().int().positive().optional()
+                changedSince: z.coerce.number().int().positive().optional(),
+                view: z.enum(['full', 'catalog']).optional(),
             }).optional()
         }
     }, async (request, reply) => {
         const userId = request.userId;
-        const { cursor, limit = 50, changedSince } = request.query || {};
+        const { cursor, limit = 50, changedSince, view } = request.query || {};
 
         // Decode cursor - simple ID-based cursor
         let cursorSessionId: string | undefined;
@@ -143,6 +169,26 @@ export function sessionRoutes(app: Fastify) {
 
         // Always sort by ID descending for consistent pagination
         const orderBy = { id: 'desc' as const };
+
+        if (view === 'catalog') {
+            const sessions = await db.session.findMany({
+                where,
+                orderBy,
+                take: limit + 1,
+                select: sessionCatalogSelect,
+            });
+            const hasNext = sessions.length > limit;
+            const resultSessions = hasNext ? sessions.slice(0, limit) : sessions;
+            let nextCursor: string | null = null;
+            if (hasNext && resultSessions.length > 0) {
+                nextCursor = `cursor_v1_${resultSessions[resultSessions.length - 1].id}`;
+            }
+            return reply.send({
+                sessions: resultSessions.map((session) => serializeSessionCatalogRow(session)),
+                nextCursor,
+                hasNext,
+            });
+        }
 
         const sessions = await db.session.findMany({
             where,
