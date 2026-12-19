@@ -78,6 +78,8 @@ public enum SidebarRows {
             row.muted = muted
             row.isSubtask = subtask
             if kind == "bot", let owner {
+                // A bot is named by its own name, never its conversation's title.
+                row.titled = owner.name?.isEmpty == false
                 row.editable = owner.editable == true
                 row.canRename = owner.canRename == true
             }

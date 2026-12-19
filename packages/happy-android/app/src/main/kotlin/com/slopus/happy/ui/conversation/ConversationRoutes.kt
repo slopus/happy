@@ -52,6 +52,7 @@ import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.TaskAccess
 import com.slopus.happy.agent.string
+import com.slopus.happy.agent.botName
 import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.chat.obj
 import com.slopus.happy.connection.RequestCategory
@@ -667,14 +668,18 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val formTray = remember(session, conversation) {
         com.slopus.happy.ui.forms.FormTrayState(session.genuiForms.source { formDevice(graph) })
     }
-    val shownState = remember(state, formsHere, formsAgent) {
+    // A bot's conversation is headed by the bot's name, as its row is, renamed as the bot is.
+    val botName by remember(session, conversation) { session.feed.map { it.botName(conversation.agentId) }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(session.feed.value.botName(conversation.agentId))
+    val shownState = remember(state, formsHere, formsAgent, botName) {
+        val named = if (state.botName == botName) state else state.copy(botName = botName)
         if (formsAgent == null) {
-            state
+            named
         } else {
             val byCall = com.slopus.happy.forms.FormRows.byCall(formsHere)
-            state.copy(
-                rows = com.slopus.happy.forms.FormRows.replace(state.rows, byCall),
-                question = state.question?.takeUnless { com.slopus.happy.forms.FormRows.raised(it.id, byCall) },
+            named.copy(
+                rows = com.slopus.happy.forms.FormRows.replace(named.rows, byCall),
+                question = named.question?.takeUnless { com.slopus.happy.forms.FormRows.raised(it.id, byCall) },
             )
         }
     }

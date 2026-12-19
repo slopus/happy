@@ -561,6 +561,10 @@ fun AgentFeed.withoutEmptyBots(): AgentFeed {
     return copy(rows = rows.filterIndexed { i, _ -> i != at })
 }
 
+/** The name of the bot whose own conversation is [agentId] (its row's, a rename on its way too); null for anything else. */
+fun AgentFeed.botName(agentId: String): String? =
+    rows.firstNotNullOfOrNull { row -> (row as? AgentFeedRow.Conversation)?.takeIf { it.botId != null && it.agentId == agentId }?.title?.takeIf { it.isNotBlank() } }
+
 /** The Chief of Staff's name as the computer calls it: the `chief_of_staff` bot's ([AgentFeedRow.Conversation.happy]); null until listed or unnamed. */
 fun AgentFeed.chiefOfStaffName(): String? =
     rows.firstNotNullOfOrNull { row -> (row as? AgentFeedRow.Conversation)?.takeIf { it.happy }?.title?.takeIf { it.isNotBlank() } }
