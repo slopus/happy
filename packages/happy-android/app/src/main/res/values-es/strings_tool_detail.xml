@@ -37,7 +37,7 @@
     <string name="tool_review_unproven">Sin revisar</string>
     <string name="tool_review_why">Motivo</string>
     <string name="tool_review_timed_out">La revisión agotó el tiempo</string>
-    <string name="tool_review_unavailable">El revisor no estaba disponible</string>
+    <string name="tool_review_unavailable">La revisión no estaba disponible</string>
     <string name="tool_review_risk">Riesgo</string>
     <string name="tool_review_asked">Pedido</string>
     <string name="tool_review_access">Acceso</string>

@@ -10,7 +10,7 @@
     <string name="provider_accounts_in_progress">En curso</string>
     <string name="provider_accounts_update_token">Actualizar token</string>
     <string name="provider_accounts_footer">Iniciar sesión aquí da a esta cuenta un inicio de sesión que solo usa Happy, así que deja de usar el del sistema.</string>
-    <string name="provider_accounts_owner_only">Solo el propietario del equipo puede cambiar cómo inician sesión las cuentas.</string>
+    <string name="provider_accounts_owner_only">Solo quien tiene el rol de titular del equipo puede cambiar cómo inician sesión las cuentas.</string>
     <string name="provider_accounts_not_installed">Instala %1$s en el ordenador para iniciar sesión.</string>
     <string name="provider_accounts_computer_only">Esta cuenta inicia sesión en el ordenador, no desde un teléfono.</string>
     <string name="provider_accounts_empty">Ninguna cuenta inicia sesión con una suscripción.</string>
