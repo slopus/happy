@@ -30,6 +30,8 @@ export const GEMINI_TIMEOUTS = {
   init: 120_000,
   /** Standard tool call timeout */
   toolCall: 120_000,
+  /** Long-running shell/command execution timeout */
+  execute: 30 * 60_000,
   /** Investigation tools (codebase_investigator) can run for a long time */
   investigation: 600_000,
   /** Think tools are usually quick */
@@ -223,6 +225,9 @@ export class GeminiTransport implements TransportHandler {
     }
     if (toolKind === 'think') {
       return GEMINI_TIMEOUTS.think;
+    }
+    if (toolKind === 'execute') {
+      return GEMINI_TIMEOUTS.execute;
     }
     return GEMINI_TIMEOUTS.toolCall;
   }

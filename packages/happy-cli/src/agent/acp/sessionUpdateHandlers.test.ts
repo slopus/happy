@@ -3,6 +3,7 @@ import type { AgentMessage } from '@/agent/core';
 import { DefaultTransport } from '@/agent/transport';
 import { handleToolCall, handleToolCallUpdate, type HandlerContext } from './sessionUpdateHandlers';
 import { AcpSessionManager } from './AcpSessionManager';
+import { createTurnWatchdog } from './turnWatchdog';
 
 afterEach(() => vi.useRealTimers());
 
@@ -57,6 +58,82 @@ describe('standard ACP tool input', () => {
     handleToolCall({ toolCallId: 'read-2', kind: 'read', rawInput, locations: [{ path: '/repo/README.md' }] }, ctx);
     expect(rawInput).toEqual({ Path: '/repo/README.md' });
     expect(messages.find(message => message.type === 'tool-call')).toMatchObject({ args: { Path: '/repo/README.md' } });
+  });
+
+  it('keeps long-running execute and schedule tools active past 120s instead of prematurely expiring bookkeeping', () => {
+    const { ctx } = context();
+    handleToolCall({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'exec-long',
+      kind: 'execute',
+      title: 'gh pr checks 1146 --watch --interval 15',
+      rawInput: { CommandLine: 'gh pr checks 1146 --watch --interval 15', NotificationTimeoutSeconds: 600 },
+    }, ctx);
+    handleToolCall({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'sched-long',
+      kind: 'other',
+      title: 'Run schedule',
+      rawInput: { DurationSeconds: 180, Prompt: 'check status' },
+      _meta: { 'paws.acpUpdateToolName': 'schedule' },
+    }, ctx);
+
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(ctx.activeToolCalls.has('exec-long')).toBe(true);
+    expect(ctx.activeToolCalls.has('sched-long')).toBe(true);
+    expect(ctx.toolCallStartTimes.has('exec-long')).toBe(true);
+
+    // schedule(180s) expires at 180s + 5m = 8m; execute stays active until 30m
+    vi.advanceTimersByTime(3 * 60_000);
+    expect(ctx.activeToolCalls.has('sched-long')).toBe(false);
+    expect(ctx.activeToolCalls.has('exec-long')).toBe(true);
+
+    vi.advanceTimersByTime(22 * 60_000);
+    expect(ctx.activeToolCalls.has('exec-long')).toBe(false);
+  });
+
+  it('forwards explicitToolName from _meta or update.name so turnWatchdog agrees with handler budgets', () => {
+    const { ctx, messages } = context();
+    const onWarning = vi.fn();
+    const onStall = vi.fn();
+    const watchdog = createTurnWatchdog(onWarning, onStall);
+
+    handleToolCall({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'meta-run-cmd',
+      kind: 'other',
+      title: 'Run long CI watch',
+      rawInput: { CommandLine: 'gh pr checks --watch' },
+      _meta: { 'paws.acpUpdateToolName': 'run_command' },
+    }, ctx);
+    handleToolCall({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'raw-schedule',
+      kind: 'other',
+      name: 'schedule',
+      title: 'Wait 10m',
+      rawInput: { DurationSeconds: 600 },
+    }, ctx);
+
+    for (const msg of messages) watchdog.observe(msg);
+    expect(messages.find(m => m.type === 'tool-call' && m.callId === 'meta-run-cmd')).toMatchObject({
+      toolName: 'other',
+      explicitToolName: 'run_command',
+    });
+    expect(messages.find(m => m.type === 'tool-call' && m.callId === 'raw-schedule')).toMatchObject({
+      toolName: 'other',
+      explicitToolName: 'schedule',
+    });
+
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(ctx.activeToolCalls.has('meta-run-cmd')).toBe(true);
+    expect(ctx.activeToolCalls.has('raw-schedule')).toBe(true);
+    expect(onStall).not.toHaveBeenCalled();
+    expect(onWarning).toHaveBeenCalledWith(expect.objectContaining({
+      tool: 'run_command',
+      longRunningTool: true,
+    }));
+    watchdog.close();
   });
 });
 

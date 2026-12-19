@@ -12,7 +12,8 @@ import { isDeepStrictEqual } from 'node:util';
 import type { AgentMessage } from '../core';
 import type { TransportHandler } from '../transport';
 import { logger } from '@/ui/logger';
-import { normalizeAcpPlanEntries } from './acpPlan';
+import { ACP_UPDATE_TOOL_NAME_META, normalizeAcpPlanEntries } from './acpPlan';
+import { resolveToolWatchdogBudget } from './turnWatchdog';
 
 /**
  * Default timeout for idle detection after message chunks (ms)
@@ -289,8 +290,40 @@ export function startToolCall(
     logger.debug(`[AcpBackend] 🔍 Investigation tool detected - extended timeout (10min) will be used`);
   }
 
+  // Parse args before computing timeout so explicit durations (e.g. schedule/execute)
+  // can extend bookkeeping to match the turn watchdog.
+  const args = { ...parseArgsFromContent(update.rawInput ?? update.content) };
+
+  // Extract locations if present
+  if (update.locations && Array.isArray(update.locations)) {
+    args.locations = update.locations;
+  }
+
+  const rawMeta = update._meta && typeof update._meta === 'object' && !Array.isArray(update._meta)
+    ? (update._meta as Record<string, unknown>)
+    : undefined;
+  const metaToolName = typeof rawMeta?.[ACP_UPDATE_TOOL_NAME_META] === 'string' && rawMeta[ACP_UPDATE_TOOL_NAME_META].trim()
+    ? rawMeta[ACP_UPDATE_TOOL_NAME_META].trim()
+    : undefined;
+  const rawUpdateName = typeof update.name === 'string' && update.name.trim()
+    ? update.name.trim()
+    : undefined;
+  const normalizedExtractedName = typeof extractedName === 'string' && extractedName.trim()
+    ? extractedName.trim()
+    : undefined;
+  const explicitToolName = metaToolName ?? rawUpdateName ?? normalizedExtractedName;
+
   // Set timeout for tool call completion
-  const timeoutMs = ctx.transport.getToolCallTimeout?.(toolCallId, toolKindStr) ?? DEFAULT_TOOL_CALL_TIMEOUT_MS;
+  const transportTimeoutMs = ctx.transport.getToolCallTimeout?.(toolCallId, toolKindStr) ?? DEFAULT_TOOL_CALL_TIMEOUT_MS;
+  const watchdogBudget = resolveToolWatchdogBudget({
+    toolName: toolKindStr || realToolName,
+    explicitToolName,
+    title: typeof update.title === 'string' ? update.title : undefined,
+    args,
+  });
+  const timeoutMs = watchdogBudget.longRunningTool
+    ? Math.max(transportTimeoutMs, watchdogBudget.inactivityMs)
+    : transportTimeoutMs;
 
   if (!ctx.toolCallTimeouts.has(toolCallId)) {
     const timeout = setTimeout(() => {
@@ -319,14 +352,6 @@ export function startToolCall(
   // Emit running status
   ctx.emit({ type: 'status', status: 'running' });
 
-  // Parse args and emit tool-call event
-  const args = { ...parseArgsFromContent(update.rawInput ?? update.content) };
-
-  // Extract locations if present
-  if (update.locations && Array.isArray(update.locations)) {
-    args.locations = update.locations;
-  }
-
   // Log investigation tool objective
   if (isInvestigation && args.objective) {
     logger.debug(`[AcpBackend] 🔍 Investigation tool objective: ${String(args.objective).substring(0, 100)}...`);
@@ -335,6 +360,7 @@ export function startToolCall(
   ctx.emit({
     type: 'tool-call',
     toolName: toolKindStr || 'unknown',
+    ...(explicitToolName ? { explicitToolName } : {}),
     ...(typeof update.title === 'string' && update.title.trim() ? { title: update.title } : {}),
     args,
     callId: toolCallId,

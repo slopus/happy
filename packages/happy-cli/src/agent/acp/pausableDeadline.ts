@@ -1,11 +1,12 @@
 export type PausableDeadline = {
   pause(): () => void;
-  reset(): void;
+  reset(nextBudgetMs?: number): void;
   cancel(): void;
 };
 
 /** One local-work budget. Overlapping external waits pause it until the last release. */
 export function createPausableDeadline(budgetMs: number, onTimeout: () => void): PausableDeadline {
+  let currentBudgetMs = budgetMs;
   let remaining = budgetMs;
   let resumedAt = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -29,10 +30,13 @@ export function createPausableDeadline(budgetMs: number, onTimeout: () => void):
   resume();
 
   return {
-    reset() {
+    reset(nextBudgetMs?: number) {
       if (closed) return;
       clearTimer();
-      remaining = budgetMs;
+      if (nextBudgetMs !== undefined && Number.isFinite(nextBudgetMs) && nextBudgetMs > 0) {
+        currentBudgetMs = nextBudgetMs;
+      }
+      remaining = currentBudgetMs;
       if (pauses === 0) resume();
     },
     pause() {

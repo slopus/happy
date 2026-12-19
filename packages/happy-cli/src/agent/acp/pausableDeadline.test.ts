@@ -83,4 +83,40 @@ describe('ACP local root work deadline', () => {
     expect(timeout).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('updates its budget dynamically via reset(nextBudgetMs) while honoring pauses', () => {
+    const timeout = vi.fn();
+    const deadline = createPausableDeadline(5 * minute, timeout);
+    vi.advanceTimersByTime(4 * minute);
+    deadline.reset(30 * minute);
+    vi.advanceTimersByTime(10 * minute);
+    expect(timeout).not.toHaveBeenCalled();
+
+    const release = deadline.pause();
+    deadline.reset(5 * minute);
+    vi.advanceTimersByTime(10 * minute);
+    expect(timeout).not.toHaveBeenCalled();
+    release();
+    vi.advanceTimersByTime(5 * minute - 1);
+    expect(timeout).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(timeout).toHaveBeenCalledOnce();
+  });
+
+  it('ignores non-positive or non-finite budgets in reset() and never revives closed deadlines', () => {
+    const timeout = vi.fn();
+    const deadline = createPausableDeadline(3 * minute, timeout);
+    for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      deadline.reset(invalid);
+    }
+    vi.advanceTimersByTime(3 * minute - 1);
+    expect(timeout).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(timeout).toHaveBeenCalledOnce();
+
+    deadline.reset(10 * minute);
+    vi.advanceTimersByTime(20 * minute);
+    expect(timeout).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

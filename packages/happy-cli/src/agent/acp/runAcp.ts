@@ -2018,12 +2018,20 @@ export async function runAcp(opts: {
         activeRoot = null;
         continue;
       }
-      const watchdog = createTurnWatchdog(tool => {
-        const subject = tool ? `${agentDisplayName} (${tool})` : agentDisplayName;
-        session.sendSessionEvent({ type: 'message', message: `${subject} 已有 2 分钟没有新进展。可检查执行设备上的权限弹窗，或点击停止。连续 5 分钟无进展将自动停止。` });
-      }, () => {
+      const formatWatchdogMinutes = (ms: number) => Math.max(1, Math.round(ms / 60_000));
+      const watchdog = createTurnWatchdog(notice => {
+        const subject = notice.tool ? `${agentDisplayName} (${notice.tool})` : agentDisplayName;
+        const warnMinutes = formatWatchdogMinutes(notice.warningMs);
+        const stallMinutes = formatWatchdogMinutes(notice.inactivityMs);
+        const message = notice.longRunningTool
+          ? `${subject} 已持续 ${warnMinutes} 分钟未收到新进展（长耗时命令或定时等待期间可能不会实时回传输出）。如确认卡住可点击停止，连续 ${stallMinutes} 分钟无进展将自动停止。`
+          : `${subject} 已有 ${warnMinutes} 分钟没有新进展。可检查执行设备上的权限弹窗，或点击停止。连续 ${stallMinutes} 分钟无进展将自动停止。`;
+        session.sendSessionEvent({ type: 'message', message });
+      }, stall => {
         root.stalled = true;
-        session.sendSessionEvent({ type: 'message', message: `${agentDisplayName} 连续 5 分钟没有新进展，正在停止本轮任务。` });
+        const subject = stall.longRunningTool && stall.tool ? `${agentDisplayName} (${stall.tool})` : agentDisplayName;
+        const stallMinutes = formatWatchdogMinutes(stall.inactivityMs);
+        session.sendSessionEvent({ type: 'message', message: `${subject} 连续 ${stallMinutes} 分钟没有新进展，正在停止本轮任务。` });
         void handleAbort().catch(error => watchdog.interrupt(error));
       });
       root.watchdog = watchdog;

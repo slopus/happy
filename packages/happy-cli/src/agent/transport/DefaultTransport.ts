@@ -23,6 +23,8 @@ const DEFAULT_TIMEOUTS = {
   init: 60_000,
   /** Default tool call timeout: 2 minutes */
   toolCall: 120_000,
+  /** Long-running shell/command execution timeout: 30 minutes */
+  execute: 30 * 60_000,
   /** Investigation tool timeout: 10 minutes */
   investigation: 600_000,
   /** Think tool timeout: 30 seconds */
@@ -104,6 +106,9 @@ export class DefaultTransport implements TransportHandler {
   getToolCallTimeout(_toolCallId: string, toolKind?: string): number {
     if (toolKind === 'think') {
       return DEFAULT_TIMEOUTS.think;
+    }
+    if (toolKind === 'execute') {
+      return DEFAULT_TIMEOUTS.execute;
     }
     return DEFAULT_TIMEOUTS.toolCall;
   }

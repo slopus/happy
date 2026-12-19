@@ -1508,7 +1508,7 @@ describe('runAcp', () => {
       await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
       const plan = { type: 'event', name: 'plan', payload: { entries: [{ content: 'work', status: 'in_progress' }] } };
       emitBackend(plan);
-      emitBackend({ type: 'tool-call', toolName: 'execute', args: {}, callId: 'active' });
+      emitBackend({ type: 'tool-call', toolName: 'search', args: {}, callId: 'active' });
       await vi.advanceTimersByTimeAsync(100_000);
       emitBackend({ type: 'event', name: 'tool_progress', payload: { toolCallId: 'active' } });
       await vi.advanceTimersByTimeAsync(100_000);
@@ -1518,7 +1518,7 @@ describe('runAcp', () => {
       emitBackend({ type: 'tool-result', toolName: 'other', result: {}, callId: 'old' });
       emitBackend({ type: 'event', name: 'thinking', payload: { text: '' } });
       await vi.advanceTimersByTimeAsync(20_000);
-      expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'message', message: expect.stringContaining('execute') });
+      expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'message', message: expect.stringContaining('search') });
       mocks.backendState.cancelError = new Error('cancel transport unavailable');
       await vi.advanceTimersByTimeAsync(180_000);
       await expect(run).rejects.toThrow('cancel transport unavailable');
@@ -1526,6 +1526,88 @@ describe('runAcp', () => {
       expect(mocks.backendState.disposeCalls).toBe(1);
     } finally {
       mocks.backendState.cancelError = null;
+      finish(); await mocks.getKillHandler()!(); await run.catch(() => {});
+      vi.clearAllTimers(); vi.useRealTimers();
+    }
+  });
+
+  it('keeps long-running execute commands alive past five minutes, warns with accurate 30-minute threshold, and restores 5-minute stall detection after completion', async () => {
+    let finish!: () => void;
+    mocks.backendState.holdPrompt = new Promise(resolve => { finish = resolve; });
+    mocks.backendState.onCancel = () => mocks.backendState.holdPrompt!;
+    const run = runDelegationWorker(false);
+    void run.catch(() => {});
+    try {
+      await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      mocks.getUserMessageHandler()!({ content: { text: 'busy watch ci' } });
+      await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+      emitBackend({
+        type: 'tool-call',
+        toolName: 'execute',
+        title: 'gh pr checks 1146 --watch --interval 15',
+        args: { NotificationTimeoutSeconds: 600 },
+        callId: 'ci-watch',
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      emitBackend({ type: 'model-output', textDelta: '7/13 checks passed, continuing to wait.' });
+
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(mocks.mockSession.sendSessionEvent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'message' }));
+
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({
+        type: 'message',
+        message: expect.stringMatching(/execute.*5 分钟.*30 分钟/),
+      });
+      expect(mocks.backendState.cancelCalls).toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(7 * 60_000);
+      expect(mocks.backendState.cancelCalls).toEqual([]);
+
+      emitBackend({ type: 'tool-result', toolName: 'execute', result: 'all checks passed', callId: 'ci-watch' });
+      mocks.mockSession.sendSessionEvent.mockClear();
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+      expect(mocks.backendState.cancelCalls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.backendState.cancelCalls).toEqual(['acp-session-1']);
+      expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({
+        type: 'message',
+        message: expect.stringContaining('连续 5 分钟没有新进展'),
+      });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(endStatuses()).toEqual(['failed']);
+    } finally {
+      finish(); await mocks.getKillHandler()!(); await run.catch(() => {});
+      vi.clearAllTimers(); vi.useRealTimers();
+    }
+  });
+
+  it('aborts a genuinely wedged execute command after 30 minutes with an accurate stall message', async () => {
+    let finish!: () => void;
+    mocks.backendState.holdPrompt = new Promise(resolve => { finish = resolve; });
+    mocks.backendState.onCancel = () => mocks.backendState.holdPrompt!;
+    const run = runDelegationWorker(false);
+    void run.catch(() => {});
+    try {
+      await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      mocks.getUserMessageHandler()!({ content: { text: 'busy stuck command' } });
+      await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+      emitBackend({ type: 'tool-call', toolName: 'execute', args: {}, callId: 'stuck-exec' });
+      await vi.advanceTimersByTimeAsync(30 * 60_000 - 1);
+      expect(mocks.backendState.cancelCalls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.backendState.cancelCalls).toEqual(['acp-session-1']);
+      expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({
+        type: 'message',
+        message: expect.stringMatching(/execute.*连续 30 分钟没有新进展/),
+      });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(endStatuses()).toEqual(['failed']);
+    } finally {
       finish(); await mocks.getKillHandler()!(); await run.catch(() => {});
       vi.clearAllTimers(); vi.useRealTimers();
     }
