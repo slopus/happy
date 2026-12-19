@@ -115,6 +115,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
@@ -625,7 +626,13 @@ private fun ChatPage(
                     .pointerInput(Unit) { detectTapGestures { dismiss() } }
                     .testTag(OnboardingChatTags.LIST)
                 if (steady) {
-                    Box(transcript.verticalScroll(scroll, reverseScrolling = true)) {
+                    // Scrolled back to older rows, they are never drawn through what the lane offers: while it offers
+                    // anything the transcript is cut at its top. At rest no row is there, so nothing changes.
+                    val offering = choice != ChatInput.None || state.textShown
+                    val clipped = Modifier.drawWithContent {
+                        if (offering) clipRect(bottom = size.height - room.input) { this@drawWithContent.drawContent() } else drawContent()
+                    }
+                    Box(transcript.then(clipped).verticalScroll(scroll, reverseScrolling = true)) {
                         SteadyTranscript(
                             keys = rows.map { it.key },
                             lane = lane,
