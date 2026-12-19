@@ -950,7 +950,7 @@ internal fun openUrl(context: android.content.Context, url: String) {
 }
 
 /** The share sheet with an invite's link. */
-private fun shareLink(context: android.content.Context, link: String) {
+internal fun shareLink(context: android.content.Context, link: String) {
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, link)
     try {
         context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

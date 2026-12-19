@@ -23,8 +23,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+
+/**
+ * Whether a connection's live link runs: it is the [open] one, or its server's onboarding chat is on screen
+ * ([chatShown]), and the app is in [front]; never while its server still asks for the profile it kept ([keptProfile]).
+ */
+internal fun linkRuns(open: Boolean, chatShown: Boolean, front: Boolean, keptProfile: Boolean): Boolean = (open || chatShown) && front && !keptProfile
 
 /**
  * Every agent connection's [AgentSession], made on first use and kept while
@@ -200,6 +207,18 @@ class AgentSessions(
         synchronized(sessions) { sessions.values.toList() }.forEach { it.foregrounded() }
     }
 
+    /** Connections whose server's onboarding chat is on screen ([chatShown]). */
+    private val chats = MutableStateFlow(emptySet<String>())
+
+    /**
+     * [connectionId]'s server has its onboarding chat on screen: its live link runs as the open connection's does,
+     * while the app is in front, so the chat's setup steps hear of their gates (`onboarding.updated`) as they turn.
+     * Until [chatHidden]; a connection that is the open one is as it was either way.
+     */
+    fun chatShown(connectionId: String) = chats.update { it + connectionId }
+
+    fun chatHidden(connectionId: String) = chats.update { it - connectionId }
+
     /** [connectionId]'s session if one is running, never starting one. */
     fun running(connectionId: String): AgentSession? = synchronized(sessions) { sessions[connectionId] }
 
@@ -213,8 +232,15 @@ class AgentSessions(
                     connectionId = connectionId,
                     connections = connections,
                     cacheFile = cacheFile(connectionId),
-                    active = combine(openId, foreground, connections.accounts) { open, front, accounts ->
-                        open == connectionId && front && accounts.none { it.id == connectionId && it.needsKeptCloudProfile }
+                    // The live link: the open connection's, and that of a server whose onboarding chat is on screen.
+                    active = combine(openId, foreground, connections.accounts, chats) { open, front, accounts, chats ->
+                        val account = accounts.firstOrNull { it.id == connectionId }
+                        // A chat's server the phone isn't in (waitlisted, or to sign in to again) has no link for its chat.
+                        val chat = connectionId in chats && account != null && !account.waitlisted && !account.signInRequired
+                        linkRuns(open == connectionId, chat, front, account?.needsKeptCloudProfile == true)
+                    },
+                    opened = combine(openId, foreground, connections.accounts) { open, front, accounts ->
+                        linkRuns(open == connectionId, chatShown = false, front, accounts.any { it.id == connectionId && it.needsKeptCloudProfile })
                     },
                     parent = scope,
                     makeTransport = makeTransport,

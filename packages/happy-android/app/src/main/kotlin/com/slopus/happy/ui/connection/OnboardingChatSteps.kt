@@ -1,0 +1,182 @@
+package com.slopus.happy.ui.connection
+
+import com.slopus.happy.connection.ChatItem
+import com.slopus.happy.connection.ChatLook
+import com.slopus.happy.connection.ChatRole
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+
+/*
+ * The onboarding chat's setup steps (happy-cluster docs/onboarding-chat.md,
+ * "Setup steps"): an agent item may offer one onboarding gate's card. The
+ * card stays with that item for good and turns into its finished state
+ * where it is; the chat's own item saying what the step came to is never a
+ * bubble of its own.
+ */
+
+/** One setup step's card under the agent item that offered it. */
+data class SetupStepCard(
+    /** The agent item it belongs to. */
+    val item: String,
+    /** The gate's id, as `/v0/onboarding` names it. */
+    val step: String,
+    val focus: String? = null,
+    val phase: Phase = Phase.Pending,
+    /** A required step has no Skip. */
+    val required: Boolean = false,
+    /** Something here can do the step; false, its actions show dimmed. */
+    val acts: Boolean = true,
+) {
+    enum class Kind { Computer, Inference, GitHub, GitLab, Plugins, Teammates, Other }
+
+    /** Where the step stands. Every phase draws in the same frame. */
+    sealed interface Phase {
+        data object Pending : Phase
+
+        /** The person started it: the browser is open, the link is being made. */
+        data object Working : Phase
+
+        /** The person did their part (approved the computer's sign-in): done once the server sees the rest. */
+        data object Waiting : Phase
+
+        /** Finished, with what it came to (`Connected GitHub (sam)`). */
+        data class Done(val label: String = "") : Phase
+
+        data object Skipped : Phase
+
+        /**
+         * Offered again further down before it came to anything: this card is the earlier one, and says so.
+         * It never turns into a result.
+         */
+        data object Continued : Phase
+    }
+
+    val kind: Kind
+        get() = when {
+            step == "computer" -> Kind.Computer
+            step == "inference" -> Kind.Inference
+            step == "plugins" && focus == "github" -> Kind.GitHub
+            step == "plugins" && focus == "gitlab" -> Kind.GitLab
+            step == "plugins" -> Kind.Plugins
+            step == "teammates" -> Kind.Teammates
+            else -> Kind.Other
+        }
+
+    /** Still the person's to do or skip. */
+    val open: Boolean get() = phase == Phase.Pending || phase == Phase.Working || phase == Phase.Waiting
+
+    /** Its place in [SetupStepHost.live]: a card narrowed to one plugin follows that plugin. */
+    val key: String get() = focus?.let { "$step:$it" } ?: step
+}
+
+/**
+ * A step as the phone itself knows it between the chat's reads: what the
+ * person started here, and what they approved and the server hasn't said yet.
+ */
+data class SetupStepLive(val phase: SetupStepCard.Phase = SetupStepCard.Phase.Pending, val required: Boolean = false)
+
+/** What a card's controls ask for. */
+enum class SetupStepAction {
+    /** The step's own action: scan, sign in, connect, share. */
+    Primary,
+
+    /** The other ways to do it (the AI step's other providers). */
+    More,
+    Skip,
+
+    /** Stop what [Primary] started. */
+    Cancel,
+}
+
+/**
+ * The cards of [items], by the agent item each belongs to.
+ *
+ * A card follows what comes after it for its step: the chat's own item for
+ * the step ([ChatItem.step]) settles it with what the step came to. The
+ * step offered again before that (the person asked something in between)
+ * leaves the earlier card [SetupStepCard.Phase.Continued], for good: one
+ * card of a step is live at a time, the newest, and only it follows [live]
+ * (what the phone knows) and shows the result. No card changes size for
+ * any of it.
+ */
+fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMap(), acts: Boolean = true): Map<String, SetupStepCard> {
+    val cards = LinkedHashMap<String, SetupStepCard>()
+    items.forEachIndexed { index, item ->
+        val step = item.offersStep?.takeIf { item.role == ChatRole.Agent } ?: return@forEachIndexed
+        val known = item.offersFocus?.let { live["$step:$it"] } ?: live[step]
+        // What comes first after it: the step's result, or the step offered again.
+        val next = items.subList(index + 1, items.size).firstOrNull {
+            (it.role == ChatRole.User && it.step?.id == step) || (it.role == ChatRole.Agent && it.offersStep == step)
+        }
+        val phase = when {
+            next == null -> known?.phase ?: SetupStepCard.Phase.Pending
+            next.role == ChatRole.Agent -> SetupStepCard.Phase.Continued
+            next.step?.skipped == true -> SetupStepCard.Phase.Skipped
+            else -> SetupStepCard.Phase.Done(next.text)
+        }
+        cards[item.id] = SetupStepCard(item.id, step, item.offersFocus, phase, known?.required ?: false, acts)
+    }
+    return cards
+}
+
+/**
+ * The steps of [this] that are over, each with whether it was skipped: what a step came to, and nothing of one still
+ * open (pending, started here, waiting on the computer).
+ */
+fun Map<String, SetupStepLive>.settledSteps(): Map<String, Boolean> = buildMap {
+    for ((key, step) in this@settledSteps) when (step.phase) {
+        is SetupStepCard.Phase.Done -> put(key, false)
+        SetupStepCard.Phase.Skipped -> put(key, true)
+        else -> Unit
+    }
+}
+
+/**
+ * Calls [changed] once each time the server's word of the steps turns ([SetupStepHost.settled]): a step done or
+ * skipped, here or on another device, or one open again. Never for what it says as this starts, nor on any timer.
+ * The chat then reads again at once ([OnboardingChatModel.gateChanged]), as the server works the steps out only as a
+ * read starts.
+ */
+suspend fun SetupStepHost.eachGateChange(changed: () -> Unit) {
+    settled.drop(1).collect { changed() }
+}
+
+/**
+ * What the chat's cards and its theme input need of the app: the steps as
+ * the phone knows them, their actions, and the look shown and kept. The
+ * app's is [CloudSetupSteps]; a fixture's plays a script.
+ */
+interface SetupStepHost {
+    /** By gate id, and `gate:focus` for one plugin of the plugins step. */
+    val live: StateFlow<Map<String, SetupStepLive>>
+
+    /**
+     * The steps the server itself says are over, by [live]'s keys, each with whether it was skipped: its word alone,
+     * as this phone last read it, never what was only started here. Empty until it has said anything.
+     */
+    val settled: StateFlow<Map<String, Boolean>> get() = NothingSettled
+
+    /** False until something here can do a step (the phone signed in to the chat's server): the cards' actions show dimmed. */
+    val acts: StateFlow<Boolean>
+
+    /** The look on now ([ChatLook.id]): the one the theme input rings. */
+    val look: StateFlow<String>
+
+    /**
+     * The chat has something for the host to do, a step's card or the theme input: it gets ready (the app's signs
+     * the phone in to the chat's server). Never called for a server before the steps, whose chat stays as it was.
+     */
+    fun wake() {}
+
+    fun perform(action: SetupStepAction, card: SetupStepCard)
+
+    /** Shows [look] at once, on this phone alone: the picker's try. */
+    fun show(look: ChatLook)
+
+    /** Keeps [look] as the account's synced theme setting (`ui.theme`), so every device follows. */
+    fun keep(look: ChatLook)
+}
+
+/** A host with no server to say anything of the steps. */
+private val NothingSettled: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())

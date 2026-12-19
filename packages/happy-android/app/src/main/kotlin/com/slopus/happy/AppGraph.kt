@@ -914,6 +914,9 @@ class AppGraph(
     }
 
     /** Each agent connection's live link and cached home (AgentSessions). */
+    private fun interviewAvatar(id: String): com.slopus.happy.connection.ChatAvatar? =
+        agentSessions.session(id)?.onboarding?.flow?.value?.onboarding?.interviewAvatar
+
     val agentSessions = AgentSessions(
         onUserMessage = reviewStamps::messageSent,
         connections = agentConnections,
@@ -936,7 +939,7 @@ class AppGraph(
         notificationsDecided = { com.slopus.happy.push.notificationsDecided(appContext) },
         // The server lands people only on their own Chief of Staff (`landOn: "chief"`).
         onboardingCompleted = { connectionId, landing ->
-            onboardingWalks.completed(connectionId, if (landing != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis())
+            onboardingWalks.completed(connectionId, if (landing != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis(), interviewAvatar(connectionId))
         },
         clearPushes = { connectionId, agentId, ids ->
             agentConnections.accounts.value.firstOrNull { it.id == connectionId }?.let { com.slopus.happy.push.clearCloudPushes(appContext, it, agentId, ids) }

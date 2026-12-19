@@ -3,6 +3,7 @@ package com.slopus.happy.ui.connection
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
@@ -67,6 +68,16 @@ data class OnboardingChatState(
     val completing: Boolean = false,
     /** Several tries in a row didn't reach the server: a quiet "Reconnecting…". */
     val reconnecting: Boolean = false,
+    /** The agent's input takes words now (`text_open`): a text input, or options or a step's card that offer them too. */
+    val textOpen: Boolean = false,
+    /**
+     * A server with the setup steps (it says `text_open`, or whose face the agent has): under the transcript is one
+     * steady lane, where the options, the looks and the field come and go without moving what is above. False from a
+     * server before them: the footer as it was.
+     */
+    val steady: Boolean = false,
+    /** Whose face the agent's turns have; null from a server before the faces: no face, the transcript as it was. */
+    val avatar: ChatAvatar? = null,
 )
 
 /** What goes under the transcript now: nothing while an answer is on its way, the chat is completing, or something failed for good that isn't the answer's. */
@@ -76,6 +87,40 @@ val OnboardingChatState.shownInput: ChatInput
         problem == ChatProblem.Read || problem == ChatProblem.Limited -> ChatInput.None
         else -> input
     }
+
+/** Whether nothing more can be said here: the chat is finishing, or failed in a way words can't help. */
+private val OnboardingChatState.closed: Boolean
+    get() = completing || status == ChatStatus.Completed || problem == ChatProblem.Read || problem == ChatProblem.Limited
+
+/**
+ * The agent item words answer now, or null where none are taken: the field is the agent's to offer, with a text input,
+ * or with options or a step's card where the server says words are taken too (`text_open`). Gone while an answer is
+ * on its way and while the agent writes, until it offers words again.
+ */
+val OnboardingChatState.textReplyTo: String?
+    get() = when (shownInput) {
+        ChatInput.None -> null
+        is ChatInput.Text -> awaiting
+        else -> awaiting.takeIf { textOpen }
+    }.takeUnless { closed }
+
+/** The field shows: only while the agent's input offers words. */
+val OnboardingChatState.textShown: Boolean get() = textReplyTo != null
+
+/** What is offered over the field, or alone: options or looks to pick, else nothing. */
+val OnboardingChatState.shownChoice: ChatInput
+    get() = shownInput.takeIf { it is ChatInput.Options || it is ChatInput.Theme } ?: ChatInput.None
+
+/** The field's placeholder the agent asked for, if it asks for words now. */
+val OnboardingChatState.placeholder: String?
+    get() = when (val input = shownInput) {
+        is ChatInput.Text -> input.placeholder
+        is ChatInput.Options -> input.placeholder
+        else -> null
+    }
+
+/** The setup step the agent waits on now, if its input is a step's card. */
+val OnboardingChatState.awaitedStep: ChatInput.Step? get() = (input as? ChatInput.Step)?.takeIf { status == ChatStatus.Waiting }
 
 /** Where the answer on its way is kept, so it outlives the process and goes on when the chat opens again. */
 interface PendingAnswers {
@@ -186,6 +231,16 @@ class OnboardingChatModel(
      */
     private fun transient(e: Exception) = e is CloudException && e.reason == CloudException.Reason.Unreachable
 
+    /**
+     * A setup step's gate turned, as the app heard from the chat's server ([eachGateChange]). The server works the
+     * steps out only as a read starts and on a send, so the read now waiting is dropped and one starts at once, from
+     * the same cursor: its own item for the step comes with it. Nothing where no read is under way (off screen, the
+     * chat over, or failed for good): the next read there is a new one anyway.
+     */
+    fun gateChanged() {
+        if (polling?.isActive == true) poll()
+    }
+
     /** A read from the cursor, then long polls, until the chat has nothing more to say. */
     private fun poll() {
         polling?.cancel()
@@ -219,8 +274,11 @@ class OnboardingChatModel(
             // The answer on its way is in the transcript already, or the chat has moved past what it answers (a read saw
             // it taken before its response came, or a response lost after the server took it): it is done, and its bubble
             // goes in the same update its item comes in, so the two never show together.
-            val pending = state.pending?.takeUnless { p -> answer.awaiting != p.replyTo || items.any { it.role == ChatRole.User && it.replyTo == p.replyTo } }
-            state.copy(items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending)
+            val pending = state.pending?.takeUnless { p -> settled(p, answer, items, known, state.steady || answer.steady) }
+            state.copy(
+                items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
+                textOpen = answer.textOpen, steady = state.steady || answer.steady, avatar = answer.avatar ?: state.avatar,
+            )
         }
         if (state.value.pending == null) answers.clear(server)
         // Dropped here, the answer has nothing left to deliver: the delivery still trying stops. (Its own response clears
@@ -232,19 +290,32 @@ class OnboardingChatModel(
         }
     }
 
+    /**
+     * Whether the answer [p] on its way is over as of [answer]: its item is in [items], or the chat moved past what it
+     * answered. Where words go beside options or a card ([steady]), the item they answer has other items of the
+     * person's too (the step's own, words sent to it before): only words of theirs to that item, the same or new with
+     * this read ([known]: the ids before it), say this one landed.
+     */
+    private fun settled(p: PendingChatMessage, answer: OnboardingChat, items: List<ChatItem>, known: Set<String>, steady: Boolean): Boolean {
+        val words = (p.message as? ChatMessage.Text)?.text
+        if (steady && words != null) {
+            return items.any { it.role == ChatRole.User && it.step == null && it.replyTo == p.replyTo && (it.text == words || it.id !in known) }
+        }
+        return answer.awaiting != p.replyTo || items.any { it.role == ChatRole.User && it.step == null && it.replyTo == p.replyTo }
+    }
+
     /** Sends [text] typed in the field. */
     fun send(text: String) {
         val words = text.trim()
-        if (words.isNotEmpty()) send(ChatMessage.Text(words), words)
+        if (words.isNotEmpty()) send(ChatMessage.Text(words), words, state.value.textReplyTo)
     }
 
     /** Sends the option [id], labelled [label]. */
-    fun pick(id: String, label: String) = send(ChatMessage.Option(id), label)
+    fun pick(id: String, label: String) = send(ChatMessage.Option(id), label, state.value.awaiting)
 
-    private fun send(message: ChatMessage, label: String) {
+    private fun send(message: ChatMessage, label: String, replyTo: String?) {
         val current = state.value
-        val replyTo = current.awaiting ?: return
-        if (current.pending != null) return
+        if (replyTo == null || current.pending != null) return
         val pending = PendingChatMessage(replyTo, message, label)
         answers.save(server, pending)
         mutableState.update { it.copy(pending = pending, problem = it.problem.takeIf { p -> p == ChatProblem.Read }) }

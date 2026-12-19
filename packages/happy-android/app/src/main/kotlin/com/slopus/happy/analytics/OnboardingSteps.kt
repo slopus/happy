@@ -18,13 +18,13 @@ import androidx.navigation.NavBackStackEntry
  * is told; [account] null is the one on screen.
  */
 @Composable
-fun OnboardingStepShown(step: OnboardingStep?, surface: () -> OnboardingSurface, account: (() -> AnalyticsAccount)? = null) {
+fun OnboardingStepShown(step: OnboardingStep?, surface: () -> OnboardingSurface, account: (() -> AnalyticsAccount)? = null, avatar: InterviewAvatar? = null) {
     val entry = LocalViewModelStoreOwner.current as? NavBackStackEntry ?: return
     val resumed = entry.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     val currentSurface by rememberUpdatedState(surface)
     val currentAccount by rememberUpdatedState(account)
     LaunchedEffect(entry.id, step, resumed) {
-        if (resumed) OnboardingSteps.page(entry.id, step?.let { OnboardingSteps.Shown(it, { currentSurface() }, { currentAccount?.invoke() }) })
+        if (resumed) OnboardingSteps.page(entry.id, step?.let { OnboardingSteps.Shown(it, { currentSurface() }, { currentAccount?.invoke() }, avatar) })
     }
 }
 
@@ -46,7 +46,7 @@ fun OnboardingStepShown(step: OnboardingStep?, surface: () -> OnboardingSurface,
  * a step shown while analytics was off is never told late.
  */
 internal object OnboardingSteps {
-    class Shown(val step: OnboardingStep, val surface: () -> OnboardingSurface, val account: () -> AnalyticsAccount?)
+    class Shown(val step: OnboardingStep, val surface: () -> OnboardingSurface, val account: () -> AnalyticsAccount?, val avatar: InterviewAvatar? = null)
 
     /** The stack's top page, by its entry's id. */
     private var top: String? = null
@@ -110,6 +110,6 @@ internal object OnboardingSteps {
     private fun arrive(key: String, shown: Shown) {
         if (told == key to shown.step) return
         told = key to shown.step
-        Analytics.record(AnalyticsEvent.OnboardingStepViewed(shown.step, shown.surface()), shown.account())
+        Analytics.record(AnalyticsEvent.OnboardingStepViewed(shown.step, shown.surface(), avatar = shown.avatar), shown.account())
     }
 }

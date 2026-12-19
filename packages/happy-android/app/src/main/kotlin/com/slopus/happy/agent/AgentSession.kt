@@ -101,7 +101,7 @@ enum class SyncPhase { Offline, P0Connecting, P0Live, Verified }
  * its [client]; the catalog home draws, from `GET /v0/bootstrap/desktop` and
  * then the journal; the journal itself as [events] for the open chat; and
  * [status]. The live link runs while [active] is true (the connection is
- * open and the app in the foreground): `/v0/events/stream`, then the snapshot
+ * open, or its server's onboarding chat is on screen, and the app in the foreground): `/v0/events/stream`, then the snapshot
  * unless resuming a recent cursor, reconnecting with backoff (1 to 5 s, jitter 0.5)
  * and resuming from the last cursor within 30 seconds of stream bytes.
  * A resumed `hello` with `gap` reads the snapshot again. The catalog is kept in [cacheFile] and read off the main
@@ -123,6 +123,8 @@ class AgentSession internal constructor(
     private val openChat: () -> String? = { null },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     initiallyActive: Boolean = false,
+    /** The connection is the open one, in front: [active] without a chat's own link ([AgentSessions.chatShown]). */
+    opened: Flow<Boolean> = active,
     /** Appearance's Group tool calls, which this connection's chats follow ([com.slopus.happy.conversation.ToolSections]). */
     val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
     /** Appearance's Show thinking, which this connection's chats follow: off, they hold no thinking rows. */
@@ -708,6 +710,9 @@ class AgentSession internal constructor(
         if (heard != null) cloudSetupSaid(heard, connections.grant(connectionId)) else setupState.value = null
     }
 
+    /** Whether the person set this server up in the signup chat, as the server last said (else as it was kept). */
+    private fun interviewed(): Boolean = onboarding?.let { (it.answered.value ?: it.flow.value.onboarding)?.interviewed } == true
+
     /**
      * A Happy Cloud server's onboarding for this person, the flow over its
      * home, from what it last answered on this phone until read; null on
@@ -725,11 +730,12 @@ class AgentSession internal constructor(
                 },
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.
                 complete = { grant ->
-                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding).also {
+                    // After the signup chat the Chief of Staff starts at once: the chat was its introduction.
+                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding, chiefIntro = !interviewed()).also {
                         if (grant.generation == connections.grant(connectionId)) onboardingCompleted(it.agent)
                     }
                 },
-                events = events, active = active, scope = scope,
+                events = events, active = active, scope = scope, open = opened,
                 mark = { onboardingCache?.computerStep(onboardingKey) },
                 notificationsDecided = notificationsDecided,
                 paymentsEnabled = { ClusterPayments(onboardingClient(connections.grant(connectionId))).account().enabled },

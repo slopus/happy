@@ -38,6 +38,12 @@ class OnboardingDriver(
     private val now: () -> Long = System::currentTimeMillis,
     /** Keeps [OnboardingFlow.walks] for the next launch, each time it is known. */
     private val keepWalking: (Boolean) -> Unit = {},
+    /**
+     * The connection is the open one, in front: its walk shows, and what the walk alone needs runs (a closed walk
+     * opening again, the timed reads below). [active] too while only its server's onboarding chat is on screen, which
+     * reads on events and on coming back, never on a timer.
+     */
+    open: Flow<Boolean> = active,
 ) {
     private val state = MutableStateFlow(OnboardingFlow(onboarding = initial))
     val flow = state.asStateFlow()
@@ -59,10 +65,10 @@ class OnboardingDriver(
             events.collect { if (it.type == AgentEvent.HELLO || it.type in CloudOnboarding.REFRESH_EVENTS) asks.trySend(Unit) }
         }
         scope.launch {
-            active.distinctUntilChanged().collect {
-                if (!it) return@collect
+            combine(active, open, ::Pair).distinctUntilChanged().collect { (on, opened) ->
+                if (!on) return@collect
                 // Closed over a step that blocks: back in front, so are its steps.
-                if (state.value.closed) send(Event.Opened())
+                if (opened && state.value.closed) send(Event.Opened())
                 asks.trySend(Unit)
             }
         }
@@ -71,7 +77,7 @@ class OnboardingDriver(
         }
         scope.launch {
             // Recover even when SSE is disconnected, the grant expires silently or the first read failed.
-            combine(active, state, live, retryAt) { front, flow, answer, retry ->
+            combine(open, state, live, retryAt) { front, flow, answer, retry ->
                 val handoff = answer?.desktopHandoff
                 when {
                     !front -> null

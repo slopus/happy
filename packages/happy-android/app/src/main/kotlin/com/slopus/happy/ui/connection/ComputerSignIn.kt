@@ -74,6 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -84,12 +85,17 @@ import kotlinx.serialization.Serializable
  * up); null for the one open now. [onboarding]: opened from onboarding's
  * Continue on your computer, which goes on by itself once it is done.
  */
-@Serializable internal data class ComputerSignInRoute(val connectionId: String? = null, val onboarding: Boolean = false)
+@Serializable internal data class ComputerSignInRoute(
+    val connectionId: String? = null,
+    val onboarding: Boolean = false,
+    /** Opened from the onboarding chat's computer card: [connectionId] is the chat's server, not yet the one open, and the chat comes back once it is approved. */
+    val chat: Boolean = false,
+)
 
 /** A newer code takes the place of one on screen, which lets its claim go. */
-internal fun NavHostController.openComputerSignIn(code: ComputerCode?, connectionId: String? = null, onboarding: Boolean = false) {
+internal fun NavHostController.openComputerSignIn(code: ComputerCode?, connectionId: String? = null, onboarding: Boolean = false, chat: Boolean = false) {
     popBackStack<ComputerSignInRoute>(inclusive = true)
-    navigate(ComputerSignInRoute(connectionId, onboarding))
+    navigate(ComputerSignInRoute(connectionId, onboarding, chat))
     ViewModelProvider(currentBackStackEntry!!)[ComputerSignInRequest::class.java].code = code
 }
 
@@ -314,8 +320,9 @@ internal class ComputerSignInRequest : ViewModel() {
  * else the one open, if it is a Happy Cloud server signed in here; null
  * when there is none.
  */
-internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: Boolean = false): ComputerTarget? {
-    val id = connectionId ?: graph.openAgentId.value ?: return null
+internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: Boolean = false, chat: Boolean = false): ComputerTarget? {
+    // From the chat only its own server will do: never the one open under it.
+    val id = connectionId ?: graph.openAgentId.value.takeUnless { chat } ?: return null
     val connections = graph.agentConnections
     val account = connections.accounts.value.firstOrNull { it.id == id } ?: return null
     if (!HappyCloud.isServer(account.server) || account.revoked || account.signInRequired) return null
@@ -327,7 +334,8 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
         session?.onboarding?.answered?.value?.desktopHandoff?.sessionBinding == binding &&
         connections.accounts.value.any { it.id == id && it.server == account.server && it.userId == account.userId &&
             it.signIn == account.signIn && !it.signInRequired && !it.revoked && it.access == ServerAccess.Active }
-    fun current() = graph.openAgentId.value == id && sameLogin()
+    // The chat's server is signed in to but not opened until the chat completes.
+    fun current() = (chat || graph.openAgentId.value == id) && sameLogin()
     return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin) { stale ->
         val credentials = connections.credentials(id)?.takeIf { it.oauth != null && current() } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
         val token = if (stale == null) connections.bearer(id, credentials) else connections.renew(id, stale)
@@ -340,7 +348,7 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
 internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry: NavBackStackEntry) {
     val route = entry.toRoute<ComputerSignInRoute>()
     val request = viewModel<ComputerSignInRequest>(entry)
-    val target = computerTarget(graph, route.connectionId, route.onboarding)
+    val target = computerTarget(graph, route.connectionId, route.onboarding, route.chat)
     val leave = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
     val close = {
         request.cancel()
@@ -351,6 +359,13 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
     // From onboarding there is no Finish page: the walk goes on (or home waits while AI is set up on the computer).
     if (route.onboarding && step is ComputerStep.Finished) {
         LaunchedEffect(Unit) { handedOver(graph, nav, request.onboardingTarget(), leave) }
+    }
+    // From the chat there is no Finish page either: its card says the computer is waited for.
+    if (route.chat && step is ComputerStep.Finished) {
+        LaunchedEffect(Unit) {
+            route.connectionId?.let { id -> ChatApprovals.approved.update { it + id } }
+            leave()
+        }
     }
     BackHandler(onBack = close)
     ComputerSignInScreen(

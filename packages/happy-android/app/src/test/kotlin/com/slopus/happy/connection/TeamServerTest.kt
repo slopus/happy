@@ -116,6 +116,14 @@ class TeamServerTest {
             }
         }
 
+        /** Event streams asked for: the live link's, which nothing else opens. It has none to give. */
+        val streams = java.util.concurrent.atomic.AtomicInteger()
+
+        override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): com.slopus.happy.connection.TransportStream {
+            if (path.startsWith("/v0/events/stream")) streams.incrementAndGet()
+            throw com.slopus.happy.connection.AgentConnectionException(com.slopus.happy.connection.AgentConnectionException.Reason.Unavailable)
+        }
+
         override suspend fun close() {}
 
         fun happy(status: Int, code: String) = TransportResponse(status, mapOf("content-type" to "application/json"), """{"error":"$code","code":"$code"}""".toByteArray())
@@ -1098,5 +1106,38 @@ class TeamServerTest {
 
     private companion object {
         const val INSTANCE = "k3x9q2m7p0a4b8c1d5e6f7g2"
+    }
+
+    @Test
+    fun aServersLinkRunsWhileItsOnboardingChatIsOnScreenAndNotAfter(): Unit = runBlocking {
+        val connections = connections()
+        daemon.valid += "access-a"
+        val a = connections.addServer(origin, member("u-a", "refresh-a"), AccessToken("access-a", now + 300_000), fallbackName = "happy.acme.example")
+        val front = MutableStateFlow(true)
+        // Signed in to and not the open connection, as a server is while its onboarding chat goes on.
+        val sessions = AgentSessions(connections, scope, null, openId = MutableStateFlow(null), foreground = front, identityRefreshMillis = 60_000, makeTransport = { daemon })
+        sessions.session(a.id)!!
+        suspend fun quiet(): Int {
+            // Past a stream on its way and the link's longest wait before it tries again (5 s, jitter 0.5).
+            delay(1_000)
+            val asked = daemon.streams.get()
+            delay(8_500)
+            assertEquals(asked, daemon.streams.get())
+            return asked
+        }
+        // No chat on screen: no link, as ever.
+        delay(1_500)
+        assertEquals(0, daemon.streams.get())
+        // Its chat shows: the link runs, asking for the server's event stream.
+        sessions.chatShown(a.id)
+        withTimeout(10_000) { while (daemon.streams.get() == 0) delay(20) }
+        // The app leaves the front: it stops.
+        front.value = false
+        val background = quiet()
+        // Back in front, the chat still showing: it runs again. The chat gone: it stops.
+        front.value = true
+        withTimeout(10_000) { while (daemon.streams.get() == background) delay(20) }
+        sessions.chatHidden(a.id)
+        quiet()
     }
 }
