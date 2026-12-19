@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_cards_greeting">おかえりなさい 👋</string>
+    <string name="home_cards_prompt">何をお手伝いしましょうか？</string>
+    <string name="home_cards_expand">すべての提案を表示</string>
+    <string name="home_cards_close">提案を閉じる</string>
+    <string name="home_cards_start_failed">この提案を開始できませんでした</string>
+</resources>

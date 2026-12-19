@@ -534,6 +534,12 @@ class AgentSession internal constructor(
         keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.sidebar.SidebarLayoutStore.RESOURCE, value) } },
     )
 
+    /** Whether the server has home suggestion cards (happy-cluster's home cards): bootstrap health's `capabilities.homeCards`. */
+    private val homeCardsAvailability = keptCapability(HOME_CARDS_AVAILABLE)
+
+    /** The server's home suggestion cards, read on every connect while health says `homeCards`; in memory only. */
+    val homeCards = HomeCardsStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
+
     /** Hide subtasks as the person set it, on any device: on unless set off (§11), and off where the server doesn't keep it. */
     val subtasksHidden: StateFlow<Boolean> = combine(catalogState.map { DesktopSettings.subtasksHidden(it.settingValues) }, hideSubtasksAvailable) { hidden, kept -> hidden && kept }
         .distinctUntilChanged()
@@ -1494,6 +1500,7 @@ class AgentSession internal constructor(
         scope.launch { sharesAvailable.collectLatest { if (it) shares.follow() } }
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }
+        scope.launch { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
                 if (rejection.intent.kind == SURFACE_JOIN) {
@@ -1774,6 +1781,7 @@ class AgentSession internal constructor(
         val capabilities = bootstrap.health?.get("capabilities") as? JsonObject
         hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
         sidebarLayoutAvailability.noteHealth(capabilities?.get("sidebarLayout") == JsonPrimitive(true))
+        homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
@@ -2227,6 +2235,7 @@ class AgentSession internal constructor(
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
         const val PRIVATE_TASKS_AVAILABLE = "private-tasks-available"
+        const val HOME_CARDS_AVAILABLE = "home-cards-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"
         const val CALLS_AVAILABLE = "calls-available"

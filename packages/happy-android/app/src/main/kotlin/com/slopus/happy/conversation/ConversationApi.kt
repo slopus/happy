@@ -102,7 +102,7 @@ open class ConversationApi(
      * device's environment ([com.slopus.happy.agent.UserEnvironmentReports.sendingDeviceId]):
      * an older one refuses the whole send.
      */
-    private val sendingDevice: () -> String? = { null },
+    internal val sendingDevice: () -> String? = { null },
     /** Whether a send names whom it mentions (`mentions`, health's `conversationMentions`). */
     private val mentions: () -> Boolean = { false },
 ) {

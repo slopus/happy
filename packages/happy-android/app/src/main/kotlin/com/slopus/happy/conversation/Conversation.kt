@@ -2203,6 +2203,13 @@ class Conversation(
         )
     }
 
+    /**
+     * What a home card started from this new chat runs with, the composer's
+     * chips as a send would take them, and the device a send names; null
+     * where no model is set up.
+     */
+    suspend fun cardStart(): Pair<Mode, String?>? = sendingMode()?.let { it to api.sendingDevice() }
+
     private suspend fun sendingMode(): Mode? {
         // A restored draft can name an effort since withdrawn on this account.
         mode?.let { return catalog?.reconcileEffort(it) ?: it }

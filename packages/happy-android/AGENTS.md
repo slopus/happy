@@ -428,6 +428,24 @@ win:
   `AgentCatalog.emptyDraftAgent`) rather than making another. Its first
   message publishes it (`task.updated` with `draft: false`).
   `unsentWork` is then only a draft not yet made (offline).
+- **Home suggestion cards** (Steve, Desktop and iOS the same): a server's
+  cards, set in Desktop's server settings, where health says
+  `capabilities.homeCards` (`AgentSession.homeCards`, `HomeCardsStore`):
+  `GET /v0/home-cards` on every connect (an app start, a server switch, a
+  reconnect) and on `home_cards.updated`, in memory only; a failed read is
+  logged and shows none. A card is id, title, text, an optional icon (an
+  https picture, else an emoji) and its action's label; its context and
+  prompt never reach the phone. They stand on a task's new work (not a
+  bot's choice or a private task) in the wand's and note's place
+  (`HomeCardsRoom`): collapsed, "Hello again 👋" over the first card's pill
+  (radius 28, one line each) with up to two narrower ones peeking 8 under
+  it; tapped, every card as a list with its action as a full-width outlined
+  pill, scrolling under the composer, a ✕ at its top closing it. An action
+  is `POST /v0/home-cards/:id/start` under the composer's mode (the same
+  task id on a retry) and the new task's chat opens in new work's place
+  (`openConversationInPlace`); the server sends the card's context and
+  prompt as hidden input, so the chat opens on the agent's reply. A refusal
+  is an alert; new work stays. No cards: new work as it was.
 - **Home cards:** the legacy home's rows sit in the agent home's inset
   cards (`HomeCardRow`: 16 in, radius 26, 24 between cards, hairlines
   inside). Day and section headings become gaps; a computer heads its

@@ -279,6 +279,8 @@ fun ConversationScreen(
     task: com.slopus.happy.agent.TaskAccess? = null,
     /** A private task, its owner's alone: a lock by its title. */
     privateTask: Boolean = false,
+    /** The server's home cards, which new work shows in its picture's and note's place ([HomeCardsRoom]); null or empty for none. */
+    homeCards: HomeCardsShown? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -531,7 +533,20 @@ fun ConversationScreen(
                     // composer, riding the keyboard with it; it fades once the work is made.
                     // As last chosen, for the fade after it is made.
                     val last = remember { arrayOfNulls<NewWork>(1) }
-                    (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
+                    // Where the server has home cards, a task's new work shows them in the picture's and note's
+                    // place; made, they go with it rather than the wand fading out in their place.
+                    val cards = homeCards?.takeIf { it.cards.isNotEmpty() }
+                    val cardsWork = state.newWork?.takeIf { !it.bots && !it.choice.privacy.private }
+                    val cardsShowing = remember { booleanArrayOf(false) }
+                    if (state.newWork != null) cardsShowing[0] = cards != null && cardsWork != null
+                    if (cards != null && cardsWork != null) {
+                        HomeCardsRoom(
+                            cards,
+                            bottomPadding = dockHeight,
+                            modifier = Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard),
+                            collapsedModifier = Modifier.padding(bottom = dockHeight),
+                        )
+                    } else if (!cardsShowing[0]) (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
                         NewWorkRoom(state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.art) {
                             NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
                         }
