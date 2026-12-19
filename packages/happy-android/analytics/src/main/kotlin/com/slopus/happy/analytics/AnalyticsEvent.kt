@@ -304,12 +304,13 @@ sealed interface AnalyticsEvent {
     }
 
     /** A getting-in step came to the top of the screen, once per arrival. */
-    data class OnboardingStepViewed(val step: OnboardingStep, val surface: OnboardingSurface, override val previous: Place? = null) : Arrival {
+    data class OnboardingStepViewed(val step: OnboardingStep, val surface: OnboardingSurface, override val previous: Place? = null, val avatar: InterviewAvatar? = null) : Arrival {
         override val name get() = "onboarding_step_viewed"
         override val place get() = Place.step(step)
         override fun after(previous: Place) = copy(previous = previous)
         override val properties: Map<String, Any?> get() = buildMap {
             put("step", step.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
             put("surface", surface.wire)
             previous?.let { put("previous_screen", it.wire) }
         }
@@ -390,11 +391,12 @@ sealed interface AnalyticsEvent {
     }
 
     /** `POST /v0/onboarding/complete` answered 200; [duration] since the walk's first gate, left out when none was shown. */
-    data class OnboardingCompleted(val part: OnboardingPart, val landsOn: LandsOn, val duration: DurationBucket?) : AnalyticsEvent {
+    data class OnboardingCompleted(val part: OnboardingPart, val landsOn: LandsOn, val duration: DurationBucket?, val avatar: InterviewAvatar? = null) : AnalyticsEvent {
         override val name get() = "onboarding_completed"
         override val properties: Map<String, Any?> get() = buildMap {
             put("part", part.wire)
             put("lands_on", landsOn.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
             duration?.let { put("duration", it.wire) }
         }
     }
@@ -714,7 +716,7 @@ enum class OnboardingWay(override val wire: String) : Wire {
  */
 enum class OnboardingStep(override val wire: String) : Wire {
     Welcome("welcome"), InstallDesktop("install_desktop"), Pair("pair"), ServerSignIn("server_sign_in"),
-    SignIn("sign_in"), Email("email"), EmailCode("email_code"), Servers("servers"), CreateServer("create_server"), Waitlist("waitlist"),
+    SignIn("sign_in"), Email("email"), EmailCode("email_code"), Servers("servers"), Interview("interview"), CreateServer("create_server"), Waitlist("waitlist"),
     QrSignIn("qr_sign_in"), Invite("invite"), RestoreAccount("restore_account"), CustomServer("custom_server"),
 }
 
@@ -756,6 +758,7 @@ enum class OnboardingPart(override val wire: String) : Wire { Person("person"), 
 
 enum class GateBlock(override val wire: String) : Wire { WaitingOnOwner("waiting_on_owner"), Unavailable("unavailable"), UpdateRequired("update_required") }
 
+enum class InterviewAvatar(override val wire: String) : Wire { Founder("founder"), Happy("happy") }
 enum class LandsOn(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Home("home") }
 
 enum class InviteMethod(override val wire: String) : Wire { Link("link"), Email("email") }
