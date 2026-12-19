@@ -1,5 +1,7 @@
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Properties
+import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -150,6 +152,11 @@ val translationLintChecks = listOf(
     "MissingTranslation", "ExtraTranslation", "MissingQuantity", "ImpliedQuantity", "PluralsCandidate",
     "StringFormatMatches", "StringFormatInvalid", "StringFormatCount", "SetTextI18n", "HardcodedText",
 )
+
+// Unit test JVMs side by side: happy.testForks, else one per four cores up to four. A build box
+// with the memory for it sets more in its own gradle.properties (tools/warm/build.sh).
+val testForks = providers.gradleProperty("happy.testForks").orNull?.toInt()
+    ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
 
 val releaseKey = signingKey("release")
 val previewKey = signingKey("preview")
@@ -311,10 +318,11 @@ android {
                     "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
                     "--add-opens=java.base/java.io=ALL-UNNAMED",
                 )
-                // One worker runs the whole suite. Robolectric's own share (its sandboxes, each with the
-                // framework's resources, and native text layouts it never frees) is ~400 MB of
-                // the default 512 MB by the end, which left no room for a test's own.
+                // Each worker runs its share of the suite. Robolectric's own share (its sandboxes, each
+                // with the framework's resources, and native text layouts it never frees) is ~400 MB
+                // of the default 512 MB by the end, which left no room for a test's own.
                 it.maxHeapSize = "1g"
+                it.maxParallelForks = testForks
             }
         }
     }
@@ -525,18 +533,45 @@ abstract class VerifyReleaseKeeps : DefaultTask() {
 // refuses to go without them, and without them for every ABI it packages (verify<Variant>CallsCoreAbis).
 val callsCore: File = rootDir.resolve("../happy-calls-core")
 val callsCoreSkip = providers.gradleProperty("happy.callsCore").orNull == "skip"
+val cargoPath = listOfNotNull(System.getProperty("user.home") + "/.cargo/bin", System.getenv("PATH")).joinToString(":")
+
+/** `rustc -vV` on the PATH the core builds with, "none" without one: part of the core's cache key. */
+abstract class RustcVersion : ValueSource<String, RustcVersion.Params> {
+    interface Params : ValueSourceParameters { val path: Property<String> }
+    @get:Inject abstract val exec: ExecOperations
+
+    override fun obtain(): String = runCatching {
+        val out = ByteArrayOutputStream()
+        exec.exec {
+            commandLine("rustc", "-vV")
+            environment("PATH", parameters.path.get())
+            standardOutput = out
+        }
+        out.toString().trim()
+    }.getOrDefault("none")
+}
+
+// The core takes minutes (fat LTO, three ABIs) and is the same for every checkout of the same
+// sources, so it goes through the build cache: inputs are relative to the core, plus the
+// toolchain (rustc, the NDK) that makes the libraries.
 val buildCallsCore = tasks.register<Exec>("buildCallsCore") {
     description = "Builds the Happy Calls core for Android (packages/happy-calls-core/build-android.sh)"
     workingDir = callsCore
     commandLine("bash", "build-android.sh")
     environment("BINDINGS", "0")
-    environment("PATH", listOfNotNull(System.getProperty("user.home") + "/.cargo/bin", System.getenv("PATH")).joinToString(":"))
+    environment("PATH", cargoPath)
     // AGP's NDK (ndkVersion above), resolved only when the core is built.
     val ndk = androidComponents.sdkComponents.ndkDirectory
     doFirst { environment("ANDROID_NDK_HOME", ndk.get().asFile.path) }
-    inputs.dir(callsCore.resolve("src"))
+    inputs.dir(callsCore.resolve("src")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(callsCore.resolve("Cargo.toml"), callsCore.resolve("Cargo.lock"), callsCore.resolve("build-android.sh"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("ndk", libs.versions.android.ndk.get())
+    if (!callsCoreSkip) {
+        inputs.property("rustc", providers.of(RustcVersion::class) { parameters.path.set(cargoPath) })
+    }
     outputs.dir(callsCore.resolve("dist/android/jniLibs"))
+    outputs.cacheIf { true }
     // A local, so the configuration cache keeps no reference to the script.
     val skip = callsCoreSkip
     onlyIf { !skip }
