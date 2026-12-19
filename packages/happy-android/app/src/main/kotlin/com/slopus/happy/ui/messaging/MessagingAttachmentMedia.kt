@@ -69,6 +69,9 @@ internal class MessagingMediaAccess(
     /** The file itself, whole: what the viewer shows and a file card opens. */
     suspend fun whole(file: MessagingFile): ByteArray = read(file.digest, null, null).body
 
+    /** A file of the channel by [digest] alone, whole: a Gen UI card's picture an agent posted (its `media/<n>`). */
+    suspend fun digest(digest: String): ByteArray = thumbnails.get(digest) ?: read(digest, null, null).body.also { thumbnails.put(digest, it) }
+
     /** A range of the file: what the player and a share read. */
     suspend fun range(file: MessagingFile, range: LongRange): TransportResponse = read(file.digest, null, range)
 

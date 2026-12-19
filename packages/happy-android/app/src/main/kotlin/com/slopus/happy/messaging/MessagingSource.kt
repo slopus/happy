@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.chat.arr
+import com.slopus.happy.chat.bool
+import com.slopus.happy.chat.long
 import com.slopus.happy.chat.str
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -109,6 +111,14 @@ class MessagingSource(
     private val state = MutableStateFlow(MessagingList())
     val list: StateFlow<MessagingList> = state.asStateFlow()
 
+    private val workingState = MutableStateFlow<Map<String, List<AgentWorking>>>(emptyMap())
+    /** Each channel's @happy agents at work now: every snapshot's `agentsWorking`, and `messaging.agent_working` between. */
+    val working: StateFlow<Map<String, List<AgentWorking>>> = workingState.asStateFlow()
+
+    private val ownAgentsState = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** The reader's own @happy agent of each channel where it is known: asked for ([readOwnAgent]) or seen at work. */
+    val ownAgents: StateFlow<Map<String, String>> = ownAgentsState.asStateFlow()
+
     private val asks = Asks<Unit>(Asks.CONFLATED)
     private val saves = Asks<MessagingList>(Asks.CONFLATED)
     @Volatile private var generation = 0L
@@ -151,6 +161,7 @@ class MessagingSource(
         // A change that came while this was read is newer than it: read again rather than undo it.
         if (started != generation) return refresh()
         watermark = answer?.cursor
+        answer?.channels?.forEach { reconcileWorking(it.channel) }
         val current = state.value.channels.associateBy { it.id }
         val next = if (answer == null) MessagingList(available = false, loaded = true) else MessagingList(
             available = true, loaded = true,
@@ -194,19 +205,46 @@ class MessagingSource(
         )
     }
 
-    internal fun put(joined: JoinedChannel) = change { list ->
-        if (joined.channel.archivedAt != null) list.filter { it.id != joined.id }
-        else if (list.any { it.id == joined.id }) list.map { if (it.id == joined.id) it.merge(joined, reconcile = true) else it } else list + joined
+    /** What a snapshot of [channel] says is at work there stands, over whatever events said before it. */
+    private fun reconcileWorking(channel: Channel) {
+        val working = channel.agentsWorking ?: return
+        working.forEach { seenAt(channel.id, it.agentId, it.ownerUserId) }
+        workingState.update { if (working.isEmpty()) it - channel.id else it + (channel.id to working) }
     }
 
-    internal fun putChannel(channel: Channel) = change { list ->
+    /** An agent at work, or one that posted: the reader's own is their way into its conversation. */
+    private fun seenAt(channelId: String, agentId: String?, ownerUserId: String) {
+        if (agentId != null && ownerUserId == me()) learnOwnAgent(channelId, agentId)
+    }
+
+    internal fun learnOwnAgent(channelId: String, agentId: String) {
+        if (ownAgentsState.value[channelId] != agentId) ownAgentsState.update { it + (channelId to agentId) }
+    }
+
+    /** Asks for the reader's own agent in [channelId]; null where they have none there yet, or the server has no channel agents. */
+    suspend fun readOwnAgent(channelId: String): String? =
+        (backend.ownAgent(channelId) ?: ownAgentsState.value[channelId])?.also { learnOwnAgent(channelId, it) }
+
+    internal fun put(joined: JoinedChannel) {
+        reconcileWorking(joined.channel)
+        change { list ->
+            if (joined.channel.archivedAt != null) list.filter { it.id != joined.id }
+            else if (list.any { it.id == joined.id }) list.map { if (it.id == joined.id) it.merge(joined, reconcile = true) else it } else list + joined
+        }
+    }
+
+    internal fun putChannel(channel: Channel) {
+        reconcileWorking(channel)
+        change { list -> putChannel(list, channel) }
+    }
+
+    private fun putChannel(list: List<JoinedChannel>, channel: Channel): List<JoinedChannel> =
         list.mapNotNull { joined ->
             if (joined.id != channel.id || channel.updatedAt < joined.channel.updatedAt) return@mapNotNull joined
             if (channel.archivedAt != null) return@mapNotNull null
             if (channel.lastSeq > joined.read.lastSeq) refresh()
             joined.copy(channel = joined.channel.merging(channel), membership = joined.membership.following(channel))
         }
-    }
 
     internal fun putRead(channelId: String, read: ReadState) = change { list ->
         list.map { if (it.id == channelId) it.merge(it.copy(read = read), reconcile = true) else it }
@@ -244,7 +282,23 @@ class MessagingSource(
                     refresh()
                 }
             }
-            MESSAGE_CREATED -> ChannelMessage.parse(data["message"])?.let(::arrived)
+            MESSAGE_CREATED -> ChannelMessage.parse(data["message"])?.let { message ->
+                message.agent?.let { seenAt(message.channelId, it.agentId, it.ownerUserId) }
+                arrived(message)
+            }
+            AGENT_WORKING -> {
+                val channelId = data["channelId"].str ?: return
+                val agentId = data["agentId"].str ?: return
+                val owner = data["ownerUserId"].str ?: return
+                seenAt(channelId, agentId, owner)
+                // A snapshot read meanwhile is older than this: it is read again rather than undo it.
+                generation++
+                workingState.update { all ->
+                    val others = all[channelId].orEmpty().filter { it.agentId != agentId }
+                    val next = if (data["working"].bool == true) others + AgentWorking(agentId, owner, data["at"].long ?: System.currentTimeMillis(), data["replyToId"].str) else others
+                    if (next.isEmpty()) all - channelId else all + (channelId to next)
+                }
+            }
             MESSAGE_UPDATED -> {
                 val message = ChannelMessage.parse(data["message"]) ?: return
                 // Edits can change mentions; deletions can change both unread counts.
@@ -274,7 +328,7 @@ class MessagingSource(
         if (message.seq <= joined.read.lastSeq) {
             // A send echo can arrive after another person's message. Only the server
             // knows how much of the unread count lies after the send.
-            if (message.authorUserId == me() && !message.isService && message.seq > joined.read.readSeq) refresh()
+            if (message.writtenBy(me()) && message.seq > joined.read.readSeq) refresh()
             return
         }
         if (message.seq > joined.channel.lastSeq) hear(message)
@@ -283,7 +337,7 @@ class MessagingSource(
         val advanced = joined.read.copy(lastSeq = message.seq)
         val read = when {
             message.isService || message.deleted || message.seq <= advanced.readSeq -> advanced
-            message.authorUserId == me() -> advanced.copy(readSeq = message.seq, unread = 0, mentions = 0, markedUnread = false)
+            message.writtenBy(me()) -> advanced.copy(readSeq = message.seq, unread = 0, mentions = 0, markedUnread = false)
             else -> advanced.copy(
                 unread = (advanced.unread + 1).coerceAtMost(ReadState.CAP),
                 mentions = (advanced.mentions + if (me() in message.mentions) 1 else 0).coerceAtMost(ReadState.CAP),
@@ -388,6 +442,8 @@ class MessagingSource(
         const val MESSAGE_UPDATED = "messaging.message.updated"
         const val REACTIONS_UPDATED = "messaging.reactions.updated"
         const val READ_UPDATED = "messaging.read.updated"
+        /** A member's @happy agent started or stopped working on a message (docs/channel-agents.md §3). */
+        const val AGENT_WORKING = "messaging.agent_working"
 
         fun toJson(list: MessagingList): JsonObject = buildJsonObject {
             put("channels", JsonArray(list.channels.map(::joinedJson)))

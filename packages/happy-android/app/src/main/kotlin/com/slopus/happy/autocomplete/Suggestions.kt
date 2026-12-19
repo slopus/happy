@@ -30,6 +30,16 @@ sealed interface Suggestion {
         override val text get() = "@$fullPath"
     }
 
+    /**
+     * The reader's own @happy agent, in a channel's mention list first:
+     * picking it writes the plain `@happy ` that summons it, never a user's
+     * mention (docs/channel-agents.md §7).
+     */
+    data object Happy : Suggestion {
+        override val key get() = "agent-happy"
+        override val text get() = com.slopus.happy.messaging.HappyAgent.TOKEN
+    }
+
     /** Someone on the team; picking them writes their mention ([mentionMarkdown]), which the composer shows as "@Name". */
     data class Person(val user: TeamUser, override val text: String) : Suggestion {
         override val key get() = "user-${user.id}"

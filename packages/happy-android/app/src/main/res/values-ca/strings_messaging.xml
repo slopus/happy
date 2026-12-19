@@ -90,4 +90,15 @@
         <item quantity="many">%1$d membres</item>
         <item quantity="other">%1$d membres</item>
     </plurals>
+    <string name="messaging_agent_for">per a %1$s</string>
+    <string name="messaging_your_agent">El teu agent</string>
+    <string name="messaging_replying_to">En resposta a %1$s</string>
+    <string name="messaging_replying_to_message">En resposta a un missatge</string>
+    <string name="messaging_open_my_agent">Obre la meva conversa amb Happy</string>
+    <string name="messaging_agent_thinking">Happy (per a %1$s) està pensant…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="one">%1$d agent Happy està pensant…</item>
+        <item quantity="many">%1$d agents Happy estan pensant…</item>
+        <item quantity="other">%1$d agents Happy estan pensant…</item>
+    </plurals>
 </resources>

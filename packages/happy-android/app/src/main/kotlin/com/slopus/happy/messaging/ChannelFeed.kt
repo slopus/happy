@@ -56,6 +56,10 @@ data class ChannelView(
     val loadingNewer: Boolean = false,
     /** A message to bring on screen and flash. */
     val focus: com.slopus.happy.conversation.MessageFocus? = null,
+    /** The members' @happy agents at work here now ([MessagingSource.working]). */
+    val agentsWorking: List<AgentWorking> = emptyList(),
+    /** The reader's own @happy agent here, once known ([MessagingSource.ownAgents]): "Open my Happy conversation". */
+    val ownAgentId: String? = null,
 ) {
     val channel: Channel? get() = joined?.channel ?: preview
     fun member(userId: String): ChannelMember? = members.firstOrNull { it.userId == userId }
@@ -92,6 +96,8 @@ class ChannelFeed internal constructor(
         scope.launch(start = CoroutineStart.UNDISPATCHED) { source.events.collect(::receive) }
         // The list's copy is the reader's latest read state; the page follows it.
         scope.launch { source.list.collect { list -> list[channelId]?.let { joined -> state.update { it.copy(joined = joined) } } } }
+        scope.launch { source.working.collect { all -> state.update { it.copy(agentsWorking = all[channelId].orEmpty()) } } }
+        scope.launch { source.ownAgents.collect { all -> state.update { it.copy(ownAgentId = all[channelId]) } } }
         scope.launch { open() }
     }
 
@@ -119,6 +125,8 @@ class ChannelFeed internal constructor(
             return
         }
         source.put(snapshot)
+        // Their own agent, for the way into its conversation; none until they first summon it.
+        scope.launch { try { source.readOwnAgent(channelId) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
         val joined = source.list.value[channelId] ?: return
         val read = joined.read
         // The first unread message, where the divider goes and the page opens; none when only marked.

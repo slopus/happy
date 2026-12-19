@@ -92,4 +92,14 @@
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
+    <string name="messaging_agent_for">for %1$s</string>
+    <string name="messaging_your_agent">Your agent</string>
+    <string name="messaging_replying_to">Replying to %1$s</string>
+    <string name="messaging_replying_to_message">Replying to a message</string>
+    <string name="messaging_open_my_agent">Open my Happy conversation</string>
+    <string name="messaging_agent_thinking">Happy (for %1$s) is thinking…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="one">%1$d Happy agent is thinking…</item>
+        <item quantity="other">%1$d Happy agents are thinking…</item>
+    </plurals>
 </resources>
