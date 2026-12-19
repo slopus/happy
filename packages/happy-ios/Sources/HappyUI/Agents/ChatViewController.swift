@@ -90,6 +90,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     let card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Composer.inputPlaceholder))
     /// The question the agent waits on, on the card, while one tap answers it.
     private let questionDock = QuestionDockView()
+    /// The GenUI Forms waiting in this conversation, above the composer.
+    private let formTray = FormTrayView()
     /// The agent's slash commands over the card, while the draft is one.
     private lazy var slash = SlashPalette(images: session.images)
     /// The teammates an `@` at the caret offers, over the card.
@@ -463,6 +465,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         questionDock.isHidden = true
         questionDock.onPick = { [weak self] option in self?.answerDocked(option) }
         view.addSubview(questionDock)
+        formTray.isHidden = true
+        formTray.onResize = { [weak self] in self?.view.setNeedsLayout() }
+        formTray.onAnswer = { [weak self] form, action, values, secret in
+            await self?.answerForm(form, action: action, values: values, secret: secret) ?? .failed
+        }
+        view.addSubview(formTray)
+        FormInbox.shared.watch(self) { [weak self] in self?.formsChanged() }
+        FormInbox.shared.load(agentId: media.agentId)
         slash.onPick = { [weak self] command in self?.picked(command) }
         slash.onChange = { [weak self] in self?.placeSlash() }
         view.addSubview(slash.list)
@@ -1079,7 +1089,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// What rides the keyboard: placed from its top, so carried with it.
-    private var keyboardRiders: [UIView] { [card, questionDock, meter, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
+    private var keyboardRiders: [UIView] { [card, questionDock, formTray, meter, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -1808,6 +1818,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 items[index].role = .question(ask)
             }
         }
+        items = Self.placing(formRecords, in: items)
         var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
         if let receipts {
             let me = session.home.userId
@@ -1834,10 +1845,57 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The waiting question when one tap answers it: one prompt, one tick,
     /// a few options. It shows on the composer's card instead of the transcript.
     private var dockedQuestion: (ask: ChatItem.Ask, kind: QuestionDockLayout.Buttons)? {
-        guard !previewing, mayWrite != false, let ask = waitingQuestion, let prompt = ask.question.questions.first,
+        guard !previewing, mayWrite != false, trayForms.isEmpty, let ask = waitingQuestion, let prompt = ask.question.questions.first,
               let kind = QuestionDockLayout.buttons(prompts: ask.question.questions.count, multiSelect: prompt.multiSelect ?? false, options: prompt.options?.count ?? 0)
         else { return nil }
         return (ask, kind)
+    }
+
+    /// The forms waiting here, in tray order; none in a preview.
+    private var trayForms: [FormRequest] {
+        previewing ? [] : FormInbox.shared.pending(agentId: media.agentId)
+    }
+
+    /// The forms resolved here, as the transcript's compact records.
+    private var formRecords: [ChatItem] {
+        guard !previewing else { return [] }
+        return FormInbox.shared.all(agentId: media.agentId).compactMap { form in
+            FormRecord(form).map { ChatItem(id: "form:\($0.formId)", role: .formRecord($0), pieces: [], delivery: .sent, time: $0.at) }
+        }
+    }
+
+    /// `records` among `items` by when each was resolved.
+    static func placing(_ records: [ChatItem], in items: [ChatItem]) -> [ChatItem] {
+        var items = items
+        for record in records.sorted(by: { ($0.time ?? 0) < ($1.time ?? 0) }) {
+            let index = items.firstIndex { ($0.time ?? 0) > (record.time ?? 0) } ?? items.endIndex
+            items.insert(record, at: index)
+        }
+        return items
+    }
+
+    /// The inbox changed: the tray and the transcript's records follow.
+    private func formsChanged() {
+        let forms = trayForms
+        formTray.show(forms)
+        updateDock()
+        view.setNeedsLayout()
+        replan()
+    }
+
+    /// For the harness: the tray's page `index`, counted from 1.
+    func pageFormsForHarness(_ index: Int) {
+        formTray.turn(to: index)
+        view.setNeedsLayout()
+    }
+
+    /// For the harness: the tray's form answered, as a tap would.
+    func answerFormForHarness() { formTray.answerForHarness() }
+    func showFormChangesForHarness() { formTray.showChangesForHarness() }
+
+    /// Sends a form's answer from the tray.
+    private func answerForm(_ form: FormRequest, action: String, values: [String: JSONValue], secret: String?) async -> FormReply {
+        await FormInbox.shared.answer(form, FormAnswer(action: action, values: values, secret: secret, device: FormDevice.current))
     }
 
     /// Shows the docked question as it now stands, laying the screen out
@@ -2203,7 +2261,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             dock = CGRect(x: screen.card.minX, y: screen.card.minY - QuestionDockLayout.Metrics.gap - height, width: screen.card.width, height: height)
             questionDock.setLayoutFrame(dock)
         }
-        let listBottom = screen.listBottom + (questionDock.isHidden ? 0 : screen.card.minY - dock.minY)
+        // The forms' tray sits on the dock, or on the card.
+        if !formTray.isHidden {
+            formTray.maxHeight = max(0, (dock.minY - view.safeAreaInsets.top - pinsRoom) * 0.8)
+            let height = formTray.layout(width: screen.card.width).size.height
+            let gap = questionDock.isHidden ? FormTrayLayout.Metrics.gap : QuestionDockLayout.Metrics.gap
+            dock = CGRect(x: screen.card.minX, y: dock.minY - gap - height, width: screen.card.width, height: height + gap + dock.height)
+            formTray.setLayoutFrame(CGRect(x: screen.card.minX, y: dock.minY, width: screen.card.width, height: height))
+        }
+        let listBottom = screen.listBottom + (questionDock.isHidden && formTray.isHidden ? 0 : screen.card.minY - dock.minY)
         if !readOnlyNote.isHidden {
             let inset = screen.card.insetBy(dx: 24, dy: 0)
             let height = readOnlyNote.sizeThatFits(CGSize(width: inset.width, height: .greatestFiniteMagnitude)).height

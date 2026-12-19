@@ -33,6 +33,10 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// the agent hears it in (`metadata.genUiForm`): one compact row,
         /// "Form answered", its text unread.
         case formAnswer(GenUIFormAnswer)
+        /// A GenUI Forms request that was resolved (`FormRecord`): one
+        /// compact line with who answered it, when and where, in place of
+        /// its card, which was the tray's.
+        case formRecord(FormRecord)
         /// One tool call of the agent's turn (`Turns.swift`); what it showed
         /// the person (pictures, files, an artifact) is its pieces.
         case tool(Tool)

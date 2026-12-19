@@ -111,7 +111,15 @@ final class HomeViewController: UIViewController {
     /// person says by whom while it is new, in the screens' language.
     private func listed(_ rows: [Row]) -> [Row] {
         let drawn = !placesInDrawer ? rows : agentHome.arranged != nil ? SidebarArrangementRows.withoutAbove(rows) : Drawer.home(rows)
+        let forms = FormInbox.shared.summariesByAgent
         return drawn.map { row in
+            // Forms waiting say so first, in the label the server wrote.
+            if let agentId = row.agentId, let summary = forms[agentId] {
+                var row = row
+                row.formAlert = summary
+                row.detail = FormAlert.label(summary)
+                return row
+            }
             guard row.share?.new == true, row.detail == nil else { return row }
             var row = row
             row.detail = Strings.Shares.sharedBy(row.sharedByName)
@@ -155,6 +163,10 @@ final class HomeViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        FormInbox.shared.watch(self) { [weak self] in
+            guard let self else { return }
+            sidebar.apply(listed(shownRows))
+        }
         // The conversation's own ground, light and dark; the list on it is
         // grouped, a quiet card per section, Happy's own card first.
         applyGround()
