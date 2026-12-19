@@ -73,7 +73,7 @@ extension SidebarLayout {
                 close(at: index)
                 let box = CGRect(x: cardX, y: y, width: cardWidth, height: height(row))
                 var frame = Frame(box: box)
-                frame.tiles = SidebarTilesLayout.frames(count: row.tileCount, box: box, scale: scale)
+                frame.tiles = SidebarTilesLayout.frames(count: row.tileCount, box: box, scale: scale, grid: row.tileGrid)
                 frames.append(frame)
                 y += box.height
             case .section:
@@ -83,8 +83,10 @@ extension SidebarLayout {
                 y += G.headingHeight
             case .separator:
                 close(at: index)
-                // Only the gap between two cards; nothing is drawn.
-                let height = afterCard ? G.cardGap : 0
+                // Only the gap between two cards; nothing is drawn. Beside a
+                // grid of tiles, the gap between two tiles.
+                let besideTiles = (index > 0 && rows[index - 1].kind == .tiles) || (index + 1 < rows.count && rows[index + 1].kind == .tiles)
+                let height = afterCard ? (besideTiles ? SidebarTilesLayout.gap : G.cardGap) : 0
                 frames.append(Frame(box: CGRect(x: cardX, y: y, width: cardWidth, height: height)))
                 y += height
             case .row, .widget:

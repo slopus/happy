@@ -316,6 +316,8 @@ public actor SidebarArrangementStore {
             case "too_many_spaces": return "A sidebar holds at most \(SidebarArrangement.Limits.spaces) spaces."
             case "too_many_widgets": return "A space holds at most \(SidebarArrangement.Limits.widgets) pinned groups."
             case "too_many_pinned": return "A pinned group holds at most \(SidebarArrangement.Limits.pinned) items."
+            case "too_many_avatars": return "Large bot avatars hold at most \(SidebarArrangement.Limits.avatars) bots."
+            case "not_a_bot": return "Only bots can be pinned as large avatars."
             default: if let message, !message.isEmpty { return message }
             }
         }
@@ -443,7 +445,7 @@ public actor SidebarArrangementStore {
     }
 
     /// Pins an item at the end of the shown space's first widget of `kind`,
-    /// adding one when it has none.
+    /// adding one (first in the space) when it has none.
     public func itemPin(_ item: String, kind: SidebarArrangement.WidgetKind) {
         let space = shownSpace
         var widgetId = space.widgets.first { $0.kind == kind }?.id

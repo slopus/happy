@@ -147,6 +147,48 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertEqual(refilled.first { $0.kind == .tiles }?.tiles.map(\.id), ["bot:happy"], "an emptied icons widget takes tiles again")
     }
 
+    /// An avatars widget draws its bots as large tiles; only a bot is set
+    /// down in it, and only while it has room.
+    func testAnAvatarsWidgetDrawsLargeTilesAndTakesOnlyBotsWithRoom() {
+        var large = space
+        large.widgets.insert(.init(id: "large", kind: .avatars, items: ["bot:happy"]), at: 0)
+        large.widgets[2].items = ["channel:general"]
+        let rows = SidebarArrangementRows.make(home, space: large)
+        let avatars = rows.first { $0.id == SidebarArrangementRows.tilesId("large") }!
+        XCTAssertEqual(avatars.kind, .tiles)
+        XCTAssertTrue(avatars.avatars)
+        XCTAssertFalse(rows.first { $0.id == SidebarArrangementRows.tilesId("tiles") }!.avatars)
+        XCTAssertEqual(avatars.tiles.map(\.id), ["bot:happy"])
+        XCTAssertEqual(SidebarArrangementRows.places(rows).first?.widgetId, "large")
+
+        XCTAssertTrue(SidebarArrangementRows.admits(avatars, item: "bot:research"))
+        XCTAssertFalse(SidebarArrangementRows.admits(avatars, item: "task:crash"), "not a bot")
+        XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "task:crash", to: .init(widgetId: "large", index: 0)), rows, "refused: nothing moves")
+        let two = SidebarArrangementRows.moved(rows, item: "bot:research", to: .init(widgetId: "large", index: 0))
+        XCTAssertEqual(two.first { $0.id == SidebarArrangementRows.tilesId("large") }?.tiles.map(\.id), ["bot:research", "bot:happy"])
+        XCTAssertEqual(SidebarArrangementRows.move(two, item: "bot:research")?.after, .first)
+
+        var full = large
+        full.widgets[0].items = ["bot:happy", "bot:a", "bot:b"]
+        let fullRow = SidebarArrangementRows.tiles("large", kind: .avatars, ["bot:happy", "bot:a", "bot:b"].map { id in
+            var tile = row(id, "bot")
+            tile.arranged = Row.Arranged(item: id, widgetId: "large", placed: true)
+            return tile
+        })
+        XCTAssertFalse(SidebarArrangementRows.admits(fullRow, item: "bot:research"), "full")
+        XCTAssertTrue(SidebarArrangementRows.admits(fullRow, item: "bot:a"), "already there: it may move within")
+
+        let emptied = SidebarArrangementRows.moved(rows, item: "bot:happy", to: .init(widgetId: nil, index: 0))
+        let empty = emptied.first { $0.id == SidebarArrangementRows.emptyId("large") }!
+        XCTAssertEqual(empty.targetId, "avatars")
+        XCTAssertEqual(empty.label, "Large bot avatars")
+        XCTAssertFalse(SidebarArrangementRows.admits(empty, item: "task:crash"))
+        let refilled = SidebarArrangementRows.moved(emptied, item: "bot:happy", to: .init(widgetId: "large", index: 0))
+        let back = refilled.first { $0.id == SidebarArrangementRows.tilesId("large") }
+        XCTAssertEqual(back?.tiles.map(\.id), ["bot:happy"])
+        XCTAssertEqual(back?.avatars, true, "an emptied avatars widget takes large tiles again")
+    }
+
     func testAMoveToWhereItIsChangesNothingDrawn() {
         let rows = SidebarArrangementRows.make(home, space: space)
         XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "task:landing", to: .init(widgetId: nil, index: 1)).map(\.id), rows.map(\.id))

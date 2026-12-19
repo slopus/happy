@@ -12,8 +12,8 @@ public enum SidebarDropLayout {
     public enum Kind: Equatable, Sendable {
         /// An item's row, `box` spanning what nests under it too.
         case row(item: String)
-        /// An icons widget's tiles, in reading order.
-        case tiles(items: [String])
+        /// An icons or avatars widget's tiles, in reading order, in `grid`.
+        case tiles(items: [String], grid: SidebarTilesLayout.Grid = .icons)
         /// An empty widget's place.
         case empty
     }
@@ -59,8 +59,8 @@ public enum SidebarDropLayout {
             center.y < box.minY ? box.minY - center.y : center.y > box.maxY ? center.y - box.maxY : 0
         }
         guard let span = spans.min(by: { distance($0.box) < distance($1.box) }) else { return nil }
-        if let tiles = span.shown.first, case .tiles(let items) = tiles.kind {
-            let frames = SidebarTilesLayout.frames(count: items.count, box: tiles.box, scale: scale)
+        if let tiles = span.shown.first, case .tiles(let items, let grid) = tiles.kind {
+            let frames = SidebarTilesLayout.frames(count: items.count, box: tiles.box, scale: scale, grid: grid)
             let others = zip(items, frames).filter { $0.0 != item }.map(\.1)
             let inside = CGPoint(x: center.x, y: min(max(center.y, tiles.box.minY), tiles.box.maxY))
             return Drop(place: span.place, index: SidebarTilesLayout.place(center: inside, frames: others))

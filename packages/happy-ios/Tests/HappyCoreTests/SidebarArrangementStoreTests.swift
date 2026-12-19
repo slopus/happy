@@ -195,7 +195,7 @@ final class SidebarArrangementStoreTests: XCTestCase {
         await store.widgetCreate(.icons)
         state = await store.current
         XCTAssertEqual(state.space.name, "Ideas")
-        XCTAssertEqual(state.space.widgets.map(\.kind), [.list, .icons])
+        XCTAssertEqual(state.space.widgets.map(\.kind), [.icons, .list], "a new widget goes first")
         await store.setOnline(true)
         await eventually { await server.sent.count == 3 }
         let sent = await server.sent

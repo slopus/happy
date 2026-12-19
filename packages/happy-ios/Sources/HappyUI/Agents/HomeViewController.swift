@@ -974,16 +974,21 @@ final class HomeViewController: UIViewController {
     }
 
     /// A held row's menu: in the new sidebar, where it stands first (Pin,
-    /// Pin as icon, Unpin, Remove from sidebar, as desktop's), then what
-    /// else it has; an empty widget's takes the widget away.
+    /// Pin as icon, Pin as large avatar for a bot where there is room,
+    /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
+    /// empty widget's takes the widget away.
     private func menu(_ row: Row) -> [[MenuItem]]? {
         let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? [])
         let messaging = groups.isEmpty ? nil : groups
         guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }
         typealias S = Strings.SidebarArrangement
         if row.targetKind == SidebarArrangementRows.emptyKind, let widgetId = row.arranged?.widgetId {
-            let icons = row.targetId == SidebarArrangement.WidgetKind.icons.rawValue
-            return [[MenuItem(title: icons ? S.removeIcons : S.removeList, icon: "trash-outline", destructive: true) {
+            let title = switch row.targetId.flatMap(SidebarArrangement.WidgetKind.init(rawValue:)) {
+            case .icons: S.removeIcons
+            case .avatars: S.removeAvatars
+            default: S.removeList
+            }
+            return [[MenuItem(title: title, icon: "trash-outline", destructive: true) {
                 Task { await store.widgetRemove(widgetId) }
             }]]
         }
@@ -997,13 +1002,19 @@ final class HomeViewController: UIViewController {
                 MenuItem(title: S.pinAsIcon, icon: "apps-outline") { Task { await store.itemPin(item, kind: .icons) } },
             ]
         }
+        // A bot goes large where the space has no avatars widget yet, or
+        // its one has room for it.
+        let avatars = arrangement?.space.widgets.first { $0.kind == .avatars }
+        if item.hasPrefix("bot:"), avatars.map({ !$0.items.contains(item) && $0.admits(item) }) ?? true {
+            place.append(MenuItem(title: S.pinAsAvatar, icon: "person-circle-outline") { Task { await store.itemPin(item, kind: .avatars) } })
+        }
         place.append(MenuItem(title: S.remove, icon: "close-circle-outline", destructive: true) { Task { await store.itemRemove(item) } })
         return [place] + (messaging ?? [])
     }
 
     /// The bar's spaces menu while the new sidebar shows: each space to
     /// show and a new one, then the shown one's own (rename it, add a
-    /// pinned list or icons, delete it, never the last), as desktop's
+    /// pinned list, icons or large bot avatars, delete it, never the last), as desktop's
     /// space bar and space menu offer them.
     func spacesMenu() -> UIMenu? {
         guard let state = arrangement, let store = session?.engine.arrangement else { return nil }
@@ -1017,12 +1028,13 @@ final class HomeViewController: UIViewController {
         let rename = UIAction(title: S.rename, image: image("pencil-outline")) { [weak self] _ in self?.renameSpace(shown) }
         let addList = UIAction(title: S.addList, image: image("list-outline")) { _ in Task { await store.widgetCreate(.list) } }
         let addIcons = UIAction(title: S.addIcons, image: image("apps-outline")) { _ in Task { await store.widgetCreate(.icons) } }
+        let addAvatars = UIAction(title: S.addAvatars, image: image("person-circle-outline")) { _ in Task { await store.widgetCreate(.avatars) } }
         let delete = UIAction(title: S.delete, image: image("trash-outline"), attributes: state.spaces.count > 1 ? .destructive : [.destructive, .disabled]) { [weak self] _ in
             self?.deleteSpace(shown)
         }
         return UIMenu(title: shown.name, children: [
             UIMenu(options: .displayInline, children: spaces + [create]),
-            UIMenu(options: .displayInline, children: [rename, addList, addIcons]),
+            UIMenu(options: .displayInline, children: [rename, addList, addIcons, addAvatars]),
             UIMenu(options: .displayInline, children: [delete]),
         ])
     }
