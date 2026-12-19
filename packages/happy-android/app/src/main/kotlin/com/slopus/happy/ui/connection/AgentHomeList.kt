@@ -772,11 +772,12 @@ internal fun AgentHomeCardRow(
         }
         // An open folder's item stands a level in under it.
         Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { when (val row = item.row) {
-            // Swiped left, a row the person may archive uncovers Archive, as the server list's rows do.
+            // Swiped left, a row the person may archive uncovers Archive from the card's edge, as iOS's home does.
             is AgentFeedRow.Conversation -> SwipeToArchive(
                 enabled = onArchive != null && row.archive != null,
                 onArchive = { onArchive?.invoke(row) },
                 modifier = Modifier.fillMaxSize(),
+                card = true,
             ) { ConversationRow(row, onOpen, onHold) }
             // Swiped left, a worktree's workspace uncovers Archive workspace, which asks before it archives (AgentHome).
             is AgentFeedRow.Folder -> if (row.archive == null) FolderRow(row) else SwipeToArchive(
@@ -784,6 +785,7 @@ internal fun AgentHomeCardRow(
                 onArchive = { onArchiveWorkspace?.invoke(row) },
                 modifier = Modifier.fillMaxSize(),
                 workspace = true,
+                card = true,
             ) { FolderRow(row) }
             // In the layout a Space's entry leaves as any other does, from its hold.
             is AgentFeedRow.OpenSpace -> if (layout != null) PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = hold)
