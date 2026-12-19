@@ -239,6 +239,8 @@ enum ChatDrawItem {
 struct ChatCover: Equatable, Sendable {
     var preview: References.Preview
     var radius: CGFloat
+    /// Every corner rounded, not only the top: a web link's picture.
+    var rounded = false
 }
 
 /// A person's face as a channel shows it beside their message: their

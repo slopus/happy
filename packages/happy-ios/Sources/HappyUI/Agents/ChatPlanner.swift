@@ -327,6 +327,9 @@ actor ChatPlanner {
                 ChatMediaPlan.ArtifactCard(artifact: artifact, app: key.references.isApp(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest),
                                            preview: key.references.previews[artifact.id])
             }
+            // Else its first web link closes it with that page's card, once
+            // the server has one (desktop's `linkPreviewOf`).
+            let web = item.deleted || linked != nil ? nil : key.references.linkPreview(in: item.text).map { ChatMediaPlan.LinkCard($0, environment: environment) }
             let written = ([text] + named).filter { !$0.isEmpty }.joined(separator: "\n\n")
             // Its links read as desktop's: under what they name now.
             var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
@@ -398,7 +401,7 @@ actor ChatPlanner {
                 fold: body.map { _ in .init(preview: preview.measurable, control: control.measurable, opened: opened, lineHeight: ChatTextStyles.text.lineHeight ?? 24) },
                 // A refusal is the red mark in the slot, as Telegram's: no
                 // line under the bubble, so the row never grows when a send fails.
-                pictures: pictures.map(\.image), cards: files.count, artifactCard: linked != nil, showsStatus: false,
+                pictures: pictures.map(\.image), cards: files.count, artifactCard: linked != nil, linkCard: web?.content, showsStatus: false,
                 delivery: status, trailing: body?.trailing,
                 author: other ? .init(name: name?.measurable, lane: showsAuthor ? M.face : 0, showsFace: showsAuthor && endsRun) : nil,
                 bubbles: .messaging(faces: people?.showsAuthors == true),
@@ -409,7 +412,7 @@ actor ChatPlanner {
             // first opens the message, the last closes it.
             let blocks = (layout.bubble == nil ? 0 : 1) + (layout.pictures.isEmpty ? 0 : 1)
             func corners(_ block: Int) -> MessageLayout.Corners {
-                let last = block == blocks - 1 && layout.cards.isEmpty && layout.artifactCard == nil
+                let last = block == blocks - 1 && layout.cards.isEmpty && layout.artifactCard == nil && layout.linkCard == nil
                 return .run(own: own, opens: block == 0 && !continues, closes: last && endsRun)
             }
             func bubbleBox(_ frame: CGRect, block: Int) -> ChatBox {
@@ -498,6 +501,11 @@ actor ChatPlanner {
                 items += drawn.items
                 hits.insert(drawn.hit, at: 0)
             }
+            if let web, let card = layout.linkCard {
+                let drawn = ChatMediaPlan.draw(web, layout: card, environment: environment)
+                items += drawn.items
+                hits.insert(drawn.hit, at: 0)
+            }
             // The mark says where it is, so the bubble is never dimmed.
             if let box = layout.delivery {
                 if let pill = layout.deliveryPill {
@@ -512,12 +520,12 @@ actor ChatPlanner {
                 }
             }
             // In a channel a message of only pictures or files is held too, for its actions.
-            let blocksShown = layout.pictures + layout.cards + (layout.artifactCard.map { [$0] } ?? [])
+            let blocksShown = layout.pictures + layout.cards + (layout.artifactCard.map { [$0] } ?? []) + (layout.linkCard.map { [$0.frame] } ?? [])
             if people != nil, layout.bubble == nil, !blocksShown.isEmpty {
                 hits.append(ChatHit(frame: blocksShown.reduce(CGRect.null) { $0.union($1) }, action: .copyMenu(item.text), hold: true))
             }
             let cardTitle = linked.map { $0.artifact.title.isEmpty ? Strings.untitledArtifact : $0.artifact.title }
-            let label = ([other ? people?.name(item.author) ?? "" : "", text] + files.map(\.item.name) + [cardTitle ?? "", failure ? Strings.sendFailed : "", other ? "" : item.receipt.map(Strings.Receipts.label) ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
+            let label = ([other ? people?.name(item.author) ?? "" : "", text] + files.map(\.item.name) + [cardTitle ?? "", web?.label ?? "", failure ? Strings.sendFailed : "", other ? "" : item.receipt.map(Strings.Receipts.label) ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
             let shape = (layout.bubble ?? layout.mediaBubble).map { bubbleBox($0, block: 0) }
                 ?? ChatBox(frame: blocksShown.reduce(CGRect.null) { $0.union($1) })
             let flight = ChatRowFlight(bubble: shape, text: layout.text, status: layout.delivery, media: !pictures.isEmpty)

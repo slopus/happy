@@ -168,7 +168,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         /// The artifacts rows show, read until their cards' pictures, and
         /// whether they are apps, are known.
         var pages: Set<String> = []
+        /// The web link each person's message shows a card for, by row.
+        var links: [String: String] = [:]
     }
+    /// When each web link was last asked about from here: asked again only
+    /// once a failed read may be retried (`LinkPreviewCache.retryAfter`).
+    private var linksAsked: [String: Date] = [:]
     /// The references with this conversation's own subagents, which the
     /// sidebar's lists never hold.
     private var subagentReferences: References {
@@ -1960,6 +1965,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             linkedAgents = linked
             key = planKey
         }
+        // A person's message's first web link, whose card is read once it is near the screen.
+        if session.client.signsIn {
+            for item in fresh where item.role == .user {
+                scanned.links[item.id] = item.deleted ? nil : LinkPreview.url(in: item.text)
+            }
+        }
         // Artifacts the messages name are read for their titles, once each.
         let unread = fresh.flatMap { references.unread(in: $0.text) }
         if !unread.isEmpty {
@@ -2038,6 +2049,25 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         showIntro()
         layoutTranscript()
         timeShown()
+        readLinkPreviews()
+    }
+
+    /// The cards of the web links in people's messages near the screen are
+    /// read (desktop reads a screen's worth either side as well), never a
+    /// whole long conversation's at once.
+    private func readLinkPreviews() {
+        guard !scanned.links.isEmpty else { return }
+        let now = Date()
+        var urls: [String] = []
+        for id in ultra.planIDsNearScreen {
+            guard let url = scanned.links[id] else { continue }
+            if let asked = linksAsked[url], now.timeIntervalSince(asked) < LinkPreviewCache.retryAfter { continue }
+            linksAsked[url] = now
+            urls.append(url)
+        }
+        guard !urls.isEmpty else { return }
+        let store = session.store
+        Task { await store.readLinkPreviews(urls) }
     }
 
     /// `row` shows `plan`, and reads as it.
@@ -3531,6 +3561,7 @@ extension ChatViewController: AgentChatTranscriptHost {
         updatePreviewFade()
         updateJump()
         tellReadsNewest(moving: ultra.list.isTracking || ultra.list.isDecelerating)
+        readLinkPreviews()
         // Read on as the reader scrolls down, not as the list settles on the message opened.
         if ultra.list.isTracking || ultra.list.isDecelerating { loadNewerIfNear() }
     }

@@ -87,6 +87,9 @@ public struct References: Equatable, Sendable {
     public var artifacts: [String: Artifact] = [:]
     /// The artifacts read so far that have a picture for their card, by ID.
     public var previews: [String: Preview] = [:]
+    /// The web links people wrote that the server has a card for, by the
+    /// link as written (`LinkPreviewCache.ready`).
+    public var linkPreviews: [String: LinkPreview] = [:]
     /// The artifacts read so far whose latest version is an app
     /// (`ArtifactPageMode`), by ID: that version. An app is never run in
     /// the conversation; its card opens it full screen.
@@ -229,6 +232,13 @@ public struct References: Equatable, Sendable {
         var artifact = HappyCore.Artifact(id: first.id, version: first.version ?? latest, type: type, title: trimmed, followsLatest: first.version == nil)
         artifact.pinned = first.version != nil
         return artifact
+    }
+
+    /// The card a person's message closes with for its first web link
+    /// (desktop's `linkPreviewOf`), once the server has one; nil otherwise.
+    public func linkPreview(in text: String) -> LinkPreview? {
+        guard !linkPreviews.isEmpty, let url = LinkPreview.url(in: text) else { return nil }
+        return linkPreviews[url]
     }
 
     /// Where in `text` a reference's ID is first written, for ordering a

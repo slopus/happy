@@ -118,6 +118,8 @@ public actor Store {
     private var artifactApps: [String: Int] = [:]
     private var artifactPreviews: [String: References.Preview] = [:]
     private var artifactReads: Set<String> = []
+    /// The web links people's messages show a card for, as read.
+    private var linkPreviews = LinkPreviewCache()
     /// Agents messages name that the lists don't hold, as read by ID; those
     /// being read; and those whose read failed, asked again when the stream opens.
     private var agentsRead: [String: References.AgentRead] = [:]
@@ -614,6 +616,32 @@ public actor Store {
         publish()
     }
 
+    /// Reads the previews of web links in people's messages on screen,
+    /// each once (`LinkPreviewCache`), on a server signed in to only: a
+    /// paired computer keeps none. Failing, a link has no card, quietly.
+    public func readLinkPreviews(_ urls: [String]) {
+        guard client.signsIn else { return }
+        let now = Date()
+        let wanted = Array(Set(urls)).filter { linkPreviews.ask($0, now: now) }
+        guard !wanted.isEmpty else { return }
+        let client = client
+        for url in wanted {
+            Task {
+                do {
+                    let value = try await client.linkPreview(url)
+                    await linkPreviewRead(url, LinkPreview.read(url, value), failed: false)
+                } catch {
+                    await linkPreviewRead(url, nil, failed: true)
+                }
+            }
+        }
+    }
+
+    private func linkPreviewRead(_ url: String, _ preview: LinkPreview?, failed: Bool) {
+        guard linkPreviews.settle(url, preview, failed: failed) else { return }
+        publish()
+    }
+
     /// The person's membership of a task they hold, as it is now: a
     /// loop-in mark set or cleared shows at once.
     private func adoptMembership(_ membership: JSONValue) {
@@ -939,6 +967,7 @@ public actor Store {
         references.artifacts = artifactTitles
         references.apps = artifactApps
         references.previews = artifactPreviews
+        references.linkPreviews = linkPreviews.ready
         references.genUIServed = GenUIServed(capabilities)
         references.servesSpaces = capabilities.spaces == true
         references.users = userNames

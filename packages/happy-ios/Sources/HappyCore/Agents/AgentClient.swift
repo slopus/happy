@@ -752,6 +752,14 @@ public final class AgentClient: Sendable {
         return try await decode(Answer.self, "POST", "/v0/spaces/sidebar/proposals/\(Self.escape(artifactId))/decline", json: .object(["mutationId": .string(mutationId)])).proposal
     }
 
+    // MARK: Link previews
+
+    /// What a Happy Cloud server read about a web link
+    /// (`GET /v0/link-previews?url=`); `LinkPreview.read` takes it.
+    public func linkPreview(_ url: String) async throws -> JSONValue {
+        try await decode(JSONValue.self, "GET", "/v0/link-previews?url=\(Self.escape(url))")
+    }
+
     // MARK: Artifacts
 
     /// An artifact object, a deleted one's too (`GET /v0/artifacts/:artifactId`).
