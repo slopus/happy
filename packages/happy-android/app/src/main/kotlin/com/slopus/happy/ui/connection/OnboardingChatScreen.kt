@@ -298,21 +298,14 @@ internal fun OnboardingChatPage(
  *   it, a run's gap under, for good: it turns into what the step came to in
  *   place, the same size in every state. The server's own item for the step
  *   is never a bubble; what the agent says after it starts a new turn.
- * - One lane under the transcript, the list's own foot: what the agent
- *   offers at its top (options, the looks) and the field on its floor, the
- *   field only where the input takes words (a text input, or options or a
- *   card with `text_open`) and gone once they are sent, until the agent
- *   offers it again. The two never overlap. Each comes and goes with a fade
- *   where it stands, and nothing above moves for it. The answer's bubble
- *   takes the lane's place only once what was offered has faded (140 ms),
- *   so it is never drawn over the options or the field.
- * - While the agent waits the lane is never less than what follows the
- *   answer (the person's bubble and the agent's dots), and the transcript
- *   and its lane never reach less far down than they did. So a tapped option
- *   turns into its bubble, the dots come and a step ends with nothing else
- *   moving in any frame; only what needs more room moves what is above it,
- *   up, by what it needs.
- * - The theme input ([ChatThemePicker]) where the options go: a tap tries a
+ * - Its page is [SteadyChatPage] (Kirill's review of iOS build 199): what the agent offers (options, the looks) is a
+ *   row of the transcript under its words, on its side, as the cards are, never a tray at the screen's foot; only the
+ *   field is docked, on the floor, where the input takes words (a text input, options or a card with `text_open`, or
+ *   a wait on nothing this phone can answer that has stalled), the transcript fading out over its top. Each new batch
+ *   of the agent's reads from 30% down the column, with the room under it that takes; the column is laid out from the
+ *   top and its room never shrinks, so nothing jumps, and the scroll only glides.
+ * - A card first shown for a step already over is one line, what it came to ([SetupStepResultLine]).
+ * - The theme input ([ChatThemePicker]) inline where options go: a tap tries a
  *   look, the whole page cross-fading to it in 450 ms; its pill keeps it
  *   ([SetupStepHost.keep]) and answers like an option.
  * - A link in the agent's words opens in the browser.
@@ -339,92 +332,26 @@ internal fun OnboardingChatScreen(
     val room = remember { ChatRoom() }
     val live by (steps?.live ?: NoSteps.live).collectAsStateWithLifecycle()
     val acts by (steps?.acts ?: NoSteps.acts).collectAsStateWithLifecycle()
+    val trouble by (steps?.trouble ?: NoSteps.acts).collectAsStateWithLifecycle()
     val look by (steps?.look ?: NoSteps.look).collectAsStateWithLifecycle()
-    val cards = remember(state.items, live, acts) { setupCards(state.items, live, acts) }
+    val cards = remember(state.items, live, acts, trouble) { setupCards(state.items, live, acts, trouble) }
+    val steadyRoom = remember { SteadyRoom() }
     if (steps != null && (cards.isNotEmpty() || state.input is ChatInput.Theme)) LaunchedEffect(steps) { steps.wake() }
-    // The transcript's glide, one clock for the chat whichever page draws it: it runs only while there is somewhere to
-    // glide to, and asks for no frame otherwise.
-    LaunchedEffect(room) {
-        snapshotFlow { room.kicked }.collectLatest {
-            var last = 0L
-            var frames = 0
-            while (true) {
-                val going = withFrameNanos { now ->
-                    val moving = room.hold.glide(if (last == 0L) 0f else (now - last) / 1e9f)
-                    last = now
-                    moving
-                }
-                // The last frame too: what waits for the glide to end hears of it.
-                room.glided = ++frames
-                if (!going) break
-            }
-        }
-    }
     // A look tried or picked: the whole page, as it was, fades to the page in the new look.
     ThemeFade {
-        ChatPage(state, cards, look, draft, seen, room, onSend, onPick, onComplete, onRetry, onBack, canGoBack, steps)
+        if (state.steady) {
+            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onComplete, onRetry, onBack, canGoBack, steps)
+        } else {
+            ChatPage(state, cards, look, draft, seen, room, onSend, onPick, onComplete, onRetry, onBack, canGoBack, steps)
+        }
     }
 }
 
-/**
- * How far down the transcript and its lane reach ([SteadyTranscript]): plain, as laying out reads and writes it in
- * order, the same whichever page lays it out.
- */
-private class ChatHold {
-    /** The rows' heights and the lane's under them, as last laid out, and the width that was for. */
-    var reach = 0
-    var sizes: Map<String, Int> = emptyMap()
-    var width = 0
-    /** The lane's height when something was last offered at its top: what leaves fades where it stood. */
-    var top = 0
-    /** The rows that were the agent's dots when last composed. */
-    var dots: Set<String> = emptySet()
-    /**
-     * How far under its place the transcript is drawn now, and how fast that changes (px, px/s). What needs more room
-     * than there is (a taller lane, a row past it) takes it at once in the layout, and the rows glide there as one.
-     */
-    var slide = 0f
-    private var speed = 0f
-    var kicks = 0
-
-    /** [seconds] on: a critically damped spring to 0, as stiff as the rows' own was. False when there is nothing to do. */
-    fun glide(seconds: Float): Boolean {
-        if (slide == 0f && speed == 0f) return false
-        val w = kotlin.math.sqrt(Spring.StiffnessMediumLow)
-        val t = seconds.coerceIn(0f, 0.05f)
-        val c = speed + w * slide
-        val decay = kotlin.math.exp(-w * t)
-        val at = (slide + c * t) * decay
-        speed = (c - w * (slide + c * t)) * decay
-        slide = if (kotlin.math.abs(at) < 0.5f && kotlin.math.abs(speed) < 8f) 0f else at
-        if (slide == 0f) speed = 0f
-        return true
-    }
-}
-
-/**
- * What the page knows of its own sizes, and the hold: one for the chat, so the page a look fades in ([ThemeFade])
- * starts where the one it fades from stands.
- */
+/** What the page before the setup steps knows of its own sizes: one for the chat, so the page a look fades in ([ThemeFade]) starts where the one it fades from stands. */
 private class ChatRoom {
-    val hold = ChatHold()
-    /** The field's block, and what is offered at the lane's top, each at its full height. */
-    var field by mutableIntStateOf(0)
-    var choice by mutableIntStateOf(0)
-    /** The whole input, as it animates: the transcript's bottom padding on a server before the steps. */
+    /** The whole input, as it animates: the transcript's bottom padding. */
     var input by mutableIntStateOf(0)
-    /** The person's bubble at its widest. */
-    var bubbleMax by mutableIntStateOf(0)
-    /** The lane's room under the rows, as the transcript last laid it out ([SteadyTranscript]). */
-    var over by mutableIntStateOf(0)
-    /** A frame of the glide ([ChatHold.slide]): the transcript is placed again. */
-    var glided by mutableIntStateOf(0)
-    /** The transcript took room it glides to ([ChatHold.kicks]): the glide's clock starts. */
-    var kicked by mutableIntStateOf(0)
 }
-
-/** What the lane offers at its top, and whether the field is under it: one piece that comes and goes together. */
-private data class ChatLane(val choice: ChatInput, val words: Boolean)
 
 /** No host: no step is known, nothing acts, and the look is the system's. */
 private object NoSteps {
@@ -447,7 +374,7 @@ private fun ThemeFade(content: @Composable () -> Unit) {
     }
 }
 
-/** The page itself, in one look. */
+/** The page itself, in one look, on a server before the setup steps ([SteadyChatPage] for one with them). */
 @Composable
 private fun ChatPage(
     state: OnboardingChatState,
@@ -467,7 +394,6 @@ private fun ChatPage(
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
     val list = rememberLazyListState()
-    val scroll = rememberScrollState()
     var draft by draftState
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -479,10 +405,10 @@ private fun ChatPage(
     // A finger moving down over a transcript that still has older messages to show scrolls it and puts the
     // keyboard away as the drag starts; with nothing older, what is left of the drag goes to the keyboard,
     // which follows the finger ([imeNestedScroll], API 30+).
-    val dragDismiss = remember(list, scroll) {
+    val dragDismiss = remember(list) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f && (list.canScrollForward || scroll.canScrollForward)) dismiss()
+                if (source == NestedScrollSource.UserInput && available.y > 0f && list.canScrollForward) dismiss()
                 return Offset.Zero
             }
         }
@@ -492,63 +418,15 @@ private fun ChatPage(
     val newestFirst = rows.asReversed()
     if (seen.isEmpty() && rows.isNotEmpty()) rows.mapTo(seen) { it.key }
     val density = LocalDensity.current
-    // Every agent row starts a face and its gap in, once the chat has a face.
     val gutter = if (state.avatar != null) SetupStepCardSpec.face + SetupStepCardSpec.faceGap else 0.dp
-    // A server with setup steps: under the transcript is one lane, the list's own foot, so what comes into it takes its
-    // place there and nothing above moves, in any frame. What the agent offers is at its top, right under its words
-    // (options, the looks), and the field on its floor where the input takes words, never one over the other. While
-    // the agent waits the lane is never less than what follows the answer: the person's bubble and the agent's dots.
-    val steady = state.steady
-    val measurer = rememberTextMeasurer()
-    val words = LocalTextStyle.current.merge(OnboardingChatSpec.text)
-    val choice = state.shownChoice
-    val dotsRoom = with(density) { OnboardingChatSpec.gapTurn.roundToPx() + dotsHeight() }
-    val fieldRoom = when {
-        !state.textShown -> 0
-        room.field > 0 -> room.field
-        else -> with(density) { OnboardingChatSpec.field.roundToPx() + OnboardingChatSpec.floor.roundToPx() }
-    }
-    fun bubble(text: String) = with(density) { userBubbleHeight(measurer, words, text, room.bubbleMax) }
-    val answer = if (room.bubbleMax == 0) {
-        0
-    } else {
-        maxOf(
-            when (choice) {
-                is ChatInput.Options -> choice.options.maxOfOrNull { bubble(it.label) } ?: 0
-                is ChatInput.Theme -> choice.looks.maxOfOrNull { bubble(context.getString(R.string.cloud_chat_theme_picked, it.label)) } ?: 0
-                else -> 0
-            },
-            // Words: a line of them.
-            if (state.textShown) bubble("M") else 0,
-        )
-    }
-    val waits = state.status == ChatStatus.Waiting && state.pending == null && !state.completing && state.items.isNotEmpty()
-    val lane = maxOf(
-        (if (choice != ChatInput.None) room.choice else 0) + fieldRoom,
-        when {
-            waits -> (if (answer > 0) with(density) { OnboardingChatSpec.gapTurn.roundToPx() } + answer else 0) + dotsRoom
-            // An answer on its way: the dots come next, and their room is there before them. So a long answer raises the
-            // transcript as it lands, and the agent's dots and face come in where they stay.
-            state.pending != null && !state.completing -> dotsRoom
-            else -> 0
-        },
-    )
-    val hold = room.hold
-    // Under the list on a server before the steps: the input's own height, which slides the transcript.
-    val under = if (steady) 0 else room.input
-    // The rows that were the agent's dots in the other list take their place here as dots, and grow from them.
-    val dotted = hold.dots
-    hold.dots = rows.mapNotNullTo(HashSet()) { row -> row.key.takeIf { row is ChatRow.Agent && row.text == null } }
-    // What is offered stands at the lane's top; once it leaves, the lane keeps that top until the next is offered.
-    val over = room.over
-    if (choice != ChatInput.None) hold.top = over
-    val top = if (choice != ChatInput.None) over else maxOf(over, hold.top)
+    // Under the list: the input's own height, which slides the transcript.
+    val under = room.input
     Box(Modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
             modifier = Modifier.fillMaxSize(),
             maxRate = OnboardingChatSpec.SKY_RATE,
-            held = { list.isScrollInProgress || scroll.isScrollInProgress },
+            held = { list.isScrollInProgress },
         )
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -556,93 +434,38 @@ private fun ChatPage(
                 val bubbleMax = column * OnboardingChatSpec.WIDTH
                 // The agent's bubbles keep the person's width where the face leaves room for it.
                 val agentMax = minOf(bubbleMax, column - gutter)
-                SideEffect { room.bubbleMax = with(density) { bubbleMax.roundToPx() } }
-                @Composable fun Row_(row: ChatRow, modifier: Modifier) {
-                    val entering = row.key !in seen
-                    SideEffect { seen += row.key }
-                    Column_(modifier.padding(top = row.gap)) {
-                        when (row) {
-                            is ChatRow.Agent -> AgentSide(state.avatar.takeIf { row.face }, gutter, comes = entering, room = room) {
-                                AgentBubble(
-                                    row.text, agentMax, ink, onLink = { com.slopus.happy.ui.gates.openUrl(context, it) }, fromDots = remember { row.key in dotted },
-                                    // The computer's step: how it is done, in the message itself.
-                                    under = if (row.computer) ({ ComputerStepList(ink) }) else null,
-                                )
-                            }
-                            is ChatRow.Card -> AgentSide(null, gutter) {
-                                // The computer's step has no card: its scan button stands under its message, as wide as a bubble may be.
-                                if (row.card.kind == SetupStepCard.Kind.Computer) {
-                                    ComputerStepFoot(row.card, ink, onAction = { steps?.perform(it, row.card) }, modifier = Modifier.widthIn(max = agentMax))
-                                } else {
-                                    SetupStepCardView(row.card, ink, onAction = { steps?.perform(it, row.card) })
-                                }
-                            }
-                            // In the lane's place it waits for what the lane offered to fade: never drawn over the options or the field.
-                            is ChatRow.User -> UserBubble(row.text, bubbleMax, ink, sending = row.sending, entering = entering, after = if (steady) OnboardingChatSpec.LANE_OUT else 0)
-                            ChatRow.Complete -> Box(Modifier.fillMaxWidth().padding(top = 6.dp).rising(entering, delayMillis = 180), contentAlignment = Alignment.Center) {
-                                RoundButton(
-                                    title = stringResource(R.string.cloud_chat_complete),
-                                    onClick = onComplete,
-                                    modifier = Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).testTag(OnboardingChatTags.COMPLETE),
-                                    loading = state.completing,
-                                )
-                            }
-                            is ChatRow.Problem -> ProblemCapsule(row.problem, ink, onRetry)
-                            ChatRow.Reconnecting -> Text(
-                                stringResource(R.string.cloud_chat_reconnecting),
-                                style = OnboardingChatSpec.caption,
-                                color = ink.copy(alpha = 0.6f),
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
                 // Under the bar, never behind it: the transcript fades out at its top edge, as a Cloud step's words do.
                 val bar = if (canGoBack) CloudSpec.barHeight else 0.dp
-                val viewport = with(density) { (maxHeight - bar).roundToPx() }
-                val transcript = Modifier
-                    .fillMaxSize()
-                    .padding(top = bar)
-                    .topFade(OnboardingChatSpec.fade)
-                    .imeNestedScroll()
-                    .nestedScroll(dragDismiss)
-                    .pointerInput(Unit) { detectTapGestures { dismiss() } }
-                    .testTag(OnboardingChatTags.LIST)
-                if (steady) {
-                    Box(transcript.verticalScroll(scroll, reverseScrolling = true)) {
-                        SteadyTranscript(
-                            keys = rows.map { it.key },
-                            lane = lane,
-                            room = room,
-                            viewport = viewport,
-                            top = with(density) { 8.dp.roundToPx() },
-                            floor = with(density) { OnboardingChatSpec.floor.roundToPx() },
-                        ) {
-                            // The bubbles bring their own entrances; the rest fade in a beat after the message.
-                            rows.forEach { row -> key(row.key) { Row_(row, if (row is ChatRow.User || row is ChatRow.Agent) Modifier else Modifier.fadingIn(row.key !in seen)) } }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        state = list,
-                        reverseLayout = true,
-                        modifier = transcript,
-                        contentPadding = PaddingValues(top = 8.dp, bottom = with(density) { under.toDp() } + OnboardingChatSpec.floor),
-                    ) {
-                        // The foot: always the first item, so a new row goes in above it, in view, the older ones sliding up for
-                        // it, while a reader scrolled up stays where they are. No scroll call moves the list for a new row.
-                        item(key = "foot") { Spacer(Modifier.fillMaxWidth()) }
-                        items(newestFirst, key = { it.key }) { row ->
-                            Row_(
-                                row,
-                                Modifier.animateItem(
+                LazyColumn(
+                    state = list,
+                    reverseLayout = true,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = bar)
+                        .topFade(OnboardingChatSpec.fade)
+                        .imeNestedScroll()
+                        .nestedScroll(dragDismiss)
+                        .pointerInput(Unit) { detectTapGestures { dismiss() } }
+                        .testTag(OnboardingChatTags.LIST),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = with(density) { under.toDp() } + OnboardingChatSpec.floor),
+                ) {
+                    // The foot: always the first item, so a new row goes in above it, in view, the older ones sliding up for
+                    // it, while a reader scrolled up stays where they are. No scroll call moves the list for a new row.
+                    item(key = "foot") { Spacer(Modifier.fillMaxWidth()) }
+                    items(newestFirst, key = { it.key }) { row ->
+                        val entering = row.key !in seen
+                        SideEffect { seen += row.key }
+                        Column_(
+                            Modifier
+                                .animateItem(
                                     // The bubbles bring their own entrances; the rest fade in a beat after the message.
                                     fadeInSpec = if (row is ChatRow.User || row is ChatRow.Agent) null else tween(260, delayMillis = 180),
                                     placementSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
                                     fadeOutSpec = tween(160),
-                                ),
-                            )
+                                )
+                                .padding(top = row.gap),
+                        ) {
+                            ChatRowContent(row, state, gutter, agentMax, bubbleMax, ink, entering, emptySet(), seen, moving = { false }, steps = steps, onComplete = onComplete, onRetry = onRetry)
                         }
                     }
                 }
@@ -652,18 +475,33 @@ private fun ChatPage(
                 val enter = fadeIn(tween(240, delayMillis = 200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it / 3 }
                 val exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 4 }
                 val resize = SizeTransform(clip = false) { _, _ -> spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) }
-                val send = {
-                    onSend(draft)
-                    draft = ""
-                }
-                @Composable fun Choice(input: ChatInput, bottom: Dp) {
+                AnimatedContent(
+                    targetState = state.shownInput.takeUnless { it is ChatInput.Step } ?: ChatInput.None,
+                    transitionSpec = {
+                        ((if (targetState == ChatInput.None) EnterTransition.None else enter) togetherWith (if (initialState == ChatInput.None) ExitTransition.None else exit)) using resize
+                    },
+                    contentAlignment = Alignment.BottomCenter,
+                    label = "input",
+                ) { input ->
                     when (input) {
-                        is ChatInput.Options -> Column_(Modifier.padding(bottom = bottom)) {
+                        is ChatInput.Text -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
+                            TextInput(
+                                draft = draft,
+                                placeholder = input.placeholder ?: stringResource(R.string.cloud_chat_placeholder),
+                                ink = ink,
+                                onDraft = { draft = it },
+                                onSend = {
+                                    onSend(draft)
+                                    draft = ""
+                                },
+                            )
+                        }
+                        is ChatInput.Options -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
                             Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap)) {
                                 input.options.forEach { option -> OptionRow(option.label, ink) { onPick(option) } }
                             }
                         }
-                        is ChatInput.Theme -> Column_(Modifier.padding(bottom = bottom)) {
+                        is ChatInput.Theme -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
                             ChatThemePicker(
                                 looks = input.looks,
                                 tried = look,
@@ -678,69 +516,6 @@ private fun ChatPage(
                         else -> Spacer(Modifier.fillMaxWidth())
                     }
                 }
-                if (steady) {
-                    // The lane: as tall as the list's foot, what is offered at its top and the field on its floor. Each
-                    // comes and goes with a fade where it stands; the lane's room is the transcript's already.
-                    val offered = ChatLane(choice, state.textShown)
-                    // The field keeps the placeholder it was offered with while it fades, its words sent.
-                    var asks by remember { mutableStateOf<String?>(null) }
-                    if (state.textShown) asks = state.placeholder
-                    Column(Modifier.fillMaxWidth().heightIn(min = with(density) { top.toDp() }), verticalArrangement = Arrangement.SpaceBetween) {
-                        AnimatedContent(
-                            targetState = offered,
-                            transitionSpec = {
-                                val coming = if (targetState.choice == ChatInput.None) EnterTransition.None else enter
-                                val going = if (initialState.choice == ChatInput.None) ExitTransition.None else fadeOut(tween(OnboardingChatSpec.LANE_OUT))
-                                (coming togetherWith going) using null
-                            },
-                            contentAlignment = Alignment.TopCenter,
-                            label = "choice",
-                        ) { lane ->
-                            // Over the field its gap, alone the floor's.
-                            Box(Modifier.onSizeChanged { if (lane == offered) room.choice = it.height }) {
-                                Choice(lane.choice, if (lane.words) OnboardingChatSpec.optionGap else OnboardingChatSpec.floor)
-                            }
-                        }
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = state.textShown,
-                            enter = fadeIn(tween(240, delayMillis = 200)),
-                            exit = fadeOut(tween(OnboardingChatSpec.LANE_OUT)),
-                        ) {
-                            Column_(Modifier.onSizeChanged { room.field = it.height }.padding(bottom = OnboardingChatSpec.floor)) {
-                                TextInput(
-                                    draft = draft,
-                                    placeholder = asks ?: stringResource(R.string.cloud_chat_placeholder),
-                                    ink = ink,
-                                    onDraft = { draft = it },
-                                    onSend = send,
-                                    canSend = state.textShown,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    AnimatedContent(
-                        targetState = state.shownInput.takeUnless { it is ChatInput.Step } ?: ChatInput.None,
-                        transitionSpec = {
-                            ((if (targetState == ChatInput.None) EnterTransition.None else enter) togetherWith (if (initialState == ChatInput.None) ExitTransition.None else exit)) using resize
-                        },
-                        contentAlignment = Alignment.BottomCenter,
-                        label = "input",
-                    ) { input ->
-                        when (input) {
-                            is ChatInput.Text -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
-                                TextInput(
-                                    draft = draft,
-                                    placeholder = input.placeholder ?: stringResource(R.string.cloud_chat_placeholder),
-                                    ink = ink,
-                                    onDraft = { draft = it },
-                                    onSend = send,
-                                )
-                            }
-                            else -> Choice(input, OnboardingChatSpec.floor)
-                        }
-                    }
-                }
             }
         }
         // No title and no ⋮ (Steve): only back, and only with somewhere to go back to.
@@ -751,56 +526,75 @@ private fun ChatPage(
 }
 
 /**
- * The transcript on a server with setup steps: its rows ([content], one node each, named by [keys]) top to bottom,
- * ending [floor] and the lane's room over the foot, at the foot of [viewport] at least.
- *
- * The lane's room is decided here, with the rows' heights of this very pass: [lane] at least, and never less than
- * keeps the transcript and its lane reaching as far down as they did ([ChatHold.reach]). So what comes into that room
- * (the answer's bubble, the agent's dots, its words growing out of them) takes it in the frame it comes, and nothing
- * above moves, in any frame. What needs more room than there is has it at once, and every row glides up to it as one
- * ([ChatHold.slide]): none is ever over another, and a face is only ever beside its own bubble. A bubble growing by
- * itself needs no glide: it pushes the rows above as it grows.
+ * One row's content, on either page: the agent's bubble (its face beside the first of a turn, coming in once [moving]
+ * is over), a step's card, the person's bubble ([after]: how long it waits, unseen, for what was offered to fade),
+ * Complete, a problem or Reconnecting. A card first shown for a step already over is one line, what it came to:
+ * never a whole card for something done.
  */
 @Composable
-private fun SteadyTranscript(keys: List<String>, lane: Int, room: ChatRoom, viewport: Int, top: Int, floor: Int, content: @Composable () -> Unit) {
-    val hold = room.hold
-    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
-        val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)) }
-        val sizes = HashMap<String, Int>(placeables.size)
-        placeables.forEachIndexed { index, placeable -> keys.getOrNull(index)?.let { sizes[it] = placeable.height } }
-        val total = placeables.sumOf { it.height }
-        val known = hold.width == constraints.maxWidth && hold.sizes.isNotEmpty()
-        val over = if (known) maxOf(lane, hold.reach - total) else lane
-        if (known) {
-            // What its own growing bubbles took is theirs; the rest came at once, and is glided to.
-            val grown = sizes.entries.sumOf { (key, size) -> hold.sizes[key]?.let { (size - it).coerceAtLeast(0) } ?: 0 }
-            val more = total + over - hold.reach - grown
-            if (more > 0) {
-                hold.slide += more
-                // Written, never read here: laying out again is not what it asks for.
-                room.kicked = ++hold.kicks
+internal fun ChatRowContent(
+    row: ChatRow,
+    state: OnboardingChatState,
+    gutter: Dp,
+    agentMax: Dp,
+    bubbleMax: Dp,
+    ink: Color,
+    entering: Boolean,
+    dotted: Set<String>,
+    /** The cards seen open: the rest were over when they first showed. */
+    opened: MutableSet<String>,
+    moving: () -> Boolean,
+    steps: SetupStepHost?,
+    onComplete: () -> Unit,
+    onRetry: () -> Unit,
+    after: Int = 0,
+) {
+    val context = LocalContext.current
+    when (row) {
+        is ChatRow.Agent -> AgentSide(state.avatar.takeIf { row.face }, gutter, comes = entering, moving = moving) {
+            AgentBubble(
+                row.text, agentMax, ink, onLink = { com.slopus.happy.ui.gates.openUrl(context, it) }, fromDots = remember { row.key in dotted },
+                // The computer's step: how it is done, in the message itself.
+                under = if (row.computer) ({ ComputerStepList(ink) }) else null,
+            )
+        }
+        is ChatRow.Card -> AgentSide(null, gutter) {
+            // Over already when it first showed: one line, what it came to. One seen open stays a card, on either look's page.
+            if (row.card.open) opened += row.key
+            val compact = row.key !in opened
+            when {
+                compact -> SetupStepResultLine(row.card, ink)
+                // The computer's step has no card: its scan button stands under its message, across the agent's side.
+                row.card.kind == SetupStepCard.Kind.Computer -> ComputerStepFoot(row.card, ink, onAction = { steps?.perform(it, row.card) })
+                else -> SetupStepCardView(row.card, ink, onAction = { steps?.perform(it, row.card) })
             }
         }
-        hold.reach = total + over
-        hold.sizes = sizes
-        hold.width = constraints.maxWidth
-        room.over = over
-        val height = maxOf(viewport, top + total + over + floor)
-        layout(constraints.maxWidth, height) {
-            // Read here, so a frame of the glide places the rows again and measures nothing.
-            room.glided
-            var y = height - floor - over - total + hold.slide.roundToInt()
-            placeables.forEach {
-                it.place(0, y)
-                y += it.height
-            }
+        // Where something was offered it waits for that to fade: never drawn over the options or the field.
+        is ChatRow.User -> UserBubble(row.text, bubbleMax, ink, sending = row.sending, entering = entering, after = after)
+        ChatRow.Complete -> Box(Modifier.fillMaxWidth().padding(top = 6.dp).rising(entering, delayMillis = 180), contentAlignment = Alignment.Center) {
+            RoundButton(
+                title = stringResource(R.string.cloud_chat_complete),
+                onClick = onComplete,
+                modifier = Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).testTag(OnboardingChatTags.COMPLETE),
+                loading = state.completing,
+            )
         }
+        is ChatRow.Problem -> ProblemCapsule(row.problem, ink, onRetry)
+        ChatRow.Reconnecting -> Text(
+            stringResource(R.string.cloud_chat_reconnecting),
+            style = OnboardingChatSpec.caption,
+            color = ink.copy(alpha = 0.6f),
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // Drawn by the page that has it inline ([SteadyChatPage]).
+        is ChatRow.Choice -> Unit
     }
 }
 
 /** Fades in a beat after the message it comes with, when [entering] as it first shows. */
 @Composable
-private fun Modifier.fadingIn(entering: Boolean): Modifier {
+internal fun Modifier.fadingIn(entering: Boolean): Modifier {
     val shown = remember { Animatable(if (entering) 0f else 1f) }
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(260, delayMillis = 180)) }
     return graphicsLayer { alpha = shown.value }
@@ -825,7 +619,7 @@ private fun Modifier.rising(entering: Boolean, delayMillis: Int = 0): Modifier {
 
 /** One centred stretch of Happy Cloud's column. */
 @Composable
-private fun Column_(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Column_(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().then(modifier), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = OnboardingChatSpec.columnMaxWidth).fillMaxWidth().padding(horizontal = OnboardingChatSpec.inset)) { content() }
     }
@@ -854,6 +648,12 @@ internal sealed interface ChatRow {
     }
 
     data class User(override val key: String, val text: String, val sending: Boolean, override val gap: Dp) : ChatRow
+
+    /** What the agent offers to pick (options, the looks), inline under its words on its side: steady chats only. */
+    data class Choice(val input: ChatInput, val replyTo: String?) : ChatRow {
+        override val key = "choice-$replyTo"
+        override val gap = OnboardingChatSpec.gapButton
+    }
 
     data object Complete : ChatRow {
         override val key = "complete"
@@ -914,6 +714,8 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
         if (state.reconnecting) rows += ChatRow.Reconnecting
     }
     if (state.pending != null) turn = false
+    // A steady chat offers its options and looks inline, under the agent's words.
+    if (state.steady) state.shownChoice.takeIf { it != ChatInput.None }?.let { rows += ChatRow.Choice(it, state.awaiting) }
     if (state.status == ChatStatus.Working && state.problem != ChatProblem.Read) rows += agent(null)
     if (state.status == ChatStatus.Completable && state.pending == null) {
         rows += ChatRow.Complete
@@ -925,7 +727,7 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
 
 /** The agent's side of a row: [gutter] kept at the start for the face, which shows there when [face] is given. */
 @Composable
-private fun AgentSide(face: ChatAvatar?, gutter: Dp, comes: Boolean = false, room: ChatRoom? = null, content: @Composable () -> Unit) {
+private fun AgentSide(face: ChatAvatar?, gutter: Dp, comes: Boolean = false, moving: () -> Boolean = { false }, content: @Composable () -> Unit) {
     if (gutter == 0.dp) return content()
     Row(Modifier.fillMaxWidth()) {
         Box(Modifier.width(gutter).padding(top = SetupStepCardSpec.faceTop)) {
@@ -937,10 +739,9 @@ private fun AgentSide(face: ChatAvatar?, gutter: Dp, comes: Boolean = false, roo
                 val shown = remember { Animatable(if (came) 0f else 1f) }
                 if (came) {
                     LaunchedEffect(Unit) {
-                        snapshotFlow {
-                            room?.glided
-                            room?.hold?.slide ?: 0f
-                        }.first { it == 0f }
+                        // What its row's coming sets moving (the transcript bringing its batch into place) starts first.
+                        repeat(2) { withFrameNanos {} }
+                        snapshotFlow(moving).first { !it }
                         there = true
                         shown.animateTo(1f, tween(250))
                     }
@@ -1105,7 +906,7 @@ private fun Dots(ink: Color) {
 
 /** The text input: a glass capsule holding the field and, at its end, the ink's send circle. */
 @Composable
-private fun TextInput(draft: String, placeholder: String, ink: Color, onDraft: (String) -> Unit, onSend: () -> Unit, canSend: Boolean = true) {
+internal fun TextInput(draft: String, placeholder: String, ink: Color, onDraft: (String) -> Unit, onSend: () -> Unit, canSend: Boolean = true) {
     val ready = draft.isNotBlank() && canSend
     val label = stringResource(R.string.cloud_chat_send)
     Row(
@@ -1145,13 +946,13 @@ private fun TextInput(draft: String, placeholder: String, ink: Color, onDraft: (
 
 /** One option: a Cloud step's glass row, its label and a chevron. */
 @Composable
-private fun OptionRow(label: String, ink: Color, onClick: () -> Unit) {
+internal fun OptionRow(label: String, ink: Color, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = OnboardingChatSpec.option)
             .glass(RoundedCornerShape(CloudSpec.rowRadius))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

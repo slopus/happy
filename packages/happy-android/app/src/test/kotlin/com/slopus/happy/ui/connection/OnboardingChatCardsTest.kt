@@ -75,10 +75,43 @@ class OnboardingChatCardsTest {
         }
     }
 
-    @Test fun aCardIsNoWiderThan360() {
-        rule.setHappyContent { Box(Modifier.width(500.dp)) { SetupStepCardView(SetupStepCard("a1", "inference"), StartSpec.lightText, onAction = {}) } }
-        assertDp("width", 360, rule.node(SetupStepCardTags.card("a1")).bounds.width)
+    @Test fun aCardFillsTheAgentsSideOfTheColumn() {
+        rule.setHappyContent { Box(Modifier.width(380.dp)) { SetupStepCardView(SetupStepCard("a1", "inference"), StartSpec.lightText, onAction = {}) } }
+        // Kirill: the cards' trailing edge is the person's bubbles', on every width.
+        assertDp("width", 380, rule.node(SetupStepCardTags.card("a1")).bounds.width)
         assertDp("foot", 44, rule.node(SetupStepCardTags.FOOT).bounds.height)
+    }
+
+    @Test fun aCardNeverHasADeadControlWhileThePhoneGetsReadyOrAfterItFailed() {
+        val asked = mutableListOf<SetupStepAction>()
+        var card by mutableStateOf(SetupStepCard("a1", "inference", acts = false))
+        rule.setHappyContent { Box(Modifier.width(335.dp)) { SetupStepCardView(card, StartSpec.lightText, onAction = { asked += it }) } }
+        // Getting ready: the action spins, saying so, and nothing else is offered.
+        rule.onNodeWithText("Connecting", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Other").assertDoesNotExist()
+        // It failed: the card says so and its action is Try again, which asks for the step (the host tries again).
+        card = card.copy(trouble = true)
+        rule.waitForIdle()
+        rule.onNodeWithText("Couldn't connect").assertExists()
+        rule.onNodeWithText("Try again").performClick()
+        assertEquals(listOf(SetupStepAction.Primary), asked)
+        // In: the card is the step's again.
+        card = card.copy(acts = true, trouble = false)
+        rule.waitForIdle()
+        rule.onNodeWithText("Sign in with ChatGPT").performClick()
+        assertEquals(listOf(SetupStepAction.Primary, SetupStepAction.Primary), asked)
+    }
+
+    @Test fun theComputersStepSaysWhatItWaitsOnThenThatItIsLinked() {
+        var card by mutableStateOf(SetupStepCard("a1", "computer", phase = SetupStepCard.Phase.Waiting, subject = "Sam's MacBook Pro"))
+        rule.setHappyContent { Box(Modifier.width(335.dp)) { ComputerStepFoot(card, StartSpec.lightText, onAction = {}) } }
+        rule.onNodeWithText("Waiting for Sam's MacBook Pro…").assertExists()
+        card = card.copy(linking = true)
+        rule.waitForIdle()
+        rule.onNodeWithText("Connecting Sam's MacBook Pro…").assertExists()
+        card = card.copy(phase = SetupStepCard.Phase.Done("Paired Sam's MacBook Pro"), linking = false)
+        rule.waitForIdle()
+        rule.onNodeWithText("Linked Sam's MacBook Pro").assertExists()
     }
 
     @Test fun aCardsActionsAskForItsStep() {
@@ -249,8 +282,8 @@ class OnboardingChatCardsTest {
         assertDp("foot left", 20 + 28 + 8, foot.left)
         assertDp("foot height", 50, foot.height)
         assertDp("scan height", 50, scan.height)
-        // As wide as a bubble may be: 86% of the 371 column.
-        assertDp("foot width", (371 * 0.86f).dp, foot.width)
+        // Across the agent's side, to the person's bubbles' trailing edge: the 371 column less the face's 36.
+        assertDp("foot width", 371 - 36, foot.width)
         rule.onNodeWithText("Scan QR code", useUnmergedTree = true).assertExists()
         rule.node(SetupStepCardTags.PRIMARY).performClick()
         rule.onNodeWithText("Later").performClick()
@@ -303,5 +336,30 @@ class OnboardingChatCardsTest {
         rule.onNodeWithText("Continued below").assertExists()
         assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasTestTag(SetupStepCardTags.PRIMARY), useUnmergedTree = true).fetchSemanticsNodes().size)
         assertDp("the earlier foot is the size it was", foot.height, rule.node(SetupStepCardTags.card("a1")).bounds.height)
+    }
+
+    @Test fun optionsAreInlineOnTheAgentsSideBetweenItsBubblesAndThePersons() {
+        val items = listOf(ChatItem("a1", ChatRole.Agent, "Which AI do you use today?", null, "t"))
+        val options = ChatInput.Options(listOf(ChatOption("o1", "ChatGPT"), ChatOption("o2", "Claude")))
+        screen(OnboardingChatState(items = items, status = ChatStatus.Waiting, input = options, awaiting = "a1", steady = true, avatar = ChatAvatar.Founder))
+        val words = rule.onNodeWithText("Which AI do you use today?", useUnmergedTree = true).bounds
+        val offered = rule.node(OnboardingChatTags.OPTIONS).bounds
+        // The bubbles' leading edge after the face (20, 28, 8), the column's trailing edge (the person's bubbles').
+        assertDp("left", 20 + 28 + 8, offered.left)
+        assertDp("right", 411 - 20, offered.right)
+        // Under the agent's words, in the transcript: no tray at the screen's foot.
+        assertEquals(true, words.bottom < offered.top)
+        assertEquals(true, offered.top - words.bottom < 40.dp)
+    }
+
+    @Test fun aStepOverWhenItsCardFirstShowsIsOneLineOfWhatItCameTo() {
+        val items = offer + ChatItem("u1", ChatRole.User, "Signed in with ChatGPT Plus", null, "t", step = ChatStepResult("inference", skipped = false)) +
+            ChatItem("a2", ChatRole.Agent, "Who is this for?", null, "t")
+        screen(OnboardingChatState(items = items, status = ChatStatus.Waiting, input = ChatInput.Text(null), awaiting = "a2", steady = true, avatar = ChatAvatar.Founder))
+        rule.onNodeWithText("Signed in with ChatGPT Plus").assertExists()
+        // Not the card: no title, no body, no actions; one line, the foot's height.
+        rule.onNodeWithText("AI account").assertDoesNotExist()
+        rule.onNodeWithText("Sign in with ChatGPT").assertDoesNotExist()
+        assertDp("height", 44, rule.node(SetupStepCardTags.card("a1")).bounds.height)
     }
 }
