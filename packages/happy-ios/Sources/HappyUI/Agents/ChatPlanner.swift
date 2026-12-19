@@ -304,6 +304,10 @@ actor ChatPlanner {
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         switch item.role {
         case .agent:
+            // A member's @happy agent's message in a channel: Happy's bubble.
+            if let owner = item.agentOwner, key.people?.messaging == true {
+                return Self.channelAgent(item, owner: owner, key: key, syntax: syntax, copied: copied)
+            }
             return Self.body(item, key: key, syntax: syntax, proposals: proposals, revealable: true, copied: copied) {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
             }
@@ -691,11 +695,17 @@ actor ChatPlanner {
     }
 
     static func mentioning(_ string: NSAttributedString, item: ChatItem, people: ChatPeople?, ink: ColorToken? = nil, in environment: TextEnvironment?) -> NSAttributedString {
-        guard let people, !item.deleted, !item.mentions.isEmpty else { return string }
-        let ranges = MessagingRules.mentionRanges(in: string.string, mentions: item.mentions, names: people.names)
-        guard !ranges.isEmpty else { return string }
+        guard let people, !item.deleted else { return string }
+        let ranges = item.mentions.isEmpty ? [] : MessagingRules.mentionRanges(in: string.string, mentions: item.mentions, names: people.names)
+        // In a channel `@happy` is a chip whether or not it summoned: the writer's own agent.
+        let happy = people.messaging ? MessagingRules.happyRanges(in: string.string) : []
+        guard !ranges.isEmpty || !happy.isEmpty else { return string }
         let lit = NSMutableAttributedString(attributedString: string)
         let strong = ChatTextStyles.text.with(ChatTextStyles.text.strongFace).font(in: environment)
+        for range in happy where NSMaxRange(range) <= lit.length {
+            lit.addAttributes([.foregroundColor: UIColor(ink ?? Palette.agentName), .font: strong], range: range)
+            if ink == nil { lit.addAttribute(.backgroundColor, value: UIColor(Palette.replyQuoteFill), range: range) }
+        }
         for (range, userId) in ranges where NSMaxRange(range) <= lit.length {
             lit.addAttributes([.foregroundColor: UIColor(ink ?? Palette.mention), .font: strong], range: range)
             if userId == people.me, ink == nil { lit.addAttribute(.backgroundColor, value: UIColor(Palette.mentionMe), range: range) }
@@ -709,7 +719,10 @@ actor ChatPlanner {
     /// each code block and quote has one, `copied` the one copied a moment
     /// ago) and the pictures, recordings, files and artifacts where they
     /// were presented.
-    static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], revealable: Bool = false, copied: String? = nil, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
+    /// `inner`: how wide its runs are, the agent chat's column's unless
+    /// said; `displayOnly`: its Gen UI cards are drawn, nothing in them runs.
+    static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], revealable: Bool = false, copied: String? = nil,
+                     inner: CGFloat? = nil, displayOnly: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
         let environment = key.environment
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         var parts: [MessageLayout.Part] = []
@@ -755,9 +768,10 @@ actor ChatPlanner {
                 drafts.append(.artifactCard(ChatMediaPlan.ArtifactCard(artifact: artifact, app: app, preview: key.references.previews[artifact.id])))
                 parts.append(.artifactCard)
             case .genUI(let toolCallId, let document, let pictures, let recorded, let form):
-                let inner = MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
-                let embed = GenUIMessageEmbed(agentId: key.agentId, toolCallId: toolCallId, document: document, width: inner, environment: environment,
+                let width = inner ?? MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
+                var embed = GenUIMessageEmbed(agentId: displayOnly ? nil : key.agentId, toolCallId: toolCallId, document: document, width: width, environment: environment,
                                               served: key.references.genUIServed, pictures: pictures, recorded: recorded, form: form)
+                embed.displayOnly = displayOnly
                 drafts.append(.genUIMessage(embed))
                 parts.append(.page(height: embed.height))
                 spoken.append(document.fallback)
@@ -773,6 +787,11 @@ actor ChatPlanner {
                     parts.append(.markdown(markdown.blocks))
                     spoken.append(line)
                 }
+            case .space(let id, let title):
+                let named = title.isEmpty ? Strings.Messaging.space : title
+                drafts.append(.card(ChatMediaPlan.Card(glyph: .ionicons("layers-outline"), title: named, detail: Strings.Messaging.space, action: .openSpace(id: id, title: title))))
+                parts.append(.card)
+                spoken.append(named)
             case .picture, .sentFile:
                 break
             }

@@ -41,6 +41,9 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     var sent: [String: URL] = [:]
     /// Each send's file's digest, by piece ID: the attachment it becomes.
     var digests: [String: String] = [:]
+    /// The pictures of the Gen UI cards Happy posted, by digest: no file
+    /// of a message, read whole by their digest alone.
+    var cardPictures: Set<String> = []
     private let pictures = NSCache<NSString, UIImage>()
 
     /// The file an attachment's key (`Media.key`) names.
@@ -100,6 +103,10 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
             let whole = file.kind == .photo && (preview == nil || pixels > max(preview?.width ?? 0, preview?.height ?? 0))
             let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
             image = await picture(file, variant: variant, pixels: pixels)
+        } else if key.hasPrefix("attachment/"), case let digest = String(key.dropFirst("attachment/".count)), cardPictures.contains(digest) {
+            let source = client.messagingMedia(channelId, digest: digest)
+            guard let bytes = try? await library.downloads.data("messaging/\(channelId)/\(digest)/card", source: source) else { return nil }
+            image = await Task.detached(priority: .userInitiated) { Images.decode(bytes, maxPixels: pixels) }.value
         } else if let url = sentFile(key) {
             // Kept under the attachment it becomes too, so its tile keeps
             // it once the server has it rather than reading it back.

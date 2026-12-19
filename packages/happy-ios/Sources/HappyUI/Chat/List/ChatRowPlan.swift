@@ -393,6 +393,10 @@ enum ChatRowAction: Equatable, Sendable {
     case openCall(String)
     /// A reaction's chip: the reader's own `emoji` on the message, added or taken back.
     case react(messageId: String, emoji: String)
+    /// A Space's card on Happy's message in a channel: the Space.
+    case openSpace(id: String, title: String)
+    /// The quote over a reply in a channel: the message it answers.
+    case openReply(messageId: String)
 
     // Long presses
 

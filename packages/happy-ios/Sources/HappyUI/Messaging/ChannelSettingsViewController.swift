@@ -24,6 +24,9 @@ final class ChannelSettingsViewController: SettingsPageViewController {
     /// The channel's read receipts, as its screen follows them: their
     /// switch, where the reader may change it.
     private let receipts: ReceiptsFollower?
+    /// Opens the reader's own @happy agent's conversation here, as the
+    /// channel's screen finds it.
+    var openMyHappy: (() -> Void)?
 
     init(session: Session, channelId: String, receipts: ReceiptsFollower? = nil) {
         self.session = session
@@ -117,6 +120,9 @@ final class ChannelSettingsViewController: SettingsPageViewController {
             })
         }
         cards.append([notify])
+        if let openMyHappy {
+            cards.append([SettingsRow(id: "my-happy", title: Strings.Messaging.openMyHappy, icon: ("chatbubbles-outline", .blue), accessory: .chevron, action: openMyHappy)])
+        }
         if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.reload() }) { cards.append([row]) }
 
         var people: [SettingsRow] = members.map { member in

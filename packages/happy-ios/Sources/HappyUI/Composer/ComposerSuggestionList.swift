@@ -318,6 +318,20 @@ final class ComposerSuggestionRowView: UIControl {
             tagLabel.isHidden = true
             showPerson(user)
             accessibilityLabel = [user.name, user.role ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        case .happy:
+            // The writer's own agent: Happy's picture, "Your agent" under it.
+            nameLabel.attributedText = style(TextStyles.suggestionCommand).attributedString(Strings.Messaging.happy, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
+            detailLabel.attributedText = style(TextStyles.suggestionDescription).attributedString(Strings.Messaging.yourAgent, color: UIColor(Palette.textSecondary),
+                                                                                                  lineBreakMode: .byTruncatingTail)
+            nameLabel.isHidden = false
+            detailLabel.isHidden = false
+            iconCircle.isHidden = false
+            iconView.isHidden = true
+            tagLabel.isHidden = true
+            showPicture(nil)
+            pictureView.isHidden = false
+            pictureView.image = ClayIconImages.chiefOfStaff
+            accessibilityLabel = Strings.Messaging.happy + ", " + Strings.Messaging.yourAgent
         case nil:
             break
         }
@@ -409,6 +423,12 @@ final class ComposerSuggestionRowView: UIControl {
                 width: bounds.width,
                 input: .person(name: natural(nameLabel), role: user.role == nil ? nil : natural(detailLabel))
             )
+            iconCircle.setLayoutFrame(layout.icon ?? .zero)
+            pictureView.setLayoutFrame(layout.icon ?? .zero)
+            nameLabel.setLayoutFrame(layout.name ?? .zero)
+            detailLabel.setLayoutFrame(layout.description ?? .zero)
+        case .happy:
+            let layout = ComposerSuggestionRowLayout(width: bounds.width, input: .person(name: natural(nameLabel), role: natural(detailLabel)))
             iconCircle.setLayoutFrame(layout.icon ?? .zero)
             pictureView.setLayoutFrame(layout.icon ?? .zero)
             nameLabel.setLayoutFrame(layout.name ?? .zero)

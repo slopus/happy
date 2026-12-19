@@ -217,6 +217,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         joinBar.configuration?.baseForegroundColor = UIColor(Palette.background)
         joinBar.addAction(UIAction { [weak self] _ in self?.join() }, for: .primaryActionTriggered)
         view.addSubview(joinBar)
+        mentions.offersHappy = true
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
         view.addSubview(mentions.list)
@@ -483,8 +484,20 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func updateHeaderStatus() {
         let state = LinkState.chat(home: linkState, historyRead: feedState.loaded || feedState.failed)
         let spins = Strings.HeaderStatus.spins(state)
-        header.status = spins ? Strings.HeaderStatus.text(state) : typing?.words ?? joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
+        header.status = spins ? Strings.HeaderStatus.text(state)
+            : typing?.words ?? thinking ?? joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
         header.statusSpins = spins
+    }
+
+    /// "Happy (for Olga) is thinking…" while members' agents work on a
+    /// summons here, as the channel's snapshot and its live events say.
+    private var thinking: String? {
+        let owners = joined?.channel.working.map(\.ownerUserId) ?? []
+        guard !owners.isEmpty else { return nil }
+        let me = session.home.userId
+        let names = people.mapValues(\.name)
+        var seen: Set<String> = []
+        return Strings.Messaging.thinking(owners.filter { seen.insert($0).inserted }.map { $0 == me ? Strings.Messaging.forYou : MessagingRules.name(of: $0, in: names) })
     }
 
     /// The bar's compose: a new task in this screen's place, so Back still
@@ -533,8 +546,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         planned = (feedState, key, opened, callEntries, shownReceipts)
         wantReceipts()
         var files: [String: MessagingWire.File] = [:]
-        for message in feedState.messages { for file in message.attachments { files[file.digest] = file } }
+        var cardPictures: Set<String> = []
+        for message in feedState.messages {
+            for file in message.attachments { files[file.digest] = file }
+            for case .genui(_, let media) in message.embeds { cardPictures.formUnion(media.map(\.digest)) }
+        }
         channelMedia.files = files
+        channelMedia.cardPictures = cardPictures
         let sending = feedState.pending.flatMap { $0.files ?? [] }
         channelMedia.sent = Dictionary(sending.map { ($0.id, $0.poster ?? $0.url) }, uniquingKeysWith: { first, _ in first })
         channelMedia.digests = Dictionary(sending.map { ($0.id, $0.digest) }, uniquingKeysWith: { first, _ in first })
@@ -542,7 +560,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         planning?.cancel()
         planning = Task { [weak self] in
             let receipt = self?.receipts.map { follower in { (id: String) in follower.receipt(id) } }
-            let states = receipt.map { receipt in Dictionary(uniqueKeysWithValues: feed.messages.filter { $0.authorUserId == me && $0.status == .active && !$0.isService }.map { ($0.id, receipt($0.id)) }) }
+            let states = receipt.map { receipt in Dictionary(uniqueKeysWithValues: feed.messages.filter { $0.isOwn(me) && $0.status == .active }.map { ($0.id, receipt($0.id)) }) }
             let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first, calls: callEntries, receipts: states) }.value
             let plans = await planner.plans(items, key: key, copied: nil, opened: opened)
             guard !Task.isCancelled, let self else { return }
@@ -663,7 +681,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard let receipts else { return }
         let me = session.home.userId
         let shown = transcript.onScreen.ids
-        receipts.want(feedState.messages.filter { $0.authorUserId == me && !$0.isService && $0.status == .active && shown.contains($0.id) }.map(\.id))
+        receipts.want(feedState.messages.filter { $0.isOwn(me) && $0.status == .active && shown.contains($0.id) }.map(\.id))
     }
 
     private func followPins() {
@@ -903,6 +921,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     /// A member picked for the `@` word at the caret: "@Name" in the text,
     /// and their ID sent with it while that stays.
     private func mentioned(_ person: ComposerSuggestion) {
+        // Happy: `@happy` in the text, which summons the writer's own agent; no one is mentioned.
+        if case .happy = person.kind {
+            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
+            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
+            return
+        }
         guard case .person(let teammate) = person.kind else { return }
         picked[teammate.id] = teammate.name
         let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
@@ -973,9 +997,32 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard let message = feedState.messages.first(where: { $0.id == id }), message.status == .active else { return [] }
         let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id))
         let pin = message.isService ? nil : pinned?.item(for: message.id)
-        let info = message.authorUserId == session.home.userId && !message.isService
+        let info = message.isOwn(session.home.userId)
             ? receipts?.infoItem(message.id, host: self) { [weak self] userId in self?.openProfile(userId) } : nil
-        return [link, pin, info].compactMap { $0 } + ownActions(message)
+        // The reader's own agent's message: its conversation, which only they may open.
+        let happy = message.isAgent && message.agent?.ownerUserId == session.home.userId
+            ? MenuItem(title: Strings.Messaging.openMyHappy, icon: "chatbubbles-outline") { [weak self] in self?.openMyHappy(message.agent?.agentId) } : nil
+        return [happy, link, pin, info].compactMap { $0 } + ownActions(message)
+    }
+
+    /// The reader's own @happy agent's conversation here: `agentId` when a
+    /// message of its names it, else the one the server says is theirs;
+    /// none until they first summoned it.
+    func openMyHappy(_ agentId: String? = nil) {
+        let (routes, channelId) = (library.routesForScreens, channelId)
+        Task { @MainActor [weak self] in
+            let found: String?
+            if let agentId { found = agentId } else {
+                do { found = try await routes.channelAgent(channelId) }
+                catch {
+                    if let self { Alerts.show(Strings.Messaging.failed, Store.describe(error), on: self) }
+                    return
+                }
+            }
+            guard let self else { return }
+            guard let found else { return Alerts.show(Strings.Messaging.noHappyYet, Strings.Messaging.noHappyYetBody, on: self) }
+            navigationController?.pushViewController(ChatViewController(session: session, agentId: found, title: Strings.Messaging.happy, spaceId: nil, intro: nil), animated: true)
+        }
     }
 
     /// What a held message's reaction bar offers, where the server takes
@@ -1014,10 +1061,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             return [MenuItem(title: Strings.Messaging.delete, icon: "trash", destructive: true) { [weak self] in self?.delete(message) }]
         }
         var actions = [MenuItem(title: Strings.Messaging.markUnreadFromHere, icon: "mail-outline") { [weak self] in self?.markUnread(from: message) }]
-        if message.authorUserId == me {
+        if message.isOwn(me) {
             actions.append(MenuItem(title: Strings.Messaging.edit, icon: "pencil") { [weak self] in self?.edit(message) })
         }
-        if message.authorUserId == me || admin || owner {
+        if message.isOwn(me) || admin || owner {
             actions.append(MenuItem(title: Strings.Messaging.delete, icon: "trash", destructive: true) { [weak self] in self?.delete(message) })
         }
         return actions
@@ -1094,7 +1141,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     /// The channel's page: its members, topic and settings.
     private func openSettings() {
-        navigationController?.pushViewController(ChannelSettingsViewController(session: session, channelId: channelId, receipts: receipts), animated: true)
+        let settings = ChannelSettingsViewController(session: session, channelId: channelId, receipts: receipts)
+        settings.openMyHappy = { [weak self] in self?.openMyHappy() }
+        navigationController?.pushViewController(settings, animated: true)
     }
 }
 
@@ -1173,6 +1222,11 @@ extension ChannelViewController: AgentChatTranscriptHost {
             react(messageId, emoji: emoji)
         case .openArtifact(let artifact):
             openArtifact(artifact, session: session)
+        case .openSpace(let id, let title):
+            guard presentedViewController == nil else { return }
+            present(SpaceViewController(session: session, id: id, preview: false, title: title.isEmpty ? nil : title), animated: true)
+        case .openReply(let messageId):
+            _ = focus(HappyLink.Message(conversation: .channel(channelId), messageId: messageId))
         default:
             break
         }

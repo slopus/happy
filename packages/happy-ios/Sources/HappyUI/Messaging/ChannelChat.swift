@@ -52,6 +52,7 @@ enum ChannelChat {
                 previous = nil
             }
         }
+        let held = Dictionary(feed.messages.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         for message in feed.messages {
             callsUpTo(message.createdAt)
             dayPill(message.createdAt, before: message.id)
@@ -74,10 +75,16 @@ enum ChannelChat {
                 let visual = files.filter(\.isVisual)
                 if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
                 pieces += files.filter { !$0.isVisual }.map { .file($0) }
+                if message.isAgent { pieces += embeds(message) }
             }
-            var item = ChatItem(id: message.id, role: .user, pieces: pieces, delivery: .sent, time: message.createdAt, author: message.authorUserId)
+            // A member's agent's message is Happy's, in the agent's own words (Markdown).
+            var item = ChatItem(id: message.id, role: message.isAgent ? .agent : .user, pieces: pieces, delivery: .sent, time: message.createdAt, author: message.authorUserId)
+            if let agent = message.agent {
+                item.agentOwner = agent.ownerUserId
+                item.replyTo = message.replyToId.map { quote($0, held[$0]) }
+            }
             // The server holds it: one check, two once read where receipts say so.
-            if message.authorUserId == me { item.receipt = deleted ? .sent : receipts?[message.id] ?? .sent }
+            if message.isOwn(me) { item.receipt = deleted ? .sent : receipts?[message.id] ?? .sent }
             item.mentions = deleted ? [] : message.mentions
             item.edited = message.editedAt != nil && !deleted
             item.deleted = deleted
@@ -96,7 +103,7 @@ enum ChannelChat {
         } else {
             callsUpTo(.infinity)
         }
-        var lastAuthor = previous?.isService == true ? nil : previous?.authorUserId
+        var lastAuthor = previous?.isService == true || previous?.isAgent == true ? nil : previous?.authorUserId
         for pending in feed.pending {
             dayPill(pending.createdAt, before: pending.id)
             if let lastTime, !MessagingRules.sameDay(lastTime, pending.createdAt, calendar: calendar) { lastAuthor = nil }
@@ -124,6 +131,41 @@ enum ChannelChat {
             items[index].endsRun = index + 1 == items.count || !items[index + 1].continues
         }
         return items
+    }
+
+    /// What an agent's message carries besides its words and files, as the
+    /// chat's pieces: an artifact's or Space's card, and a Gen UI card
+    /// whose pictures are the channel's files by digest.
+    nonisolated static func embeds(_ message: MessagingWire.Message) -> [ChatItem.Piece] {
+        message.embeds.enumerated().map { index, embed -> ChatItem.Piece in
+            switch embed {
+            case .artifact(let id, let version, let title, let kind):
+                var artifact = Artifact(id: id, version: version ?? 1, type: kind, title: title, followsLatest: version == nil)
+                artifact.pinned = version != nil
+                return .artifact(artifact)
+            case .space(let id, let title):
+                return .space(id: id, title: title)
+            case .genui(let json, let media):
+                var pictures: [String: GenUIPicture] = [:]
+                for one in media {
+                    var picture = GenUIPicture(file: "media/\(one.index)", index: one.index, mimeType: "image/*", width: one.width.map(Double.init), height: one.height.map(Double.init))
+                    picture.digest = one.digest
+                    pictures[picture.file] = picture
+                }
+                return .genUI(toolCallId: "\(message.id)#\(index)", document: GenUIMessage.document(json, pictures: Set(pictures.keys)), pictures: pictures)
+            }
+        }
+    }
+
+    /// The quote over a reply: who wrote what it answers and its words on
+    /// one line, or, when it isn't held, only where it is.
+    nonisolated static func quote(_ id: String, _ original: MessagingWire.Message?) -> ChatItem.ReplyQuote {
+        guard let original else { return ChatItem.ReplyQuote(messageId: id, author: nil, text: "") }
+        let words = original.status == .deleted ? Strings.Messaging.deleted
+            : original.text.isEmpty ? original.attachments.first.map { $0.kind == .video ? Strings.video : $0.kind == .photo ? Strings.picture : $0.name } ?? ""
+            : original.text
+        let line = words.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return ChatItem.ReplyQuote(messageId: id, author: original.authorUserId, byAgent: original.isAgent, text: String(line.prefix(200)))
     }
 
     /// The day each item falls on, by ID, as its day's pill names it:

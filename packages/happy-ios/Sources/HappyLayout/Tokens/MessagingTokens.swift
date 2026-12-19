@@ -30,11 +30,26 @@ public enum MessagingMetrics {
     /// its figures this far from its ends.
     public static let badgeHeight: CGFloat = 20
     public static let badgePadding: CGFloat = 6
+
+    /// Happy's message in a channel (`AgentReplyLayout`): the quote of
+    /// what it answers is a line of 13 behind a 2-wide bar, 8 after it, 3
+    /// over and under the words, 6 over what follows; the time on a line
+    /// of its own, 4 under the rest.
+    public static let quoteBar: CGFloat = 2
+    public static let quoteInset: CGFloat = 8
+    public static let quoteVertical: CGFloat = 3
+    public static let quoteGap: CGFloat = 6
+    public static let quoteTextSize: CGFloat = 13
+    public static let agentTimeGap: CGFloat = 4
 }
 
 extension ChatTextStyles {
     /// Another person's name inside their bubble in a channel.
     public static let personName = ChatTextStyle(.figtree(.semibold), size: 13, lineHeight: 18)
+    /// "for Olga" after Happy's name on its message.
+    public static let agentOwner = ChatTextStyle(.figtree(.regular), size: 13, lineHeight: 18)
+    /// The one line quoting what Happy's message answers.
+    public static let replyQuote = ChatTextStyle(.figtree(.regular), size: 13, lineHeight: 18)
 }
 
 extension Palette {
@@ -99,6 +114,9 @@ extension Palette {
     public static let reactionTextMine = unreadText
     /// A bubble's depth on the wallpaper, a point under it: a soft 8%
     /// shadow in light, a hard 35% edge in dark.
+    /// Happy's name on its message, and its quote's bar.
+    public static let agentName = ColorToken("#7c3aed", "#b794f6")
+    public static let replyQuoteFill = ColorToken(light: RGBA(red: 0.49, green: 0.23, blue: 0.93, alpha: 0.08), dark: RGBA(red: 0.72, green: 0.58, blue: 0.96, alpha: 0.14))
     public static let bubbleDepth = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.35))
     /// An unread count's capsule: grey, or the accent when it mentions the person.
     public static let badgeFill = ColorToken("#8e8e93", "#636366")

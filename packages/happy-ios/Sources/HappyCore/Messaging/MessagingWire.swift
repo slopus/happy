@@ -31,10 +31,17 @@ public enum MessagingWire {
         public var isDefault: Bool
         /// Absent on servers without channel notification defaults.
         public var defaultNotify: Notify?
+        /// The members' @happy agents at work on a summons here, as the
+        /// snapshot said; nil where it said nothing (an older server, or an
+        /// event's channel without it), which keeps what was held.
+        public var agentsWorking: [AgentWorking]?
+
+        /// The agents at work, none where nothing was said.
+        public var working: [AgentWorking] { agentsWorking ?? [] }
 
         public init(id: String, kind: Kind, name: String?, topic: String = "", visibility: Visibility, dmUserIds: [String]? = nil, createdBy: String,
                     createdAt: Double = 0, updatedAt: Double = 0, archivedAt: Double? = nil, lastSeq: Int = 0, lastMessageAt: Double? = nil,
-                    memberCount: Int = 0, version: String = "", isDefault: Bool = false, defaultNotify: Notify? = nil) {
+                    memberCount: Int = 0, version: String = "", isDefault: Bool = false, defaultNotify: Notify? = nil, agentsWorking: [AgentWorking]? = nil) {
             self.id = id
             self.kind = kind
             self.name = name
@@ -51,10 +58,12 @@ public enum MessagingWire {
             self.version = version
             self.isDefault = isDefault
             self.defaultNotify = defaultNotify
+            self.agentsWorking = agentsWorking
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version, isDefault, defaultNotify
+            case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version, isDefault, defaultNotify,
+                 agentsWorking
         }
 
         public init(from decoder: Decoder) throws {
@@ -75,6 +84,37 @@ public enum MessagingWire {
             version = MessagingWire.version(c, .version)
             isDefault = (try? c.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
             defaultNotify = try? c.decodeIfPresent(Notify.self, forKey: .defaultNotify)
+            agentsWorking = (try? c.decodeIfPresent([Lossy<AgentWorking>].self, forKey: .agentsWorking))?.map { $0.compactMap(\.value) }
+        }
+    }
+
+    /// A member's @happy agent at work on a summons in a channel
+    /// (`agentsWorking`, `messaging.agent_working`): "Happy (for <owner>)
+    /// is thinking…" shows while it is.
+    public struct AgentWorking: Codable, Equatable, Sendable {
+        public var agentId: String
+        /// The member it acts for.
+        public var ownerUserId: String
+        /// When it started, ms since 1970.
+        public var since: Double
+        /// The message it answers.
+        public var replyToId: String?
+
+        public init(agentId: String, ownerUserId: String, since: Double = 0, replyToId: String? = nil) {
+            self.agentId = agentId
+            self.ownerUserId = ownerUserId
+            self.since = since
+            self.replyToId = replyToId
+        }
+
+        enum CodingKeys: String, CodingKey { case agentId, ownerUserId, since, replyToId }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            agentId = try c.decode(String.self, forKey: .agentId)
+            ownerUserId = try c.decode(String.self, forKey: .ownerUserId)
+            since = (try? c.decodeIfPresent(Double.self, forKey: .since)) ?? 0
+            replyToId = (try? c.decodeIfPresent(String.self, forKey: .replyToId)) ?? nil
         }
     }
 
@@ -209,8 +249,97 @@ public enum MessagingWire {
     public struct Message: Codable, Equatable, Sendable, Identifiable {
         public enum Status: String, Codable, Sendable { case active, deleted }
         /// A person's message, or one the server posted (someone joined):
-        /// a normal message drawn as a faded line, which clients never post.
-        public enum Kind: String, Codable, Sendable { case user, service }
+        /// a normal message drawn as a faded line, which clients never post;
+        /// or one a member's @happy agent posted (`agent`), drawn as Happy's.
+        public enum Kind: String, Codable, Sendable { case user, service, agent }
+
+        /// The @happy agent that posted an `agent` message, and the member
+        /// it acts for (also its `authorUserId`).
+        public struct Agent: Codable, Equatable, Sendable {
+            public var agentId: String
+            public var ownerUserId: String
+
+            public init(agentId: String, ownerUserId: String) {
+                self.agentId = agentId
+                self.ownerUserId = ownerUserId
+            }
+        }
+
+        /// What an agent's message carries besides its words and files.
+        /// A type this client doesn't know is left out.
+        public enum Embed: Codable, Equatable, Sendable {
+            /// An artifact, at `version` or, nil, its latest; `artifactKind`
+            /// as the artifacts API names it (markdown, html, genui, …).
+            case artifact(id: String, version: Int?, title: String, artifactKind: String)
+            case space(id: String, title: String)
+            /// A compiled Gen UI document, drawn display-only; its pictures
+            /// (`media/<n>`) are the channel's files by digest.
+            case genui(document: JSONValue, media: [GenUIMedia])
+
+            /// One picture a Gen UI embed shows: its document's `media/<index>`.
+            public struct GenUIMedia: Codable, Equatable, Sendable {
+                public var index: Int
+                public var digest: String
+                public var width: Int?
+                public var height: Int?
+
+                public init(index: Int, digest: String, width: Int? = nil, height: Int? = nil) {
+                    self.index = index
+                    self.digest = digest
+                    self.width = width
+                    self.height = height
+                }
+
+                enum CodingKeys: String, CodingKey { case index, digest, width, height }
+
+                public init(from decoder: Decoder) throws {
+                    let c = try decoder.container(keyedBy: CodingKeys.self)
+                    index = try c.decode(Int.self, forKey: .index)
+                    digest = try c.decode(String.self, forKey: .digest)
+                    width = (try? c.decodeIfPresent(Int.self, forKey: .width)) ?? nil
+                    height = (try? c.decodeIfPresent(Int.self, forKey: .height)) ?? nil
+                }
+            }
+
+            enum CodingKeys: String, CodingKey { case type, artifactId, version, title, artifactKind, spaceId, document, media }
+
+            public init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                switch try c.decode(String.self, forKey: .type) {
+                case "artifact":
+                    self = .artifact(id: try c.decode(String.self, forKey: .artifactId), version: (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? nil,
+                                     title: (try? c.decodeIfPresent(String.self, forKey: .title)) ?? "", artifactKind: (try? c.decodeIfPresent(String.self, forKey: .artifactKind)) ?? "")
+                case "space":
+                    self = .space(id: try c.decode(String.self, forKey: .spaceId), title: (try? c.decodeIfPresent(String.self, forKey: .title)) ?? "")
+                case "genui":
+                    let document = try c.decode(JSONValue.self, forKey: .document)
+                    guard document.objectValue != nil else { throw DecodingError.dataCorruptedError(forKey: .document, in: c, debugDescription: "not an object") }
+                    self = .genui(document: document, media: ((try? c.decodeIfPresent([Lossy<GenUIMedia>].self, forKey: .media)) ?? []).compactMap(\.value))
+                default:
+                    throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "unknown embed")
+                }
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                switch self {
+                case .artifact(let id, let version, let title, let artifactKind):
+                    try c.encode("artifact", forKey: .type)
+                    try c.encode(id, forKey: .artifactId)
+                    try c.encode(version, forKey: .version)
+                    try c.encode(title, forKey: .title)
+                    try c.encode(artifactKind, forKey: .artifactKind)
+                case .space(let id, let title):
+                    try c.encode("space", forKey: .type)
+                    try c.encode(id, forKey: .spaceId)
+                    try c.encode(title, forKey: .title)
+                case .genui(let document, let media):
+                    try c.encode("genui", forKey: .type)
+                    try c.encode(document, forKey: .document)
+                    try c.encode(media, forKey: .media)
+                }
+            }
+        }
 
         /// What a service message tells, typed, so a client that knows the
         /// type says it its own way; any other reads its `text`.
@@ -257,6 +386,14 @@ public enum MessagingWire {
         public var reactions: [MessageReactions.Reaction]?
         public var myReactions: [String]?
         public var reactionsRevision: Int?
+        /// An `agent` message's agent; nil on any other.
+        public var agent: Agent?
+        /// The message this one answers; nil for none.
+        public var replyToId: String?
+        /// What an agent's message carries: artifacts, Spaces, Gen UI cards.
+        public var embeds: [Embed]
+        /// A person's message whose `@happy` woke their agent.
+        public var summonsHappy: Bool
 
         /// Its reactions as held, nil without any.
         public var heldReactions: MessageReactions? { MessageReactions(reactions: reactions, mine: myReactions, revision: reactionsRevision) }
@@ -269,7 +406,12 @@ public enum MessagingWire {
         }
 
         public init(id: String, channelId: String, seq: Int, authorUserId: String, kind: Kind = .user, service: Service? = nil, text: String, mentions: [String] = [],
-                    attachments: [File] = [], status: Status = .active, createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "") {
+                    attachments: [File] = [], status: Status = .active, createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "",
+                    agent: Agent? = nil, replyToId: String? = nil, embeds: [Embed] = [], summonsHappy: Bool = false) {
+            self.agent = agent
+            self.replyToId = replyToId
+            self.embeds = embeds
+            self.summonsHappy = summonsHappy
             self.id = id
             self.channelId = channelId
             self.seq = seq
@@ -286,7 +428,10 @@ public enum MessagingWire {
             self.version = version
         }
 
-        enum CodingKeys: String, CodingKey { case id, channelId, seq, authorUserId, kind, service, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version, reactions, myReactions, reactionsRevision }
+        enum CodingKeys: String, CodingKey {
+            case id, channelId, seq, authorUserId, kind, service, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version, reactions, myReactions, reactionsRevision,
+                 agent, replyToId, embeds, summonsHappy
+        }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -308,9 +453,21 @@ public enum MessagingWire {
             reactions = (try? c.decodeIfPresent([MessageReactions.Reaction].self, forKey: .reactions)) ?? nil
             myReactions = (try? c.decodeIfPresent([String].self, forKey: .myReactions)) ?? nil
             reactionsRevision = (try? c.decodeIfPresent(Int.self, forKey: .reactionsRevision)) ?? nil
+            // An agent's message without its agent is drawn as its owner's.
+            agent = kind == .agent ? (try? c.decodeIfPresent(Agent.self, forKey: .agent)) ?? nil : nil
+            if kind == .agent, agent == nil { kind = .user }
+            replyToId = (try? c.decodeIfPresent(String.self, forKey: .replyToId)) ?? nil
+            embeds = ((try? c.decodeIfPresent([Lossy<Embed>].self, forKey: .embeds)) ?? []).compactMap(\.value)
+            summonsHappy = (try? c.decodeIfPresent(Bool.self, forKey: .summonsHappy)) ?? false
         }
 
         public var isService: Bool { kind == .service }
+        /// Posted by a member's @happy agent, for `agent.ownerUserId`.
+        public var isAgent: Bool { kind == .agent }
+
+        /// Written by `me` themselves: not a service line, and not their
+        /// agent's message, which is someone else's to them.
+        public func isOwn(_ me: String?) -> Bool { kind == .user && me != nil && authorUserId == me }
     }
 
     /// A page of `GET /channels/:id/messages`, oldest first.

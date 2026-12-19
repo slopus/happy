@@ -79,3 +79,141 @@ public struct MessagingBadgeLayout: Equatable, Sendable {
         self.text = CGRect(x: pixel(capsule.midX - text.width / 2), y: pixel(capsule.midY - text.height / 2), width: text.width, height: text.height)
     }
 }
+
+/// Happy's message in a channel: what a member's @happy agent posted, in
+/// another person's quieter bubble at the left (`MessageLayout.Bubbles.messaging`),
+/// Happy's face beside the last of a run. Inside it, on the first of a
+/// run, Happy's name and whom it is for, on one line; the quote of the
+/// message it answers; then its runs as an agent's message has them
+/// (`MessageLayout.Part`: Markdown, pictures, cards, Gen UI), 8 apart; and
+/// the time at the foot's end. A message of words alone is as wide as they
+/// need; anything else takes the bubble's widest, the room the row leaves
+/// it up to 480.
+public struct AgentReplyLayout: Equatable, Sendable {
+    public var size: CGSize
+    public var bubble: CGRect
+    public var name: CGRect?
+    /// The quote, a tap on which goes to what it quotes; its bar at its
+    /// start and its words after it.
+    public var quote: CGRect?
+    public var quoteBar: CGRect?
+    public var quoteText: CGRect?
+    public var parts: [MessageLayout.Placed]
+    public var time: CGRect
+    public var face: CGRect?
+
+    /// The widest the bubble's runs are, in a row `width` wide.
+    public static func inner(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool) -> CGFloat {
+        max(0, maxBubble(width: width, maxContentWidth: maxContentWidth, faces: faces) - 2 * MessageLayout.Metrics.messagingPaddingH)
+    }
+
+    private static func maxBubble(width: CGFloat, maxContentWidth: CGFloat, faces: Bool) -> CGFloat {
+        typealias M = MessageLayout.Metrics
+        let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
+        let edge = faces ? M.faceInset + M.face + M.faceGap : M.plainEdge
+        return max(0, min(column.width - edge - M.faceInset, M.messagingMaxWidth)).rounded(.down)
+    }
+
+    /// `name` and `quote` are their one line's sizes, measured no wider
+    /// than `inner`; `time` the time's. `faces`: faces show in the channel
+    /// (`MessagingRules.showsAuthors`), and `showsFace` beside this one.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, name: CGSize?, quote: CGSize?, parts: [MessageLayout.Part],
+                time: CGSize, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
+        typealias M = MessageLayout.Metrics
+        typealias T = MessagingMetrics
+        let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
+        let left = column.x + (faces ? M.faceInset + M.face + M.faceGap : M.plainEdge)
+        let inner = Self.inner(width: width, maxContentWidth: maxContentWidth, faces: faces)
+        let quoteRoom = max(0, inner - T.quoteBar - T.quoteInset)
+        // Words alone: as wide as the widest of them, the name, the quote and the time.
+        let wordsOnly = parts.allSatisfy { if case .markdown = $0 { true } else { false } }
+        var content = inner
+        if wordsOnly {
+            var widest = max(name?.width ?? 0, time.width, quote.map { min($0.width, quoteRoom) + T.quoteBar + T.quoteInset } ?? 0)
+            for part in parts {
+                if case .markdown(let blocks) = part { widest = max(widest, MarkdownLayout.naturalWidth(of: blocks, available: inner)) }
+            }
+            content = min(inner, widest.rounded(.up) + 1)
+        }
+        let padTop = M.messagingPaddingV - M.messagingLift
+        let padBottom = M.messagingPaddingV + M.messagingLift
+        let x = left + M.messagingPaddingH
+        var y = top
+        if let name {
+            self.name = CGRect(x: x, y: y + M.messagingNameTop, width: min(name.width, content), height: name.height)
+            y += M.messagingNameTop + name.height + M.messagingNameGap
+        } else {
+            self.name = nil
+            y += padTop
+        }
+        if let quote {
+            if self.name == nil { y += T.quoteVertical }
+            let box = CGRect(x: x, y: y, width: content, height: quote.height + 2 * T.quoteVertical)
+            self.quote = box
+            quoteBar = CGRect(x: box.minX, y: box.minY, width: T.quoteBar, height: box.height)
+            quoteText = CGRect(x: box.minX + T.quoteBar + T.quoteInset, y: box.minY + T.quoteVertical, width: min(quote.width, quoteRoom), height: quote.height)
+            y = box.maxY + T.quoteGap
+        } else {
+            self.quote = nil
+            quoteBar = nil
+            quoteText = nil
+        }
+        var placed: [MessageLayout.Placed] = []
+        for part in parts {
+            if !placed.isEmpty { y += M.blockGap }
+            switch part {
+            case .markdown(let blocks):
+                let markdown = MarkdownLayout(width: content, blocks: blocks, gap: M.blockGap)
+                placed.append(.markdown(markdown, origin: CGPoint(x: x, y: y)))
+                y += markdown.size.height
+            case .quote(let blocks):
+                let markdown = MarkdownLayout(width: max(0, content - M.quoteIndent), blocks: blocks, gap: M.blockGap)
+                placed.append(.markdown(markdown, origin: CGPoint(x: x + M.quoteIndent, y: y)))
+                y += markdown.size.height
+            case .media(let items, let columns):
+                let media = MediaLayout(width: content, items: items, columns: columns)
+                placed.append(.media(media.frames.map { $0.offsetBy(dx: x, dy: y) }))
+                y += media.size.height
+            case .tree(let boxes):
+                let tree = MediaTreeLayout(width: content, root: boxes)
+                placed.append(.tree(tree, origin: CGPoint(x: x, y: y)))
+                y += tree.size.height
+            case .card:
+                placed.append(.card(CGRect(x: x, y: y, width: content, height: ResultCardLayout.height)))
+                y += ResultCardLayout.height
+            case .artifactCard:
+                let height = ArtifactCardLayout.height(width: content)
+                placed.append(.card(CGRect(x: x, y: y, width: content, height: height)))
+                y += height
+            case .page(let height):
+                placed.append(.page(CGRect(x: x, y: y, width: content, height: height)))
+                y += height
+            case .proposal(let input):
+                let proposal = SidebarProposalLayout(width: content, input: input)
+                placed.append(.proposal(proposal, frame: CGRect(origin: CGPoint(x: x, y: y), size: proposal.size)))
+                y += proposal.size.height
+            }
+        }
+        self.parts = placed
+        if !placed.isEmpty || quote != nil { y += T.agentTimeGap }
+        self.time = CGRect(x: x + content - time.width, y: y, width: time.width, height: time.height)
+        y += time.height + padBottom
+        bubble = CGRect(x: left, y: top, width: content + 2 * M.messagingPaddingH, height: y - top)
+        var foot = bubble.maxY
+        if faces, showsFace {
+            let face = CGRect(x: column.x + M.faceInset, y: max(top, foot - M.face), width: M.face, height: M.face)
+            self.face = face
+            foot = max(foot, face.maxY)
+        } else {
+            face = nil
+        }
+        size = CGSize(width: max(0, width), height: foot + bottom)
+    }
+}
+
+extension AgentReplyLayout {
+    /// Its runs as an agent's message places them, for what draws those.
+    public var message: MessageLayout {
+        MessageLayout(size: size, parts: parts, bubble: bubble, text: nil, pictures: [], status: nil)
+    }
+}

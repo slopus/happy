@@ -35,6 +35,7 @@ public protocol MessagingRoutes: Sendable {
     func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState
     func markChannelUnread(_ id: String, seq: Int?) async throws -> MessagingWire.ReadState
     func teamUsers(_ ids: [String]) async throws -> [TeamUser]
+    func channelAgent(_ id: String) async throws -> String?
 }
 
 extension AgentClient: MessagingRoutes {}

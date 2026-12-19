@@ -103,11 +103,22 @@ public enum Mentions {
         return String(decoding: out, as: UTF16.self)
     }
 
-    /// The palette's rows for `activeWord`.
-    public static func suggestions(_ activeWord: String, in teammates: [TeamUser], me: String?) -> [ComposerSuggestion] {
-        people(activeWord, in: teammates, me: me).compactMap { teammate in
+    /// The palette's rows for `activeWord`; in a channel (`happy`) the
+    /// writer's own agent first, while what follows the `@` starts "happy".
+    public static func suggestions(_ activeWord: String, in teammates: [TeamUser], me: String?, happy: Bool = false) -> [ComposerSuggestion] {
+        let people = people(activeWord, in: teammates, me: me).compactMap { teammate in
             link(teammate).map { ComposerSuggestion(key: "user-\(teammate.id)", text: $0, kind: .person(teammate)) }
         }
+        return happy && offersHappy(activeWord) ? [Self.happy] + people : people
+    }
+
+    /// The writer's own @happy agent, which a pick writes as `@happy`.
+    public static let happy = ComposerSuggestion(key: "happy", text: MessagingRules.happyToken, kind: .happy)
+
+    /// Whether `activeWord` ("@ha") could still become `@happy`.
+    public static func offersHappy(_ activeWord: String) -> Bool {
+        let needle = (activeWord.hasPrefix("@") ? String(activeWord.dropFirst()) : activeWord).trimmingCharacters(in: .whitespaces)
+        return needle.isEmpty || "happy".hasPrefix(needle.lowercased())
     }
 
     /// The composer once `suggestion` is picked for the `@` word at the
