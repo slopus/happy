@@ -279,4 +279,104 @@ class OnboardingFlowTest {
             }
         }
     }
+
+    /** Finished but for the Chief of Staff's first prompt, which nothing sent yet. */
+    private val chiefOwed = finished.copy(chiefOfStaff = CloudOnboarding.ChiefOfStaff("chief", canTalk = true, started = false))
+
+    /** Every screen of [events] from [flow], each checked by [each]. */
+    private fun each(flow: OnboardingFlow, events: List<Event>, each: (OnboardingFlow) -> Unit): Next =
+        events.fold(Next(flow)) { next, event -> step(next.flow, event).let { Next(it.flow, it.complete ?: next.complete) }.also { each(it.flow) } }
+
+    /** Covered over home, never the intro page or home itself, until the landing. */
+    private val underTheChat = { flow: OnboardingFlow ->
+        assertTrue("home showed: $flow", flow.covered)
+        assertFalse("the intro showed: $flow", flow.stepping)
+    }
+
+    /**
+     * Opened from its onboarding chat (Kirill, 2026-12-19: "literally flickers to chief of staff screen"): the chat's
+     * gradient over home from its first frame, through every read and settle, until the Chief of Staff's
+     * conversation is under it; only then does it go (iOS OnboardingPresenter.chatted).
+     */
+    @Test
+    fun fromTheChatHomeStaysCoveredUntilTheChiefOfStaffIsThere() {
+        // The network's Opened, then home's own as the server opens: nothing read yet.
+        val opened = run(OnboardingFlow(), Event.Opened(joined = true, chatted = true), Event.Opened()).flow
+        assertTrue(opened.chatted)
+        assertTrue(opened.covered)
+        // The bounded waits for a step don't take it off, nor do re-reads, the server's onboarding.updated included.
+        val finishing = each(opened, listOf(Event.Shown(Top.Home), Event.Settled, Event.Read(nothingLeft), Event.Settled, Event.Read(nothingLeft), Event.Settled), underTheChat)
+        val ticket = (finishing.flow.screen as Screen.Finishing).ticket
+        assertEquals(Complete(ticket), finishing.complete)
+        val landing = each(finishing.flow, listOf(Event.Completed(ticket, "chief"), Event.Settled, Event.Shown(Top.Home)), underTheChat).flow
+        assertEquals(Screen.Landing("chief"), landing.screen)
+        // Pushed under it: then it goes.
+        val landed = run(landing, Event.Shown(Top.Other), Event.Landed).flow
+        assertFalse(landed.chatted)
+        assertTrue("still over it as it is drawn", landed.covered)
+        assertFalse(step(landed, Event.Settled).flow.covered)
+    }
+
+    /** From the chat with the first prompt owed: it goes at once, no intro page; the landing follows under the cover. */
+    @Test
+    fun fromTheChatAnOwedFirstPromptGoesWithoutTheIntro() {
+        val opened = run(OnboardingFlow(), Event.Opened(joined = true, chatted = true), Event.Shown(Top.Home), Event.Read(nothingLeft)).flow
+        val ticket = (opened.screen as Screen.Finishing).ticket
+        // An older answer than the chat's end: the server finished without starting it.
+        val intro = step(opened, Event.Completed(ticket, "chief", intro = true)).flow
+        assertEquals(Screen.Intro, intro.screen)
+        assertTrue(intro.startsChief)
+        underTheChat(intro)
+        // Nothing takes it away while the prompt goes: not a settle, not a re-read, not the cap.
+        val sending = each(intro, listOf(Event.Settled, Event.Read(chiefOwed), Event.Settled), underTheChat).flow
+        assertTrue(sending.startsChief)
+        val landing = step(sending, Event.Started("chief")).flow
+        assertEquals(Screen.Landing("chief"), landing.screen)
+        underTheChat(landing)
+        assertFalse(run(landing, Event.Shown(Top.Other), Event.Landed, Event.Settled).flow.covered)
+        // Finished here before the chat's server opened: the same, from the first read.
+        val read = run(OnboardingFlow(), Event.Opened(chatted = true), Event.Shown(Top.Home), Event.Read(chiefOwed)).flow
+        assertEquals(Screen.Intro, read.screen)
+        assertTrue(read.startsChief)
+        underTheChat(read)
+    }
+
+    /** The first prompt didn't go: the intro, with its Start, comes in under the cover, which then goes. */
+    @Test
+    fun fromTheChatAFailedFirstPromptShowsTheIntro() {
+        val starting = run(OnboardingFlow(), Event.Opened(chatted = true), Event.Shown(Top.Home), Event.Read(chiefOwed)).flow
+        val failed = step(starting, Event.Unchat).flow
+        assertEquals(Screen.Intro, failed.screen)
+        assertFalse(failed.startsChief)
+        assertTrue("the intro is a page to show", failed.stepping)
+        assertTrue("cut in under the cover", failed.covered)
+        assertFalse(run(failed, Event.Shown(Top.Walk), Event.Settled).flow.covered)
+    }
+
+    /** A step still owed after the chat shows as ever, the cover going once it is over home. */
+    @Test
+    fun fromTheChatAStepStillOwedShows() {
+        val walking = run(OnboardingFlow(), Event.Opened(joined = true, chatted = true), Event.Shown(Top.Home), Event.Read(walk)).flow
+        assertEquals(Screen.Walking, walking.screen)
+        assertTrue(walking.covered)
+        assertFalse(run(walking, Event.Shown(Top.Walk), Event.Settled).flow.covered)
+    }
+
+    /** 10 s on (the platform's timer), the cover goes whatever happens; an answer still awaited holds it until it comes. */
+    @Test
+    fun fromTheChatTheCoverGoesAtItsLimit() {
+        val unread = run(OnboardingFlow(), Event.Opened(joined = true, chatted = true), Event.Shown(Top.Home), Event.Settled).flow
+        assertTrue(unread.covered)
+        val home = step(unread, Event.Unchat).flow
+        assertFalse(home.covered)
+        assertFalse(home.chatted)
+        val finishing = run(unread, Event.Read(nothingLeft), Event.Unchat).flow
+        assertTrue(finishing.screen is Screen.Finishing)
+        assertTrue("completing: held for its answer, bounded on its own", finishing.covered)
+        val answered = step(finishing, Event.Completed((finishing.screen as Screen.Finishing).ticket, null)).flow
+        assertFalse(answered.covered)
+        // Nothing to land in: the cover goes with the answer.
+        val nothing = run(OnboardingFlow(), Event.Opened(joined = true, chatted = true), Event.Shown(Top.Home), Event.Read(nothingLeft)).flow
+        assertFalse(step(nothing, Event.Completed((nothing.screen as Screen.Finishing).ticket, null)).flow.covered)
+    }
 }

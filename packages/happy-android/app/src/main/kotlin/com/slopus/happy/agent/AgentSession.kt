@@ -740,8 +740,10 @@ class AgentSession internal constructor(
                 },
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.
                 complete = { grant ->
-                    // After the signup chat the Chief of Staff starts at once: the chat was its introduction.
-                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding, chiefIntro = !interviewed()).also {
+                    // After the signup chat the Chief of Staff starts at once: the chat was its introduction. Opened from the chat
+                    // just now, so does it, even where the last answer read here was from before the chat's end.
+                    val chatted = onboarding?.flow?.value?.chatted == true
+                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding, chiefIntro = !interviewed() && !chatted).also {
                         if (grant.generation == connections.grant(connectionId)) onboardingCompleted(it.agent)
                     }
                 },

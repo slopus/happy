@@ -722,6 +722,9 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
     /** Connections signed in to while their server's chat went on ([joinForChat]): Complete's sign-in is still their join. */
     private val chatJoined = mutableSetOf<String>()
 
+    /** Servers, by origin, whose onboarding chat was just completed here: they open from the chat ([com.slopus.happy.onboarding.OnboardingFlow.chatted]). */
+    private val chatted = mutableSetOf<String>()
+
     /**
      * Signs this phone in to [server] while its onboarding chat goes on, so the chat's setup steps can be done
      * there ([CloudSetupSteps]): the sign-in Complete makes, kept without opening the server. Answers its
@@ -769,7 +772,12 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     /** The onboarding chat's calls; the server its Complete names was made here, so its sign-in is no join. */
     val chat: OnboardingChatApi = object : OnboardingChatApi by chatCalls {
-        override suspend fun complete(server: String): CloudServer = chatCalls.complete(server).also { named -> named.origin?.let { made += it } }
+        override suspend fun complete(server: String): CloudServer = chatCalls.complete(server).also { named ->
+            named.origin?.let {
+                made += it
+                chatted += it
+            }
+        }
     }
 
     override suspend fun createChat(): CloudAnswer = try {
@@ -847,7 +855,9 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         val (flow, joined) = entered ?: return false
         val done = flow.state.value as? ServerSignInState.Done ?: return false
         entered = null
-        if (joined || done.profiled) graph.agentSessions.session(done.account.id)?.onboarding?.send(OnboardingEvent.Opened(joined, done.profiled))
+        // From the chat: home under the chat's gradient from its first frame until the Chief of Staff is there.
+        val fromChat = chatted.remove(server.origin ?: server.url)
+        if (joined || done.profiled || fromChat) graph.agentSessions.session(done.account.id)?.onboarding?.send(OnboardingEvent.Opened(joined, done.profiled, chatted = fromChat))
         // The server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         val id = done.account.id
