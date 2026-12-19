@@ -551,8 +551,8 @@ internal fun ChatFace(avatar: ChatAvatar, modifier: Modifier = Modifier) {
 }
 
 /**
- * The theme input, where the options go: one glass row (the options' own
- * ground and radius) of equal cells, each a 52 disc of the look (the
+ * The theme input, where the options go: one row on a card's ground
+ * ([agentBubble]) at the options' radius of equal cells, each a 52 disc of the look (the
  * system's split in two) with its name under it in 14/19, and the one on
  * now ringed in the ink, 3 thick and 3 off; a tap tries a look at once.
  * 10 under, the filled pill "Use Dark" keeps the look tried and answers
@@ -563,7 +563,8 @@ internal fun ChatThemePicker(looks: List<ChatLook>, tried: String, ink: Color, o
     val spec = SetupStepCardSpec
     val current = looks.firstOrNull { it.id == tried } ?: looks.first()
     Column(modifier.fillMaxWidth().testTag(SetupStepCardTags.THEMES), verticalArrangement = Arrangement.spacedBy(spec.pickGap)) {
-        Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(CloudSpec.rowRadius)).padding(vertical = spec.lookPadding).selectableGroup()) {
+        // The cards' own ground, opaque: glass let the gradient's bands show through behind the looks (Kirill's artefact).
+        Row(Modifier.fillMaxWidth().agentBubble(RoundedCornerShape(CloudSpec.rowRadius), ink).padding(vertical = spec.lookPadding).selectableGroup()) {
             looks.forEach { look ->
                 val on = look.id == current.id
                 val ring by animateDpAsState(if (on) spec.ring else 0.dp, tween(180), label = "ring")
