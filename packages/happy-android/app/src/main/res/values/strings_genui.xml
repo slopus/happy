@@ -90,6 +90,8 @@
     <string name="genui_saved">Saved</string>
     <string name="genui_plugin_set_up">Set up</string>
     <string name="genui_failed">Failed</string>
+    <string name="genui_handbook_applied">Applied</string>
+    <string name="genui_handbook_refused">The change couldn’t be applied.</string>
     <string name="genui_action_set_up">%1$s set up</string>
     <string name="genui_action_saved">%1$s saved</string>
     <string name="genui_action_failed">%1$s failed</string>

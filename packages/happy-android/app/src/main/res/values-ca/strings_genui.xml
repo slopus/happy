@@ -90,6 +90,8 @@
     <string name="genui_saved">Desat</string>
     <string name="genui_plugin_set_up">Configurat</string>
     <string name="genui_failed">Error</string>
+    <string name="genui_handbook_applied">Aplicat</string>
+    <string name="genui_handbook_refused">No s’ha pogut aplicar el canvi.</string>
     <string name="genui_action_set_up">%1$s configurat</string>
     <string name="genui_action_saved">%1$s desat</string>
     <string name="genui_action_failed">%1$s: error</string>
