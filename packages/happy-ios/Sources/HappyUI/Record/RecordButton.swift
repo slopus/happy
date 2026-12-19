@@ -82,18 +82,17 @@ final class RecordButton: UIControl {
     /// Whether the chat this button belongs to is the one the person sees:
     /// not covered, not leaving. A service's words arrive only then.
     var isShown: () -> Bool = { true }
-    /// Over the composer's Stop while the agent works: the button shows
-    /// nothing of its own and Stop stays what a tap does (`onTap`); only a
-    /// press held `holdDelay` records, so a follow-up can be dictated.
-    var holdsFirst = false {
+    /// The visible button under the microphone takes short taps. If it
+    /// changes under a finger, that press must never send instead of stop.
+    var tapAction: AgentInputPrimaryAction? {
         didSet {
+            guard tapAction != oldValue else { return }
+            dropPendingHold()
             isAccessibilityElement = !holdsFirst
-            // Stop gone (a draft synced, the agent done): a press under way
-            // neither stops nor records.
-            if !holdsFirst { dropPendingHold() }
             showGlyph()
         }
     }
+    var holdsFirst: Bool { tapAction != nil }
     /// A tap while `holdsFirst`: the host's own button's.
     var onTap: (() -> Void)?
     static let holdDelay: TimeInterval = 0.35
@@ -118,7 +117,7 @@ final class RecordButton: UIControl {
     private var transcribing = false
     /// The failure's question, while it is up.
     private weak var failureAlert: UIAlertController?
-    /// A press over Stop not yet held long enough: where and when the
+    /// A press over Send or Stop not yet held long enough: where and when the
     /// finger went down, and where it is now.
     private var pendingHold: (down: CGPoint, time: TimeInterval, point: CGPoint, timer: Timer)?
 
@@ -176,7 +175,7 @@ final class RecordButton: UIControl {
         }
     }
 
-    /// At rest the microphone shows, except over Stop (`holdsFirst`).
+    /// At rest the microphone shows, except over another action (`holdsFirst`).
     private func showGlyph() {
         guard phase == .idle else { return }
         let alpha: CGFloat = holdsFirst ? 0 : 1
@@ -215,21 +214,25 @@ final class RecordButton: UIControl {
             return false
         }
         guard phase == .idle else { return false }
-        let point = touch.location(in: self)
-        guard holdsFirst else { return press(at: point, time: touch.timestamp) }
+        return beginPress(at: touch.location(in: self), time: touch.timestamp)
+    }
+
+    func beginPress(at point: CGPoint, time: TimeInterval) -> Bool {
+        guard holdsFirst else { return press(at: point, time: time) }
         let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.held() }
         }
         RunLoop.main.add(timer, forMode: .common)
-        pendingHold = (point, touch.timestamp, point, timer)
+        pendingHold = (point, time, point, timer)
         return true
     }
 
-    /// Held long enough over Stop: the recording starts as a press would
+    /// Held long enough over Send or Stop: the recording starts as a press would
     /// have, timed from when the finger went down.
     private func held() {
         guard let hold = pendingHold else { return }
         pendingHold = nil
+        DictationLog.note("composer hold over=\(tapAction?.rawValue ?? "none")")
         guard press(at: hold.down, time: hold.time) else { return }
         // Where the finger is by now counts already, and a flick is timed
         // from here and now, not from the touch-down: the finger has been
@@ -249,7 +252,9 @@ final class RecordButton: UIControl {
             return false
         }
         let service = service()
-        switch Dictation.access(service: service != nil) {
+        let access = Dictation.access(service: service != nil)
+        DictationLog.note("press service=\(service != nil) access=\(access)")
+        switch access {
         case .granted:
             break
         case .needsAsking:
@@ -313,11 +318,14 @@ final class RecordButton: UIControl {
 
     override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
         super.endTracking(touch, with: event)
-        // Let go over Stop before it was held: Stop's tap.
+        // A short press belongs to the visible action.
         if let hold = pendingHold {
             hold.timer.invalidate()
             pendingHold = nil
-            if touch.map({ point(inside: $0.location(in: self), with: event) }) ?? true { onTap?() }
+            if touch.map({ point(inside: $0.location(in: self), with: event) }) ?? true {
+                DictationLog.note("composer tap over=\(tapAction?.rawValue ?? "none")")
+                onTap?()
+            }
             return
         }
         guard following, phase == .holding else { return }
@@ -583,7 +591,7 @@ final class RecordButton: UIControl {
     /// Off the screen mid-recording: on the phone the words are kept, as a
     /// draft. A recording for a service, or its wait, ends: nothing is
     /// uploaded that the person didn't stop, nothing arrives unseen.
-    /// A press over Stop that hasn't recorded yet ends with nothing.
+    /// A press over Send or Stop that hasn't recorded yet ends with nothing.
     private func dropPendingHold() {
         pendingHold?.timer.invalidate()
         pendingHold = nil

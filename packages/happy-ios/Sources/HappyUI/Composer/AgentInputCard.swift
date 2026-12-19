@@ -486,9 +486,6 @@ public final class AgentInputCardView: UIView {
         }
     }
     private var showsRecord: Bool?
-    /// The microphone lies over Stop, without its glyph: a tap is Stop's,
-    /// a hold dictates (`RecordButton.holdsFirst`).
-    private var holdsRecord = false
 
     /// The action row, add to the microphone, in the card's space: the
     /// recording bar stretches out of the microphone across it, under the
@@ -1573,6 +1570,10 @@ public final class AgentInputCardView: UIView {
 
         configurePrimary()
         updateRecord(animated: previous != nil && window != nil)
+        if let recordButton, !config.attachments.isEmpty,
+           previous?.attachments.count != config.attachments.count || previous?.primaryAction != config.primaryAction {
+            DictationLog.note("composer attachments=\(config.attachments.count) action=\(config.primaryAction.rawValue) hold=\(recordButton.holdsFirst)")
+        }
         if let desktop = config.desktop {
             desktopControls.configure(
                 desktop,
@@ -1618,24 +1619,20 @@ public final class AgentInputCardView: UIView {
         }
     }
 
-    /// Send or the microphone (`ChatTextInputPanelNode`'s swap), in place:
-    /// send's arrow fades out, then the microphone fades in over the same
-    /// fill (`AgentInputPrimaryGlyphMotion`), and back. Only empty to not
-    /// and back changes it, so typing doesn't; a change caught halfway
-    /// turns back from where it is. A recording under way keeps the
-    /// microphone. Stop, while the agent works, keeps it too, unseen over
-    /// Stop: a hold there dictates the next message, a tap stops.
+    /// Stop and a sendable attachment keep their tap. A hold on either
+    /// starts dictation. While recording, the microphone owns the button.
     private func updateRecord(animated: Bool) {
         guard let recordButton else { return }
-        let shows = configuration.primaryAction == .record || recordButton.isRecording
-        let holds = !shows && configuration.primaryAction == .stop
-        let holdsChanged = holds != holdsRecord
-        holdsRecord = holds
-        recordButton.holdsFirst = holds
+        let action = configuration.primaryAction
+        let shows = action == .record || recordButton.isRecording
+        let attachmentSend = action == .send && !configuration.attachments.isEmpty
+        let holds = !shows && !configuration.isPrimaryBusy && (action == .stop || attachmentSend)
+        let holdsChanged = holds != recordButton.holdsFirst
+        recordButton.tapAction = holds ? action : nil
         primaryButton.isUserInteractionEnabled = !shows && !holds
         recordButton.isUserInteractionEnabled = shows || holds
         guard shows != showsRecord else {
-            // Over Stop it must be there to be pressed; its glyph is hidden.
+            // The microphone must receive touches even with its glyph hidden.
             if holdsChanged, !shows {
                 recordButton.layer.removeAllAnimations()
                 recordButton.alpha = holds ? 1 : 0

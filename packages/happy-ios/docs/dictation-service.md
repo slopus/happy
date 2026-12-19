@@ -69,6 +69,12 @@ gateways.
   agent; a press held for 0.35 seconds starts dictating the next message
   instead, with the same gestures, for either backend
   (`RecordButton.holdsFirst`). VoiceOver finds Stop there.
+- After attaching a photo or file in chat, **hold Send for 0.35 seconds**
+  to dictate after any existing text. Wait for the Send arrow if the
+  original is still loading and the button is locked. The usual release
+  and draft settings apply to the message including its attachments.
+  Sliding left cancels dictation and keeps the photo. A short tap sends
+  immediately, even with no caption. VoiceOver still finds Send.
 - With a service, nothing is recognized while speaking. The recording is
   written to a temporary AAC file (`happy-dictation-*.m4a`); after the
   stop it is uploaded once as multipart (`file`, `model`,
@@ -127,6 +133,12 @@ decisions and any error domain and code. These lines omit device names,
 IDs and speech. Other on-device recognition debug lines can contain words,
 so share only the relevant audio lines.
 
+To check a caption, pick a photo or paste one, then hold Send. In Debug,
+look for `composer attachments=1 action=send hold=true` followed by
+`composer hold over=send`, `press service=` with the permission status
+and the usual `audio ` lines. A short tap logs `composer tap over=send`.
+These events omit attachment names, paths and content.
+
 ## Privacy
 
 - No audio history: the temporary file is deleted once the words are in,
@@ -139,6 +151,8 @@ so share only the relevant audio lines.
 
 ## Tests
 
+- `AgentInputStopDictationTests` checks the hit target and hold timer
+  after attaching a photo, short taps, switching actions and removal.
 - `Tests/HappyUIKitTests/DictationMicrophoneTests.swift` covers simulated
   route changes, interruptions and PCM conversion on Mac and iOS, plus
   the session options and AAC file on iOS.
