@@ -15,7 +15,7 @@ packages/happy-ios/scripts/fast-build.sh debug ~/happy-ios-warm/slots/1
 ```
 
 Everything lives in `HAPPY_IOS_WARM`, by default `~/happy-ios-warm` (on
-happy-mac-2: `/var/happy-workload/happy-ios-warm`, about 25 GB). The script's
+happy-mac-2: `/var/happy-workload/happy-ios-warm`, about 30 GB). The script's
 header lists what each folder holds. The Debug app lands in that checkout's
 DerivedData (`derived/<folder>-<hash>/Build/Products/Debug-iphonesimulator`),
 the archive in `<checkout>/.context/fast-build/Happy.xcarchive`, and each log
