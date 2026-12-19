@@ -390,6 +390,13 @@ type V3PostSessionMessagesResponse = {
     }>;
 };
 
+type StagedDestination = {
+    batch: OutboxMessage[];
+    identity: string;
+    key: NonNullable<ReturnType<Encryption['getSessionEncryption']>>;
+    startup: boolean;
+};
+
 type OutboxMessage = {
     localId: string;
     content: string;
@@ -645,6 +652,7 @@ class Sync {
     private sessionRouteOwnership = new SessionRouteOwnership();
     private secondarySessionLeases = new Map<string, Set<symbol>>();
     private sessionRouteOperations = new WeakMap<SessionOpenPromise, SessionRouteOperation>();
+    private stagedDestinations = new WeakMap<OutboxMessage, StagedDestination>();
     private pendingOutbox = new Map<string, OutboxMessage[]>();
     private sessionMessageQueue = new Map<string, NormalizedMessage[]>();
     private queuedMessageSeqs = new WeakMap<NormalizedMessage, number>();
@@ -3070,6 +3078,13 @@ class Sync {
         try { stagedOutbox.at(-1)!.fallbackTitle = deriveSessionFallbackTitle(displayText ?? text, effectiveAttachments) ?? undefined; } catch { /* ancillary title */ }
         let transportEnvelope: string | undefined;
         if (options?.deferSending) {
+            const live = storage.getState().sessions[sessionId];
+            const launch = live.metadata?.sideChat?.launchRequestId;
+            const startup = !!launch && finalRootId === sessionId && live.seq === 0 && live.metadata?.flavor === 'antigravity'
+                && localId === `sidechat-first-turn:${launch}` && !live.metadata.sideChat?.preparing && !live.agentState?.turnStatus;
+            // A restored envelope has no trusted snapshot of the original destination.
+            const identity = !options.conversationSwitchRequestId && this.stagedDestination(sessionId, finalRootId, startup);
+            if (identity) this.stagedDestinations.set(stagedOutbox[0], { batch: stagedOutbox, identity, startup, key: encryption });
             transportEnvelope = await encryption.encryptRaw(StagedOutboxTransportSchema.parse({ version: 1, sessionId,
                 messages: stagedOutbox.map(({ localId, content, userSentAt, fallbackTitle }) => ({ localId, content,
                     conversationGuard, ...(userSentAt !== undefined ? { userSentAt } : {}), ...(fallbackTitle ? { fallbackTitle } : {}) })) }));
@@ -5319,6 +5334,63 @@ class Sync {
         if (!await post(refreshed)) throw new Error('conversation-write-fence-stale');
     }
 
+    private stagedDestination(sessionId: string, rootId: string, startup: boolean): string | undefined {
+        const { sessions, settings } = storage.getState();
+        if (getMessageConversationRootId(sessions, sessionId) !== rootId) return;
+        const identity = [];
+        for (const id of new Set([rootId, sessionId])) {
+            const target = sessions[id];
+            const m = target?.metadata;
+            if (!m || m.sideChat?.preparing || isRetiredSession(target) || isAgyConfigPending(id) || m.conversationSwitch || m.conversationDeletePlan
+                || m.lifecycleState === 'archived' || m.lifecycleState === 'archiveRequested') return;
+            identity.push([id, this.sessionDeletionMutationGenerations.get(id), startup ? null : target.seq, target.active,
+                m.machineId, m.hostPid, m.path, m.flavor, m.codexThreadId, m.claudeSessionId,
+                m.codexAccountProfileId, m.codexAccountCredentialVersion, m.lifecycleState,
+                m.conversationRootSessionId, m.conversationActiveSessionId, m.sideChat, m.parentSessionId,
+                m.portableContextBoundary, m.portableContext, m.continuationOfSessionId, m.continuationContext,
+                m.acpPermissionMode, target.agentState?.turnStatus?.turnId,
+                // The worker publishes its catalog before its first ready event.
+                // The draft's explicit choices are already sealed in the ciphertext.
+                startup ? [target.permissionMode, target.modelMode, target.effortLevel, target.fastMode]
+                    : [m.currentModelCode, m.currentOperatingModeCode, m.currentThoughtLevelCode, resolveMessageModeMeta(target, settings)],
+                m.sandbox, m.dangerouslySkipPermissions, m.forkPermissionMode]);
+        }
+        return JSON.stringify(identity);
+    }
+
+    private async startupFrontier(sessionId: string, staged: StagedDestination): Promise<number | null> {
+        const seq = storage.getState().sessions[sessionId]?.seq;
+        if (!staged.startup || seq === 0) return seq;
+        // An ACP startup may append exactly one non-terminal ready row. Do
+        // not treat a new user turn, a terminal event or local echo as ready.
+        if (seq !== 1) return null;
+        const page = await this.fetchLatestMessagePageRaw(sessionId);
+        if (page.hasMore || page.messages.length !== 1 || page.messages[0].seq !== 1) return null;
+        const row = await staged.key.decryptMessage(page.messages[0]);
+        if (!row) return null;
+        const event = normalizeRawMessage(row.id, row.localId, row.createdAt, row.content);
+        return event?.role === 'event' && event.content.type === 'ready' && event.content.terminal !== true ? 1 : null;
+    }
+
+    private async retryStagedPost<T>(sessionId: string, staged: StagedDestination, original: ConversationWriteGuard,
+        ownsBatch: () => boolean, post: (guard: ConversationWriteGuard) => Promise<T>): Promise<T | undefined> {
+        const root = original.rootSessionId;
+        const current = () => ownsBatch() && accountRuntimeCurrent()
+            && this.encryption.getSessionEncryption(sessionId) === staged.key
+            && this.stagedDestination(sessionId, root, staged.startup) === staged.identity;
+        if (!current()) return;
+        const refreshed = await Promise.all([...new Set([root, sessionId])].map(id => this.refreshConversationSession(id)));
+        if (!refreshed.every(Boolean) || !current()) return;
+        const frontier = await this.startupFrontier(sessionId, staged);
+        const sessions = storage.getState().sessions;
+        if (frontier === null || !current() || sessions[sessionId].seq !== frontier) return;
+        assertConversationSendAllowed(sessionId);
+        const guard = ConversationWriteGuardSchema.parse({ rootSessionId: root,
+            rootMetadataVersion: sessions[root].metadataVersion, targetMetadataVersion: sessions[sessionId].metadataVersion });
+        if (guard.rootMetadataVersion < original.rootMetadataVersion || guard.targetMetadataVersion < original.targetMetadataVersion) return;
+        if (guard.rootMetadataVersion > original.rootMetadataVersion || guard.targetMetadataVersion > original.targetMetadataVersion) return post(guard);
+    }
+
     private flushOutbox = async (sessionId: string) => {
         // Retain pending bytes, but never deliver them to a retired runtime.
         if (isRetiredSession(storage.getState().sessions[sessionId] ?? {})) return;
@@ -5343,13 +5415,13 @@ class Sync {
         let fenceFailure: string | undefined;
         let existingAcknowledgementCount = 0;
         try {
-            const response = await apiSocket.request(`/v3/sessions/${sessionId}/messages`, {
+            const post = (guard?: ConversationWriteGuard) => apiSocket.request(`/v3/sessions/${sessionId}/messages`, {
                 method: 'POST',
                 body: JSON.stringify({
                     messages: batch.map((message) => ({
                         localId: message.localId,
                         content: message.content,
-                        ...(message.conversationGuard ? { conversationGuard: message.conversationGuard } : {})
+                        ...(message.conversationGuard ? { conversationGuard: guard ?? message.conversationGuard } : {})
                     }))
                 }),
                 headers: {
@@ -5357,13 +5429,32 @@ class Sync {
                 },
                 signal: controller.signal
             });
+            const staged = this.stagedDestinations.get(batch[0]);
+            this.stagedDestinations.delete(batch[0]);
+            let response = await post();
             if (!owner.isCurrent()) return;
             let data: V3PostSessionMessagesResponse;
+            const readFailure = async () => await response.json().catch(() => null) as (V3PostSessionMessagesResponse & { error?: string }) | null;
+            let failure = response.ok ? null : await readFailure();
+            const original = batch[0].conversationGuard;
+            // A stale fence with zero receipts is a definitive rejection. Keep the
+            // sealed envelope untouched so cancellation and uncertain ACK recovery
+            // still match the exact original submission after this single retry.
+            if (original && staged && staged.batch.length === batch.length && batch.every((item, i) => item === staged.batch[i])
+                && response.status === 409 && failure?.error === 'conversation-write-fence-stale'
+                && Array.isArray(failure.messages) && failure.messages.length === 0) {
+                const ownsBatch = () => !controller.signal.aborted && owner.isCurrent()
+                    && this.pendingOutbox.get(sessionId) === pending && batch.every(item => pending.includes(item) && !item.blocked);
+                const retried = await this.retryStagedPost(sessionId, staged, original, ownsBatch, post);
+                if (retried) {
+                    response = retried;
+                    failure = response.ok ? null : await readFailure();
+                }
+            }
             if (!response.ok) {
-                const failure = await response.json().catch(() => null) as (V3PostSessionMessagesResponse & { error?: string }) | null;
-                if ([409, 428].includes(response.status) && failure && ['conversation-write-fence-stale', 'conversation-write-fence-required'].includes(failure.error ?? '')) {
+                if ([409, 428].includes(response.status) && failure && Array.isArray(failure.messages) && ['conversation-write-fence-stale', 'conversation-write-fence-required'].includes(failure.error ?? '')) {
                     fenceFailure = failure.error;
-                    data = { messages: Array.isArray(failure.messages) ? failure.messages : [] };
+                    data = { messages: failure.messages };
                 } else throw new Error(`Failed to send messages for ${sessionId}: ${response.status}`);
             } else data = await response.json() as V3PostSessionMessagesResponse;
             if (!owner.isCurrent() || this.pendingOutbox.get(sessionId) !== pending) return;

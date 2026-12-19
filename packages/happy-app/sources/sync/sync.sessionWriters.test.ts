@@ -1787,6 +1787,93 @@ describe('confirmed user-send navigation clock', () => {
         expect((encrypted.mock.calls.at(-1)![0] as any).meta.continuationContextSourceId).toBe('parent');
         expect((encrypted.mock.calls.at(-1)![0] as any).content.text).toContain('ORCHID');
     });
+    it.each(['ready', 'foreign-launch', 'user', 'terminal', 'missing', 'permission'])(
+        'requires a verified startup event for an advancing Antigravity side chat (%s)', async scenario => {
+            const id = 'writer-session';
+            await sync.ensureSessionHydrated(id);
+            const session = storage.getState().sessions[id];
+            session.seq = 0;
+            Object.assign(session.metadata!, { flavor: 'antigravity', sideChat: {
+                version: 1, parentSessionId: 'parent', launchRequestId: scenario === 'foreign-launch' ? 'other' : 'launch',
+            } });
+            const key = subject.encryption.getSessionEncryption(id);
+            vi.spyOn(key, 'encryptRaw').mockImplementation(async (value: unknown) => JSON.stringify(value));
+            vi.spyOn(key, 'decryptRaw').mockImplementation(async (value: unknown) => JSON.parse(String(value)));
+            const receipt = await sync.sendMessage(id, 'first', { deferSending: true, localId: 'sidechat-first-turn:launch' });
+            vi.spyOn(subject, 'fetchLatestMessagePageRaw').mockResolvedValue({
+                hasMore: false, messages: scenario === 'missing' ? [] : [{ seq: 1 }],
+            });
+            vi.spyOn(key, 'decryptMessage').mockResolvedValue({ id: 'event', localId: 'ready', createdAt: 1,
+                content: scenario === 'user' ? { role: 'user', content: { type: 'text', text: 'new question' } }
+                    : { role: 'agent', content: { type: 'event', id: 'ready', data: {
+                        type: 'ready', ...(scenario === 'terminal' ? { terminal: true } : {}),
+                    } } } });
+            mocks.apiRequest.mockClear();
+            mocks.apiRequest.mockImplementationOnce(async () => {
+                session.seq = 1;
+                session.metadataVersion++;
+                session.metadata!.currentModelCode = 'gemini-4-neon';
+                if (scenario === 'permission') session.metadata!.acpPermissionMode = 'default';
+                return { ok: false, status: 409, json: async () => ({ error: 'conversation-write-fence-stale', messages: [] }) };
+            });
+            if (scenario === 'ready') mocks.apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [
+                { id: 'confirmed', localId: receipt.localIds[0], seq: 2, createdAt: 1, updatedAt: 1 },
+            ] }) });
+            const delivery = sync.deliverStagedOutbox(id, receipt.transportEnvelope!);
+            if (scenario === 'ready') await delivery;
+            else await expect(delivery).rejects.toThrow();
+            expect(mocks.apiRequest).toHaveBeenCalledTimes(scenario === 'ready' ? 2 : 1);
+        });
+    it.each(['web', 'android', 'rerouted', 'cleared', 'archived', 'new-turn', 'model', 'second-conflict', 'ambiguous', 'id-conflict', 'missing-refresh',
+        'recovered', 'lost-retry', 'same-version', 'cancelled', 'new-thread', 'account', 'partial'])(
+        'revalidates a staged first turn only on an explicit empty stale response (%s)', async scenario => {
+            const id = 'writer-session';
+            Object.assign(Platform, { OS: scenario === 'android' ? 'android' : 'web' });
+            await sync.ensureSessionHydrated(id);
+            const session = storage.getState().sessions[id];
+            const encryption = subject.encryption.getSessionEncryption(id);
+            vi.spyOn(encryption, 'encryptRaw').mockImplementation(async (value: unknown) => JSON.stringify(value));
+            vi.spyOn(encryption, 'decryptRaw').mockImplementation(async (value: unknown) => JSON.parse(String(value)));
+            const receipt = await sync.sendMessage(id, 'question', { deferSending: true, localId: 'sidechat-first-turn:launch' });
+            if (scenario === 'recovered') subject.pendingOutbox.delete(id);
+            const stale = { ok: false, status: 409, json: async () => ({
+                error: scenario === 'id-conflict' ? 'message-local-id-conflict' : 'conversation-write-fence-stale',
+                ...(scenario === 'ambiguous' ? {} : { messages: scenario === 'partial' ? [{ localId: 'foreign' }] : [] }),
+            }) };
+            mocks.apiRequest.mockClear();
+            mocks.apiRequest.mockImplementationOnce(async () => {
+                vi.mocked(sync.refreshConversationSession).mockImplementationOnce(async () => {
+                    if (scenario !== 'same-version') session.metadataVersion++;
+                    if (scenario === 'account') session.metadata!.codexAccountProfileId = 'other-account';
+                    if (scenario === 'new-thread') session.metadata!.codexThreadId = 'other-thread';
+                    if (scenario === 'cancelled') subject.sendAbortControllers.get(id).abort();
+                    session.metadata!.summary = { text: 'new title', updatedAt: 2 };
+                    if (scenario === 'rerouted') session.metadata!.machineId = 'other';
+                    if (scenario === 'cleared') Object.assign(session.metadata!, { portableContextBoundary: { changed: true } });
+                    if (scenario === 'archived') session.metadata!.lifecycleState = 'archived';
+                    if (scenario === 'new-turn') session.seq++;
+                    if (scenario === 'model') session.metadata!.currentModelCode = 'other-model';
+                    return scenario !== 'missing-refresh';
+                });
+                return stale;
+            });
+            const success = scenario === 'web' || scenario === 'android';
+            if (scenario === 'lost-retry') mocks.apiRequest.mockRejectedValueOnce(new Error('lost ACK'));
+            if (success || scenario === 'second-conflict') mocks.apiRequest.mockResolvedValueOnce(success
+                ? { ok: true, json: async () => ({ messages: [{ id: 'confirmed', localId: receipt.localIds[0], seq: 3, createdAt: 1, updatedAt: 1 }] }) }
+                : stale);
+            const delivery = sync.deliverStagedOutbox(id, receipt.transportEnvelope!);
+            if (success) await delivery;
+            else await expect(delivery).rejects.toThrow();
+            await subject.flushOutbox(id);
+            const posts = mocks.apiRequest.mock.calls.map(([, init]) => JSON.parse(init.body).messages[0]);
+            expect(posts).toHaveLength(success || scenario === 'second-conflict' || scenario === 'lost-retry' ? 2 : 1);
+            expect(posts[0].localId).toBe('sidechat-first-turn:launch');
+            if (posts.length === 2) expect(posts[1]).toEqual({ ...posts[0], conversationGuard: {
+                rootSessionId: id, rootMetadataVersion: session.metadataVersion, targetMetadataVersion: session.metadataVersion,
+            } });
+            expect(subject.pendingOutbox.has(id)).toBe(!success);
+        });
     it('persists a session-key-sealed staged transport before allowing its POST and waits to update a fallback title until ACK', async () => {
         await sync.ensureSessionHydrated('writer-session');
         storage.getState().sessions['writer-session'].metadata!.summary = undefined;
