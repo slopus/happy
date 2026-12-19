@@ -60,4 +60,15 @@
     <string name="cloud_chat_step_computer_linking">コンピュータに接続中</string>
     <string name="cloud_chat_step_computer_linking_named">%1$s に接続中</string>
     <string name="cloud_chat_step_computer_linked">%1$s をリンクしました</string>
+    <string name="cloud_chat_found_on">%2$s の %1$s</string>
+    <string name="cloud_chat_found_on_yours">このコンピュータの %1$s</string>
+    <string name="cloud_chat_found_key">%1$s API キー</string>
+    <string name="cloud_chat_found_looking">%1$s でサインインを探しています…</string>
+    <string name="cloud_chat_found_looking_yours">コンピュータでサインインを探しています…</string>
+    <string name="cloud_chat_found_none">%1$s にサインインは見つかりませんでした</string>
+    <string name="cloud_chat_found_none_yours">コンピュータにサインインは見つかりませんでした</string>
+    <string name="cloud_chat_found_import">インポート</string>
+    <string name="cloud_chat_found_importing">インポート中</string>
+    <string name="cloud_chat_found_imported">インポート済み</string>
+    <string name="cloud_chat_found_failed">インポートできませんでした。</string>
 </resources>

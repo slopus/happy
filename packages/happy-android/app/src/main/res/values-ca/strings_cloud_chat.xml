@@ -60,4 +60,15 @@
     <string name="cloud_chat_step_computer_linking">Connectant el teu ordinador</string>
     <string name="cloud_chat_step_computer_linking_named">Connectant %1$s</string>
     <string name="cloud_chat_step_computer_linked">%1$s vinculat</string>
+    <string name="cloud_chat_found_on">%1$s a %2$s</string>
+    <string name="cloud_chat_found_on_yours">%1$s al teu ordinador</string>
+    <string name="cloud_chat_found_key">Clau d’API de %1$s</string>
+    <string name="cloud_chat_found_looking">Cercant inicis de sessió a %1$s…</string>
+    <string name="cloud_chat_found_looking_yours">Cercant inicis de sessió al teu ordinador…</string>
+    <string name="cloud_chat_found_none">No hi ha inicis de sessió a %1$s</string>
+    <string name="cloud_chat_found_none_yours">No hi ha inicis de sessió al teu ordinador</string>
+    <string name="cloud_chat_found_import">Importa</string>
+    <string name="cloud_chat_found_importing">Important</string>
+    <string name="cloud_chat_found_imported">Importat</string>
+    <string name="cloud_chat_found_failed">No s’ha pogut importar.</string>
 </resources>

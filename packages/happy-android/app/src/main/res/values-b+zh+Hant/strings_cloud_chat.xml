@@ -60,4 +60,15 @@
     <string name="cloud_chat_step_computer_linking">正在連線你的電腦</string>
     <string name="cloud_chat_step_computer_linking_named">正在連線 %1$s</string>
     <string name="cloud_chat_step_computer_linked">已連結 %1$s</string>
+    <string name="cloud_chat_found_on">%2$s 上的 %1$s</string>
+    <string name="cloud_chat_found_on_yours">你電腦上的 %1$s</string>
+    <string name="cloud_chat_found_key">%1$s API 金鑰</string>
+    <string name="cloud_chat_found_looking">正在 %1$s 上尋找登入…</string>
+    <string name="cloud_chat_found_looking_yours">正在你的電腦上尋找登入…</string>
+    <string name="cloud_chat_found_none">%1$s 上沒有找到登入</string>
+    <string name="cloud_chat_found_none_yours">你的電腦上沒有找到登入</string>
+    <string name="cloud_chat_found_import">匯入</string>
+    <string name="cloud_chat_found_importing">正在匯入</string>
+    <string name="cloud_chat_found_imported">已匯入</string>
+    <string name="cloud_chat_found_failed">無法匯入。</string>
 </resources>

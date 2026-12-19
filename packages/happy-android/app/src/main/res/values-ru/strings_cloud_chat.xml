@@ -60,4 +60,15 @@
     <string name="cloud_chat_step_computer_linking">Подключаем ваш компьютер</string>
     <string name="cloud_chat_step_computer_linking_named">Подключаем %1$s</string>
     <string name="cloud_chat_step_computer_linked">Подключён %1$s</string>
+    <string name="cloud_chat_found_on">%1$s на %2$s</string>
+    <string name="cloud_chat_found_on_yours">%1$s на вашем компьютере</string>
+    <string name="cloud_chat_found_key">API-ключ %1$s</string>
+    <string name="cloud_chat_found_looking">Ищем входы на %1$s…</string>
+    <string name="cloud_chat_found_looking_yours">Ищем входы на вашем компьютере…</string>
+    <string name="cloud_chat_found_none">На %1$s входов не найдено</string>
+    <string name="cloud_chat_found_none_yours">На вашем компьютере входов не найдено</string>
+    <string name="cloud_chat_found_import">Импорт</string>
+    <string name="cloud_chat_found_importing">Импорт…</string>
+    <string name="cloud_chat_found_imported">Импортировано</string>
+    <string name="cloud_chat_found_failed">Не удалось импортировать.</string>
 </resources>

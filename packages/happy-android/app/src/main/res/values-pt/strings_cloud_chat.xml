@@ -60,4 +60,15 @@
     <string name="cloud_chat_step_computer_linking">Conectando seu computador</string>
     <string name="cloud_chat_step_computer_linking_named">Conectando %1$s</string>
     <string name="cloud_chat_step_computer_linked">%1$s vinculado</string>
+    <string name="cloud_chat_found_on">%1$s em %2$s</string>
+    <string name="cloud_chat_found_on_yours">%1$s no seu computador</string>
+    <string name="cloud_chat_found_key">Chave de API da %1$s</string>
+    <string name="cloud_chat_found_looking">Procurando logins em %1$s…</string>
+    <string name="cloud_chat_found_looking_yours">Procurando logins no seu computador…</string>
+    <string name="cloud_chat_found_none">Nenhum login encontrado em %1$s</string>
+    <string name="cloud_chat_found_none_yours">Nenhum login encontrado no seu computador</string>
+    <string name="cloud_chat_found_import">Importar</string>
+    <string name="cloud_chat_found_importing">Importando</string>
+    <string name="cloud_chat_found_imported">Importado</string>
+    <string name="cloud_chat_found_failed">Não foi possível importar.</string>
 </resources>

@@ -33,6 +33,8 @@ data class SetupStepCard(
     val subject: String? = null,
     /** The computer approved has signed in and is joining. */
     val linking: Boolean = false,
+    /** The AI step: what a look at the person's own computers found to import, each with its Import. */
+    val found: List<FoundSignIn> = emptyList(),
 ) {
     enum class Kind { Computer, Inference, GitHub, GitLab, Plugins, Teammates, Other }
 
@@ -87,7 +89,40 @@ data class SetupStepLive(
     val subject: String? = null,
     /** The computer approved here has signed in and is joining. */
     val linking: Boolean = false,
+    /** The AI step: what was found on the person's own computers ([SetupStepCard.found]). */
+    val found: List<FoundSignIn> = emptyList(),
 )
+
+/**
+ * One row of the AI step's card for a computer of the person's own (Kirill, 2026-12-19: every card is approvable
+ * from the phone as on Desktop): a sign-in or key found there, "Claude Max on MacBook", imported with a tap; or, for
+ * the computer itself, that it is being looked on, or that nothing was found there. The computer does the import, so
+ * nothing secret passes through the phone.
+ */
+data class FoundSignIn(
+    /** `computerId/itemId`; the computer's own id for its [State.Looking] and [State.NoneFound] rows. */
+    val id: String,
+    /** The computer's name, where it has one. */
+    val computer: String?,
+    val state: State,
+    /** As the runner names its vendor: `claude-code`, `codex`, `openai`, … */
+    val provider: String = "",
+    /** "Claude", "ChatGPT". */
+    val service: String = "",
+    /** A subscription's plan, such as `max`. */
+    val plan: String? = null,
+    /** A key, not a sign-in to a plan. */
+    val key: Boolean = false,
+) {
+    sealed interface State {
+        data object Looking : State
+        data object NoneFound : State
+        data object Ready : State
+        data object Importing : State
+        data object Imported : State
+        data class Failed(val message: String?) : State
+    }
+}
 
 /** What a card's controls ask for. */
 enum class SetupStepAction {
@@ -130,7 +165,7 @@ fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMa
         }
         cards[item.id] = SetupStepCard(
             item.id, step, item.offersFocus, phase, known?.required ?: false, acts, trouble = trouble && !acts,
-            subject = known?.subject, linking = known?.linking ?: false,
+            subject = known?.subject, linking = known?.linking ?: false, found = known?.found.orEmpty(),
         )
     }
     return cards
@@ -192,6 +227,12 @@ interface SetupStepHost {
     fun wake() {}
 
     fun perform(action: SetupStepAction, card: SetupStepCard)
+
+    /** The AI step's card is offered: the person's own computers are looked on for sign-ins to import, once. */
+    fun lookForSignIns() {}
+
+    /** Imports [found] from its computer. */
+    fun import(found: FoundSignIn) {}
 
     /** Shows [look] at once, on this phone alone: the picker's try. */
     fun show(look: ChatLook)
