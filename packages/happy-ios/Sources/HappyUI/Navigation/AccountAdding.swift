@@ -53,8 +53,12 @@ enum AccountAdding {
 
     /// Signing in to the team server at `server`: one a scanned code named
     /// (`instanceId` is the installation it must be), or one here already
-    /// whose sign-in is renewed.
+    /// whose sign-in is renewed. A Happy Cloud server never signs in on its
+    /// own: its token comes from the Happy Cloud account, so it goes to
+    /// Happy Cloud's sign-in and servers instead. What its
+    /// `/v0/authentication` advertises leads only to an "update Happy" page.
     static func signInToServer(context: AppContext, from controller: UIViewController, server: String, instanceId: String?) {
+        if HappyCloud.isCloud(server) { return connectToCloud(context: context, from: controller) }
         show(ServerSignInViewController(context: context, server: server, installation: instanceId.map { .expected($0) } ?? .unchecked), context: context, from: controller)
     }
 
