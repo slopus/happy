@@ -91,6 +91,7 @@ actor ClusterServer: AgentTransport {
             .init(channel: jump, membership: .init(notify: .all), read: .init(readSeq: 24, lastSeq: 24)),
             .init(channel: twin, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5)),
         ] + (ProcessInfo.processInfo.arguments.contains("-artifacts") ? [.init(channel: deck, membership: .init(notify: .all), read: .init(readSeq: 3, lastSeq: 3))] : [])
+            + (ProcessInfo.processInfo.arguments.contains("-links") ? [.init(channel: LinkPreviewFixture.channel, membership: .init(notify: .all), read: LinkPreviewFixture.read)] : [])
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
         switch path {
@@ -108,7 +109,7 @@ actor ClusterServer: AgentTransport {
             guard parts.count >= 4, let item = items.first(where: { $0.id == parts[3] }) else { return nil }
             if parts.count == 4 { return json(item) }
             if parts[4] == "members" {
-                let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor", "member1"], "trio": ["steve", "olga", "kirill"], "twin": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
+                let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor", "member1"], "trio": ["steve", "olga", "kirill"], "links": ["steve", "olga", "kirill"], "twin": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
                     .map { MessagingWire.Member(userId: $0, role: $0 == "steve" ? .admin : .member) }
                 return #"{"members":\#(json(members))}"#
             }
@@ -136,6 +137,7 @@ actor ClusterServer: AgentTransport {
                 ]
                 case "humans": Self.humans(item.id)
                 case "deck": Self.deck(item.id)
+                case "links": LinkPreviewFixture.messages(item.id, photo: Self.previewFile("photo"), document: Self.previewFile("document"))
                 case "mine": Self.mine(item.id)
                 case "spec": Self.specimens(item.id)
                 case "jump": Self.jumps(item.id) + jumpPosted
@@ -720,6 +722,7 @@ actor ClusterServer: AgentTransport {
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
+        if servesMessaging, method == "GET", let answer = await LinkPreviewFixture.answer(path) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
             // `-slowmessages`: a channel's messages take three seconds, to see it open before they are read.
             if path.contains("/messages?"), ProcessInfo.processInfo.arguments.contains("-slowmessages") { try? await Task.sleep(for: .seconds(3)) }
@@ -1344,6 +1347,22 @@ final class ClusterHarness {
         let id = String(open.dropFirst("channel:".count))
         let channel = ChannelViewController(session: session, channelId: id)
         show(arguments.contains("-settings") ? [channel, ChannelSettingsViewController(session: session, channelId: id)] : [channel])
+        if arguments.contains("-linktrack") {
+            // Where each loaded row is on screen every 50 ms for ten seconds,
+            // while late link cards land (`-slowlinks`), to a file the review reads.
+            Task { @MainActor in
+                var lines: [String] = []
+                let start = Date()
+                while Date().timeIntervalSince(start) < 10 {
+                    let t = Int(Date().timeIntervalSince(start) * 1000)
+                    let rows = channel.transcript.loadedRowFrames(in: channel.view).map { "\($0.id):\(Int($0.frame.minY.rounded()))+\(Int($0.frame.height.rounded()))" }
+                    lines.append("t=\(t) \(rows.joined(separator: " "))")
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                try? lines.joined(separator: "\n").write(to: TestScratch.driver.appendingPathComponent("linktrack.txt"), atomically: true, encoding: .utf8)
+                print("LINKTRACK written")
+            }
+        }
         if arguments.contains("-jump") {
             // The reader's own photo, prepared as the composer prepares one,
             // on its way while the transcript is measured.
@@ -1413,6 +1432,31 @@ final class ClusterHarness {
                 }
             }
             try? lines.joined(separator: "\n").write(to: TestScratch.driver.appendingPathComponent("measure.txt"), atomically: true, encoding: .utf8)
+        }
+        if arguments.contains("-linkdump") {
+            // Every row's boxes, words and taps, in the row's own space, to a
+            // file the review reads (`LinkPreviewFixture`).
+            try? await Task.sleep(for: .seconds(4))
+            channel.transcript.scrollToNewest(animated: false)
+            try? await Task.sleep(for: .seconds(1))
+            var lines: [String] = ["width=\(channel.view.bounds.width) category=\(channel.traitCollection.preferredContentSizeCategory.rawValue)"]
+            func f(_ r: CGRect) -> String { "x=\(r.minX) y=\(r.minY) w=\(r.width) h=\(r.height)" }
+            for case let row as AgentChatRow in channel.transcript.list.items {
+                let plan = row.plan
+                lines.append("ROW \(plan.id) size=\(plan.size) label=\(plan.accessibilityLabel ?? "-")")
+                for item in plan.items {
+                    switch item {
+                    case .box(let box): lines.append("  box \(f(box.frame)) radii=\(box.radii != nil)")
+                    case .text(let text, let frame): lines.append("  text \(f(frame)) used=\(text.size) lines<=\(text.maxLines) font=\((text.string.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize ?? 0) \"\(text.string.string.prefix(40))\"")
+                    case .cover(_, let frame): lines.append("  cover \(f(frame))")
+                    case .icon(_, _, let frame, _): lines.append("  icon \(f(frame))")
+                    default: break
+                    }
+                }
+                for hit in plan.hits { lines.append("  hit \(f(hit.frame)) hold=\(hit.hold) \(hit.action)") }
+            }
+            try? lines.joined(separator: "\n").write(to: TestScratch.driver.appendingPathComponent("linkdump.txt"), atomically: true, encoding: .utf8)
+            print("LINKDUMP written")
         }
         if let key = value("-media", in: arguments) {
             try? await Task.sleep(for: .seconds(1.5))
