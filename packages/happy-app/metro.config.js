@@ -2,14 +2,26 @@ const { getDefaultConfig } = require("expo/metro-config");
 const fs = require("fs");
 const path = require("path");
 const { wrapSerializerWithWebChunkPolicy } = require("./metroChunkPolicy.cjs");
+const {
+  computeWebRouteKeysHash,
+  scanWebDeferredRouteKeys,
+} = require("./metroWebRoutes.cjs");
 
 const config = getDefaultConfig(__dirname, {
   // Enable CSS support for web
   isCSSEnabled: true,
 });
 
+const webDeferredRouteKeys = scanWebDeferredRouteKeys(
+  path.resolve(__dirname, "sources/app")
+);
+const webDeferredRouteKeysHash = computeWebRouteKeysHash(webDeferredRouteKeys);
+process.env.EXPO_PUBLIC_PAWS_WEB_DEFERRED_ROUTE_KEYS = JSON.stringify(
+  webDeferredRouteKeys
+);
+
 // 隔离兄弟 worktree 的 Metro 转换缓存，避免复用其他检出的路由上下文。
-config.cacheVersion = `happy-app:${__dirname}`;
+config.cacheVersion = `happy-app:${__dirname}:web-routes:${webDeferredRouteKeysHash}`;
 
 // 兄弟 worktree 通过符号链接复用主检出的 node_modules。
 // Metro 的层级查找不会稳定跟随该链接，因此显式加入真实依赖目录。
@@ -86,6 +98,7 @@ const zodLocalesShimPath = path.resolve(__dirname, 'sources/utils/zodLocalesShim
 const shikiWebShimPath = path.resolve(__dirname, 'sources/utils/shikiWebShim.web.ts');
 const shikiWasmStubPath = path.resolve(__dirname, 'sources/utils/shikiWasmStub.web.ts');
 const vectorIconsBarrelPath = path.resolve(__dirname, 'sources/utils/vectorIconsBarrel.ts');
+const webRouterCtxPath = path.resolve(__dirname, 'sources/utils/webRouterCtx.web.ts');
 const zodCanonicalFileMap = new Map();
 for (const rel of [
   'index.js',
@@ -133,6 +146,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   }
   if (platform === 'web' && moduleName === 'shiki/wasm') {
     return { filePath: shikiWasmStubPath, type: 'sourceFile' };
+  }
+  if (platform === 'web' && moduleName === 'expo-router/_ctx') {
+    return { filePath: webRouterCtxPath, type: 'sourceFile' };
   }
   const resolution = baseResolveRequest
     ? baseResolveRequest(context, moduleName, platform)

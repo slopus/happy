@@ -10,6 +10,7 @@ import { SidebarNavigator } from './SidebarNavigator';
 import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
+    isAuthenticated: true,
     rightPanelActive: false,
     secondPanelActive: false,
     selectionMode: false,
@@ -31,7 +32,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@react-navigation/native', async () => ({ StackRouter: (await import('@react-navigation/routers')).StackRouter }));
 
 vi.mock('@/auth/AuthContext', () => ({
-    useAuth: () => ({ isAuthenticated: true }),
+    useAuth: () => ({ isAuthenticated: mocks.isAuthenticated }),
 }));
 vi.mock('@/utils/responsive', async () => {
     const ReactModule = await import('react');
@@ -201,6 +202,7 @@ describe('SidebarNavigator drawer behavior', () => {
 
     beforeEach(() => {
         (Platform as { OS: string }).OS = 'web';
+        mocks.isAuthenticated = true;
         mocks.rightPanelActive = false;
         mocks.secondPanelActive = false;
         mocks.selectionMode = false;
@@ -437,6 +439,25 @@ describe('SidebarNavigator drawer behavior', () => {
 
         act(() => renderer.unmount());
     });
+
+    it('keeps root drawer sibling routes lazy across desktop, phone, and unauthenticated modes', () => {
+        for (const state of [
+            { isAuthenticated: true, isTablet: true, windowWidth: 1440 },
+            { isAuthenticated: true, isTablet: false, windowWidth: 390 },
+            { isAuthenticated: false, isTablet: false, windowWidth: 390 },
+        ]) {
+            mocks.isAuthenticated = state.isAuthenticated;
+            mocks.isTablet = state.isTablet;
+            mocks.windowWidth = state.windowWidth;
+            let renderer: any;
+            act(() => {
+                renderer = TestRenderer.create(<SidebarNavigator />);
+            });
+            expect(renderer.root.findByType('Drawer').props.screenOptions.lazy).toBe(true);
+            act(() => renderer.unmount());
+        }
+        mocks.isAuthenticated = true;
+    });
 });
 
 
@@ -458,5 +479,6 @@ describe('Android drawer locking integration', () => {
         const swipeEnabled = () => renderer.root.findByType('Drawer').props.screenOptions.swipeEnabled;
         expect(swipeEnabled()).toBe(os !== 'android');
         act(() => renderer.unmount());
+        mocks.isAuthenticated = true;
     });
 });

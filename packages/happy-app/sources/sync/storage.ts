@@ -31,7 +31,7 @@ import type { CustomerInfo } from './revenueCat/types';
 import React from "react";
 import { sync } from "./sync";
 import { getCurrentRealtimeSessionId, getVoiceSession } from '@/realtime/RealtimeSession';
-import { isMutableTool } from "@/components/tools/knownTools";
+import { isMutableTool } from "@/components/tools/toolMutability";
 import { DecryptedArtifact } from "./artifactTypes";
 import { FeedItem } from "./feedTypes";
 import { selectAgentSpaceSessions } from '@/utils/agentSpaceIdentity';

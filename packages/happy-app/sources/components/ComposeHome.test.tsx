@@ -245,7 +245,7 @@ vi.mock('./SessionConfigPanel', () => ({ SessionConfigPanel: ({ renderComposer, 
 vi.mock('./ComposeHomeParticles', () => ({ ComposeHomeParticles: 'ComposeHomeParticles' }));
 vi.mock('./Avatar', () => ({ Avatar: 'Avatar' }));
 vi.mock('./RightSwipePanelHost', () => ({ RightSwipePanelHost: 'RightSwipePanelHost', useRightSwipePanel: () => null }));
-vi.mock('./rightPanel/SessionCapabilityHub', () => ({ SessionCapabilityHub: 'SessionCapabilityHub' }));
+vi.mock('./rightPanel/CapabilityHubPlaceholder', () => ({ CapabilityHubPlaceholder: 'CapabilityHubPlaceholder' }));
 vi.mock('./DesktopRightPanel', () => ({ DesktopRightPanel: 'DesktopRightPanel', DesktopRightPanelToggleButton: 'DesktopRightPanelToggleButton' }));
 vi.mock('./agents/ImageStyleGallerySheet', () => ({ ImageStyleGallerySheet: 'ImageStyleGallerySheet' }));
 

@@ -40,7 +40,7 @@ import { useImagePicker } from '@/hooks/useImagePicker';
 import { getDisplayName, getAvatarUrl } from '@/sync/profile';
 import { Avatar } from './Avatar';
 import { RightSwipePanelHost, useRightSwipePanel } from './RightSwipePanelHost';
-import { SessionCapabilityHub } from './rightPanel/SessionCapabilityHub';
+import { CapabilityHubPlaceholder } from './rightPanel/CapabilityHubPlaceholder';
 import { DesktopRightPanel, DesktopRightPanelToggleButton } from './DesktopRightPanel';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { resolveNewSessionModeSelection } from '@/utils/newSessionModeSelection';
@@ -606,7 +606,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                 gestureEnabled={false}
                 openAccessibilityLabel={t('desktopWorkspace.showPanel', { panel: capabilityHubLabel })}
                 panelAccessibilityLabel={capabilityHubLabel}
-                panelContent={<SessionCapabilityHub />}
+                panelContent={<CapabilityHubPlaceholder />}
             >
                 {composeContent}
             </RightSwipePanelHost>
@@ -659,7 +659,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                             icon: 'sparkles-outline',
                         }]}
                     >
-                        <SessionCapabilityHub />
+                        <CapabilityHubPlaceholder />
                     </DesktopRightPanel>
                 </View>
             </View>

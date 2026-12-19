@@ -111,7 +111,7 @@ const SidebarNavigatorContent = React.memo(() => {
             // session list, so keep it disabled.
             if (!auth.isAuthenticated) {
                 return {
-                    lazy: false,
+                    lazy: true,
                     headerShown: false,
                     drawerType: 'front' as const,
                     swipeEnabled: false,
@@ -122,7 +122,7 @@ const SidebarNavigatorContent = React.memo(() => {
                 };
             }
             return {
-                lazy: false,
+                lazy: true,
                 headerShown: false,
                 // Portrait keeps the sliding card stack. Landscape overlays the drawer
                 // so the chat is not pushed off the short, wide screen. Web also uses
@@ -153,7 +153,7 @@ const SidebarNavigatorContent = React.memo(() => {
         // width change makes the chat reflow exactly once. Native already
         // snaps because RN doesn't honor CSS transition properties.
         return {
-            lazy: false,
+            lazy: true,
             headerShown: false,
             drawerType: 'permanent' as const,
             drawerStyle: {

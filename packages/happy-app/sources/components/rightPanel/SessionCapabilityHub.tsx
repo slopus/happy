@@ -10,6 +10,7 @@ import { t } from '@/text';
 import { hapticsLight } from '../haptics';
 import { useRightSwipePanel } from '../RightSwipePanelHost';
 import { CapabilityBlockCard } from './CapabilityBlockCard';
+import { CapabilityHubPlaceholder } from './CapabilityHubPlaceholder';
 import { CapabilityHubDetailView, SessionActionsDetailView } from './CapabilityHubDetailView';
 import { QuickPromptEditorModal } from './QuickPromptEditorModal';
 import type { SessionActionItem } from '@/hooks/useSessionQuickActions';
@@ -332,43 +333,6 @@ function getTaskContextEmptyPreview(key: CapabilityKey): string | null {
     return null;
 }
 
-const CapabilityHubPlaceholder = React.memo(function CapabilityHubPlaceholder() {
-    const { theme } = useUnistyles();
-    const pluginViews = usePluginSurfaceViews('right-panel');
-    const generatedImagesViewAvailable = pluginViews.some((view) => (
-        view.componentId === 'generated-images-session-images'
-    ));
-
-    return (
-        <ScrollView
-            contentContainerStyle={styles.summaryContent}
-            showsVerticalScrollIndicator={false}
-        >
-            <View style={[styles.heading, styles.placeholderHeading]}>
-                <Text numberOfLines={1} style={[styles.headingTitle, { color: theme.colors.text }]}>
-                    {t('rightPanelCapabilityHub.title')}
-                </Text>
-                <Text style={[styles.placeholderCopy, { color: theme.colors.textSecondary }]}>
-                    {t('rightPanelCapabilityHub.emptyHomeDescription')}
-                </Text>
-            </View>
-
-            <View style={styles.grid}>
-                {BLOCK_ORDER.filter((key) => key !== 'images' || generatedImagesViewAvailable).map((key) => (
-                    <CapabilityBlockCard
-                        count={0}
-                        disabled={true}
-                        icon={renderPanelIcon(key, theme.colors.textSecondary)}
-                        key={key}
-                        preview={null}
-                        title={t(`rightPanelCapabilityHub.blocks.${key}` as const)}
-                    />
-                ))}
-            </View>
-        </ScrollView>
-    );
-});
-
 function renderBlockIcon(key: CapabilityKey, color: string) {
     switch (key) {
         case 'outputs':
@@ -386,17 +350,6 @@ function renderBlockIcon(key: CapabilityKey, color: string) {
         case 'files':
             return <Octicons color={color} name="file-code" size={15} />;
     }
-}
-
-// 统一图标函数：兼容 sessionActions / folderBrowser 等非 CapabilityKey 的面板 key
-function renderPanelIcon(key: BlockPanelKey, color: string) {
-    if (key === 'sessionActions') {
-        return <Ionicons color={color} name="ellipsis-horizontal-circle-outline" size={17} />;
-    }
-    if (key === 'folderBrowser') {
-        return <Ionicons color={color} name="folder-outline" size={16} />;
-    }
-    return renderBlockIcon(key, color);
 }
 
 const styles = StyleSheet.create(() => ({
@@ -417,15 +370,6 @@ const styles = StyleSheet.create(() => ({
         fontSize: 19,
         fontWeight: '700',
         letterSpacing: -0.4,
-    },
-    placeholderHeading: {
-        alignItems: 'stretch',
-        flexDirection: 'column',
-    },
-    placeholderCopy: {
-        fontSize: 13,
-        lineHeight: 18,
-        marginTop: 6,
     },
     grid: {
         flexDirection: 'row',
