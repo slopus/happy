@@ -10,7 +10,7 @@
     <string name="provider_accounts_in_progress">In corso</string>
     <string name="provider_accounts_update_token">Aggiorna token</string>
     <string name="provider_accounts_footer">Accedendo qui, questo account ottiene un accesso usato solo da Happy e smette di usare l\'accesso di sistema.</string>
-    <string name="provider_accounts_owner_only">Solo il proprietario del team può cambiare il modo in cui accedono gli account.</string>
+    <string name="provider_accounts_owner_only">Solo chi è titolare del team può cambiare il modo in cui accedono gli account.</string>
     <string name="provider_accounts_not_installed">Installa %1$s sul computer per accedere.</string>
     <string name="provider_accounts_computer_only">Questo account accede dal computer, non da un telefono.</string>
     <string name="provider_accounts_empty">Nessun account accede con un abbonamento.</string>

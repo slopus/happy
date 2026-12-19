@@ -158,7 +158,7 @@
     <string name="pipelines_triggers_footer">Aquests agents l\'inicien amb run_pipeline mentre està activat.</string>
     <string name="pipelines_triggers_none">Encara cap agent el pot iniciar.</string>
     <string name="pipelines_permissions">Permisos</string>
-    <string name="pipelines_permissions_footer">El màxim que es pot concedir a qualsevol node. Cada node té només el que ell mateix indica.</string>
+    <string name="pipelines_permissions_footer">El màxim que es pot concedir a qualsevol node. Cada node té només el que indica.</string>
     <string name="pipelines_permissions_none">No s\'ha concedit res: els seus nodes només poden calcular.</string>
     <string name="pipelines_node_permissions">Permisos de cada node</string>
     <string name="pipelines_nothing_granted">No s\'ha concedit res</string>
