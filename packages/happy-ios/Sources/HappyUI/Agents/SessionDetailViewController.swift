@@ -450,8 +450,10 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         var shownSections = permissionChoice?().map { [ProfileSection(id: "controls", rows: [Self.permissionRow($0) { [weak self] in self?.permissionChoice?() } relaid: { [weak self] in self?.view.setNeedsLayout() }])] } ?? []
         if let workspaceId = row?.workspaceId { shownSections.append(ProfileSection(id: "workspace", rows: [changesRow(workspaceId)])) }
         if row?.isHappy == true, session.isCloud { shownSections.append(ProfileSection(id: "providers", rows: [providersRow()])) }
-        if let row, row.targetKind == "bot", row.editable || row.canRename, let botId = row.targetId {
-            shownSections.append(ProfileSection(id: "bot", rows: [editBotRow(botId, mark: row.mark)]))
+        if let row, row.targetKind == "bot" {
+            var rows = row.editable || row.canRename ? row.targetId.map { [editBotRow($0, mark: row.mark)] } ?? [] : []
+            rows += botAskRows(row)
+            if !rows.isEmpty { shownSections.append(ProfileSection(id: "bot", rows: rows)) }
         }
         if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.view.setNeedsLayout() }) {
             shownSections.append(ProfileSection(id: "receipts", rows: [row]))
@@ -536,6 +538,17 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             guard let self else { return }
             navigationController?.pushViewController(BotSettingsViewController(session: session, botId: botId, mark: mark), animated: true)
         })
+    }
+
+    /// A bot's asks of the Chief of Staff, under its settings: its
+    /// conversation opens with the ask typed in (`ChiefOfStaffAsk.botAsks`).
+    private func botAskRows(_ row: Row) -> [SettingsRow] {
+        ChiefOfStaffAsk.botAsks(row, session: session).map { each in
+            SettingsRow(id: each.id, title: each.title, icon: (each.glyph, .blue), accessory: .chevron, action: { [weak self] in
+                guard let self else { return }
+                ChiefOfStaffAsk.open(each.ask, session: session, from: self)
+            })
+        }
     }
 
     /// The Chief of Staff's, on a Happy Cloud server: where its greeting

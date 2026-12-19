@@ -978,7 +978,7 @@ final class HomeViewController: UIViewController {
     /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
     /// empty widget's takes the widget away.
     private func menu(_ row: Row) -> [[MenuItem]]? {
-        let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? [])
+        let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + botMenu(row)
         let messaging = groups.isEmpty ? nil : groups
         guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }
         typealias S = Strings.SidebarArrangement
@@ -1151,6 +1151,19 @@ final class HomeViewController: UIViewController {
         guard let share = row.share, let session, let host = parent ?? navigationController?.topViewController else { return nil }
         let items = ShareActions.menuItems(share.item, title: row.label, canShare: share.canShare, agentId: share.agentId, session: session, from: host)
         return items.isEmpty ? nil : [items]
+    }
+
+    /// A bot's asks of the Chief of Staff, typed into its conversation
+    /// for the person to finish (`ChiefOfStaffAsk.botAsks`).
+    private func botMenu(_ row: Row) -> [[MenuItem]] {
+        guard let session else { return [] }
+        let items = ChiefOfStaffAsk.botAsks(row, session: session).map { each in
+            MenuItem(title: each.title, icon: each.glyph) { [weak self] in
+                guard let self, let session = self.session, let host = parent ?? navigationController?.topViewController else { return }
+                ChiefOfStaffAsk.open(each.ask, session: session, from: host)
+            }
+        }
+        return items.isEmpty ? [] : [items]
     }
 
     /// Whether the computer serves Spaces, so a Space found can open.

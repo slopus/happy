@@ -20,6 +20,30 @@ public struct ChatPrefill: Equatable, Sendable {
     public static let newBot = ChatPrefill(prefix: "Create a bot that ")
     /// The empty Automations screen's ask: the Chief of Staff sets one up.
     public static let newAutomation = ChatPrefill(prefix: "Create an automation that ")
+    /// A bot's "Ask Chief of Staff for a new picture": the Chief of Staff
+    /// changes the bot linked here, by its conversation.
+    public static func botPicture(agentId: String, name: String) -> ChatPrefill {
+        ChatPrefill(prefix: "Change the picture of the bot \(botLink(agentId: agentId, name: name)) to ")
+    }
+
+    /// A bot's "Ask Chief of Staff to rename".
+    public static func botRename(agentId: String, name: String) -> ChatPrefill {
+        ChatPrefill(prefix: "Rename the bot \(botLink(agentId: agentId, name: name)) to ")
+    }
+
+    /// The bot as a link its conversation opens from, its name on one
+    /// plain line: separators and control characters a space, no brackets
+    /// to end the link's words early.
+    static func botLink(agentId: String, name: String) -> String {
+        var plain = String.UnicodeScalarView()
+        for scalar in name.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: plain.append(" ")
+            default: if scalar != "[", scalar != "]" { plain.append(scalar) }
+            }
+        }
+        return "[\(String(plain).trimmingCharacters(in: .whitespacesAndNewlines))](happy://agents/\(agentId))"
+    }
 
     /// What the composer shows, given the draft the conversation already
     /// had. The draft is kept, two lines under the ask, never dropped and
