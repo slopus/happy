@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -60,6 +61,7 @@ import com.slopus.happy.ui.tablet.MainPanelTags
 import androidx.compose.runtime.remember
 import androidx.navigation.compose.rememberNavController
 import com.slopus.happy.ui.home.FlatRowSpec
+import com.slopus.happy.ui.home.CardSwipeSpec
 import com.slopus.happy.ui.home.FlatRowTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
@@ -249,27 +251,31 @@ class AgentHomeLayoutTest {
         val list = rule.onNode(hasTestTag(AgentHomeTags.LIST))
         fun swipe(tag: String) {
             list.performScrollToNode(hasTestTag(tag))
-            // From inside the card, as a finger would.
+            // From inside the card, as a finger would, across most of it.
             rule.node(tag).performTouchInput { swipeLeft(startX = right - (AgentHomeSpec.cardInset * 2).toPx(), endX = left + AgentHomeSpec.cardInset.toPx()) }
             rule.waitForIdle()
         }
+        fun open(tag: String) = openCardSwipe(list, tag)
         fun action(tag: String) = rule.onNode(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
 
-        // A project's chat uncovers the server list's 112 Archive Session, the row's height, at the card's right edge.
+        // A short swipe stands a project's chat open on iOS's 84 Archive at the card's right edge: a pill inset 6 in it.
         val chat = AgentHomeTags.row("agent-ap1")
-        swipe(chat)
-        rule.onNode(hasText("Archive Session") and hasAnyAncestor(hasTestTag(chat)), useUnmergedTree = true).assertExists()
+        open(chat)
+        rule.onNode(hasContentDescription("Archive") and hasAnyAncestor(hasTestTag(chat)), useUnmergedTree = true).assertExists()
         val row = rule.node(chat).bounds
-        assertBox("archive action", action(chat).bounds, row.right - AgentHomeSpec.cardInset - FlatRowSpec.swipeAction, row.top, FlatRowSpec.swipeAction, row.height)
+        val inset = CardSwipeSpec.pillInset
+        assertBox(
+            "archive pill", action(chat).bounds,
+            row.right - AgentHomeSpec.cardInset - CardSwipeSpec.action + inset, row.top + inset, CardSwipeSpec.action - inset * 2, row.height - inset * 2,
+        )
+        assertEquals(emptyList<String>(), archived)
         action(chat).performClick()
         rule.waitForIdle()
         assertEquals(listOf("agent ap1"), archived)
 
-        // A task the person may archive goes by its task ID.
+        // A swipe across most of the card archives as it's let go; a task goes by its task ID.
         val task = AgentHomeTags.row("agent-at2")
         swipe(task)
-        action(task).performClick()
-        rule.waitForIdle()
         assertEquals(listOf("agent ap1", "task t2"), archived)
 
         // A bot is never archived from home: its row doesn't move under the finger.
@@ -280,6 +286,16 @@ class AgentHomeLayoutTest {
         swipe(bot)
         assertDp("the bot's title after a swipe", before, title.bounds.left)
         assertEquals(listOf("agent ap1", "task t2"), archived)
+    }
+
+    /** A short swipe on [tag]'s row: past half the action, short of filling the row, so it stands open. */
+    private fun openCardSwipe(list: androidx.compose.ui.test.SemanticsNodeInteraction, tag: String) {
+        list.performScrollToNode(hasTestTag(tag))
+        rule.node(tag).performTouchInput {
+            val start = right - (AgentHomeSpec.cardInset * 2).toPx()
+            swipeLeft(startX = start, endX = start - (CardSwipeSpec.action * 0.9f).toPx(), durationMillis = 600)
+        }
+        rule.waitForIdle()
     }
 
     @Test
@@ -296,12 +312,12 @@ class AgentHomeLayoutTest {
         val row = rule.node(workspaceTag)
         val inRow = hasAnyAncestor(hasTestTag(workspaceTag))
         fun swipe() {
-            // From inside the card, as a finger would.
+            // From inside the card, as a finger would, across most of it.
             row.performTouchInput { swipeLeft(startX = right - (AgentHomeSpec.cardInset * 2).toPx(), endX = left + AgentHomeSpec.cardInset.toPx()) }
             rule.waitForIdle()
         }
-        swipe()
-        rule.onNode(hasText("Archive workspace") and inRow, useUnmergedTree = true).assertExists()
+        openCardSwipe(list, workspaceTag)
+        rule.onNode(hasContentDescription("Archive workspace") and inRow, useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and inRow, useUnmergedTree = true).performClick()
         rule.waitForIdle()
         // Nothing archived yet: it asks first, naming the workspace and what goes with it.
@@ -312,9 +328,9 @@ class AgentHomeLayoutTest {
         rule.waitForIdle()
         assertEquals(emptyList<String>(), archived)
 
+        // Swiped across, it still asks first.
         swipe()
-        rule.onNode(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and inRow, useUnmergedTree = true).performClick()
-        rule.waitForIdle()
+        assertEquals(emptyList<String>(), archived)
         rule.onNodeWithText("Archive").performClick()
         rule.waitForIdle()
         assertEquals(listOf("w1"), archived)
