@@ -141,11 +141,7 @@ final class RecordButton: UIControl {
         applyColors()
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         dictation.onLevel = { [weak self] level in self?.overlay?.setLevel(level) }
-        dictation.onAudioFailure = { [weak self] in
-            guard let self, phase == .holding || phase == .locked else { return }
-            finish(.cancel)
-            refuse(Strings.DictationService.failedTitle, Strings.DictationService.recordingFailed, settings: false)
-        }
+        dictation.onAudioFailure = { [weak self] in self?.finish(.draft) }
         dictation.onTranscript = { [weak self] finalized, volatile in
             self?.onTranscript?(finalized, volatile)
         }
@@ -421,7 +417,8 @@ final class RecordButton: UIControl {
         Task { [weak self] in
             guard let self else { return }
             let outcome = await dictation.finish()
-            settle(outcome, ending: ending == .send ? .send : .draft, ticket: ticket, retried: false)
+            let sends = ending == .send && !dictation.interrupted
+            settle(outcome, ending: sends ? .send : .draft, ticket: ticket, retried: false)
         }
     }
 

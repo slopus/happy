@@ -112,8 +112,10 @@ available and clears that preference when recording ends.
 When the input or its format changes, Happy restarts capture and converts
 new buffers to the format already in use by the file or Speech request.
 There may be a short gap during the switch. An interruption, loss of all
-input or a failed restart cancels the recording. Nothing is sent and the
-microphone stays off until the next press.
+input or a failed restart ends the recording. Words already recognized on
+the phone stay as a draft. An incomplete service recording is discarded
+without upload. Nothing is sent and the microphone stays off until the
+next press.
 
 To check this in a parked car, start with CarPlay already connected and
 *Send Right Away* off. Record a short phrase, stop as a draft and check

@@ -56,7 +56,11 @@ final class Dictation {
     /// `("", "")` when a recording starts or is cancelled.
     var onTranscript: ((_ finalized: String, _ volatile: String) -> Void)?
 
+    /// Input ended unexpectedly. Finish any on-device words as a draft,
+    /// even if the person lifted their finger just before the notification.
     var onAudioFailure: (() -> Void)?
+    private(set) var interrupted = false
+
     private var microphone: DictationMicrophone?
     private var recognition: DictationRecognition?
     /// The words so far.
@@ -163,6 +167,7 @@ final class Dictation {
     func start(service: TranscriptionService? = nil) throws {
         guard !isRunning, recognition == nil else { throw Failure.audio }
         discardPending()
+        interrupted = false
         self.service = nil
         if let service { return try startRecording(for: service) }
         guard let recognizer = Self.recognizer() else { throw Failure.unavailable }
@@ -221,7 +226,7 @@ final class Dictation {
         let wroteWhole = writer?.close() ?? false
         writer = nil
         guard let service, let url = pendingAudio else { return .failed(.cancelled) }
-        guard wroteWhole else {
+        guard wroteWhole, !interrupted else {
             discardPending()
             return .recordingFailed
         }
@@ -442,11 +447,14 @@ final class Dictation {
             feeding = Self.feed(file, into: sink, level: level)
             return
         }
-        let microphone = DictationMicrophone(makeTap: { Self.tap(sink, level: level) }) { [weak self] in
-            guard let self else { return }
-            self.cancel()
-            self.onAudioFailure?()
-        }
+        let microphone = DictationMicrophone(
+            makeTap: { Self.tap(sink, level: level) },
+            failed: { [weak self] in
+                guard let self else { return }
+                interrupted = true
+                stopAudio()
+                onAudioFailure?()
+            })
         do {
             try microphone.start()
             self.microphone = microphone

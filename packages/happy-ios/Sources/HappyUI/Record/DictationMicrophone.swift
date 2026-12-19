@@ -44,14 +44,15 @@ final class DictationMicrophone {
     }
 
     private var current: DictationInput {
-        DictationInput(id: session.currentRoute.inputs.first?.uid ?? "",
-                       rate: session.sampleRate, channels: session.inputNumberOfChannels)
+        DictationInput(
+            id: session.currentRoute.inputs.first?.uid ?? "",
+            rate: session.sampleRate, channels: session.inputNumberOfChannels)
     }
 
     private var route: String {
         let ports = session.currentRoute
-        return "in=\(ports.inputs.map { $0.portType.rawValue }) out=\(ports.outputs.map { $0.portType.rawValue }) " +
-            "rate=\(session.sampleRate) channels=\(session.inputNumberOfChannels)"
+        return "in=\(ports.inputs.map { $0.portType.rawValue }) out=\(ports.outputs.map { $0.portType.rawValue }) "
+            + "rate=\(session.sampleRate) channels=\(session.inputNumberOfChannels)"
     }
 
     func start() throws {
@@ -64,13 +65,15 @@ final class DictationMicrophone {
             throw error
         }
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: nil) { [weak self] note in
-            guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
-            Task { @MainActor in self?.changed(interrupted: true) }
-        })
-        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: nil) { [weak self] _ in
-            Task { @MainActor in self?.changed() }
-        })
+        observers.append(
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: nil) { [weak self] note in
+                guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
+                Task { @MainActor in self?.changed(interrupted: true) }
+            })
+        observers.append(
+            center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: nil) { [weak self] _ in
+                Task { @MainActor in self?.changed() }
+            })
         do {
             try startEngine()
         } catch {
@@ -78,7 +81,8 @@ final class DictationMicrophone {
             // A connected car may expose only an output, or an input
             // the engine can't open. Try the phone once for this press.
             guard let mic = session.availableInputs?.first(where: { $0.portType == .builtInMic }),
-                  mic.uid != current.id || !current.usable else {
+                mic.uid != current.id || !current.usable
+            else {
                 stop()
                 throw error
             }
@@ -103,7 +107,8 @@ final class DictationMicrophone {
         let format = node.outputFormat(forBus: 0)
         DictationLog.note("audio start \(route) hardware=\(hardware) tap=\(format)")
         guard hardware.sampleRate > 0, hardware.channelCount > 0,
-              format.sampleRate > 0, format.channelCount > 0 else { throw Dictation.Failure.audio }
+            format.sampleRate > 0, format.channelCount > 0
+        else { throw Dictation.Failure.audio }
         // nil follows the bus without imposing a potentially stale format.
         node.installTap(onBus: 0, bufferSize: 1024, format: nil, block: makeTap())
         do {
@@ -115,7 +120,8 @@ final class DictationMicrophone {
         }
         self.engine = engine
         input = source
-        configurationObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+        configurationObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) {
+            [weak self] _ in
             // Never tear the engine down on its own notification queue.
             Task { @MainActor in self?.changed() }
         }
