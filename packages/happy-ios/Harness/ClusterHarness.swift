@@ -49,15 +49,40 @@ actor ClusterServer: AgentTransport {
     /// wrote them in the interop check.
     private let servesCalls = ProcessInfo.processInfo.arguments.contains("-calls")
     /// `-homecards`: the server's home cards (`GET /v0/home-cards`), three of
-    /// them, the second's icon a picture; starting one opens Chief of Staff's
-    /// conversation in its place.
+    /// them, the second's icon an uploaded picture (transparent, with its
+    /// ThumbHash; `-slowcardimage` holds it back three seconds to see the
+    /// hash stand in); starting one opens Chief of Staff's conversation.
     private let servesHomeCards = ProcessInfo.processInfo.arguments.contains("-homecards")
-    static let homeCards = #"""
-    {"cards":[
-      {"id":"audit","title":"Audit a dependency for risk before you upgrade it","text":"Pick one package and get a short report on its maintainers, open advisories, licence and what changed since your version.","icon":"🔍","action":{"label":"Audit the dependency"}},
-      {"id":"grinder","title":"Compare espresso grinders","text":"A side-by-side table of three grinders under $500: burr size, retention, noise and what reviewers say.","icon":"☕️","action":{"label":"Build grinder comparison"}},
-      {"id":"standup","title":"Draft today's standup","text":"What changed in your repositories since yesterday, in three lines.","icon":"📝","action":{"label":"Write my standup"}}]}
-    """#
+    /// A round, transparent picture and its ThumbHash, as the server keeps an upload.
+    nonisolated static let cardImage: (png: Data, thumbhash: String) = {
+        let size = CGSize(width: 128, height: 128)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let gradient = CGGradient(colorsSpace: nil, colors: [UIColor.systemOrange.cgColor, UIColor.systemPink.cgColor] as CFArray, locations: [0, 1])!
+            context.cgContext.addEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 8, dy: 8))
+            context.cgContext.clip()
+            context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+        }
+        let small = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32), format: format).image { _ in image.draw(in: CGRect(x: 0, y: 0, width: 32, height: 32)) }
+        var rgba = [UInt8](repeating: 0, count: 32 * 32 * 4)
+        let context = CGContext(data: &rgba, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(small.cgImage!, in: CGRect(x: 0, y: 0, width: 32, height: 32))
+        // Unpremultiplied, as ThumbHash takes it.
+        for i in stride(from: 0, to: rgba.count, by: 4) where rgba[i + 3] > 0 {
+            for c in 0..<3 { rgba[i + c] = UInt8(min(255, Int(rgba[i + c]) * 255 / Int(rgba[i + 3]))) }
+        }
+        return (image.pngData() ?? Data(), ThumbHash.encodeBase64(width: 32, height: 32, rgba: rgba) ?? "")
+    }()
+    static var homeCards: String {
+        #"""
+        {"cards":[
+          {"id":"grinder","title":"Compare espresso grinders","text":"A side-by-side table of three grinders under $500: burr size, retention, noise and what reviewers say.","emoji":null,"image":{"url":"/v0/home-cards/images/d1","digest":"d1","mime":"image/png","width":128,"height":128,"thumbhash":"\#(cardImage.thumbhash)"},"action":{"label":"Build grinder comparison"}},
+          {"id":"audit","title":"Audit a dependency for risk before you upgrade it","text":"Pick one package and get a short report on its maintainers, open advisories, licence and what changed since your version.","emoji":"🔍","image":null,"action":{"label":"Audit the dependency"}},
+          {"id":"standup","title":"Draft today's standup","text":"What changed in your repositories since yesterday, in three lines.","emoji":"📝","image":null,"action":{"label":"Write my standup"}}]}
+        """#
+    }
     /// What answers in the server's place first, when anything does: the
     /// waitlist harness's `403 server_waitlisted` while it is on.
     nonisolated(unsafe) static var gate: (@Sendable (String) async -> HTTP1Response?)?
@@ -753,6 +778,10 @@ actor ClusterServer: AgentTransport {
         }
         if let answer = ClusterChat.answer(method, path) { return ok(answer) }
         if servesHomeCards, method == "GET", path == "/v0/home-cards" { return ok(Self.homeCards) }
+        if servesHomeCards, method == "GET", path == "/v0/home-cards/images/d1" {
+            if ProcessInfo.processInfo.arguments.contains("-slowcardimage") { try? await Task.sleep(for: .seconds(3)) }
+            return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: Self.cardImage.png)
+        }
         // A model to start on, so a card's action has a mode.
         if servesHomeCards, method == "GET", path == "/v0/config" {
             return ok(#"{"config":{"defaults":{"providerId":"claude-code","modelId":"anthropic/opus-5","effort":"high","permissionMode":"auto"},"models":{"anthropic/opus-5":{"name":"Opus 5","efforts":["low","medium","high"],"defaultEffort":"high","serviceTiers":[]}},"providers":{"claude-code":{"name":"Claude","type":"claude","enabled":true,"models":[{"id":"anthropic/opus-5","enabled":true}]}}}}"#)

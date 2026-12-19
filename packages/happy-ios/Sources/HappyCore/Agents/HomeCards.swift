@@ -9,17 +9,44 @@ import OSLog
 /// action. What the action asks and the context it carries stay on the
 /// server; starting one is `AgentClient.startHomeCard`.
 public struct HomeCard: Equatable, Sendable, Identifiable {
-    /// An emoji (or short text), or a picture at an https address.
+    /// An emoji, or a picture the server keeps (uploaded by an agent),
+    /// fetched from its own `/v0/` path with its ThumbHash to stand in.
     public enum Icon: Equatable, Sendable {
         case emoji(String)
-        case image(URL)
+        case image(Image)
 
-        /// One field on the wire: an address when it starts with
-        /// "https://", else the text itself; blank is none.
-        static func read(_ value: String?) -> Icon? {
-            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
-            if value.hasPrefix("https://") { return URL(string: value).map(Icon.image) }
-            return .emoji(value)
+        /// The picture first, then the emoji, else none.
+        static func read(emoji: JSONValue?, image: JSONValue?) -> Icon? {
+            if let image = image.flatMap(Image.read) { return .image(image) }
+            guard let text = emoji?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return .emoji(text)
+        }
+    }
+
+    /// A card's picture as the server serves it: its path (under `/v0/`,
+    /// asked with the connection's own credentials), a digest that changes
+    /// with it, its pixel size and a ThumbHash that keeps its transparency.
+    public struct Image: Equatable, Sendable {
+        public var path: String
+        public var digest: String
+        public var width: Int
+        public var height: Int
+        public var thumbhash: String?
+
+        public init(path: String, digest: String, width: Int, height: Int, thumbhash: String?) {
+            self.path = path
+            self.digest = digest
+            self.width = width
+            self.height = height
+            self.thumbhash = thumbhash
+        }
+
+        /// Only a server path: an address elsewhere is never fetched.
+        static func read(_ value: JSONValue) -> Image? {
+            guard let path = value["url"]?.stringValue, path.hasPrefix("/v0/") else { return nil }
+            return Image(path: path, digest: value["digest"]?.stringValue ?? "",
+                         width: Int(value["width"]?.numberValue ?? 0), height: Int(value["height"]?.numberValue ?? 0),
+                         thumbhash: value["thumbhash"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
         }
     }
 
@@ -43,7 +70,7 @@ public struct HomeCard: Equatable, Sendable, Identifiable {
         guard let id = value["id"]?.stringValue, !id.isEmpty,
               let title = value["title"]?.stringValue, !title.isEmpty,
               let label = value["action"]?["label"]?.stringValue, !label.isEmpty else { return nil }
-        return HomeCard(id: id, title: title, text: value["text"]?.stringValue ?? "", icon: Icon.read(value["icon"]?.stringValue), actionLabel: label)
+        return HomeCard(id: id, title: title, text: value["text"]?.stringValue ?? "", icon: Icon.read(emoji: value["emoji"], image: value["image"]), actionLabel: label)
     }
 }
 

@@ -460,6 +460,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             offerPrivate()
         }
         if let homeCardsView {
+            homeCardsView.images = session.images
             homeCardsView.onStart = { [weak self] card in self?.start(card) }
             // Open, the list wants the room the keyboard takes.
             homeCardsView.onExpand = { [weak self] expanded in if expanded { self?.view.endEditing(true) } }
