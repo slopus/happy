@@ -678,6 +678,20 @@ actor ClusterServer: AgentTransport {
         if !nameless, self.gates?.contains(where: { $0.id == "profile" && $0.done == true }) != false { profileName = "Steve" }
     }
 
+    /// A gate finished somewhere else (another device paired the computer),
+    /// announced as the server announces every gate's change; `quietly`,
+    /// it is not, as a server before that.
+    func finishGate(_ id: String, quietly: Bool = false) {
+        mark(id)
+        if !quietly { publish([("onboarding.updated", "{}")]) }
+    }
+
+    /// The event stream is served for the onboarding chat's step host (`-realSteps`).
+    private var servesGateEvents = false
+    func serveGateEvents() { servesGateEvents = true }
+    /// Every open stream is lost, as a network change loses it (`-dropStreamAfter`).
+    func dropStreams() { streams.forEach { $0.finish(throwing: URLError(.networkConnectionLost)) }; streams = [] }
+
     private func mark(_ id: String) {
         guard let index = gates?.firstIndex(where: { $0.id == id }) else { return }
         gates?[index].done = true
@@ -689,6 +703,9 @@ actor ClusterServer: AgentTransport {
     private var onboarding: String {
         if githubActive { mark("plugins") }
         let gates = gates ?? []
+        // `-interview`: the server was named in the onboarding chat, by the agent with this face.
+        let arguments = ProcessInfo.processInfo.arguments
+        let interview = arguments.contains("-interview") ? #","interview":{"completed":true,"avatar":"\#(arguments.contains("-happyAvatar") ? "happy" : "founder")"}"# : ""
         func data(_ gate: Gate) -> String {
             switch gate.id {
             case "adminBot":
@@ -707,7 +724,7 @@ actor ClusterServer: AgentTransport {
         }
         let blocking = gates.filter(\.blocking).map { "\"\($0.id)\"" }
         let chief = #"{"name":"\#(botName)","botId":"cos","agentId":"\#(ClusterChat.agentId)","canTalk":true,"started":\#(chiefStarted)}"#
-        return #"{"finished":\#(!gates.contains(where: \.pending)),"completed":true,"owners":[{"userId":"olga","name":"Olga"}],"blocking":[\#(blocking.joined(separator: ","))],"gates":[\#(views.joined(separator: ","))],"steps":{"chiefOfStaff":\#(chief)}}"#
+        return #"{"finished":\#(!gates.contains(where: \.pending)),"completed":true,"owners":[{"userId":"olga","name":"Olga"}],"blocking":[\#(blocking.joined(separator: ","))],"gates":[\#(views.joined(separator: ","))],"steps":{"chiefOfStaff":\#(chief)}\#(interview)}"#
     }
 
     private var profile: String {
@@ -759,7 +776,10 @@ actor ClusterServer: AgentTransport {
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
-        case ("GET", "/v0/onboarding"): return ok(onboarding)
+        case ("GET", "/v0/onboarding"):
+            // `-chatReads`: each read of the gates as it is asked for, to see what starts one.
+            if servesGateEvents, ProcessInfo.processInfo.arguments.contains("-chatReads") { print("TOUR GATES READ t=\(WaitlistHarness.clock())"); fflush(stdout) }
+            return ok(onboarding)
         case ("POST", "/v0/onboarding/complete"):
             if let blocking = gates?.filter(\.blocking).map(\.id), !blocking.isEmpty {
                 return ok(#"{"code":"onboarding_incomplete","error":"Finish onboarding first.","blocking":["\#(blocking.joined(separator: "\",\""))"]}"#, status: 409)
@@ -927,8 +947,12 @@ actor ClusterServer: AgentTransport {
 
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         // `-calls` opens the stream too: whether calls are offered is read at its hello.
-        guard livePipelines || servesCalls else { throw URLError(.notConnectedToInternet) }
+        guard livePipelines || servesCalls || servesGateEvents else { throw URLError(.notConnectedToInternet) }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+        if servesGateEvents, ProcessInfo.processInfo.arguments.contains("-chatReads") {
+            print("TOUR STREAM opened t=\(WaitlistHarness.clock())"); fflush(stdout)
+            continuation.onTermination = { _ in print("TOUR STREAM closed t=\(WaitlistHarness.clock())"); fflush(stdout) }
+        }
         streams.append(continuation)
         continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":true}\n\n".utf8))
         if livePipelines, streams.count == 1 {

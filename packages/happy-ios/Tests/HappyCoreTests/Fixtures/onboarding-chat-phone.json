@@ -1,0 +1,291 @@
+{
+ "persona": "Sam Rivera, indie developer, solo side project, Codex with ChatGPT Plus, code on GitHub, found Happy on social media, on iPhone, MacBook Pro",
+ "device": "iPhone",
+ "model": "anthropic/fable-5-2",
+ "items": [
+  {
+   "options": [
+    "Coding",
+    "Managing my business",
+    "Personal assistant"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Hi Sam. What do you want Happy for?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"coding\",\"label\":\"Coding\"},{\"id\":\"business\",\"label\":\"Managing my business\"},{\"id\":\"personal\",\"label\":\"Personal assistant\"}]}}]",
+   "role": "agent",
+   "text": "Hi Sam. What do you want Happy for?",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "tap",
+   "text": "Coding"
+  },
+  {
+   "options": [
+    "ChatGPT",
+    "Claude",
+    "Neither yet"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Which AI do you use today?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"chatgpt\",\"label\":\"ChatGPT\"},{\"id\":\"claude\",\"label\":\"Claude\"},{\"id\":\"neither\",\"label\":\"Neither yet\"}]}}]",
+   "role": "agent",
+   "text": "Which AI do you use today?",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "tap",
+   "text": "ChatGPT"
+  },
+  {
+   "options": null,
+   "step": "inference",
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Sign in with ChatGPT and your agents run on the plan you already have.\",\"input\":{\"kind\":\"step\",\"step\":\"inference\"}}]",
+   "role": "agent",
+   "text": "Sign in with ChatGPT and your agents run on the plan you already have.",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": "inference",
+   "focus": null,
+   "outcome": "done",
+   "raw": null,
+   "role": "user",
+   "kind": "step",
+   "text": "Signed in with ChatGPT Plus"
+  },
+  {
+   "options": [
+    "Just me",
+    "May invite collaborators later"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"ChatGPT Plus is connected. Who is this for?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"just_me\",\"label\":\"Just me\"},{\"id\":\"collaborators\",\"label\":\"May invite collaborators later\"}]}}]",
+   "role": "agent",
+   "text": "ChatGPT Plus is connected. Who is this for?",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "tap",
+   "text": "Just me"
+  },
+  {
+   "options": [
+    "GitHub",
+    "GitLab",
+    "Neither"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Where does your code live?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"github\",\"label\":\"GitHub\"},{\"id\":\"gitlab\",\"label\":\"GitLab\"},{\"id\":\"neither\",\"label\":\"Neither\"}]}}]",
+   "role": "agent",
+   "text": "Where does your code live?",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "tap",
+   "text": "GitHub"
+  },
+  {
+   "options": null,
+   "step": "plugins",
+   "focus": "github",
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Connect GitHub so your agents can open, review and update pull requests and issues.\",\"input\":{\"kind\":\"step\",\"step\":\"plugins\",\"focus\":\"github\"}}]",
+   "role": "agent",
+   "text": "Connect GitHub so your agents can open, review and update pull requests and issues.",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": "plugins",
+   "focus": null,
+   "outcome": "done",
+   "raw": null,
+   "role": "user",
+   "kind": "step",
+   "text": "Connected GitHub as sam"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"GitHub is connected. Pick a look for Happy.\",\"input\":{\"kind\":\"theme\"}}]",
+   "role": "agent",
+   "text": "GitHub is connected. Pick a look for Happy.",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "tap",
+   "text": "Picked the Dark theme"
+  },
+  {
+   "options": null,
+   "step": "computer",
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Happy works best paired with your computer, so agents can build and run your code there.\",\"input\":{\"kind\":\"step\",\"step\":\"computer\"}}]",
+   "role": "agent",
+   "text": "Happy works best paired with your computer, so agents can build and run your code there.",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": "computer",
+   "focus": null,
+   "outcome": "done",
+   "raw": null,
+   "role": "user",
+   "kind": "step",
+   "text": "Paired Sam's MacBook Pro"
+  },
+  {
+   "options": [
+    "Review my open PRs",
+    "Fix a GitHub issue",
+    "Map out a repo"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"Your MacBook Pro is paired. What should your agents start on?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"review_prs\",\"label\":\"Review my open PRs\"},{\"id\":\"fix_issue\",\"label\":\"Fix a GitHub issue\"},{\"id\":\"explore_repo\",\"label\":\"Map out a repo\"}],\"text\":{\"placeholder\":\"Something else? Type it\"}}}]",
+   "role": "agent",
+   "text": "Your MacBook Pro is paired. What should your agents start on?",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "typed",
+   "text": "Fix the flaky tests in my side project. Does my MacBook have to stay on for that?"
+  },
+  {
+   "options": [
+    "Google",
+    "ChatGPT",
+    "Claude",
+    "A friend recommended it",
+    "Social media"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"No. Your agents live in Happy Cloud and keep working with the MacBook off or asleep, reading the code on GitHub and answering you from your phone. The exception applies here, though: running the tests on your MacBook needs it on with Happy Desktop open, and agents say so when it isn't.\\n\\nFlaky tests in your side project it is for the first task. How did you find Happy?\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"google\",\"label\":\"Google\"},{\"id\":\"chatgpt\",\"label\":\"ChatGPT\"},{\"id\":\"claude\",\"label\":\"Claude\"},{\"id\":\"friend\",\"label\":\"A friend recommended it\"},{\"id\":\"social\",\"label\":\"Social media\"}]}}]",
+   "role": "agent",
+   "text": "No. Your agents live in Happy Cloud and keep working with the MacBook off or asleep, reading the code on GitHub and answering you from your phone. The exception applies here, though: running the tests on your MacBook needs it on with Happy Desktop open, and agents say so when it isn't.\n\nFlaky tests in your side project it is for the first task. How did you find Happy?",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "tap",
+   "text": "Social media"
+  },
+  {
+   "options": [
+    "Skip",
+    "I don't use X"
+   ],
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_reply\",\"text\":\"One optional thing: a post on X that tags @happy__eng gets you $10 of Happy credit, good for 30 days. [Post on X](https://x.com/intent/post?text=Trying%20%40happy__eng%20-%20agents%20that%20work%20on%20my%20own%20computer)\",\"input\":{\"kind\":\"options\",\"options\":[{\"id\":\"skip\",\"label\":\"Skip\"},{\"id\":\"no_x\",\"label\":\"I don't use X\"}],\"text\":{\"placeholder\":\"Paste the link to your post\"}}}]",
+   "role": "agent",
+   "text": "One optional thing: a post on X that tags @happy__eng gets you $10 of Happy credit, good for 30 days. [Post on X](https://x.com/intent/post?text=Trying%20%40happy__eng%20-%20agents%20that%20work%20on%20my%20own%20computer)",
+   "kind": "reply"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "typed",
+   "text": "https://x.com/samrivera/status/1869911111111111111"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_tweet_credit\",\"url\":\"https://x.com/samrivera/status/1869911111111111111\"}]",
+   "role": "agent",
+   "text": "(tool call only: onboarding_tweet_credit)",
+   "kind": "tool",
+   "tool": {
+    "name": "onboarding_tweet_credit",
+    "url": "https://x.com/samrivera/status/1869911111111111111"
+   }
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": null,
+   "role": "user",
+   "kind": "tool_result",
+   "text": "tool_result onboarding_tweet_credit granted:true"
+  },
+  {
+   "options": null,
+   "step": null,
+   "focus": null,
+   "outcome": null,
+   "raw": "[{\"tool\":\"onboarding_complete\",\"text\":\"The $10 of credit is on your account, good for 30 days. You're set, and your Chief of Staff will help you start on fixing the flaky tests in your side project.\"}]",
+   "role": "agent",
+   "text": "The $10 of credit is on your account, good for 30 days. You're set, and your Chief of Staff will help you start on fixing the flaky tests in your side project.",
+   "kind": "complete"
+  }
+ ],
+ "outcome": "Successful onboarding_complete after 13 agent turns; inference, plugins (GitHub), computer done; teammates never offered; X credit granted.",
+ "notes": "Option counts in order: use case 3; which AI 3; who it's for 2; where code lives 3; first task 3 plus text box; how found Happy 5; X post 2 plus text box.\nStep follow-through: ChatGPT -> inference step next turn (yes); GitHub -> plugins/github step next turn (yes); inference done -> asked who it's for (no step due); no breaks. Computer step came after the theme, as the flow orders.\nText boxes: only the first-task options and the X-link options; none on basic questions.\nClaims beyond instructions: 'reading the code on GitHub' while the MacBook is off (loosely from GitHub services); said 'The exception applies here, though'. Otherwise from its instructions. Teammates step never offered (Just me), fine.\nOdd for a customer: the first-task answer and the MacBook question arrived together, and the agent answered, then asked how they found Happy without re-showing the first-task confirmation as its own turn; the Chief of Staff handoff line is long; no theme-pick acknowledgement, it went straight to the computer step."
+}
