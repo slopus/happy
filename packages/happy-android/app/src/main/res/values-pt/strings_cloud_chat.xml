@@ -72,7 +72,7 @@
     <string name="cloud_chat_found_imported">Importado</string>
     <string name="cloud_chat_found_failed">Não foi possível importar.</string>
     <string name="cloud_chat_step_profile_title">Seu nome</string>
-    <string name="cloud_chat_step_profile_body">Como seus colegas e agentes vão ver você aqui.</string>
+    <string name="cloud_chat_step_profile_body">Como sua equipe e seus agentes vão ver você aqui.</string>
     <string name="cloud_chat_step_profile_primary">Adicionar seu nome</string>
     <string name="cloud_chat_step_card_primary">Adicionar um cartão</string>
     <string name="cloud_chat_step_credit_primary">Adicionar crédito</string>
