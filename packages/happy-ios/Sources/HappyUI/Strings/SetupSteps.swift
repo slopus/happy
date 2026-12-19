@@ -31,6 +31,12 @@ extension Strings {
         static let later = "Later"
         static let cancel = "Cancel"
         static let continued = "Continued below"
+        /// A computer's step done, before the chat says what it came to.
+        static func linked(_ computer: String) -> String { "Linked \(computer)" }
+        /// The computer's step while the computer takes the sign-in approved for it.
+        static func waitingFor(_ computer: String) -> String { "Waiting for \(computer)…" }
+        /// …and once Happy Desktop has signed in with it, until it is linked.
+        static func connecting(_ computer: String) -> String { "Connecting \(computer)…" }
 
         static func words(_ card: SetupStepCard) -> Words {
             let name: String, body: String, primary: String, busy: String, waiting: String, skippedResult: String
@@ -42,8 +48,8 @@ extension Strings {
                 name = ""
                 body = ""
                 primary = ComputerSignIn.scan
-                busy = "Scanning"
-                waiting = "Waiting for your computer"
+                busy = "Waiting"
+                waiting = "Connecting to your computer"
                 skippedResult = skipped
                 if !card.required { other = (later, .skip) }
             case .inference:
@@ -96,7 +102,7 @@ extension Strings {
                              status: card.required ? required : optional, result: "")
             case .waiting:
                 // Their part is done: the foot says what it waits on (only the computer's step waits, and it has no status line).
-                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: "", result: waiting + "…")
+                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: "", result: card.note ?? waiting + "…")
             case .working:
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: cancel, secondaryAction: .cancel, status: waiting, result: "")
             case .done(let label):

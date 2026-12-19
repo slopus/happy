@@ -40,6 +40,9 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
     public var required: Bool
     /// Something here can do the step; false, its actions show dimmed.
     public var acts = true
+    /// What a step under way says it waits on now, in its foot
+    /// (`Waiting for Sam's MacBook`, then `Connecting Sam's MacBook`); nil: the step's own words.
+    public var note: String?
     public var id: String { item }
 
     public init(item: String, step: String, focus: String? = nil, phase: Phase = .pending, required: Bool = false, acts: Bool = true) {
@@ -73,7 +76,11 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
 public struct SetupStepLive: Equatable, Sendable {
     public var phase: SetupStepCard.Phase
     public var required: Bool
-    public init(phase: SetupStepCard.Phase = .pending, required: Bool = false) { self.phase = phase; self.required = required }
+    /// What it waits on now, said in its card's foot (`SetupStepCard.note`).
+    public var note: String?
+    public init(phase: SetupStepCard.Phase = .pending, required: Bool = false, note: String? = nil) {
+        self.phase = phase; self.required = required; self.note = note
+    }
 }
 
 /// Which setup gates the server has settled (done or skipped), as the phone
@@ -126,6 +133,7 @@ extension OnboardingChatState {
             // A card narrowed to one plugin follows that plugin, else its gate.
             let known = item.offersFocus.flatMap { live[step + ":" + $0] } ?? live[step]
             var card = SetupStepCard(item: item.id, step: step, focus: item.offersFocus, phase: known?.phase ?? .pending, required: known?.required ?? false, acts: acts)
+            card.note = known?.note
             // What comes first after it: the step's result, or the step offered again.
             let next = items[(index + 1)...].first { ($0.role == .user && $0.step?.id == step) || ($0.role == .agent && $0.offersStep == step) }
             if let next, next.role == .agent {

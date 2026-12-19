@@ -72,6 +72,8 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     /// stream: this one is the host's own, closed before the server opens.
     private var watch: OnboardingWatch?
     private var browser: (page: SFSafariViewController, key: String)?
+    /// The computer approved for a step, by its key: its card names it.
+    private var computers: [String: String] = [:]
 
     init(client: AgentClient, context: AppContext, handle: String, connection: String? = nil, engine: SyncEngine? = nil) {
         self.client = client
@@ -99,6 +101,17 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         // What the server sees done is waited on no more.
         waiting = waiting.filter { key in onboarding?.gates.first { $0.id == key }.map { $0.status != .done && $0.status != .skipped } ?? true }
         var next = onboarding?.setupLive(started: started, waiting: waiting) ?? [:]
+        // The computer by its name: waited for, connecting once Happy Desktop has signed in
+        // with the grant (the handoff says so), then linked, until the chat's own words say more.
+        let handoff = onboarding?.desktopHandoff
+        let connecting = handoff?.pairRedeemed == true || handoff?.desktop == true || handoff?.state == .desktop || handoff?.state == .paired
+        for (key, name) in computers {
+            switch next[key]?.phase {
+            case .done(let label)? where label.isEmpty: next[key]?.phase = .done(Strings.SetupSteps.linked(name))
+            case .waiting?: next[key]?.note = connecting ? Strings.SetupSteps.connecting(name) : Strings.SetupSteps.waitingFor(name)
+            default: break
+            }
+        }
         // A step this server's gate doesn't itemise (a plugin it doesn't name) still shows it was started.
         for key in started where next[key] == nil {
             let gate = next[String(key.prefix { $0 != ":" })]
@@ -113,16 +126,26 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     private func end(_ key: String) { started.remove(key); take(nil) }
 
     /// The person's part is done: the card waits on the server, for a while.
+    /// Its gate is read every few seconds meanwhile, besides what the event
+    /// stream says: a stream that drops or never opened must not leave the
+    /// card waiting when the computer has signed in (Kirill, 2026-12-19).
     private func wait(_ key: String) {
         started.remove(key)
         waiting.insert(key)
         take(nil)
         Task { [weak self] in
-            try? await Task.sleep(for: Self.patience)
+            let until = ContinuousClock.now + Self.patience
+            while ContinuousClock.now < until {
+                try? await Task.sleep(for: Self.recheck)
+                guard let self, waiting.contains(key) else { return }
+                await read()
+            }
             guard let self, waiting.remove(key) != nil else { return }
             take(nil)
         }
     }
+    /// How often a waiting card's gate is read.
+    static var recheck: Duration = .seconds(3)
 
     func keep(_ look: OnboardingChatInput.Look) {
         guard let engine else { return }
@@ -175,15 +198,25 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
             await read()
             return end(key)
         }
-        let flow = ComputerSignInViewController.flow(link, connection: connection, context: context)
+        // The grant is the chat's computer step: its handoff makes Happy Desktop open the
+        // server and join it as a computer, which is what turns the gate done.
+        let flow = ComputerSignInViewController.flow(link, connection: connection, context: context, intent: .pair)
         guard let approval = flow.viewControllers.first as? ComputerSignInViewController else { return end(key) }
         var presenter = screen
         while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
         await withCheckedContinuation { shown in presenter.present(flow, animated: true) { shown.resume() } }
-        // Until its screen closes: approved, or left.
-        while flow.presentingViewController != nil { try? await Task.sleep(for: .milliseconds(150)) }
+        // Until its screen closes, or the person has approved: then it goes at once, as in
+        // onboarding's own step, and the card says the rest (connecting, then linked).
+        while flow.presentingViewController != nil, approval.stage != .done { try? await Task.sleep(for: .milliseconds(150)) }
+        if approval.stage == .done {
+            computers[key] = approval.computerName
+            wait(key)
+            if flow.presentingViewController != nil, !flow.isBeingDismissed { flow.dismiss(animated: true) }
+            await read()
+            return
+        }
         await read()
-        if approval.stage == .done { wait(key) } else { end(key) }
+        end(key)
     }
 
     /// ChatGPT's sign-in in the browser, at once; or the other ways to

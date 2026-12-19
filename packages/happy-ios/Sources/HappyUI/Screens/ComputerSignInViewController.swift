@@ -35,6 +35,9 @@ final class ComputerSignInViewController: CloudStageViewController {
     private let serverName: String
     /// Only an approval from the last onboarding step has a driver.
     private let onboarding: OnboardingDriver?
+    /// The onboarding handoff the grant asks for without a driver (the
+    /// onboarding chat's computer step): the server chooses pair or inference.
+    private let intent: ComputerSignIn.Intent?
     private let computer = CloudStageViewController.bodyLabel("")
     private let emoji = PairingEmojiLabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -42,16 +45,18 @@ final class ComputerSignInViewController: CloudStageViewController {
     private(set) var stage: Stage = .claiming {
         didSet { show() }
     }
+    /// The computer the request named, once claimed.
+    private(set) var computerName: String?
 
     /// The step in a navigation of its own, full screen, for the
     /// connection `connection` (nil: none open).
     static func flow(_ link: SignInRequestLink, connection: String?, context: AppContext,
-                     onboarding: OnboardingDriver? = nil) -> CloudNavigationController {
+                     onboarding: OnboardingDriver? = nil, intent: ComputerSignIn.Intent? = nil) -> CloudNavigationController {
         let connections = context.account.agentConnections
         let server = connection.flatMap(connections.server(for:))
         let name = server.flatMap(OnboardingCache.title) ?? HappyCloud.handle(server: server) ?? HappyCloud.name
         let step = ComputerSignInViewController(connections.computerSignIn(link), bearer: connection.flatMap(connections.cloudBearer(for:)),
-                                                connection: connection, serverName: name, context: context, onboarding: onboarding)
+                                                connection: connection, serverName: name, context: context, onboarding: onboarding, intent: intent)
         let navigation = CloudNavigationController(rootViewController: step)
         navigation.modalPresentationStyle = .fullScreen
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -59,8 +64,9 @@ final class ComputerSignInViewController: CloudStageViewController {
     }
 
     init(_ signIn: ComputerSignIn, bearer: ComputerSignIn.Bearer?, connection: String?, serverName: String, context: AppContext,
-         onboarding: OnboardingDriver? = nil) {
+         onboarding: OnboardingDriver? = nil, intent: ComputerSignIn.Intent? = nil) {
         self.signIn = signIn
+        self.intent = intent
         self.bearer = bearer
         self.connection = connection
         self.serverName = serverName
@@ -101,6 +107,7 @@ final class ComputerSignInViewController: CloudStageViewController {
         work = Task { [weak self, signIn] in
             do {
                 let request = try await signIn.claim()
+                self?.computerName = request.computer.name
                 self?.stage = .confirming(request)
             } catch is CancellationError {
             } catch {
@@ -145,6 +152,14 @@ final class ComputerSignInViewController: CloudStageViewController {
                         dismiss(animated: true)
                     }
                     self?.dismiss(animated: true)
+                } else if let intent = self?.intent {
+                    do {
+                        _ = try await signIn.approve(request, bearer: bearer, onboarding: intent)
+                    } catch ComputerSignIn.Failure.invalid {
+                        // A server that doesn't take the handoff for this grant: a plain one.
+                        _ = try await signIn.approve(request, bearer: bearer)
+                    }
+                    self?.stage = .done
                 } else {
                     try await signIn.approve(request, bearer: bearer)
                     self?.stage = .done
