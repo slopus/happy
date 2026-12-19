@@ -45,6 +45,8 @@ final class OnboardingPresenter {
     private var chatted = false
     /// The Chief of Staff's first prompt is on its way, for `chatted`.
     private var starting = false
+    /// The cover waits for the conversation landed under it to draw its history.
+    private var holding = false
     static var serverPictures: [String: Data] = [:]
     static var created: Set<String> = []
 
@@ -129,7 +131,7 @@ final class OnboardingPresenter {
     func render() {
         let flow = driver.flow
         // From the chat: home stays covered until the Chief of Staff's conversation is there.
-        if !flow.covered, !(chatted && flow.pinned == nil), !starting { uncover() }
+        if !flow.covered, !(chatted && flow.pinned == nil), !starting, !holding { uncover() }
         guard let home, flow.top != .other else { return }
         if let onboarding = flow.onboarding, session.isCloud {
             Analytics.shared.onboardingRead(onboarding, connection: id)
@@ -144,11 +146,12 @@ final class OnboardingPresenter {
                 driver.send(.settled)
                 return
             }
-            land(agent, stack: stack)
+            // From the chat: the cover fades off the conversation once its history is drawn.
+            let fromChat = chatted
+            chatted = false
+            if fromChat { land(agent, stack: stack) { [weak self] in self?.uncover() } } else { land(agent, stack: stack) }
             driver.send(.landed)
             driver.send(.settled)
-            // From the chat: the conversation is there under the cover, which fades off it.
-            if chatted { chatted = false; uncover() }
             return close()
         }
         if driver.chiefIntro != nil, chatted, flow.pinned == nil, flow.screen == .away { return startDirectly() }
@@ -200,10 +203,18 @@ final class OnboardingPresenter {
     }
 
     /// The person's own Chief of Staff's conversation, pushed on home.
-    private func land(_ agent: String, stack: UINavigationController) {
+    /// `drawn`: once its transcript is up (or 3 s at most), for the cover to go then.
+    private func land(_ agent: String, stack: UINavigationController, drawn: (@MainActor () -> Void)? = nil) {
         let row = session.snapshot.allRows.first { $0.agentId == agent } ?? session.home.allRows.first { $0.agentId == agent }
         session.warm.tap(agent)
         let chat = ChatViewController(session: session, agentId: agent, title: row?.label ?? Strings.CloudOnboarding.chiefOfStaff, spaceId: row?.spaceId, intro: nil)
+        if let drawn {
+            holding = true
+            var once = false
+            let go = { [weak self] in if !once { once = true; self?.holding = false; drawn() } }
+            chat.onDrawn = go
+            Task { try? await Task.sleep(for: .seconds(3)); go() }
+        }
         stack.pushViewController(chat, animated: navigation == nil && cover == nil)
         driver.send(.shown(.other))
     }
@@ -246,9 +257,9 @@ final class OnboardingPresenter {
             chatted = false
             guard driver.presenter === self, let stack = home?.navigationController else { return uncover() }
             guard let agent else { return render() }
-            land(agent, stack: stack)
+            // The cover goes once the conversation has drawn its history: never an empty frame.
+            land(agent, stack: stack) { [weak self] in self?.uncover() }
             close()
-            uncover()
         }
     }
 

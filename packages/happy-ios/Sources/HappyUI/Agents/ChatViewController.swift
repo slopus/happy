@@ -2134,6 +2134,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         showIntro()
         layoutTranscript()
         timeShown()
+        if drawn, let shown = onDrawn { onDrawn = nil; shown() }
         readLinkPreviews()
     }
 
@@ -2285,6 +2286,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             ultra.list.accessibilityIdentifier = "transcript"
         }
         timeShown()
+        if drawn, let shown = onDrawn { onDrawn = nil; shown() }
         header.maxWidth = ChatTitleLayout.maxWidth(barWidth: transcriptWidth)
         // From where the keyboard rests, not the finger dragging it: the
         // card keeps its shape through a drag and changes once it settles.
@@ -2589,6 +2591,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// The transcript is up: history read and its rows, if any, laid out.
     private var drawn: Bool { chat.loaded && (chat.items.isEmpty || planShown) }
+    /// Called once, when the transcript is first up (`drawn`): what covers
+    /// the screen until then may go (onboarding's handoff from its chat).
+    var onDrawn: (() -> Void)?
 
     private var timed = false
     /// What `timeShown` found, the transcript's value.
