@@ -458,6 +458,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     }
 
     private func completed(_ named: CloudServer) {
+        // The chat was this server's walk: it opens on its Chief of Staff (`OnboardingPresenter.chatted`).
+        if let origin = named.origin { OnboardingPresenter.chatted.insert(origin) }
         handedOff = true
         watchSteps()
         redraw()
@@ -705,6 +707,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
                 if !reduce { view.transform = CGAffineTransform(translationX: 0, y: 12) }
             }
         }
+        // Dots that faded with a morph an update cut short come back with the next dots.
+        if now.typing, !was.typing || !morph { typing.showDots(force: true) }
         if now.typing { typing.animate(reduce: reduce) } else { typing.stop() }
         // What comes into sight is put where it goes, not moved there.
         snapping = revealed + faded
@@ -1199,9 +1203,10 @@ private final class TypingBubble: UIView {
         UIView.animate(withDuration: 0.12) { self.dots.forEach { $0.alpha = 0 } }
     }
 
-    func showDots() {
-        guard alpha == 0 else { return }
-        dots.forEach { $0.alpha = 1 }
+    /// `force`: whether or not the bubble has gone, as when it shows again.
+    func showDots(force: Bool = false) {
+        guard force || alpha == 0 else { return }
+        dots.forEach { $0.layer.removeAnimation(forKey: "opacity"); $0.alpha = 1 }
     }
 }
 

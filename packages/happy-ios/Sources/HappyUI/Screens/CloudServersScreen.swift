@@ -350,7 +350,8 @@ enum CloudScreens {
             // Signed in to while it chatted: this is still the join.
             let added = chatJoined.remove(id) != nil || kept
             OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, onboarding: onboarding,
-                                                  revision: accounts.agentConnections.signInRevision(for: id))
+                                                  revision: accounts.agentConnections.signInRevision(for: id),
+                                                  chatted: server.origin.map { OnboardingPresenter.chatted.remove($0) != nil } ?? false)
             return (id, added)
         }
         // Its onboarding read first: the server opens on its first step, never on an empty wait.
