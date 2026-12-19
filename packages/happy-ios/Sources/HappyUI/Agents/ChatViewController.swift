@@ -487,7 +487,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         questionDock.onPick = { [weak self] option in self?.answerDocked(option) }
         view.addSubview(questionDock)
         formTray.isHidden = true
-        formTray.onResize = { [weak self] in self?.view.setNeedsLayout() }
+        formTray.onResize = { [weak self] in self?.trayChanged() }
         formTray.onAnswer = { [weak self] form, action, values, secret in
             await self?.answerForm(form, action: action, values: values, secret: secret) ?? .failed
         }
@@ -1041,7 +1041,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         revealsFormField = false
         guard let formField, formField.isFirstResponder, ultraKeyboard?.isDriving != true,
               !ultra.list.isTracking, !ultra.list.isDragging else { return }
-        ultra.reveal(formField, above: formFieldAbove)
+        genUIReveal(formField, above: formFieldAbove)
     }
 
     /// The composer goes with the keyboard: to the same place, in the same
@@ -1973,6 +1973,84 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         replan()
     }
 
+    /// The tray is laid out (`trayShown`), and comes in or goes on its way.
+    private var trayShown = false
+    private var placesTrayNow = false
+    private var trayMovePending = false
+
+    /// The tray's height or its forms changed: the screen follows on the
+    /// next turn of the run loop, once, however many said so.
+    private func trayChanged() {
+        guard !trayMovePending else { return }
+        trayMovePending = true
+        DispatchQueue.main.async { [weak self] in
+            self?.trayMovePending = false
+            self?.moveTray()
+        }
+    }
+
+    /// The tray comes in (rising and fading in), goes (sinking and fading
+    /// out) or takes its new height, on UIKit's spring; the transcript's
+    /// foot moves on the same curve (`FormMotion`), so its rows go with
+    /// the tray's top. With Reduce Motion: a short fade, nothing travels.
+    private func moveTray() {
+        let shown = !formTray.forms.isEmpty
+        let appearing = shown && !trayShown
+        let leaving = !shown && trayShown
+        trayShown = shown
+        guard isViewLoaded, view.window != nil, !previewing else {
+            formTray.isHidden = !shown
+            view.setNeedsLayout()
+            return
+        }
+        let calm = UIAccessibility.isReduceMotionEnabled
+        if appearing {
+            formTray.isHidden = false
+            formTray.alpha = 0
+            formTray.transform = calm ? .identity : CGAffineTransform(translationX: 0, y: FormMotion.rise)
+        }
+        let list = ultra.list
+        let held = list.isTracking || list.isDragging || list.isDecelerating
+        insetMotion = ChatUltraKeyboard.Change(transition: calm ? .easeInOut(FormMotion.calm) : FormMotion.list, compensates: !held)
+        placesTrayNow = appearing
+        defer { insetMotion = nil; placesTrayNow = false }
+        let changes = {
+            self.view.setNeedsLayout()
+            self.view.layoutIfNeeded()
+            if appearing {
+                self.formTray.alpha = 1
+                self.formTray.transform = .identity
+            }
+            if leaving {
+                self.formTray.alpha = 0
+                if !calm { self.formTray.transform = CGAffineTransform(translationX: 0, y: FormMotion.rise / 2) }
+            }
+        }
+        let done: (Bool) -> Void = { _ in
+            guard !self.trayShown else { return }
+            self.formTray.isHidden = true
+            self.formTray.alpha = 1
+            self.formTray.transform = .identity
+        }
+        if calm { UIView.animate(withDuration: FormMotion.calm, delay: 0, options: [.beginFromCurrentState], animations: changes, completion: done) }
+        else { UIView.animate(springDuration: FormMotion.spring, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: changes, completion: done) }
+    }
+
+    /// `frame`, through the view's bounds and centre, which hold while it
+    /// is transformed.
+    private func place(_ view: UIView, _ frame: CGRect) {
+        let frame = PixelGrid.snap(frame, scale: max(1, traitCollection.displayScale))
+        let bounds = CGRect(origin: view.bounds.origin, size: frame.size)
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        let apply = {
+            if view.bounds != bounds { view.bounds = bounds }
+            if view.center != center { view.center = center }
+        }
+        // A new width (the screen's first layouts, a turn) is taken at
+        // once; only the height and the place spring.
+        if abs(view.bounds.width - bounds.width) > 0.5 { UIView.performWithoutAnimation(apply) } else { apply() }
+    }
+
     /// For the harness: the tray's page `index`, counted from 1.
     func pageFormsForHarness(_ index: Int) {
         formTray.turn(to: index)
@@ -1982,6 +2060,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// For the harness: the tray's form answered, as a tap would.
     func answerFormForHarness() { formTray.answerForHarness() }
     func showFormChangesForHarness() { formTray.showChangesForHarness() }
+    func turnFormsForHarness(_ by: Int) { formTray.turnForHarness(by) }
+    func scrollFormForHarness() { formTray.scrollForHarness() }
+    func focusFormFieldForHarness() { formTray.focusFieldForHarness() }
 
     /// Sends a form's answer from the tray.
     private func answerForm(_ form: FormRequest, action: String, values: [String: JSONValue], secret: String?) async -> FormReply {
@@ -2378,15 +2459,24 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             dock = CGRect(x: screen.card.minX, y: screen.card.minY - QuestionDockLayout.Metrics.gap - height, width: screen.card.width, height: height)
             questionDock.setLayoutFrame(dock)
         }
-        // The forms' tray sits on the dock, or on the card.
-        if !formTray.isHidden {
-            formTray.maxHeight = max(0, (dock.minY - view.safeAreaInsets.top - pinsRoom) * 0.8)
+        // The forms' tray sits on the dock, or on the card: the composer's
+        // own frame and corners, so the two share their edges exactly.
+        if trayShown {
+            formTray.radius = card.shellRadius
+            formTray.maxHeight = FormTrayLayout.maxHeight(room: dock.minY - view.safeAreaInsets.top - pinsRoom)
             let height = formTray.layout(width: screen.card.width).size.height
             let gap = questionDock.isHidden ? FormTrayLayout.Metrics.gap : QuestionDockLayout.Metrics.gap
             dock = CGRect(x: screen.card.minX, y: dock.minY - gap - height, width: screen.card.width, height: height + gap + dock.height)
-            formTray.setLayoutFrame(CGRect(x: screen.card.minX, y: dock.minY, width: screen.card.width, height: height))
+            let frame = CGRect(x: screen.card.minX, y: dock.minY, width: screen.card.width, height: height)
+            // Coming in, it starts where it lands; only its fade and rise move.
+            if placesTrayNow || formTray.bounds.width == 0 {
+                UIView.performWithoutAnimation {
+                    place(formTray, frame)
+                    formTray.layoutIfNeeded()
+                }
+            } else { place(formTray, frame) }
         }
-        let listBottom = screen.listBottom + (questionDock.isHidden && formTray.isHidden ? 0 : screen.card.minY - dock.minY)
+        let listBottom = screen.listBottom + (questionDock.isHidden && !trayShown ? 0 : screen.card.minY - dock.minY)
         if !readOnlyNote.isHidden {
             let inset = screen.card.insetBy(dx: 24, dy: 0)
             let height = readOnlyNote.sizeThatFits(CGSize(width: inset.width, height: .greatestFiniteMagnitude)).height
@@ -3450,6 +3540,7 @@ extension ChatViewController: UIGestureRecognizerDelegate {
 
 extension ChatViewController: GenUIFieldRevealing {
     func genUIReveal(_ view: UIView, above: CGFloat) {
+        if view.isDescendant(of: formTray) { return formTray.reveal(view, above: above) }
         ultra.reveal(view, above: above)
     }
 
@@ -3461,7 +3552,7 @@ extension ChatViewController: GenUIFieldRevealing {
         formField = field
         formFieldAbove = above
         revealsFormField = keyboardTop >= view.bounds.maxY
-        ultra.reveal(field, above: above)
+        genUIReveal(field, above: above)
     }
 }
 
