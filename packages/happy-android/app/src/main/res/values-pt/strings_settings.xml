@@ -40,7 +40,7 @@
     <string name="settings_agents_custom_codex_message">Digite o ID exato do modelo. A disponibilidade depende da sua conta do Codex ou da configuração da API.</string>
     <string name="settings_commit">Commit</string>
     <string name="settings_commit_at">Commit %1$s</string>
-    <string name="settings_manage_subscriptions">Gerir subscrições</string>
+    <string name="settings_manage_subscriptions">Gerenciar assinaturas</string>
     <string name="agent_settings_new_sessions_start">As novas sessões começam em</string>
     <string name="agent_settings_new_sessions_last">Última sessão</string>
     <string name="agent_settings_new_sessions_default">Modelo predefinido</string>
@@ -50,8 +50,8 @@
     <string name="agent_settings_default_model_default_description">Usa a conta escolhida por último num chat.</string>
     <string name="agent_settings_default_effort">Esforço predefinido</string>
     <string name="agent_settings_default_access">Acesso predefinido</string>
-    <string name="agent_settings_default_access_description">O que uma nova sessão pode fazer sem perguntar. Guardado na tua conta, por isso acompanha-te em todos os dispositivos.</string>
-    <string name="agent_settings_new_sessions_unreadable">Não foi possível ler os modelos. Verifica a ligação e abre esta página de novo.</string>
+    <string name="agent_settings_default_access_description">O que uma nova sessão pode fazer sem perguntar. Fica salvo na sua conta, então vale em todos os seus dispositivos.</string>
+    <string name="agent_settings_new_sessions_unreadable">Não foi possível ler os modelos. Verifique a conexão e abra esta página de novo.</string>
     <string name="settings_analytics_not_saved">As análises estão desativadas por enquanto, mas não foi possível salvar a configuração. Elas serão ativadas novamente na próxima vez que o Happy for iniciado.</string>
     <string name="settings_analytics_not_turned_on">Não foi possível ativar as análises. Tente novamente mais tarde.</string>
     <string name="settings_developer_mode_footer">O modo desenvolvedor está ativado. Toque em Versão dez vezes para desativá-lo.</string>

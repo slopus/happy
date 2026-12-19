@@ -32,9 +32,9 @@
     <string name="receipts_off">As confirmações de leitura estão desativadas nesta conversa</string>
     <string name="receipts_failed">Não foi possível carregar quem leu esta mensagem</string>
     <string name="receipts_conversation">Confirmações de leitura</string>
-    <string name="receipts_conversation_footer">Mostra quem leu cada mensagem. Se desativar, as confirmações de leitura ficam ocultas para todos nesta conversa.</string>
+    <string name="receipts_conversation_footer">Mostra quem leu cada mensagem. Se desativar, as confirmações de leitura ficam ocultas para todo mundo nesta conversa.</string>
     <string name="receipts_send">Enviar confirmações de leitura</string>
-    <string name="receipts_send_footer">Se estiver desativado, os outros não verão quando você leu as mensagens deles.</string>
+    <string name="receipts_send_footer">Se estiver desativado, as outras pessoas não verão quando você leu as mensagens delas.</string>
     <plurals name="receipts_more">
         <item quantity="one">mais %d</item>
         <item quantity="many">mais %d</item>

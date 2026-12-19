@@ -89,7 +89,7 @@
     <string name="home_start_still_syncing">A sessão foi criada, mas ainda está sincronizando. Ela deve aparecer em breve.</string>
     <string name="home_start_failed">Falha ao iniciar a sessão</string>
     <string name="home_first_message_failed">Falha ao enviar a primeira mensagem</string>
-    <string name="home_not_signed_in">Você não está conectado</string>
+    <string name="home_not_signed_in">Sessão não iniciada</string>
     <string name="home_bot_name_empty">Dê um nome ao bot</string>
     <string name="home_bot_name_too_long">O nome de um bot tem no máximo %1$d caracteres</string>
     <string name="home_bot_name_control">O nome de um bot não pode conter quebras de linha ou caracteres de controle</string>

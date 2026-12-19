@@ -14,7 +14,7 @@
     <string name="compute_empty_manage">Adicione um computador para que os agentes tenham onde trabalhar.</string>
     <string name="compute_empty_use">Nenhum computador entrou neste servidor ainda. Você pode adicionar um privado seu.</string>
     <string name="compute_computers_title">Computadores</string>
-    <string name="compute_computers_footer_manage">Os agentes escolhem um computador e entram nele. Os agentes de qualquer membro podem usar um computador compartilhado; um privado, só os do dono.</string>
+    <string name="compute_computers_footer_manage">Os agentes escolhem um computador e entram nele. Os agentes de qualquer membro podem usar um computador compartilhado; um privado, só os agentes de quem o possui.</string>
     <string name="compute_computers_footer_use">Os agentes escolhem um computador e entram nele. Você pode adicionar um computador privado seu.</string>
     <string name="compute_no_computers">Nenhum computador entrou ainda.</string>
     <string name="compute_add">Adicionar computador</string>
@@ -59,7 +59,7 @@
     <string name="compute_create_failed">Sem comando de instalação</string>
     <string name="compute_no_command">O Happy Cloud não enviou um comando de instalação.</string>
     <string name="compute_create">Criar comando de instalação</string>
-    <string name="compute_install_shared">Execute isto como administrador no computador que os agentes do servidor vão usar. Instala o supervisor do Happy para todo o sistema e o computador entra como compartilhado.</string>
+    <string name="compute_install_shared">Execute isto com privilégios de administrador no computador que os agentes do servidor vão usar. Instala o supervisor do Happy para todo o sistema e o computador entra como compartilhado.</string>
     <string name="compute_install_private">Execute isto no seu próprio computador, com a sua conta. Instala o supervisor do Happy e o computador entra como seu.</string>
     <string name="compute_command_note">O comando funciona uma única vez e contém um segredo, então mantenha-o em sigilo.</string>
     <string name="compute_expires">Expira em %1$s</string>
