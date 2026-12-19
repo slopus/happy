@@ -45,6 +45,7 @@ public enum SidebarArrangementRows {
         case "automaton": return row.targetId.map { "automaton:\($0)" }
         case "feed": return "nav:activity"
         case "artifacts": return "nav:artifacts"
+        case "automations": return "nav:automations"
         case "pipelines": return "nav:pipelines"
         default: return nil
         }

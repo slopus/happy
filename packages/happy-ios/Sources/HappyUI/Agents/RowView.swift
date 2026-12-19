@@ -214,6 +214,7 @@ final class RowView: UIView {
         case "bot": return (Palette.tileIndigo, Palette.tileIndigoFill)
         case "task": return (Palette.tileOrange, Palette.tileOrangeFill)
         case "artifacts": return (Palette.tilePurple, Palette.tilePurpleFill)
+        case "automations": return (Palette.tileOrange, Palette.tileOrangeFill)
         case "feed": return (Palette.tileRed, Palette.tileRedFill)
         case "plugins": return (Palette.tileBlue, Palette.tileBlueFill)
         case "pipelines": return (Palette.tileTeal, Palette.tileTealFill)
