@@ -44,6 +44,9 @@ import { SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
 import { createStewardService, type StewardService } from './steward/service';
+import { STEWARD_BOT_SCOPE_ENV } from './stewardBotContext';
+import { isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
+import { discoverRoots as discoverGoalRoots, readProjects as readGoalProjects } from '@/modules/goalBoard/catalog';
 import { createMotionSessionResolver } from './motionSessionAuthority';
 import { projectConversationIndexScope } from './projectConversationIndex';
 import { startDaemonControlServer } from './controlServer';
@@ -536,6 +539,27 @@ export async function startDaemon(): Promise<void> {
         options = { ...options, model: options.magpieModel };
       }
 
+      // Prevent bypassing native fork restrictions via raw spawn-happy-session + resumeCodexThreadId/resumeClaudeSessionId on a Steward Bot.
+      if ((options.resumeCodexThreadId || options.resumeClaudeSessionId) && !options.crossAgentHistory && !options.conversationNative) {
+        const parentIsStewardMeta = Boolean(
+          options.parentSessionId
+          && findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook?.goalBoard?.stewardBot === true,
+        );
+        let recordedSteward = false;
+        try {
+          recordedSteward = await isRecordedStewardBotIdentity({
+            sessionId: options.parentSessionId,
+            codexThreadId: options.resumeCodexThreadId,
+            claudeSessionId: options.resumeClaudeSessionId,
+          });
+        } catch {
+          return { type: 'error', errorMessage: 'Unable to verify Steward Bot session isolation; refusing raw thread resume.' };
+        }
+        if (parentIsStewardMeta || recordedSteward) {
+          return { type: 'error', errorMessage: 'Steward Bot sessions cannot be forked or resumed into an ordinary session.' };
+        }
+      }
+
       let continuationWorkerDispatched = false;
       const launchResult = await withCodexAccountLaunch(options, api, machineId, async (codexLaunch) => {
       try {
@@ -587,6 +611,12 @@ export async function startDaemon(): Promise<void> {
         }
         delete extraEnv.HAPPY_LINKED_CHILD_SESSION;
         if (options.linkedChildSession) extraEnv.HAPPY_LINKED_CHILD_SESSION = '1';
+        // Never allow untrusted callers or ${VAR} expansion to inject or alter the Steward Bot scope path.
+        delete extraEnv[STEWARD_BOT_SCOPE_ENV];
+        const trustedStewardBotScopePath =
+          options.stewardBotScopePath && !options.linkedChildSession && !options.parentSessionId
+            ? options.stewardBotScopePath
+            : undefined;
         const inheritedSourceAgent = options.conversationNative?.source.metadata.crossAgentSourceAgent
           ?? (!options.beforeConversationSpawn && options.parentSessionId ? findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook?.crossAgentSourceAgent : undefined);
         if (options.crossAgentHistory || inheritedSourceAgent) extraEnv.HAPPY_CROSS_AGENT_SOURCE_AGENT = options.crossAgentHistory
@@ -720,6 +750,10 @@ export async function startDaemon(): Promise<void> {
           // Sanitize the final merged environment (preserving only the daemon's own trusted NODE_EXTRA_CA_CERTS)
           // BEFORE injecting the one-time token and RAM-only control secret into the private 0600 launch env file.
           stripUntrustedProcessInjectionEnv(sessionEnv, process.env);
+          delete sessionEnv[STEWARD_BOT_SCOPE_ENV];
+          if (trustedStewardBotScopePath && !isDelegatedTmuxChild) {
+            sessionEnv[STEWARD_BOT_SCOPE_ENV] = trustedStewardBotScopePath;
+          }
           if (tmuxAttestationToken) {
             sessionEnv[SCHEDULED_ATTESTATION_ENV] = tmuxAttestationToken;
           }
@@ -897,6 +931,10 @@ export async function startDaemon(): Promise<void> {
               const workerEnv = startupIntegration.buildWorkerEnvironment(
                 'regular', process.env, extraEnv, trace?.traceId,
               );
+              delete workerEnv[STEWARD_BOT_SCOPE_ENV];
+              if (trustedStewardBotScopePath && !workerEnv[DELEGATION_REPORTER_ENV]) {
+                workerEnv[STEWARD_BOT_SCOPE_ENV] = trustedStewardBotScopePath;
+              }
               return codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(workerEnv)) : workerEnv;
             })(),
             directoryCreated,
@@ -936,6 +974,15 @@ export async function startDaemon(): Promise<void> {
         allowCrossAccountFork: !options.conversationNative && !!(options.parentSessionId && options.resumeCodexThreadId),
         skipHistory: !!options.conversationNative,
       });
+      if (
+        options.stewardBotScopePath
+        && !options.linkedChildSession
+        && !options.parentSessionId
+        && launchResult.type === 'success'
+        && launchResult.sessionId
+      ) {
+        await recordStewardBotIdentity({ sessionId: launchResult.sessionId }).catch(() => undefined);
+      }
       return (options.crossAgentHistory || options.beforeConversationSpawn) && launchResult.type === 'error' && !continuationWorkerDispatched
         ? { ...launchResult, notDispatched: true } : launchResult;
     };
@@ -1260,7 +1307,51 @@ export async function startDaemon(): Promise<void> {
             return { type: 'error', errorMessage: 'Recovery was superseded by a newer turn.' };
           }
         }
-        // Do this only after metadata, cwd, and (for a bound Codex account) the
+        // Validate Steward Bot scope and registry BEFORE stopping any existing live worker
+        // so a scope/registry error never kills the old worker without a replacement.
+        const isLinkedChild = Boolean(sessionMailboxRuntime?.isLinkedChild(happySessionId));
+        const isRecordedStewardBot = await isRecordedStewardBotIdentity({
+          sessionId: happySessionId,
+          codexThreadId: metadata.codexThreadId,
+          claudeSessionId: metadata.claudeSessionId,
+        });
+        const expectsStewardBot = isRecordedStewardBot || metadata.goalBoard?.stewardBot === true;
+        let resumedStewardScope: string | undefined;
+        if (
+          !metadata.delegatedTask
+          && !metadata.parentSessionId
+          && !isLinkedChild
+          && expectsStewardBot
+          && typeof metadata.goalBoard?.featurePath === 'string'
+          && metadata.goalBoard.featurePath.trim()
+        ) {
+          try {
+            const candidate = await fs.realpath(metadata.goalBoard.featurePath.trim());
+            const roots = await discoverGoalRoots(process.cwd(), os.homedir());
+            const projects = await readGoalProjects(roots);
+            const rawAllowed = projects.flatMap(project => [project.projectPath, ...project.features.map(feature => feature.featurePath)]);
+            const allowed = new Set(await Promise.all(rawAllowed.map(entry => fs.realpath(entry).catch(() => entry))));
+            if (allowed.has(candidate)) {
+              resumedStewardScope = candidate;
+            }
+          } catch {
+            // Handled by fail-closed gate below.
+          }
+        }
+        if (expectsStewardBot && !resumedStewardScope) {
+          return {
+            type: 'error',
+            errorMessage: 'Cannot resume Steward Bot session because its authorized archive scope is unavailable or unverified.',
+          };
+        }
+        if (resumedStewardScope) {
+          await recordStewardBotIdentity({
+            sessionId: happySessionId,
+            codexThreadId: metadata.codexThreadId,
+            claudeSessionId: metadata.claudeSessionId,
+          });
+        }
+        // Do this only after metadata, cwd, Steward Bot authority, and (for a bound Codex account) the
         // fresh launch credential/history have been validated. Never allow the
         // old and replacement wrappers to own one Happy session concurrently.
         const liveEntry = Array.from(pidToTrackedSession.entries())
@@ -1291,7 +1382,7 @@ export async function startDaemon(): Promise<void> {
           await stopDetachedCodexWorker({ pid: metadata.hostPid, sessionId: happySessionId, machineId,
             profileId: metadata.codexAccountProfileId, homesRoot: join(configuration.happyHomeDir, 'codex-session-homes') });
         }
-        const env = {
+        const env: Record<string, string | undefined> = {
             ...process.env,
             ...(options?.scheduledPermissionMode ? { HAPPY_SCHEDULED_PERMISSION_MODE: options.scheduledPermissionMode } : {}),
             ...(applicationPolicy ? { [NATIVE_POLICY_ENV]: JSON.stringify(applicationPolicy) } : {}),
@@ -1304,6 +1395,14 @@ export async function startDaemon(): Promise<void> {
             HAPPY_RECONNECT_AGENT_STATE_VERSION: String(tracked.encryption!.agentStateVersion),
             HAPPY_RECONNECT_METADATA_JSON: JSON.stringify(metadata),
         };
+        delete env.HAPPY_LINKED_CHILD_SESSION;
+        if (isLinkedChild) {
+          env.HAPPY_LINKED_CHILD_SESSION = '1';
+        }
+        delete env[STEWARD_BOT_SCOPE_ENV];
+        if (resumedStewardScope) {
+          env[STEWARD_BOT_SCOPE_ENV] = resumedStewardScope;
+        }
         return spawnTrackedHappyProcess({
           agent,
           args: launch.args,
@@ -2189,6 +2288,13 @@ export async function startDaemon(): Promise<void> {
         if (agent !== 'claude' && agent !== 'codex') throw new Error('Only Claude and Codex sessions can be converted');
         const nativeId = agent === 'claude' ? metadata.claudeSessionId : metadata.codexThreadId;
         if (!nativeId || !metadata.path) throw new Error('Source session has no native history');
+        if (await isRecordedStewardBotIdentity({
+          sessionId: id,
+          codexThreadId: agent === 'codex' ? nativeId : undefined,
+          claudeSessionId: agent === 'claude' ? nativeId : undefined,
+        })) {
+          throw new Error('Steward Bot sessions cannot be converted to another agent via native history export.');
+        }
         const state = snapshot.agentState;
         // Relay presence can expire while the local worker is still executing.
         // Only ESRCH proves that a persisted thinking flag belongs to an exited
@@ -2286,6 +2392,14 @@ export async function startDaemon(): Promise<void> {
       }).flatMap(candidate => candidate.happySessionId ? [candidate.happySessionId] : []),
       verifyNative: async candidate => {
         const metadata = candidate.metadata;
+        // Steward Bot sessions must never reuse raw native rollouts into a new non-Bot segment; fall back to clean portable history.
+        if (metadata.goalBoard?.stewardBot === true) return false;
+        const recordedSteward = await isRecordedStewardBotIdentity({
+          sessionId: candidate.id,
+          codexThreadId: metadata.codexThreadId,
+          claudeSessionId: metadata.claudeSessionId,
+        }).catch(() => true);
+        if (recordedSteward) return false;
         const tracked = findTrackedSessionById(candidate.id);
         const live = [...pidToTrackedSession.values()].find(session => session.happySessionId === candidate.id);
         if (live && (!live.childProcess || live.pid !== metadata.hostPid || live.startedBy !== 'daemon')) return false;

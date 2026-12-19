@@ -23,7 +23,7 @@ import { getSessionName } from '@/utils/sessionUtils';
 import { isSessionArchived } from '@/utils/sessionLifecycle';
 import { isProjectConversationArchived } from '@/sync/projectConversationLifecycle';
 import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
-import { machineStartGoalAuthor, type DirectoryEntry } from '@/sync/ops';
+import { machineReadGoalStewardConfig, machineStartGoalAuthor, type DirectoryEntry } from '@/sync/ops';
 import { findProjectTask, loadProjectScopeHistory, loadProjectTaskHistory, launchProjectGoalTask, projectGoalRequest, projectTaskFiles, taskApproval, taskCanExecute, projectTaskExecutionAttempted, markProjectTaskExecutionAttempt, clearUndispatchedProjectTaskAttempt, ProjectGoalLaunchError, type ProjectHistoryCursor, isReadOnlyProjectPreview, type ProjectHistoryCandidate } from '@/sync/projectGoals';
 import { SessionView } from '@/-session/SessionView';
 import { SessionFileWorkspaceProvider } from '@/components/fileWorkspace/SessionFileWorkspaceProvider';
@@ -34,7 +34,8 @@ import { getProjectCatalogWidth, projectPanelGap } from './projectWorkspaceLayou
 import { ProjectWorkspaceWidthProvider, useProjectWorkspaceWidth } from './ProjectWorkspaceWidth';
 import { ProjectCatalogResizeHandle } from './ProjectCatalogResizeHandle';
 import { ProjectOverviewWorkspace } from './ProjectOverviewWorkspace';
-import { ProjectStewardTemplateModal, type ProjectStewardLaunchRequest } from './ProjectStewardTemplateModal';
+import { ProjectStewardBotPanel } from './ProjectStewardBotPanel';
+import { ProjectStewardTemplateModal, type ProjectStewardLaunchRequest, type ProjectStewardTemplateModalProps } from './ProjectStewardTemplateModal';
 import { getOrCreateStewardAttempt, settleStewardAttempt } from './stewardAttemptState';
 import { ProjectTreeWorkspace } from './ProjectTreeWorkspace';
 import { getProjectCanvasFramePath } from './ProjectCanvas';
@@ -201,13 +202,87 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         return draft === 'claude' ? 'claude' : draft === 'antigravity' ? 'antigravity' : 'codex';
     });
     const [mobileStewardOpen, setMobileStewardOpen] = React.useState(false);
+    const [mobileStewardProfile, setMobileStewardProfile] = React.useState<ProjectStewardTemplateModalProps['initialProfile']>(undefined);
+    const [mobileStewardProfileLoading, setMobileStewardProfileLoading] = React.useState(false);
+    const [mobileStewardProfileError, setMobileStewardProfileError] = React.useState<string | null>(null);
+    const mobileStewardLoadSeqRef = React.useRef(0);
+    const [mobileBotPanelOpen, setMobileBotPanelOpen] = React.useState(false);
+    const mobileBotPanelDirtyRef = React.useRef(false);
+    const desktopStewardDirtyRef = React.useRef(false);
     const [mobileStewardError, setMobileStewardError] = React.useState<string | null>(null);
     const mobileStewardLockRef = React.useRef(false);
     React.useEffect(() => {
+        mobileStewardLoadSeqRef.current++;
         setMobileStewardOpen(false);
+        setMobileStewardProfile(undefined);
+        setMobileStewardProfileLoading(false);
+        setMobileStewardProfileError(null);
+        setMobileBotPanelOpen(false);
+        mobileBotPanelDirtyRef.current = false;
+        desktopStewardDirtyRef.current = false;
         setMobileStewardError(null);
     }, [scope]);
+    const guardDesktopStewardLeave = React.useCallback((action: () => void) => {
+        if (!desktopStewardDirtyRef.current) {
+            action();
+            return;
+        }
+        void Modal.confirm(t('projectGoals.stewardUnsavedLeaveTitle'), '').then(confirmed => {
+            if (!confirmed) return;
+            desktopStewardDirtyRef.current = false;
+            action();
+        });
+    }, []);
+    const guardMobileBotLeave = React.useCallback((action: () => void) => {
+        if (!mobileBotPanelDirtyRef.current) {
+            action();
+            return;
+        }
+        void Modal.confirm(t('projectGoals.stewardUnsavedLeaveTitle'), '').then(confirmed => {
+            if (!confirmed) return;
+            mobileBotPanelDirtyRef.current = false;
+            action();
+        });
+    }, []);
+    const closeMobileBotPanel = React.useCallback(() => {
+        guardMobileBotLeave(() => setMobileBotPanelOpen(false));
+    }, [guardMobileBotLeave]);
     const alive = React.useRef(true);
+    const openMobileStewardTemplates = React.useCallback((targetPath?: string) => {
+        const seq = ++mobileStewardLoadSeqRef.current;
+        setMobileStewardError(null);
+        setMobileStewardProfileError(null);
+        setMobileStewardProfile(undefined);
+        setMobileStewardOpen(true);
+        if (targetPath && machineId) {
+            setMobileStewardProfileLoading(true);
+            const owner = accountKey();
+            void machineReadGoalStewardConfig(machineId, { scopePath: targetPath, language: getCurrentLanguage() }).then(res => {
+                if (!alive.current || seq !== mobileStewardLoadSeqRef.current || !accountRuntimeCurrent() || accountKey() !== owner) return;
+                if (!res.success) {
+                    setMobileStewardProfileError(res.error);
+                    return;
+                }
+                if (res.initialized) {
+                    setMobileStewardProfile({
+                        name: res.profile.name,
+                        templateId: res.profile.templateId,
+                        defaultAgent: res.profile.defaultAgent,
+                        engineeringPath: res.profile.engineeringPath,
+                    });
+                }
+            }).catch(err => {
+                if (!alive.current || seq !== mobileStewardLoadSeqRef.current || !accountRuntimeCurrent() || accountKey() !== owner) return;
+                setMobileStewardProfileError(err instanceof Error ? err.message : t('projectGoals.sessionUnavailable'));
+            }).finally(() => {
+                if (alive.current && seq === mobileStewardLoadSeqRef.current) {
+                    setMobileStewardProfileLoading(false);
+                }
+            });
+        } else {
+            setMobileStewardProfileLoading(false);
+        }
+    }, [machineId]);
     const focused = React.useRef(true);
     const focusEpoch = React.useRef(0);
     useFocusEffect(React.useCallback(() => {
@@ -256,14 +331,27 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         if (canvasOpen || mobile) setLibraryModalOpen(false);
     }, [canvasOpen, mobile]);
     const closeCanvas = () => setCanvasScope(undefined);
-    const openCanvas = () => setCanvasScope(scope);
+    const openCanvas = () => guardDesktopStewardLeave(() => setCanvasScope(scope));
     const photo = desktop && skin !== 'default';
     const readingSurface = photo ? (reduced ? theme.colors.desktopSkin.readingSolid : (mobile ? theme.colors.desktopSkin.readingWide : theme.colors.desktopSkin.readingCompact)) : theme.colors.surface;
     const surface = photo && !reduced && !mobile ? 'transparent' : readingSurface;
     const navigationEpoch = React.useRef(0);
     const location = JSON.stringify([params.project, params.feature, params.task, params.conversation, params.author, params.view, params.file]);
     const latestLocation = React.useRef(location); latestLocation.current = location;
-    const go = (values: Record<string, string | undefined>) => { navigationEpoch.current++; setActionError(null); navigate({ conversation: undefined, author: undefined, view: undefined, file: undefined, ...values }); };
+    const go = (values: Record<string, string | undefined>) => {
+        const changesScope = ('project' in values && values.project !== params.project)
+            || ('feature' in values && values.feature !== params.feature);
+        const run = () => {
+            navigationEpoch.current++;
+            setActionError(null);
+            navigate({ conversation: undefined, author: undefined, view: undefined, file: undefined, ...values });
+        };
+        if (changesScope) {
+            guardDesktopStewardLeave(run);
+            return;
+        }
+        run();
+    };
     const selectDesktopTask = useTaskCardSelection({
         selectedId: params.conversation ? params.task : undefined,
         context: JSON.stringify([accountKey(), machineId, scope, location, navigationEpoch.current, focused.current]),
@@ -416,8 +504,8 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                     <Text numberOfLines={1} style={styles.canvasProjectTitle}>{project?.title}</Text>
                 </Button>
             </View> : <View style={styles.line}>
-                <Button variant="toolbar" label={`${t('projectGoals.allProjects')} · ${t('common.back')}`} tooltip={`${t('projectGoals.allProjects')} · ${t('common.back')}`} disabled={!navigation.canBack} onPress={() => { navigationEpoch.current++; navigation.back(); }} testID="project-navigation-back"><Ionicons name="arrow-back" size={18} color={theme.colors.textSecondary} /></Button>
-                <Button variant="toolbar" label={`${t('projectGoals.allProjects')} · ${t('desktopWorkspace.forward')}`} tooltip={`${t('projectGoals.allProjects')} · ${t('desktopWorkspace.forward')}`} disabled={!navigation.canForward} onPress={() => { navigationEpoch.current++; navigation.forward(); }} testID="project-navigation-forward"><Ionicons name="arrow-forward" size={18} color={theme.colors.textSecondary} /></Button>
+                <Button variant="toolbar" label={`${t('projectGoals.allProjects')} · ${t('common.back')}`} tooltip={`${t('projectGoals.allProjects')} · ${t('common.back')}`} disabled={!navigation.canBack} onPress={() => guardDesktopStewardLeave(() => { navigationEpoch.current++; navigation.back(); })} testID="project-navigation-back"><Ionicons name="arrow-back" size={18} color={theme.colors.textSecondary} /></Button>
+                <Button variant="toolbar" label={`${t('projectGoals.allProjects')} · ${t('desktopWorkspace.forward')}`} tooltip={`${t('projectGoals.allProjects')} · ${t('desktopWorkspace.forward')}`} disabled={!navigation.canForward} onPress={() => guardDesktopStewardLeave(() => { navigationEpoch.current++; navigation.forward(); })} testID="project-navigation-forward"><Ionicons name="arrow-forward" size={18} color={theme.colors.textSecondary} /></Button>
                 <Button variant="toolbar" label={t('projectGoals.backProjects')} testID="project-header-all-projects" onPress={() => {
                     if (scopeDesktop && !canvasOpen) setLibraryModalOpen(true);
                     else go({ project: undefined, feature: undefined, task: undefined });
@@ -446,7 +534,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             <Pressable style={styles.machineBackdrop} accessibilityRole="button" accessibilityLabel={t('common.cancel')} onPress={() => setMachineMenuOpen(false)} />
             <ScrollView style={styles.machineMenu}>
                 {machines.map(machine => <Button variant="toolbar" key={machine.id} selected={machineId === machine.id} label={machine.metadata?.displayName || machine.metadata?.host || machine.id}
-                    onPress={() => { setMachineMenuOpen(false); navigate({ machine: machine.id, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined }); }}>
+                    onPress={() => { setMachineMenuOpen(false); guardDesktopStewardLeave(() => navigate({ machine: machine.id, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined })); }}>
                     <Text style={styles.meta}>{machine.metadata?.displayName || machine.metadata?.host || machine.id}{!isMachineOnline(machine) ? ` · ${t('projectGoals.offline')}` : ''}</Text>
                 </Button>)}
             </ScrollView>
@@ -459,7 +547,11 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                         <Button variant="row" label={t('projectGoals.backProjects')} onPress={() => { setMoreOpen(false); go({ project: undefined, feature: undefined, task: undefined }); }}><Text style={styles.body}>{t('projectGoals.allProjects')}</Text></Button>
                         <Button variant="row" label={t('projectGoals.refresh')} disabled={data.loading || ((!machineId || data.offline) && !data.canRetryMachine)} onPress={() => { void data.refresh(); }}><Text style={styles.body}>{t(data.loading ? 'projectGoals.refreshing' : 'projectGoals.refresh')}</Text></Button>
                         <Button variant="row" label={t('projectGoals.agent')} onPress={() => setAgent(nextGoalAgent)}><Text style={styles.body}>{goalAgentLabel(agent)}</Text></Button>
-                        {(feature || project) && !readOnly && <Button variant="row" testID="project-mobile-steward-templates" label={t('projectGoals.stewardTemplates')} disabled={busy || data.offline || !machineId || !canCreateProjectConversation()} onPress={() => { setMoreOpen(false); setMobileStewardError(null); setMobileStewardOpen(true); }}><Text style={styles.link}>{t('projectGoals.stewardTemplates')}</Text></Button>}
+                        {(feature || project) && !readOnly && <Button variant="row" testID="project-mobile-steward-panel" label={t('projectGoals.stewardBotConfigure')} disabled={data.offline || !machineId} onPress={() => { setMoreOpen(false); setMobileBotPanelOpen(true); }}><Text style={styles.link}>{t('projectGoals.stewardBotConfigure')}</Text></Button>}
+                        {(feature || project) && !readOnly && <Button variant="row" testID="project-mobile-steward-templates" label={t('projectGoals.stewardTemplates')} disabled={busy || data.offline || !machineId || !canCreateProjectConversation()} onPress={() => {
+                            setMoreOpen(false);
+                            openMobileStewardTemplates(feature?.featurePath ?? project?.projectPath);
+                        }}><Text style={styles.link}>{t('projectGoals.stewardTemplates')}</Text></Button>}
                         <Button variant="row" label={t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')} disabled={readOnly || busy || data.offline} onPress={() => { setMoreOpen(false); void organize(); }}><Text style={styles.link}>{t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')}</Text></Button>
                         <Text style={[styles.meta, { padding: 12 }]}>{t('projectGoals.chooseMachine')}</Text>
                         {machines.map(machine => <Button key={machine.id} variant="row" selected={machine.id === machineId} disabled={readOnly} label={machine.metadata?.displayName || machine.id} onPress={() => { setMoreOpen(false); navigate({ machine: machine.id, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined, view: undefined, file: undefined }); }}><Text style={styles.body}>{machine.metadata?.displayName || machine.metadata?.host || machine.id}</Text></Button>)}
@@ -492,7 +584,19 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             onCreateNewProject={() => { void organize(true); }}
             focusedRef={focused}
             focusEpochRef={focusEpoch}
-        /> : !scopeDesktop && !canvasOpen && params.author ? <View style={[styles.author, { backgroundColor: photo && !reduced ? 'transparent' : surface }]}><Text style={[styles.meta, { padding: 12 }]}>{t('projectGoals.authoringHint')}</Text><SessionView key={params.author} id={params.author} embedded fullWidth /></View>
+            stewardPanelDirtyRef={desktopStewardDirtyRef}
+        /> : !scopeDesktop && !canvasOpen && params.author ? <View style={[styles.author, { backgroundColor: photo && !reduced ? 'transparent' : surface }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8 }}>
+                <Text style={styles.meta}>{t('projectGoals.authoringHint')}</Text>
+                {(feature || project) && !readOnly && (
+                    <Button variant="toolbar" testID="project-mobile-author-bot-config" label={t('projectGoals.stewardBotConfigure')} disabled={data.offline || !machineId} onPress={() => setMobileBotPanelOpen(true)}>
+                        <Ionicons name="sparkles-outline" size={14} color={theme.colors.textLink} />
+                        <Text style={styles.link}>{t('projectGoals.stewardBotConfigure')}</Text>
+                    </Button>
+                )}
+            </View>
+            <SessionView key={params.author} id={params.author} embedded fullWidth />
+        </View>
             : task && feature ? <TaskWorkspace key={JSON.stringify([machineId, feature.featurePath, task.id])} machineId={machineId} featurePath={feature.featurePath} task={task}
                 mobileMenuOpen={taskMenuOpen} closeMobileMenu={() => setTaskMenuOpen(false)} openProjectMenu={() => setMoreOpen(true)} editDelivery={setDeliveryTasks} openCardConversation={openCardConversation} featureTitle={feature.title} githubUrl={project?.githubUrl} catalogScrollPosition={scrollPosition} onCatalogScroll={offset => { scrollPosition.current = offset; catalogStates.set(scope, { query, status: statusFilter, scroll: offset }); }} query={query} setQuery={setQuery} statusFilter={statusFilter} setStatusFilter={setStatusFilter}
                 deselectTask={() => go({ task: undefined, view: 'files' })} openGlobalConversation={() => { void openGlobalConversation(); }} globalBusy={busy} allTasks={tasks} conversationId={params.conversation} agent={agent} offline={data.offline}
@@ -519,11 +623,19 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                 scopeTitle={feature?.title ?? project?.title ?? ''}
                 scopePath={feature?.featurePath ?? project?.projectPath ?? ''}
                 initialEngineeringPath={project?.engineeringPath}
+                initialProfile={mobileStewardProfile}
+                profileLoading={mobileStewardProfileLoading}
+                profileLoadError={mobileStewardProfileError}
+                onRetryProfileLoad={() => openMobileStewardTemplates(feature?.featurePath ?? project?.projectPath)}
                 defaultAgent={agent}
                 busy={busy}
                 error={mobileStewardError}
                 onClose={() => {
+                    mobileStewardLoadSeqRef.current++;
                     setMobileStewardOpen(false);
+                    setMobileStewardProfile(undefined);
+                    setMobileStewardProfileLoading(false);
+                    setMobileStewardProfileError(null);
                     setMobileStewardError(null);
                 }}
                 onLaunch={async (request: ProjectStewardLaunchRequest) => {
@@ -534,7 +646,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                     const requestedEpoch = navigationEpoch.current;
                     const requestedLocation = latestLocation.current;
                     const requestedFocusEpoch = focusEpoch.current;
-                    const attemptKey = JSON.stringify([owner, machineId, targetScope, request.templateId, request.agent, request.engineeringPath ?? '']);
+                    const attemptKey = JSON.stringify([owner, machineId, targetScope, request.templateId, request.agent, request.botName ?? '', request.engineeringPath ?? '']);
                     const activeAttempt = getOrCreateStewardAttempt(attemptKey, requestId);
                     mobileStewardLockRef.current = true;
                     setBusy(true); setMobileStewardError(null);
@@ -545,6 +657,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                             requestId: activeAttempt.requestId,
                             agent: request.agent,
                             stewardTemplate: request.templateId,
+                            ...(request.botName ? { botName: request.botName } : {}),
                             ...(request.engineeringPath ? { engineeringPath: request.engineeringPath } : {}),
                             language: getCurrentLanguage(),
                         });
@@ -597,6 +710,43 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                     }
                 }}
             />
+        )}
+        {mobile && (feature || project) && mobileBotPanelOpen && (
+            <RNModal transparent visible animationType={Platform.OS === 'web' ? 'none' : 'slide'} onRequestClose={closeMobileBotPanel}>
+                <View style={styles.mobileSheetBackdrop}>
+                    <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={t('common.cancel')} accessibilityRole="button" onPress={closeMobileBotPanel} />
+                    <View style={[styles.mobileSheet, { height: '86%', paddingBottom: Math.max(12, safeArea.bottom) }]}>
+                        <View style={styles.line}>
+                            <Text style={[styles.mobileTitle, { flex: 1 }]}>{t('projectGoals.stewardPanelTitle')}</Text>
+                            <Button variant="icon" label={t('sidebarLists.close')} onPress={closeMobileBotPanel}>
+                                <Ionicons name="close" size={22} color={theme.colors.text} />
+                            </Button>
+                        </View>
+                        <ProjectStewardBotPanel
+                            machineId={machineId}
+                            scopePath={feature?.featurePath ?? project?.projectPath ?? ''}
+                            projectTitle={project?.title ?? feature?.title ?? ''}
+                            featureTitle={feature && feature.featurePath !== project?.projectPath ? feature.title : undefined}
+                            engineeringPath={project?.engineeringPath}
+                            activeSession={params.author ? storage.getState().sessions[params.author] : params.conversation ? storage.getState().sessions[params.conversation] : undefined}
+                            offline={data.offline}
+                            readOnly={readOnly}
+                            standalone
+                            onDirtyChange={dirty => { mobileBotPanelDirtyRef.current = dirty; }}
+                            onNavigateAway={() => {
+                                mobileBotPanelDirtyRef.current = false;
+                                setMobileBotPanelOpen(false);
+                            }}
+                            onOpenStewardTemplates={() => {
+                                guardMobileBotLeave(() => {
+                                    setMobileBotPanelOpen(false);
+                                    openMobileStewardTemplates(feature?.featurePath ?? project?.projectPath);
+                                });
+                            }}
+                        />
+                    </View>
+                </View>
+            </RNModal>
         )}
     </View></ProjectSurfaces.Provider></ProjectWorkspaceWidthProvider></ProjectSessionMonitor></ProjectConversationNavigationProvider>;
 }

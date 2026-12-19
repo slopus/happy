@@ -11,7 +11,7 @@ import { getCurrentLanguage } from '@/text';
 
 export type WorkspaceStatusFilter = 'all' | 'running' | 'attention';
 export type TreeSessionStatus = 'running' | 'attention' | 'failed' | 'unread' | 'completed' | 'idle' | 'history';
-export type RightInspectorTab = 'task' | 'files';
+export type RightInspectorTab = 'task' | 'steward' | 'files';
 export type FileTreeScope = 'task' | 'project';
 export type SplitPreference = 'split' | 'tabs';
 export type WorkspaceLibraryTab = 'all' | 'hidden' | 'archived' | 'trash';
@@ -112,6 +112,7 @@ export function treeWorkspaceCopy() {
             emptyFilter: '没有匹配当前筛选的项目、任务或会话',
             loadingTasks: '正在读取任务…',
             taskTab: '任务',
+            stewardTab: '小总管',
             filesTab: '文件',
             overviewTab: '总览',
             scopeTask: '本 Task',
@@ -260,6 +261,7 @@ export function treeWorkspaceCopy() {
         emptyFilter: 'No projects, tasks, or sessions match the current filter.',
         loadingTasks: 'Loading tasks…',
         taskTab: 'Task',
+        stewardTab: 'Steward',
         filesTab: 'Files',
         overviewTab: 'Overview',
         scopeTask: 'This Task',

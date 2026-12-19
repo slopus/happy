@@ -41,6 +41,8 @@ const mock = vi.hoisted(() => ({
     bulkDeleteSessions: vi.fn(),
     sessionUpdateMetadata: vi.fn(),
     removeProjectSessionFromCache: vi.fn(),
+    stewardPanelMounts: 0,
+    stewardPanelUnmounts: 0,
 }));
 
 vi.mock('react-dom', () => ({
@@ -188,6 +190,7 @@ vi.mock('@/sync/projectWorkspaceCache', () => ({
     writeProjectCache: vi.fn(),
 }));
 vi.mock('@/sync/ops', () => ({
+    machineReadGoalStewardConfig: vi.fn().mockResolvedValue({ success: true, initialized: false }),
     machineStartGoalAuthor: vi.fn().mockResolvedValue({ type: 'success', sessionId: 'sess-global-new' }),
     sessionUpdateMetadata: (...args: any[]) => mock.sessionUpdateMetadata(...args),
 }));
@@ -253,6 +256,15 @@ vi.mock('./GoalBoardButton', () => ({ GoalBoardButton: 'GoalBoardButton' }));
 vi.mock('./ProjectArchiveTree', () => ({ ProjectArchiveTree: 'ProjectArchiveTreeMock' }));
 vi.mock('./ProjectConversationActions', () => ({ ProjectConversationActions: 'ConversationActionsMock' }));
 vi.mock('./ProjectConversationEmptyState', () => ({ ProjectConversationEmptyState: 'ConversationEmptyMock' }));
+vi.mock('./ProjectStewardBotPanel', () => ({
+    ProjectStewardBotPanel: (props: any) => {
+        React.useEffect(() => {
+            mock.stewardPanelMounts += 1;
+            return () => { mock.stewardPanelUnmounts += 1; };
+        }, []);
+        return React.createElement('ProjectStewardBotPanelMock', props);
+    },
+}));
 vi.mock('./ProjectTaskDetails', () => ({ ProjectTaskDetails: ({ children }: any) => <div data-testid="task-details">{children}</div> }));
 vi.mock('./ProjectTaskProgress', () => ({ ProjectTaskProgress: 'TaskProgressMock' }));
 vi.mock('./useProjectData', () => ({
@@ -443,14 +455,20 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-1')).toHaveLength(1);
         expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-hist-1')).toHaveLength(1);
 
-        // Strictly 2 tabs on the right inspector panel (no redundant Sessions tab)
+        // 3 right inspector panel tabs: Task/Overview, Steward Bot, Files (no redundant Sessions tab)
         const rightTabButtons = renderer.root.findAll(
             (n: any) => typeof n.props['data-testid'] === 'string' && n.props['data-testid'].startsWith('project-tree-right-tab-'),
         );
         expect(rightTabButtons.map((b: any) => b.props['data-testid'])).toEqual([
             'project-tree-right-tab-task',
+            'project-tree-right-tab-steward',
             'project-tree-right-tab-files',
         ]);
+        const stewardTabButton = rightTabButtons.find((b: any) => b.props['data-testid'] === 'project-tree-right-tab-steward');
+        act(() => {
+            stewardTabButton.props.onClick();
+        });
+        expect(renderer.root.findAllByType('ProjectStewardBotPanelMock' as any)).toHaveLength(1);
     });
 
     it('defaults to MD-centered Split View, auto-folds/restores left tree at 1440px, and keeps SessionView mounted when maximizing', async () => {
@@ -737,8 +755,8 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(renderer.root.findByProps({ testID: 'overview-active-items' })).toBeDefined();
         expect(renderer.root.findByProps({ testID: 'overview-active-item-t1' })).toBeDefined();
 
-        // Open Project Small Steward template modal from sidebar sparkle action.
-        act(() => {
+        // Open Project Small Steward template modal from sidebar sparkle action and await initial profile hydration.
+        await act(async () => {
             renderer.root.findByProps({ testID: 'tree-global-steward-/p1' }).props.onPress();
         });
         expect(renderer.root.findByProps({ 'data-testid': 'project-steward-template-modal' })).toBeDefined();
@@ -827,7 +845,7 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         });
         await act(async () => {});
 
-        act(() => {
+        await act(async () => {
             renderer.root.findByProps({ testID: 'tree-global-steward-/p1' }).props.onPress();
         });
 
@@ -1182,6 +1200,39 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             );
             expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ task: undefined, conversation: undefined }));
         });
+    });
+
+    it('keeps ProjectStewardBotPanel mounted without remounting when FileWorkspace is maximized and restored', async () => {
+        mock.stewardPanelMounts = 0;
+        mock.stewardPanelUnmounts = 0;
+        renderWorkspace();
+        await act(async () => {});
+
+        // Switch right inspector panel to the 小总管 tab.
+        await act(async () => {
+            renderer.root.findByProps({ 'data-testid': 'project-tree-right-tab-steward' }).props.onClick();
+        });
+        expect(mock.stewardPanelMounts).toBe(1);
+        expect(mock.stewardPanelUnmounts).toBe(0);
+        expect(renderer.root.findByType('ProjectStewardBotPanelMock')).toBeDefined();
+
+        // Maximize FileWorkspace (layout.showRightPanel transitions true -> false).
+        mock.fileOpen = true;
+        mock.maximized = true;
+        renderWorkspace();
+        await act(async () => {});
+        expect(mock.stewardPanelMounts).toBe(1);
+        expect(mock.stewardPanelUnmounts).toBe(0);
+        const hiddenRightPanel = renderer.root.findByProps({ testID: 'project-tree-right-panel' });
+        const flatStyle = [hiddenRightPanel.props.style].flat(Infinity).filter(Boolean);
+        expect(flatStyle.some((entry: any) => entry.display === 'none')).toBe(true);
+
+        // Restore FileWorkspace (layout.showRightPanel transitions false -> true): panel must stay the exact same mounted instance.
+        mock.maximized = false;
+        renderWorkspace();
+        await act(async () => {});
+        expect(mock.stewardPanelMounts).toBe(1);
+        expect(mock.stewardPanelUnmounts).toBe(0);
     });
 
     it('contains zero hardcoded hex colors in the new tree workspace components (theme token contract)', () => {

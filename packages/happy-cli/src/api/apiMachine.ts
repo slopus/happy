@@ -38,6 +38,7 @@ import type { ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanva
 import { registerArtifactHandlers } from '@/modules/artifacts/rpc';
 import { createMotionMachineHost, type MotionMachineSession } from '@/modules/motionWorkbench/machineHost';
 import type { NativeSessionHooks } from '@/daemon/appDelegation/nativeSessionRuntime';
+import { isRecordedStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 /**
  * WebSocket client for machine/daemon communication with Happy server
  * Similar to ApiSessionClient but for machine-scoped connections
@@ -709,7 +710,7 @@ export class ApiMachineClient {
         // `resumeClaudeSessionId` set so `claude --resume <newUuid>`
         // continues the conversation.
         this.rpcHandlerManager.registerHandler('claude-fork-session', async (params: any) => {
-            const { directory, targetDirectory, claudeSessionId } = params || {};
+            const { directory, targetDirectory, claudeSessionId, sourceSessionId } = params || {};
             if (typeof directory !== 'string' || directory.length === 0) {
                 throw new Error('directory is required');
             }
@@ -718,6 +719,12 @@ export class ApiMachineClient {
             }
             if (targetDirectory !== undefined && (typeof targetDirectory !== 'string' || targetDirectory.length === 0)) {
                 throw new Error('targetDirectory must be a non-empty string');
+            }
+            if (await isRecordedStewardBotIdentity({
+                sessionId: typeof sourceSessionId === 'string' ? sourceSessionId : undefined,
+                claudeSessionId,
+            })) {
+                throw new Error('Steward Bot sessions cannot be natively forked into ordinary sessions.');
             }
             try {
                 const newClaudeSessionId = await claudeForkSession(
@@ -739,12 +746,18 @@ export class ApiMachineClient {
         // live in the app (legacy `sentFrom: 'web'` path); disk is the
         // source of truth and carries the right uuids for every message.
         this.rpcHandlerManager.registerHandler('claude-list-rewind-points', async (params: any) => {
-            const { directory, claudeSessionId } = params || {};
+            const { directory, claudeSessionId, sourceSessionId } = params || {};
             if (typeof directory !== 'string' || directory.length === 0) {
                 throw new Error('directory is required');
             }
             if (typeof claudeSessionId !== 'string' || !UUID_RE.test(claudeSessionId)) {
                 throw new Error('claudeSessionId must be a valid UUID');
+            }
+            if (await isRecordedStewardBotIdentity({
+                sessionId: typeof sourceSessionId === 'string' ? sourceSessionId : undefined,
+                claudeSessionId,
+            })) {
+                throw new Error('Steward Bot sessions cannot be natively rewound into ordinary sessions.');
             }
             try {
                 const points = await listClaudeRewindPoints(getProjectPath(directory), claudeSessionId);
@@ -758,7 +771,7 @@ export class ApiMachineClient {
         });
 
         this.rpcHandlerManager.registerHandler('claude-duplicate-session', async (params: any) => {
-            const { directory, claudeSessionId, cutAfterUuid } = params || {};
+            const { directory, claudeSessionId, cutAfterUuid, sourceSessionId } = params || {};
             if (typeof directory !== 'string' || directory.length === 0) {
                 throw new Error('directory is required');
             }
@@ -767,6 +780,12 @@ export class ApiMachineClient {
             }
             if (typeof cutAfterUuid !== 'string' || !UUID_RE.test(cutAfterUuid)) {
                 throw new Error('cutAfterUuid must be a valid UUID');
+            }
+            if (await isRecordedStewardBotIdentity({
+                sessionId: typeof sourceSessionId === 'string' ? sourceSessionId : undefined,
+                claudeSessionId,
+            })) {
+                throw new Error('Steward Bot sessions cannot be natively duplicated into ordinary sessions.');
             }
             try {
                 const newClaudeSessionId = await claudeForkAndTruncateSession(
@@ -797,7 +816,7 @@ export class ApiMachineClient {
                 threadId: codexThreadId,
                 cwd: directory,
                 deferGoalContinuation: true,
-            }));
+            }), { rejectIfStewardBot: true });
             return result;
         });
 
@@ -814,7 +833,7 @@ export class ApiMachineClient {
                     type: 'success',
                     points: listCodexRewindPoints(thread),
                 };
-            });
+            }, { rejectIfStewardBot: true });
         });
 
         this.rpcHandlerManager.registerHandler('codex-duplicate-thread', async (params: any) => {
@@ -837,7 +856,7 @@ export class ApiMachineClient {
                     cutBeforeItemId,
                     retainSelectedTurn,
                     deferGoalContinuation: true,
-                }));
+                }), { rejectIfStewardBot: true });
             } catch (error) {
                 if (error instanceof CodexForkRewindPointNotFoundError) {
                     throw new Error(

@@ -1134,11 +1134,15 @@ export class AcpBackend implements AgentBackend {
 
     const sessionUpdateType = update.sessionUpdate;
     const updateType = sessionUpdateType as string | undefined;
+    const isRedactedUserChunk = updateType === 'user_message_chunk';
+    const logPayload = isRedactedUserChunk
+      ? JSON.stringify({ sessionUpdate: updateType, redacted: true })
+      : JSON.stringify(update);
 
-    logger.debug(`[AcpBackend] sessionUpdate: ${sessionUpdateType}`, JSON.stringify(update));
+    logger.debug(`[AcpBackend] sessionUpdate: ${sessionUpdateType}`, logPayload);
     if (this.options.verbose) {
       logAcpBackendMuted(
-        `Incoming raw session update from ${this.options.agentName}: ${JSON.stringify(update)}`,
+        `Incoming raw session update from ${this.options.agentName}: ${logPayload}`,
       );
     }
 
@@ -1309,7 +1313,10 @@ export class AcpBackend implements AgentBackend {
         !update.messageChunk &&
         !update.plan &&
         !update.thinking) {
-      logger.debug(`[AcpBackend] Unhandled session update type: ${updateType}`, JSON.stringify(update, null, 2));
+      logger.debug(
+        `[AcpBackend] Unhandled session update type: ${updateType}`,
+        isRedactedUserChunk ? JSON.stringify({ sessionUpdate: updateType, redacted: true }) : JSON.stringify(update, null, 2),
+      );
     }
   }
 
@@ -1368,8 +1375,8 @@ export class AcpBackend implements AgentBackend {
 
     let currentPrompt: Promise<unknown> | null = null;
     try {
-      logger.debug(`[AcpBackend] Sending prompt (length: ${prompt.length}): ${prompt.substring(0, 100)}...`);
-      logger.debug(`[AcpBackend] Full prompt: ${prompt}`);
+      // Never write raw prompt bodies (which may contain private SOUL.md, MEMORY.md, or user secrets) into log files.
+      logger.debug(`[AcpBackend] Sending prompt (length: ${prompt.length}, images: ${images.length})`);
       
       const contentBlock: ContentBlock = {
         type: 'text',

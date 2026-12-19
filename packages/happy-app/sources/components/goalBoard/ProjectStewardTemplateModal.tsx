@@ -23,6 +23,7 @@ import { GoalBoardButton as Button } from './GoalBoardButton';
 export interface ProjectStewardLaunchRequest {
     templateId: ProjectStewardTemplateId;
     agent: GoalAuthorAgent;
+    botName?: string;
     engineeringPath?: string;
 }
 
@@ -31,8 +32,17 @@ export interface ProjectStewardTemplateModalProps {
     scopeTitle: string;
     scopePath: string;
     initialEngineeringPath?: string;
+    initialProfile?: {
+        name?: string;
+        templateId?: ProjectStewardTemplateId;
+        defaultAgent?: GoalAuthorAgent;
+        engineeringPath?: string;
+    };
     defaultAgent: GoalAuthorAgent;
     busy?: boolean;
+    profileLoading?: boolean;
+    profileLoadError?: string | null;
+    onRetryProfileLoad?: () => void;
     error?: string | null;
     onClose: () => void;
     onLaunch: (request: ProjectStewardLaunchRequest) => void | Promise<void>;
@@ -120,12 +130,19 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
         scopeTitle,
         scopePath,
         initialEngineeringPath,
+        initialProfile,
         defaultAgent,
         busy = false,
+        profileLoading = false,
+        profileLoadError,
+        onRetryProfileLoad,
         error,
         onClose,
         onLaunch,
     } = props;
+    const formLocked = busy || profileLoading || Boolean(profileLoadError);
+    const submitDisabled = formLocked;
+    const displayError = profileLoadError ?? error;
     const { theme } = useUnistyles();
     const { width, height } = useWindowDimensions();
     const wide = width >= 760;
@@ -133,20 +150,30 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
     const [selectedId, setSelectedId] = React.useState<ProjectStewardTemplateId>('multi-model-dev');
     const [selectedAgent, setSelectedAgent] = React.useState<GoalAuthorAgent>(defaultAgent);
     const [agentTouched, setAgentTouched] = React.useState(false);
+    const [botName, setBotName] = React.useState('');
     const [engineeringPath, setEngineeringPath] = React.useState(initialEngineeringPath ?? '');
     const [confirmDiscard, setConfirmDiscard] = React.useState(false);
     // Reserve space for DesktopDialogFrame header (~54px), optional discard bar, bounded 2-line error (~56px),
     // and sticky footer (~68px) inside 86% dialog maxHeight so the footer CTA is never clipped even at 1280x360.
-    const chromeHeight = 132 + (confirmDiscard ? 56 : 0) + (error ? 62 : 0);
+    const chromeHeight = 132 + (confirmDiscard ? 56 : 0) + (displayError ? 62 : 0);
     const bodyMaxHeight = Math.min(540, Math.max(0, Math.floor(height * 0.86) - chromeHeight));
     const wasVisibleRef = React.useRef(false);
     const prevScopePathRef = React.useRef(scopePath);
     const baselineTemplateIdRef = React.useRef<ProjectStewardTemplateId>('multi-model-dev');
     const baselineAgentRef = React.useRef<GoalAuthorAgent>(defaultAgent);
+    const baselineBotNameRef = React.useRef('');
     const baselineEngineeringPathRef = React.useRef((initialEngineeringPath ?? '').trim());
+    const appliedProfileKeyRef = React.useRef<string>('');
 
-    // Only reset modal state when newly opening or switching to a different project/feature scope,
-    // never wiping an in-progress engineeringPath or executor edit during background prop refreshes.
+    // Compare actual current field values against opening baseline so clicking the already-selected
+    // executor never triggers a false dirty warning, while switching template/executor/name/path is protected.
+    const hasUnsavedEdit =
+        selectedId !== baselineTemplateIdRef.current
+        || selectedAgent !== baselineAgentRef.current
+        || botName.trim() !== baselineBotNameRef.current
+        || engineeringPath.trim() !== baselineEngineeringPathRef.current;
+
+    // Reset modal state on open or scope change; also hydrate async-loaded saved initialProfile only while untouched.
     React.useEffect(() => {
         const justOpened = visible && !wasVisibleRef.current;
         const scopeChanged = visible && prevScopePathRef.current !== scopePath;
@@ -154,25 +181,29 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
         prevScopePathRef.current = scopePath;
         if (!visible) {
             setConfirmDiscard(false);
+            appliedProfileKeyRef.current = '';
             return;
         }
-        if (!justOpened && !scopeChanged) return;
-        setSelectedId('multi-model-dev');
-        setSelectedAgent(defaultAgent);
+        const profileKey = initialProfile ? JSON.stringify([scopePath, initialProfile]) : '';
+        const profileArrived = Boolean(profileKey && profileKey !== appliedProfileKeyRef.current && !hasUnsavedEdit);
+        if (!justOpened && !scopeChanged && !profileArrived) return;
+        const seedTemplate = initialProfile?.templateId ?? 'multi-model-dev';
+        const seedAgent = initialProfile?.defaultAgent ?? defaultAgent;
+        const seedName = initialProfile?.name ?? '';
+        // When an existing saved profile was hydrated, preserve an explicitly cleared engineeringPath instead of reverting to project default.
+        const seedEngineering = initialProfile ? (initialProfile.engineeringPath ?? '') : (initialEngineeringPath ?? '');
+        setSelectedId(seedTemplate);
+        setSelectedAgent(seedAgent);
         setAgentTouched(false);
-        setEngineeringPath(initialEngineeringPath ?? '');
-        baselineTemplateIdRef.current = 'multi-model-dev';
-        baselineAgentRef.current = defaultAgent;
-        baselineEngineeringPathRef.current = (initialEngineeringPath ?? '').trim();
+        setBotName(seedName);
+        setEngineeringPath(seedEngineering);
+        baselineTemplateIdRef.current = seedTemplate;
+        baselineAgentRef.current = seedAgent;
+        baselineBotNameRef.current = seedName.trim();
+        baselineEngineeringPathRef.current = seedEngineering.trim();
+        appliedProfileKeyRef.current = profileKey;
         setConfirmDiscard(false);
-    }, [visible, scopePath, initialEngineeringPath, defaultAgent]);
-
-    // Compare actual current field values against opening baseline so clicking the already-selected
-    // executor never triggers a false dirty warning, while switching template/executor/path is protected.
-    const hasUnsavedEdit =
-        selectedId !== baselineTemplateIdRef.current
-        || selectedAgent !== baselineAgentRef.current
-        || engineeringPath.trim() !== baselineEngineeringPathRef.current;
+    }, [visible, scopePath, initialEngineeringPath, initialProfile, defaultAgent, hasUnsavedEdit]);
 
     // Single unified close path for DesktopDialogFrame (Escape via Modal onRequestClose, backdrop tap, header X).
     const requestClose = React.useCallback(() => {
@@ -207,12 +238,14 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
     };
 
     const submit = (templateId: ProjectStewardTemplateId) => {
-        if (busy) return;
+        if (submitDisabled) return;
         setConfirmDiscard(false);
+        const trimmedName = botName.trim();
         const trimmed = engineeringPath.trim();
         void onLaunch({
             templateId,
             agent: selectedAgent,
+            ...(trimmedName ? { botName: trimmedName } : {}),
             ...(trimmed ? { engineeringPath: trimmed } : {}),
         });
     };
@@ -230,7 +263,7 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
                             accessibilityRole="button"
                             accessibilityLabel={t(visual.titleKey)}
                             accessibilityState={{ selected }}
-                            disabled={busy}
+                            disabled={formLocked}
                             onPress={() => handleSelectTemplate(item.id)}
                             testID={`steward-template-item-${item.id}`}
                             style={({ pressed }) => [
@@ -318,7 +351,7 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
                                 accessibilityRole="button"
                                 accessibilityLabel={option.label}
                                 accessibilityState={{ selected }}
-                                disabled={busy}
+                                disabled={formLocked}
                                 onPress={() => {
                                     if (option.id !== selectedAgent) {
                                         setAgentTouched(true);
@@ -345,11 +378,26 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
             </View>
 
             <View style={styles.section}>
+                <Text style={styles.sectionTitle}>{t('projectGoals.stewardBotName')}</Text>
+                <TextInput
+                    value={botName}
+                    onChangeText={setBotName}
+                    editable={!formLocked}
+                    placeholder={t('projectGoals.stewardBotNamePlaceholder')}
+                    placeholderTextColor={theme.colors.input.placeholder}
+                    accessibilityLabel={t('projectGoals.stewardBotName')}
+                    maxLength={120}
+                    style={styles.input}
+                    testID="steward-bot-name-modal-input"
+                />
+            </View>
+
+            <View style={styles.section}>
                 <Text style={styles.sectionTitle}>{t('projectGoals.stewardEngineeringRoot')}</Text>
                 <TextInput
                     value={engineeringPath}
                     onChangeText={setEngineeringPath}
-                    editable={!busy}
+                    editable={!formLocked}
                     placeholder={t('projectGoals.stewardEngineeringRootPlaceholder')}
                     placeholderTextColor={theme.colors.input.placeholder}
                     accessibilityLabel={t('projectGoals.stewardEngineeringRoot')}
@@ -366,25 +414,35 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
 
     const footerBar = (
         <View style={styles.footerBar} testID="steward-template-footer">
-            {!!error && (
+            {!!displayError && (
                 <View style={styles.errorBox} accessibilityRole="alert" testID="steward-template-error">
-                    <Text numberOfLines={2} ellipsizeMode="tail" style={styles.errorText}>{error}</Text>
+                    <Text numberOfLines={2} ellipsizeMode="tail" style={styles.errorText}>{displayError}</Text>
+                    {profileLoadError && onRetryProfileLoad && (
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={t('common.retry')}
+                            onPress={onRetryProfileLoad}
+                            testID="steward-template-retry-load"
+                        >
+                            <Text style={[styles.errorText, { textDecorationLine: 'underline' }]}>{t('common.retry')}</Text>
+                        </Pressable>
+                    )}
                 </View>
             )}
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('projectGoals.stewardUseTemplate')}
-                accessibilityState={{ disabled: busy, busy }}
-                disabled={busy}
+                accessibilityState={{ disabled: submitDisabled, busy: submitDisabled }}
+                disabled={submitDisabled}
                 onPress={() => submit(activeTemplate.id)}
                 testID="steward-template-launch-primary"
                 style={({ pressed }) => [
                     styles.primaryCta,
-                    { backgroundColor: busy ? primaryDisabled : primaryBg },
-                    pressed && !busy && { opacity: 0.9 },
+                    { backgroundColor: submitDisabled ? primaryDisabled : primaryBg },
+                    pressed && !submitDisabled && { opacity: 0.9 },
                 ]}
             >
-                {busy ? (
+                {submitDisabled ? (
                     <ActivityIndicator size="small" color={primaryTint} />
                 ) : (
                     <Ionicons name="sparkles" size={16} color={primaryTint} />
@@ -407,7 +465,7 @@ export function ProjectStewardTemplateModal(props: ProjectStewardTemplateModalPr
                 <Button
                     variant="toolbar"
                     label={t('projectGoals.stewardStartBlank')}
-                    disabled={busy}
+                    disabled={submitDisabled}
                     onPress={() => submit('blank')}
                     testID="steward-template-quick-blank"
                 >

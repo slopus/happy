@@ -155,6 +155,8 @@ export const MetadataSchema = z.object({
     crossAgentSourceAgent: z.enum(['claude', 'codex']).optional(),
     parentSessionId: z.string().optional(),
     forkedFromMessageId: z.string().optional(),
+    /** True only for daemon-spawned linked child sessions (start_session), distinguishing them from user forks. */
+    linkedChildSession: z.boolean().optional(),
     /** Inherited/explicit fork permission policy persisted in encrypted metadata so reload never reverts to agent defaults. */
     forkPermissionMode: z.string().optional(),
     sideChat: SideChatMetadataSchema.optional(),

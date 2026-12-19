@@ -36,11 +36,14 @@ import { SCHEDULED_TASK_MCP_WRITE_TOOL_NAMES } from '@/daemon/scheduledTasks/mcp
 import { decodeBase64, encodeBase64 } from '@/api/encryption';
 import type { Session as ApiSession } from '@/api/types';
 import { getProjectPath } from './utils/path';
+import { claudeFindLastSession } from './utils/claudeFindLastSession';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RawJSONLinesSchema, type RawJSONLines } from './types';
 import { registerSessionTitleWorker } from '@/title/sessionTitleWorker';
 import type { WorkerSessionStartupLifecycle } from '@/api/sessionStartupTrace';
+import { consumeStewardBotLaunchScope, loadStewardBotTurnContext, pinStewardScope } from '@/daemon/stewardBotContext';
+import { hasRecordedStewardBotSessions, isRecordedStewardBotIdentity, recordStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 
 /** JavaScript runtime to use for spawning Claude Code */
 export type JsRuntime = 'node' | 'bun'
@@ -84,6 +87,74 @@ function withoutAttachTriggerTurn(messages: RawJSONLines[]): RawJSONLines[] {
     return attachTriggerIndex === -1 ? messages : messages.slice(0, attachTriggerIndex);
 }
 
+function resolveAndPinClaudeResumeArgs(
+    args: string[] | undefined,
+    workingDirectory: string,
+): { resumeId?: string; hasBareResumePicker: boolean; normalizedArgs: string[] | undefined } {
+    if (!args || args.length === 0) {
+        return { hasBareResumePicker: false, normalizedArgs: args };
+    }
+    let explicitResumeId: string | undefined;
+    let hasContinueOrBareResume = false;
+    let hasBareResume = false;
+    const stripped: string[] = [];
+
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === '--resume' || arg === '-r') {
+            const next = i + 1 < args.length ? args[i + 1]?.trim() : '';
+            if (next && !next.startsWith('-')) {
+                explicitResumeId = next;
+                i++;
+            } else {
+                hasContinueOrBareResume = true;
+                hasBareResume = true;
+            }
+            continue;
+        }
+        if (arg.startsWith('--resume=')) {
+            const val = arg.slice('--resume='.length).trim();
+            if (val) {
+                explicitResumeId = val;
+            } else {
+                hasContinueOrBareResume = true;
+                hasBareResume = true;
+            }
+            continue;
+        }
+        if (arg === '--continue' || arg === '-c') {
+            hasContinueOrBareResume = true;
+            continue;
+        }
+        stripped.push(arg);
+    }
+
+    if (explicitResumeId) {
+        return {
+            resumeId: explicitResumeId,
+            hasBareResumePicker: false,
+            normalizedArgs: [...stripped, '--resume', explicitResumeId],
+        };
+    }
+    if (hasContinueOrBareResume) {
+        const lastSession = claudeFindLastSession(workingDirectory) ?? undefined;
+        if (lastSession) {
+            // Pin the verified session ID explicitly so downstream claudeLocal / Claude CLI cannot re-select a different session.
+            return {
+                resumeId: lastSession,
+                hasBareResumePicker: false,
+                normalizedArgs: [...stripped, '--resume', lastSession],
+            };
+        }
+        return {
+            resumeId: undefined,
+            hasBareResumePicker: hasBareResume,
+            normalizedArgs: stripped,
+        };
+    }
+    return { hasBareResumePicker: false, normalizedArgs: args };
+}
+
 export async function runClaude(
     credentials: Credentials,
     options: StartOptions = {},
@@ -93,7 +164,25 @@ export async function runClaude(
     logger.debug(`[CLAUDE] This is the Claude agent, NOT Gemini`);
     
     const independent = takeIndependentSelection();
+    const stewardBotLaunchScope = consumeStewardBotLaunchScope();
     const workingDirectory = process.cwd();
+    const resolvedResume = resolveAndPinClaudeResumeArgs(options.claudeArgs, workingDirectory);
+    const cliResumeClaudeSessionId = resolvedResume.resumeId;
+    const effectiveClaudeArgs = resolvedResume.normalizedArgs;
+    const reconnectHappySessionId = process.env.HAPPY_RECONNECT_SESSION_ID?.trim() || undefined;
+    if (resolvedResume.hasBareResumePicker && await hasRecordedStewardBotSessions()) {
+        throw new Error('Cannot open interactive Claude --resume picker while Steward Bot sessions exist; pass an explicit session ID.');
+    }
+    if (!stewardBotLaunchScope && (cliResumeClaudeSessionId || reconnectHappySessionId)) {
+        // Block un-scoped CLI/daemon resumes (including local `paws resume`, `--resume`, and `--continue`/`-c`) of recorded Steward Bot sessions BEFORE creating any session or entering loop().
+        if (await isRecordedStewardBotIdentity({
+            sessionId: reconnectHappySessionId,
+            claudeSessionId: cliResumeClaudeSessionId,
+        })) {
+            throw new Error('Cannot resume a Steward Bot Claude session without its authorized Project Small Steward context.');
+        }
+    }
+    const pinnedStewardScopePromise = stewardBotLaunchScope ? pinStewardScope(stewardBotLaunchScope) : Promise.resolve(null);
     const applicationPolicy = nativeLaunchPolicy();
     const sessionTag = applicationPolicy ? `app-service:${applicationPolicy.binding.id}` : randomUUID();
     if (applicationPolicy) {
@@ -154,6 +243,7 @@ export async function runClaude(
     const forkedFromMessageId = process.env.HAPPY_FORKED_FROM_MESSAGE_ID;
     const crossAgentRequestId = process.env.HAPPY_CROSS_AGENT_REQUEST_ID;
     const crossAgentSourceAgent = process.env.HAPPY_CROSS_AGENT_SOURCE_AGENT;
+    const isLinkedClaudeChild = process.env.HAPPY_LINKED_CHILD_SESSION === '1';
     delete process.env.HAPPY_CROSS_AGENT_REQUEST_ID;
     delete process.env.HAPPY_CROSS_AGENT_SOURCE_AGENT;
 
@@ -176,9 +266,11 @@ export async function runClaude(
         flavor: 'claude',
         capabilities: { conversationNativeResume: 1 },
         ...(applicationPolicy ? { application: { appId: applicationPolicy.binding.appId, bindingId: applicationPolicy.binding.id } } : {}),
+        ...(stewardBotLaunchScope && !isLinkedClaudeChild && !forkedFromSessionId && !applicationPolicy ? { goalBoard: { featurePath: stewardBotLaunchScope, stewardBot: true } } : {}),
         sandbox: sandboxConfig?.enabled ? sandboxConfig : null,
         dangerouslySkipPermissions,
         ...(forkedFromSessionId ? { parentSessionId: forkedFromSessionId } : {}),
+        ...(isLinkedClaudeChild ? { linkedChildSession: true } : {}),
         ...(crossAgentRequestId ? { crossAgentRequestId } : {}),
         ...(crossAgentSourceAgent === 'claude' || crossAgentSourceAgent === 'codex' ? { crossAgentSourceAgent } : {}),
         ...(forkedFromMessageId ? { forkedFromMessageId } : {}),
@@ -212,6 +304,7 @@ export async function runClaude(
     // Handle server unreachable case - run Claude locally with hot reconnection
     // Note: connectionState.notifyOffline() was already called by api.ts with error details
     if (!response && applicationPolicy) throw new Error('Native application session requires server connectivity');
+    if (!response && stewardBotLaunchScope) throw new Error('Steward Bot session requires server connectivity');
     if (!response) {
         let offlineSessionId: string | null = null;
 
@@ -243,7 +336,7 @@ export async function runClaude(
                 onThinkingChange: () => {},
                 abort: new AbortController().signal,
                 claudeEnvVars: options.claudeEnvVars,
-                claudeArgs: options.claudeArgs,
+                claudeArgs: effectiveClaudeArgs,
                 mcpServers: {},
                 allowedTools: [],
                 sandboxConfig,
@@ -500,6 +593,31 @@ export async function runClaude(
     // Variable to track current session instance (updated via onSessionReady callback)
     // Used by hook server to notify Session when Claude changes session ID
 
+    let claudeStewardIdentityChain: Promise<void> = Promise.resolve();
+    const failedClaudeStewardIds = new Set<string>();
+    let claudeStewardIdentityError: Error | null = null;
+    const persistClaudeStewardNativeId = (nativeId: string) => {
+        if (!stewardBotLaunchScope || applicationPolicy || isLinkedClaudeChild || session.getMetadata()?.parentSessionId) {
+            return;
+        }
+        claudeStewardIdentityChain = claudeStewardIdentityChain
+            .then(() => recordStewardBotIdentity({
+                sessionId: session.sessionId,
+                claudeSessionId: nativeId,
+            }))
+            .then(() => {
+                failedClaudeStewardIds.delete(nativeId);
+                if (failedClaudeStewardIds.size === 0) {
+                    claudeStewardIdentityError = null;
+                }
+            })
+            .catch((error) => {
+                failedClaudeStewardIds.add(nativeId);
+                claudeStewardIdentityError = error instanceof Error ? error : new Error(String(error));
+                logger.warn('[START] Failed to record Claude Steward Bot native session ID:', error);
+            });
+    };
+
     // Start Hook server for receiving Claude session notifications
     const hookServer = await startHookServer({
         onSessionHook: (sessionId, data) => {
@@ -528,6 +646,7 @@ export async function runClaude(
                     currentSession.onSessionFound(sessionId);
                 }
             }
+            persistClaudeStewardNativeId(sessionId);
         }
     });
     logger.debug(`[START] Hook server started on port ${hookServer.port}`);
@@ -665,6 +784,7 @@ export async function runClaude(
         // New file events from this point on belong to the next user message.
         const attachmentsForThisMessagePromise = session.drainAttachmentsForUserMessage();
 
+        let enqueued = false;
         const processing = userMessageProcessing.then(async () => {
             const attachmentsForThisMessage = await attachmentsForThisMessagePromise;
 
@@ -871,19 +991,87 @@ export async function runClaude(
                 }
             }
 
-            // Push with resolved permission mode, model, system prompts, and tools
+            let effectiveCustomSystemPrompt = messageCustomSystemPrompt;
+            let effectiveAppendSystemPrompt = messageAppendSystemPrompt;
+            const liveMeta = session.getMetadata();
+            // Trust ONLY the daemon-supplied launch scope (never remote metadata.goalBoard).
+            const activeStewardScope = !applicationPolicy && !isLinkedClaudeChild && !liveMeta?.delegatedTask && !liveMeta?.parentSessionId
+                ? stewardBotLaunchScope
+                : null;
+            if (activeStewardScope) {
+                try {
+                    await claudeStewardIdentityChain;
+                    if (failedClaudeStewardIds.size > 0) {
+                        throw claudeStewardIdentityError ?? new Error('Failed to persist Claude Steward Bot native session ID.');
+                    }
+                    await recordStewardBotIdentity({
+                        sessionId: session.sessionId,
+                        claudeSessionId: currentSession?.sessionId ?? liveMeta?.claudeSessionId ?? cliResumeClaudeSessionId,
+                    });
+                    const pinnedScope = await pinnedStewardScopePromise;
+                    if (!pinnedScope) {
+                        throw new Error('Steward Bot archive directory could not be verified on startup.');
+                    }
+                    const botCtx = await loadStewardBotTurnContext({
+                        scopePath: activeStewardScope,
+                        pinnedScope,
+                        sessionId: session.sessionId,
+                        metadata: liveMeta,
+                    });
+                    if (botCtx?.prompt) {
+                        // When customSystemPrompt is set, Claude SDK uses --system-prompt and ignores appendSystemPrompt.
+                        if (effectiveCustomSystemPrompt) {
+                            effectiveCustomSystemPrompt = `${effectiveCustomSystemPrompt}\n\n${botCtx.prompt}`;
+                        } else {
+                            effectiveAppendSystemPrompt = effectiveAppendSystemPrompt
+                                ? `${effectiveAppendSystemPrompt}\n\n${botCtx.prompt}`
+                                : botCtx.prompt;
+                        }
+                    }
+                } catch (error) {
+                    await cleanupMediaAttachments(attachmentsForThisMessage.filter(isMediaAttachment));
+                    session.sendSessionEvent({
+                        type: 'message',
+                        message: error instanceof Error ? error.message : 'Failed to load Steward Bot configuration.',
+                    });
+                    if (message.localId) session.discardUserInputs([message.localId]);
+                    return;
+                }
+            } else {
+                try {
+                    if (await isRecordedStewardBotIdentity({ sessionId: session.sessionId })) {
+                        await cleanupMediaAttachments(attachmentsForThisMessage.filter(isMediaAttachment));
+                        session.sendSessionEvent({
+                            type: 'message',
+                            message: 'Cannot continue a Steward Bot session without its authorized archive scope.',
+                        });
+                        if (message.localId) session.discardUserInputs([message.localId]);
+                        return;
+                    }
+                } catch (error) {
+                    await cleanupMediaAttachments(attachmentsForThisMessage.filter(isMediaAttachment));
+                    session.sendSessionEvent({
+                        type: 'message',
+                        message: error instanceof Error ? error.message : 'Failed to verify Steward Bot registry.',
+                    });
+                    if (message.localId) session.discardUserInputs([message.localId]);
+                    return;
+                }
+            }
+
             const enhancedMode: EnhancedMode = {
                 permissionMode: messagePermissionMode || 'default',
                 model: messageModel,
                 fallbackModel: messageFallbackModel,
-                customSystemPrompt: messageCustomSystemPrompt,
-                appendSystemPrompt: messageAppendSystemPrompt,
+                customSystemPrompt: effectiveCustomSystemPrompt,
+                appendSystemPrompt: effectiveAppendSystemPrompt,
                 allowedTools: messageAllowedTools,
                 disallowedTools: messageDisallowedTools,
                 effort: messageEffort,
                 isScheduledRun: isScheduledMessage,
             };
             messageQueue.push(message.content.text, enhancedMode, attachmentsForThisMessage, message.localId, !!(message.meta?.scheduledRun || message.meta?.sessionMail));
+            enqueued = true;
             logger.debugLargeJson('User message pushed to queue:', message)
         });
 
@@ -892,6 +1080,7 @@ export async function runClaude(
         // cannot create an unhandled rejection.
         userMessageProcessing = processing.catch((error) => {
             logger.debug('[loop] Failed to process remote user message:', error);
+            if (!enqueued && message.localId) session.discardUserInputs([message.localId]);
         });
         return processing;
     });
@@ -932,6 +1121,8 @@ export async function runClaude(
                     }));
                 }
 
+                // Flush any pending Steward Bot native Claude session registration before exiting.
+                await claudeStewardIdentityChain.catch(() => undefined);
                 // Cleanup session resources (intervals, callbacks)
                 currentSession?.cleanup();
 
@@ -1009,6 +1200,14 @@ export async function runClaude(
     session.processorStarting?.();
     let processorReadySent = false;
 
+    // Authoritatively register a Claude Steward Bot before entering loop().
+    if (stewardBotLaunchScope && !applicationPolicy && !isLinkedClaudeChild && !session.getMetadata()?.parentSessionId) {
+        await recordStewardBotIdentity({
+            sessionId: session.sessionId,
+            claudeSessionId: cliResumeClaudeSessionId ?? session.getMetadata()?.claudeSessionId,
+        });
+    }
+
     // Create claude loop
     const exitCode = await loop({
         path: workingDirectory,
@@ -1032,6 +1231,9 @@ export async function runClaude(
         onSessionReady: (sessionInstance) => {
             // Store reference for hook server callback
             currentSession = sessionInstance;
+            sessionInstance.addSessionFoundCallback((claudeSessionId) => {
+                persistClaudeStewardNativeId(claudeSessionId);
+            });
         },
         onProcessorReady: () => {
             if (processorReadySent) return;
@@ -1048,11 +1250,14 @@ export async function runClaude(
         },
         session,
         claudeEnvVars: options.claudeEnvVars,
-        claudeArgs: options.claudeArgs,
+        claudeArgs: effectiveClaudeArgs,
         sandboxConfig,
         hookSettingsPath,
         jsRuntime: options.jsRuntime
     });
+
+    // Flush any pending Steward Bot native Claude session registration before normal process exit.
+    await claudeStewardIdentityChain.catch(() => undefined);
 
     // Cleanup session resources (intervals, callbacks) - prevents memory leak
     // Note: currentSession is set by onSessionReady callback during loop()

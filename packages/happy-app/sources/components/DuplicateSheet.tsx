@@ -101,6 +101,7 @@ export const DuplicateSheet = React.memo(function DuplicateSheet(props: Duplicat
                 })
                 : await claudeListRewindPoints({
                     machineId: source.machineId,
+                    sourceSessionId: source.sessionId,
                     directory: source.directory,
                     claudeSessionId: source.claudeSessionId,
                 });

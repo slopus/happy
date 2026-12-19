@@ -3,12 +3,13 @@ import { createTaskIdentityStore, isStableTaskId } from './taskIdentity';
 import { watch, type FSWatcher } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, open, readdir, rename, realpath, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, realpath, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { buildProjectStewardBootstrapPrompt, GoalAuthorAgentSchema, goalOutputRecognition, GoalProjectConversationCandidateSchema, GoalProjectConversationIndexEntrySchema, ProjectStewardTemplateIdSchema } from '@slopus/happy-wire';
+import { GoalAuthorAgentSchema, goalOutputRecognition, GoalProjectConversationCandidateSchema, GoalProjectConversationIndexEntrySchema, GoalProjectStewardConfigReadRequestSchema, GoalProjectStewardConfigWriteRequestSchema, ProjectStewardTemplateIdSchema } from '@slopus/happy-wire';
 import type { GoalAssociationTarget, GoalTask, GoalTaskSession, GoalProjectConversation, GoalProjectConversationGroup, GoalProjectConversationCandidate, GoalProjectConversationCatalogPage, GoalProjectConversationCatalogManifestPage, GoalProjectConversationIndexEntry, GoalProjectCanvasChangeNotice, GoalAssociationState } from '@slopus/happy-wire';
+import { ensureStewardBotInitialized, readStewardBotConfig, writeStewardBotConfig } from './stewardBotStore';
 import { discoverRoots, readCatalog, readProjects, safePath, within, catalogSummary, MAX_CATALOG, type CatalogRecord } from './catalog';
 import { digest, goalFileRevision, goalOf, titleOf, parseBoard, readBoundedFile } from './parser';
 import { goalBoardTaskPrompt } from './taskPrompt';
@@ -659,18 +660,23 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         agent: 'codex' | 'claude' | 'antigravity';
         codexSessionGrant?: string;
         stewardTemplate?: 'multi-model-dev' | 'staged-creation' | 'blank';
+        botName?: string;
         engineeringDir?: string;
         matchedProject?: { projectPath: string; title: string };
         matchedFeature?: { featurePath: string; title: string };
         language?: string;
     }): Promise<SpawnSessionResult> => {
-        const requiresAssociation = Boolean(params.engineeringDir && params.engineeringDir !== params.directory && params.matchedProject);
-        const requiresPrompt = Boolean(params.stewardTemplate);
+        const isStewardBot = params.mode === 'steward';
+        const requiresAssociation = isStewardBot
+            ? Boolean(params.matchedProject)
+            : Boolean(params.engineeringDir && params.engineeringDir !== params.directory && params.matchedProject);
+        const requiresPrompt = false;
         const inputHash = sha256(Buffer.from(JSON.stringify({
             mode: params.mode,
             directory: params.directory,
             agent: params.agent,
             stewardTemplate: params.stewardTemplate ?? null,
+            botName: params.botName ?? null,
             engineeringDir: params.engineeringDir ?? null,
             language: params.language ?? null,
         })));
@@ -722,12 +728,36 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 };
             }
             let changed = false;
+            if (isStewardBot) {
+                try {
+                    await ensureStewardBotInitialized(params.directory, {
+                        projectTitle: params.matchedProject?.title ?? basename(params.directory),
+                        featureTitle: params.matchedFeature?.title,
+                        templateId: params.stewardTemplate ?? 'multi-model-dev',
+                        defaultAgent: params.agent,
+                        engineeringPath: params.engineeringDir,
+                        botName: params.botName,
+                        explicitEngineeringPath: Boolean(params.engineeringDir),
+                        language: params.language,
+                    });
+                    changed = true;
+                } catch (error) {
+                    // Release pre-spawn receipt so the caller can safely retry after fixing disk state.
+                    await unlink(file).catch(() => undefined);
+                    return {
+                        type: 'error',
+                        notDispatched: true,
+                        errorMessage: `Failed to initialize Steward Bot configuration: ${error instanceof Error ? error.message : 'Initialization failed'}`,
+                    };
+                }
+            }
             try {
                 const spawnDirectory = params.engineeringDir ?? params.directory;
                 const result = await deps.spawn({
                     directory: spawnDirectory,
                     agent: params.agent,
                     ...(params.agent === 'codex' && params.codexSessionGrant ? { codexSessionGrant: params.codexSessionGrant } : {}),
+                    ...(isStewardBot ? { stewardBotScopePath: params.directory } : {}),
                     approvedNewDirectoryCreation: false,
                 });
                 if (result.type !== 'success') {
@@ -736,7 +766,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                     return result;
                 }
                 receipt.sessionId = result.sessionId;
-                receipt.state = requiresAssociation || requiresPrompt ? 'uncertain' : 'submitted';
+                receipt.state = requiresAssociation ? 'uncertain' : 'submitted';
                 await saveJSON(file, receipt);
                 if (requiresAssociation && params.matchedProject) {
                     const target: GoalAssociationTarget = params.matchedFeature
@@ -765,28 +795,15 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                         {
                             sessionId: result.sessionId,
                             target,
-                            metadataBinding: { featurePath: params.directory },
+                            metadataBinding: isStewardBot
+                                ? { featurePath: params.directory, stewardBot: true }
+                                : { featurePath: params.directory },
                             source: 'manual',
                             suppressAutomatic: false,
                             updatedAt: Date.now(),
                         },
                     );
                     receipt.associated = true;
-                    if (!requiresPrompt) receipt.state = 'submitted';
-                    await saveJSON(file, receipt);
-                    changed = true;
-                }
-                if (params.stewardTemplate) {
-                    const prompt = buildProjectStewardBootstrapPrompt({
-                        templateId: params.stewardTemplate,
-                        projectTitle: params.matchedProject?.title ?? basename(params.directory),
-                        featureTitle: params.matchedFeature?.title,
-                        scopePath: params.directory,
-                        engineeringPath: params.engineeringDir,
-                        language: params.language,
-                    });
-                    await deps.send(result.sessionId, prompt, `goal-steward:${digest(params.requestId)}`);
-                    receipt.promptSent = true;
                     receipt.state = 'submitted';
                     await saveJSON(file, receipt);
                     changed = true;
@@ -805,6 +822,44 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         })();
         authorInFlight.set(operationKey, { inputHash, promise: operation });
         try { return await operation; } finally { authorInFlight.delete(operationKey); }
+    };
+    const resolveMatchedScope = async (scopePath: string) => {
+        const roots = await discoverRoots(deps.workingDirectory, deps.homeDirectory);
+        const projects = await readProjects(roots);
+        const allowed = projects.flatMap(project => [project.projectPath, ...project.features.map(feature => feature.featurePath)]);
+        const directory = await realpath(scopePath);
+        if (!allowed.includes(directory)) throw new Error('Choose a Goal First project or feature for the Project Small Steward');
+        const matchedProject = projects.find(project => project.projectPath === directory || project.features.some(feature => feature.featurePath === directory));
+        const matchedFeature = matchedProject?.features.find(feature => feature.featurePath === directory);
+        if (!matchedProject) throw new Error('Choose a Goal First project or feature for the Project Small Steward');
+        return { directory, matchedProject, matchedFeature };
+    };
+    const validateEngineeringDirectory = async (rawEngineeringPath: string, matchedProject: { engineeringPath?: string }): Promise<string> => {
+        const trimmedEngineeringPath = rawEngineeringPath.trim();
+        if (/[\x00-\x1f\x7f]/.test(trimmedEngineeringPath) || !isAbsolute(trimmedEngineeringPath)) {
+            throw new Error('Engineering directory must be an absolute path without control characters');
+        }
+        let resolved: string;
+        try {
+            resolved = await realpath(trimmedEngineeringPath);
+            if (!(await stat(resolved)).isDirectory()) throw new Error('Engineering directory is not a folder');
+        } catch (error) {
+            throw new Error(error instanceof Error && error.message === 'Engineering directory is not a folder'
+                ? error.message
+                : 'Engineering directory does not exist or is inaccessible');
+        }
+        if (resolved === dirname(resolved)) {
+            throw new Error('Filesystem root cannot be bound as an engineering directory');
+        }
+        const declaredEngineeringDir = matchedProject.engineeringPath
+            ? await realpath(matchedProject.engineeringPath).catch(() => undefined)
+            : undefined;
+        const authorizedDeclared = Boolean(declaredEngineeringDir && resolved === declaredEngineeringDir);
+        const authorizedGitRepo = await isRealGitTopLevel(resolved);
+        if (!authorizedDeclared && !authorizedGitRepo) {
+            throw new Error('Engineering directory must match the project engineering_path or be a local Git repository');
+        }
+        return resolved;
     };
     return {
         canvas, associations, archiveManager,
@@ -856,45 +911,14 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 agent: GoalAuthorAgentSchema,
                 codexSessionGrant: z.string().max(4096).optional(),
                 stewardTemplate: ProjectStewardTemplateIdSchema,
+                botName: z.string().trim().min(1).max(120).optional(),
                 engineeringPath: pathInput.optional(),
                 language: z.string().min(1).max(32).optional(),
             }).strict().parse(input);
-            const roots = await discoverRoots(deps.workingDirectory, deps.homeDirectory);
-            const projects = await readProjects(roots);
-            const allowed = projects.flatMap(project => [project.projectPath, ...project.features.map(feature => feature.featurePath)]);
-            const directory = await realpath(data.scopePath);
-            if (!allowed.includes(directory)) throw new Error('Choose a Goal First project or feature for the Project Small Steward');
-            const matchedProject = projects.find(project => project.projectPath === directory || project.features.some(feature => feature.featurePath === directory));
-            const matchedFeature = matchedProject?.features.find(feature => feature.featurePath === directory);
-            if (!matchedProject) throw new Error('Choose a Goal First project or feature for the Project Small Steward');
-            let engineeringDir: string | undefined;
-            const trimmedEngineeringPath = data.engineeringPath?.trim();
-            if (trimmedEngineeringPath) {
-                if (/[\x00-\x1f\x7f]/.test(trimmedEngineeringPath) || !isAbsolute(trimmedEngineeringPath)) {
-                    throw new Error('Engineering directory must be an absolute path without control characters');
-                }
-                let resolved: string;
-                try {
-                    resolved = await realpath(trimmedEngineeringPath);
-                    if (!(await stat(resolved)).isDirectory()) throw new Error('Engineering directory is not a folder');
-                } catch (error) {
-                    throw new Error(error instanceof Error && error.message === 'Engineering directory is not a folder'
-                        ? error.message
-                        : 'Engineering directory does not exist or is inaccessible');
-                }
-                if (resolved === dirname(resolved)) {
-                    throw new Error('Filesystem root cannot be bound as an engineering directory');
-                }
-                const declaredEngineeringDir = matchedProject.engineeringPath
-                    ? await realpath(matchedProject.engineeringPath).catch(() => undefined)
-                    : undefined;
-                const authorizedDeclared = Boolean(declaredEngineeringDir && resolved === declaredEngineeringDir);
-                const authorizedGitRepo = await isRealGitTopLevel(resolved);
-                if (!authorizedDeclared && !authorizedGitRepo) {
-                    throw new Error('Engineering directory must match the project engineering_path or be a local Git repository');
-                }
-                engineeringDir = resolved;
-            }
+            const { directory, matchedProject, matchedFeature } = await resolveMatchedScope(data.scopePath);
+            const engineeringDir = data.engineeringPath?.trim()
+                ? await validateEngineeringDirectory(data.engineeringPath, matchedProject)
+                : undefined;
             return runAuthor({
                 mode: 'steward',
                 directory,
@@ -902,11 +926,40 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 agent: data.agent,
                 codexSessionGrant: data.codexSessionGrant,
                 stewardTemplate: data.stewardTemplate,
+                botName: data.botName,
                 engineeringDir,
                 matchedProject,
                 matchedFeature,
                 language: data.language,
             });
+        },
+        stewardConfigRead: async (input: unknown) => {
+            const data = GoalProjectStewardConfigReadRequestSchema.strict().parse(input);
+            const { directory, matchedProject, matchedFeature } = await resolveMatchedScope(data.scopePath);
+            const config = await readStewardBotConfig(directory, {
+                projectTitle: matchedProject.title,
+                featureTitle: matchedFeature?.title,
+                engineeringPath: matchedProject.engineeringPath,
+                language: data.language,
+            });
+            return { success: true as const, ...config };
+        },
+        stewardConfigWrite: async (input: unknown) => {
+            const data = GoalProjectStewardConfigWriteRequestSchema.strict().parse(input);
+            const { directory, matchedProject, matchedFeature } = await resolveMatchedScope(data.scopePath);
+            const result = await writeStewardBotConfig(
+                directory,
+                data,
+                {
+                    projectTitle: matchedProject.title,
+                    featureTitle: matchedFeature?.title,
+                    engineeringPath: matchedProject.engineeringPath,
+                    language: data.language,
+                },
+                engineeringPath => validateEngineeringDirectory(engineeringPath, matchedProject),
+            );
+            if (result.success) await deps.changed();
+            return result;
         },
         isDisposed: () => disposed,
         dispose() { disposed = true; trashExpiry?.dispose(); associations.dispose(); canvas.dispose(); deps.disposeConversationCatalog?.(); for (const { watcher } of watchers.values()) watcher.close(); watchers.clear(); transfers.clear(); },
@@ -961,6 +1014,8 @@ export function registerProjectGoalHandlers(manager: { registerHandler(method: s
     manager.registerHandler('goalTaskLaunch', wrap(service.launch));
     manager.registerHandler('goalProjectAuthor', wrap(service.author));
     manager.registerHandler('goalProjectStewardAuthor', wrap(service.stewardAuthor));
+    manager.registerHandler('goalProjectStewardConfigRead', wrap(service.stewardConfigRead));
+    manager.registerHandler('goalProjectStewardConfigWrite', wrap(service.stewardConfigWrite));
     manager.registerHandler('goalTaskListDirectory', wrap(input => service.files(input, 'list')));
     manager.registerHandler('goalTaskReadFile', wrap(input => service.files(input, 'read')));
     manager.registerHandler('goalFeatureListDirectory', wrap(input => service.files(input, 'list', true, true)));

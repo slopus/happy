@@ -849,6 +849,44 @@ describe('CodexAppServerClient sandbox integration', () => {
         await client.disconnect();
     });
 
+    it('aborts sendTurnAndWait cleanly when cancelled while awaiting model/list catalog check', async () => {
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient(undefined, { type: 'spawn' }, { HAPPY_CODEX_ACCOUNT_PROFILE_ID: 'profile-a' });
+        const raw = client as any;
+        raw._threadId = 'thread-a';
+        let aborted = false;
+        let dispatched = false;
+        const request = vi.spyOn(raw, 'request').mockImplementation(async (method: unknown) => {
+            if (method === 'model/list') {
+                aborted = true;
+                return { data: [{ model: 'gpt-6.1-sol' }], nextCursor: null };
+            }
+            return { turn: { id: 'turn-a' } };
+        });
+        const result = await client.sendTurnAndWait('hello', {
+            model: 'gpt-6.1-sol',
+            shouldAbort: () => aborted,
+            onBeforeDispatch: () => { dispatched = true; },
+        });
+        expect(result).toEqual({ aborted: true });
+        expect(dispatched).toBe(false);
+        expect(request.mock.calls.some(call => call[0] === 'turn/start')).toBe(false);
+        await client.disconnect();
+    });
+
+    it('does not invoke onBeforeDispatch when transport is not writable before turn/start', async () => {
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient(undefined, { type: 'spawn' }, {});
+        const raw = client as any;
+        raw._threadId = 'thread-a';
+        let dispatched = false;
+        await expect(client.sendTurnAndWait('hello', {
+            onBeforeDispatch: () => { dispatched = true; },
+        })).rejects.toThrow(/transport is not writable/i);
+        expect(dispatched).toBe(false);
+        await client.disconnect();
+    });
+
     it.each(['review', 'compact', 'goal', 'sample'] as const)('blocks inherited foreign models before %s inference and accepts a subsequent model switch', async operation => {
         const { CodexAppServerClient } = await import('./codexAppServerClient');
         const client = new CodexAppServerClient(undefined, { type: 'spawn' }, { HAPPY_CODEX_ACCOUNT_PROFILE_ID: 'profile-a' });

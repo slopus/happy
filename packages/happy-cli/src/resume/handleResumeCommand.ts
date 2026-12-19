@@ -4,6 +4,7 @@ import type { Metadata } from '@/api/types';
 import { spawnHappyCLI } from '@/utils/spawnHappyCLI';
 import { readPersistedSessions } from '@/persistence';
 import { PERSONAL_AGENT_RETIRED_MESSAGE, retiredAgentMessage } from '@/utils/retiredAgent';
+import { isRecordedStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 
 import { resolveHappySession, type ResumableHappySession } from './resolveHappySession';
 
@@ -138,6 +139,16 @@ export async function handleResumeCommand(args: string[]): Promise<void> {
     if (matchesRetiredSession) throw new Error(PERSONAL_AGENT_RETIRED_MESSAGE);
 
     const session = await resolveHappySession(parsed.sessionId);
+    if (
+        session.metadata.goalBoard?.stewardBot === true
+        || await isRecordedStewardBotIdentity({
+            sessionId: session.id,
+            codexThreadId: session.metadata.codexThreadId,
+            claudeSessionId: session.metadata.claudeSessionId,
+        })
+    ) {
+        throw new Error('Steward Bot sessions must be resumed from Paws /projects so their authorized archive scope is verified.');
+    }
     const launch = buildResumeLaunch(session);
 
     if (!existsSync(launch.cwd)) {

@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { getProjectPath } from '@/claude/utils/path';
 import { CodexAppServerClient } from '@/codex/codexAppServerClient';
 import { withCodexAccountThread } from '@/codex/codexAccountThread';
+import { isRecordedStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 import { readClaudeConversation, readCodexConversation, toClaudeLines, toCodexItems, type ConversationItem } from './history';
 
 const MAX_HISTORY = 32 * 1024 * 1024;
@@ -27,6 +28,14 @@ async function readPrivateFile(path: string, max = MAX_HISTORY): Promise<Buffer>
 }
 
 export async function exportNativeConversation(source: { id: string; agent: 'claude' | 'codex'; nativeId: string; directory: string; accountProfileId?: string; requiresImportedHistory?: boolean }): Promise<ConversationItem[]> {
+    // Authoritatively block native rollout/transcript export for Steward Bot sessions so private SOUL/MEMORY instructions never leak across agents.
+    if (await isRecordedStewardBotIdentity({
+        sessionId: source.id,
+        codexThreadId: source.agent === 'codex' ? source.nativeId : undefined,
+        claudeSessionId: source.agent === 'claude' ? source.nativeId : undefined,
+    })) {
+        throw new Error('Steward Bot sessions cannot export native conversation history across agents.');
+    }
     const directory = await realpath(source.directory);
     let history: ConversationItem[];
     if (source.agent === 'claude') {
@@ -46,7 +55,7 @@ export async function exportNativeConversation(source: { id: string; agent: 'cla
             const recent = readCodexConversation({ ...thread, turns: thread.turns?.filter(turn => !importedTurns.has(turn.id)) });
             return [...(inherited?.history ?? []), ...recent];
         };
-        if (source.accountProfileId) history = await withCodexAccountThread({ sourceSessionId: source.id, codexThreadId: source.nativeId }, read);
+        if (source.accountProfileId) history = await withCodexAccountThread({ sourceSessionId: source.id, codexThreadId: source.nativeId }, read, { rejectIfStewardBot: true });
         else {
             const client = new CodexAppServerClient(undefined, { type: 'spawn' }, process.env);
             try { await client.connect(); history = await read(client); }

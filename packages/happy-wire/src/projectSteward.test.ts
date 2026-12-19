@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
     GoalAuthorAgentSchema,
+    GoalBoardBindingSchema,
     GoalProjectSchema,
+    GoalProjectStewardConfigWriteRequestSchema,
     PROJECT_STEWARD_TEMPLATES,
     ProjectStewardTemplateIdSchema,
+    STEWARD_BOT_MAX_MEMORY_BYTES,
+    STEWARD_BOT_MAX_SOUL_BYTES,
+    StewardBotProfileSchema,
+    buildDefaultStewardBotName,
+    buildDefaultStewardMemory,
+    buildDefaultStewardSoul,
     buildGoalContextRolloverPrompt,
     buildProjectStewardBootstrapPrompt,
+    buildStewardMemoryConsolidationPrompt,
+    buildStewardProactiveCheckInPrompt,
 } from './index';
 
 describe('projectSteward wire contracts', () => {
@@ -97,5 +107,91 @@ describe('projectSteward wire contracts', () => {
         expect(enScope).toContain('/goals/projects/happy');
         expect(enScope).toContain('rollover.mjs checkpoint');
         expect(enScope).toContain('continuationBrief');
+    });
+
+    it('validates Steward Bot SOUL/MEMORY/profile schemas and default Bot templates', () => {
+        const binding = GoalBoardBindingSchema.parse({
+            featurePath: '/goals/projects/podcast',
+            stewardBot: true,
+        });
+        expect(binding.stewardBot).toBe(true);
+
+        const profile = StewardBotProfileSchema.parse({
+            name: buildDefaultStewardBotName({ projectTitle: '播客工坊', language: 'zh-Hans' }),
+            templateId: 'multi-model-dev',
+            defaultAgent: 'codex',
+            proactivePush: true,
+            updatedAt: 1797512000000,
+        });
+        expect(profile.version).toBe(1);
+        expect(profile.name).toBe('播客工坊 小总管');
+
+        const soul = buildDefaultStewardSoul({
+            templateId: 'multi-model-dev',
+            projectTitle: '播客工坊',
+            scopePath: '/goals/projects/podcast',
+            language: 'zh-Hans',
+        });
+        expect(soul).toContain('SOUL.md');
+        expect(soul).toContain('.steward/MEMORY.md');
+        expect(soul).toContain('<options>');
+        expect(soul).not.toContain('极简 3 行分工计划');
+
+        const memory = buildDefaultStewardMemory({ projectTitle: '播客工坊', language: 'zh-Hans' });
+        expect(memory).toContain('MEMORY.md');
+        expect(memory).toContain('踩坑禁令');
+
+        const consolidate = buildStewardMemoryConsolidationPrompt({
+            scopePath: '/goals/projects/podcast',
+            projectTitle: '播客工坊',
+            language: 'zh-Hans',
+        });
+        expect(consolidate).toContain('/goals/projects/podcast/.steward/MEMORY.md');
+
+        const checkin = buildStewardProactiveCheckInPrompt({
+            scopePath: '/goals/projects/podcast',
+            projectTitle: '播客工坊',
+            language: 'en',
+        });
+        expect(checkin).toContain('list_linked_sessions');
+        expect(checkin).toContain('<options>');
+
+        expect(() => GoalProjectStewardConfigWriteRequestSchema.parse({
+            scopePath: '/goals/projects/podcast',
+            profile: {
+                name: 'Bot',
+                templateId: 'blank',
+                defaultAgent: 'codex',
+                proactivePush: true,
+            },
+            soul: 'ok',
+            memory: 'ok',
+        })).toThrow();
+
+        expect(() => GoalProjectStewardConfigWriteRequestSchema.parse({
+            scopePath: '/goals/projects/podcast',
+            expectedRevision: 'rev-1',
+            profile: {
+                name: 'Bot',
+                templateId: 'blank',
+                defaultAgent: 'codex',
+                proactivePush: true,
+            },
+            soul: 'a'.repeat(STEWARD_BOT_MAX_SOUL_BYTES + 1),
+            memory: '',
+        })).toThrow();
+
+        expect(() => GoalProjectStewardConfigWriteRequestSchema.parse({
+            scopePath: '/goals/projects/podcast',
+            expectedRevision: 'rev-1',
+            profile: {
+                name: 'Bot',
+                templateId: 'blank',
+                defaultAgent: 'codex',
+                proactivePush: true,
+            },
+            soul: '',
+            memory: '中'.repeat(Math.ceil(STEWARD_BOT_MAX_MEMORY_BYTES / 3) + 1),
+        })).toThrow();
     });
 });

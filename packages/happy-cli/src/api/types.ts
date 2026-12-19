@@ -513,6 +513,8 @@ export type Metadata = {
   crossAgentSourceAgent?: 'claude' | 'codex'
   parentSessionId?: string
   forkedFromMessageId?: string
+  /** True only for daemon-spawned linked child sessions (start_session), distinguishing them from user forks. */
+  linkedChildSession?: boolean
 };
 
 export type AcpPermissionOption = {

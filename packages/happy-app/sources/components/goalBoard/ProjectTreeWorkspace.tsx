@@ -25,6 +25,7 @@ export type ProjectTreeWorkspaceProps = {
     onCreateNewProject: () => void;
     focusedRef?: React.RefObject<boolean>;
     focusEpochRef?: React.RefObject<number>;
+    stewardPanelDirtyRef?: React.MutableRefObject<boolean>;
 };
 
 /** Desktop PC Web implementation lives in ProjectTreeWorkspace.web.tsx; native keeps mobile workspace. */

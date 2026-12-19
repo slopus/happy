@@ -176,4 +176,22 @@ describe('codexThreadFork', () => {
         await expect(forkCodexThread(client, { threadId: 'thread-source', cutAfterItemId: 'user-1' })).rejects.toThrow('injection failed');
         expect(client.deleteThread).toHaveBeenCalledWith({ threadId: 'thread-forked' });
     });
+
+    it('preserves ordinary user messages that literally mention XML or comment tags', () => {
+        const points = listCodexRewindPoints({
+            turns: [{
+                id: 'turn-1',
+                items: [{
+                    type: 'userMessage',
+                    id: 'user-1',
+                    content: [{
+                        type: 'text',
+                        text: '<paws-steward-bot>design note</paws-steward-bot>',
+                    }],
+                }],
+            }],
+        });
+        expect(points).toHaveLength(1);
+        expect(points[0].text).toBe('<paws-steward-bot>design note</paws-steward-bot>');
+    });
 });

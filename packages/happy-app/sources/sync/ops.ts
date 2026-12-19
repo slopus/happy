@@ -296,6 +296,8 @@ export interface ClaudeForkSessionOptions {
     directory: string;
     /** Optional working directory where the forked transcript should continue. */
     targetDirectory?: string;
+    /** Source Happy session ID for authoritative daemon isolation checks. */
+    sourceSessionId?: string;
     /** Source Claude session UUID (Session.metadata.claudeSessionId on the parent). */
     claudeSessionId: string;
 }
@@ -497,12 +499,65 @@ export async function machineStartGoalAuthor(machineId: string, input: {
     requestId: string;
     agent: 'codex' | 'claude' | 'antigravity';
     stewardTemplate?: 'multi-model-dev' | 'staged-creation' | 'blank';
+    botName?: string;
     engineeringPath?: string;
     language?: string;
 }): Promise<SpawnSessionResult> {
-    const isSteward = Boolean(input.stewardTemplate || input.engineeringPath);
+    const isSteward = Boolean(input.stewardTemplate || input.engineeringPath || input.botName);
     const method = isSteward ? 'goalProjectStewardAuthor' : 'goalProjectAuthor';
     return machineStartSession(machineId, method, input.agent === 'codex', input);
+}
+
+export async function machineReadGoalStewardConfig(
+    machineId: string,
+    input: { scopePath: string; language?: string },
+): Promise<import('@slopus/happy-wire').GoalProjectStewardConfigResponse> {
+    const { GoalProjectStewardConfigResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, { scopePath: string; language?: string }>(
+            machineId,
+            'goalProjectStewardConfigRead',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = GoalProjectStewardConfigResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward configuration response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to read steward configuration',
+        };
+    }
+}
+
+export async function machineWriteGoalStewardConfig(
+    machineId: string,
+    input: import('@slopus/happy-wire').GoalProjectStewardConfigWriteRequest,
+): Promise<import('@slopus/happy-wire').GoalProjectStewardConfigResponse> {
+    const { GoalProjectStewardConfigResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').GoalProjectStewardConfigWriteRequest>(
+            machineId,
+            'goalProjectStewardConfigWrite',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = GoalProjectStewardConfigResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward configuration write response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to save steward configuration',
+        };
+    }
 }
 
 /** Every final process launch goes through here; grants never enter persisted App state. */
@@ -620,16 +675,17 @@ function normalizeSessionHistoryResult<T extends { type: string }>(result: T): T
  * session row to the copied conversation.
  */
 export async function claudeForkSession(options: ClaudeForkSessionOptions): Promise<ClaudeForkSessionResult> {
-    const { machineId, directory, targetDirectory, claudeSessionId } = options;
+    const { machineId, directory, targetDirectory, sourceSessionId, claudeSessionId } = options;
     try {
         const result = await apiSocket.machineRPC<ClaudeForkSessionResult, {
             directory: string;
             targetDirectory?: string;
+            sourceSessionId?: string;
             claudeSessionId: string;
         }>(
             machineId,
             'claude-fork-session',
-            { directory, targetDirectory, claudeSessionId },
+            { directory, targetDirectory, ...(sourceSessionId ? { sourceSessionId } : {}), claudeSessionId },
         );
         return normalizeSessionHistoryResult(result);
     } catch (error) {
@@ -650,15 +706,16 @@ export async function claudeForkSession(options: ClaudeForkSessionOptions): Prom
 export async function claudeListRewindPoints(
     options: ClaudeForkSessionOptions,
 ): Promise<ClaudeListRewindPointsResult> {
-    const { machineId, directory, claudeSessionId } = options;
+    const { machineId, directory, sourceSessionId, claudeSessionId } = options;
     try {
         const result = await apiSocket.machineRPC<ClaudeListRewindPointsResult, {
             directory: string;
+            sourceSessionId?: string;
             claudeSessionId: string;
         }>(
             machineId,
             'claude-list-rewind-points',
-            { directory, claudeSessionId },
+            { directory, ...(sourceSessionId ? { sourceSessionId } : {}), claudeSessionId },
         );
         return normalizeSessionHistoryResult(result);
     } catch (error) {
@@ -678,16 +735,17 @@ export async function claudeListRewindPoints(
 export async function claudeDuplicateSession(
     options: ClaudeForkSessionOptions & { cutAfterUuid: string },
 ): Promise<ClaudeForkSessionResult> {
-    const { machineId, directory, claudeSessionId, cutAfterUuid } = options;
+    const { machineId, directory, sourceSessionId, claudeSessionId, cutAfterUuid } = options;
     try {
         const result = await apiSocket.machineRPC<ClaudeForkSessionResult, {
             directory: string;
+            sourceSessionId?: string;
             claudeSessionId: string;
             cutAfterUuid: string;
         }>(
             machineId,
             'claude-duplicate-session',
-            { directory, claudeSessionId, cutAfterUuid },
+            { directory, ...(sourceSessionId ? { sourceSessionId } : {}), claudeSessionId, cutAfterUuid },
         );
         return normalizeSessionHistoryResult(result);
     } catch (error) {
@@ -1530,6 +1588,7 @@ export async function forkAndSpawn(
         ? await claudeDuplicateSession({
             machineId: source.machineId,
             directory: source.directory,
+            sourceSessionId: source.sessionId,
             claudeSessionId: source.claudeSessionId,
             cutAfterUuid: opts.cutAfterUuid,
         })
@@ -1537,6 +1596,7 @@ export async function forkAndSpawn(
             machineId: source.machineId,
             directory: source.directory,
             targetDirectory: spawnDirectory,
+            sourceSessionId: source.sessionId,
             claudeSessionId: source.claudeSessionId,
         });
 

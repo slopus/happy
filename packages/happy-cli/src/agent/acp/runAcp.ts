@@ -29,6 +29,7 @@ import { selectCode, SelectionError, selectionError, takeIndependentSelection, t
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { createDelegationRetireHandler, finishDelegationRetirement } from '@/daemon/delegation/journal';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
+import { consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import type { RoleSaveObserver } from '@/delegation/roleSaveReceipt';
 import { createAcpSteerHandler, type AcpSteerRequest, type AcpSteerResponse } from './acpSteerRpc';
@@ -951,6 +952,7 @@ export async function runAcp(opts: {
   startupLifecycle?: WorkerSessionStartupLifecycle;
 }): Promise<void> {
   const verbose = opts.verbose === true;
+  const stewardBotLaunchScope = consumeStewardBotLaunchScope();
   const sessionTag = randomUUID();
   connectionState.setBackend(opts.agentName);
 
@@ -985,6 +987,14 @@ export async function runAcp(opts: {
       metadata.acpPermissionMode = 'default';
       metadata.delegatedReadOnly = true;
     }
+  } else if (process.env.HAPPY_LINKED_CHILD_SESSION === '1') {
+    metadata.linkedChildSession = true;
+  } else if (stewardBotLaunchScope && !metadata.parentSessionId) {
+    metadata.goalBoard = {
+      ...metadata.goalBoard,
+      featurePath: stewardBotLaunchScope,
+      stewardBot: true,
+    };
   }
   if (opts.agentName === 'antigravity') metadata.capabilities = { ...metadata.capabilities, acpPermissionPolicy: true };
   const response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
@@ -1049,8 +1059,15 @@ export async function runAcp(opts: {
 
   const sessionManager = new AcpSessionManager();
   invalidateRoleReceipts = () => sessionManager.invalidateRoleSaveObservations();
+  const isDelegatedAcpChild = Boolean(delegatedLaunch || process.env.HAPPY_LINKED_CHILD_SESSION === '1');
   const delegationPrompt = createDelegationPromptLifecycle({
-    delegatedChild: Boolean(delegatedLaunch || process.env.HAPPY_LINKED_CHILD_SESSION === '1') || opts.agentName !== 'antigravity',
+    delegatedChild: isDelegatedAcpChild || opts.agentName !== 'antigravity',
+  });
+  const stewardBotPrompt = createStewardBotPromptLifecycle({
+    delegatedChild: isDelegatedAcpChild,
+    launchScopePath: stewardBotLaunchScope,
+    sessionId: session.sessionId,
+    getMetadata: () => session.getMetadata(),
   });
   let activeRoot: AcpRootTurn | null = null;
   permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName,
@@ -2022,6 +2039,9 @@ export async function runAcp(opts: {
           if (opts.agentName === 'antigravity' || independent) await switchEffortIfRequested(batch.mode.effort);
         }));
         if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
+        // Load Steward Bot context BEFORE marking promptStarted so an abort during disk read cleanly cancels the turn.
+        const stewardBotUpdate = !root.cancelled ? await watchdog.wait(stewardBotPrompt.getUpdate()) : undefined;
+        if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
         if (!root.cancelled) {
           root.promptStarted = true;
           const images = (batch.attachments ?? []).filter((a): a is ImageAttachment => !isMediaAttachment(a));
@@ -2033,6 +2053,9 @@ export async function runAcp(opts: {
           if (systemInstructions) {
             promptParts.push(`<happy-system-instructions>\n${systemInstructions}\n</happy-system-instructions>`);
           }
+          if (stewardBotUpdate) {
+            promptParts.push(stewardBotUpdate.prompt);
+          }
           promptParts.push(batch.message);
           if (discovery) {
             promptParts.push(`<happy-delegation-discovery>\n${discovery}\n</happy-delegation-discovery>`);
@@ -2041,10 +2064,26 @@ export async function runAcp(opts: {
           await watchdog.wait(backend.sendPrompt(acpSessionId, prompt, images));
           if (systemInstructions) appendSystemPromptInjected = true;
           delegationPrompt.markPromptSent();
+          if (stewardBotUpdate && !root.cancelled) stewardBotPrompt.markSent(stewardBotUpdate.hash);
         }
         if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
         sendEnvelopes(sessionManager.endTurn(root.cancelled ? (root.stalled ? 'failed' : 'cancelled') : 'completed'));
         session.sendSessionEvent({ type: 'ready' });
+        if (!root.cancelled && !isDelegatedAcpChild && root.promptStarted && pendingInputCount === 0 && messageQueue.queue.length === 0) {
+          try {
+            api.push().sendSessionNotification({
+              kind: 'done',
+              metadata: session.getMetadata(),
+              data: {
+                sessionId: session.sessionId,
+                type: 'ready',
+                provider: opts.agentName,
+              },
+            });
+          } catch (pushError) {
+            logger.debug(`[acp] Failed to send ready push for ${opts.agentName}:`, pushError);
+          }
+        }
         if (verbose) {
           logAcp('muted', `Outgoing prompt completion from ${opts.agentName}`);
         }

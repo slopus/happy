@@ -453,6 +453,7 @@ export class CodexAppServerClient {
         approvalPolicy?: ApprovalPolicy;
         sandbox?: SandboxMode;
         mcpServers?: Record<string, unknown>;
+        developerInstructions?: string | null;
     } | null = null;
 
     // Turn completion tracking for the currently active sendTurnAndWait call.
@@ -1617,6 +1618,7 @@ export class CodexAppServerClient {
         approvalPolicy?: ApprovalPolicy;
         sandbox?: SandboxMode;
         mcpServers?: Record<string, unknown>;
+        developerInstructions?: string | null;
     }): void {
         this.threadDefaults = {
             model: opts.model,
@@ -1624,6 +1626,7 @@ export class CodexAppServerClient {
             approvalPolicy: opts.approvalPolicy,
             sandbox: opts.sandbox,
             mcpServers: opts.mcpServers,
+            ...(opts.developerInstructions !== undefined ? { developerInstructions: opts.developerInstructions } : {}),
         };
     }
 
@@ -1742,6 +1745,7 @@ export class CodexAppServerClient {
         approvalPolicy?: ApprovalPolicy;
         sandbox?: SandboxMode;
         mcpServers?: Record<string, unknown>;
+        developerInstructions?: string | null;
     }): Promise<NativeThreadConfiguration> {
         if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) await this.assertAccountConfig(opts.cwd ?? process.cwd());
         const params: NewConversationParams = {
@@ -1753,7 +1757,7 @@ export class CodexAppServerClient {
             sandbox: opts.sandbox ?? null,
             config: this.buildThreadConfig(opts.mcpServers, opts.effort),
             baseInstructions: null,
-            developerInstructions: null,
+            developerInstructions: opts.developerInstructions ?? null,
             compactPrompt: null,
             includeApplyPatchTool: null,
             experimentalRawEvents: true,
@@ -1792,6 +1796,7 @@ export class CodexAppServerClient {
         approvalPolicy?: ApprovalPolicy;
         sandbox?: SandboxMode;
         mcpServers?: Record<string, unknown>;
+        developerInstructions?: string | null;
     }): Promise<NativeThreadConfiguration> {
         const threadId = opts?.threadId ?? this._threadId;
         if (!threadId) {
@@ -1799,6 +1804,9 @@ export class CodexAppServerClient {
         }
 
         const defaults = this.threadDefaults ?? {};
+        const developerInstructions = opts?.developerInstructions !== undefined
+            ? opts.developerInstructions
+            : (defaults.developerInstructions ?? null);
         if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) await this.assertAccountConfig(opts?.cwd ?? defaults.cwd ?? process.cwd());
         const params: ResumeConversationParams = {
             threadId,
@@ -1809,7 +1817,7 @@ export class CodexAppServerClient {
             sandbox: opts?.sandbox ?? defaults.sandbox ?? null,
             config: this.buildThreadConfig(opts?.mcpServers ?? defaults.mcpServers, opts?.effort),
             baseInstructions: null,
-            developerInstructions: null,
+            developerInstructions,
             persistExtendedHistory: true,
         };
 
@@ -1839,6 +1847,7 @@ export class CodexAppServerClient {
             approvalPolicy: opts?.approvalPolicy ?? defaults.approvalPolicy,
             sandbox: opts?.sandbox ?? defaults.sandbox,
             mcpServers: opts?.mcpServers ?? defaults.mcpServers,
+            developerInstructions,
         });
         logger.debug('[CodexAppServer] Thread resumed:', this._threadId);
         return { threadId: result.thread.id, model: result.model, reasoningEffort: result.reasoningEffort,
@@ -2361,12 +2370,33 @@ export class CodexAppServerClient {
         sandbox?: SandboxMode;
         effort?: ReasoningEffort;
         images?: Array<{ type: 'localImage'; path: string }>;
+        shouldAbort?: () => boolean;
+        onBeforeDispatch?: () => void;
     }): Promise<void> {
+        await this.sendTurnInternal(prompt, opts);
+    }
+
+    private async sendTurnInternal(prompt: string, opts?: {
+        model?: string;
+        cwd?: string;
+        approvalPolicy?: ApprovalPolicy;
+        sandbox?: SandboxMode;
+        effort?: ReasoningEffort;
+        images?: Array<{ type: 'localImage'; path: string }>;
+        shouldAbort?: () => boolean;
+        onBeforeDispatch?: () => void;
+    }): Promise<boolean> {
         if (!this._threadId) {
             throw new Error('No active thread. Call startThread first.');
         }
 
+        if (opts?.shouldAbort?.()) {
+            return false;
+        }
         await this.assertAccountModel(opts?.model ?? this.threadDefaults?.model);
+        if (opts?.shouldAbort?.()) {
+            return false;
+        }
 
         // Images first, then text — mirrors the Claude path's ordering and is
         // what Codex expects (visual context precedes the instruction).
@@ -2397,7 +2427,7 @@ export class CodexAppServerClient {
         const pendingStart = { prompt, deferredUserItems: [], nativeLifecycleObserved: this._turnId !== null };
         this.pendingPawsTurnStart = pendingStart;
         try {
-            const result = await this.request('turn/start', params) as { turn?: { id?: string | null } };
+            const result = await this.request('turn/start', params, undefined, undefined, undefined, opts?.onBeforeDispatch) as { turn?: { id?: string | null } };
             // Native model overrides persist on the thread. Prefer a settings
             // notification when one arrived while turn/start was in flight.
             if (opts?.model && this._threadId === params.threadId && this.threadDefaults === defaultsAtStart) {
@@ -2415,6 +2445,7 @@ export class CodexAppServerClient {
                 // authoritative that work has begun, so keep session state live.
                 this.emitTaskStarted(resolvedTurnId);
             }
+            return true;
         } catch (error) {
             this.settlePawsTurnStart(null, false);
             if (error instanceof JsonRpcResponseError && error.method === 'turn/start'
@@ -2448,6 +2479,8 @@ export class CodexAppServerClient {
         effort?: ReasoningEffort;
         turnTimeoutMs?: number;
         images?: Array<{ type: 'localImage'; path: string }>;
+        shouldAbort?: () => boolean;
+        onBeforeDispatch?: () => void;
     }): Promise<{ aborted: boolean }> {
         // Wait for any in-flight interruptTurn() to complete before starting a new
         // turn. Otherwise the stale turn/interrupt RPC can reach Codex after our
@@ -2458,6 +2491,9 @@ export class CodexAppServerClient {
             // notifications queued by the interrupted turn are processed now
             // (harmlessly, since pendingTurnCompletion is null at this point).
             await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        if (opts?.shouldAbort?.()) {
+            return { aborted: true };
         }
 
         const timeoutMs = opts?.turnTimeoutMs ?? CodexAppServerClient.TURN_TIMEOUT_MS;
@@ -2473,11 +2509,16 @@ export class CodexAppServerClient {
             this.armPendingTurnTimeout();
         });
 
+        let dispatched = false;
         try {
-            await this.sendTurn(prompt, opts);
+            dispatched = await this.sendTurnInternal(prompt, opts);
         } catch (err) {
             this.clearPendingTurnCompletion();
             throw err;
+        }
+        if (!dispatched) {
+            this.clearPendingTurnCompletion();
+            return { aborted: true };
         }
 
         const aborted = await completion;
@@ -2606,7 +2647,7 @@ export class CodexAppServerClient {
         return ++this.freshThreadConfigurationRevision;
     }
 
-    private request(method: string, params?: unknown, timeoutMs?: number, signal?: AbortSignal, cancelRequest?: (id: number) => void): Promise<unknown> {
+    private request(method: string, params?: unknown, timeoutMs?: number, signal?: AbortSignal, cancelRequest?: (id: number) => void, onWrite?: () => void): Promise<unknown> {
         // startThread invalidates before dispatch and captures this revision so
         // a notification in the response's stdout batch cannot restore old state.
         if (['thread/resume', 'thread/fork', 'thread/settings/update', 'turn/start', 'turn/steer',
@@ -2670,6 +2711,7 @@ export class CodexAppServerClient {
             logger.debug(`[CodexAppServer] → ${method} (id=${id})`);
             try {
                 this.writeTransportMessage(JSON.stringify(msg));
+                onWrite?.();
             } catch (error) {
                 cleanup();
                 this.pending.delete(id);

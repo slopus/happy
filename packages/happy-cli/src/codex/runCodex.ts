@@ -96,6 +96,8 @@ import { createCodexDelegationAbortHandler, createCodexDelegationPreparation } f
 import { prepareCodexConversationConfiguration } from './codexConversationPreparation';
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
+import { consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
+import { isRecordedStewardBotIdentity, recordStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 
 /**
  * Extracts a human-readable error from a codex task_complete/turn_aborted event.
@@ -408,6 +410,8 @@ export async function runCodex(opts: {
 }): Promise<void> {
     const expectMagpieConnection = process.env[EXPECT_MAGPIE_CONNECTION_ENV] === '1';
     delete process.env[EXPECT_MAGPIE_CONNECTION_ENV];
+    // Consume and remove daemon-trusted Steward Bot scope before ANY child subprocess (including codex --version) spawns.
+    const stewardBotLaunchScope = consumeStewardBotLaunchScope();
     // Share ONE overall 30s deadline from the VERY START of Magpie worker entry (covering machine/session
     // creation, reconnect sync, MCP init, client.connect(), model catalog, config read, thread/start, and metadata sync).
     const magpieStartupDeadline = expectMagpieConnection ? Date.now() + 30_000 : undefined;
@@ -579,6 +583,14 @@ export async function runCodex(opts: {
             hydratedMetadata.currentOperatingModeCode = 'read-only';
             hydratedMetadata.delegatedReadOnly = true;
         }
+    } else if (process.env.HAPPY_LINKED_CHILD_SESSION === '1') {
+        hydratedMetadata.linkedChildSession = true;
+    } else if (stewardBotLaunchScope && !hydratedMetadata.parentSessionId) {
+        hydratedMetadata.goalBoard = {
+            ...hydratedMetadata.goalBoard,
+            featurePath: stewardBotLaunchScope,
+            stewardBot: true,
+        };
     }
     let codexPawsOriginToken = hydratedMetadata.codexPawsOriginToken ?? randomUUID();
     const metadata = {
@@ -972,6 +984,7 @@ export async function runCodex(opts: {
     });
     let thinking = false;
     let lastCodexTurnFailed = false;
+    let lastCodexTurnAborted = false;
     let pending: { message: string; mode: EnhancedMode; isolate: boolean; hash: string; attachments?: PendingAttachment[]; localIds?: string[] } | null = null;
     let acceptedLocalIds: string[] | undefined;
     let currentTurnId: string | null = null;
@@ -1668,13 +1681,38 @@ export async function runCodex(opts: {
     let appendSystemPromptInjected = false;
     let browserStepPromptInjected = false;
     const skillPathResolutionInstruction = createCodexSkillPathResolutionPromptLifecycle();
+    const isDelegatedCodexChild = Boolean(delegatedLaunch || session.getMetadata()?.delegatedTask || process.env.HAPPY_LINKED_CHILD_SESSION === '1');
     const delegationInstruction = createDelegationPromptLifecycle({
-        delegatedChild: Boolean(delegatedLaunch || session.getMetadata()?.delegatedTask || process.env.HAPPY_LINKED_CHILD_SESSION === '1'),
+        delegatedChild: isDelegatedCodexChild,
+    });
+    const isAuthorizedCodexSteward = Boolean(
+        stewardBotLaunchScope
+        && !isDelegatedCodexChild
+        && !applicationPolicy
+        && !hydratedMetadata.parentSessionId,
+    );
+    const stewardBotPrompt = createStewardBotPromptLifecycle({
+        delegatedChild: isDelegatedCodexChild,
+        launchScopePath: stewardBotLaunchScope,
+        sessionId: session.sessionId,
+        getMetadata: () => session.getMetadata(),
     });
 
     let processorStartupComplete = false;
     let processorStartupError: unknown;
     try {
+        const resumeCandidateThreadId = opts.resumeThreadId ?? hydratedMetadata.codexThreadId;
+        if (isAuthorizedCodexSteward) {
+            await recordStewardBotIdentity({
+                sessionId: session.sessionId,
+                codexThreadId: resumeCandidateThreadId,
+            });
+        } else if (await isRecordedStewardBotIdentity({
+            sessionId: session.sessionId,
+            codexThreadId: resumeCandidateThreadId,
+        })) {
+            throw new Error('Cannot resume a Steward Bot session or Codex thread without its authorized Project Small Steward context.');
+        }
         const syncedReconnect = await raceMagpieDeadline(reconnectMetadataReady, 'reconnect-metadata');
         if (expectMagpieConnection && reconnectSessionId && !syncedReconnect) {
             throw new Error('Magpie reconnect metadata sync failed or timed out');
@@ -1757,6 +1795,12 @@ export async function runCodex(opts: {
                 historyMode: reconnectSessionId || process.env.HAPPY_CONVERSATION_NATIVE_RESUME === '1' ? 'after-cursor' : 'full',
                 mcpAppBindingRegistry,
             }), 'resumeExistingThread');
+            if (isAuthorizedCodexSteward) {
+                await recordStewardBotIdentity({
+                    sessionId: session.sessionId,
+                    codexThreadId: resumedThread.threadId,
+                });
+            }
             if (resumedThread.activeTurnId) {
                 currentTurnId = resumedThread.activeTurnId;
             }
@@ -1875,6 +1919,12 @@ export async function runCodex(opts: {
                     ...currentMetadata,
                     codexThreadId: startedThread.threadId,
                 }));
+                if (isAuthorizedCodexSteward) {
+                    await recordStewardBotIdentity({
+                        sessionId: session.sessionId,
+                        codexThreadId: startedThread.threadId,
+                    });
+                }
                 syncCodexSessionConfigMetadata(
                     mode.model ?? startedThread.model,
                     mode.effort ?? startedThread.reasoningEffort ?? undefined,
@@ -2011,6 +2061,7 @@ export async function runCodex(opts: {
             appendSystemPromptInjected = false;
             browserStepPromptInjected = false;
             skillPathResolutionInstruction.onThreadReset();
+            stewardBotPrompt.reset();
             if (opts?.resetFirst) {
                 first = true;
             }
@@ -2019,9 +2070,18 @@ export async function runCodex(opts: {
         };
 
         const respondToForkCommand = async (mode: EnhancedMode): Promise<string> => {
+            if (isAuthorizedCodexSteward) {
+                return 'Steward Bot sessions do not support /fork because their rollout contains private Bot instructions. Use /new to start a fresh thread while keeping your SOUL.md and MEMORY.md.';
+            }
             const existing = await ensureExistingCodexThread(mode);
             if (!existing) {
                 return 'No active Codex thread is available to fork. Send a normal message first.';
+            }
+            if (await isRecordedStewardBotIdentity({
+                sessionId: session.sessionId,
+                codexThreadId: existing.threadId,
+            })) {
+                return 'Steward Bot sessions do not support /fork because their rollout contains private Bot instructions. Use /new to start a fresh thread while keeping your SOUL.md and MEMORY.md.';
             }
 
             const sourceThreadId = existing.threadId;
@@ -2037,6 +2097,12 @@ export async function runCodex(opts: {
                 ...currentMetadata,
                 codexThreadId: forkedThread.threadId,
             }));
+            if (isAuthorizedCodexSteward) {
+                await recordStewardBotIdentity({
+                    sessionId: session.sessionId,
+                    codexThreadId: forkedThread.threadId,
+                });
+            }
             if (!mode.model) {
                 baselineModel = forkedThread.model;
                 currentModel = forkedThread.model;
@@ -2085,7 +2151,7 @@ export async function runCodex(opts: {
                 shouldExit,
                 sendReady,
                 notify: notifyDone,
-                failed: lastCodexTurnFailed,
+                failed: lastCodexTurnFailed || lastCodexTurnAborted,
             });
             logActiveHandles('after-turn');
         };
@@ -2096,14 +2162,40 @@ export async function runCodex(opts: {
             attachments?: PendingAttachment[];
         }) => {
             let submitted = false;
+            lastCodexTurnAborted = false;
             const restoreMode = currentPermissionMode ?? 'default';
             const endScheduledDispatch = opts.mode.isScheduledRun ? session.beginScheduledTurnDispatch?.() : undefined;
             try {
+                // Capture abort generation BEFORE any async Steward Bot read / thread setup so clicking Stop mid-preflight cancels cleanly.
+                const initialAbortGeneration = turnAbortGeneration;
                 if (boundMode) opts.mode = boundMode;
                 // Enforce the dequeued turn's explicit permission ceiling on permissionHandler too
                 // (e.g. a read-only scheduled run inside a yolo interactive conversation).
                 permissionHandler?.setPermissionMode(opts.mode.permissionMode);
-                const { executionPolicy } = await ensureCodexThread(opts.mode);
+                const stewardBotUpdate = applicationPolicy ? undefined : await stewardBotPrompt.getUpdate();
+                if (shouldExit || turnAbortGeneration !== initialAbortGeneration) {
+                    lastCodexTurnAborted = true;
+                    if (!submitted) session.discardUserInputs(acceptedLocalIds ?? []);
+                    logger.debug('[Codex] Turn aborted during preflight');
+                    return;
+                }
+                const { threadId, executionPolicy } = await ensureCodexThread(opts.mode);
+                if (shouldExit || turnAbortGeneration !== initialAbortGeneration) {
+                    lastCodexTurnAborted = true;
+                    if (!submitted) session.discardUserInputs(acceptedLocalIds ?? []);
+                    logger.debug('[Codex] Turn aborted after thread setup');
+                    return;
+                }
+                if (isAuthorizedCodexSteward) {
+                    // Authoritatively persist threadId BEFORE writing any hidden Steward Bot block into the rollout.
+                    await recordStewardBotIdentity({ sessionId: session.sessionId, codexThreadId: threadId });
+                }
+                if (shouldExit || turnAbortGeneration !== initialAbortGeneration) {
+                    lastCodexTurnAborted = true;
+                    if (!submitted) session.discardUserInputs(acceptedLocalIds ?? []);
+                    logger.debug('[Codex] Turn aborted after steward identity registration');
+                    return;
+                }
                 const includeSkillPathResolutionInstruction = skillPathResolutionInstruction.shouldIncludeInPrompt();
 
                 const includeAppendSystemPrompt = Boolean(
@@ -2119,8 +2211,12 @@ export async function runCodex(opts: {
                     includeSkillPathResolutionInstruction,
                     includeTitleInstruction: first,
                 });
-                const turnPrompt = parentDelegationPrompt
-                    ? `${basePrompt}\n\n<!-- happy:system-prompt:start -->\n${parentDelegationPrompt}\n<!-- happy:system-prompt:end -->`
+                // Inject Steward Bot context inside the hidden per-turn system-prompt envelope so both Turn 1
+                // (even on pre-started/resumed threads) and Turn 2+ hot updates to SOUL.md/MEMORY.md take effect reliably.
+                // Native fork and raw `--resume` bypasses are blocked authoritatively via stewardBotRegistry.
+                const hiddenBlocks = [parentDelegationPrompt, stewardBotUpdate?.prompt].filter(Boolean);
+                const turnPrompt = hiddenBlocks.length > 0
+                    ? `${basePrompt}\n\n<!-- happy:system-prompt:start -->\n${hiddenBlocks.join('\n\n')}\n<!-- happy:system-prompt:end -->`
                     : basePrompt;
 
                 const turnPayload = buildCodexTurnPayload(
@@ -2131,14 +2227,18 @@ export async function runCodex(opts: {
                     logger.debug(`[Codex] Attaching ${turnPayload.images.length} image(s) to turn`);
                 }
 
-                const initialAbortGeneration = turnAbortGeneration;
                 const executeArtifactTurn = () => runTurnWithCredentialRecovery({
                     prompt: turnPayload.prompt,
                     sendTurn: async (prompt, attempt, continuing) => {
+                        if (shouldExit || turnAbortGeneration !== initialAbortGeneration) {
+                            return { aborted: true };
+                        }
                         if (session.trackArtifactWriter) await session.trackArtifactWriter(client.artifactWriterPid);
+                        if (shouldExit || turnAbortGeneration !== initialAbortGeneration) {
+                            return { aborted: true };
+                        }
                         activeCredentialTurn = attempt;
                         try {
-                            submitted = true;
                             return await client.sendTurnAndWait(
                                 continuing ? markPawsTurnOrigin(prompt, codexPawsOriginToken) : prompt,
                                 {
@@ -2147,6 +2247,8 @@ export async function runCodex(opts: {
                                     sandbox: executionPolicy.sandbox,
                                     effort: opts.mode.effort,
                                     images: continuing ? [] : turnPayload.images,
+                                    shouldAbort: () => shouldExit || turnAbortGeneration !== initialAbortGeneration,
+                                    onBeforeDispatch: () => { submitted = true; },
                                 },
                             );
                         } finally { activeCredentialTurn = undefined; }
@@ -2161,18 +2263,21 @@ export async function runCodex(opts: {
                 const result = artifactLeaseSupported && session.withArtifactTurn
                     ? await session.withArtifactTurn(opts.prompt, executeArtifactTurn, client.artifactWriterPid ? [client.artifactWriterPid] : [])
                     : await executeArtifactTurn();
+                if (result.aborted) {
+                    lastCodexTurnAborted = true;
+                    if (!submitted) session.discardUserInputs(acceptedLocalIds ?? []);
+                    logger.debug('[Codex] Turn aborted');
+                    return;
+                }
                 if (includeSkillPathResolutionInstruction) {
                     skillPathResolutionInstruction.markPromptSent();
                 }
                 if (parentDelegationPrompt) delegationInstruction.markPromptSent();
+                if (stewardBotUpdate) stewardBotPrompt.markSent(stewardBotUpdate.hash);
                 first = false;
                 browserStepPromptInjected = true;
                 if (includeAppendSystemPrompt) {
                     appendSystemPromptInjected = true;
-                }
-
-                if (result.aborted) {
-                    logger.debug('[Codex] Turn aborted');
                 }
             } catch (error) {
                 // A failed preflight never dispatched these inputs. After the
@@ -2191,10 +2296,12 @@ export async function runCodex(opts: {
             statusMessage: string,
             start: () => Promise<{ aborted: boolean }>,
         ) => {
+            lastCodexTurnAborted = false;
             sendStatusMessage(statusMessage);
             try {
                 const result = artifactLeaseSupported && session.withArtifactTurn ? await session.withArtifactTurn(statusMessage, start, client.artifactWriterPid ? [client.artifactWriterPid] : []) : await start();
                 if (result.aborted) {
+                    lastCodexTurnAborted = true;
                     logger.debug('[Codex] Server-started turn aborted');
                 }
             } catch (error) {
@@ -2363,6 +2470,9 @@ export async function runCodex(opts: {
                         await runServerStartedTurn('Compacting Codex context...', () => client.startCompactAndWait({
                             threadId: existing.threadId,
                         }));
+                        if (isAuthorizedCodexSteward && !lastCodexTurnFailed && !lastCodexTurnAborted) {
+                            stewardBotPrompt.reset();
+                        }
                     } catch (error) {
                         logger.debug('[Codex] Failed to handle /compact command', error);
                         sendImmediateCommandResponse(`Failed to compact Codex context: ${goalErrorMessage(error)}`);
@@ -2373,6 +2483,17 @@ export async function runCodex(opts: {
                 if (specialCommand.type === 'review' && specialCommand.review) {
                     try {
                         const { threadId } = await ensureCodexThread(message.mode);
+                        if (isAuthorizedCodexSteward) {
+                            await recordStewardBotIdentity({
+                                sessionId: session.sessionId,
+                                codexThreadId: threadId,
+                            });
+                            const pendingStewardUpdate = applicationPolicy ? undefined : await stewardBotPrompt.getUpdate();
+                            if (pendingStewardUpdate) {
+                                sendImmediateCommandResponse('Steward Bot SOUL/MEMORY context is not yet synced to this Codex thread (or was recently updated). Send a normal message first so the latest Bot context is loaded, then run /review.');
+                                continue;
+                            }
+                        }
                         const target = specialCommand.review.instructions
                             ? { type: 'custom' as const, instructions: specialCommand.review.instructions }
                             : { type: 'uncommittedChanges' as const };

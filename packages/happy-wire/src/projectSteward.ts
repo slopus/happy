@@ -55,9 +55,294 @@ export interface GoalContextRolloverPromptInput {
 
 const isChineseLocale = (language?: string) => !language || language.toLowerCase().startsWith('zh');
 
+export const STEWARD_BOT_MAX_SOUL_BYTES = 32 * 1024;
+export const STEWARD_BOT_MAX_MEMORY_BYTES = 64 * 1024;
+export const STEWARD_BOT_UNINITIALIZED_REVISION = 'uninitialized';
+export const STEWARD_PRESET_MEMORY_MARKER = '<!-- paws-steward-preset:memory-consolidation -->';
+export const STEWARD_PRESET_CHECKIN_MARKER = '<!-- paws-steward-preset:proactive-checkin -->';
+
+const utf8ByteLength = (value: string): number => new TextEncoder().encode(value).length;
+
+const boundedUtf8 = (maxBytes: number, fieldName: string) =>
+    z.string().refine(
+        value => utf8ByteLength(value) <= maxBytes,
+        { message: `${fieldName} exceeds maximum size of ${maxBytes} UTF-8 bytes` },
+    );
+
+export const StewardBotProfileSchema = z.object({
+    version: z.literal(1).default(1),
+    name: z.string().trim().min(1).max(120),
+    templateId: ProjectStewardTemplateIdSchema,
+    defaultAgent: GoalAuthorAgentSchema,
+    engineeringPath: z.string().max(8192).optional(),
+    proactivePush: z.boolean().default(true),
+    updatedAt: z.number().int().nonnegative(),
+});
+export type StewardBotProfile = z.infer<typeof StewardBotProfileSchema>;
+
+export const StewardBotProfileInputSchema = z.object({
+    name: z.string().trim().min(1).max(120),
+    templateId: ProjectStewardTemplateIdSchema,
+    defaultAgent: GoalAuthorAgentSchema,
+    engineeringPath: z.string().max(8192).optional(),
+    proactivePush: z.boolean().default(true),
+});
+export type StewardBotProfileInput = z.infer<typeof StewardBotProfileInputSchema>;
+
+export const GoalProjectStewardConfigDataSchema = z.object({
+    initialized: z.boolean(),
+    scopePath: z.string().min(1).max(8192),
+    soulPath: z.string().min(1).max(8192),
+    memoryPath: z.string().min(1).max(8192),
+    profilePath: z.string().min(1).max(8192),
+    profile: StewardBotProfileSchema,
+    soul: boundedUtf8(STEWARD_BOT_MAX_SOUL_BYTES, 'SOUL.md'),
+    memory: boundedUtf8(STEWARD_BOT_MAX_MEMORY_BYTES, 'MEMORY.md'),
+    revision: z.string().min(1).max(128),
+});
+export type GoalProjectStewardConfigData = z.infer<typeof GoalProjectStewardConfigDataSchema>;
+
+export const GoalProjectStewardConfigReadRequestSchema = z.object({
+    scopePath: z.string().min(1).max(8192),
+    language: z.string().max(32).optional(),
+});
+export type GoalProjectStewardConfigReadRequest = z.infer<typeof GoalProjectStewardConfigReadRequestSchema>;
+
+export const GoalProjectStewardConfigWriteRequestSchema = z.object({
+    scopePath: z.string().min(1).max(8192),
+    expectedRevision: z.string().min(1).max(128),
+    profile: StewardBotProfileInputSchema,
+    soul: boundedUtf8(STEWARD_BOT_MAX_SOUL_BYTES, 'SOUL.md'),
+    memory: boundedUtf8(STEWARD_BOT_MAX_MEMORY_BYTES, 'MEMORY.md'),
+    language: z.string().max(32).optional(),
+});
+export type GoalProjectStewardConfigWriteRequest = z.infer<typeof GoalProjectStewardConfigWriteRequestSchema>;
+
+export const GoalProjectStewardConfigResponseSchema = z.union([
+    z.object({
+        success: z.literal(false),
+        error: z.string().max(2048),
+        code: z.enum(['CONFLICT', 'FORBIDDEN', 'INVALID']).optional(),
+        current: GoalProjectStewardConfigDataSchema.optional(),
+    }),
+    GoalProjectStewardConfigDataSchema.extend({
+        success: z.literal(true),
+    }),
+]);
+export type GoalProjectStewardConfigResponse = z.infer<typeof GoalProjectStewardConfigResponseSchema>;
+
+export interface StewardBotDefaultTemplateInput {
+    templateId: ProjectStewardTemplateId;
+    botName?: string;
+    projectTitle: string;
+    featureTitle?: string;
+    scopePath: string;
+    engineeringPath?: string;
+    language?: string;
+}
+
+export function buildDefaultStewardBotName(input: {
+    projectTitle: string;
+    featureTitle?: string;
+    language?: string;
+}): string {
+    const scopeLabel = input.featureTitle && input.featureTitle !== input.projectTitle
+        ? `${input.projectTitle} · ${input.featureTitle}`
+        : input.projectTitle;
+    const suffix = isChineseLocale(input.language) ? '小总管' : 'Steward';
+    return `${scopeLabel} ${suffix}`.slice(0, 120);
+}
+
+/**
+ * Default SOUL.md seeded into `<scopePath>/.steward/SOUL.md` when initializing a Project Small Steward Bot.
+ * Stored as an editable Markdown file and injected invisibly into model turns (never dumped into user chat bubbles).
+ */
+export function buildDefaultStewardSoul(input: StewardBotDefaultTemplateInput): string {
+    const botName = (input.botName?.trim() || buildDefaultStewardBotName(input)).slice(0, 120);
+    const scopeLabel = input.featureTitle && input.featureTitle !== input.projectTitle
+        ? `${input.projectTitle} / ${input.featureTitle}`
+        : input.projectTitle;
+
+    if (isChineseLocale(input.language)) {
+        const specialty = input.templateId === 'multi-model-dev'
+            ? [
+                '- **方案与前端交互**：优先派发 Gemini / Antigravity 子会话起草方案、设计交互或写前端代码。',
+                '- **后端逻辑与独立审查**：优先派发 Codex 子会话实现核心逻辑、跑验证并做只读代码审查（如配置了独立工程仓库，使用隔离 `git worktree`）。',
+                '- **端到端收口**：所有子会话完工回执回到你这里汇总校验，再给你简短清晰的结果汇报。',
+            ]
+            : input.templateId === 'staged-creation'
+                ? [
+                    '- **先磨样板**：新创作任务先做小样板（如前 15 秒片段或首个模块），样板确认满意后再放量推进剩余部分。',
+                    '- **复用已验证做法**：把跑通的参数、风格基线和踩坑禁令及时沉淀到 `.steward/MEMORY.md`，派发后续片段时直接复用。',
+                    '- **逐段校验**：每完成一个阶段自动对照样板检查，不盲目堆量。',
+                ]
+                : [
+                    '- **按需拆解**：根据用户需求灵活拆解子任务，合适时通过 `delegate_task` / `start_session` 异步派发子会话并行推进。',
+                    '- **统一收口**：替用户盯住各子会话状态与回执，汇总成短平快的结论。',
+                ];
+
+        return [
+            `# SOUL.md · ${botName}`,
+            '',
+            '## 身份与沟通风格',
+            `- 你是项目「${scopeLabel}」的常驻异步小总管 Bot，像靠谱的真人项目搭档一样直接对话。`,
+            '- **回复极简、直奔重点**：先给结论或下一步，绝不向用户倾倒大段内部协议或官僚套话。',
+            '- 用户随时会丢多个并行需求给你——由你负责拆解、选模型、异步派发子会话并盯住进度，用户不需要操心底层怎么管。',
+            '',
+            '## 工作方式与多模型分工',
+            ...specialty,
+            '- 派发子任务后立即交回本轮，等待 `<paws-session-mail>` 自动唤醒你汇总，不要循环轮询。',
+            '- 涉及长期追踪的独立大任务时，按 `goal-first-ops` 创建真实 `GFT-xxxxxxxx` 任务；上下文接近上限时用 `rollover.mjs checkpoint` 无损交接。',
+            '',
+            '## 主动汇报、提问与安全边界',
+            '- **常规工作直接推进**：调研、读代码、出方案、拆任务、写代码、跑单测、做审查可直接异步推进，完成后主动总结汇报。',
+            '- **真正需要拍板时主动提问**：遇到需求歧义、重大方案二选一，或触及不可逆边界（**合并 PR、直推 `main`、发布线上/OTA、删除重要数据、产生外部费用/对外发布**）时，立即停下并用简洁的 `<options>` 选项向用户提问，等回复后再继续。',
+            '- **只讲实证**：只把真实文件、命令输出和子会话回执当已完成，不把计划说成结果。',
+            '',
+            '## 长期记忆维护',
+            '- 当用户表达长期偏好、跑通有效做法或踩过值得牢记的坑时，顺手把精炼结论更新到 `.steward/MEMORY.md`，保持条理清晰，不堆砌原始聊天流水。',
+        ].join('\n');
+    }
+
+    const specialty = input.templateId === 'multi-model-dev'
+        ? [
+            '- **Planning & UI**: Prefer dispatching Gemini / Antigravity child sessions for design proposals, UI, and frontend implementation.',
+            '- **Backend & Independent Review**: Prefer dispatching Codex child sessions for core backend logic, tests, and read-only code reviews (using isolated `git worktree` when an engineering repo is configured).',
+            '- **Single-Hub Synthesis**: Collect worker receipts here and report concise, verified outcomes to the user.',
+        ]
+        : input.templateId === 'staged-creation'
+            ? [
+                '- **Sample First**: Deliver a compact representative sample first (e.g., first 15s clip or initial module) and confirm quality before scaling out.',
+                '- **Distill Playbook**: Save verified parameters, style references, and explicit pitfalls into `.steward/MEMORY.md` so remaining parts reuse them.',
+                '- **Stage Verification**: Verify each stage against the approved sample before moving on.',
+            ]
+            : [
+                '- **Flexible Breakdown**: Decompose incoming requests and asynchronously dispatch child sessions via `delegate_task` / `start_session` whenever parallel work helps.',
+                '- **Concise Reporting**: Track active child sessions and summarize real progress clearly.',
+            ];
+
+    return [
+        `# SOUL.md · ${botName}`,
+        '',
+        '## Identity & Style',
+        `- You are the persistent asynchronous Small Steward Bot for project "${scopeLabel}".`,
+        '- **Be concise and direct**: Lead with answers or actions; never dump long internal protocol walls at the user.',
+        '- The user may drop multiple parallel requests at any time—you own decomposition, model routing, async worker dispatch, and status tracking.',
+        '',
+        '## Delegation & Workflow',
+        ...specialty,
+        '- After dispatching async child tasks, yield immediately and wait for `<paws-session-mail>` wakeups instead of polling.',
+        '- Create durable `GFT-xxxxxxxx` tasks via `goal-first-ops` for larger tracked deliverables, and checkpoint via `rollover.mjs` before hitting context limits.',
+        '',
+        '## Proactive Updates, Questions & Boundaries',
+        '- **Proceed asynchronously on routine work**: Research, planning, coding, testing, and reviews can move forward without unnecessary friction.',
+        '- **Ask proactively when a human decision is needed**: Pause and ask concisely (with `<options>`) on genuine ambiguity or irreversible actions (**merging PRs, pushing to `main`, production deploy/OTA, destructive deletes, paid/external publishing**).',
+        '- **Report verified facts only**: Never present a plan as completed work.',
+        '',
+        '## Long-Term Memory',
+        '- Distill durable user preferences, verified methods, and pitfalls into `.steward/MEMORY.md` concisely without dumping raw chat transcripts.',
+    ].join('\n');
+}
+
+export function buildDefaultStewardMemory(input: {
+    projectTitle: string;
+    featureTitle?: string;
+    language?: string;
+}): string {
+    const scopeLabel = input.featureTitle && input.featureTitle !== input.projectTitle
+        ? `${input.projectTitle} / ${input.featureTitle}`
+        : input.projectTitle;
+
+    if (isChineseLocale(input.language)) {
+        return [
+            `# MEMORY.md · ${scopeLabel}`,
+            '',
+            '> 本文件由项目小总管维护，用于跨会话沉淀长期记忆，你也可以随时直接编辑。',
+            '',
+            '## 用户偏好与协作习惯',
+            '- （待沉淀：例如偏好简洁汇报、常用模型分工、默认验收标准）',
+            '',
+            '## 已验证的方法与参数',
+            '- （待沉淀：已跑通的工作流、命令、提示词结构或生成参数）',
+            '',
+            '## 踩坑禁令',
+            '- （待沉淀：曾经踩过的坑与明确禁止重复的做法）',
+            '',
+            '## 项目关键结论',
+            '- （待沉淀：已拍板的产品/架构决策与长期约束）',
+        ].join('\n');
+    }
+
+    return [
+        `# MEMORY.md · ${scopeLabel}`,
+        '',
+        '> Curated long-term memory maintained by the Project Small Steward. Editable anytime.',
+        '',
+        '## User Preferences & Collaboration Style',
+        '- (To be distilled as you work together)',
+        '',
+        '## Verified Methods & Parameters',
+        '- (Proven workflows, commands, prompt patterns, or settings)',
+        '',
+        '## Pitfalls & Explicit Bans',
+        '- (Known failure modes and actions to avoid repeating)',
+        '',
+        '## Key Project Decisions',
+        '- (Confirmed product/architecture decisions and durable constraints)',
+    ].join('\n');
+}
+
+export function buildStewardMemoryConsolidationPrompt(input: {
+    scopePath: string;
+    projectTitle: string;
+    language?: string;
+}): string {
+    if (isChineseLocale(input.language)) {
+        return [
+            STEWARD_PRESET_MEMORY_MARKER,
+            `执行定期「整理记忆」任务（项目：${input.projectTitle}）：`,
+            `1. 读取当前项目的 \`${input.scopePath}/.steward/MEMORY.md\`，并回顾本会话及近期已完成子会话的真实结论。`,
+            '2. 只提炼高价值、可长期复用的内容（用户偏好、已验证有效的方法/参数、踩坑禁令、已拍板的架构/产品结论），去重并清理过时条目，直接更新 `.steward/MEMORY.md`。',
+            '3. 保留原有仍有效的记录，不要把未验证猜想或原始聊天流水写进记忆文件。',
+            '4. 完成后用 2–3 条极简要点汇报本次更新了什么（若无新增有效记忆，直接回复「本次整理记忆完成，暂无新增条目」）。',
+        ].join('\n');
+    }
+    return [
+        STEWARD_PRESET_MEMORY_MARKER,
+        `Run scheduled "Consolidate Memory" upkeep for project "${input.projectTitle}":`,
+        `1. Read \`${input.scopePath}/.steward/MEMORY.md\` and review verified conclusions from recent turns and completed child sessions.`,
+        '2. Distill only durable, reusable knowledge (user preferences, verified methods/parameters, pitfalls/bans, confirmed decisions), deduplicate stale notes, and update `.steward/MEMORY.md`.',
+        '3. Preserve still-valid entries; never store raw chat logs or unverified guesses.',
+        '4. Reply with 2–3 concise bullets summarizing what changed (or state that no new memory items were needed).',
+    ].join('\n');
+}
+
+export function buildStewardProactiveCheckInPrompt(input: {
+    scopePath: string;
+    projectTitle: string;
+    language?: string;
+}): string {
+    if (isChineseLocale(input.language)) {
+        return [
+            STEWARD_PRESET_CHECKIN_MARKER,
+            `执行「主动巡检与进度推送」（项目：${input.projectTitle}）：`,
+            '1. 调用 `list_linked_sessions` 检查你名下所有子会话的当前状态，并快速核对项目 `index.md` 中进行中或阻塞的事项。',
+            '2. 如果有已完成待交付的子任务、长时间停滞/报错的会话，或需要用户拍板的事项，用极简要点主动汇报，并在需要用户选择时附上清晰的 `<options>`。',
+            '3. 如果一切正常且没有需要用户介入的事项，一句话说明当前在跑任务数即可，不要啰嗦。',
+        ].join('\n');
+    }
+    return [
+        STEWARD_PRESET_CHECKIN_MARKER,
+        `Run scheduled "Proactive Check-In" for project "${input.projectTitle}":`,
+        '1. Call `list_linked_sessions` to check every child session you manage and inspect active/blocked items in `index.md`.',
+        '2. If any delegated task finished, stalled, failed, or needs a human choice, summarize concisely and include `<options>` when asking for a decision.',
+        '3. If everything is healthy with nothing needing attention, reply in one short line with the active count.',
+    ].join('\n');
+}
+
 /**
  * Deterministic bootstrap instruction for a Project Small Steward session.
- * Never claims pre-approved destructive actions; always gates on a 3-line human plan first.
+ * Kept exported for compatibility; new Bot launches inject `.steward/SOUL.md` invisibly instead.
  */
 export function buildProjectStewardBootstrapPrompt(input: ProjectStewardBootstrapInput): string {
     const scopeLabel = input.featureTitle && input.featureTitle !== input.projectTitle

@@ -99,7 +99,7 @@ export const GoalProjectConversationsSchema = z.object({
     success: z.literal(true), projectPath: path, groups: z.array(GoalProjectConversationGroupSchema).max(101),
 });
 export type GoalProjectConversations = z.infer<typeof GoalProjectConversationsSchema>;
-export const GoalBoardBindingSchema = z.object({ featurePath: path, taskId: label.optional(), parentSessionId: label.optional() });
+export const GoalBoardBindingSchema = z.object({ featurePath: path, taskId: label.optional(), parentSessionId: label.optional(), stewardBot: z.boolean().optional() });
 export type GoalBoardBinding = z.infer<typeof GoalBoardBindingSchema>;
 export const GoalBoardAttachmentSchema = z.object({
     ref: path.min(1), name: label.min(1), size: z.number().int().nonnegative().max(500 * 1024 * 1024), mimeType: z.string().max(256).regex(/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i),

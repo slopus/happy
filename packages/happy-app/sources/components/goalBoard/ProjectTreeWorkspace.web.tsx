@@ -68,7 +68,7 @@ import {
     subscribeProjectSessionDeletions,
     writeProjectCache,
 } from '@/sync/projectWorkspaceCache';
-import { machineStartGoalAuthor, sessionUpdateMetadata, type DirectoryEntry } from '@/sync/ops';
+import { machineReadGoalStewardConfig, machineStartGoalAuthor, sessionUpdateMetadata, type DirectoryEntry } from '@/sync/ops';
 import { getDirectoryCache } from '@/components/fileWorkspace/directoryCache';
 import { SessionFileWorkspaceProvider } from '@/components/fileWorkspace/SessionFileWorkspaceProvider';
 import { useFileWorkspace } from '@/components/fileWorkspace/context';
@@ -83,7 +83,9 @@ import { GoalBoardButton as Button } from './GoalBoardButton';
 import { ProjectArchiveTree } from './ProjectArchiveTree';
 import { ProjectConversationActions } from './ProjectConversationActions';
 import { ProjectConversationEmptyState } from './ProjectConversationEmptyState';
-import { ProjectStewardTemplateModal, type ProjectStewardLaunchRequest } from './ProjectStewardTemplateModal';
+import { ProjectStewardBotPanel } from './ProjectStewardBotPanel';
+import { ProjectStewardTemplateModal, type ProjectStewardLaunchRequest, type ProjectStewardTemplateModalProps } from './ProjectStewardTemplateModal';
+type ProjectStewardTemplateModalPropsProfile = ProjectStewardTemplateModalProps['initialProfile'];
 import { getOrCreateStewardAttempt, settleStewardAttempt } from './stewardAttemptState';
 import { ProjectSurfaces } from './ProjectSurfaces';
 import { ProjectTaskDetails } from './ProjectTaskDetails';
@@ -375,12 +377,30 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     latestLocationKeyRef.current = locationKey;
 
     const navEpochRef = React.useRef(0);
+    const internalStewardDirtyRef = React.useRef(false);
+    const stewardPanelDirtyRef = props.stewardPanelDirtyRef ?? internalStewardDirtyRef;
     const navigateSafe = React.useCallback(
         (patch: Parameters<ProjectTreeWorkspaceProps['onNavigate']>[0]) => {
+            const nextFeature = patch.feature ?? patch.project;
+            const changingScope = Boolean(
+                stewardPanelDirtyRef.current
+                && nextFeature
+                && activeFeature?.featurePath
+                && normalizeArchivePath(nextFeature) !== normalizeArchivePath(activeFeature.featurePath),
+            );
+            if (changingScope) {
+                void Modal.confirm(t('projectGoals.stewardUnsavedLeaveTitle'), '').then(confirmed => {
+                    if (!confirmed) return;
+                    stewardPanelDirtyRef.current = false;
+                    navEpochRef.current++;
+                    onNavigate(patch);
+                });
+                return;
+            }
             navEpochRef.current++;
             onNavigate(patch);
         },
-        [onNavigate],
+        [onNavigate, activeFeature?.featurePath],
     );
 
     // Auto-route once when landing on /projects without a feature so the tree workspace immediately activates.
@@ -555,6 +575,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const [actionError, setActionError] = React.useState<string | null>(null);
     const [stewardModalFeature, setStewardModalFeature] = React.useState<ActiveWorkspaceFeature | null>(null);
     const [stewardModalError, setStewardModalError] = React.useState<string | null>(null);
+    const [stewardModalProfile, setStewardModalProfile] = React.useState<ProjectStewardTemplateModalPropsProfile | undefined>(undefined);
+    const [stewardModalProfileLoading, setStewardModalProfileLoading] = React.useState(false);
+    const [stewardModalProfileError, setStewardModalProfileError] = React.useState<string | null>(null);
     const defaultFocusedRef = React.useRef(true);
     const defaultFocusEpochRef = React.useRef(0);
     const focusedRef = props.focusedRef ?? defaultFocusedRef;
@@ -724,13 +747,42 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [actionBusy, offline, readOnly, machineId, props.agent, activeBoards.addLocalGlobalSession, navigateSafe],
     );
 
+    const stewardModalLoadSeqRef = React.useRef(0);
     const handleOpenStewardTemplates = React.useCallback(
         (feature: ActiveWorkspaceFeature) => {
             if (offline || readOnly || !canCreateProjectConversation()) return;
+            const seq = ++stewardModalLoadSeqRef.current;
             setStewardModalError(null);
+            setStewardModalProfileError(null);
+            setStewardModalProfile(undefined);
+            setStewardModalProfileLoading(true);
             setStewardModalFeature(feature);
+            const owner = accountKey();
+            const targetPath = feature.featurePath;
+            void machineReadGoalStewardConfig(machineId, { scopePath: targetPath, language: getCurrentLanguage() }).then(res => {
+                if (!aliveRef.current || seq !== stewardModalLoadSeqRef.current || !accountRuntimeCurrent() || accountKey() !== owner) return;
+                if (!res.success) {
+                    setStewardModalProfileError(res.error);
+                    return;
+                }
+                if (res.initialized) {
+                    setStewardModalProfile({
+                        name: res.profile.name,
+                        templateId: res.profile.templateId,
+                        defaultAgent: res.profile.defaultAgent,
+                        engineeringPath: res.profile.engineeringPath,
+                    });
+                }
+            }).catch(err => {
+                if (!aliveRef.current || seq !== stewardModalLoadSeqRef.current || !accountRuntimeCurrent() || accountKey() !== owner) return;
+                setStewardModalProfileError(err instanceof Error ? err.message : t('projectGoals.sessionUnavailable'));
+            }).finally(() => {
+                if (aliveRef.current && seq === stewardModalLoadSeqRef.current) {
+                    setStewardModalProfileLoading(false);
+                }
+            });
         },
-        [offline, readOnly],
+        [offline, readOnly, machineId],
     );
 
     const handleLaunchStewardTemplate = React.useCallback(
@@ -745,7 +797,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             const epoch = navEpochRef.current;
             const startLocationKey = latestLocationKeyRef.current;
             const startFocusEpoch = focusEpochRef.current;
-            const attemptKey = JSON.stringify([owner, machineId, target.featurePath, request.templateId, request.agent, request.engineeringPath ?? '']);
+            const attemptKey = JSON.stringify([owner, machineId, target.featurePath, request.templateId, request.agent, request.botName ?? '', request.engineeringPath ?? '']);
             const activeAttempt = getOrCreateStewardAttempt(attemptKey, requestId);
             let settled = false;
             try {
@@ -754,6 +806,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     requestId: activeAttempt.requestId,
                     agent: request.agent,
                     stewardTemplate: request.templateId,
+                    ...(request.botName ? { botName: request.botName } : {}),
                     ...(request.engineeringPath ? { engineeringPath: request.engineeringPath } : {}),
                     language: getCurrentLanguage(),
                 });
@@ -792,6 +845,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 setExpandedFeatures(v => ({ ...v, [target.featurePath]: true }));
                 setExpandedGlobals(v => ({ ...v, [target.featurePath]: true }));
                 setActiveCenterTab('chat');
+                setRightOpen(true);
+                setRightTab('steward');
                 navigateSafe(globalChatLocation(target, res.sessionId));
             } catch (err) {
                 if (!settled) {
@@ -2139,6 +2194,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                         }}
                         onEditDelivery={tasks => props.onEditDelivery(activeFeature.featurePath, tasks)}
                         onClearConversation={() => navigateSafe({ conversation: undefined, author: undefined })}
+                        stewardPanelDirtyRef={stewardPanelDirtyRef}
                         onRefresh={async () => {
                             await Promise.all([props.onRefresh(), activeBoards.refreshAll()]);
                         }}
@@ -2260,11 +2316,19 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 scopeTitle={stewardModalFeature?.title ?? activeFeature?.title ?? ''}
                 scopePath={stewardModalFeature?.featurePath ?? activeFeature?.featurePath ?? ''}
                 initialEngineeringPath={stewardModalFeature?.engineeringPath}
+                initialProfile={stewardModalProfile}
+                profileLoading={stewardModalProfileLoading}
+                profileLoadError={stewardModalProfileError}
+                onRetryProfileLoad={stewardModalFeature ? () => handleOpenStewardTemplates(stewardModalFeature) : undefined}
                 defaultAgent={props.agent}
                 busy={actionBusy}
                 error={stewardModalError}
                 onClose={() => {
+                    stewardModalLoadSeqRef.current++;
                     setStewardModalFeature(null);
+                    setStewardModalProfile(undefined);
+                    setStewardModalProfileLoading(false);
+                    setStewardModalProfileError(null);
                     setStewardModalError(null);
                 }}
                 onLaunch={handleLaunchStewardTemplate}
@@ -2310,6 +2374,7 @@ type ActiveFeatureStageProps = {
     onExecuteTask: () => void;
     onEditDelivery: (tasks: GoalTask[]) => void;
     onClearConversation: () => void;
+    stewardPanelDirtyRef: React.MutableRefObject<boolean>;
     onRefresh: () => Promise<void>;
 };
 
@@ -2491,6 +2556,18 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
     );
     const resolvedChatWidth = chatSplitWidth ? Math.min(maxChatSplitWidth, Math.max(minChatWidth, chatSplitWidth)) : undefined;
 
+    const stewardPanelDirtyRef = props.stewardPanelDirtyRef;
+    const guardLeaveStewardPanel = React.useCallback(async (action: () => void) => {
+        if (props.rightTab !== 'steward' || !stewardPanelDirtyRef.current) {
+            action();
+            return;
+        }
+        const confirmed = await Modal.confirm(t('projectGoals.stewardUnsavedLeaveTitle'), '');
+        if (!confirmed) return;
+        stewardPanelDirtyRef.current = false;
+        action();
+    }, [props.rightTab, stewardPanelDirtyRef]);
+
     const chatSection = (
         <View
             testID="project-tree-chat-pane"
@@ -2563,8 +2640,10 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                             onDraft={appendDraft}
                             onOpenStewardTemplates={!task && !readOnly && !offline && canCreateProjectConversation() ? () => props.onOpenStewardTemplates(feature) : undefined}
                             onFiles={() => {
-                                props.setRightOpen(true);
-                                props.setRightTab('files');
+                                void guardLeaveStewardPanel(() => {
+                                    props.setRightOpen(true);
+                                    props.setRightTab('files');
+                                });
                             }}
                         />
                     )}
@@ -2580,40 +2659,71 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                     startLabel={t(knownSessions.length ? 'projectGoals.continueChat' : 'projectGoals.openChat')}
                     disabled={busy || (!knownSessions.length && (offline || !canCreateProjectConversation()))}
                     onFiles={() => {
-                        props.setRightOpen(true);
-                        props.setRightTab('files');
+                        void guardLeaveStewardPanel(() => {
+                            props.setRightOpen(true);
+                            props.setRightTab('files');
+                        });
                     }}
                 />
             )}
         </View>
     );
 
+    const keepRightPanelMounted = layout.showRightPanel || (props.rightOpen && props.rightTab === 'steward');
     const rightPanel = (
         <View
             testID="project-tree-right-panel"
             style={[
                 styles.rightPanel,
                 { width: rightWidth, marginLeft: projectPanelGap, backgroundColor: surface },
+                !layout.showRightPanel && styles.hiddenPane,
             ]}
         >
             <View style={styles.rightHeader}>
                 <View style={styles.rightTabsWrap}>
                     <PanelTabs
                         activeTab={props.rightTab}
-                        onTabChange={val => props.setRightTab(val as RightInspectorTab)}
+                        onTabChange={val => {
+                            const next = val as RightInspectorTab;
+                            if (next === props.rightTab) return;
+                            void guardLeaveStewardPanel(() => props.setRightTab(next));
+                        }}
                         testIDPrefix="project-tree-right"
                         tabs={[
                             { key: 'task', label: task ? copy.taskTab : copy.overviewTab, icon: task ? 'reader-outline' : 'compass-outline' },
+                            { key: 'steward', label: copy.stewardTab, icon: 'sparkles-outline' },
                             { key: 'files', label: copy.filesTab, icon: 'folder-outline' },
                         ]}
                     />
                 </View>
-                <Button variant="toolbar" label={copy.toggleRightPanel} onPress={() => props.setRightOpen(false)} testID="tree-close-right-panel">
+                <Button variant="toolbar" label={copy.toggleRightPanel} onPress={() => { void guardLeaveStewardPanel(() => props.setRightOpen(false)); }} testID="tree-close-right-panel">
                     <Ionicons name="close" size={16} color={theme.colors.textSecondary} />
                 </Button>
             </View>
 
-            {props.rightTab === 'files' ? (
+            {props.rightTab === 'steward' ? (
+                <ProjectStewardBotPanel
+                    machineId={machineId}
+                    scopePath={feature.featurePath}
+                    projectTitle={feature.projectTitle}
+                    featureTitle={feature.isDirect ? undefined : feature.title}
+                    engineeringPath={feature.engineeringPath}
+                    activeSession={liveSession}
+                    offline={offline}
+                    readOnly={readOnly}
+                    revision={props.revision}
+                    onOpenStewardTemplates={() => props.onOpenStewardTemplates(feature)}
+                    onDirtyChange={dirty => { stewardPanelDirtyRef.current = dirty; }}
+                    onDraftPrompt={(prompt, targetSessionId) => {
+                        setDraftInsertRequest({
+                            sessionId: targetSessionId,
+                            text: prompt,
+                            requestId: `steward-memory-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                        });
+                        props.setActiveCenterTab('chat');
+                    }}
+                />
+            ) : props.rightTab === 'files' ? (
                 <View style={styles.flexOne}>
                     {task && (
                         <View style={styles.fsScopeBar}>
@@ -2947,16 +3057,22 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                                 variant="toolbar"
                                 selected={props.rightOpen}
                                 label={copy.toggleRightPanel}
-                                onPress={() => props.setRightOpen(v => !v)}
+                                onPress={() => {
+                                    if (props.rightOpen) {
+                                        void guardLeaveStewardPanel(() => props.setRightOpen(false));
+                                    } else {
+                                        props.setRightOpen(true);
+                                    }
+                                }}
                                 testID="tree-toggle-right-panel"
                             >
                                 <Ionicons
-                                    name={props.rightTab === 'files' ? 'folder-outline' : task ? 'reader-outline' : 'compass-outline'}
+                                    name={props.rightTab === 'files' ? 'folder-outline' : props.rightTab === 'steward' ? 'sparkles-outline' : task ? 'reader-outline' : 'compass-outline'}
                                     size={15}
                                     color={props.rightOpen ? theme.colors.textLink : theme.colors.textSecondary}
                                 />
                                 <Text style={[styles.headerActionText, props.rightOpen && { color: theme.colors.textLink }]}>
-                                    {props.rightTab === 'files' ? copy.filesTab : task ? copy.taskTab : copy.overviewTab}
+                                    {props.rightTab === 'files' ? copy.filesTab : props.rightTab === 'steward' ? copy.stewardTab : task ? copy.taskTab : copy.overviewTab}
                                 </Text>
                             </Button>
                         )}
@@ -2988,8 +3104,10 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                                 sessionId={verifiedConversationId ?? ''}
                                 fileTreeExpanded={props.rightOpen && props.rightTab === 'files'}
                                 onToggleFileTree={() => {
-                                    props.setRightOpen(true);
-                                    props.setRightTab(current => (current === 'files' ? 'task' : 'files'));
+                                    void guardLeaveStewardPanel(() => {
+                                        props.setRightOpen(true);
+                                        props.setRightTab(current => (current === 'files' ? 'task' : 'files'));
+                                    });
                                 }}
                             />
                         </View>
@@ -2997,7 +3115,7 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                 </View>
             </View>
 
-            {layout.showRightPanel && rightPanel}
+            {keepRightPanelMounted ? rightPanel : null}
         </View>
     );
 }

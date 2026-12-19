@@ -309,6 +309,7 @@ describe('codex fork ops', () => {
             {
                 directory: '/tmp/old-project',
                 targetDirectory: '/tmp/new-project',
+                sourceSessionId: 'happy-source',
                 claudeSessionId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
             },
         );

@@ -61,6 +61,19 @@ describe('getSessionForkSource', () => {
             },
         } as any)).toBeNull();
     });
+
+    it('disables native Codex fork for Steward Bot sessions to prevent private memory leakage', () => {
+        expect(getSessionForkSource({
+            id: 'bot-codex',
+            metadata: {
+                flavor: 'codex',
+                machineId: 'machine-1',
+                path: '/tmp/project',
+                codexThreadId: 'thread-bot',
+                goalBoard: { featurePath: '/goals/project', stewardBot: true },
+            },
+        } as any)).toBeNull();
+    });
 });
 
 for (const flavor of ['gemini', 'antigravity']) {

@@ -34,9 +34,11 @@ function resolveDotColor(theme: ReturnType<typeof useUnistyles>['theme'], tone: 
 export const SessionAutomationsSection = React.memo(function SessionAutomationsSection({
     session,
     onNavigateAway,
+    onBeforeNavigateAway,
 }: {
     session: Session;
     onNavigateAway?: () => void;
+    onBeforeNavigateAway?: () => Promise<boolean>;
 }) {
     const { theme } = useUnistyles();
     const router = useRouter();
@@ -112,9 +114,15 @@ export const SessionAutomationsSection = React.memo(function SessionAutomationsS
     }, [session.id]);
 
     const openScheduledTasksSettings = React.useCallback(() => {
-        onNavigateAway?.();
-        router.push('/scheduled-tasks' as any);
-    }, [onNavigateAway, router]);
+        void (async () => {
+            if (onBeforeNavigateAway) {
+                const allowed = await onBeforeNavigateAway();
+                if (!allowed) return;
+            }
+            onNavigateAway?.();
+            router.push('/scheduled-tasks' as any);
+        })();
+    }, [onBeforeNavigateAway, onNavigateAway, router]);
 
     const handleSaved = React.useCallback((taskId: string, webhookResult?: ConfigureWebhookResult) => {
         // When a webhook task is created with a one-time token from the right panel, hand off

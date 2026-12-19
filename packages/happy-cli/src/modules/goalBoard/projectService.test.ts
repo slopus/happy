@@ -1059,7 +1059,7 @@ describe('project small steward launch and engineering root association', () => 
         expect(projects.find(p => p.projectPath === join(f.root, 'direct'))?.engineeringPath).toBeUndefined();
     });
 
-    it('launches a template small steward in an authorized Git/declared engineering root, binds it to Goal First scope and appears in scopeHistory and conversations', async () => {
+    it('launches a template small steward in an authorized Git/declared engineering root, initializes .steward/ without dumping a chat prompt wall, binds it to Goal First scope and appears in scopeHistory and conversations', async () => {
         const f = await fixture();
         const repoDir = join(f.home, 'repo-happy');
         await mkdir(repoDir, { recursive: true });
@@ -1069,6 +1069,7 @@ describe('project small steward launch and engineering root association', () => 
             requestId: 'steward-dev-1',
             agent: 'antigravity' as const,
             stewardTemplate: 'multi-model-dev' as const,
+            botName: 'Happy 小总管',
             engineeringPath: repoDir,
             language: 'zh-Hans',
         };
@@ -1079,20 +1080,20 @@ describe('project small steward launch and engineering root association', () => 
         expect(f.deps.spawn).toHaveBeenCalledWith({
             directory: repoDir,
             agent: 'antigravity',
+            stewardBotScopePath: f.feature,
             approvedNewDirectoryCreation: false,
         });
-        expect(f.deps.send).toHaveBeenCalledTimes(1);
-        expect(f.deps.send).toHaveBeenCalledWith(
-            'session-1',
-            expect.stringContaining('极简 3 行分工计划'),
-            expect.stringMatching(/^goal-steward:/),
-        );
-        expect(f.deps.send).toHaveBeenCalledWith(
-            'session-1',
-            expect.stringContaining(repoDir),
-            expect.any(String),
-        );
+        // Bot persona/memory are stored in .steward/ and injected invisibly — zero 600-word prompt wall sent into chat.
+        expect(f.deps.send).not.toHaveBeenCalled();
         expect(f.deps.changed).toHaveBeenCalled();
+
+        const botConfig = await f.service.stewardConfigRead({ scopePath: f.feature, language: 'zh-Hans' });
+        expect(botConfig.success).toBe(true);
+        expect(botConfig.initialized).toBe(true);
+        expect(botConfig.profile.name).toBe('Happy 小总管');
+        expect(botConfig.profile.engineeringPath).toBe(repoDir);
+        expect(botConfig.soul).toContain('SOUL.md');
+        expect(botConfig.memory).toContain('MEMORY.md');
 
         // Simulate daemon history returning the session with its real engineering cwd.
         f.history.push({
@@ -1111,16 +1112,53 @@ describe('project small steward launch and engineering root association', () => 
         const featureGroup = convGroups.find(g => g.scopePath === f.feature);
         expect(featureGroup?.sessions.map(s => s.sessionId)).toContain('session-1');
 
-        // Replaying with identical parameters after restart returns the verified completed session without double-send.
+        // Replaying with identical parameters after restart returns the verified completed session without double-spawn.
         expect(await f.make().stewardAuthor(input)).toEqual(first);
         expect(f.deps.spawn).toHaveBeenCalledTimes(1);
-        expect(f.deps.send).toHaveBeenCalledTimes(1);
+        expect(f.deps.send).not.toHaveBeenCalled();
 
         // Reusing the same requestId with different parameters fails closed.
         expect(await f.make().stewardAuthor({ ...input, stewardTemplate: 'blank' })).toMatchObject({
             type: 'error',
             errorMessage: expect.stringContaining('different launch parameters'),
         });
+
+        // Editing SOUL.md and MEMORY.md via stewardConfigWrite uses optimistic revision checks and rejects invalid engineeringPath.
+        const saved = await f.service.stewardConfigWrite({
+            scopePath: f.feature,
+            expectedRevision: botConfig.revision,
+            profile: {
+                name: 'Happy 研发管家',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'codex',
+                engineeringPath: repoDir,
+                proactivePush: true,
+            },
+            soul: '# SOUL.md\n自定义极简风格',
+            memory: '# MEMORY.md\n- 记住这条规则',
+        });
+        expect(saved.success).toBe(true);
+        // Replaying the original stewardAuthor requestId AFTER editing profile.json must NOT revert the updated name/config!
+        expect(await f.make().stewardAuthor({ ...input, botName: 'Old Launch Name' })).toMatchObject({
+            type: 'error',
+            errorMessage: expect.stringContaining('different launch parameters'),
+        });
+        expect(await f.make().stewardAuthor(input)).toEqual({ type: 'success', sessionId: 'session-1' });
+        const afterReplayConfig = await f.service.stewardConfigRead({ scopePath: f.feature });
+        expect(afterReplayConfig.profile.name).toBe('Happy 研发管家');
+        const stale = await f.service.stewardConfigWrite({
+            scopePath: f.feature,
+            expectedRevision: botConfig.revision,
+            profile: {
+                name: 'Stale',
+                templateId: 'blank',
+                defaultAgent: 'codex',
+                proactivePush: true,
+            },
+            soul: '# Stale',
+            memory: '# Stale',
+        });
+        expect(stale).toMatchObject({ success: false, code: 'CONFLICT' });
     });
 
     it('rejects legacy engineeringPath injection, relative/arbitrary engineering directories, and refuses fake success on failed/in-flight steward replay', async () => {
@@ -1185,25 +1223,24 @@ describe('project small steward launch and engineering root association', () => 
         expect(taskChat).toEqual({ type: 'success', sessionId: 'session-2' });
         expect(f.deps.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'antigravity', directory: f.taskDirectory }));
 
-        // Failed prompt send must NOT return fake success on replay; it stays uncertain without double-spawning or double-sending.
-        const failingSend = vi.fn(async () => { throw new Error('send lost'); });
-        const f2 = await fixture({ send: failingSend });
+        // Failed spawn must NOT return fake success on replay; it stays uncertain without double-spawning.
+        const failingSpawn = vi.fn(async () => ({ type: 'error' as const, errorMessage: 'spawn lost' }));
+        const f2 = await fixture({ spawn: failingSpawn });
         const failed = await f2.service.stewardAuthor({
             scopePath: f2.feature,
             requestId: 'steward-fail',
             agent: 'codex',
             stewardTemplate: 'staged-creation',
         });
-        expect(failed).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('uncertain') });
+        expect(failed).toMatchObject({ type: 'error', errorMessage: 'spawn lost' });
         const replayed = await f2.make().stewardAuthor({
             scopePath: f2.feature,
             requestId: 'steward-fail',
             agent: 'codex',
             stewardTemplate: 'staged-creation',
         });
-        expect(replayed).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('uncertain') });
-        expect(f2.deps.spawn).toHaveBeenCalledTimes(1);
-        expect(failingSend).toHaveBeenCalledTimes(1);
+        expect(replayed).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('unknown') });
+        expect(failingSpawn).toHaveBeenCalledTimes(1);
 
         // Immutable rollover records under rollovers/ cannot be overwritten via archive file write.
         await f.put(join(f.taskDirectory, 'rollovers/cp-immutable.md'), '# immutable checkpoint\n');
@@ -1214,10 +1251,12 @@ describe('project small steward launch and engineering root association', () => 
             content: '# tampered\n',
         }, 'write')).rejects.toThrow('Immutable rollover records');
 
-        // Registering handlers exposes explicit goalProjectStewardAuthor capability.
+        // Registering handlers exposes explicit Steward Bot RPC capabilities.
         const handlers = new Map<string, (input: unknown) => Promise<any>>();
         const registered = registerProjectGoalHandlers({ registerHandler: (name, handler) => handlers.set(name, handler) }, f.deps);
         cleanups.push(() => registered.dispose());
         expect(handlers.has('goalProjectStewardAuthor')).toBe(true);
+        expect(handlers.has('goalProjectStewardConfigRead')).toBe(true);
+        expect(handlers.has('goalProjectStewardConfigWrite')).toBe(true);
     });
 });
