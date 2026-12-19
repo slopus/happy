@@ -14,7 +14,7 @@
     <string name="compute_empty_manage">Añade un ordenador para que los agentes tengan dónde trabajar.</string>
     <string name="compute_empty_use">Ningún ordenador se ha unido aún a este servidor. Puedes añadir uno privado propio.</string>
     <string name="compute_computers_title">Ordenadores</string>
-    <string name="compute_computers_footer_manage">Los agentes eligen un ordenador y se unen a él. Los agentes de cualquier miembro pueden usar un ordenador compartido; uno privado, solo los de su dueño.</string>
+    <string name="compute_computers_footer_manage">Los agentes eligen un ordenador y se unen a él. Los agentes de cualquier miembro pueden usar un ordenador compartido; uno privado, solo los de su titular.</string>
     <string name="compute_computers_footer_use">Los agentes eligen un ordenador y se unen a él. Puedes añadir un ordenador privado propio.</string>
     <string name="compute_no_computers">Aún no se ha unido ningún ordenador.</string>
     <string name="compute_add">Añadir ordenador</string>
@@ -31,7 +31,7 @@
     <string name="compute_access_member_footer">Los ordenadores compartidos requieren permiso para gestionar ordenadores. Puedes añadir un ordenador privado propio.</string>
     <string name="compute_yours">Tuyo</string>
     <string name="compute_owner_named">De %1$s</string>
-    <string name="compute_owner_member">De un miembro</string>
+    <string name="compute_owner_member">De alguien del equipo</string>
     <plurals name="compute_agents_count">
         <item quantity="one">%1$d de %2$d agente</item>
         <item quantity="many">%1$d de %2$d agentes</item>
@@ -59,7 +59,7 @@
     <string name="compute_create_failed">No hay comando de instalación</string>
     <string name="compute_no_command">Happy Cloud no envió un comando de instalación.</string>
     <string name="compute_create">Crear comando de instalación</string>
-    <string name="compute_install_shared">Ejecútalo como administrador en el ordenador que usarán los agentes del servidor. Instala el supervisor de Happy para todo el sistema y une el ordenador como compartido.</string>
+    <string name="compute_install_shared">Ejecútalo con privilegios de administración en el ordenador que usarán los agentes del servidor. Instala el supervisor de Happy para todo el sistema y une el ordenador como compartido.</string>
     <string name="compute_install_private">Ejecútalo en tu propio ordenador, con tu sesión. Instala el supervisor de Happy y une el ordenador como tuyo.</string>
     <string name="compute_command_note">El comando funciona una sola vez y contiene un secreto, así que mantenlo en privado.</string>
     <string name="compute_expires">Caduca el %1$s</string>

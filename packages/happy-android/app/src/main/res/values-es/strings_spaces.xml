@@ -19,7 +19,7 @@
     <string name="spaces_confirm_publish">Todas las personas con acceso a «%1$s» verán esta versión.</string>
     <string name="spaces_confirm_discard">¿Descartar el borrador de «%1$s»? Esta acción no se puede deshacer.</string>
     <string name="spaces_everyone">Todas las personas del servidor</string>
-    <string name="spaces_only_owner">Solo el propietario tiene acceso.</string>
+    <string name="spaces_only_owner">Solo su titular tiene acceso.</string>
     <string name="spaces_memory">Acceso a la memoria</string>
     <string name="spaces_memory_preview">Memoria de la vista previa</string>
     <string name="spaces_memory_missing">La memoria no está instalada en este servidor.</string>

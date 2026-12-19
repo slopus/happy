@@ -46,7 +46,7 @@
     <string name="cloud_chat_step_plugins_body">Abre cada servicio para iniciar sesión. Puedes añadir más en Ajustes.</string>
     <string name="cloud_chat_step_plugins_primary">Elegir herramientas</string>
     <string name="cloud_chat_step_plugins_skipped">Añádelas más tarde en Ajustes.</string>
-    <string name="cloud_chat_step_teammates_title">Compañeros</string>
+    <string name="cloud_chat_step_teammates_title">Equipo</string>
     <string name="cloud_chat_step_teammates_body">Crea un enlace de invitación para enviar. Cada persona entra con su propia cuenta.</string>
     <string name="cloud_chat_step_teammates_primary">Compartir enlace</string>
     <string name="cloud_chat_step_teammates_busy">Compartiendo</string>
@@ -72,7 +72,7 @@
     <string name="cloud_chat_found_imported">Importado</string>
     <string name="cloud_chat_found_failed">No se pudo importar.</string>
     <string name="cloud_chat_step_profile_title">Tu nombre</string>
-    <string name="cloud_chat_step_profile_body">Así te verán aquí tus compañeros y los agentes.</string>
+    <string name="cloud_chat_step_profile_body">Así te verán aquí tu equipo y los agentes.</string>
     <string name="cloud_chat_step_profile_primary">Añadir tu nombre</string>
     <string name="cloud_chat_step_card_primary">Añadir una tarjeta</string>
     <string name="cloud_chat_step_credit_primary">Añadir crédito</string>

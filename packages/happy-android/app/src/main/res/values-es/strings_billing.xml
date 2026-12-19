@@ -26,7 +26,7 @@
     <string name="billing_entry_other">Movimiento</string>
     <string name="billing_actor_operator">Operador</string>
     <string name="billing_actor_agent">Un agente</string>
-    <string name="billing_actor_member">Un miembro</string>
+    <string name="billing_actor_member">Alguien del equipo</string>
     <string name="billing_subscription">Suscripción</string>
     <string name="billing_subscriptions">Suscripciones</string>
     <string name="billing_sub_attention">Requieren atención</string>
