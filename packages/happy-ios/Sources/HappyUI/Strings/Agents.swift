@@ -15,8 +15,8 @@ extension Strings {
     // (commandPaletteResults.ts `actionRows`).
     public static let quickActions = "Quick actions"
     public static let settingsResults = "Settings"
-    public static let newWork = "New thread"
-    public static let newWorkWithPicture = "New thread with a picture"
+    public static let newWork = "New Tab"
+    public static let newWorkWithPicture = "New Tab with a picture"
     public static let openSettingsAction = "Open settings"
     /// `happyAgentSpaceLabel`: work is "New" until it has a name.
     public static let untitled = "New"
@@ -38,7 +38,7 @@ extension Strings {
     public static func filesNotSent(_ names: [String]) -> String {
         names.count == 1 ? "\(names[0]) wasn't attached" : "\(names.count) files weren't attached"
     }
-    public static let closeNewWork = "Close new thread"
+    public static let closeNewWork = "Close New Tab"
     public static let leaveTask = "Leave task"
     /// A Surface's, as desktop's menu says it.
     public static let leaveSurface = "Leave"
