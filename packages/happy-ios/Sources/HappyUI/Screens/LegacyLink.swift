@@ -38,6 +38,8 @@ final class LegacyLink {
     /// (`Connectivity`); nil while it is up or nothing was found.
     private(set) var problem: ConnectivityProblem?
     private var diagnosing: Task<Void, Never>?
+    /// When the socket last went down; nil while it is connected.
+    private var awaySince: Date?
 
     private init(session: AccountSession) {
         self.session = session
@@ -73,18 +75,26 @@ final class LegacyLink {
 
     var headerState: LinkState { Self.headerState(status: status, catchingUp: catchingUp, network: network, problem: problem) }
 
-    /// The socket failed: the network is checked, again on each failed
-    /// try once the last check has aged (`Connectivity.freshFor`). What it
-    /// found stands through the next try, until the socket connects.
+    /// The socket failed: once it has stayed down `Connectivity.checkAfter`,
+    /// the network is checked, again on each failed try once the last check
+    /// has aged (`Connectivity.freshFor`). An ordinary reconnect is back
+    /// before then and says only "connecting…". What a check found stands
+    /// through the next try, until the socket connects.
     private func diagnose() {
         switch status {
         case .connected:
             diagnosing?.cancel(); diagnosing = nil
             if problem != nil { problem = nil }
+            awaySince = nil
             HappyCore.Connectivity.shared.connected()
         case .error, .disconnected:
+            let since = awaySince ?? .now
+            awaySince = since
             guard network, diagnosing == nil else { return }
             diagnosing = Task { [weak self] in
+                let delay = HappyCore.Connectivity.checkDelay(awaySince: since, now: .now)
+                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                guard !Task.isCancelled, let status = self?.status, status != .connected else { return }
                 let found = await HappyCore.Connectivity.shared.diagnose()
                 guard let self, !Task.isCancelled else { return }
                 diagnosing = nil

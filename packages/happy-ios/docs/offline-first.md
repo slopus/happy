@@ -197,7 +197,13 @@ account is there. What the network can't fix (a pairing to redo, a
 sign-in that ended, an update to install) home's notice says, in its own
 words, while the headers say "Connecting…".
 
-**The network is blamed, never the server.** A link that failed is
+**An ordinary reconnect says only "Connecting…".** Back from the
+background, a deploy, a daemon restarting: a link that comes back within
+ten seconds (`Connectivity.checkAfter`) shows no notice and is never
+checked, so nothing blames a network that is fine. Only a link still away
+after that is checked.
+
+**The network is blamed, never the server.** A link that stays away is
 checked (`Connectivity.diagnose`): no path is offline; otherwise Apple's
 captive-portal page (`http://captive.apple.com/hotspot-detect.html`) is
 loaded without following redirects. Anything but its "Success" is a

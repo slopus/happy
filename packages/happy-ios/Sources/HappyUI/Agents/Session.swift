@@ -122,6 +122,8 @@ final class Session {
     /// (`Connectivity`); nil while it is up or nothing was found.
     private(set) var connectivity: ConnectivityProblem?
     private var diagnosing: Task<Void, Never>?
+    /// When the stream last went down; nil while it is up.
+    private var awaySince: Date?
     /// The link as it is (`headerState(status:snapshot:network:)`), and as
     /// headers show it: home's title and every chat's subtitle watch
     /// `link` (`watchHeader`), so they change together, debounced.
@@ -510,8 +512,10 @@ final class Session {
         .home(snapshot, network: network, problem: problem)
     }
 
-    /// The stream down after a try: the network is checked, again on
-    /// each retry once the last check has aged (`Connectivity.freshFor`).
+    /// The stream down after a try: once it has stayed down
+    /// `Connectivity.checkAfter`, the network is checked, again on each
+    /// retry once the last check has aged (`Connectivity.freshFor`). An
+    /// ordinary reconnect is back before then and says only "connecting…".
     /// A computer reached directly that doesn't answer may just be asleep,
     /// so only a Happy Cloud server's link says the network blocks it.
     private func diagnose(_ snapshot: HomeSnapshot) {
@@ -519,11 +523,18 @@ final class Session {
             diagnosing?.cancel(); diagnosing = nil
             HappyCore.Connectivity.shared.connected()
             connectivity = nil
+            awaySince = nil
             return
         }
-        guard snapshot.reconnecting, networkPath, diagnosing == nil else { return }
+        guard snapshot.reconnecting else { return }
+        let since = awaySince ?? .now
+        awaySince = since
+        guard networkPath, diagnosing == nil else { return }
         let cloud = isCloud
         diagnosing = Task { [weak self] in
+            let delay = HappyCore.Connectivity.checkDelay(awaySince: since, now: .now)
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled, self?.home.live == false else { return }
             let found = await HappyCore.Connectivity.shared.diagnose()
             guard let self, !Task.isCancelled else { return }
             diagnosing = nil
