@@ -340,19 +340,28 @@ public enum OnboardingChatLayout {
     public static func follow(content: CGFloat, kept: CGFloat, batch: CGFloat?, batchTop: CGFloat?, last: CGFloat?,
                               offset: CGFloat, frame: CGFloat, top: CGFloat, bottom: CGFloat) -> (height: CGFloat, offset: CGFloat) {
         let visible = max(0, frame - top - bottom)
-        let height = max(kept, content, batch.map { $0 + (1 - Metrics.anchor) * visible } ?? 0)
+        // What is in sight now stays reachable: the room under it never shrinks (the keyboard going).
+        var height = max(kept, content, batch.map { $0 + (1 - Metrics.anchor) * visible } ?? 0, offset + frame - bottom)
         var wanted = offset
         var reach = -top
         if let last { reach = max(reach, last + Metrics.bottom - (frame - bottom)) }
         if let batchTop {
             reach = max(reach, batchTop - top - Metrics.anchor * visible)
+            // A tall batch goes far enough now for the answer and the dots after it, so they never raise it later.
+            if let last { reach = max(reach, last + Self.answered + Metrics.bottom - (frame - bottom)) }
             // A batch taller than what's in sight shows its start.
             reach = min(reach, batchTop - top - Metrics.top)
+            // The room to go that far is added with the batch.
+            height = max(height, reach + frame - bottom)
         }
         wanted = max(wanted, reach)
         let most = max(-top, height + bottom - frame)
         return (height, min(max(wanted, -top), most))
     }
+
+    /// What comes under the agent's batch once it is answered: a turn's
+    /// gap, a line's bubble, a turn's gap and the dots.
+    static let answered: CGFloat = Metrics.turnGap + Metrics.optionHeight + Metrics.turnGap + Metrics.typing.height
 
     /// The room over the transcript's first row: what is in sight at
     /// `anchor` of the way down, so the agent's first words come in where
