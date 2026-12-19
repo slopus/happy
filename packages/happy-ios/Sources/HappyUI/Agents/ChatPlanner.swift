@@ -272,6 +272,7 @@ actor ChatPlanner {
         }
         if case .actionResult(let result) = item.role { return actionResult(item, result: result, key: key) }
         if case .formAnswer = item.role { return formAnswer(item, key: key) }
+        if case .formRecord(let record) = item.role { return formRecord(item, record: record, key: key) }
         if case .own(let explanation, let run) = item.role {
             if let run { return pipelineNotice(item, run: run, key: key) }
             return own(item, explanation: explanation, key: key, opened: opened, syntax: syntax)
@@ -535,7 +536,7 @@ actor ChatPlanner {
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, fromAnotherPerson: other, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .thinking, .divider, .configuration, .service, .call:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -1150,6 +1151,34 @@ actor ChatPlanner {
         var items: [ChatDrawItem] = [.icon(tile.icon, size: AgentMessageLayout.Metrics.glyph, frame: layout.glyph, tint: tile.ink)]
         items.append(.text(ChatTextLayout(lineText, width: layout.text.width, maxLines: 1), layout.text))
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: line)
+    }
+
+    /// A resolved GenUI Forms request (`FormRecord`): its outcome's glyph,
+    /// what it asked, and who answered it, when and where ("Approved by
+    /// Steve · 3:41 PM · iPhone"), or how it ran out.
+    static func formRecord(_ item: ChatItem, record: FormRecord, key: Key) -> ChatRowPlan {
+        let environment = key.environment
+        let (glyph, tint): (String, ColorToken) = switch record.outcome {
+        case .approved: ("checkmark-circle", Palette.success)
+        case .denied: ("close-circle", Palette.textDestructive)
+        case .answered: ("checkmark-circle", Palette.textSecondary)
+        case .expired: ("hourglass-outline", Palette.textSecondary)
+        case .canceled: ("close-circle", Palette.textSecondary)
+        }
+        let titleText = ChatTextStyles.activityText.string(record.title, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment)
+        let lineText = ChatTextStyles.activityVerb.string(record.line, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment)
+        let titleWidth = ChatTextLayout(unwrapped: titleText).size.width
+        let lineWidth = ChatTextLayout(unwrapped: lineText).size.width
+        var layout = AgentMessageLayout(width: key.width, maxContentWidth: key.maxContentWidth, verbWidth: titleWidth, textWidth: lineWidth, opens: false, body: nil)
+        // Who, when and where is the record: the title gives way to it.
+        if layout.text.width < lineWidth {
+            layout = AgentMessageLayout(width: key.width, maxContentWidth: key.maxContentWidth, verbWidth: max(48, (layout.verb?.width ?? 0) - (lineWidth - layout.text.width)),
+                                        textWidth: lineWidth, opens: false, body: nil)
+        }
+        var items: [ChatDrawItem] = [.icon(.ionicons(glyph), size: AgentMessageLayout.Metrics.glyph, frame: layout.glyph, tint: tint)]
+        if let frame = layout.verb { items.append(.text(ChatTextLayout(titleText, width: frame.width, maxLines: 1), frame)) }
+        items.append(.text(ChatTextLayout(lineText, width: layout.text.width, maxLines: 1), layout.text))
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: "\(record.title). \(record.line)")
     }
 
     /// An agent's conversation's runs, as a DM's (`MessagingRules.startsGroup`):

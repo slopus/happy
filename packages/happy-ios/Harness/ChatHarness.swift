@@ -109,6 +109,30 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if arguments.contains("-chatDark") { window.overrideUserInterfaceStyle = .dark }
         if arguments.contains("-chatLight") { window.overrideUserInterfaceStyle = .light }
         #if DEBUG || HAPPY_FIXTURES
+        // `-forms pending|resolved|trust|home`: GenUI Forms from fixtures, for any screen.
+        if let index = arguments.firstIndex(of: "-forms"), arguments.indices.contains(index + 1), let set = FormFixtures.Set(rawValue: arguments[index + 1]) {
+            let now = Date().timeIntervalSince1970 * 1000
+            var forms = FormFixtures.forms(set, agentId: "harness", now: now)
+            // `-formsOnly <id,id>`: just those forms.
+            if let flag = arguments.firstIndex(of: "-formsOnly"), arguments.indices.contains(flag + 1) {
+                let ids = arguments[flag + 1].split(separator: ",").map(String.init)
+                forms = forms.filter { ids.contains($0.id) }
+            }
+            // `-formsExpireIn <seconds>`: the first form that expires runs out that soon.
+            if let flag = arguments.firstIndex(of: "-formsExpireIn"), arguments.indices.contains(flag + 1), let seconds = Double(arguments[flag + 1]),
+               let index = forms.firstIndex(where: { $0.isPending && $0.expiresAt != nil }) {
+                forms[index].expiresAt = now + seconds * 1000
+            }
+            FormInbox.shared.connect(FixtureFormTransport(forms: forms, expires: !arguments.contains("-formsStill")))
+            // `-formsAnswerInbox`: the first form is answered elsewhere (another device), not through the tray.
+            if arguments.contains("-formsAnswerInbox") {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2.5))
+                    guard let form = FormOrder.tray(forms).first, let action = form.actions.first(where: { $0.style == .primary }) ?? form.actions.first else { return }
+                    _ = await FormInbox.shared.answer(form, FormAnswer(action: action.id, values: [:], device: FormDevice.current))
+                }
+            }
+        }
         if let index = arguments.firstIndex(of: "-genui"), arguments.indices.contains(index + 1) {
             genUI = GenUIHarness(window: window, fixture: arguments[index + 1])
             return

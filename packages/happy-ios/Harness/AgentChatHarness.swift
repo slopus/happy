@@ -256,6 +256,27 @@ final class AgentChatHarness {
             let probe = ChatScrollProbe(window: window, chat: chat)
             self.probe = probe
             if arguments.contains("-keyboard") { probe.focusComposerWhenFilled() }
+            // `-formsAnswer`: the tray's form answered with its primary action, as a tap would.
+            if arguments.contains("-formsAnswer") {
+                Task {
+                    try? await Task.sleep(for: .seconds(2.5))
+                    chat.answerFormForHarness()
+                }
+            }
+            // `-formsShowChanges`: a handbook form's changes opened.
+            if arguments.contains("-formsShowChanges") {
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    chat.showFormChangesForHarness()
+                }
+            }
+            // `-formsPage <n>`: the forms' tray on its nth request.
+            if let flag = arguments.firstIndex(of: "-formsPage"), arguments.indices.contains(flag + 1), let page = Int(arguments[flag + 1]) {
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    chat.pageFormsForHarness(page)
+                }
+            }
             // `-draft /co`: the composer holds it, as typed.
             if let index = arguments.firstIndex(of: "-draft"), arguments.indices.contains(index + 1) {
                 let draft = arguments[index + 1]

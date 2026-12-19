@@ -162,6 +162,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var isSubtask = false
     /// A line under the title: what a search found in the content.
     public var detail: String?
+    /// GenUI Forms waiting in the row's conversation: its label goes on
+    /// the detail line, its count in a capsule at the row's end.
+    public var formAlert: FormSummary?
     /// A task's row on a server that orders tasks by activity (`Recent`):
     /// the server's order, not one a finger sets.
     public var inRecent = false
@@ -242,7 +245,7 @@ public struct Row: Equatable, Sendable, Identifiable {
 
     /// Something stands in the trailing square: a question, a wait, or a new
     /// row's dot.
-    public var hasTrailingMark: Bool { status != .working && (status == .waiting || status == .awaitingInput || isNew || badge == .dot) }
+    public var hasTrailingMark: Bool { formAlert == nil && status != .working && (status == .waiting || status == .awaitingInput || isNew || badge == .dot) }
 }
 
 /// The document as the rows the sidebar draws.

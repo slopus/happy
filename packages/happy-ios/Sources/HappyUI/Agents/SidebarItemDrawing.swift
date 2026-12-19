@@ -37,7 +37,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
             && a.row.hasHiddenSessions == b.row.hasHiddenSessions && a.row.lineChanges == b.row.lineChanges
             && a.row.targetKind == b.row.targetKind && a.row.count == b.row.count && a.row.detail == b.row.detail
             && a.row.isDraft == b.row.isDraft
-            && a.row.badge == b.row.badge
+            && a.row.badge == b.row.badge && a.row.formAlert == b.row.formAlert
     }
 
     #if DEBUG
@@ -88,14 +88,17 @@ struct SidebarItemDrawing: Drawing, Equatable {
             break
         }
         SidebarTypography.draw(title, in: frame.label, scale: displayScale)
-        if let detail = row.detail, let box = frame.detail {
+        if let alert = row.formAlert, let box = frame.detail {
+            FormListBadge.drawLabel(alert, in: box, scale: displayScale)
+        } else if let detail = row.detail, let box = frame.detail {
             let line = NSAttributedString(string: detail, attributes: [
                 .font: Fonts.ui(.regular, size: GroupedSidebarMetrics.detailSize), .foregroundColor: UIColor(Palette.settingsSecondary),
             ])
             Self.drawLine(line, in: box, scale: displayScale)
         }
         if let box = frame.lineChanges {
-            if row.isDraft { SidebarLineChanges.drawDraft(in: box, scale: displayScale) }
+            if let alert = row.formAlert { FormListBadge.draw(alert, in: box, scale: displayScale) }
+            else if row.isDraft { SidebarLineChanges.drawDraft(in: box, scale: displayScale) }
             else if row.badge.isCapsule { MessagingBadge.draw(row.badge, in: box, scale: displayScale) }
             else if let count = row.count { SidebarLineChanges.draw(count: count, in: box, scale: displayScale) }
             else { SidebarLineChanges.draw(row.lineChanges, in: box, scale: displayScale) }
