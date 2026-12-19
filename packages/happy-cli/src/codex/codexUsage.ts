@@ -116,6 +116,24 @@ interface CodexUsageFileAccumulator {
 }
 
 const localDateFormatters = new Map<string, Intl.DateTimeFormat>();
+const localDateBucketCaches = new Map<string, Map<number, string>>();
+const LOCAL_DATE_CACHE_MAX_ENTRIES = 4_096;
+
+/**
+ * Forces a flat, parent-free V8 string so slicing a short file path out of a
+ * large ripgrep stdout line (e.g. a 100 KB+ `session_meta` or `token_count`
+ * JSONL row) never pins the parent line in V8 heap via a SlicedString.
+ */
+function detachString(value: string): string {
+    return Buffer.from(value, 'utf8').toString('utf8');
+}
+
+function resolveCanonicalPath(
+    canonicalPaths: ReadonlyMap<string, string>,
+    rawPath: string,
+): string {
+    return canonicalPaths.get(rawPath) ?? detachString(rawPath);
+}
 
 // Skip complete JSON values while locating a top-level key. Unlike a bare
 // substring search, this excludes compacted histories and quoted tool output;
@@ -170,6 +188,15 @@ function emptyUsageDay(date: string): SessionUsageAccumulator {
 }
 
 function localDateKey(date: Date, timeZone: string): string {
+    const ms = date.getTime();
+    const minuteBucket = Number.isFinite(ms) ? Math.floor(ms / 60_000) : NaN;
+    let cache = localDateBucketCaches.get(timeZone);
+    if (Number.isFinite(minuteBucket) && cache) {
+        const cached = cache.get(minuteBucket);
+        if (cached !== undefined) {
+            return cached;
+        }
+    }
     let formatter = localDateFormatters.get(timeZone);
     if (!formatter) {
         formatter = new Intl.DateTimeFormat('en-US', {
@@ -180,11 +207,26 @@ function localDateKey(date: Date, timeZone: string): string {
         });
         localDateFormatters.set(timeZone, formatter);
     }
-    const parts = formatter.formatToParts(date).reduce<Record<string, string>>((acc, part) => {
-        acc[part.type] = part.value;
-        return acc;
-    }, {});
-    return `${parts.year}-${parts.month}-${parts.day}`;
+    const parts = formatter.formatToParts(date);
+    let year = '';
+    let month = '';
+    let day = '';
+    for (const part of parts) {
+        if (part.type === 'year') year = part.value;
+        else if (part.type === 'month') month = part.value;
+        else if (part.type === 'day') day = part.value;
+    }
+    const formatted = `${year}-${month}-${day}`;
+    if (Number.isFinite(minuteBucket)) {
+        if (!cache) {
+            cache = new Map<number, string>();
+            localDateBucketCaches.set(timeZone, cache);
+        } else if (cache.size >= LOCAL_DATE_CACHE_MAX_ENTRIES) {
+            cache.clear();
+        }
+        cache.set(minuteBucket, formatted);
+    }
+    return formatted;
 }
 
 function getTimeZone(): string {
@@ -312,6 +354,7 @@ async function readCodexSessionMetadataWithRipgrep(
         '--',
         ...files,
     ];
+    const canonicalPaths = new Map<string, string>(files.map((filePath) => [filePath, filePath]));
     for (const command of commands) {
         const child = crossSpawn(command, args, {
             stdio: ['ignore', 'pipe', 'ignore'],
@@ -332,7 +375,8 @@ async function readCodexSessionMetadataWithRipgrep(
                 try {
                     const record: unknown = JSON.parse(line.slice(separator + 1));
                     if (isRecord(record)) {
-                        metadataByFile.set(line.slice(0, separator), sessionMetadataFromRecord(record) || {});
+                        const filePath = resolveCanonicalPath(canonicalPaths, line.slice(0, separator));
+                        metadataByFile.set(filePath, sessionMetadataFromRecord(record) || {});
                     }
                 } catch {
                     // Ignore malformed session metadata and let it behave as a root session.
@@ -358,7 +402,7 @@ async function expandCodexFilesWithReplayParents(
     firstDateKey: string,
     warnings: string[],
     ripgrepCommands?: string[],
-): Promise<string[]> {
+): Promise<{ files: string[]; metadataByFile: Map<string, CodexSessionMetadata> }> {
     const allFilesByName = new Map<string, string>();
     for (const home of codexHomes) {
         const active = await walkJsonlFiles(join(home, 'sessions'), warnings);
@@ -371,7 +415,7 @@ async function expandCodexFilesWithReplayParents(
     }
     const allFiles = [...allFilesByName.values()];
     if (allFiles.length === 0) {
-        return [...new Set(recentFiles)];
+        return { files: [...new Set(recentFiles)], metadataByFile: new Map() };
     }
     const metadataByFile = await readCodexSessionMetadataWithRipgrep(allFiles, ripgrepCommands)
         || new Map<string, CodexSessionMetadata>();
@@ -417,7 +461,91 @@ async function expandCodexFilesWithReplayParents(
             }
         }
     }
-    return [...selected];
+    return { files: [...selected], metadataByFile };
+}
+
+const MAX_USAGE_BATCH_FILES = 128;
+
+/**
+ * Partitions rollout files into bounded batches without ever splitting files
+ * that can interact during receipt reconciliation, fork replay filtering, or
+ * cross-home deduplication (same sessionId, same parentId lineage, or same
+ * rollout basename). Bounding each batch keeps peak V8 heap small even across
+ * thousands of retained rollout files.
+ */
+function partitionCodexUsageFileBatches(
+    files: string[],
+    metadataByFile: ReadonlyMap<string, CodexSessionMetadata>,
+    maxBatchFiles: number = MAX_USAGE_BATCH_FILES,
+): string[][] {
+    if (files.length <= maxBatchFiles) {
+        return files.length > 0 ? [files] : [];
+    }
+    const parent = files.map((_, index) => index);
+    const find = (index: number): number => {
+        let root = index;
+        while (parent[root] !== root) root = parent[root];
+        let cursor = index;
+        while (parent[cursor] !== root) {
+            const next = parent[cursor];
+            parent[cursor] = root;
+            cursor = next;
+        }
+        return root;
+    };
+    const union = (left: number, right: number): void => {
+        const rootLeft = find(left);
+        const rootRight = find(right);
+        if (rootLeft !== rootRight) parent[rootRight] = rootLeft;
+    };
+
+    const byKey = new Map<string, number>();
+    const link = (key: string, index: number): void => {
+        const existing = byKey.get(key);
+        if (existing === undefined) byKey.set(key, index);
+        else union(existing, index);
+    };
+
+    for (let index = 0; index < files.length; index += 1) {
+        const filePath = files[index];
+        link(`base\0${basename(filePath)}`, index);
+        const meta = metadataByFile.get(filePath);
+        if (meta?.sessionId) {
+            link(`sid\0${meta.sessionId}`, index);
+        }
+        if (meta?.parentId) {
+            link(`sid\0${meta.parentId}`, index);
+        }
+    }
+
+    const components = new Map<number, string[]>();
+    for (let index = 0; index < files.length; index += 1) {
+        const root = find(index);
+        let group = components.get(root);
+        if (!group) {
+            group = [];
+            components.set(root, group);
+        }
+        group.push(files[index]);
+    }
+
+    const batches: string[][] = [];
+    let current: string[] = [];
+    for (const component of components.values()) {
+        if (current.length > 0 && current.length + component.length > maxBatchFiles) {
+            batches.push(current);
+            current = [];
+        }
+        if (component.length >= maxBatchFiles) {
+            batches.push(component);
+        } else {
+            current.push(...component);
+        }
+    }
+    if (current.length > 0) {
+        batches.push(current);
+    }
+    return batches;
 }
 
 async function parseCodexUsageFile(
@@ -661,6 +789,7 @@ async function parseCodexUsageFilesWithRipgrep(
         ...files,
     ];
     const failures: string[] = [];
+    const canonicalPaths = new Map<string, string>(files.map((filePath) => [filePath, filePath]));
 
     for (const command of commands) {
         const child = crossSpawn(command, args, {
@@ -686,21 +815,24 @@ async function parseCodexUsageFilesWithRipgrep(
                 if (separator < 0) {
                     continue;
                 }
-                const filePath = line.slice(0, separator);
-                const accumulator = accumulators.get(filePath) || {
-                    events: [],
-                    metadata: {},
-                    latestEvent: null,
-                    latestEventTime: 0,
-                    latestRateLimitsTime: 0,
-                };
+                const filePath = resolveCanonicalPath(canonicalPaths, line.slice(0, separator));
+                let accumulator = accumulators.get(filePath);
+                if (!accumulator) {
+                    accumulator = {
+                        events: [],
+                        metadata: {},
+                        latestEvent: null,
+                        latestEventTime: 0,
+                        latestRateLimitsTime: 0,
+                    };
+                    accumulators.set(filePath, accumulator);
+                }
                 const numbered = line.slice(separator + 1);
                 const colon = numbered.indexOf(':');
                 const lineNumber = Number(numbered.slice(0, colon)) - 1;
                 if (colon < 1 || !Number.isSafeInteger(lineNumber) || lineNumber < 0) throw new Error('Invalid ripgrep line number');
                 const imported = boundaries.get(filePath)?.some(([start, end]) => lineNumber >= start && lineNumber < end);
                 addCodexUsageLine(accumulator, numbered.slice(colon + 1), filePath, timeZone, imported);
-                accumulators.set(filePath, accumulator);
             }
             const result = await exitPromise;
             if (result.error) {
@@ -823,7 +955,15 @@ function receiptAliases(event: ParsedCodexUsageEvent, file: ParsedCodexUsageFile
     return keys;
 }
 
-function reconcileUsageReceipts(parsedFiles: ParsedCodexUsageFile[], warnings: string[]): ParsedCodexUsageFile[] {
+interface ReconcileCounters {
+    revisions: number;
+    ambiguous: number;
+}
+
+function reconcileUsageReceipts(
+    parsedFiles: ParsedCodexUsageFile[],
+    counters: ReconcileCounters,
+): ParsedCodexUsageFile[] {
     const receipts = new Map<string, {
         event: ParsedCodexUsageEvent;
         file: ParsedCodexUsageFile;
@@ -863,8 +1003,19 @@ function reconcileUsageReceipts(parsedFiles: ParsedCodexUsageFile[], warnings: s
             }
         }
     }
+    if (receipts.size === 0) {
+        for (const file of parsedFiles) {
+            for (let index = 1; index < file.events.length; index += 1) {
+                if (file.events[index].eventTime < file.events[index - 1].eventTime) {
+                    file.events.sort((a, b) => a.eventTime - b.eventTime);
+                    break;
+                }
+            }
+        }
+        return parsedFiles;
+    }
     const revisions = [...receipts.values()].filter(receipt => receipt.values.size > 1).length;
-    if (revisions) warnings.push(`Codex usage receipts revised ${revisions} response(s); the latest receipt replaces earlier amounts on the original receipt date.`);
+    counters.revisions += revisions;
     const byFile = new Map<string, ParsedCodexUsageEvent[]>();
     for (const { event, first } of receipts.values()) {
         if (!hasUsage(event.usage)) continue;
@@ -940,12 +1091,12 @@ function reconcileUsageReceipts(parsedFiles: ParsedCodexUsageFile[], warnings: s
         });
         return { ...file, events: [...legacy, ...(byFile.get(file.filePath) || [])].sort((a, b) => a.eventTime - b.eventTime) };
     });
-    if (ambiguous) warnings.push(`Codex usage could not uniquely associate ${ambiguous} legacy event(s) with response receipts; both were retained.`);
+    counters.ambiguous += ambiguous;
     return reconciled;
 }
 
-function dedupeCodexUsageEvents(parsedFiles: ParsedCodexUsageFile[], warnings: string[]): ParsedCodexUsageEvent[] {
-    parsedFiles = reconcileUsageReceipts(parsedFiles, warnings);
+function dedupeCodexUsageEvents(parsedFiles: ParsedCodexUsageFile[], counters: ReconcileCounters): ParsedCodexUsageEvent[] {
+    parsedFiles = reconcileUsageReceipts(parsedFiles, counters);
     const filesBySessionId = new Map<string, ParsedCodexUsageFile>();
     for (const parsedFile of parsedFiles) {
         if (parsedFile.metadata.sessionId && (
@@ -972,7 +1123,7 @@ function dedupeCodexUsageEvents(parsedFiles: ParsedCodexUsageFile[], warnings: s
             const canonicalFile = parsedFile.metadata.sessionId
                 ? filesBySessionId.get(parsedFile.metadata.sessionId)?.filePath
                 : undefined;
-            events.push(canonicalFile ? { ...event, filePath: canonicalFile } : event);
+            events.push(canonicalFile && canonicalFile !== event.filePath ? { ...event, filePath: canonicalFile } : event);
         }
     }
     return events;
@@ -1099,7 +1250,7 @@ export async function collectCodexUsageSnapshot(options: CollectCodexUsageOption
     for (const home of homes) {
         recentFiles.push(...await listRecentCodexSessionFiles(home, join(home, 'sessions'), dateKeys, warnings));
     }
-    const files = await expandCodexFilesWithReplayParents(
+    const { files, metadataByFile } = await expandCodexFilesWithReplayParents(
         homes, recentFiles, dateKeys[0], warnings, options.ripgrepCommands,
     );
     const byDate = new Map<string, SessionUsageAccumulator>();
@@ -1110,31 +1261,41 @@ export async function collectCodexUsageSnapshot(options: CollectCodexUsageOption
     let latestEventTime = 0;
     let latestRateLimits: CodexUsageRateLimits | undefined;
     let latestRateLimitsTime = 0;
+    const reconcileCounters: ReconcileCounters = { revisions: 0, ambiguous: 0 };
 
-    const parsedFiles = await parseCodexUsageFiles(files, timeZone, warnings, options.ripgrepCommands);
-    const usageEvents = dedupeCodexUsageEvents(parsedFiles, warnings);
-    for (const event of usageEvents) {
-        if (event.localDate < firstDateKey || event.localDate > todayKey) {
-            continue;
+    const batches = partitionCodexUsageFileBatches(files, metadataByFile);
+    for (const batch of batches) {
+        const parsedFiles = await parseCodexUsageFiles(batch, timeZone, warnings, options.ripgrepCommands);
+        const usageEvents = dedupeCodexUsageEvents(parsedFiles, reconcileCounters);
+        for (const event of usageEvents) {
+            if (event.localDate < firstDateKey || event.localDate > todayKey) {
+                continue;
+            }
+            const day = byDate.get(event.localDate) || emptyUsageDay(event.localDate);
+            addUsage(day, event.usage, event.filePath);
+            byDate.set(event.localDate, day);
         }
-        const day = byDate.get(event.localDate) || emptyUsageDay(event.localDate);
-        addUsage(day, event.usage, event.filePath);
-        byDate.set(event.localDate, day);
+        for (const parsedFile of parsedFiles) {
+            if (parsedFile.latestRateLimits && parsedFile.latestRateLimitsTime > latestRateLimitsTime) {
+                latestRateLimits = parsedFile.latestRateLimits;
+                latestRateLimitsTime = parsedFile.latestRateLimitsTime;
+            }
+            if (
+                parsedFile.latestEvent
+                && parsedFile.latestEvent.localDate >= firstDateKey
+                && parsedFile.latestEvent.localDate <= todayKey
+                && parsedFile.latestEventTime > latestEventTime
+            ) {
+                latestEventTime = parsedFile.latestEventTime;
+                latestEvent = parsedFile.latestEvent;
+            }
+        }
     }
-    for (const parsedFile of parsedFiles) {
-        if (parsedFile.latestRateLimits && parsedFile.latestRateLimitsTime > latestRateLimitsTime) {
-            latestRateLimits = parsedFile.latestRateLimits;
-            latestRateLimitsTime = parsedFile.latestRateLimitsTime;
-        }
-        if (
-            parsedFile.latestEvent
-            && parsedFile.latestEvent.localDate >= firstDateKey
-            && parsedFile.latestEvent.localDate <= todayKey
-            && parsedFile.latestEventTime > latestEventTime
-        ) {
-            latestEventTime = parsedFile.latestEventTime;
-            latestEvent = parsedFile.latestEvent;
-        }
+    if (reconcileCounters.revisions > 0) {
+        warnings.push(`Codex usage receipts revised ${reconcileCounters.revisions} response(s); the latest receipt replaces earlier amounts on the original receipt date.`);
+    }
+    if (reconcileCounters.ambiguous > 0) {
+        warnings.push(`Codex usage could not uniquely associate ${reconcileCounters.ambiguous} legacy event(s) with response receipts; both were retained.`);
     }
     if (latestEvent && latestRateLimits) {
         latestEvent = {
@@ -1166,6 +1327,7 @@ export async function collectCodexUsageSnapshot(options: CollectCodexUsageOption
 export function mergeRecentCodexUsageSnapshot(
     previous: CodexUsageSnapshot | null | undefined,
     recent: CodexUsageSnapshot,
+    options?: { mergeDays?: number },
 ): CodexUsageSnapshot {
     if (
         !previous
@@ -1176,14 +1338,20 @@ export function mergeRecentCodexUsageSnapshot(
         return recent;
     }
 
+    const mergeDays = Math.max(1, Math.floor(options?.mergeDays ?? 1));
     const [yesterdayKey, todayKey] = recentLocalDateKeys(
         new Date(recent.scannedAt),
         recent.timeZone,
         2,
     );
+    const replaceKeys = new Set(recentLocalDateKeys(
+        new Date(recent.scannedAt),
+        recent.timeZone,
+        mergeDays,
+    ));
     const days = [
-        ...previous.days.filter((day) => day.date !== todayKey),
-        ...recent.days.filter((day) => day.date === todayKey),
+        ...previous.days.filter((day) => !replaceKeys.has(day.date)),
+        ...recent.days.filter((day) => replaceKeys.has(day.date)),
     ].sort((left, right) => left.date.localeCompare(right.date));
     const previousLatestTime = previous.latestEvent ? Date.parse(previous.latestEvent.timestamp) : 0;
     const recentLatestTime = recent.latestEvent ? Date.parse(recent.latestEvent.timestamp) : 0;

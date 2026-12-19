@@ -958,4 +958,103 @@ describe('collectCodexUsageSnapshot', () => {
         expect(snapshot.days).toEqual([]);
         expect(snapshot.warnings).toEqual([]);
     });
+
+    it('preserves cross-home deduplication, fork replay filtering, and revision warnings across multi-batch scans (>128 files)', async () => {
+        const root = mkdtempSync(join(tmpdir(), 'codex-multi-batch-'));
+        created.push(root);
+        const homeA = join(root, 'home-a');
+        const homeB = join(root, 'home-b');
+        const parentUsage = { input_tokens: 100, output_tokens: 10, total_tokens: 110 };
+        const childNewUsage = { input_tokens: 200, output_tokens: 20, total_tokens: 220 };
+
+        // Create 135 independent rollout files across two homes to force >1 batch (MAX_USAGE_BATCH_FILES = 128).
+        for (let i = 0; i < 135; i += 1) {
+            const sid = `solo-${String(i).padStart(3, '0')}`;
+            writeJsonl(join(homeA, 'sessions/2026/08/29', `rollout-${sid}.jsonl`), [
+                sessionMeta('2026-08-29T01:00:00Z', sid),
+                tokenCount('2026-08-29T02:00:00Z', { input_tokens: 10, output_tokens: 1, total_tokens: 11 }),
+            ]);
+        }
+
+        // Cross-home duplicated session + forked child placed in the second home so they must stay in the same connected component.
+        writeJsonl(join(homeA, 'sessions/2026/08/28/rollout-parent.jsonl'), [
+            sessionMeta('2026-08-28T01:00:00Z', 'shared-parent'),
+            tokenCount('2026-08-28T02:00:00Z', parentUsage),
+        ]);
+        writeJsonl(join(homeB, 'sessions/2026/08/28/rollout-parent.jsonl'), [
+            sessionMeta('2026-08-28T01:00:00Z', 'shared-parent'),
+            tokenCount('2026-08-28T02:00:00Z', parentUsage),
+        ]);
+        writeJsonl(join(homeB, 'sessions/2026/08/30/rollout-child.jsonl'), [
+            sessionMeta('2026-08-30T01:00:00Z', 'forked-child', 'shared-parent'),
+            tokenCount('2026-08-30T02:00:00Z', parentUsage),
+            tokenCount('2026-08-30T03:00:00Z', childNewUsage),
+        ]);
+
+        // Two separate sessions with revised receipts to verify revision count aggregates across batches.
+        for (const [home, sid] of [[homeA, 'rev-a'], [homeB, 'rev-b']] as const) {
+            writeJsonl(join(home, 'sessions/2026/08/30', `rollout-${sid}.jsonl`), [
+                sessionMeta('2026-08-30T04:00:00Z', sid),
+                usageRecord('2026-08-30T05:00:00Z', sid, `${sid}-resp`, { input_tokens: 50, output_tokens: 5, total_tokens: 55 }),
+                usageRecord('2026-08-30T05:01:00Z', sid, `${sid}-resp`, { input_tokens: 80, output_tokens: 8, total_tokens: 88 }),
+            ]);
+        }
+
+        const snapshot = await collectCodexUsageSnapshot({
+            codexHome: homeA,
+            additionalCodexHomes: [homeB],
+            now: new Date('2026-08-30T12:00:00Z'),
+            timeZone: 'UTC',
+            ripgrepCommands: [],
+        });
+
+        expect(snapshot.days.find((d) => d.date === '2026-08-28')).toMatchObject({ totalTokens: 110, sessions: 1, tokenCountEvents: 1 });
+        expect(snapshot.days.find((d) => d.date === '2026-08-29')).toMatchObject({ totalTokens: 135 * 11, sessions: 135, tokenCountEvents: 135 });
+        expect(snapshot.today).toMatchObject({ date: '2026-08-30', totalTokens: 220 + 88 + 88, sessions: 3, tokenCountEvents: 3 });
+        expect(snapshot.warnings).toContainEqual(expect.stringContaining('receipts revised 2 response'));
+    });
+
+    it('merges the last two local days when mergeDays is 2 while keeping older history intact', async () => {
+        const codexHome = mkdtempSync(join(tmpdir(), 'codex-merge-two-days-'));
+        created.push(codexHome);
+
+        writeJsonl(join(codexHome, 'sessions/2026/08/01/old.jsonl'), [
+            tokenCount('2026-08-01T05:00:00.000Z', { input_tokens: 100, output_tokens: 10, total_tokens: 110 }),
+        ]);
+        writeJsonl(join(codexHome, 'sessions/2026/08/29/yesterday.jsonl'), [
+            tokenCount('2026-08-29T23:50:00.000Z', { input_tokens: 200, output_tokens: 20, total_tokens: 220 }),
+        ]);
+        const previous = await collectCodexUsageSnapshot({
+            codexHome,
+            now: new Date('2026-08-30T00:05:00.000Z'),
+            timeZone: 'UTC',
+            maxDays: 365,
+            ripgrepCommands: [],
+        });
+
+        // Late-flushed event on yesterday + new event today.
+        writeJsonl(join(codexHome, 'sessions/2026/08/29/yesterday.jsonl'), [
+            tokenCount('2026-08-29T23:50:00.000Z', { input_tokens: 200, output_tokens: 20, total_tokens: 220 }),
+            tokenCount('2026-08-29T23:59:00.000Z', { input_tokens: 50, output_tokens: 5, total_tokens: 55 }, undefined, { input_tokens: 250, output_tokens: 25, total_tokens: 275 }),
+        ]);
+        writeJsonl(join(codexHome, 'sessions/2026/08/30/today.jsonl'), [
+            tokenCount('2026-08-30T01:00:00.000Z', { input_tokens: 300, output_tokens: 30, total_tokens: 330 }),
+        ]);
+        const recent = await collectCodexUsageSnapshot({
+            codexHome,
+            now: new Date('2026-08-30T02:00:00.000Z'),
+            timeZone: 'UTC',
+            maxDays: 2,
+            ripgrepCommands: [],
+        });
+        const merged = mergeRecentCodexUsageSnapshot(previous, recent, { mergeDays: 2 });
+
+        expect(merged.days.map((day) => ({ date: day.date, totalTokens: day.totalTokens }))).toEqual([
+            { date: '2026-08-01', totalTokens: 110 },
+            { date: '2026-08-29', totalTokens: 275 },
+            { date: '2026-08-30', totalTokens: 330 },
+        ]);
+        expect(merged.yesterday).toMatchObject({ date: '2026-08-29', totalTokens: 275 });
+        expect(merged.today).toMatchObject({ date: '2026-08-30', totalTokens: 330 });
+    });
 });

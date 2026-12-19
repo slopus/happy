@@ -210,10 +210,15 @@ export async function collectRetainedCodexAccountUsage(
       if (typeof audit.profileId === 'string' && profileIdPattern.test(audit.profileId)) profileIds.add(audit.profileId);
     } catch { /* Ignore malformed or concurrently replaced audit files. */ }
   }
-  return Promise.all([...profileIds].sort().map(async (profileId) => ({
-    profileId,
-    usage: await collectCodexUsageSnapshot({ codexHome: profilePath(root, profileId), maxDays: options?.maxDays }),
-  })));
+  // Scan profiles sequentially to avoid multiplying peak V8 heap across multiple large profile caches.
+  const results: Array<{ profileId: string; usage: CodexUsageSnapshot }> = [];
+  for (const profileId of [...profileIds].sort()) {
+    results.push({
+      profileId,
+      usage: await collectCodexUsageSnapshot({ codexHome: profilePath(root, profileId), maxDays: options?.maxDays }),
+    });
+  }
+  return results;
 }
 
 /** An explicit owned Paws session is the only bridge across profile caches. */

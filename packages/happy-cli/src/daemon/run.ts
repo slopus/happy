@@ -91,7 +91,7 @@ import { CODEX_ACCOUNT_UNSET_ENV, withCodexAccountLaunch, type CodexAccountLaunc
 import { refreshCodexAccountQuota } from './codexQuotaProbe';
 import { EXPECT_MAGPIE_CONNECTION_ENV, readMagpieModelCatalog } from '@/codex/magpieModelCatalog';
 import { createCodexModelCatalogReader, readCodexModelCatalog } from '@/codex/codexModelCatalog';
-import { collectCodexUsageSnapshot, codexUsageSignature, mergeRecentCodexUsageSnapshot } from '@/codex/codexUsage';
+import { collectCodexUsageSnapshot, codexUsageSignature, mergeRecentCodexUsageSnapshot, type CodexUsageSnapshot } from '@/codex/codexUsage';
 import { collectRetainedCodexAccountUsage, copyCodexSourceThread, getCodexSourceAccountProfileId } from '@/codex/codexAccountHistory';
 import { collectAgentUsagePatch, mergeAgentUsageBaselines, mergeAgentUsageSnapshots, mergeCodexProbeIntoAgentUsage, type AgentUsagePatch } from '@/usage/collectAgentUsage';
 import { buildCodexAccountWindowsFromUsage } from '@/usage/codexAgentUsage';
@@ -1815,9 +1815,29 @@ export async function startDaemon(): Promise<void> {
     let lastCodexUsageScanAt = 0;
     let lastImmediateCodexUsageScanAt = 0;
     let lastCodexUsageSignature: string | null = null;
+    let lastFullCodexUsageDayKey: string | null = null;
+    let lastFullCodexUsageProfilesKey: string | null = null;
+    let lastFullCodexUsage: CodexUsageSnapshot | null = null;
+    let lastFullCodexAccountUsage: Array<{ profileId: string; usage: CodexUsageSnapshot }> | null = null;
     const codexUsageRefreshIntervalMs = parseInt(process.env.HAPPY_CODEX_USAGE_REFRESH_INTERVAL || '300000');
     const codexUsageSyncLock = new AsyncLock();
     const codexAccountHistoryRoot = join(configuration.happyHomeDir, 'codex-session-cache');
+    const currentLocalDateKey = (nowMs: number): string => {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date(nowMs));
+      let year = '';
+      let month = '';
+      let day = '';
+      for (const part of parts) {
+        if (part.type === 'year') year = part.value;
+        else if (part.type === 'month') month = part.value;
+        else if (part.type === 'day') day = part.value;
+      }
+      return `${year}-${month}-${day}`;
+    };
     let lastAgentUsageScanAt = 0;
     let lastImmediateAgentUsageScanAt = 0;
     let lastAgentUsageSnapshot: AgentUsageSnapshot | null = null;
@@ -1851,10 +1871,46 @@ export async function startDaemon(): Promise<void> {
 
         lastCodexUsageScanAt = now;
         try {
-          const codexAccountUsage = await collectCodexAccountUsage(365);
-          const codexUsage = await collectCodexUsageSnapshot({
-            additionalCodexHomes: codexAccountUsage.map((entry) => entry.usage.codexHome),
-          });
+          const todayKey = currentLocalDateKey(now);
+          let codexAccountUsage: Array<{ profileId: string; usage: CodexUsageSnapshot }> | null = null;
+          let codexUsage: CodexUsageSnapshot | null = null;
+
+          // After today's 365-day baseline is established, routine 5-minute syncs only scan the
+          // last 2 local days and merge into the cached baseline, avoiding repeated multi-GB scans.
+          if (
+            !force
+            && lastFullCodexUsage
+            && lastFullCodexAccountUsage
+            && lastFullCodexUsageDayKey === todayKey
+          ) {
+            const recentAccountUsage = await collectCodexAccountUsage(2);
+            const profilesKey = recentAccountUsage.map((entry) => entry.profileId).join(',');
+            if (profilesKey === lastFullCodexUsageProfilesKey) {
+              const recentCodexUsage = await collectCodexUsageSnapshot({
+                maxDays: 2,
+                additionalCodexHomes: recentAccountUsage.map((entry) => entry.usage.codexHome),
+              });
+              const previousByProfile = new Map(lastFullCodexAccountUsage.map((entry) => [entry.profileId, entry.usage]));
+              codexAccountUsage = recentAccountUsage.map((entry) => ({
+                profileId: entry.profileId,
+                usage: mergeRecentCodexUsageSnapshot(previousByProfile.get(entry.profileId), entry.usage, { mergeDays: 2 }),
+              }));
+              codexUsage = mergeRecentCodexUsageSnapshot(lastFullCodexUsage, recentCodexUsage, { mergeDays: 2 });
+            }
+          }
+
+          if (!codexAccountUsage || !codexUsage) {
+            codexAccountUsage = await collectCodexAccountUsage(365);
+            codexUsage = await collectCodexUsageSnapshot({
+              additionalCodexHomes: codexAccountUsage.map((entry) => entry.usage.codexHome),
+            });
+          }
+
+          lastFullCodexUsage = codexUsage;
+          lastFullCodexAccountUsage = codexAccountUsage;
+          lastFullCodexUsageDayKey = todayKey;
+          lastFullCodexUsageProfilesKey = codexAccountUsage.map((entry) => entry.profileId).join(',');
+
           const signature = JSON.stringify([
             codexUsageSignature(codexUsage),
             codexAccountUsage.map((entry) => [entry.profileId, codexUsageSignature(entry.usage)]),
@@ -1862,9 +1918,11 @@ export async function startDaemon(): Promise<void> {
           if (!force && signature === lastCodexUsageSignature) {
             return;
           }
+          const finalCodexUsage = codexUsage;
+          const finalCodexAccountUsage = codexAccountUsage;
           const acked = await updateDaemonStateBounded((state: DaemonState | null) => {
             const codexAccountWindows = buildCodexAccountWindowsFromUsage(
-              codexAccountUsage,
+              finalCodexAccountUsage,
               undefined,
               machineId,
             );
@@ -1885,8 +1943,8 @@ export async function startDaemon(): Promise<void> {
               pid: process.pid,
               httpPort: controlPort,
               startedAt: state?.startedAt || Date.now(),
-              codexUsage,
-              codexAccountUsage,
+              codexUsage: finalCodexUsage,
+              codexAccountUsage: finalCodexAccountUsage,
               ...(agentUsage ? { agentUsage } : {}),
             };
           });
@@ -1909,13 +1967,17 @@ export async function startDaemon(): Promise<void> {
         additionalCodexHomes: recentCodexAccountUsage.map((entry) => entry.usage.codexHome),
       });
       let pendingSignature: string | null = null;
+      let mergedCodexUsage: CodexUsageSnapshot | null = null;
+      let mergedCodexAccountUsage: Array<{ profileId: string; usage: CodexUsageSnapshot }> | null = null;
       const acked = await updateDaemonStateBounded((state: DaemonState | null) => {
-        const codexUsage = mergeRecentCodexUsageSnapshot(state?.codexUsage, recentCodexUsage);
-        const previousByProfile = new Map((state?.codexAccountUsage || []).map((entry) => [entry.profileId, entry.usage]));
+        const codexUsage = mergeRecentCodexUsageSnapshot(state?.codexUsage ?? lastFullCodexUsage, recentCodexUsage);
+        const previousByProfile = new Map((state?.codexAccountUsage ?? lastFullCodexAccountUsage ?? []).map((entry) => [entry.profileId, entry.usage]));
         const codexAccountUsage = recentCodexAccountUsage.map((entry) => ({
           profileId: entry.profileId,
           usage: mergeRecentCodexUsageSnapshot(previousByProfile.get(entry.profileId), entry.usage),
         }));
+        mergedCodexUsage = codexUsage;
+        mergedCodexAccountUsage = codexAccountUsage;
         pendingSignature = JSON.stringify([
           codexUsageSignature(codexUsage),
           codexAccountUsage.map((entry) => [entry.profileId, codexUsageSignature(entry.usage)]),
@@ -1951,6 +2013,13 @@ export async function startDaemon(): Promise<void> {
       }
       lastImmediateCodexUsageScanAt = now;
       lastCodexUsageScanAt = now;
+      if (mergedCodexUsage && mergedCodexAccountUsage && lastFullCodexUsageDayKey === currentLocalDateKey(now)) {
+        const profilesKey = (mergedCodexAccountUsage as Array<{ profileId: string; usage: CodexUsageSnapshot }>).map((entry) => entry.profileId).join(',');
+        if (profilesKey === lastFullCodexUsageProfilesKey) {
+          lastFullCodexUsage = mergedCodexUsage;
+          lastFullCodexAccountUsage = mergedCodexAccountUsage;
+        }
+      }
       if (pendingSignature) {
         lastCodexUsageSignature = pendingSignature;
       }
