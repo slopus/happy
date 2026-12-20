@@ -400,16 +400,8 @@ extension ChatPlanner {
     }
 
     /// The words desktop's `TurnSummary` ends a turn with, by its reason.
-    static func turnWords(_ reason: String) -> (verb: String, joiner: String) {
-        typealias W = Strings.Turns
-        let pair = switch reason {
-        case "steering": W.steered
-        case "compaction": W.worked
-        case "abort": W.stopped
-        case "error": W.failed
-        default: W.completed
-        }
-        return (pair.0, pair.1)
+    static func turnWords(_ reason: String, _ duration: String?) -> String {
+        Strings.Turns.ended(reason, duration: duration)
     }
 
     /// How the turn ended (`TurnStatusLayout`): "Completed in 12s", led by

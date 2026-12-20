@@ -7,72 +7,72 @@ extension Strings {
     /// diagnostics page, in English as Data and Storage is; the link's
     /// state is the headers' own words (`HeaderStatus`).
     enum Connection {
-        static let title = "Connection"
-        static let status = "Status"
-        static let lastTenMinutes = "Last 10 Minutes"
-        static let tailcat = "Tailcat"
+        static var title: String { L.native_connection_title }
+        static var status: String { L.native_connection_status }
+        static var lastTenMinutes: String { L.native_connection_lastTenMinutes }
+        static var tailcat: String { L.native_connection_tailcat }
 
-        static let type = "Type"
-        static let state = "State"
-        static let computer = "Computer"
-        static let node = "Node"
-        static let port = "Port"
-        static let relay = "Relay"
-        static let relayServer = "Relay server"
-        static let endpoint = "Peer address"
-        static let protocolTitle = "Protocol"
-        static let engine = "Engine.IO"
-        static let path = "Path"
-        static let server = "Server"
-        static let realtime = "Realtime"
-        static let connectedFor = "Connected"
-        static let network = "Network"
+        static var type: String { L.native_connection_type }
+        static var state: String { L.native_connection_state }
+        static var computer: String { L.native_connection_computer }
+        static var node: String { L.native_connection_node }
+        static var port: String { L.native_connection_port }
+        static var relay: String { L.native_connection_relay }
+        static var relayServer: String { L.native_connection_relayServer }
+        static var endpoint: String { L.native_connection_endpoint }
+        static var protocolTitle: String { L.native_connection_protocolTitle }
+        static var engine: String { L.native_connection_engine }
+        static var path: String { L.native_connection_path }
+        static var server: String { L.native_connection_server }
+        static var realtime: String { L.native_connection_realtime }
+        static var connectedFor: String { L.native_connection_connectedFor }
+        static var network: String { L.native_connection_network }
 
-        static let sent = "Sent"
-        static let received = "Received"
-        static let requests = "Requests"
-        static let failed = "Failed requests"
-        static let connectionsOpened = "Connections opened"
-        static let connectionsClosed = "Connections closed"
-        static let webSocketsOpened = "WebSockets opened"
-        static let webSocketsClosed = "WebSockets closed"
-        static let eventStreamsOpened = "Event streams opened"
-        static let eventStreamsClosed = "Event streams closed"
-        static let reconnects = "Reconnects"
-        static let latencyP50 = "Request time p50"
-        static let latencyP95 = "Request time p95"
-        static let bytesPerMinute = "Bytes per minute"
+        static var sent: String { L.native_connection_sent }
+        static var received: String { L.native_connection_received }
+        static var requests: String { L.native_connection_requests }
+        static var failed: String { L.native_connection_failed }
+        static var connectionsOpened: String { L.native_connection_connectionsOpened }
+        static var connectionsClosed: String { L.native_connection_connectionsClosed }
+        static var webSocketsOpened: String { L.native_connection_webSocketsOpened }
+        static var webSocketsClosed: String { L.native_connection_webSocketsClosed }
+        static var eventStreamsOpened: String { L.native_connection_eventStreamsOpened }
+        static var eventStreamsClosed: String { L.native_connection_eventStreamsClosed }
+        static var reconnects: String { L.native_connection_reconnects }
+        static var latencyP50: String { L.native_connection_latencyP50 }
+        static var latencyP95: String { L.native_connection_latencyP95 }
+        static var bytesPerMinute: String { L.native_connection_bytesPerMinute }
 
-        static let liveFlows = "Open flows"
-        static let closingFlows = "Closing flows"
-        static let tunnels = "Tunnels open"
-        static let lastError = "Last error"
-        static let errorAge = "When"
-        static let none = "None"
-        static let notConnected = "Not connected"
+        static var liveFlows: String { L.native_connection_liveFlows }
+        static var closingFlows: String { L.native_connection_closingFlows }
+        static var tunnels: String { L.native_connection_tunnels }
+        static var lastError: String { L.native_connection_lastError }
+        static var errorAge: String { L.native_connection_errorAge }
+        static var none: String { L.native_connection_none }
+        static var notConnected: String { L.native_connection_notConnected }
         static let dash = "—"
 
-        static let copy = "Copy Diagnostics"
-        static let copied = "Copied"
-        static let copyFooter = "A plain-text snapshot of this page, for a bug report. It holds no keys, tokens or addresses that would let anyone in."
+        static var copy: String { L.native_connection_copy }
+        static var copied: String { L.native_connection_copied }
+        static var copyFooter: String { L.native_connection_copyFooter }
 
-        static let tailcatFooter = "Each request opens its own flow through the tunnel. This phone may have 1,024 open at once; the computer accepts 256 at once on its port from every phone together. A closed flow lingers a moment to finish with the computer; past 1,024 of those, the oldest is dropped."
-        static let httpConnectionsFooter = "The system keeps HTTP connections open to reuse them and closes them without saying, so only the ones it opened are counted."
+        static var tailcatFooter: String { L.native_connection_tailcatFooter }
+        static var httpConnectionsFooter: String { L.native_connection_httpConnectionsFooter }
 
-        static func since(_ duration: String) -> String { "Counting for \(duration), since this account opened." }
+        static func since(_ duration: String) -> String { L.native_connection_since(duration: duration) }
 
         // The connection in plain words, a row each.
-        static let tailcatUp = "Tailcat"
-        static let happyServer = "Happy CLI server"
-        static let httpsSocketIO = "HTTPS + Socket.IO"
-        static let httpSocketIO = "HTTP + Socket.IO"
-        static let relayed = "Relayed (DERP)"
-        static let direct = "Direct (peer to peer)"
-        static let connecting = "Connecting"
+        static var tailcatUp: String { L.native_connection_tailcatUp }
+        static var happyServer: String { L.native_connection_happyServer }
+        static var httpsSocketIO: String { L.native_connection_httpsSocketIO }
+        static var httpSocketIO: String { L.native_connection_httpSocketIO }
+        static var relayed: String { L.native_connection_relayed }
+        static var direct: String { L.native_connection_direct }
+        static var connecting: String { L.native_connection_connecting }
 
-        static func traffic(_ channel: String) -> String { "\(channel) traffic" }
-        static func peak(_ size: String) -> String { "peak \(size)" }
-        static func of(_ count: String, _ limit: String) -> String { "\(count) of \(limit)" }
-        static func ago(_ age: String) -> String { "\(age) ago" }
+        static func traffic(_ channel: String) -> String { L.native_connection_traffic(channel: channel) }
+        static func peak(_ size: String) -> String { L.native_connection_peak(size: size) }
+        static func of(_ count: String, _ limit: String) -> String { L.native_connection_of(count: count, limit: limit) }
+        static func ago(_ age: String) -> String { L.native_connection_ago(age: age) }
     }
 }

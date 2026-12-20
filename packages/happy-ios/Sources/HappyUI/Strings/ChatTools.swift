@@ -7,6 +7,6 @@ import HappyCore
 extension Strings {
     public enum Tools {
         /// CommandView.tsx (not in en.ts)
-        public static let commandNoOutput = "[Command completed with no output]"
+        public static var commandNoOutput: String { L.native_tools_commandNoOutput }
     }
 }

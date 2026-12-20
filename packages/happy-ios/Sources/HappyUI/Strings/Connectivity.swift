@@ -8,10 +8,10 @@ extension Strings {
     enum Connectivity {
         static func message(_ problem: ConnectivityProblem) -> String {
             switch problem {
-            case .offline: localized("native.connectivity.offline", "You’re offline. Happy will reconnect when you’re back online.")
-            case .captivePortal: localized("native.connectivity.captivePortal", "This Wi-Fi needs you to sign in before Happy can connect.")
-            case .blocked: localized("native.connectivity.blocked", "Your network is blocking Happy. Try cellular or another Wi-Fi, or turn off your VPN.")
-            case .unknown: localized("native.connectivity.unknown", "Happy couldn’t connect. Check your internet connection and try again.")
+            case .offline: L.native_connectivity_offline
+            case .captivePortal: L.native_connectivity_captivePortal
+            case .blocked: L.native_connectivity_blocked
+            case .unknown: L.native_connectivity_unknown
             }
         }
 
@@ -39,7 +39,7 @@ extension Strings {
         }
 
         /// The button that opens the Wi-Fi's sign-in page.
-        static var openPortal: String { localized("native.connectivity.openPortal", "Sign In to Wi-Fi") }
+        static var openPortal: String { L.native_connectivity_openPortal }
 
         /// What home says over its list while the network keeps the link
         /// away; nil while the header's "connecting…" says enough.

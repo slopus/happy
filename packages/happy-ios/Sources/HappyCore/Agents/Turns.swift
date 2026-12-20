@@ -64,21 +64,20 @@ extension ChatItem {
         /// or was stopped, or one complete, which alone offers its copy.
         public var complete: Bool { reason == "completed" || reason == "compaction" }
 
-        /// "Completed in 12s": the verb and joiner `words` gives for its
-        /// reason, and the duration as desktop writes it.
-        public func label(_ words: (_ reason: String) -> (verb: String, joiner: String)) -> String {
-            let (verb, joiner) = words(reason)
-            guard let durationMs else { return verb }
-            return "\(verb) \(joiner)\u{00a0}\(Self.duration(durationMs))"
+        /// "Completed in 12s": what `words` says for its reason and the
+        /// duration as desktop writes it, when known.
+        public func label(_ words: (_ reason: String, _ duration: String?) -> String) -> String {
+            words(reason, durationMs.map(Self.duration))
         }
 
         /// TurnSummary.tsx `durationFormat`: 42s, 3m 07s as 3m 7s, 2h 5m.
         public static func duration(_ ms: Double) -> String {
             let total = max(0, Int((ms / 1000).rounded(.down)))
-            if total < 60 { return "\(total)s" }
+            let text = AppLocalization.text
+            if total < 60 { return text.native_turns_durationSeconds(seconds: total) }
             let minutes = total / 60
-            if minutes < 60 { return "\(minutes)m\u{00a0}\(total % 60)s" }
-            return "\(minutes / 60)h\u{00a0}\(minutes % 60)m"
+            if minutes < 60 { return text.native_turns_durationMinutes(minutes: minutes, seconds: total % 60) }
+            return text.native_turns_durationHours(hours: minutes / 60, minutes: minutes % 60)
         }
     }
 

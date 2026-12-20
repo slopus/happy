@@ -229,7 +229,10 @@ public enum CaptivePortalProbe {
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout
+        #if canImport(Darwin)
+        // swift-corelibs-foundation has no setter; Linux never waits anyway.
         configuration.waitsForConnectivity = false
+        #endif
         let delegate = NoRedirects()
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }

@@ -4,9 +4,9 @@ import Foundation
 // the rest is VoiceOver's.
 extension Strings {
     enum Drawer {
-        static var home: String { localized("common.home", "Home") }
+        static var home: String { L.common_home }
         static var settings: String { Strings.NewSession.settings }
-        static let open = "Open menu"
-        static let close = "Close menu"
+        static var open: String { L.native_drawer_open }
+        static var close: String { L.native_drawer_close }
     }
 }

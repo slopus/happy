@@ -244,7 +244,12 @@
     "imageUpload.permissionMessage": "Allow access to your photo library to attach images to messages.",
     "imageUpload.limitTitle": "Image Limit Reached",
     "imageUpload.limitMessage": {
-      "t": "You can attach up to ${max} images per message."
+      "p": "max",
+      "k": "plural",
+      "c": {
+        "other": "You can attach up to ${max} images per message.",
+        "one": "You can attach up to ${max} image per message."
+      }
     },
     "imageUpload.fileTooLargeTitle": "File Too Large",
     "imageUpload.fileTooLargeMessage": {
@@ -574,7 +579,12 @@
     "sidebar.projects": "Projects",
     "sidebar.bots": "Bots",
     "sidebar.showAllWorkspaces": {
-      "t": "Show all ${count} workspaces"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "Show all ${count} workspaces",
+        "one": "Show ${count} workspace"
+      }
     },
     "sidebar.showFewerWorkspaces": "Show fewer",
     "zen.toggle": "Zen mode",
@@ -684,7 +694,7 @@
     "files.searchPlaceholder": "Search files...",
     "files.detachedHead": "detached HEAD",
     "files.summary": {
-      "t": "${staged} staged • ${unstaged} unstaged"
+      "t": "Staged: ${staged} • Unstaged: ${unstaged}"
     },
     "files.notRepo": "Not a git repository",
     "files.notUnderGit": "This directory is not under git version control",
@@ -743,7 +753,12 @@
     "diff.imageBefore": "Before",
     "diff.imageAfter": "After",
     "diff.unchangedLines": {
-      "t": "${count} unchanged"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "${count} unchanged lines",
+        "one": "${count} unchanged line"
+      }
     },
     "diff.noChanges": "No changes",
     "diff.binaryFile": "Binary file not shown",
@@ -930,7 +945,7 @@
       "t": "Linked ${name}"
     },
     "onboarding.offlineLinkedStepMany": {
-      "t": "Linked ${count} computers"
+      "t": "Computers linked: ${count}"
     },
     "onboarding.offlineOpenStep": "Open Happy on your computer",
     "onboarding.offlineOpenBody": "Open Happy Desktop, or run happy in a terminal. This screen updates as soon as it connects.",

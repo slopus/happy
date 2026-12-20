@@ -5,14 +5,14 @@ import Foundation
 extension Strings {
     public enum ArtifactMedia {
         /// The viewer's share button, for VoiceOver.
-        public static let share = "Share"
+        public static var share: String { L.native_artifactMedia_share }
 
         /// What a grid of pictures and recordings holds: "4 images",
         /// "3 images, 1 video".
         public static func count(images: Int, videos: Int) -> String {
             var parts: [String] = []
-            if images > 0 { parts.append(images == 1 ? "1 image" : "\(images) images") }
-            if videos > 0 { parts.append(videos == 1 ? "1 video" : "\(videos) videos") }
+            if images > 0 { parts.append(L.native_artifactMedia_count(images: images)) }
+            if videos > 0 { parts.append(L.native_artifactMedia_count_2(videos: videos)) }
             return parts.joined(separator: ", ")
         }
 
@@ -24,6 +24,6 @@ extension Strings {
         }
 
         /// A file of the artifact that this phone can't open here.
-        public static let fileUnavailable = "This file couldn’t be opened."
+        public static var fileUnavailable: String { L.native_artifactMedia_fileUnavailable }
     }
 }

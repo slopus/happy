@@ -1,3 +1,3 @@
 extension Strings.SettingsActions {
-    static let addAgent = "Add Agent"
+    static var addAgent: String { L.native_settingsActions_addAgent }
 }

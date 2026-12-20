@@ -5,25 +5,25 @@ import HappyCore
 // only, as the rest of V2 is.
 extension Strings {
     enum Devices {
-        static let title = "Devices"
-        static let footer = "Every device signed in to your Happy account, the most recently used first."
-        static let loading = "Reading your devices…"
-        static let empty = "No devices"
-        static let failed = "Couldn’t read your devices."
-        static let unavailable = "This server doesn’t list devices."
-        static let unsupported = "This server can’t list devices yet."
-        static let phone = "Phone"
-        static let tablet = "Tablet"
-        static let computer = "Computer"
-        static let browser = "Browser"
-        static let unknown = "Unknown device"
-        static let account = "Account"
-        static let thisDevice = "This device"
-        static let activeNow = "Active now"
-        static let yesterday = "Yesterday"
+        static var title: String { L.native_devices_title }
+        static var footer: String { L.native_devices_footer }
+        static var loading: String { L.native_devices_loading }
+        static var empty: String { L.native_devices_empty }
+        static var failed: String { L.native_devices_failed }
+        static var unavailable: String { L.native_devices_unavailable }
+        static var unsupported: String { L.native_devices_unsupported }
+        static var phone: String { L.native_devices_phone }
+        static var tablet: String { L.native_devices_tablet }
+        static var computer: String { L.native_devices_computer }
+        static var browser: String { L.native_devices_browser }
+        static var unknown: String { L.native_devices_unknown }
+        static var account: String { L.native_devices_account }
+        static var thisDevice: String { L.native_devices_thisDevice }
+        static var activeNow: String { L.native_devices_activeNow }
+        static var yesterday: String { L.native_devices_yesterday }
         static func appVersion(_ version: String) -> String { "Happy \(version)" }
-        static func minutesAgo(_ minutes: Int) -> String { "\(minutes) min ago" }
-        static func hoursAgo(_ hours: Int) -> String { "\(hours) h ago" }
-        static func daysAgo(_ days: Int) -> String { "\(days) days ago" }
+        static func minutesAgo(_ minutes: Int) -> String { L.native_devices_minutesAgo(minutes: minutes) }
+        static func hoursAgo(_ hours: Int) -> String { L.native_devices_hoursAgo(hours: hours) }
+        static func daysAgo(_ days: Int) -> String { L.native_devices_daysAgo(days: days) }
     }
 }

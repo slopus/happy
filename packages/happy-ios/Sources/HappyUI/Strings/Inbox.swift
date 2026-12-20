@@ -4,20 +4,20 @@ import HappyCore
 // The inbox (sidebar-folders-mentions-presence 12); not in en.ts.
 extension Strings {
     public enum Inbox {
-        public static let title = "Inbox"
-        public static let new = "New"
-        public static let earlier = "Earlier"
-        public static let loading = "Loading…"
-        public static let failed = "Couldn’t load your inbox"
-        public static let empty = "Mentions of you, and reactions to and pins of your messages, show here."
-        public static let more = "Show older"
-        public static let markAllRead = "Mark all as read"
-        public static let unread = "Unread"
-        public static let anAgent = "An agent"
+        public static var title: String { L.native_inbox_title }
+        public static var new: String { L.native_inbox_new }
+        public static var earlier: String { L.native_inbox_earlier }
+        public static var loading: String { L.native_inbox_loading }
+        public static var failed: String { L.native_inbox_failed }
+        public static var empty: String { L.native_inbox_empty }
+        public static var more: String { L.native_inbox_more }
+        public static var markAllRead: String { L.native_inbox_markAllRead }
+        public static var unread: String { L.native_inbox_unread }
+        public static var anAgent: String { L.native_inbox_anAgent }
 
-        private static func at(_ place: String?) -> String { place.map { " in \($0)" } ?? "" }
-        public static func mentioned(_ who: String, in place: String?) -> String { "\(who) mentioned you\(at(place))" }
-        public static func reacted(_ who: String, _ emoji: String, in place: String?) -> String { "\(who) reacted \(emoji) to your message\(at(place))" }
-        public static func pinned(_ who: String, in place: String?) -> String { "\(who) pinned your message\(at(place))" }
+        private static func at(_ place: String?) -> String { place.map { L.native_inbox_at(value: "\($0)") } ?? "" }
+        public static func mentioned(_ who: String, in place: String?) -> String { L.native_inbox_mentioned(who: who, place: "\(at(place))") }
+        public static func reacted(_ who: String, _ emoji: String, in place: String?) -> String { L.native_inbox_reacted(who: who, emoji: emoji, place: "\(at(place))") }
+        public static func pinned(_ who: String, in place: String?) -> String { L.native_inbox_pinned(who: who, place: "\(at(place))") }
     }
 }

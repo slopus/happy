@@ -14,27 +14,18 @@ import Foundation
 public struct ChatWords: Equatable, Sendable {
     /// The language the words are in.
     public let language: String
-    /// Nil while that is English.
-    private let catalog: TranslationCatalog?
+    private let text: any AppText
 
-    /// `language`'s words. Any language but English reads its catalog,
-    /// which is decoded off the main thread (`TranslationCatalog.catalog`).
+    /// `language`'s words.
     public init(language: String) {
-        self.init(catalog: language == "en" ? nil : TranslationCatalog.catalog(for: language))
+        self.init(catalog: TranslationCatalog.catalog(for: language))
     }
 
-    /// A catalog already decoded, such as the screens' own
-    /// (`AppLocalization.screens`), on any thread; nil or English's is
-    /// English, as written here.
+    /// A catalog, such as the screens' own (`AppLocalization.screens`), on
+    /// any thread; nil is English.
     public init(catalog: TranslationCatalog?) {
-        self.init(reading: catalog?.language == "en" ? nil : catalog)
-    }
-
-    /// Reads `catalog` even when it is English's, so the tests can hold
-    /// the English written here to it.
-    init(reading catalog: TranslationCatalog?) {
-        self.catalog = catalog
-        language = catalog?.language ?? "en"
+        text = catalog?.text ?? EnglishText()
+        language = text.language
     }
 
     public static let english = ChatWords(catalog: nil)
@@ -44,37 +35,29 @@ public struct ChatWords: Equatable, Sendable {
         lhs.language == rhs.language
     }
 
-    private func word(_ key: String, _ english: @autoclosure () -> String) -> String {
-        catalog.map { $0(key) } ?? english()
-    }
-
-    private func word(_ key: String, _ values: [String: TranslationValue], _ english: @autoclosure () -> String) -> String {
-        catalog.map { $0(key, values) } ?? english()
-    }
-
     // MARK: Messages (components/MessageView.tsx)
 
     /// message.switchedToMode (334)
     public func switchedToMode(_ mode: String) -> String {
-        word("message.switchedToMode", ["mode": .text(mode)], "Switched to \(mode) mode")
+        text.message_switchedToMode(mode: mode)
     }
     /// message.unknownEvent (365)
-    public var unknownEvent: String { word("message.unknownEvent", "Unknown event") }
+    public var unknownEvent: String { text.message_unknownEvent }
     /// message.usageLimitUntil (358)
     public func usageLimitUntil(_ time: String) -> String {
-        word("message.usageLimitUntil", ["time": .text(time)], "Usage limit reached until \(time)")
+        text.message_usageLimitUntil(time: time)
     }
     /// message.unknownTime (351)
-    public var unknownTime: String { word("message.unknownTime", "unknown time") }
+    public var unknownTime: String { text.message_unknownTime }
     /// message.sentAsGoal (222)
-    public var sentAsGoal: String { word("message.sentAsGoal", "Sent as goal") }
+    public var sentAsGoal: String { text.message_sentAsGoal }
     /// message.sendsAfterThisTurn (115)
-    public var sendsAfterThisTurn: String { word("message.sendsAfterThisTurn", "Sends after this turn") }
+    public var sendsAfterThisTurn: String { text.message_sendsAfterThisTurn }
     /// message.sending (115)
-    public var sending: String { word("message.sending", "Sending\u{2026}") }
+    public var sending: String { text.message_sending }
     /// message.sendFailed (113)
     public func sendFailed(_ reason: String) -> String {
-        word("message.sendFailed", ["reason": .text(reason)], "Not sent: \(reason)")
+        text.message_sendFailed(reason: reason)
     }
 
     // MARK: Work groups
@@ -83,127 +66,127 @@ public struct ChatWords: Equatable, Sendable {
     /// (utils/toolDisplay.ts 321-332): what an activity row starts with.
     public var toolActions: ToolActionWords {
         ToolActionWords(
-            ran: word("toolGroup.ran", "Ran"),
-            edited: word("toolGroup.edited", "Edited"),
-            read: word("toolGroup.read", "Read"),
-            searched: word("toolGroup.searched", "Searched"),
-            fetched: word("toolGroup.fetched", "Fetched"),
-            ranTask: word("toolGroup.ranTask", "Ran task")
+            ran: text.toolGroup_ran,
+            edited: text.toolGroup_edited,
+            read: text.toolGroup_read,
+            searched: text.toolGroup_searched,
+            fetched: text.toolGroup_fetched,
+            ranTask: text.toolGroup_ranTask
         )
     }
     /// toolGroup.workedFor (components/AgentWorkGroupHeader.tsx 40)
     public func workedFor(_ duration: String) -> String {
-        word("toolGroup.workedFor", ["duration": .text(duration)], "Worked \(duration)")
+        text.toolGroup_workedFor(duration: duration)
     }
     /// toolGroup.hide (components/AgentWorkGroupHeader.tsx 39)
-    public var hide: String { word("toolGroup.hide", "Hide") }
+    public var hide: String { text.toolGroup_hide }
 
     // MARK: Markdown
 
     /// markdown.codeCopied (components/markdown/MarkdownView.tsx 175)
-    public var codeCopied: String { word("markdown.codeCopied", "Code copied") }
+    public var codeCopied: String { text.markdown_codeCopied }
     /// markdown.copyFailed (components/markdown/MarkdownView.tsx 178)
-    public var copyFailed: String { word("markdown.copyFailed", "Copy failed") }
+    public var copyFailed: String { text.markdown_copyFailed }
     /// markdown.mermaidRenderFailed (components/markdown/MermaidRenderer.tsx 65)
-    public var mermaidRenderFailed: String { word("markdown.mermaidRenderFailed", "Failed to render mermaid diagram") }
+    public var mermaidRenderFailed: String { text.markdown_mermaidRenderFailed }
 
     // MARK: Tools (components/tools)
 
     /// toolView.input (ToolView.tsx 296, views/BashViewFull.tsx 36)
-    public var input: String { word("toolView.input", "Input") }
+    public var input: String { text.toolView_input }
     /// toolView.output (ToolView.tsx 302)
-    public var output: String { word("toolView.output", "Output") }
+    public var output: String { text.toolView_output }
     /// tools.taskView.moreTools (views/TaskView.tsx 112)
     public func moreTools(_ count: Int) -> String {
-        word("tools.taskView.moreTools", ["count": .number(count)], "+\(count) more \(count == 1 ? "tool" : "tools")")
+        text.tools_taskView_moreTools(count: count)
     }
     /// tools.desc.readingFile (views/CodexBashView.tsx 61)
     public func readingFile(_ file: String) -> String {
-        word("tools.desc.readingFile", ["file": .text(file)], "Reading \(file)")
+        text.tools_desc_readingFile(file: file)
     }
     /// tools.desc.writingFile (views/CodexBashView.tsx 78)
     public func writingFile(_ file: String) -> String {
-        word("tools.desc.writingFile", ["file": .text(file)], "Writing \(file)")
+        text.tools_desc_writingFile(file: file)
     }
     /// tools.askUserQuestion.submit (views/InlineQuestionForm.tsx 191)
-    public var submitAnswer: String { word("tools.askUserQuestion.submit", "Submit Answer") }
+    public var submitAnswer: String { text.tools_askUserQuestion_submit }
     /// common.message: a message screen's title (ToolHeader.tsx 18).
-    public var message: String { word("common.message", "Message") }
+    public var message: String { text.common_message }
 
     /// tools.fullView.description (ToolFullView.tsx 49)
-    public var fullDescription: String { word("tools.fullView.description", "Description") }
+    public var fullDescription: String { text.tools_fullView_description }
     /// tools.fullView.inputParams (ToolFullView.tsx 59)
-    public var fullInputParams: String { word("tools.fullView.inputParams", "Input Parameters") }
+    public var fullInputParams: String { text.tools_fullView_inputParams }
     /// tools.fullView.output (ToolFullView.tsx 70, 111)
-    public var fullOutput: String { word("tools.fullView.output", "Output") }
+    public var fullOutput: String { text.tools_fullView_output }
     /// tools.fullView.error (ToolFullView.tsx 83, 109; views/BashViewFull.tsx 29)
-    public var fullError: String { word("tools.fullView.error", "Error") }
+    public var fullError: String { text.tools_fullView_error }
     /// tools.fullView.completed (ToolFullView.tsx 96)
-    public var fullCompleted: String { word("tools.fullView.completed", "Tool completed successfully") }
+    public var fullCompleted: String { text.tools_fullView_completed }
     /// tools.fullView.noOutput (ToolFullView.tsx 97)
-    public var fullNoOutput: String { word("tools.fullView.noOutput", "No output was produced") }
+    public var fullNoOutput: String { text.tools_fullView_noOutput }
     /// tools.fullView.rawJsonDevMode (ToolFullView.tsx 122)
-    public var fullRawJson: String { word("tools.fullView.rawJsonDevMode", "Raw JSON (Dev Mode)") }
+    public var fullRawJson: String { text.tools_fullView_rawJsonDevMode }
 
     /// tools.multiEdit.editNumber (views/MultiEditViewFull.tsx 38)
     public func editNumber(_ index: Int, of total: Int) -> String {
-        word("tools.multiEdit.editNumber", ["index": .number(index), "total": .number(total)], "Edit \(index) of \(total)")
+        text.tools_multiEdit_editNumber(index: index, total: total)
     }
     /// tools.multiEdit.replaceAll (views/MultiEditViewFull.tsx 42)
-    public var replaceAll: String { word("tools.multiEdit.replaceAll", "Replace All") }
+    public var replaceAll: String { text.tools_multiEdit_replaceAll }
 
     /// tools.names (knownTools.tsx).
     public func name(_ name: ToolName) -> String {
         switch name {
-        case .task: word("tools.names.task", "Task") // 81
-        case .terminal: word("tools.names.terminal", "Terminal") // 109
-        case .searchFiles: word("tools.names.searchFiles", "Search Files") // 149
-        case .search: word("tools.names.search", "Search") // 161
+        case .task: text.tools_names_task // 81
+        case .terminal: text.tools_names_terminal // 109
+        case .searchFiles: text.tools_names_searchFiles // 149
+        case .search: text.tools_names_search // 161
         // Spelled out, not read (169).
         case .searchContent: "Search Content"
-        case .listFiles: word("tools.names.listFiles", "List Files") // 202
-        case .planProposal: word("tools.names.planProposal", "Plan proposal") // 220
-        case .readFile: word("tools.names.readFile", "Read File") // 244
-        case .editFile: word("tools.names.editFile", "Edit File") // 294
-        case .writeFile: word("tools.names.writeFile", "Write File") // 345
-        case .fetchUrl: word("tools.names.fetchUrl", "Fetch URL") // 361
-        case .readNotebook: word("tools.names.readNotebook", "Read Notebook") // 390
-        case .editNotebook: word("tools.names.editNotebook", "Edit Notebook") // 405
-        case .todoList: word("tools.names.todoList", "Todo List") // 426
-        case .webSearch: word("tools.names.webSearch", "Web Search") // 462
-        case .reasoning: word("tools.names.reasoning", "Reasoning") // 556
-        case .applyChanges: word("tools.names.applyChanges", "Update file") // 73, 739
-        case .viewDiff: word("tools.names.viewDiff", "Current file changes") // 851
-        case .question: word("tools.names.question", "Question") // 926, 959
+        case .listFiles: text.tools_names_listFiles // 202
+        case .planProposal: text.tools_names_planProposal // 220
+        case .readFile: text.tools_names_readFile // 244
+        case .editFile: text.tools_names_editFile // 294
+        case .writeFile: text.tools_names_writeFile // 345
+        case .fetchUrl: text.tools_names_fetchUrl // 361
+        case .readNotebook: text.tools_names_readNotebook // 390
+        case .editNotebook: text.tools_names_editNotebook // 405
+        case .todoList: text.tools_names_todoList // 426
+        case .webSearch: text.tools_names_webSearch // 462
+        case .reasoning: text.tools_names_reasoning // 556
+        case .applyChanges: text.tools_names_applyChanges // 73, 739
+        case .viewDiff: text.tools_names_viewDiff // 851
+        case .question: text.tools_names_question // 926, 959
         }
     }
 
     /// A tool header's copy (knownTools.tsx).
-    public func text(_ text: ToolText) -> String {
-        switch text {
+    public func text(_ tool: ToolText) -> String {
+        switch tool {
         case .literal(let string):
             string
         case .name(let name):
             self.name(name)
         case .multiEditEdits(let path, let count): // 311, 332
-            word("tools.desc.multiEditEdits", ["path": .text(path), "count": .number(count)], "\(path) (\(count) edits)")
+            text.tools_desc_multiEditEdits(path: path, count: count)
         case .modifyingMultipleFiles(let file, let count): // 52, 824
-            word("tools.desc.modifyingMultipleFiles", ["file": .text(file), "count": .number(count)], "\(file) and \(count) more")
+            text.tools_desc_modifyingMultipleFiles(file: file, count: count)
         case .multipleQuestions(let count): // 948
-            word("tools.askUserQuestion.multipleQuestions", ["count": .number(count)], "\(count) questions")
+            text.tools_askUserQuestion_multipleQuestions(count: count)
         }
     }
 
     /// A permission button's label (PermissionFooter.tsx).
     public func permission(_ kind: PermissionButton.Kind) -> String {
         switch kind {
-        case .allow, .codexAllow: word("common.yes", "Yes") // 439, 508
-        case .allowAllEdits: word("claude.permissions.yesAllowAllEdits", "Yes, allow all edits during this session") // 528
-        case .allowEverything: word("claude.permissions.yesAllowEverything", "Yes, allow everything during this session") // 550
-        case .allowForTool: word("claude.permissions.yesForTool", "Yes, don't ask again for this tool") // 572
-        case .deny: word("claude.permissions.noTellClaude", "No, and provide feedback") // 592
-        case .codexAllowForSession: word("codex.permissions.yesForSession", "Yes, and don't ask for a session") // 457
-        case .codexAbort: word("codex.permissions.stopAndExplain", "Stop, and explain what to do") // 476
+        case .allow, .codexAllow: text.common_yes // 439, 508
+        case .allowAllEdits: text.claude_permissions_yesAllowAllEdits // 528
+        case .allowEverything: text.claude_permissions_yesAllowEverything // 550
+        case .allowForTool: text.claude_permissions_yesForTool // 572
+        case .deny: text.claude_permissions_noTellClaude // 592
+        case .codexAllowForSession: text.codex_permissions_yesForSession // 457
+        case .codexAbort: text.codex_permissions_stopAndExplain // 476
         }
     }
 }

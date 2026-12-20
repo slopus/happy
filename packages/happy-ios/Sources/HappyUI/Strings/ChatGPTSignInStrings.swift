@@ -4,10 +4,10 @@ import Foundation
 // app, and a system alert when it didn't finish. Shared with Android.
 extension Strings {
     enum ChatGPTSignIn {
-        static let button = "Sign in with ChatGPT"
-        static let noPort = "Couldn’t start the sign-in on this phone. Try again."
-        static let failed = "Couldn’t sign in to ChatGPT"
-        static let expired = "The sign-in expired. Try again."
-        static let notMatched = "ChatGPT’s answer didn’t match this sign-in. Try again."
+        static var button: String { L.native_chatGPTSignIn_button }
+        static var noPort: String { L.native_chatGPTSignIn_noPort }
+        static var failed: String { L.native_chatGPTSignIn_failed }
+        static var expired: String { L.native_chatGPTSignIn_expired }
+        static var notMatched: String { L.native_chatGPTSignIn_notMatched }
     }
 }

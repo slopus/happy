@@ -5,44 +5,44 @@ import Foundation
 /// happy-app has no such rows, so nothing here is in en.ts.
 extension Strings {
     enum AgentVoice {
-        static var supportTitle: String { "Happy is open source" }
-        static var supportLine: String { "Support by sending us boba, get \(Strings.Offer.voiceHours) hours of calls with agents" }
-        static var supportSpoken: String { "Happy is open source. Support by sending us boba, get \(Strings.Offer.voiceHours) hours of calls with agents" }
+        static var supportTitle: String { L.native_agentVoice_supportTitle }
+        static var supportLine: String { L.native_agentVoice_supportLine(voiceHours: "\(Strings.Offer.voiceHours)") }
+        static var supportSpoken: String { L.native_agentVoice_supportSpoken(voiceHours: "\(Strings.Offer.voiceHours)") }
         // The same row for a subscriber.
-        static var supportThanksTitle: String { "Thank you for supporting Happy" }
-        static var supportManage: String { "Manage your subscription" }
-        static var supportThanksSpoken: String { "Thank you for supporting Happy. Manage your subscription" }
+        static var supportThanksTitle: String { L.native_agentVoice_supportThanksTitle }
+        static var supportManage: String { L.native_agentVoice_supportManage }
+        static var supportThanksSpoken: String { L.native_agentVoice_supportThanksSpoken }
 
         // The sheet the row opens (`SupportSheetViewController`): about Happy; voice is what a pledge comes with.
-        static var sheetTitle: String { "Support Happy open source" }
-        static var sheetReplay: String { "Play the boba again" }
-        static var sheetBody: String { "Happy is open source. Support by sending us boba, get \(Strings.Offer.voiceHours) hours of calls with agents" }
-        static func sheetPrice(_ price: String) -> String { "Pledge \(price)/month" }
-        static var sheetNotYet: String { "Pledges aren’t open yet." }
-        static func sheetSubscribed(_ price: String) -> String { "You’re subscribed at \(price)/month." }
-        static var sheetSubscribedNoPrice: String { "You’re subscribed." }
-        static var sheetThanks: String { "Thank you for your support!" }
-        static var sheetPreviewMessage: String { "Pledges aren’t open yet. Nothing was bought or charged." }
+        static var sheetTitle: String { L.native_agentVoice_sheetTitle }
+        static var sheetReplay: String { L.native_agentVoice_sheetReplay }
+        static var sheetBody: String { L.native_agentVoice_sheetBody(voiceHours: "\(Strings.Offer.voiceHours)") }
+        static func sheetPrice(_ price: String) -> String { L.native_agentVoice_sheetPrice(price: price) }
+        static var sheetNotYet: String { L.native_agentVoice_sheetNotYet }
+        static func sheetSubscribed(_ price: String) -> String { L.native_agentVoice_sheetSubscribed(price: price) }
+        static var sheetSubscribedNoPrice: String { L.native_agentVoice_sheetSubscribedNoPrice }
+        static var sheetThanks: String { L.native_agentVoice_sheetThanks }
+        static var sheetPreviewMessage: String { L.native_agentVoice_sheetPreviewMessage }
 
-        static var title: String { "Voice" }
-        static func minutesLeft(_ minutes: Int) -> String { "\(minutes) min left" }
-        static var usedUp: String { "Used up" }
+        static var title: String { L.native_agentVoice_title }
+        static func minutesLeft(_ minutes: Int) -> String { L.native_agentVoice_minutesLeft(minutes: minutes) }
+        static var usedUp: String { L.native_agentVoice_usedUp }
 
-        static var plan: String { "Plan" }
-        static var free: String { "Free" }
-        static var freeTime: String { "Free voice" }
-        static var freeTimeValue: String { "20 min / 30 days" }
-        static var left: String { "Left" }
-        static func minutes(_ minutes: Int) -> String { "\(minutes) min" }
-        static var back: String { "More from" }
-        static var about: String { "Voice uses ElevenLabs to help you talk to your agents. The microphone is on only during a call." }
+        static var plan: String { L.native_agentVoice_plan }
+        static var free: String { L.native_agentVoice_free }
+        static var freeTime: String { L.native_agentVoice_freeTime }
+        static var freeTimeValue: String { L.native_agentVoice_freeTimeValue }
+        static var left: String { L.native_agentVoice_left }
+        static func minutes(_ minutes: Int) -> String { L.native_agentVoice_minutes(minutes: minutes) }
+        static var back: String { L.native_agentVoice_back }
+        static var about: String { L.native_agentVoice_about }
 
-        static var subscribe: String { "Get \(Strings.Offer.voiceHours) hrs of voice" }
-        static func perMonth(_ price: String) -> String { "\(price)/month" }
-        static var previewFooter: String { "\(Strings.Offer.voiceHours) hours of real-time voice each month, and it supports Happy. Test preview: nothing is charged." }
-        static var notYet: String { "Not on sale yet" }
-        static var notYetHint: String { "Voice subscriptions aren’t on sale yet." }
-        static var comingFooter: String { "Sending boba every month will support Happy and come with \(Strings.Offer.voiceHours) hours of real-time voice. It isn’t on sale yet." }
-        static var restoreHint: String { "Nothing to restore until voice subscriptions are on sale." }
+        static var subscribe: String { L.native_agentVoice_subscribe(voiceHours: "\(Strings.Offer.voiceHours)") }
+        static func perMonth(_ price: String) -> String { L.native_agentVoice_perMonth(price: price) }
+        static var previewFooter: String { L.native_agentVoice_previewFooter(voiceHours: "\(Strings.Offer.voiceHours)") }
+        static var notYet: String { L.native_agentVoice_notYet }
+        static var notYetHint: String { L.native_agentVoice_notYetHint }
+        static var comingFooter: String { L.native_agentVoice_comingFooter(voiceHours: "\(Strings.Offer.voiceHours)") }
+        static var restoreHint: String { L.native_agentVoice_restoreHint }
     }
 }

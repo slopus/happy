@@ -6,37 +6,37 @@ import Foundation
 extension Strings {
     public enum Camera {
         /// Why the picture stopped (`AVCaptureSession.InterruptionReason`).
-        public static let inUse = "The camera is in use by another app."
-        public static let multitasking = "The camera isn't available while other apps are on screen."
-        public static let systemPressure = "The camera is paused while the device cools down."
-        public static let audio = "The camera is paused during the call."
-        public static let restricted = "The camera is restricted on this device."
-        public static let denied = "Allow Happy to use the camera in Settings to take photos and videos."
-        public static let noCamera = "This device has no camera."
-        public static let openSettings = "Open Settings"
+        public static var inUse: String { L.native_camera_inUse }
+        public static var multitasking: String { L.native_camera_multitasking }
+        public static var systemPressure: String { L.native_camera_systemPressure }
+        public static var audio: String { L.native_camera_audio }
+        public static var restricted: String { L.native_camera_restricted }
+        public static var denied: String { L.native_camera_denied }
+        public static var noCamera: String { L.native_camera_noCamera }
+        public static var openSettings: String { L.native_camera_openSettings }
 
         // The buttons, as VoiceOver reads them.
-        public static let close = "Close"
-        public static let shutter = "Take Photo"
-        public static let flip = "Switch Camera"
-        public static let flash = "Flash"
-        public static let flashAuto = "Auto"
-        public static let timer = "Timer"
-        public static func timerSeconds(_ seconds: Int) -> String { "\(seconds)s" }
-        public static let aspect = "Aspect Ratio"
-        public static let grid = "Grid"
-        public static let on = "On"
-        public static let off = "Off"
-        public static func lens(_ label: String) -> String { "\(label) zoom" }
-        public static let preview = "Viewfinder"
-        public static let previewHint = "Tap to focus. Touch and hold to lock focus and exposure."
+        public static var close: String { L.native_camera_close }
+        public static var shutter: String { L.native_camera_shutter }
+        public static var flip: String { L.native_camera_flip }
+        public static var flash: String { L.native_camera_flash }
+        public static var flashAuto: String { L.native_camera_flashAuto }
+        public static var timer: String { L.native_camera_timer }
+        public static func timerSeconds(_ seconds: Int) -> String { L.native_camera_timerSeconds(seconds: seconds) }
+        public static var aspect: String { L.native_camera_aspect }
+        public static var grid: String { L.native_camera_grid }
+        public static var on: String { L.native_camera_on }
+        public static var off: String { L.native_camera_off }
+        public static func lens(_ label: String) -> String { L.native_camera_lens(label: label) }
+        public static var preview: String { L.native_camera_preview }
+        public static var previewHint: String { L.native_camera_previewHint }
 
         /// The long press's hold.
-        public static let locked = "AE/AF Lock"
+        public static var locked: String { L.native_camera_locked }
 
         // The review.
-        public static let retake = "Retake"
-        public static let usePhoto = "Use Photo"
-        public static let photo = "Photo"
+        public static var retake: String { L.native_camera_retake }
+        public static var usePhoto: String { L.native_camera_usePhoto }
+        public static var photo: String { L.native_camera_photo }
     }
 }

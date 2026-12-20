@@ -4,46 +4,46 @@ import Foundation
 /// apps: happy-app has no such bar, so nothing here is in en.ts.
 extension Strings {
     enum Call {
-        static var start: String { "Start voice call" }
+        static var start: String { L.native_call_start }
         static var title: String { "Happy" }
-        static var connecting: String { "Connecting…" }
-        static var muted: String { "Muted" }
-        static var mute: String { "Mute microphone" }
-        static var unmute: String { "Unmute microphone" }
-        static var end: String { "End call" }
-        static var close: String { "Close" }
-        static var listening: String { "Listening" }
-        static var userSpeaking: String { "You’re speaking" }
-        static var agentSpeaking: String { "Happy is speaking" }
-        static var openSettings: String { "Open Settings" }
-        static var notSetUp: String { "Voice isn’t set up for this connection yet" }
-        static var microphone: String { "Microphone access is off" }
-        static var subscription: String { "Voice needs a subscription" }
-        static var limit: String { "Free voice time used: 20 min per 30 days" }
-        static var authentication: String { "Sign in again to use voice" }
-        static var connection: String { "Call ended: connection lost" }
+        static var connecting: String { L.native_call_connecting }
+        static var muted: String { L.native_call_muted }
+        static var mute: String { L.native_call_mute }
+        static var unmute: String { L.native_call_unmute }
+        static var end: String { L.native_call_end }
+        static var close: String { L.native_call_close }
+        static var listening: String { L.native_call_listening }
+        static var userSpeaking: String { L.native_call_userSpeaking }
+        static var agentSpeaking: String { L.native_call_agentSpeaking }
+        static var openSettings: String { L.native_call_openSettings }
+        static var notSetUp: String { L.native_call_notSetUp }
+        static var microphone: String { L.native_call_microphone }
+        static var subscription: String { L.native_call_subscription }
+        static var limit: String { L.native_call_limit }
+        static var authentication: String { L.native_call_authentication }
+        static var connection: String { L.native_call_connection }
         // Voice's welcome and its paywall (`CallSheetViewController`).
-        static var welcomeTitle: String { "Talk to your agents" }
-        static var micReplay: String { "Play the microphone again" }
-        static var welcomeAsk: String { "Ask how your work is going" }
-        static var welcomeAct: String { "Open and send by voice" }
-        static var welcomeFree: String { "20 free minutes" }
-        static var startSession: String { "Start Voice Session" }
-        static func usedNote(_ when: String) -> String { "Your free voice time is used. More comes back \(when)." }
-        static var usedNoteLater: String { "Your free voice time is used. It comes back as older calls pass 30 days." }
-        static func at(_ time: String, day: String? = nil) -> String { day.map { "\($0) at \(time)" } ?? "at \(time)" }
-        static func on(_ day: String) -> String { "on \(day)" }
-        static func supportFor(_ price: String) -> String { "Support Happy for \(price)/month" }
-        static var subscribeAllowance: String { "\(Strings.Offer.voiceHours) hours of real-time voice included" }
-        static var subscribeSupport: String { "Happy is open source. Subscribing to voice pays for its development." }
-        static var subscribe: String { "Subscribe" }
-        static var upgradePreviewNote: String { "Test preview. Nothing is charged." }
-        static var upgradePreviewTitle: String { "Preview only" }
-        static var upgradePreviewMessage: String { "Voice subscriptions aren’t on sale yet. Nothing was bought or charged, and your voice time hasn’t changed." }
+        static var welcomeTitle: String { L.native_call_welcomeTitle }
+        static var micReplay: String { L.native_call_micReplay }
+        static var welcomeAsk: String { L.native_call_welcomeAsk }
+        static var welcomeAct: String { L.native_call_welcomeAct }
+        static var welcomeFree: String { L.native_call_welcomeFree }
+        static var startSession: String { L.native_call_startSession }
+        static func usedNote(_ when: String) -> String { L.native_call_usedNote(when: when) }
+        static var usedNoteLater: String { L.native_call_usedNoteLater }
+        static func at(_ time: String, day: String? = nil) -> String { day.map { L.native_call_at(value: "\($0)", time: time) } ?? L.native_call_at_2(time: time) }
+        static func on(_ day: String) -> String { L.native_call_on(day: day) }
+        static func supportFor(_ price: String) -> String { L.native_call_supportFor(price: price) }
+        static var subscribeAllowance: String { L.native_call_subscribeAllowance(voiceHours: "\(Strings.Offer.voiceHours)") }
+        static var subscribeSupport: String { L.native_call_subscribeSupport }
+        static var subscribe: String { L.native_call_subscribe }
+        static var upgradePreviewNote: String { L.native_call_upgradePreviewNote }
+        static var upgradePreviewTitle: String { L.native_call_upgradePreviewTitle }
+        static var upgradePreviewMessage: String { L.native_call_upgradePreviewMessage }
         static var ok: String { "OK" }
-        static var done: String { "Done" }
+        static var done: String { L.native_call_done }
         static func accessibility(state: String, clock: String?) -> String {
-            ["Voice call", state, clock].compactMap { $0 }.joined(separator: ", ")
+            [L.native_call_accessibility, state, clock].compactMap { $0 }.joined(separator: ", ")
         }
     }
 }

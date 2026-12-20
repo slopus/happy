@@ -29,8 +29,8 @@ extension Strings {
             switch offline {
             case nil: return "● " + capitalized(online)
             case .computer(let at): return "● " + capitalized(offlineWord) + " · " + compact(activeAt: at, now: now)
-            case .happyAgent: return "● Happy Agent offline"
-            case .happyCLI: return "● Happy CLI offline"
+            case .happyAgent: return L.native_composeTarget_label_happyAgent
+            case .happyCLI: return L.native_composeTarget_label_happyCLI
             }
         }
 
@@ -38,15 +38,15 @@ extension Strings {
         /// the chip has no room for.
         static func compact(activeAt: Int64, now: Int64) -> String {
             switch ComposerStatus.lastSeen(activeAt: activeAt, now: now) {
-            case .justNow: return "now"
-            case .minutes(let count): return "\(count)m"
-            case .hours(let count): return "\(count)h"
-            case .days(let count): return "\(count)d"
+            case .justNow: return L.native_composeTarget_compact_justNow
+            case .minutes(let count): return L.native_composeTarget_compact_minutes(count: count)
+            case .hours(let count): return L.native_composeTarget_compact_hours(count: count)
+            case .days(let count): return L.native_composeTarget_compact_days(count: count)
             case .date:
                 let days = max(0, now - activeAt) / 86_400_000
-                if days < 30 { return "\(days / 7)w" }
-                if days < 365 { return "\(days / 30)mo" }
-                return "\(days / 365)y"
+                if days < 30 { return L.native_composeTarget_days(days: Int(days / 7)) }
+                if days < 365 { return L.native_composeTarget_compact(days: Int(days / 30)) }
+                return L.native_composeTarget_compact_2(days: Int(days / 365))
             }
         }
 
@@ -56,18 +56,18 @@ extension Strings {
 
         /// The computer row while the account's computers are still
         /// arriving, and its chip.
-        public static let loading = "Loading computers…"
+        public static var loading: String { L.native_composeTarget_loading }
         public static let loadingStatus = "● …"
         /// Send pressed before they are in.
-        public static let stillLoading = "Your computers are still loading. Try again in a moment."
+        public static var stillLoading: String { L.native_composeTarget_stillLoading }
 
         /// The whole of it, at the head of the computer menu and when Send
         /// is pressed.
         public static func offline(_ offline: NewSessionChoices.Offline) -> String {
             switch offline {
-            case .computer: "This computer is offline. Start Happy on it or pick another."
-            case .happyAgent: Strings.NewSession.happyAgentOffline + ". Start it or pick another computer."
-            case .happyCLI: "Happy CLI on this computer is offline. Run `happy daemon start` there or pick another computer."
+            case .computer: L.native_composeTarget_offline_computer
+            case .happyAgent: Strings.NewSession.happyAgentOffline + L.native_composeTarget_offline_happyAgent
+            case .happyCLI: L.native_composeTarget_offline_happyCLI
             }
         }
 
@@ -76,8 +76,8 @@ extension Strings {
         public static func machinesTitle(_ kind: HomeDockKind) -> String {
             switch kind {
             case .session: Strings.Home.machineTitle
-            case .bot: "Computers whose Happy Agent makes bots"
-            case .task: "Computers whose Happy Agent makes tasks"
+            case .bot: L.native_composeTarget_machinesTitle_bot
+            case .task: L.native_composeTarget_machinesTitle_task
             }
         }
 

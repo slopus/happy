@@ -2,9 +2,9 @@ import HappyCore
 
 extension Strings {
     enum Rating {
-        static var title: String { localized("native.rating.title", "Enjoying Happy so far?") }
-        static var yes: String { localized("native.rating.yes", "Yeah!") }
-        static var no: String { localized("native.rating.no", "Not really") }
-        static var replay: String { localized("native.rating.replay", "Play the boba again") }
+        static var title: String { L.native_rating_title }
+        static var yes: String { L.native_rating_yes }
+        static var no: String { L.native_rating_no }
+        static var replay: String { L.native_rating_replay }
     }
 }
