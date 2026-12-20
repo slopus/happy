@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_title">Anhängen</string>
+    <string name="attach_tab_gallery">Galerie</string>
+    <string name="attach_tab_files">Datei</string>
+    <string name="attach_photo_label">Foto</string>
+    <string name="attach_video_label">Video, %1$s</string>
+    <string name="attach_pick">Auswählen</string>
+    <string name="attach_unpick">Auswahl aufheben</string>
+    <string name="attach_access_title">Deine Fotos und Videos</string>
+    <string name="attach_access_message">Erlaube den Zugriff, um deine neuesten Fotos und Videos hier anzuzeigen.</string>
+    <string name="attach_access_blocked">Der Zugriff auf Fotos und Videos ist aus. Schalte ihn in den Einstellungen für Happy ein.</string>
+    <string name="attach_access_allow">Zugriff erlauben</string>
+    <string name="attach_access_settings">Einstellungen öffnen</string>
+    <string name="attach_partial_message">Happy sieht nur die Fotos und Videos, die du ausgewählt hast.</string>
+    <string name="attach_partial_manage">Verwalten</string>
+    <string name="attach_gallery_empty">Noch keine Fotos oder Videos</string>
+    <string name="attach_files_browse">Durchsuchen</string>
+    <string name="attach_files_browse_detail">Eine Datei von diesem Telefon senden</string>
+    <string name="attach_files_gallery">Galerie</string>
+    <string name="attach_files_gallery_detail">Fotos und Videos als Dateien senden</string>
+    <string name="attach_files_paste">Einfügen</string>
+    <string name="attach_files_paste_detail">Das Bild aus der Zwischenablage senden</string>
+    <string name="attach_files_recent">Letzte Dateien</string>
+    <string name="attach_caption_hint">Bildunterschrift hinzufügen …</string>
+    <string name="attach_send">Senden</string>
+    <string name="attach_unsupported_title">Datei kann nicht gesendet werden</string>
+    <string name="attach_unsupported_message">„%1$s“ ist ein Dateityp, den dieser Chat nicht annimmt.</string>
+    <string name="attach_unreadable_message">„%1$s“ konnte nicht gelesen werden und wurde nicht gesendet.</string>
+    <plurals name="attach_selected">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="one">Du kannst bis zu %1$d Element auf einmal senden.</item>
+        <item quantity="other">Du kannst bis zu %1$d Elemente auf einmal senden.</item>
+    </plurals>
+</resources>

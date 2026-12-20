@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">Nutzung</string>
+    <string name="usage_activity">Aktivität</string>
+    <string name="usage_tokens_year">%1$s Tokens im letzten Jahr</string>
+    <string name="usage_tokens_since">%1$s Tokens seit %2$s</string>
+    <string name="usage_tokens_count">%1$s Tokens</string>
+    <string name="usage_one_token">1 Token</string>
+    <string name="usage_no_usage">Keine Nutzung</string>
+    <string name="usage_left">%1$d %% übrig</string>
+    <string name="usage_window_day">Tag: %1$s</string>
+    <string name="usage_window_week">Woche: %1$s</string>
+    <string name="usage_window_month">Monat: %1$s</string>
+    <string name="usage_empty_title">Noch keine Nutzung</string>
+    <string name="usage_empty_detail">Sobald ein Konto sein Abo meldet oder Tokens verbraucht, erscheint es hier.</string>
+    <string name="usage_grid_label">Verbrauchte Tokens pro Tag</string>
+    <string name="usage_strip_label">Von %1$s verbrauchte Tokens pro Tag</string>
+</resources>
