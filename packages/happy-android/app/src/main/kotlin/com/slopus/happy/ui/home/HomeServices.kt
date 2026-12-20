@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.home
 
+import com.slopus.happy.R
 import com.slopus.happy.text.Words
 import android.content.Context
 import android.util.Log
@@ -140,6 +141,7 @@ class HomeServices private constructor(private val graph: AppGraph) {
         unreadSessionIds = reads.unreadSessionIds,
         archivingSessionIds = archiver.archiving,
         scope = scope,
+        homeName = { graph.string(R.string.common_home) },
     )
 
     private val update = MutableStateFlow<String?>(null)

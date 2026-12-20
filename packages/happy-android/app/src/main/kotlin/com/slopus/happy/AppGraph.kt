@@ -174,6 +174,9 @@ class AppGraph(
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
+    /** A string resource in the app's current language, for services that outlive a screen. */
+    fun string(id: Int): String = appContext.resources.getString(id)
+
     private val services = HashMap<Any, Any>()
 
     /**
