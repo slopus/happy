@@ -157,9 +157,10 @@ sealed interface ConversationRow {
      * The message a channel's message answers ([messageId]), as its quote
      * reads: its author's name and its first words, both null while it isn't
      * among the messages read (the quote then says only that it replies).
+     * [colorKey] picks the author's name colour ([com.slopus.happy.ui.chat.PersonColors]).
      */
     @Immutable
-    data class ReplyQuote(val messageId: String, val author: String? = null, val text: String? = null)
+    data class ReplyQuote(val messageId: String, val author: String? = null, val text: String? = null, val colorKey: String? = null)
 
     /**
      * What a member's @happy agent posted with its words (docs/channel-agents.md

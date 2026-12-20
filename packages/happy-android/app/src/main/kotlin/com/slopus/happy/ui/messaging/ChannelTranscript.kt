@@ -213,7 +213,7 @@ internal fun replyQuote(id: String, original: ChannelMessage?, nameOf: (String) 
     if (original == null || original.deleted) return ConversationRow.ReplyQuote(id)
     val author = if (original.isAgent) HappyAgent.NAME else nameOf(original.authorUserId)
     val line = references.plain(original.text).lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }?.take(REPLY_QUOTE_CHARS)
-    return ConversationRow.ReplyQuote(id, author, line)
+    return ConversationRow.ReplyQuote(id, author, line, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId)
 }
 
 private const val REPLY_QUOTE_CHARS = 160
@@ -441,10 +441,10 @@ internal fun ChannelTranscript(
         personMenu = { row ->
             val message = messages[row.messageId]
             if (message == null) emptyList() else buildList {
-                // The reader's own agent's message is their way into its conversation.
+                // The reader's own agent's message is their way into its conversation (the menu's narrow row says it short).
                 val agentId = message.agent?.takeIf { it.ownerUserId == me }?.agentId
                 val openAgent = actions.onOpenAgent
-                if (agentId != null && openAgent != null) add(CopyMenuAction(resources.getString(R.string.messaging_open_my_agent), Ionicon.ChatbubblesOutline, ChannelTags.MENU_AGENT) { openAgent(agentId) })
+                if (agentId != null && openAgent != null) add(CopyMenuAction(resources.getString(R.string.messaging_open_my_agent_short), Ionicon.ChatbubblesOutline, ChannelTags.MENU_AGENT) { openAgent(agentId) })
                 if (row.person?.own == false) add(CopyMenuAction(resources.getString(R.string.messaging_mark_unread_here), Ionicon.ChatbubbleEllipsesOutline, ChannelTags.MENU_UNREAD) { actions.onMarkUnread(message) })
                 if (!message.deleted && row.person?.own == true) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
                 if (!message.deleted && (row.person?.own == true || admin)) add(CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message })

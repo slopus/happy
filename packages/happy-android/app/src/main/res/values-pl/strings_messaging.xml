@@ -98,6 +98,7 @@
     <string name="messaging_replying_to">Odpowiedź do %1$s</string>
     <string name="messaging_replying_to_message">Odpowiedź na wiadomość</string>
     <string name="messaging_open_my_agent">Otwórz moją rozmowę z Happy</string>
+    <string name="messaging_open_my_agent_short">Mój Happy</string>
     <string name="messaging_agent_thinking">Happy (dla %1$s) myśli…</string>
     <plurals name="messaging_agents_thinking">
         <item quantity="one">%1$d agent Happy myśli…</item>

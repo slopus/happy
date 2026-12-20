@@ -21,6 +21,11 @@ import com.slopus.happy.ui.chat.MessageTags
 import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.conversation.MessageEmbedTags
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.PHONE_WIDTH
+import com.slopus.happy.ui.assertDp
+import com.slopus.happy.ui.bounds
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -91,7 +96,7 @@ class ChannelAgentRowsTest {
     @Test
     fun aReplyQuotesItsOriginalWhereItIsRead() {
         val (_, answer, _, graces) = rows()
-        assertEquals(ConversationRow.ReplyQuote("m1", "Ada Lovelace", "@happy what shipped this week?"), answer.reply)
+        assertEquals(ConversationRow.ReplyQuote("m1", "Ada Lovelace", "@happy what shipped this week?", me), answer.reply)
         assertEquals("one not read is only said to be one", ConversationRow.ReplyQuote("m-older"), graces.reply)
         assertNull(rows()[0].reply)
     }
@@ -161,5 +166,29 @@ class ChannelAgentRowsTest {
         assertEquals(listOf("message:m1", "space:sp-1", "artifact:art-1"), opened)
         rule.onNode(hasTestTag(ConversationScreenTags.SCREEN), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(MessageTags.USER_AUTHOR) and hasText("Happy for Grace Hopper"), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun anAgentsBubbleQuoteAndCardsStandWhereTheSpecSays() {
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { now }) {
+                ChannelScreen(view, me, MessagingFixtures.people, ChannelScreenActions(onOpenSpace = {}, onOpenMessage = {}))
+            }
+        }
+        fun inAnswer(tag: String) = rule.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag(ChannelTags.message("m2"))), useUnmergedTree = true)
+        val bubble = inAnswer(MessageTags.USER_BUBBLE).bounds
+        assertDp("another's bubble starts after the face's lane", 48, bubble.left)
+        val face = inAnswer(com.slopus.happy.ui.chat.PeerTags.FACE_SLOT).bounds
+        assertDp("Happy's face is 28", 28, face.width)
+        val quote = inAnswer(MessageEmbedTags.REPLY).bounds
+        assertDp("the quote starts at the words' padding", 48 + 11, quote.left)
+        assertDp("one 13/18 line", 18, quote.height)
+        val space = inAnswer(MessageEmbedTags.SPACE).bounds
+        assertDp("the Space card starts at the words'", 48 + 11, space.left)
+        assertTrue("at most 340 wide", space.width.value <= 340.34f)
+        val card = inAnswer(MessageEmbedTags.GENUI).bounds
+        assertDp("the Gen UI card starts with the bubble", 48, card.left)
+        assertDp("and runs to the row's far keyline", PHONE_WIDTH - 12, card.right)
+        assertTrue("under the bubble", card.top >= bubble.bottom)
     }
 }

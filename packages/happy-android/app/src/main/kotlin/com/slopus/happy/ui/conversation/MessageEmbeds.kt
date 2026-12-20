@@ -63,7 +63,7 @@ object MessageEmbedTags {
  * - **Reply**: one line at the bubble's top, over its words: a 2 bar in the
  *   author's colour, 8 from the quoted author's name (13/18 semibold, that
  *   colour) and the quoted message's first words (13/18, textSecondary), cut
- *   at the bubble's width; 6 under it; "Replying to a message" where the
+ *   at the bubble's width, the words' paragraph 8 under it; "Replying to a message" where the
  *   original isn't read. A tap brings the original on screen.
  * - **Space**: the artifact card's box (at most 340 wide, padded 8, radius
  *   10, on the words' colour at 6%), a 40 square with the layers glyph, its
@@ -75,7 +75,8 @@ object MessageEmbedTags {
 object MessageEmbedSpec {
     val replyBar = 2.dp
     val replyGap = 8.dp
-    val replyUnder = 6.dp
+    /** The words' first paragraph keeps its own 8 above it. */
+    val replyUnder = 0.dp
     val replyText = happyTextStyle(fontSize = 13, lineHeight = 18)
     val cardGap = 6.dp
     val genUiRadius = 16.dp
