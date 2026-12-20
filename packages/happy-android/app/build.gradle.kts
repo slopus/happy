@@ -267,8 +267,8 @@ android {
 
     // The translation gate (AGENTS.md, Localization): each of these is an error, and every
     // assemble and bundle runs lint<Variant> (below), so a missing, extra or mismatched
-    // translation fails the build. Lint here checks only these, so it takes about a minute;
-    // -Phappy.lint=all runs every check.
+    // translation fails the build. Lint here checks only these; -Phappy.lint=all runs every
+    // check, and -x lintDebug skips the gate for a quick local loop.
     lint {
         error += translationLintChecks
         if (providers.gradleProperty("happy.lint").orNull != "all") checkOnly += translationLintChecks

@@ -831,8 +831,10 @@ node tools/translations/generate.mjs
 - `assemble<Variant>` and `bundle<Variant>` depend on `lint<Variant>`. That
   lint checks only MissingTranslation, ExtraTranslation, MissingQuantity,
   ImpliedQuantity, PluralsCandidate, StringFormatMatches, StringFormatInvalid,
-  StringFormatCount, SetTextI18n and HardcodedText, as errors (about a minute
-  warm, several minutes cold); `-Phappy.lint=all` runs every check. A count
+  StringFormatCount, SetTextI18n and HardcodedText, as errors;
+  `-Phappy.lint=all` runs every check. It is up to date when nothing changed,
+  else it takes a few minutes (4 on happy-arm under load). For a quick local
+  loop `-x lintDebug` skips it; never for a build anyone else gets. A count
   followed by a noun is a `<plurals>`. Where a number isn't a count
   ("between 1 and 5"), reword the string so no word follows the number;
   for a shared catalog key, add it to `notPlurals` in generate.mjs.
