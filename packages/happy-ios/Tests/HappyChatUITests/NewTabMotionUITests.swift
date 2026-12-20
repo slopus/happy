@@ -4,8 +4,8 @@ import XCTest
 /// comes up from a tap, then a finger drags it half way down, back up and
 /// away. `NEWTAB_MOTION` (`TEST_RUNNER_NEWTAB_MOTION`) is `thread` (the
 /// composer), `channel` (the finder) or `scroll` (the composer, then the
-/// cards scrolled up and back and dragged on down past the area's top,
-/// which carries the keyboard away); unset, it is skipped.
+/// cards scrolled from their top to their end and back); unset, it is
+/// skipped.
 @MainActor
 final class NewTabMotionUITests: XCTestCase {
     func testKeyboardMotion() throws {
@@ -23,7 +23,7 @@ final class NewTabMotionUITests: XCTestCase {
         try Pointer.synthesize(tap)
         Thread.sleep(forTimeInterval: 2.5)
         if mode == "scroll" {
-            // On the cards, in the area: up, held, back, then on down.
+            // On the cards, in the area: up to their end, held, and back.
             let x = size.width / 2
             let low = CGPoint(x: x, y: size.height * 0.33), high = CGPoint(x: x, y: size.height * 0.13)
             let path = Pointer.path(at: low)
@@ -35,16 +35,12 @@ final class NewTabMotionUITests: XCTestCase {
                     Pointer.move(path, to: CGPoint(x: x, y: from.y + (point.y - from.y) * CGFloat(step) / CGFloat(steps)), at: time)
                 }
             }
-            move(to: high, from: low, over: 1.0)
+            move(to: high, from: low, over: 1.6)
+            time += 1.0
+            Pointer.move(path, to: high, at: time)
+            move(to: low, from: high, over: 1.6)
             time += 0.8
-            Pointer.move(path, to: high, at: time)
-            move(to: low, from: high, over: 1.0)
-            time += 0.6
             Pointer.move(path, to: low, at: time)
-            move(to: high, from: low, over: 0.8)
-            time += 0.4
-            Pointer.move(path, to: high, at: time)
-            move(to: CGPoint(x: x, y: size.height - 4), from: high, over: 1.8)
             Pointer.lift(path, at: time + 0.05)
             try Pointer.synthesize(path)
             Thread.sleep(forTimeInterval: 2)
@@ -83,7 +79,7 @@ final class NewTabMotionUITests: XCTestCase {
 
 /// XCTest's own touch paths, which a coordinate's press-and-drag can't
 /// turn back with.
-private enum Pointer {
+enum Pointer {
     static func path(at point: CGPoint) -> NSObject {
         let type = NSClassFromString("XCPointerEventPath") as! NSObject.Type
         let selector = NSSelectorFromString("initForTouchAtPoint:offset:")
@@ -105,6 +101,7 @@ private enum Pointer {
         unsafeBitCast(path.method(for: selector), to: Lift.self)(path, selector, offset)
     }
 
+    /// The path's points are the portrait screen's, however the app turned.
     static func synthesize(_ path: NSObject) throws {
         let type = NSClassFromString("XCSynthesizedEventRecord") as! NSObject.Type
         let initSelector = NSSelectorFromString("initWithName:interfaceOrientation:")

@@ -20,12 +20,11 @@ import UIKit
 /// It spans the screen's width from the header's foot to the row's foot,
 /// and is placed again on every frame the composer moves (`follow`), from
 /// where the composer is drawn: the row stays on the composer, and the
-/// cards are in one scrolling area between the header and the row
-/// (`NewTabLayout`). With room for them all nothing scrolls, and only the
-/// cards, the slot and the row take touches: a drag anywhere else is the
-/// transcript's. Short of room the area scrolls natively, the Starts
-/// pinned at its top and the slot under them, softly faded at an edge
-/// with more beyond it. A switch of Start puts it back at its top.
+/// cards are the content of one plain scroll view between the header and
+/// the row (`NewTabLayout`). With room for them all nothing scrolls, and
+/// only the cards, the slot and the row take touches: a drag anywhere
+/// else is the transcript's. Short of room it all scrolls together, from
+/// the top. A switch of Start puts it back at its top.
 final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate, UIScrollViewDelegate {
     enum Place: CaseIterable {
         case spaces, plugins, automations, widgets, artifacts, activity
@@ -65,18 +64,14 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
 
     /// The finder is being typed into.
     var isFinding: Bool { start != .thread && field.isFirstResponder }
+    /// The "In:" or "To:" row shows: Channel and DM.
+    var showsRow: Bool { start != .thread }
 
-    /// The scrolling area, the Starts' row in it over the slot's clip.
-    private let area = UIScrollView()
+    /// The scroll view, the Starts' row in it over the slot.
+    private let area = NewTabArea()
     private let startsRow = UIView()
-    private let slotClip = UIView()
-    /// The soft edges, on the slot's clip under pinned Starts, else on the area.
-    private let areaFade = CAGradientLayer()
-    private let slotFade = CAGradientLayer()
-    /// The layout last placed, scrolled again as the area scrolls.
-    private var placed: NewTabLayout?
-    /// The finder took the keyboard: the area rests at its foot, the
-    /// finder showing, until a finger scrolls it.
+    /// The finder took the keyboard: the area rests at its end, the
+    /// finder's field showing, until a finger scrolls it.
     private var followsFinder = false
     private let starts = NewTab.Start.allCases.map { NewTabCard(name: NewTabView.name($0), detail: NewTabView.detail($0), scene: NewTabView.scene($0)) }
     private let slot = UIView()
@@ -131,18 +126,13 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         finder.addSubview(field)
         finder.addSubview(list)
         slot.addSubview(finder)
-        slotClip.clipsToBounds = true
-        slotClip.addSubview(slot)
         area.delegate = self
-        area.showsVerticalScrollIndicator = false
         area.showsHorizontalScrollIndicator = false
-        area.alwaysBounceVertical = false
         area.contentInsetAdjustmentBehavior = .never
-        area.keyboardDismissMode = .none
         area.scrollsToTop = false
         area.accessibilityIdentifier = "new-tab-area"
-        area.addSubview(slotClip)
         area.addSubview(startsRow)
+        area.addSubview(slot)
         rowLabel.font = Fonts.ui(.regular, size: 15)
         rowLabel.textColor = UIColor(Palette.textSecondary)
         rowValue.font = Fonts.ui(.semiBold, size: 15)
@@ -247,7 +237,7 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
             showTarget()
             // Back at the area's top, at once.
             followsFinder = false
-            if let placed { apply(placed.scrolled(to: 0)) }
+            area.contentOffset = .zero
             setNeedsLayout()
             layoutIfNeeded()
         }
@@ -286,38 +276,28 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     // MARK: Layout
 
     /// Where the layout says, at once: what moves it is the composer's
-    /// motion, frame by frame, never an animation of its own. It is placed
-    /// scrolled as the area is.
+    /// motion, frame by frame, never an animation of its own.
     func place(_ layout: NewTabLayout) {
-        let offset = followsFinder && layout.finding ? CGFloat.greatestFiniteMagnitude : area.contentOffset.y
-        UIView.performWithoutAnimation { apply(layout.scrolled(to: offset)) }
+        UIView.performWithoutAnimation { apply(layout) }
     }
 
-    private var applying = false
-
     private func apply(_ layout: NewTabLayout) {
-        placed = layout
-        applying = true
-        defer { applying = false }
         if frame != layout.frame { frame = layout.frame }
         if area.frame != layout.areaInFrame { area.frame = layout.areaInFrame }
         let content = CGSize(width: layout.area.width, height: layout.contentHeight)
         if area.contentSize != content { area.contentSize = content }
-        if area.contentOffset.y != layout.offset { area.contentOffset = CGPoint(x: 0, y: layout.offset) }
         area.isScrollEnabled = layout.scrolls
+        // Held in the content as the room changes; at its end while the
+        // finder has the keyboard.
+        let offset = followsFinder ? layout.maxOffset : min(layout.maxOffset, max(0, area.contentOffset.y))
+        if !area.isDragging, !area.isDecelerating, area.contentOffset.y != offset { area.contentOffset = CGPoint(x: 0, y: offset) }
         if startsRow.frame != layout.startsRow { startsRow.frame = layout.startsRow }
-        if slotClip.frame != layout.slotClip { slotClip.frame = layout.slotClip }
         if slot.frame != layout.slot { slot.frame = layout.slot }
         for (card, frame) in zip(starts, layout.starts) where card.frame != frame { card.frame = frame }
         for (card, frame) in zip(goTo, layout.goTo) where card.frame != frame { card.frame = frame }
         finder.frame = CGRect(origin: .zero, size: layout.slot.size)
         field.frame = layout.field
         list.frame = layout.list
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        Self.edges(areaFade, on: area, frame: area.bounds, top: !layout.pinsStarts && layout.fadesTop, bottom: !layout.pinsStarts && layout.fadesBottom)
-        Self.edges(slotFade, on: slotClip, frame: slotClip.bounds, top: layout.pinsStarts && layout.fadesTop, bottom: layout.pinsStarts && layout.fadesBottom)
-        CATransaction.commit()
         row.frame = layout.targetInFrame
         let size = layout.target.size
         let parts = NewTabLayout.target(size: size, label: ceil(rowLabel.sizeThatFits(size).width), send: ceil(sendButton.sizeThatFits(size).width))
@@ -326,33 +306,13 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         sendButton.frame = parts.send
     }
 
-    /// A soft edge at `view`'s top or foot, or none.
-    private static func edges(_ mask: CAGradientLayer, on view: UIView, frame: CGRect, top: Bool, bottom: Bool) {
-        guard top || bottom, frame.height > 0 else {
-            if view.layer.mask != nil { view.layer.mask = nil }
-            return
-        }
-        let edge = min(0.5, NewTabLayout.Metrics.edgeFade / frame.height)
-        let clear = UIColor.clear.cgColor, solid = UIColor.black.cgColor
-        mask.colors = [top ? clear : solid, solid, solid, bottom ? clear : solid]
-        mask.locations = [0, NSNumber(value: Double(edge)), NSNumber(value: Double(1 - edge)), 1]
-        mask.frame = frame
-        if view.layer.mask !== mask { view.layer.mask = mask }
-    }
-
     /// The finder took or gave up the keyboard.
     func findingChanged() {
         followsFinder = isFinding
     }
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === area, !applying, let placed else { return }
-        UIView.performWithoutAnimation { apply(placed.scrolled(to: scrollView.contentOffset.y)) }
-    }
-
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        guard scrollView === area else { return }
-        followsFinder = false
+        if scrollView === area { followsFinder = false }
     }
 
     // MARK: Frames
@@ -390,7 +350,7 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     /// where it scrolls.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        if hit === area || hit === startsRow || hit === slotClip || hit === slot { return area.isScrollEnabled ? area : nil }
+        if hit === area || hit === startsRow || hit === slot { return area.isScrollEnabled ? area : nil }
         return hit === self ? nil : hit
     }
 
@@ -484,6 +444,12 @@ private final class FrameTarget: NSObject {
 /// appears and again on a tap, holding its still frame otherwise and,
 /// with Reduce Motion, only that; it draws in its own fixed square, so
 /// nothing about the card moves while it plays. Full colour, untinted.
+/// The cards' scroll view: a finger that starts on a card and moves
+/// scrolls, however slowly, instead of holding the card pressed.
+final class NewTabArea: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
+}
+
 final class NewTabCard: UIControl {
     private let icon: StateSceneView
     /// Holds the emoji out of touches and VoiceOver: both are the card's.

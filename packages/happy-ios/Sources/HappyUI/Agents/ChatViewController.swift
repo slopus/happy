@@ -1355,15 +1355,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let tab = newTab?.view, !tab.isHidden, !newWorkPanelGone else { return false }
         let moving = card.layer.animationKeys()?.isEmpty == false
         let drawn = moving ? card.layer.presentation()?.frame ?? card.frame : card.frame
-        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: tab.isFinding))
+        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: tab.isFinding, row: tab.showsRow))
         return moving
     }
 
     /// The header's foot in this view, its floating buttons (Back,
     /// Shared | Private) included: nothing of the New Tab page goes above it.
+    /// The bar counts only when it draws something over the page's column:
+    /// where the system puts Back and the status bar in a column at the
+    /// side (iPhone Duo), the empty bar over the page takes no room from it.
     private var headerFoot: CGFloat {
-        var feet = [view.safeAreaInsets.top]
-        if let bar = navigationController?.navigationBar, !bar.isHidden, bar.window != nil {
+        let band = view.bounds.inset(by: UIEdgeInsets(top: 0, left: view.safeAreaInsets.left, bottom: 0, right: view.safeAreaInsets.right))
+        var feet = [view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top]
+        if let bar = navigationController?.navigationBar, !bar.isHidden, bar.window != nil, !drawnFeet(in: bar, over: band).isEmpty {
             feet.append(bar.convert(bar.bounds, to: view).maxY)
         }
         let control = privateItem.control
@@ -1373,6 +1377,29 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return feet.max() ?? 0
     }
 
+    /// The feet of the buttons, words and pictures `bar` shows over `band`:
+    /// a button by its whole frame, an empty title by none.
+    private func drawnFeet(in bar: UIView, over band: CGRect) -> [CGFloat] {
+        var feet: [CGFloat] = []
+        for sub in bar.subviews where !sub.isHidden && sub.alpha > 0.01 {
+            guard sub is UIControl || sub is UILabel || sub is UIImageView else {
+                feet += drawnFeet(in: sub, over: band)
+                continue
+            }
+            let frame = sub.convert(sub.bounds, to: view)
+            if !frame.isEmpty, frame.minX < band.maxX, frame.maxX > band.minX, shows(sub) { feet.append(frame.maxY) }
+        }
+        return feet
+    }
+
+    /// Words, a picture, or a view holding one.
+    private func shows(_ view: UIView) -> Bool {
+        if view.isHidden || view.alpha <= 0.01 { return false }
+        if let label = view as? UILabel { return label.text?.isEmpty == false || label.attributedText?.length ?? 0 > 0 }
+        if let image = view as? UIImageView { return image.image != nil }
+        return view.subviews.contains { shows($0) }
+    }
+
     private func setUpNewTab() {
         let tab = NewTabController(session: session, host: self)
         newTab = tab
@@ -1380,8 +1407,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         tab.hasPictures = { [weak self] in self?.pictures.images.isEmpty == false }
         tab.clearComposer = { [weak self] in self?.card.setText("", selection: NSRange(location: 0, length: 0)) }
         // Private is a thread's: it shows while Thread is picked. Nothing
-        // else moves, and nothing animates.
-        tab.onStart = { [weak self] _ in self?.showHeader(animated: false) }
+        // else moves, and nothing animates; the cards' scroll view runs on
+        // over the row's room only while no row shows.
+        tab.onStart = { [weak self] _ in
+            self?.showHeader(animated: false)
+            _ = self?.placeNewTab()
+        }
         tab.view.onFinding = { [weak self, weak tab] in
             tab?.view.findingChanged()
             self?.view.setNeedsLayout()
