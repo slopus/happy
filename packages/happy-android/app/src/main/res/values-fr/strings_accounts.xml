@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_accounts.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="account_menu_title">Comptes</string>
+    <string name="account_unlock_failed_title">Impossible de déverrouiller votre compte</string>
+    <string name="account_unlock_failed_body">Le stockage sécurisé du téléphone n’a pas répondu. Votre compte est toujours enregistré sur ce téléphone.</string>
+    <string name="account_unlock_failed_add">Ajouter un compte</string>
+    <string name="account_unlock_failed_short">Déverrouillage impossible</string>
+    <string name="account_unlock_failed_body_permanent">Ce téléphone ne peut plus déchiffrer votre compte enregistré. Restaurez-le avec votre clé secrète ou supprimez-le.</string>
+    <string name="account_unlock_failed_restore">Restaurer avec la clé secrète</string>
+    <string name="account_unlock_failed_remove">Supprimer de ce téléphone</string>
+    <string name="account_unlock_failed_remove_title">Supprimer ce compte de ce téléphone ?</string>
+    <string name="account_unlock_failed_remove_message">Sa connexion enregistrée est effacée de ce téléphone. Vous pourrez restaurer le compte plus tard avec sa clé secrète.</string>
+    <string name="account_unlock_failed_remove_confirm">Supprimer</string>
+    <string name="account_menu_add">Ajouter</string>
+</resources>

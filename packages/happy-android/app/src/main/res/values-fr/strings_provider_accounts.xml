@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_provider_accounts.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="provider_accounts_title">Inférence</string>
+    <string name="provider_accounts_section">Comptes</string>
+    <string name="provider_accounts_system">Utilise la connexion du système</string>
+    <string name="provider_accounts_internal">Connecté à Happy</string>
+    <string name="provider_accounts_configured">Configuré dans le fichier de configuration</string>
+    <string name="provider_accounts_sign_in_again">Se reconnecter</string>
+    <string name="provider_accounts_in_progress">En cours</string>
+    <string name="provider_accounts_update_token">Mettre à jour le jeton</string>
+    <string name="provider_accounts_footer">Se connecter ici donne à ce compte une connexion utilisée uniquement par Happy : il n’utilise alors plus la connexion du système.</string>
+    <string name="provider_accounts_owner_only">Seules les personnes propriétaires de l’équipe peuvent modifier le mode de connexion des comptes.</string>
+    <string name="provider_accounts_not_installed">Installez %1$s sur l’ordinateur pour vous connecter.</string>
+    <string name="provider_accounts_computer_only">Ce compte se connecte sur l’ordinateur, pas depuis un téléphone.</string>
+    <string name="provider_accounts_empty">Aucun compte ne se connecte avec un abonnement.</string>
+    <string name="provider_accounts_all_off">Tous les comptes de ce Happy Agent sont désactivés.</string>
+    <string name="provider_accounts_load_failed">Impossible de charger les comptes.</string>
+    <string name="provider_accounts_off">Désactivé</string>
+    <string name="provider_accounts_needs_sign_in">Connexion requise depuis %1$s</string>
+    <string name="provider_accounts_needs_sign_in_bare">Connexion requise</string>
+    <string name="provider_accounts_refresh_failed">Échec de l’actualisation · %1$s · dernier essai %2$s</string>
+    <string name="provider_accounts_refresh_failed_bare">Échec de l’actualisation · dernier essai %1$s</string>
+    <string name="provider_accounts_refresh_failed_expires">Échec de l’actualisation · %1$s · expire dans %2$s</string>
+    <string name="provider_accounts_refresh_failed_expires_bare">Échec de l’actualisation · expire dans %1$s</string>
+    <string name="provider_accounts_refresh_failed_expired">Échec de l’actualisation · %1$s · connexion expirée</string>
+    <string name="provider_accounts_refresh_failed_expired_bare">Échec de l’actualisation · connexion expirée</string>
+    <string name="provider_accounts_system_login">Connexion du système</string>
+    <string name="provider_accounts_used">Utilisé %1$s</string>
+    <string name="provider_accounts_not_used">Pas encore utilisé</string>
+    <string name="provider_accounts_refreshed">actualisé %1$s</string>
+    <string name="provider_accounts_last_checked">Dernière vérification %1$s</string>
+    <string name="provider_accounts_ago">il y a %1$s</string>
+    <string name="provider_accounts_enabled">Activé</string>
+    <string name="provider_accounts_login">Connexion</string>
+    <string name="provider_accounts_last_used">Dernière utilisation</string>
+    <string name="provider_accounts_last_refresh">Dernière actualisation</string>
+    <string name="provider_accounts_token_expires">Expiration du jeton</string>
+    <string name="provider_accounts_token_expired">Expiré</string>
+    <string name="provider_accounts_in">Dans %1$s</string>
+    <string name="provider_accounts_refresh_error">Dernière erreur d’actualisation</string>
+    <string name="provider_accounts_since">depuis %1$s</string>
+    <string name="provider_accounts_source">Source</string>
+    <string name="provider_accounts_toggle_failed">Impossible de modifier le compte</string>
+    <string name="provider_sign_in_starting">Lancement de la connexion…</string>
+    <string name="provider_sign_in_enter_code">Saisissez ce code sur la page de connexion</string>
+    <string name="provider_sign_in_open">Ouvrir la page de connexion</string>
+    <string name="provider_sign_in_paste_intro">Ouvrez la page de connexion, puis collez le code qu’elle affiche.</string>
+    <string name="provider_sign_in_paste_code">Collez le code</string>
+    <string name="provider_sign_in_checking">Vérification…</string>
+    <string name="provider_sign_in_on_computer">Cette connexion se termine dans un navigateur sur l’ordinateur. Terminez-la là-bas, ou annulez-la.</string>
+    <string name="provider_sign_in_done">Connexion établie</string>
+    <string name="provider_sign_in_done_action">Terminé</string>
+    <string name="provider_sign_in_close">Fermer</string>
+    <string name="provider_sign_in_expired">Connexion expirée</string>
+    <string name="provider_sign_in_save_failed">Impossible d’enregistrer la connexion</string>
+    <string name="provider_sign_in_kept">Le compte conserve sa connexion précédente.</string>
+    <string name="provider_token_hint">Collez un jeton obtenu avec `claude setup-token` sur votre ordinateur.</string>
+    <string name="provider_token_updated">Jeton mis à jour</string>
+    <string name="provider_token_failed">Impossible de mettre à jour le jeton</string>
+</resources>

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_plugins.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="plugins_title">Plugins</string>
+    <string name="plugins_installed">Installés</string>
+    <string name="plugins_available">Disponibles</string>
+    <string name="plugins_features">Fonctionnalités</string>
+    <string name="plugins_loading">Chargement des plugins…</string>
+    <string name="plugins_empty">Ce serveur ne propose pas encore de plugins.</string>
+    <string name="plugins_failed">Impossible de charger les plugins</string>
+    <string name="plugins_tap_to_retry">Touchez pour réessayer.</string>
+    <string name="plugins_manage_note">Seules les personnes autorisées à gérer les plugins peuvent les installer et les configurer.</string>
+    <string name="plugins_status_ready">Prêt</string>
+    <string name="plugins_status_needs_setup">À configurer</string>
+    <string name="plugins_status_setup_again">À reconfigurer</string>
+    <string name="plugins_status_installing">Installation…</string>
+    <string name="plugins_status_failed">Échec de l’installation</string>
+    <string name="plugins_status_unavailable">Indisponible</string>
+    <string name="plugins_version">Version %1$s</string>
+    <string name="plugins_install">Installer</string>
+    <string name="plugins_install_again">Réinstaller</string>
+    <string name="plugins_tools">Outils</string>
+    <string name="plugins_set_up">Configurer</string>
+    <string name="plugins_continue_with">Continuer avec %1$s</string>
+    <string name="plugins_save">Enregistrer</string>
+    <string name="plugins_connected">Connecté</string>
+    <string name="plugins_disconnect">Déconnecter</string>
+    <string name="plugins_disconnect_title">Déconnecter %1$s ?</string>
+    <string name="plugins_disconnect_body">Sa connexion enregistrée est supprimée, et ses outils ne fonctionnent plus jusqu’à ce qu’il soit reconfiguré.</string>
+    <string name="plugins_remove">Supprimer</string>
+    <string name="plugins_remove_title">Supprimer %1$s ?</string>
+    <string name="plugins_remove_body">Les agents perdent ses outils, et ses connexions enregistrées sont supprimées.</string>
+    <string name="plugins_not_offered">Ce serveur ne propose pas ce plugin.</string>
+    <string name="plugins_no_longer_offered">Ce serveur ne propose plus ce plugin.</string>
+    <string name="plugins_refused_unsupported">Ce serveur ne prend pas encore en charge ce mode de connexion.</string>
+    <string name="plugins_refused_gone">Cet élément n’existe plus.</string>
+    <string name="plugins_refused_failed">Cela n’a pas fonctionné. Réessayez.</string>
+    <string name="plugins_field_required">Obligatoire</string>
+    <string name="plugins_not_installable">Happy Agent ne peut pas encore installer ce plugin.</string>
+    <string name="plugins_signed_in_browser">Terminez la connexion dans votre navigateur, puis revenez ici.</string>
+    <string name="plugins_uninstall">Désinstaller</string>
+    <string name="plugins_uninstall_title">Désinstaller %1$s ?</string>
+    <string name="plugins_uninstall_body">%1$s sera masqué pour vous sur tous les serveurs dont vous êtes membre. Rien n’est supprimé, et le réinstaller restaure tout.</string>
+    <string name="plugins_feature_note">Rien que pour vous, sur tous les serveurs dont vous êtes membre. La désinstallation masque %1$s et conserve toutes ses données : ce que d’autres ont créé avec reste en place, et le réinstaller restaure tout.</string>
+    <string name="plugins_configure">Configurer</string>
+    <string name="plugins_open">Ouvrir</string>
+    <string name="plugins_search">Rechercher des plugins</string>
+    <string name="plugins_tab_discover">Découvrir</string>
+    <string name="plugins_tab_team">Créés par votre équipe</string>
+    <string name="plugins_search_empty">Aucun plugin ne correspond à « %1$s ».</string>
+    <string name="plugins_installed_empty">Rien d’installé pour l’instant.</string>
+    <string name="plugins_team_empty">Votre équipe n’a encore rien créé.</string>
+    <string name="plugins_more">Plus de plugins</string>
+    <string name="plugins_preview">Aperçu</string>
+    <string name="plugins_what_agents_can_do">Ce que les agents peuvent faire</string>
+    <string name="plugins_about">À propos</string>
+    <string name="plugins_information">Informations</string>
+    <string name="plugins_installations">Installations</string>
+    <string name="plugins_fact_actions">Actions</string>
+    <string name="plugins_fact_pricing">Tarif</string>
+    <string name="plugins_pricing_free">Gratuit</string>
+    <string name="plugins_pricing_pay_per_use">Paiement à l’usage</string>
+    <string name="plugins_pricing_own_account">Votre abonnement</string>
+    <string name="plugins_fact_setup">Configuration</string>
+    <string name="plugins_setup_none">Aucune</string>
+    <string name="plugins_setup_none_detail">Fonctionne immédiatement</string>
+    <string name="plugins_setup_sign_in">Connexion</string>
+    <string name="plugins_setup_sign_in_detail">Connecter un compte</string>
+    <string name="plugins_fact_made_by">Créé par</string>
+    <string name="plugins_built_in">Intégré</string>
+    <string name="plugins_info_category">Catégorie</string>
+    <string name="plugins_info_installed_for">Installé pour</string>
+    <string name="plugins_whole_team">Toute l’équipe</string>
+    <string name="plugins_just_you">Vous seulement</string>
+    <string name="plugins_info_version">Version</string>
+    <string name="plugins_info_website">Site web</string>
+    <string name="plugins_note_install">Pour toute l’équipe.</string>
+    <string name="plugins_note_installed">Installé pour toute l’équipe.</string>
+    <string name="plugins_note_needs_setup">Installé pour toute l’équipe. Connectez un compte pour l’activer.</string>
+    <string name="plugins_banner_title">Plus qu’une étape.</string>
+    <string name="plugins_banner_body">Connectez un compte pour que les agents puissent utiliser %1$s.</string>
+    <string name="plugins_setup_title">Configurer %1$s</string>
+    <string name="plugins_setup_intro">Pour toute l’équipe. Vous pouvez modifier cela à tout moment.</string>
+    <string name="plugins_step_method">Mode de connexion</string>
+    <string name="plugins_step_connect">Connexion</string>
+    <string name="plugins_step_fields">Saisissez les informations</string>
+    <string name="plugins_step_tools">Ce que les agents peuvent faire</string>
+    <string name="plugins_recommended">Recommandé</string>
+    <string name="plugins_connect">Connecter</string>
+    <string name="plugins_connect_again">Reconnecter</string>
+    <string name="plugins_connect_title">Se connecter avec %1$s</string>
+    <string name="plugins_connect_body">Ouvre %1$s dans votre navigateur. Revenez ici une fois terminé.</string>
+    <string name="plugins_connected_title">Connexion établie</string>
+    <string name="plugins_connected_body">Les agents peuvent maintenant utiliser %1$s.</string>
+    <string name="plugins_guide">Guide</string>
+    <string name="plugins_done">Terminé</string>
+    <string name="plugins_play_video">Lire la vidéo</string>
+    <plurals name="plugins_action_count">
+        <item quantity="one">%1$d action</item>
+        <item quantity="many">%1$d actions</item>
+        <item quantity="other">%1$d actions</item>
+    </plurals>
+    <plurals name="plugins_group_count">
+        <item quantity="one">dans %1$d groupe</item>
+        <item quantity="many">dans %1$d groupes</item>
+        <item quantity="other">dans %1$d groupes</item>
+    </plurals>
+    <string name="plugins_discover_empty">Vous avez installé tous les plugins.</string>
+    <plurals name="plugins_groups_on">
+        <item quantity="one">Groupe activé : %1$d sur %2$d</item>
+        <item quantity="many">Groupes activés : %1$d sur %2$d</item>
+        <item quantity="other">Groupes activés : %1$d sur %2$d</item>
+    </plurals>
+</resources>

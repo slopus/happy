@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_messaging_files.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="messaging_attachment_limit">Vous pouvez joindre jusqu’à 10 fichiers.</string>
+    <string name="messaging_attachment_camera_denied">Autorisez l’accès à l’appareil photo pour prendre une photo.</string>
+    <string name="messaging_attachment_opening">Ouverture…</string>
+    <string name="messaging_attachment_open">Ouvrir</string>
+    <string name="messaging_attachment_share">Partager</string>
+    <plurals name="messaging_attachment_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="many">%1$d pages</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+</resources>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_accounts.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_accounts_team">Équipe</string>
+    <string name="cloud_accounts_personal">Personnel</string>
+    <string name="cloud_accounts_team_meta">Tous les agents de l’équipe les utilisent</string>
+    <string name="cloud_accounts_personal_meta">Seuls vos agents les utilisent</string>
+    <string name="cloud_accounts_team_empty">Aucun compte d’équipe pour l’instant</string>
+    <string name="cloud_accounts_personal_empty">Vous n’avez configuré aucun compte personnel</string>
+    <string name="cloud_accounts_hidden">Seules les personnes qui gèrent les fournisseurs du serveur voient ses comptes.</string>
+    <string name="cloud_accounts_unlabeled">Sans libellé</string>
+    <string name="cloud_accounts_api_key">Clé API</string>
+    <string name="cloud_accounts_aws_keys">Clés AWS</string>
+    <string name="cloud_accounts_sign_in">Connexion</string>
+    <string name="cloud_accounts_paused">En pause</string>
+    <string name="cloud_accounts_window_weekly">Hebdomadaire</string>
+    <string name="cloud_accounts_window_session">Session</string>
+    <string name="cloud_accounts_window_fable">Fable hebdomadaire</string>
+    <string name="cloud_accounts_window_monthly">Mensuel</string>
+    <string name="cloud_accounts_resetting">Réinitialisation</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d compte</item>
+        <item quantity="many">%1$d comptes</item>
+        <item quantity="other">%1$d comptes</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Moyenne de %1$d compte</item>
+        <item quantity="many">Moyenne de %1$d comptes</item>
+        <item quantity="other">Moyenne de %1$d comptes</item>
+    </plurals>
+    <plurals name="cloud_accounts_signed_out_count">
+        <item quantity="one">%1$d déconnecté</item>
+        <item quantity="many">%1$d déconnectés</item>
+        <item quantity="other">%1$d déconnectés</item>
+    </plurals>
+    <plurals name="cloud_accounts_paused_count">
+        <item quantity="one">%1$d en pause</item>
+        <item quantity="many">%1$d en pause</item>
+        <item quantity="other">%1$d en pause</item>
+    </plurals>
+</resources>

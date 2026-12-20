@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_pairing.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="pairing_link_title">Associez votre ordinateur</string>
+    <string name="pairing_connecting">Connexion à %1$s…</string>
+    <string name="pairing_unverified">Le nom provient du code et n’est vérifié qu’une fois la connexion établie.</string>
+    <string name="pairing_compare">Vérifiez que %1$s affiche les quatre mêmes emoji, dans le même ordre.</string>
+    <string name="pairing_match">Ils correspondent</string>
+    <string name="pairing_mismatch">Ils ne correspondent pas</string>
+    <string name="pairing_confirming">Confirmez aussi sur %1$s.</string>
+    <string name="pairing_paired">Connexion établie avec %1$s</string>
+    <string name="pairing_paired_detail">La connexion reste active jusqu’à ce que vous la supprimiez ici ou dans Happy sur votre ordinateur.</string>
+    <string name="pairing_failed">Connexion impossible</string>
+    <string name="pairing_done">Terminé</string>
+    <string name="pairing_setup_title">Poursuivez la configuration sur votre ordinateur</string>
+    <string name="pairing_setup_body">Happy s’ouvrira ici une fois la configuration terminée.</string>
+    <string name="pairing_setup_open">Ouvrir quand même</string>
+    <string name="pairing_setup_here">Continuer sur ce téléphone</string>
+    <string name="pairing_error_invalid_code">Ce code n’est pas valide. Générez-en un nouveau dans Happy sur votre ordinateur.</string>
+    <string name="pairing_error_update_required">Mettez Happy à jour pour utiliser ce code.</string>
+    <string name="pairing_error_expired">Ce code a expiré. Générez-en un nouveau dans Happy sur votre ordinateur.</string>
+    <string name="pairing_error_used">Ce code a déjà été utilisé. Générez-en un nouveau dans Happy sur votre ordinateur.</string>
+    <string name="pairing_error_rejected">La connexion a été refusée. Générez un nouveau code et comparez à nouveau les emoji.</string>
+    <string name="pairing_error_invalid_proof">L’agent n’a pas pu être vérifié. Générez un nouveau code.</string>
+    <string name="pairing_error_invalid_response">L’agent a renvoyé une réponse non valide.</string>
+    <string name="pairing_error_unavailable">Impossible de joindre l’agent. Vérifiez sa connexion et réessayez.</string>
+    <string name="pairing_error_disabled">L’association de téléphones est désactivée sur cet agent.</string>
+    <string name="pairing_error_revoked">Cet appareil n’est plus autorisé. Reconnectez l’agent.</string>
+</resources>

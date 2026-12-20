@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_monitor.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="monitor_title">Moniteur système</string>
+    <string name="monitor_overview">Aperçu de la machine</string>
+    <string name="monitor_waiting_host">Processeur, carte graphique, mémoire et stockage en un coup d’œil</string>
+    <string name="monitor_unreachable">Impossible de joindre la machine. La connexion est relancée automatiquement.</string>
+    <string name="monitor_loading">Connexion à cette machine…</string>
+    <string name="monitor_live">En direct</string>
+    <string name="monitor_reconnecting">Reconnexion · dernier relevé affiché</string>
+    <string name="monitor_missing">Ce moniteur système n’est plus disponible.</string>
+    <string name="monitor_unsupported">Ce Happy Agent ne prend pas encore en charge le moniteur système.</string>
+    <string name="monitor_short_loading">Connexion…</string>
+    <string name="monitor_short_reconnecting">Reconnexion</string>
+    <string name="monitor_short_missing">Indisponible</string>
+    <string name="monitor_short_unsupported">Non pris en charge</string>
+    <string name="monitor_cpu">CPU</string>
+    <string name="monitor_gpu">GPU</string>
+    <string name="monitor_memory">Mémoire</string>
+    <string name="monitor_disk">Disque</string>
+    <string name="monitor_processes">Processus</string>
+    <string name="monitor_waiting_cpu">En attente des données du processeur</string>
+    <string name="monitor_waiting_gpu">En attente des données graphiques</string>
+    <string name="monitor_no_gpu">Aucun GPU détecté</string>
+    <string name="monitor_gpu_unavailable">Les métriques graphiques ne sont pas disponibles sur cette machine.</string>
+    <string name="monitor_gpu_waiting">Les métriques graphiques s’afficheront ici.</string>
+    <string name="monitor_waiting_memory">En attente des données de mémoire</string>
+    <string name="monitor_no_volumes">Aucun volume disponible</string>
+    <string name="monitor_logical_cores">Cœurs logiques</string>
+    <string name="monitor_frequency">Fréquence</string>
+    <string name="monitor_temperature">Température</string>
+    <string name="monitor_video_memory">Mémoire vidéo</string>
+    <string name="monitor_power">Consommation</string>
+    <string name="monitor_physical_used">Mémoire physique utilisée</string>
+    <string name="monitor_available">Disponible</string>
+    <string name="monitor_cached">En cache</string>
+    <string name="monitor_swap">Swap</string>
+    <string name="monitor_read_io">E/S en lecture</string>
+    <string name="monitor_write_io">E/S en écriture</string>
+    <string name="monitor_unknown_filesystem">Système de fichiers inconnu</string>
+    <string name="monitor_memory_subtitle">sur %1$s de mémoire physique</string>
+    <string name="monitor_disk_subtitle">%1$s utilisés sur %2$s</string>
+    <string name="monitor_free">%1$s libres</string>
+    <string name="monitor_host_meta">%1$s · %2$s · Actif depuis %3$s</string>
+    <string name="monitor_filter">Filtrer les processus…</string>
+    <string name="monitor_sort">Trier</string>
+    <string name="monitor_waiting_processes">En attente des processus</string>
+    <string name="monitor_processes_unavailable">Métriques des processus indisponibles</string>
+    <string name="monitor_processes_unavailable_note">Cette machine ne transmet pas sa liste de processus. Les autres métriques restent en direct.</string>
+    <string name="monitor_no_matches">Aucun processus correspondant</string>
+    <string name="monitor_no_processes">Aucun processus signalé</string>
+    <string name="monitor_last_sample">Dernier relevé</string>
+    <plurals name="monitor_process_count">
+        <item quantity="one">%1$s processus</item>
+        <item quantity="many">%1$s processus</item>
+        <item quantity="other">%1$s processus</item>
+    </plurals>
+    <plurals name="monitor_thread_count">
+        <item quantity="one">%1$s thread</item>
+        <item quantity="many">%1$s threads</item>
+        <item quantity="other">%1$s threads</item>
+    </plurals>
+    <string name="monitor_pid">PID</string>
+    <string name="monitor_user">Utilisateur</string>
+    <string name="monitor_state">État</string>
+    <string name="monitor_threads">Threads</string>
+    <string name="monitor_shown">Échantillon : %1$d sur %2$d · Plus gros consommateurs de CPU et de mémoire · CPU en part de la machine entière · Ordre actualisé toutes les 5 s</string>
+    <plurals name="monitor_activity">
+        <item quantity="one">%1$d seconde d’activité</item>
+        <item quantity="many">%1$d secondes d’activité</item>
+        <item quantity="other">%1$d secondes d’activité</item>
+    </plurals>
+    <string name="monitor_collecting">Collecte de l’historique d’activité</string>
+    <string name="monitor_sampled">Relevé %1$s · Toutes les %2$s s</string>
+    <string name="monitor_waiting_sample">En attente du premier relevé</string>
+    <string name="monitor_none">Ce Happy Agent n’a pas encore de moniteur système à lire.</string>
+</resources>

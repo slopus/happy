@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_computer_sign_in.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="computer_sign_in_title">Connecter votre ordinateur</string>
+    <string name="computer_sign_in_compare">Vérifiez que votre ordinateur affiche les quatre mêmes emoji, dans le même ordre.</string>
+    <string name="computer_sign_in_server">Il sera connecté à %1$s avec votre compte.</string>
+    <string name="computer_sign_in_finish_title">Terminez sur votre ordinateur</string>
+    <string name="computer_sign_in_finish_body">Confirmez votre compte sur votre ordinateur pour terminer la connexion.</string>
+    <string name="computer_sign_in_failed">Impossible de connecter votre ordinateur</string>
+    <string name="computer_sign_in_error_invalid">Ce code n’est pas valide. Obtenez un nouveau code sur votre ordinateur.</string>
+    <string name="computer_sign_in_error_unverified">Ce code n’a pas pu être vérifié, aucune connexion n’a donc eu lieu. Obtenez un nouveau code sur votre ordinateur.</string>
+    <string name="computer_sign_in_error_already_approved">Cet ordinateur a déjà été connecté par un autre appareil.</string>
+    <string name="computer_sign_in_error_claimed">Un autre appareil a déjà utilisé ce code. Obtenez un nouveau code sur votre ordinateur.</string>
+    <string name="computer_sign_in_error_expired">Ce code a expiré. Obtenez un nouveau code sur votre ordinateur.</string>
+    <string name="computer_sign_in_error_cancelled">La connexion a été annulée sur votre ordinateur.</string>
+    <string name="computer_sign_in_error_not_found">Ce code est introuvable. Obtenez un nouveau code sur votre ordinateur.</string>
+    <string name="computer_sign_in_error_rate_limited">Trop de tentatives. Patientez un instant, puis réessayez.</string>
+    <string name="computer_sign_in_error_unauthorized">Votre connexion à ce serveur a pris fin. Reconnectez-vous sur ce téléphone, puis scannez un nouveau code.</string>
+    <string name="computer_sign_in_error_forbidden">Vous ne pouvez pas connecter d’ordinateurs à ce serveur.</string>
+    <string name="computer_sign_in_error_ineligible">Ce téléphone a été connecté depuis un autre appareil, il ne peut donc pas connecter d’autres appareils.</string>
+    <string name="computer_sign_in_error_no_server">Connectez-vous d’abord à un serveur Happy Cloud sur ce téléphone, puis scannez à nouveau le code.</string>
+    <string name="computer_step_title">Continuez sur votre ordinateur</string>
+    <string name="computer_step_title_optional">Configurez votre ordinateur</string>
+    <string name="computer_step_body">Connectez-vous à %1$s sur votre ordinateur avec ce téléphone.</string>
+    <string name="computer_step_body_ai">Connectez-vous à %1$s sur votre ordinateur avec ce téléphone. Vous configurerez l’IA sur votre ordinateur.</string>
+    <string name="computer_step_download">Téléchargez Happy depuis %1$s sur votre ordinateur et ouvrez-le.</string>
+    <string name="computer_step_switch">Passez à %1$s en haut, puis cliquez sur le bouton arc-en-ciel « %2$s ».</string>
+    <string name="computer_step_scan">Touchez le bouton arc-en-ciel « %1$s » ci-dessous et scannez le code affiché sur votre ordinateur.</string>
+    <string name="computer_step_not_code">Ce n’est pas un code de connexion. Scannez le QR code que Happy affiche sur votre ordinateur.</string>
+</resources>
