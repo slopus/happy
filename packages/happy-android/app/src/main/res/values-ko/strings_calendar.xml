@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_month">월</string>
+    <string name="calendar_view">캘린더 보기</string>
+    <string name="calendar_all_day">종일</string>
+    <string name="calendar_no_title">(제목 없음)</string>
+    <string name="calendar_no_events">이날은 일정이 없습니다</string>
+    <string name="calendar_previous">이전 기간</string>
+    <string name="calendar_next">다음 기간</string>
+    <string name="calendar_loading">캘린더 불러오는 중…</string>
+    <string name="calendar_missing">이 캘린더는 더 이상 사용할 수 없습니다.</string>
+    <string name="calendar_unsupported">이 Happy Agent는 아직 캘린더를 지원하지 않습니다.</string>
+    <string name="calendar_retrying">캘린더에 연결할 수 없습니다. 자동으로 다시 시도하는 중입니다.</string>
+    <string name="calendar_truncated">처음 5,000개 일정만 표시됩니다. 더 짧은 기간을 선택하세요.</string>
+    <plurals name="calendar_more"><item quantity="other">+%1$d개 더 보기</item></plurals>
+    <plurals name="calendar_event_count"><item quantity="other">일정 %1$d개</item></plurals>
+    <string name="calendar_event">일정</string>
+    <string name="calendar_new_event">새 일정</string>
+    <string name="calendar_delete_event">일정을 삭제할까요?</string>
+    <string name="calendar_delete_message">이 일정이 삭제됩니다.</string>
+    <string name="calendar_series_delete">이 반복 일정의 모든 일정이 삭제됩니다.</string>
+    <string name="calendar_series_edit">이 반복 일정의 모든 일정을 변경합니다</string>
+    <string name="calendar_starts">시작</string>
+    <string name="calendar_ends">종료</string>
+    <string name="calendar_time_zone">시간대</string>
+    <string name="calendar_location">위치</string>
+    <string name="calendar_notes">메모</string>
+    <string name="calendar_invalid">날짜, 시간대, 반복 설정을 확인하세요.</string>
+    <string name="calendar_save_failed">변경 사항을 저장하지 못했습니다. 다시 시도하세요.</string>
+    <string name="calendar_conflict">이 일정이 다른 곳에서 변경되었습니다</string>
+    <string name="calendar_use_updated">변경된 일정 사용</string>
+    <string name="calendar_deleted_elsewhere">이 일정은 다른 곳에서 삭제되었습니다.</string>
+    <string name="calendar_repeat">반복</string>
+    <string name="calendar_repeat_none">안 함</string>
+    <string name="calendar_repeat_interval">간격</string>
+    <string name="calendar_repeat_end">반복 종료</string>
+    <string name="calendar_repeat_forever">안 함</string>
+    <string name="calendar_repeat_until">날짜 지정</string>
+    <string name="calendar_repeat_count">횟수</string>
+    <string name="calendar_repeat_daily">매일</string>
+    <string name="calendar_repeat_weekly">매주</string>
+    <string name="calendar_repeat_monthly">매월</string>
+    <string name="calendar_repeat_yearly">매년</string>
+    <string name="calendar_move_earlier">15분 앞당기기</string>
+    <string name="calendar_move_later">15분 늦추기</string>
+    <string name="calendar_move_previous_day">전날로 이동</string>
+    <string name="calendar_move_next_day">다음 날로 이동</string>
+    <string name="calendar_shorten">15분 줄이기</string>
+    <string name="calendar_extend">15분 늘리기</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_new_bot">새 봇</string>
+    <string name="sidebar_new_bot_ask">"새 봇을 만들도록 도와줘. 설정하기 전에 필요한 것을 먼저 물어봐 줘. 내가 원하는 봇은 "</string>
+    <string name="sidebar_rename_bot">봇 이름 변경</string>
+    <string name="sidebar_bot_change_failed">봇을 변경하지 못했습니다. 다시 시도하세요.</string>
+    <string name="messaging_join_channel">#%1$s 참여</string>
+    <string name="settings_hide_subtasks">하위 작업 숨기기</string>
+    <string name="settings_hide_subtasks_footer">하위 작업이 사이드바에 표시되지 않습니다. 하위 작업을 시작한 대화, 검색 또는 링크에서 여세요. 모든 기기에 적용됩니다.</string>
+    <string name="search_kind_automaton">자동화</string>
+    <string name="search_kind_channel">채널</string>
+    <string name="inbox_new">새 항목</string>
+    <string name="inbox_earlier">이전</string>
+    <string name="inbox_loading">불러오는 중…</string>
+    <string name="inbox_failed">받은 편지함을 불러오지 못했습니다</string>
+    <string name="inbox_empty">나를 멘션한 메시지, 내 메시지에 대한 반응과 고정, 나와 공유된 폴더가 여기에 표시됩니다.</string>
+    <string name="inbox_mark_all_read">모두 읽음으로 표시</string>
+    <string name="inbox_unread">읽지 않음</string>
+    <string name="inbox_an_agent">에이전트</string>
+    <string name="inbox_mentioned">%1$s 님이 나를 멘션했습니다</string>
+    <string name="inbox_mentioned_in">%1$s 님이 %2$s에서 나를 멘션했습니다</string>
+    <string name="inbox_reacted">%1$s 님이 내 메시지에 %2$s 반응을 남겼습니다</string>
+    <string name="inbox_reacted_in">%1$s 님이 %3$s에서 내 메시지에 %2$s 반응을 남겼습니다</string>
+    <string name="inbox_pinned">%1$s 님이 내 메시지를 고정했습니다</string>
+    <string name="inbox_pinned_in">%1$s 님이 %2$s에서 내 메시지를 고정했습니다</string>
+    <string name="inbox_more">이전 항목 보기</string>
+</resources>

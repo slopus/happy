@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_voice_support_title">Happy는 오픈 소스입니다</string>
+    <string name="agent_voice_support_line">보바를 보내 후원하고 에이전트와 2시간 통화하세요</string>
+    <string name="agent_voice_support_spoken">Happy는 오픈 소스입니다. 보바를 보내 후원하고 에이전트와 2시간 통화하세요</string>
+    <string name="agent_voice_support_thanks_title">Happy를 후원해 주셔서 감사합니다</string>
+    <string name="agent_voice_support_manage">구독 관리</string>
+    <string name="agent_voice_support_thanks_spoken">Happy를 후원해 주셔서 감사합니다. 구독 관리</string>
+    <string name="agent_voice_title">음성</string>
+    <string name="agent_voice_minutes_left">%1$d분 남음</string>
+    <string name="agent_voice_used_up">모두 사용함</string>
+    <string name="agent_voice_plan">요금제</string>
+    <string name="agent_voice_free">무료</string>
+    <string name="agent_voice_free_time">무료 음성</string>
+    <string name="agent_voice_free_time_value">20분 / 30일</string>
+    <string name="agent_voice_left">남은 시간</string>
+    <string name="agent_voice_minutes">%1$d분</string>
+    <string name="agent_voice_back">다음 충전</string>
+    <string name="agent_voice_about">음성 기능은 ElevenLabs를 사용해 에이전트와 대화할 수 있게 합니다. 마이크는 통화 중에만 켜집니다.</string>
+    <string name="agent_voice_subscribe">음성 2시간 받기</string>
+    <string name="agent_voice_not_yet">아직 판매하지 않음</string>
+    <string name="agent_voice_not_yet_hint">음성 구독은 아직 판매하지 않습니다.</string>
+    <string name="agent_voice_coming_footer">매달 보바를 보내면 Happy를 후원하고 실시간 음성 2시간을 받을 수 있습니다. 아직 판매하지 않습니다.</string>
+    <string name="agent_voice_restore">구매 복원</string>
+    <string name="agent_voice_restore_unavailable">사용할 수 없음</string>
+    <string name="agent_voice_restore_hint">음성 구독이 판매되기 전까지는 복원할 항목이 없습니다.</string>
+    <string name="agent_voice_sheet_title">오픈 소스 Happy 후원하기</string>
+    <string name="agent_voice_sheet_body">Happy는 오픈 소스입니다. 보바를 보내 후원하고 에이전트와 2시간 통화하세요</string>
+    <string name="agent_voice_sheet_not_yet">아직 후원을 받지 않습니다.</string>
+    <string name="agent_voice_sheet_pledge">월 %1$s 후원하기</string>
+    <string name="agent_voice_sheet_subscribed">월 %1$s로 구독 중입니다.</string>
+    <string name="agent_voice_sheet_subscribed_no_price">구독 중입니다.</string>
+    <string name="agent_voice_sheet_thanks">후원해 주셔서 감사합니다!</string>
+</resources>

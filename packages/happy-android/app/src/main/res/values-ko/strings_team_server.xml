@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="team_server_title">서버에 로그인</string>
+    <string name="team_server_checking">%1$s 확인 중…</string>
+    <string name="team_server_continue_with">%1$s(으)로 계속</string>
+    <string name="team_server_browser_host">브라우저에서 %1$s에 로그인합니다.</string>
+    <string name="team_server_waiting">브라우저에서 로그인을 완료하세요.</string>
+    <string name="team_server_reopen">브라우저 다시 열기</string>
+    <string name="team_server_finishing">로그인하는 중…</string>
+    <string name="team_server_name_title">이름이 무엇인가요?</string>
+    <string name="team_server_name_detail">%1$s의 사람들에게 이 이름이 표시됩니다.</string>
+    <string name="team_server_name_placeholder">이름</string>
+    <string name="team_server_name_failed">이름을 저장하지 못했습니다. 다시 시도하세요.</string>
+    <string name="team_server_failed">로그인하지 못했습니다</string>
+    <string name="team_server_try_again">다시 시도</string>
+    <string name="team_server_no_browser">로그인 페이지를 열 수 있는 브라우저가 없습니다.</string>
+    <string name="team_server_error_invalid_address">이 서버의 주소는 올바른 https:// 주소가 아닙니다.</string>
+    <string name="team_server_error_no_sign_in">이 서버는 휴대폰에서 사용할 수 있는 로그인 방법을 제공하지 않아 여기에 추가할 수 없습니다. 관리자에게 문의하세요.</string>
+    <string name="team_server_error_edge_blocked">서버의 로드 밸런서가 로그인을 통과시키지 않았습니다. 로그인 없이 /v0/authentication에 접근할 수 있도록 허용해 달라고 관리자에게 요청하세요.</string>
+    <string name="team_server_error_unreachable">Happy에 연결하지 못했습니다. 주소와 연결 상태를 확인하세요.</string>
+    <string name="team_server_error_denied">로그인이 취소되었거나 거부되었습니다.</string>
+    <string name="team_server_error_expired">로그인이 만료되었습니다. 다시 시도하세요.</string>
+    <string name="team_server_error_invalid_token">로그인 서비스가 사용할 수 있는 토큰을 반환하지 않았습니다.</string>
+    <string name="team_server_error_rejected">서버가 이 로그인을 받아들이지 않았습니다.</string>
+    <string name="team_server_error_sign_in_required">이 서버의 로그인이 만료되었습니다. 다시 로그인하세요.</string>
+    <string name="team_server_sign_in_again">다시 로그인</string>
+    <string name="team_server_status_signed_out">로그아웃됨</string>
+    <string name="team_server_settings_signed_out">로그아웃됨</string>
+    <string name="browser_tunnels_blocked">이 서버의 네트워크에서는 미리보기를 허용하지 않습니다.</string>
+    <string name="team_server_profile_required">이 서버를 계속 사용하려면 이름을 추가하세요.</string>
+    <string name="team_server_add_name">이름 추가</string>
+    <string name="happy_link_unknown_title">이 링크를 열 수 없습니다</string>
+    <string name="happy_link_unknown_server">이 링크는 연결되지 않은 Happy 서버의 링크입니다.</string>
+    <string name="happy_link_unknown_cloud_server">이 링크는 %1$s에 있습니다. 이 휴대폰에서 참여하거나 로그인하지 않은 Happy Cloud 서버입니다.</string>
+    <string name="team_server_code_invalid">이 서버 코드는 사용할 수 없습니다. 컴퓨터의 Happy에서 코드를 다시 스캔하세요.</string>
+    <string name="team_server_error_wrong_server">이 코드가 가리키는 서버와 일치하지 않습니다.</string>
+    <string name="team_server_code_path">이 서버는 웹 주소 경로 아래에 설정되어 있어 Android용 Happy에서 아직 연결할 수 없습니다.</string>
+    <string name="team_server_code_scan_only">서버 코드는 스캔해야만 사용할 수 있습니다. 컴퓨터의 Happy에서 코드를 스캔하세요.</string>
+    <string name="team_server_error_cross_origin">이 서버의 로그인 설정은 로그인 정보를 다른 사이트로 보내므로 사용할 수 없습니다.</string>
+    <string name="team_server_error_wrong_audience">이 로그인은 다른 서버용입니다.</string>
+    <string name="share_link_copy_task">작업 링크 복사</string>
+    <string name="share_link_copy_bot">봇 링크 복사</string>
+    <string name="share_link_copy_subtask">하위 작업 링크 복사</string>
+    <string name="share_link_copy_subagent">하위 에이전트 링크 복사</string>
+    <string name="share_link_copy_session">대화 링크 복사</string>
+    <string name="share_link_copy_artifact">아티팩트 링크 복사</string>
+</resources>

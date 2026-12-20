@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_families_title">공급자 추가</string>
+    <string name="cloud_families_chatgpt">ChatGPT</string>
+    <string name="cloud_families_claude">Claude</string>
+    <string name="cloud_families_grok">Grok</string>
+    <string name="cloud_families_custom">사용자 지정</string>
+    <string name="cloud_families_either">%1$s 또는 %2$s</string>
+    <string name="cloud_families_sign_in">로그인</string>
+    <string name="cloud_families_setup_token">설정 토큰</string>
+    <string name="cloud_families_api_key">API 키</string>
+    <string name="cloud_families_custom_ways">OpenAI API를 지원하는 모든 엔드포인트</string>
+    <string name="cloud_families_chatgpt_plan">내 ChatGPT 요금제 사용</string>
+    <string name="cloud_families_use_setup_token">설정 토큰 사용</string>
+    <string name="cloud_families_claude_plan">claude setup-token으로 내 Claude 요금제 사용</string>
+    <string name="cloud_families_openai_key">OpenAI API 키</string>
+    <string name="cloud_families_anthropic_key">Anthropic API 키</string>
+    <string name="cloud_families_xai_key">xAI API 키</string>
+    <string name="cloud_families_openai_billed">내 OpenAI 계정으로 청구</string>
+    <string name="cloud_families_anthropic_billed">내 Anthropic 계정으로 청구</string>
+    <string name="cloud_families_xai_billed">내 xAI 계정으로 청구</string>
+</resources>
