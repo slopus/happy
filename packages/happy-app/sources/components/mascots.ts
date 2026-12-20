@@ -26,6 +26,8 @@ const MASCOT_IMAGES: Record<MascotId, ImageSourcePropType> = {
     florist: require('@/assets/images/mascots/florist.png'),
 };
 
+const STEWARD_MASCOT_IMAGE: ImageSourcePropType = require('@/assets/images/paws-mascot.png');
+
 //
 // 吉祥物 ↔ 主题配色包 映射
 // ------------------------------------------------------------------
@@ -49,6 +51,11 @@ export function resolveMascotId(id: string | undefined | null): MascotId {
 /** 取吉祥物图片资源（容错：未知 id 返回默认形象） */
 export function getMascotImage(id: string | undefined | null): ImageSourcePropType {
     return MASCOT_IMAGES[resolveMascotId(id)];
+}
+
+/** 取全局大总管默认吉祥物图片（穿蓝格子衬衫的 Paws 土拨鼠） */
+export function getStewardMascotImage(): ImageSourcePropType {
+    return STEWARD_MASCOT_IMAGE;
 }
 
 /** 取吉祥物绑定的主题包 id（容错：未知 id 回退到默认形象的主题） */

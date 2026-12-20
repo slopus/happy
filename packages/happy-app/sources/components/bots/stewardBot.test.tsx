@@ -39,6 +39,7 @@ vi.mock('react-native', async () => {
     return {
         Platform: { OS: 'web', select: (values: any) => values.web ?? values.default },
         View: 'View',
+        Image: 'Image',
         ScrollView: 'ScrollView',
         TextInput: 'TextInput',
         ActivityIndicator: 'ActivityIndicator',
@@ -62,6 +63,13 @@ vi.mock('@/hooks/useNavigateToSession', () => ({
     useNavigateToSession: () => mocks.navigateToSession,
 }));
 vi.mock('@/components/StyledText', () => ({ Text: 'Text' }));
+vi.mock('@/components/mascots', () => ({
+    getMascotImage: (id: string) => ({ uri: `mascot://${id}` }),
+    getStewardMascotImage: () => ({ uri: 'mascot://paws-steward' }),
+}));
+vi.mock('@/components/codingAgents/CodingAgentIcon', () => ({
+    CodingAgentIcon: 'CodingAgentIcon',
+}));
 vi.mock('@/components/scheduledTasks/SessionAutomationsSection', () => ({
     SessionAutomationsSection: 'SessionAutomationsSection',
 }));
@@ -235,6 +243,7 @@ describe('Steward Bot UI & utilities (M1)', () => {
         });
         const rootNode = tree.root.findByProps({ testID: 'steward-bot-empty-state' });
         expect(rootNode).toBeTruthy();
+        expect(tree.root.findByProps({ testID: 'steward-bot-empty-avatar' })).toBeTruthy();
         // Root must stretch horizontally without flex: 1 so Android Yoga never collapses the checklist card or clips top/bottom.
         expect(rootNode.props.style).toMatchObject({ alignSelf: 'stretch', width: '100%' });
         expect(rootNode.props.style.flex).toBeUndefined();

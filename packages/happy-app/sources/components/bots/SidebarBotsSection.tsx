@@ -16,9 +16,9 @@ import {
     collectBotMatters,
     collectProjectBotsFromSessions,
     collectSessionsForBot,
-    getBotAvatarIonicon,
     getBotThreadTitle,
 } from './stewardBotUtils';
+import { StewardBotAvatar } from './StewardBotAvatar';
 
 export interface SidebarBotsSectionProps {
     transparentSidebar?: boolean;
@@ -233,9 +233,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                                     !hasActiveThread && pressed && { backgroundColor: theme.colors.surfacePressed },
                                 ]}
                             >
-                                <View style={[styles.avatar, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
-                                    <Ionicons name={getBotAvatarIonicon(bot.avatar)} size={17} color={theme.colors.accent} />
-                                </View>
+                                <StewardBotAvatar avatar={bot.avatar} size={32} />
                                 <View style={styles.meta}>
                                     <View style={styles.nameRow}>
                                         <Text numberOfLines={1} style={styles.name}>{bot.name}</Text>

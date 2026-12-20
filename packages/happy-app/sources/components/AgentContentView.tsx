@@ -1,4 +1,3 @@
-import { useHeaderHeight } from '@/utils/responsive';
 import * as React from 'react';
 import { View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -15,7 +14,6 @@ interface AgentContentViewProps {
 
 export const AgentContentView: React.FC<AgentContentViewProps> = React.memo(({ input, content, placeholder, inputAccessory, conversationFirst = false }) => {
     const safeArea = useSafeAreaInsets();
-    const headerHeight = useHeaderHeight();
     const state = useKeyboardState();
     return (
         <View style={{ flexBasis: 0, flexGrow: 1, flexShrink: 1, minHeight: 0, paddingBottom: state.isVisible ? Math.max(0, state.height - safeArea.bottom) : 0 }}>
@@ -27,13 +25,15 @@ export const AgentContentView: React.FC<AgentContentViewProps> = React.memo(({ i
                 )}
                 {placeholder && (
                     <ScrollView
-                        style={[{ position: 'absolute', top: conversationFirst ? 0 : safeArea.top + headerHeight, left: 0, right: 0, bottom: 0 }]}
+                        style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }]}
                         testID="agent-placeholder-scroll"
-                        contentContainerStyle={conversationFirst ? { alignItems: 'stretch', flexGrow: 1 } : { alignItems: 'center', justifyContent: 'center', flexGrow: 1 }}
+                        contentContainerStyle={conversationFirst ? { alignItems: 'stretch', flexGrow: 1 } : { alignItems: 'center', flexGrow: 1 }}
                         keyboardShouldPersistTaps="handled"
                         alwaysBounceVertical={false}
                     >
+                        {!conversationFirst && <View style={{ flexGrow: 1, minHeight: 8 }} />}
                         {placeholder}
+                        {!conversationFirst && <View style={{ flexGrow: 1, minHeight: 12 }} />}
                     </ScrollView>
                 )}
             </View>

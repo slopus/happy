@@ -17,6 +17,7 @@ import {
 } from '@slopus/happy-wire';
 import { Typography } from '@/constants/Typography';
 import { Text } from '@/components/StyledText';
+import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
 import { SessionAutomationsSection } from '@/components/scheduledTasks/SessionAutomationsSection';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import {
@@ -32,12 +33,12 @@ import { getCurrentLanguage, t } from '@/text';
 import {
     collectBotManagedWorkers,
     collectBotMatters,
-    getBotAvatarIonicon,
     getStewardBotAvatar,
     getStewardBotDisplayName,
     getStewardBotDriverLabel,
     pathBasename,
 } from './stewardBotUtils';
+import { StewardBotAvatar } from './StewardBotAvatar';
 import { useStewardBotThreadContext } from './useStewardBotThreadContext';
 import {
     AttachSessionsPickerModal,
@@ -351,13 +352,14 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                     <>
                         <View style={[styles.card, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
                             <View style={styles.profileHead}>
-                                <View style={[styles.avatar, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
-                                    <Ionicons name={getBotAvatarIonicon(avatar)} size={20} color={theme.colors.accent} />
-                                </View>
+                                <StewardBotAvatar avatar={avatar} size={40} />
                                 <View style={styles.profileMeta}>
                                     <Text numberOfLines={1} style={styles.botName}>{displayName}</Text>
                                     <Text numberOfLines={1} style={styles.metaText}>{statusLine}</Text>
-                                    <Text numberOfLines={1} style={styles.driverText}>{driverLabel}</Text>
+                                    <View style={styles.driverRow}>
+                                        <CodingAgentIcon agent={session.metadata?.flavor || 'antigravity'} size={12} />
+                                        <Text numberOfLines={1} style={styles.driverText}>{driverLabel}</Text>
+                                    </View>
                                 </View>
                                 <Pressable
                                     accessibilityRole="button"
@@ -1002,6 +1004,12 @@ const stylesheet = StyleSheet.create((theme) => ({
         fontSize: 14.5,
         color: theme.colors.text,
         ...Typography.default('semiBold'),
+    },
+    driverRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        marginTop: 1,
     },
     driverText: {
         fontSize: 11,

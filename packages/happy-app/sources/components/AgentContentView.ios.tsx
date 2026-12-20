@@ -1,4 +1,3 @@
-import { useHeaderHeight } from '@/utils/responsive';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useKeyboardHandler, useKeyboardState, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
@@ -15,7 +14,6 @@ interface AgentContentViewProps {
 
 export const AgentContentView: React.FC<AgentContentViewProps> = React.memo(({ input, content, placeholder, inputAccessory, conversationFirst = false }) => {
     const safeArea = useSafeAreaInsets();
-    const headerHeight = useHeaderHeight();
     const height = useReanimatedKeyboardAnimation();
     const keyboard = useKeyboardState();
     const animatedPadding = useSharedValue(0);
@@ -49,13 +47,16 @@ export const AgentContentView: React.FC<AgentContentViewProps> = React.memo(({ i
                     </Animated.View>
                 )}
                 {placeholder && (
-                    <Animated.ScrollView 
-                        style={[{ position: 'absolute', top: conversationFirst ? 0 : safeArea.top + headerHeight, left: 0, right: 0, bottom: 0 }, animatePlaceholderdStyle]}
-                        contentContainerStyle={conversationFirst ? { alignItems: 'stretch', flexGrow: 1 } : { alignItems: 'center', justifyContent: 'center', flexGrow: 1 }}
+                    <Animated.ScrollView
+                        style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, animatePlaceholderdStyle]}
+                        testID="agent-placeholder-scroll"
+                        contentContainerStyle={conversationFirst ? { alignItems: 'stretch', flexGrow: 1 } : { alignItems: 'center', flexGrow: 1 }}
                         keyboardShouldPersistTaps="handled"
                         alwaysBounceVertical={false}
                     >
+                        {!conversationFirst && <View style={{ flexGrow: 1, minHeight: 8 }} />}
                         {placeholder}
+                        {!conversationFirst && <View style={{ flexGrow: 1, minHeight: 12 }} />}
                     </Animated.ScrollView>
                 )}
             </View>

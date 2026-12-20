@@ -4,15 +4,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Typography } from '@/constants/Typography';
 import { Text } from '@/components/StyledText';
+import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
 import type { Session } from '@/sync/storageTypes';
 import { t } from '@/text';
 import {
-    getBotAvatarIonicon,
     getStewardBotAvatar,
     getStewardBotDisplayName,
     getStewardBotDriverLabel,
     pathBasename,
 } from './stewardBotUtils';
+import { StewardBotAvatar } from './StewardBotAvatar';
 import { useStewardBotThreadContext } from './useStewardBotThreadContext';
 import {
     AttachSessionsPickerModal,
@@ -24,10 +25,16 @@ export interface StewardBotEmptyStateProps {
     onPickStarter?: (text: string) => void;
 }
 
+const STARTER_ICONS = [
+    'rocket-outline',
+    'git-branch-outline',
+    'sparkles-outline',
+] as const;
+
 /**
- * Orca-inspired zero-opening-wall welcome screen for Steward Bot sessions.
- * Surfaces Layer 1 memory readiness plus one-tap Layer 2 binding for
- * goal-first-ops projects and existing Paws sessions.
+ * Orca-aligned zero-opening-wall welcome screen for Steward Bot sessions.
+ * Features Paws' mascot Bot avatar, real engine brand badge, crisp 3-row Layer 1/2
+ * readiness checklist, and clean starter cards that fit comfortably on mobile and desktop.
  */
 export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
     session,
@@ -37,7 +44,8 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
     const styles = stylesheet;
     const name = getStewardBotDisplayName(session, t('stewardBot.globalDefaultName'));
     const avatar = getStewardBotAvatar(session);
-    const engine = getStewardBotDriverLabel(session.metadata?.flavor);
+    const engineId = session.metadata?.flavor || 'antigravity';
+    const engine = getStewardBotDriverLabel(engineId);
     const starters = React.useMemo(
         () => [t('stewardBot.starter1'), t('stewardBot.starter2'), t('stewardBot.starter3')],
         [],
@@ -63,11 +71,14 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
 
     return (
         <View style={styles.root} testID="steward-bot-empty-state">
-            <View style={[styles.avatarBox, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
-                <Ionicons name={getBotAvatarIonicon(avatar)} size={28} color={theme.colors.accent} />
+            <View style={styles.hero}>
+                <StewardBotAvatar avatar={avatar} size={72} testID="steward-bot-empty-avatar" />
+                <Text style={styles.title}>{name}</Text>
+                <View style={[styles.driverPill, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
+                    <CodingAgentIcon agent={engineId} size={14} />
+                    <Text numberOfLines={1} style={styles.subtitle}>{t('stewardBot.emptyDriver', { engine })}</Text>
+                </View>
             </View>
-            <Text style={styles.title}>{name}</Text>
-            <Text style={styles.subtitle}>{t('stewardBot.emptyDriver', { engine })}</Text>
 
             <View
                 style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}
@@ -80,7 +91,7 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                     </View>
                 </View>
 
-                <View style={styles.checkRow}>
+                <View style={[styles.checkRow, styles.checkRowDivider, { borderTopColor: theme.colors.divider }]}>
                     <Ionicons
                         name={boundProject ? 'checkmark-circle' : 'ellipse-outline'}
                         size={16}
@@ -121,7 +132,7 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                     ) : null}
                 </View>
 
-                <View style={styles.checkRow}>
+                <View style={[styles.checkRow, styles.checkRowDivider, { borderTopColor: theme.colors.divider }]}>
                     <Ionicons
                         name={attachedSessions.length > 0 ? 'checkmark-circle' : 'ellipse-outline'}
                         size={16}
@@ -171,14 +182,22 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                             onPress={() => onPickStarter(starter)}
                             testID={`steward-bot-starter-${index}`}
                             style={({ pressed }) => [
-                                styles.starterChip,
+                                styles.starterCard,
                                 {
-                                    backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh,
+                                    backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surface,
                                     borderColor: theme.colors.divider,
                                 },
                             ]}
                         >
+                            <View style={[styles.starterIconWrap, { backgroundColor: theme.colors.surfaceHigh }]}>
+                                <Ionicons
+                                    name={STARTER_ICONS[index % STARTER_ICONS.length]}
+                                    size={14}
+                                    color={theme.colors.accent}
+                                />
+                            </View>
                             <Text numberOfLines={2} style={styles.starterText}>{starter}</Text>
+                            <Ionicons name="chevron-forward" size={14} color={theme.colors.textSecondary} style={styles.checkIcon} />
                         </Pressable>
                     ))}
                 </View>
@@ -209,45 +228,55 @@ const stylesheet = StyleSheet.create((theme) => ({
         width: '100%',
         alignItems: 'center',
         paddingHorizontal: 16,
-        paddingTop: 14,
-        paddingBottom: 24,
-        gap: 8,
+        paddingTop: 10,
+        paddingBottom: 20,
+        gap: 12,
     },
-    avatarBox: {
-        width: 56,
-        height: 56,
-        borderRadius: 15,
-        borderWidth: StyleSheet.hairlineWidth,
+    hero: {
+        width: '100%',
+        maxWidth: 440,
         alignItems: 'center',
-        justifyContent: 'center',
+        gap: 7,
     },
     title: {
-        fontSize: 19,
+        fontSize: 20,
         color: theme.colors.text,
         ...Typography.default('semiBold'),
     },
+    driverPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 999,
+        borderWidth: StyleSheet.hairlineWidth,
+        maxWidth: '100%',
+    },
     subtitle: {
-        fontSize: 12.5,
+        fontSize: 12,
         color: theme.colors.textSecondary,
-        textAlign: 'center',
-        marginBottom: 2,
+        flexShrink: 1,
         ...Typography.default(),
     },
     card: {
         width: '100%',
         maxWidth: 440,
         alignSelf: 'center',
-        borderRadius: 12,
+        borderRadius: 14,
         borderWidth: StyleSheet.hairlineWidth,
         paddingHorizontal: 14,
-        paddingVertical: 11,
-        gap: 10,
+        paddingVertical: 4,
     },
     checkRow: {
         width: '100%',
         flexDirection: 'row',
         alignItems: 'center',
+        paddingVertical: 9,
         gap: 9,
+    },
+    checkRowDivider: {
+        borderTopWidth: StyleSheet.hairlineWidth,
     },
     checkIcon: {
         flexShrink: 0,
@@ -273,9 +302,9 @@ const stylesheet = StyleSheet.create((theme) => ({
         ...Typography.mono(),
     },
     inlineAction: {
-        paddingHorizontal: 9,
+        paddingHorizontal: 10,
         paddingVertical: 4,
-        borderRadius: 7,
+        borderRadius: 8,
         borderWidth: StyleSheet.hairlineWidth,
         flexShrink: 0,
     },
@@ -287,27 +316,38 @@ const stylesheet = StyleSheet.create((theme) => ({
     errorText: {
         fontSize: 11.5,
         color: theme.colors.textDestructive,
+        paddingBottom: 8,
         ...Typography.default(),
     },
     starters: {
         width: '100%',
-        maxWidth: 480,
+        maxWidth: 440,
         alignSelf: 'center',
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'center',
-        gap: 8,
-        marginTop: 4,
+        gap: 7,
     },
-    starterChip: {
+    starterCard: {
+        width: '100%',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
         paddingHorizontal: 12,
-        paddingVertical: 7,
-        borderRadius: 14,
+        paddingVertical: 9,
+        borderRadius: 12,
         borderWidth: StyleSheet.hairlineWidth,
-        maxWidth: '100%',
+    },
+    starterIconWrap: {
+        width: 26,
+        height: 26,
+        borderRadius: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
     },
     starterText: {
+        flex: 1,
+        minWidth: 0,
         fontSize: 12.5,
+        lineHeight: 17,
         color: theme.colors.text,
         ...Typography.default(),
     },
