@@ -100,5 +100,5 @@
         <item quantity="many">El nombre de un bot tiene como máximo %1$d caracteres</item>
         <item quantity="other">El nombre de un bot tiene como máximo %1$d caracteres</item>
     </plurals>
-    <string name="machine_unknown_name">Equipo desconocido</string>
+    <string name="machine_unknown_name">Máquina desconocida</string>
 </resources>

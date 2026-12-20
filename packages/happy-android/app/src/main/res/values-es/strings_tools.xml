@@ -8,7 +8,7 @@
     <string name="tool_title_read_shell_output">Leer salida del shell</string>
     <string name="tool_title_stop_shell">Detener shell</string>
     <string name="tool_title_shell_session">Sesión de shell</string>
-    <string name="tool_title_start_collaborator">Iniciar colaborador</string>
+    <string name="tool_title_start_collaborator">Iniciar agente colaborador</string>
     <string name="tool_title_send_agent_message">Enviar mensaje al agente</string>
     <string name="tool_title_interrupt_agent">Interrumpir agente</string>
     <string name="tool_title_create_task">Crear tarea</string>

@@ -67,5 +67,5 @@
     <string name="cloud_settings_move_failed">No se pudo mover este secreto</string>
     <string name="settings_language_system">Sistema</string>
     <string name="settings_language_system_named">Sistema (%1$s)</string>
-    <string name="settings_language_device_footer">Se aplica solo en este dispositivo. En Android 13 y versiones posteriores, la página de información de Happy en los ajustes del sistema ofrece la misma opción.</string>
+    <string name="settings_language_device_footer">Se aplica solo en este dispositivo. En Android 13 y versiones posteriores, Información de la app de Happy en los ajustes del sistema ofrece la misma opción.</string>
 </resources>
