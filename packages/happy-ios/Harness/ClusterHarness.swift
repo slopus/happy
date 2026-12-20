@@ -111,6 +111,9 @@ actor ClusterServer: AgentTransport {
         let twin = MessagingWire.Channel(id: "twin", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", "olga", "kirill"], createdBy: "steve", lastSeq: 5, memberCount: 3, version: "preview")
         let jump = MessagingWire.Channel(id: "jump", kind: .channel, name: "media", visibility: .public, createdBy: "steve", lastSeq: 24, memberCount: 4, version: "preview")
         let deck = MessagingWire.Channel(id: "deck", kind: .channel, name: "launch-deck", visibility: .public, createdBy: "olga", lastSeq: 3, memberCount: 3, version: "preview")
+        // `-agents`: members' @happy agents at work, Olga's still thinking.
+        let ask = MessagingWire.Channel(id: "ask", kind: .channel, name: "ask-happy", topic: "Ask your Happy", visibility: .public, createdBy: "steve", lastSeq: 5, memberCount: 3,
+                                        version: "preview", agentsWorking: [.init(agentId: "a-olga", ownerUserId: "olga", since: 1_796_413_800_000, replyToId: "askfive")])
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
         let items: [MessagingWire.JoinedChannel] = [
             .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 4, unread: 3, mentions: 1)),
@@ -126,6 +129,7 @@ actor ClusterServer: AgentTransport {
             .init(channel: jump, membership: .init(notify: .all), read: .init(readSeq: 24, lastSeq: 24)),
             .init(channel: twin, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5)),
         ] + (ProcessInfo.processInfo.arguments.contains("-artifacts") ? [.init(channel: deck, membership: .init(notify: .all), read: .init(readSeq: 3, lastSeq: 3))] : [])
+            + (ProcessInfo.processInfo.arguments.contains("-agents") ? [.init(channel: ask, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5))] : [])
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
         switch path {
@@ -142,6 +146,8 @@ actor ClusterServer: AgentTransport {
             let parts = path.split(separator: "/")
             guard parts.count >= 4, let item = items.first(where: { $0.id == parts[3] }) else { return nil }
             if parts.count == 4 { return json(item) }
+            // The reader's own agent here (`-agents`).
+            if parts[4] == "agent" { return item.id == "ask" ? #"{"agentId":"a-steve"}"# : #"{"agentId":null}"# }
             if parts[4] == "members" {
                 let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor", "member1"], "trio": ["steve", "olga", "kirill"], "twin": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
                     .map { MessagingWire.Member(userId: $0, role: $0 == "steve" ? .admin : .member) }
@@ -171,6 +177,7 @@ actor ClusterServer: AgentTransport {
                 ]
                 case "humans": Self.humans(item.id)
                 case "deck": Self.deck(item.id)
+                case "ask": Self.ask(item.id)
                 case "mine": Self.mine(item.id)
                 case "spec": Self.specimens(item.id)
                 case "jump": Self.jumps(item.id) + jumpPosted
@@ -207,6 +214,31 @@ actor ClusterServer: AgentTransport {
                   createdAt: start + 60_000, version: "preview"),
             .init(id: "deckthree", channelId: channelId, seq: 3, authorUserId: "steve", text: "<happy-artifact id=\"\(ClusterServer.modelArtifact)\"/>",
                   createdAt: start + 120_000, version: "preview"),
+        ]
+    }
+
+    /// #ask-happy (`-agents`): Olga summons her Happy, which answers her in
+    /// Markdown with a quote of her question; the reader summons theirs, which
+    /// answers with a picture, a Gen UI card, the launch notes and a Space;
+    /// Olga asks again and her Happy is still thinking.
+    private static func ask(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        let card = #"{"genuiRender":1,"compiler":"harness","fallback":"Sign-ups this week.","root":"card","elements":{"card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","pic","note","more"]},"title":{"type":"text","props":{"role":"title","spans":[{"text":"Sign-ups this week"}]}},"pic":{"type":"image","props":{"file":"media/0","width":800,"height":500,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI","alt":"Sign-ups by day"}},"note":{"type":"text","props":{"spans":[{"text":"412 new teams, up 18% on last week."}]}},"more":{"type":"button","props":{"label":"Break it down by plan","variant":"secondary","action":{"type":"message","text":"Break it down by plan"}}}}}"#
+        let document = (try? JSONDecoder().decode(JSONValue.self, from: Data(card.utf8))) ?? .null
+        return [
+            .init(id: "askone", channelId: channelId, seq: 1, authorUserId: "olga", text: "@happy what did we ship last week?", createdAt: start, version: "preview", summonsHappy: true),
+            .init(id: "asktwo", channelId: channelId, seq: 2, authorUserId: "olga", kind: .agent,
+                  text: "**Last week** the team shipped:\n\n- Calls in channels, with recordings\n- Read receipts in DMs\n- The new composer, with `@` mentions",
+                  createdAt: start + 40_000, version: "preview", agent: .init(agentId: "a-olga", ownerUserId: "olga"), replyToId: "askone"),
+            .init(id: "askthree", channelId: channelId, seq: 3, authorUserId: "steve", text: "@Happy chart this week’s sign-ups and share the launch notes", createdAt: start + 120_000,
+                  version: "preview", summonsHappy: true),
+            .init(id: "askfour", channelId: channelId, seq: 4, authorUserId: "steve", kind: .agent, text: "Here’s this week, and the notes for Friday:",
+                  attachments: [previewFile("photo")], createdAt: start + 180_000, version: "preview", agent: .init(agentId: "a-steve", ownerUserId: "steve"), replyToId: "askthree",
+                  embeds: [.genui(document: document, media: [.init(index: 0, digest: "sha256:chart", width: 800, height: 500)]),
+                           .artifact(id: ClusterServer.notesArtifact, version: nil, title: "Launch notes", artifactKind: "markdown"),
+                           .space(id: "space-board", title: "Launch board")]),
+            .init(id: "askfive", channelId: channelId, seq: 5, authorUserId: "olga", text: "Thanks! @happy and what’s planned for next week?", createdAt: start + 240_000,
+                  version: "preview", summonsHappy: true),
         ]
     }
 
