@@ -16,6 +16,7 @@ vi.mock('@/text', () => ({
   t: (key: string) => key,
 }));
 
+import Color from 'color';
 import { lightTheme, darkTheme } from '@/theme';
 import { appThemes } from '@/themePacks';
 import { normalizeRawMessage } from '@/sync/typesRaw';
@@ -28,6 +29,7 @@ describe('Paws html-render theme mapping', () => {
     const light = buildPawsHtmlRenderTheme(lightTheme);
     const dark = buildPawsHtmlRenderTheme(darkTheme);
     const ginghamDark = buildPawsHtmlRenderTheme(appThemes.ginghamDark);
+    const meadowSkyDark = buildPawsHtmlRenderTheme(appThemes.meadowSkyDark);
 
     expect(light.appearance).toBe('light');
     expect(light.variables['--foreground']).toBe(lightTheme.colors.text);
@@ -42,6 +44,52 @@ describe('Paws html-render theme mapping', () => {
     expect(ginghamDark.variables['--foreground']).toBe(appThemes.ginghamDark.colors.text);
     expect(ginghamDark.variables['--card']).toBe(appThemes.ginghamDark.colors.surface);
     expect(ginghamDark.variables['--card']).not.toBe(lightTheme.colors.surface);
+    expect(ginghamDark.variables['--accent']).not.toBe(dark.variables['--accent']);
+
+    expect(meadowSkyDark.appearance).toBe('dark');
+    // Never map --accent to solid olive fab.background (#718636), which broke contrast with --primary text.
+    expect(meadowSkyDark.variables['--accent']?.toUpperCase()).not.toBe(
+      appThemes.meadowSkyDark.colors.fab.background.toUpperCase(),
+    );
+    expect(meadowSkyDark.variables['--primary-foreground']).not.toBe('#FFFFFF');
+  });
+
+  it('maintains readable --accent and --primary-foreground contrast across all theme packs and photo skins', () => {
+    const allThemes = [
+      ['lightTheme', lightTheme],
+      ['darkTheme', darkTheme],
+      ...Object.entries(appThemes),
+    ] as const;
+
+    for (const [name, sourceTheme] of allThemes) {
+      const mapped = buildPawsHtmlRenderTheme(sourceTheme);
+      const vars = mapped.variables;
+      const accent = Color(vars['--accent']!);
+      const accentFg = Color(vars['--accent-foreground']!);
+      const primary = Color(vars['--primary']!);
+      const primaryFg = Color(vars['--primary-foreground']!);
+
+      // --accent must stay distinct from both card surface and muted surface.
+      expect(vars['--accent']?.toUpperCase(), `${name} --accent vs --card`).not.toBe(
+        vars['--card']?.toUpperCase(),
+      );
+      expect(vars['--accent']?.toUpperCase(), `${name} --accent vs --muted`).not.toBe(
+        vars['--muted']?.toUpperCase(),
+      );
+
+      // Standard --accent / --accent-foreground pairing (e.g. badges, avatars, highlighted controls).
+      expect(accent.contrast(accentFg), `${name} --accent-foreground on --accent`).toBeGreaterThanOrEqual(7);
+
+      // Common LLM pattern: color: var(--primary) on background: var(--accent).
+      const minPrimaryOnAccent = mapped.appearance === 'dark' ? 3.8 : 3.0;
+      expect(accent.contrast(primary), `${name} --primary on --accent`).toBeGreaterThanOrEqual(minPrimaryOnAccent);
+
+      // Active pills/tabs: color: var(--primary-foreground) on background: var(--primary).
+      const minPrimaryFg = mapped.appearance === 'dark' ? 5.0 : 4.0;
+      expect(primary.contrast(primaryFg), `${name} --primary-foreground on --primary`).toBeGreaterThanOrEqual(
+        minPrimaryFg,
+      );
+    }
   });
 });
 

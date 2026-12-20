@@ -6,8 +6,11 @@ import {
   createHtmlRenderHeightFollower,
   createHtmlRenderThemeMessage,
   DEFAULT_DARK_HTML_RENDER_THEME,
+  DEFAULT_LIGHT_HTML_RENDER_THEME,
   findViewportHeightUnit,
+  HTML_RENDER_INSTRUCTION,
   HTML_RENDER_RPC_METHODS,
+  HTML_RENDER_THEME_GUIDE,
   htmlRenderEventSchema,
   htmlRenderFrameHeight,
   injectHtmlRenderBootstrap,
@@ -111,6 +114,8 @@ describe('htmlRender wire protocol', () => {
     expect(first).toContain('name="viewport"');
     // Never set overscroll-behavior:none on the iframe root — it blocks wheel scroll chaining to the parent chat list.
     expect(first).not.toContain('overscroll-behavior:none');
+    // Inherit currentColor on SVG roots without explicit fill so bare SVG <text> stays legible in dark themes.
+    expect(first).toContain(':where(svg:not([fill])){fill:currentColor;}');
 
     const second = injectHtmlRenderBootstrap(first, {
       theme: DEFAULT_DARK_HTML_RENDER_THEME,
@@ -233,5 +238,33 @@ describe('htmlRender wire protocol', () => {
         params: { deltaY: 0, deltaX: 0 },
       }),
     ).toBeNull();
+  });
+
+  it('keeps default light/dark --accent tokens legible with both --accent-foreground and --primary', () => {
+    const hexLuminance = (hex: string) => {
+      const rgb = [1, 3, 5].map((i) => {
+        const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!;
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [hexLuminance(a), hexLuminance(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+
+    for (const theme of [DEFAULT_LIGHT_HTML_RENDER_THEME, DEFAULT_DARK_HTML_RENDER_THEME]) {
+      const v = theme.variables;
+      expect(v['--accent']).not.toBe(v['--card']);
+      expect(v['--accent']).not.toBe(v['--muted']);
+      expect(contrast(v['--accent-foreground']!, v['--accent']!)).toBeGreaterThanOrEqual(7);
+      expect(contrast(v['--primary']!, v['--accent']!)).toBeGreaterThanOrEqual(3.5);
+      expect(contrast(v['--primary-foreground']!, v['--primary']!)).toBeGreaterThanOrEqual(4);
+    }
+
+    expect(HTML_RENDER_THEME_GUIDE).toContain('--accent/--accent-foreground');
+    expect(HTML_RENDER_THEME_GUIDE).toContain('never redeclare host theme variables in :root');
+    expect(HTML_RENDER_INSTRUCTION).toContain('--primary-foreground');
+    expect(HTML_RENDER_INSTRUCTION).toContain('exact previewed html/path');
   });
 });

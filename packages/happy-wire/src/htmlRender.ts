@@ -138,6 +138,8 @@ export const HTML_RENDER_THEME_GUIDE = [
   '--secondary, --secondary-foreground, --border, --primary, --primary-foreground,',
   '--accent, --accent-foreground, --destructive, --warning, --success, --info,',
   '--code-background, --code-foreground, --chart-1 to --chart-6, --radius, --font-sans, --font-mono.',
+  'Pair background tokens with their matching *-foreground tokens (--primary/--primary-foreground, --accent/--accent-foreground); --accent is a subtle highlighted surface, and never redeclare host theme variables in :root.',
+  'Always pass the exact previewed HTML to html_render.',
 ].join(' ');
 
 export const HTML_RENDER_LAYOUT_GUIDE = [
@@ -148,7 +150,7 @@ export const HTML_RENDER_LAYOUT_GUIDE = [
 ].join(' ');
 
 export const HTML_RENDER_INSTRUCTION = `
-When the user asks for an interactive UI prototype, side-by-side comparison, custom data chart, architecture diagram, or visual explanation that belongs directly inside the chat stream (not a standalone multi-file web app), build a single self-contained HTML document (inline <style> and <script>, no external localhost dependency). First call mcp__happy__html_preview to check layout, console errors, missing images, and real contentHeight (if headless preview is unavailable on the host, proceed directly). Then call mcp__happy__html_render with the title, height, and html/path so it renders inline directly above your final reply. Leave html/body transparent and style with Paws CSS variables (--foreground, --card, --border, --primary, --accent, --chart-1..6, --radius, --font-sans). Never use vh/vb/vmax units. Do not restate the full visual in your reply—only add concise takeaways not already shown. Use mcp__happy__create_preview + mcp__happy__publish_preview only when the user specifically wants a public shareable URL or a multi-file website draft; do not use html_render for ordinary text/code answers.`.trim();
+When the user asks for an interactive UI prototype, side-by-side comparison, custom data chart, architecture diagram, or visual explanation that belongs directly inside the chat stream (not a standalone multi-file web app), build a single self-contained HTML document (inline <style> and <script>, no external localhost dependency). First call mcp__happy__html_preview to check layout, console errors, missing images, and real contentHeight (if headless preview is unavailable on the host, proceed directly). Then call mcp__happy__html_render with the title, height, and the exact previewed html/path so it renders inline directly above your final reply. Leave html/body transparent, style with Paws CSS variables (--foreground, --card, --border, --primary, --primary-foreground, --accent, --accent-foreground, --chart-1..6, --radius, --font-sans), do not redefine host variables in :root, and never use vh/vb/vmax units. Do not restate the full visual in your reply—only add concise takeaways not already shown. Use mcp__happy__create_preview + mcp__happy__publish_preview only when the user specifically wants a public shareable URL or a multi-file website draft; do not use html_render for ordinary text/code answers.`.trim();
 
 // Viewport height unit scanner (rejects vh/svh/lvh/dvh/vb/vmax in stylesheets, inline styles, and scripts)
 const TAG_BODY = String.raw`(?:=[\t\n\f\r ]*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*`;
@@ -237,8 +239,8 @@ export const DEFAULT_LIGHT_HTML_RENDER_THEME: HtmlRenderTheme = {
     '--border': '#EBE3D6',
     '--primary': '#3E84B0',
     '--primary-foreground': '#FFFFFF',
-    '--accent': '#C77D3E',
-    '--accent-foreground': '#FFFFFF',
+    '--accent': '#E8F1F6',
+    '--accent-foreground': '#3D2E22',
     '--destructive': '#F44336',
     '--destructive-foreground': '#FFFFFF',
     '--warning': '#D97706',
@@ -275,8 +277,8 @@ export const DEFAULT_DARK_HTML_RENDER_THEME: HtmlRenderTheme = {
     '--border': '#35333E',
     '--primary': '#60A5FA',
     '--primary-foreground': '#111827',
-    '--accent': '#E09B5A',
-    '--accent-foreground': '#18171C',
+    '--accent': '#2B3548',
+    '--accent-foreground': '#F3EFEA',
     '--destructive': '#F87171',
     '--destructive-foreground': '#18171C',
     '--warning': '#FBBF24',
@@ -304,6 +306,7 @@ const BASE_CSS = [
   'html{padding:4px;box-sizing:border-box;}',
   '*,*::before,*::after{box-sizing:border-box;}',
   'img,svg,canvas{max-width:100%;}',
+  ':where(svg:not([fill])){fill:currentColor;}',
 ].join('');
 
 function buildBootstrapScript(): string {
