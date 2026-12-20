@@ -331,7 +331,17 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             add = columns.add.map { button($0, metrics.actionSize) }
             options = columns.options.map { button($0, metrics.actionSize) }
             primary = button(columns.primary, metrics.primaryActionSize)
-            middle = CGRect(x: inputContainer.maxX, y: y, width: 0, height: containerHeight)
+            // The chips' box stays where the full card's row has it across,
+            // centred on the buttons, so the chips fade where they stand as
+            // the card folds and opens rather than sliding away.
+            let gap = metrics.actionRowGeometry.gap ?? 0
+            let middleX = (add.map { $0.maxX + gap }) ?? contentX
+            middle = CGRect(
+                x: middleX,
+                y: centreY - metrics.actionRowHeight / 2,
+                width: max(0, primary.minX - metrics.primaryActionMarginLeft - gap - middleX),
+                height: metrics.actionRowHeight
+            )
             middleContent = MiddleContent()
             collapse = nil
             y += containerHeight + metrics.shellPaddingBottom + border

@@ -34,6 +34,12 @@ final class ChatUltraKeyboard: NSObject {
         var compensates: Bool?
         /// The library's motion has ended: nothing may keep animating.
         var finishes = false
+        /// Where the keyboard is headed, once it is no longer the
+        /// finger's: away (`down`) or back up (`up`); nil while a finger
+        /// tracks it, or for a move that is neither.
+        var heading: Heading?
+
+        enum Heading { case up, down }
     }
 
     /// Kept until this is dropped, even past a renderer switch, so what the
@@ -173,7 +179,8 @@ final class ChatUltraKeyboard: NSObject {
         let held = list.isTracking || list.isDragging || list.isDecelerating
         take(CGFloat(update.height), Change(
             transition: update.transition, compensates: !held,
-            finishes: update.transition.isImmediate && update.phase != .tracking
+            finishes: update.transition.isImmediate && update.phase != .tracking,
+            heading: update.phase == .dismissing ? .down : update.phase == .returning ? .up : nil
         ))
     }
 
@@ -212,7 +219,10 @@ final class ChatUltraKeyboard: NSObject {
         let docked = local.maxY >= view.bounds.maxY - 1
         notifiedMotionEnd = CACurrentMediaTime() + max(0, duration)
         notifiedHeight = docked ? max(0, view.bounds.maxY - local.minY) : 0
-        notified(height: notifiedHeight, Change(transition: duration > 0 ? .keyboard(duration) : .immediate))
+        notified(height: notifiedHeight, Change(
+            transition: duration > 0 ? .keyboard(duration) : .immediate,
+            heading: duration > 0 ? (notifiedHeight > 0 ? .up : .down) : nil
+        ))
     }
 
     @objc private func keyboardDidHide(_ notification: Notification) {

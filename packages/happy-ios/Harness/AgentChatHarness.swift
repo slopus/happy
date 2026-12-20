@@ -1,5 +1,6 @@
 #if canImport(UIKit) && (DEBUG || HAPPY_FIXTURES)
 import Foundation
+import ObjectiveC
 @testable import HappyCore
 @testable import HappyUI
 import HappyWire
@@ -385,6 +386,27 @@ final class AgentChatHarness {
                     }
                 }
             }
+            // `-focusLoop`: the keyboard up for two seconds, down for two, over and over.
+            // `-morphDuration 0.6`, `-morphBounce 0.1`: the card's fold and open, tuned.
+            if let index = arguments.firstIndex(of: "-morphDuration"), arguments.indices.contains(index + 1), let value = Double(arguments[index + 1]) { chat.morphDuration = value }
+            if let index = arguments.firstIndex(of: "-morphBounce"), arguments.indices.contains(index + 1), let value = Double(arguments[index + 1]) { chat.morphBounce = value }
+            // `-cardTrace`: the card's drawn frame every frame, printed and kept
+            // in Documents/card-trace.txt, to time its fold against the keyboard.
+            if arguments.contains("-cardTrace") || arguments.contains("-focusLoop") {
+                objc_setAssociatedObject(chat, "cardTrace", CardTrace(chat: chat), .OBJC_ASSOCIATION_RETAIN)
+            }
+            if arguments.contains("-focusLoop") {
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    while true {
+                        chat.card.focus()
+                        try? await Task.sleep(for: .seconds(2))
+                        print(String(format: "CARD %.3f blur", CACurrentMediaTime()))
+                        chat.view.endEditing(true)
+                        try? await Task.sleep(for: .seconds(2))
+                    }
+                }
+            }
             // `-draft /co`: the composer holds it, as typed.
             if let index = arguments.firstIndex(of: "-draft"), arguments.indices.contains(index + 1) {
                 let draft = arguments[index + 1]
@@ -394,6 +416,38 @@ final class AgentChatHarness {
             }
         } catch {
             print("AGENT_CHAT error: \(error)")
+        }
+    }
+}
+
+/// `-cardTrace`: the card's drawn top and height and its shape, each
+/// frame they change, as `CARD t top … h … compact …`.
+@MainActor
+private final class CardTrace: NSObject {
+    private weak var chat: ChatViewController?
+    private var link: CADisplayLink?
+    private var last = ""
+    private var log = ""
+    init(chat: ChatViewController) {
+        self.chat = chat
+        super.init()
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+    @objc private func tick() {
+        guard let chat, let window = chat.view.window else { return }
+        let card = chat.card.layer.presentation()?.frame ?? chat.card.frame
+        _ = window
+        let line = String(format: "top %.1f h %.1f compact %d", card.minY, card.height, chat.card.configuration.compact ? 1 : 0)
+        if line != last {
+            let entry = String(format: "CARD %.3f ", CACurrentMediaTime()) + line
+            print(entry)
+            log.append(entry + "\n")
+            if let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                try? log.write(to: url.appendingPathComponent("card-trace.txt"), atomically: true, encoding: .utf8)
+            }
+            last = line
         }
     }
 }
