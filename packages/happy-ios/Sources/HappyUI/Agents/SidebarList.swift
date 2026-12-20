@@ -60,8 +60,8 @@ final class SidebarList: UIView {
     /// What a hold shows of the row over its menu: its conversation, read
     /// only, or nothing for a row that has none.
     var preview: ((Row) -> UIViewController?)?
-    /// The preview was tapped: the row opens at once, under it.
-    var onOpenPreview: ((Row) -> Void)?
+    /// The preview was tapped: the row opens at once, under it; what opened.
+    var onOpenPreview: ((Row) -> UIViewController?)?
     /// A bot or task was carried somewhere new; nil: nothing is carried.
     var onReorder: ((SidebarReorder.Move) -> Void)?
     /// The new sidebar (`SidebarArrangementRows`): a row or tile carried
@@ -760,7 +760,6 @@ final class SidebarList: UIView {
         let items = menuGroups(row)
         let preview = preview?(row)
         guard !items.isEmpty || preview != nil else { return }
-        Haptics.play(.hold)
         let snapshot = preview == nil ? snapshot() : nil
         let overlay = HoldOverlay(window: window, items: items, preview: preview, source: source, snapshot: snapshot)
         overlay.onOpen = { [weak self] in self?.onOpenPreview?(row) }
