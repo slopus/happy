@@ -232,6 +232,7 @@ class OnboardingChatOpenTextTest {
                     is ChatInput.Theme -> "Picked the ${input.looks.first { it.id == message.id }.label} theme"
                     else -> throw CloudException(CloudException.Reason.Failed)
                 }
+                is ChatMessage.Options -> (turns[now.turn].input as ChatInput.Options).options.filter { it.id in message.ids }.joinToString(", ") { it.label }
             }
             lateinit var user: ChatItem
             goOn { index -> ChatItem("i$index", ChatRole.User, text, (message as? ChatMessage.Option)?.id, TIME, replyTo).also { user = it } }
