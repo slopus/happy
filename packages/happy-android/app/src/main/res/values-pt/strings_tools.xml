@@ -58,7 +58,7 @@
     <string name="tool_title_list_mcp_resources">Listar recursos MCP</string>
     <string name="tool_title_list_mcp_resource_templates">Listar modelos de recursos MCP</string>
     <string name="tool_title_list_mcp_prompts">Listar prompts MCP</string>
-    <string name="tool_title_list_skills">Listar habilidades</string>
+    <string name="tool_title_list_skills">Listar skills</string>
     <string name="tool_title_list_bots">Listar bots</string>
     <string name="tool_title_search_web">Pesquisar na web</string>
     <string name="tool_title_search_x">Pesquisar no X</string>
@@ -73,12 +73,12 @@
     <string name="tool_title_read_secret_reference">Ler referência de segredo</string>
     <string name="tool_title_read_mcp_resource">Ler recurso MCP</string>
     <string name="tool_title_read_mcp_prompt">Ler prompt MCP</string>
-    <string name="tool_title_read_skill">Ler habilidade</string>
+    <string name="tool_title_read_skill">Ler skill</string>
     <string name="tool_title_read_token_usage">Ler uso de tokens</string>
     <string name="tool_title_read_agent_tree_usage">Ler uso da árvore de agentes</string>
     <string name="tool_title_read_agent_history">Ler histórico do agente</string>
     <string name="tool_title_analyze_media">Analisar mídia</string>
-    <string name="tool_title_write_file">Escrever arquivo</string>
+    <string name="tool_title_write_file">Gravar arquivo</string>
     <string name="tool_title_change_title">Alterar título</string>
     <string name="tool_title_stopping_shell">Parando o shell</string>
     <string name="tool_title_stopping_shell_id">Parando o shell (%1$s)</string>

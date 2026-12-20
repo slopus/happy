@@ -7,7 +7,7 @@
     <string name="command_desc_clear">Limpar a conversa</string>
     <string name="command_desc_goal">Definir um objetivo para a sessão</string>
     <string name="command_desc_mcp">Mostrar os servidores MCP conectados</string>
-    <string name="command_desc_skills">Mostrar as habilidades disponíveis</string>
+    <string name="command_desc_skills">Mostrar as skills disponíveis</string>
     <string name="command_desc_help">Mostrar os comandos disponíveis</string>
     <string name="command_desc_reset">Redefinir a sessão</string>
     <string name="command_desc_export">Exportar a conversa</string>
