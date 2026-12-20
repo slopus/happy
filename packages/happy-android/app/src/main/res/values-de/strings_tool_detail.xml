@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_tool_detail.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="tool_open">Details öffnen</string>
+    <string name="tool_open_file">Datei öffnen</string>
+    <string name="tool_unavailable">Dieser Tool-Aufruf ist nicht mehr in der Unterhaltung.</string>
+    <string name="tool_reading_whole">Vollständiger Aufruf wird gelesen…</string>
+    <string name="tool_whole_failed">Der vollständige Aufruf konnte nicht gelesen werden. Angezeigt wird, was der Chat hatte.</string>
+    <string name="tool_kind_file_edit">Dateiänderung</string>
+    <string name="tool_kind_exploration">Erkundung</string>
+    <string name="tool_kind_x_search">X-Suche</string>
+    <string name="tool_kind_web_page">Webseite</string>
+    <string name="tool_kind_plan">Plan</string>
+    <string name="tool_kind_media">Für dich angezeigt</string>
+    <string name="tool_kind_tool_call">Tool-Aufruf</string>
+    <string name="tool_status_running">Läuft</string>
+    <string name="tool_section_arguments">Argumente</string>
+    <string name="tool_section_result">Ergebnis</string>
+    <string name="tool_section_sources">Quellen</string>
+    <string name="tool_section_steps">Schritte</string>
+    <string name="tool_section_instructions">Anweisungen</string>
+    <string name="tool_section_review">Prüfung</string>
+    <string name="tool_section_raw">Rohdaten</string>
+    <string name="tool_field_query">Suchanfrage</string>
+    <string name="tool_field_explanation">Erklärung</string>
+    <string name="tool_field_title">Titel</string>
+    <string name="tool_field_model">Modell</string>
+    <string name="tool_field_to">An</string>
+    <string name="tool_field_address">Adresse</string>
+    <string name="tool_field_prompt">Prompt</string>
+    <string name="tool_field_running">Läuft</string>
+    <string name="tool_op_list">Auflisten</string>
+    <string name="tool_op_in">in %1$s</string>
+    <string name="tool_review_decision">Entscheidung</string>
+    <string name="tool_review_allowed">Erlaubt</string>
+    <string name="tool_review_denied">Abgelehnt</string>
+    <string name="tool_review_unproven">Nicht geprüft</string>
+    <string name="tool_review_why">Begründung</string>
+    <string name="tool_review_timed_out">Zeitüberschreitung bei der Prüfung</string>
+    <string name="tool_review_unavailable">Die Prüfung war nicht verfügbar</string>
+    <string name="tool_review_risk">Risiko</string>
+    <string name="tool_review_asked">Angefordert</string>
+    <string name="tool_review_access">Zugriff</string>
+    <string name="tool_review_full_access">Mit vollem Zugriff ausgeführt</string>
+    <string name="tool_review_sandbox">In der Sandbox geblieben</string>
+    <string name="tool_level_low">Niedrig</string>
+    <string name="tool_level_medium">Mittel</string>
+    <string name="tool_level_high">Hoch</string>
+    <string name="tool_level_critical">Kritisch</string>
+    <string name="tool_level_unknown">Unbekannt</string>
+    <plurals name="tool_diff_more_lines">
+        <item quantity="one">%1$d weitere Zeile in %2$s wird nicht angezeigt</item>
+        <item quantity="other">%1$d weitere Zeilen in %2$s werden nicht angezeigt</item>
+    </plurals>
+    <plurals name="tool_diff_more_files">
+        <item quantity="one">%1$d weitere Datei wird nicht angezeigt</item>
+        <item quantity="other">%1$d weitere Dateien werden nicht angezeigt</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="one">Plan · %1$d von %2$d Schritt erledigt</item>
+        <item quantity="other">Plan · %1$d von %2$d Schritten erledigt</item>
+    </plurals>
+</resources>
