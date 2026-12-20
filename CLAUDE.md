@@ -233,10 +233,13 @@ gh run list --repo wangjs-jacky/happy --commit <merge-sha> \
   无需因此重建 APK”。若 native-sensitive 检查使发布 job 跳过，必须明确报告“未发布 OTA”
   及需要匹配原生包的后续动作；若不命中路径过滤，则报告“未触发 OTA”，不得把它表述为
   已发布。失败或取消同样是发布未完成，必须报告并继续处理或交由维护者决定。
-- **Web**：每次 `main` push 都会触发 `web-production-deploy.yml`。必须等待
-  `Deploy Paws Web to production (on merge to main)` 成功，并确认 workflow summary 中的
-  commit 等于合并 commit、origin 为 `https://47.115.228.20:8443`；失败或取消时不得声称
-  Web 已上线。
+- **Web**：每次 `main` push 都会触发 `web-production-deploy.yml`，并在串行 `deploy` job 开头通过
+  `scripts/classify-web-impact.cjs` 对比线上 OSS 当前发布标记（`web/current/.paws-release-revision`）
+  与本次合并提交。必须等待 `Deploy Paws Web to production (on merge to main)` 结束并核对 workflow summary：
+  - 若执行了发布，确认 summary 中的 commit 等于合并 commit、origin 为 `https://47.115.228.20:8443`；
+  - 若因无 Web 相关改动而跳过（`Paws Web deployment skipped (no Web impact)`），报告“已跳过 Web 部署”及 summary 中显示的线上维持版本（`Live Web commit`），不得表述为重新发布了 Web；
+  - 若被更新的 `main` 取代（`superseded`），继续跟踪取代它的最新 `main` 提交部署结果；
+  - 失败或取消时不得声称 Web 已上线。
 - 最终交付必须分别给出 OTA 与 Web 的 run URL、状态和结论。需要排查失败时，使用
   `gh run view <run-id> --log-failed`，不要手动重发生产 OTA 或直接部署 Web，除非维护者
   明确授权。

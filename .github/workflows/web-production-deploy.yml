@@ -72,8 +72,15 @@ jobs:
           git checkout -B main "$GITHUB_SHA"
           echo 'eligible=true' >> "$GITHUB_OUTPUT"
 
-      - name: Guard deployment configuration
+      - name: Classify Web release impact
+        id: impact
         if: ${{ steps.source.outputs.eligible == 'true' }}
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: node scripts/classify-web-impact.cjs
+
+      - name: Guard deployment configuration
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         run: |
           set -euo pipefail
           test -n "$ALIBABA_CLOUD_ACCESS_KEY_ID" || { echo '::error::Missing ALIYUN_OSS_ACCESS_KEY_ID secret.'; exit 1; }
@@ -87,11 +94,11 @@ jobs:
           test "$PAWS_LEGACY_WEB_PATH" = '/var/www/happy-web'
 
       - name: Install pnpm
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         uses: pnpm/action-setup@v4
 
       - name: Setup Node
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -101,12 +108,12 @@ jobs:
         # Web/OTA jobs do not launch the separate Codium Electron app.
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         run: pnpm install --frozen-lockfile
 
       - name: Resolve Project Canvas production rollout
         id: canvas_rollout
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         env:
           PAWS_PROJECT_CANVAS_TLDRAW_LICENSE: ${{ secrets.PAWS_PROJECT_CANVAS_TLDRAW_LICENSE }}
         run: |
@@ -130,7 +137,7 @@ jobs:
           fi
 
       - name: Install Aliyun CLI
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/aliyun-cli.tgz https://aliyuncli.alicdn.com/aliyun-cli-linux-latest-amd64.tgz
@@ -143,7 +150,7 @@ jobs:
             --region cn-hangzhou
 
       - name: Configure verified SSH access
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         run: |
           set -euo pipefail
           install -d -m 700 ~/.ssh
@@ -167,7 +174,7 @@ jobs:
           EOF
 
       - name: Retain deployment public key for authorized host provisioning
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: paws-web-deploy-public-key
@@ -177,7 +184,7 @@ jobs:
 
       - name: Resolve MCP App sandbox rollout
         id: mcp_rollout
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         run: |
           set -euo pipefail
           if [ -z "$PAWS_MCP_APP_SANDBOX_ORIGIN" ]; then
@@ -204,7 +211,7 @@ jobs:
 
       - name: Configure MCP App sandbox route
         id: mcp_caddy
-        if: ${{ steps.source.outputs.eligible == 'true' && steps.mcp_rollout.outputs.enabled == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' && steps.mcp_rollout.outputs.enabled == 'true' }}
         run: |
           set -euo pipefail
           current_caddy="$(mktemp)"
@@ -256,16 +263,16 @@ jobs:
 
       - name: Verify MCP App sandbox endpoint
         id: mcp_verify
-        if: ${{ steps.source.outputs.eligible == 'true' && steps.mcp_rollout.outputs.enabled == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' && steps.mcp_rollout.outputs.enabled == 'true' }}
         run: node scripts/verify-production-mcp-app-sandbox.mjs "$PAWS_MCP_APP_SANDBOX_ORIGIN" "$PAWS_WEB_ORIGIN"
 
       - name: Configure dedicated Bots HTTPS ingress
         id: bots_caddy
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         run: bash scripts/deploy-bots-ingress.sh
 
       - name: Build and stamp Web from this main revision
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         env:
           PAWS_PROJECT_CANVAS_TLDRAW_LICENSE: ${{ secrets.PAWS_PROJECT_CANVAS_TLDRAW_LICENSE }}
           PAWS_PROJECT_CANVAS_ORIGINS: ${{ steps.canvas_rollout.outputs.origins }}
@@ -297,16 +304,16 @@ jobs:
             "$GITHUB_SHA"
 
       - name: Upload complete immutable Web release
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         run: bash scripts/upload-web-assets.sh
 
       - name: Verify immutable OSS release before activation
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         run: node scripts/verify-web-release.mjs "$PAWS_WEB_OSS_ORIGIN" packages/happy-app/dist/index.html --immutable "$PAWS_WEB_ORIGIN"
 
       - name: Atomically switch OSS Web entry
         id: switch
-        if: ${{ steps.source.outputs.eligible == 'true' }}
+        if: ${{ steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'true' }}
         env:
           PAWS_SKIP_BUILD: '1'
           PAWS_WEB_SKIP_SUPERSEDED: '1'
@@ -615,4 +622,25 @@ jobs:
             echo '| --- | --- |'
             echo "| Skipped commit | \`$GITHUB_SHA\` |"
             echo "| Superseding main | \`$SUPERSEDED_BY\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write skipped deployment summary (no Web impact)
+        if: ${{ success() && steps.source.outputs.eligible == 'true' && steps.impact.outputs.should_deploy == 'false' }}
+        env:
+          LIVE_WEB_REVISION: ${{ steps.impact.outputs.live_revision }}
+          IMPACT_REASON: ${{ steps.impact.outputs.impact_reason }}
+          IGNORED_COUNT: ${{ steps.impact.outputs.ignored_count }}
+        run: |
+          {
+            echo '### Paws Web deployment skipped (no Web impact)'
+            echo ''
+            echo '自线上当前 Web 版本以来无影响 Web 生产构建或入口路由的改动；已跳过构建、OSS 上传与服务器切换，线上 Web 保持不变。'
+            echo ''
+            echo '| Field | Value |'
+            echo '| --- | --- |'
+            echo "| Origin | $PAWS_WEB_ORIGIN |"
+            echo "| Skipped commit | \`$GITHUB_SHA\` |"
+            echo "| Live Web commit | \`$LIVE_WEB_REVISION\` |"
+            echo "| Reason | \`$IMPACT_REASON\` |"
+            echo "| Ignored non-Web files | $IGNORED_COUNT |"
           } >> "$GITHUB_STEP_SUMMARY"

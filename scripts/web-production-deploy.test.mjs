@@ -109,21 +109,24 @@ test('supersession skips deployment work, restores earlier mutations, and never 
     };
     const state = {
         source: { outputs: { superseded: 'true' } },
+        impact: { outputs: {} },
         switch: { outputs: {} },
         live_verify: { outcome: 'skipped' },
         mcp_rollout: { outputs: { enabled: 'true' } },
     };
-    for (const name of ['Guard deployment configuration', 'Install dependencies', 'Configure MCP App sandbox route',
+    for (const name of ['Classify Web release impact', 'Guard deployment configuration', 'Install dependencies', 'Configure MCP App sandbox route',
         'Build and stamp Web from this main revision', 'Upload complete immutable Web release',
         'Atomically switch OSS Web entry', 'Route the Web SPA to OSS',
-        'Verify live OSS-backed release and routes', 'Remove guarded legacy Web files', 'Write deployment summary']) {
+        'Verify live OSS-backed release and routes', 'Remove guarded legacy Web files',
+        'Write deployment summary', 'Write skipped deployment summary (no Web impact)']) {
         assert.equal(enabled(name, state), false, name);
     }
     assert.equal(enabled('Write superseded deployment summary', state), true);
     state.source.outputs = { eligible: 'true' };
+    state.impact.outputs = { should_deploy: 'true' };
     state.switch.outputs = { superseded: 'true' };
     assert.equal(enabled('Roll back failed Web activation', state), true);
-    for (const name of ['Route the Web SPA to OSS', 'Verify live OSS-backed release and routes', 'Remove guarded legacy Web files', 'Write deployment summary']) {
+    for (const name of ['Route the Web SPA to OSS', 'Verify live OSS-backed release and routes', 'Remove guarded legacy Web files', 'Write deployment summary', 'Write skipped deployment summary (no Web impact)']) {
         assert.equal(enabled(name, state), false, name);
     }
     assert.equal(enabled('Write superseded deployment summary', state, false), false, 'rollback errors must not be hidden');
@@ -133,6 +136,77 @@ test('supersession skips deployment work, restores earlier mutations, and never 
     state.live_verify.outcome = 'success';
     assert.equal(enabled('Write deployment summary', state), true);
     assert.equal(enabled('Write superseded deployment summary', state), false);
+    assert.equal(enabled('Write skipped deployment summary (no Web impact)', state), false);
+});
+
+test('Web release impact gate runs after source guard and skips non-Web deployment cleanly', async () => {
+    const workflow = parse(await readFile(workflowUrl, 'utf8'));
+    const steps = workflow.jobs.deploy.steps;
+    const names = steps.map((step) => step.name);
+    const sourceIndex = names.indexOf('Guard exact merged main revision before external mutation');
+    const impactIndex = names.indexOf('Classify Web release impact');
+    const configIndex = names.indexOf('Guard deployment configuration');
+    const installPnpmIndex = names.indexOf('Install pnpm');
+    assert.ok(impactIndex > sourceIndex);
+    assert.ok(impactIndex < configIndex);
+    assert.ok(impactIndex < installPnpmIndex);
+    assert.equal(workflow.on.push.paths, undefined, 'do not use on.push.paths or superseded Web commits can be dropped');
+
+    const impactStep = steps[impactIndex];
+    assert.equal(impactStep.id, 'impact');
+    assert.match(impactStep.run, /node scripts\/classify-web-impact\.cjs/);
+    assert.equal(impactStep.env.HEAD_SHA, '${{ github.sha }}');
+
+    const enabled = (name, state, ok = true) => {
+        const step = steps.find((candidate) => candidate.name === name);
+        assert.ok(step, name);
+        if (!step.if) return ok;
+        const expression = step.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+        const hasStatus = /(?:success|failure|always|cancelled)\(/.test(expression);
+        return (hasStatus || ok) && Function('steps', 'success', 'failure', `return (${expression});`)(state, () => ok, () => !ok);
+    };
+    const skippedState = {
+        source: { outputs: { eligible: 'true' } },
+        impact: { outputs: { should_deploy: 'false', impact_reason: 'no-web-impact', live_revision: 'a'.repeat(40), ignored_count: '2' } },
+        switch: { outputs: {} },
+        live_verify: { outcome: 'skipped' },
+        mcp_rollout: { outputs: {} },
+        canvas_rollout: { outputs: {} },
+        secondary_caddy: { outputs: {}, outcome: 'skipped' },
+        secondary_verify: { outcome: 'skipped' },
+    };
+    assert.equal(enabled('Classify Web release impact', skippedState), true);
+    for (const name of [
+        'Guard deployment configuration',
+        'Install pnpm',
+        'Setup Node',
+        'Install dependencies',
+        'Resolve Project Canvas production rollout',
+        'Install Aliyun CLI',
+        'Configure verified SSH access',
+        'Retain deployment public key for authorized host provisioning',
+        'Resolve MCP App sandbox rollout',
+        'Configure MCP App sandbox route',
+        'Verify MCP App sandbox endpoint',
+        'Configure dedicated Bots HTTPS ingress',
+        'Build and stamp Web from this main revision',
+        'Upload complete immutable Web release',
+        'Verify immutable OSS release before activation',
+        'Atomically switch OSS Web entry',
+        'Route the Web SPA to OSS',
+        'Verify live OSS-backed release and routes',
+        'Remove guarded legacy Web files',
+        'Roll back failed Web activation',
+        'Write deployment summary',
+        'Route the approved secondary canvas to shared OSS',
+        'Verify secondary OSS-backed release and canvas routes',
+        'Write secondary canvas deployment summary',
+        'Write superseded deployment summary',
+    ]) {
+        assert.equal(enabled(name, skippedState), false, name);
+    }
+    assert.equal(enabled('Write skipped deployment summary (no Web impact)', skippedState), true);
+    assert.equal(enabled('Write skipped deployment summary (no Web impact)', skippedState, false), false);
 });
 
 test('verifies the canvas license before writing externally and includes the renderer in the release build', async () => {

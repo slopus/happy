@@ -22,6 +22,17 @@
 
 Git diff 使用 `--no-renames` 同时检查删除和新增路径，防止把移动手机实现到 `.web` 错当成对手机无影响。缺失或不可用的比较提交会令判定失败，不会继续发布。
 
+## 自动 Web 生产部署的增量判定
+
+`web-production-deploy.yml` 保留 `on.push.branches: [main]`，不在 GitHub 事件层使用 `paths` 过滤：因为工作流启用了 `PAWS_WEB_SKIP_SUPERSEDED=1`，如果 Web 提交 `A` 在排队/上传期间被随后的非 Web 提交 `B` 取代并放弃切换 OSS，直接用 `paths` 过滤掉 `B` 会导致 `A` 静默漏发。
+
+相反，`scripts/classify-web-impact.cjs` 在 `concurrency: paws-web-production` 串行队列内、`Guard exact merged main revision` 之后与 `Install pnpm` 之前运行（无需 `pnpm install`、SSH 或 Aliyun CLI）：
+
+1. 读取公开 OSS 标记 `web/current/.paws-release-revision` 获取当前线上实际生效的 40 位 SHA（`<live_sha>`）。
+2. 在本地完整 Git 历史中校验 `<live_sha>` 是 `HEAD_SHA` 的祖先，并用 `git diff --name-only --no-renames -z <live_sha> <HEAD_SHA>` 取得全部增量变更路径。
+3. 采用 **fail-closed（保守放行）** 规则：仅当全部变更均命中已验证不影响 Web 构建/入口的非 Web 路径（如 `packages/happy-cli/**`、`packages/happy-server/**`、其他独立非 Web workspace 包、`docs/**`、`*.md`、测试/E2E、原生构建目录、非 Web workflow 及 OTA-only 脚本）时才跳过构建、上传与服务器切换，并输出 `Paws Web deployment skipped (no Web impact)` summary。
+4. 以下情况一律保守执行完整 Web 生产部署：`workflow_dispatch` 手动触发、线上 marker 不可达或格式非法、`<live_sha>` 等于 `HEAD_SHA`（重跑失败任务）、`<live_sha>` 非当前祖先、Git diff 失败，或变更包含任何未知路径、Web/Canvas/Bots/happy-wire 代码、`app.config.js` / `ota-runtime-config.js`、依赖锁文件或部署/Caddy 脚本。
+
 ## 完整 Web release 的复用
 
 上传前读取 `web/current/.paws-release-revision`，将它作为候选来源。在上一份不可变 release 中，大小和单对象/已知分片 ETag 均与本地内容一致的文件，通过 OSS 服务端批量复制到新 SHA 目录；变化或缺失的文件才从 Runner 上传。
@@ -31,7 +42,7 @@ Git diff 使用 `--no-renames` 同时检查删除和新增路径，防止把移�
 新目录仍保留完整版本，可用于独立校验、原子切换和回退；不会把旧资源删除，也不会将上传完成当作正式激活。日志分别统计 Runner 上传、OSS 内复制、目标目录已有复用的文件数与字节。
 
 ```sh
-node --test scripts/classify-ota-impact.test.cjs scripts/ota-delivery-workflows.test.mjs scripts/pr-feature-context.test.cjs packages/happy-app/scripts/publish-ota.test.mjs packages/happy-app/scripts/verify-ota.test.mjs scripts/upload-web-assets.test.mjs scripts/deploy-web.test.mjs scripts/web-production-deploy.test.mjs
+node --test scripts/classify-ota-impact.test.cjs scripts/classify-web-impact.test.cjs scripts/ota-delivery-workflows.test.mjs scripts/pr-feature-context.test.cjs packages/happy-app/scripts/publish-ota.test.mjs packages/happy-app/scripts/verify-ota.test.mjs scripts/upload-web-assets.test.mjs scripts/deploy-web.test.mjs scripts/web-production-deploy.test.mjs
 ```
 
 这些测试使用本地 Git 仓库和 OSS CLI 替身，验证判定及对象校验/复制/失败边界。实际云端耗时改善必须在优化合并后的生产 workflow 中另行测量，不能把本地替身耗时当作上线收益。
