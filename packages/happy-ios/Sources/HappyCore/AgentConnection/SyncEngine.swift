@@ -50,6 +50,9 @@ public struct HomeSnapshot: Equatable, Sendable {
     public var arranged: [Row]?
     /// The new sidebar's spaces and the one shown, with it.
     public var arrangement: SidebarArrangementStore.State?
+    /// Every live widget, where the server keeps them (`capabilities.widgets`);
+    /// nil where it doesn't.
+    public var widgets: WidgetLibrary.State?
     /// The capability flags the server's health says are on
     /// (`reactions`, `messagePins`, `typing`…): a feature shows only when its flag does.
     public var capabilities: Set<String> = []
@@ -125,6 +128,10 @@ public actor SyncEngine {
     /// The new sidebar's layout, where the server keeps one
     /// (`capabilities.sidebarLayout`): followed while it does.
     public nonisolated let arrangement: SidebarArrangementStore
+    /// The server's widgets (`capabilities.widgets`): followed while it has them.
+    public nonisolated let widgets: WidgetLibrary
+    private var widgetsState: WidgetLibrary.State?
+    private var widgetsFollowing: Task<Void, Never>?
     private var arrangementState: SidebarArrangementStore.State?
     private var arrangementFollowing: Task<Void, Never>?
     /// The messaging list as last heard, and who it was told the person is.
@@ -379,6 +386,7 @@ public actor SyncEngine {
         messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
         arrangement = SidebarArrangementStore(routes: client, keep: keep)
+        widgets = WidgetLibrary(routes: client)
         forward.engine = self
         keep.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
@@ -631,6 +639,8 @@ public actor SyncEngine {
         await calls.finish()
         await arrangement.finish()
         arrangementFollowing?.cancel()
+        widgetsFollowing?.cancel()
+        await widgets.stop()
         messagingFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
@@ -823,6 +833,7 @@ public actor SyncEngine {
                         recheckOpenedSpaces()
                         if cloud { await messaging.resync() }
                         if arrangementFollowing != nil { await arrangement.resync() }
+                        if widgetsFollowing != nil { await widgets.resync() }
                         if cloud { await calls.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
@@ -863,6 +874,7 @@ public actor SyncEngine {
                     }
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
                     if arrangementFollowing != nil, ["sidebar.updated", "bot.created"].contains(event["type"]?.stringValue ?? "") { await arrangement.receive(event) }
+                    if widgetsFollowing != nil, event["type"]?.stringValue == Widget.event { await widgets.receive(event) }
                     if let type = event["type"]?.stringValue { sharesNews(type) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
                     if event["type"] == .string("git.updated"),
@@ -1492,7 +1504,7 @@ public actor SyncEngine {
         if var desktop {
             tellMessaging(me: desktop.profile?.userId)
             // What the person changed here, over what the server last said.
-            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), automations: automataListed != nil,
+            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), automations: automataListed != nil, widgets: widgetsState != nil,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
@@ -1503,6 +1515,8 @@ public actor SyncEngine {
             }
             snapshot.rows = Rows.visible(snapshot.allRows)
             followArrangement(desktop.health?.supports(SidebarArrangementStore.capability) == true)
+            followWidgets(desktop.health?.supports(Widget.capability) == true)
+            snapshot.widgets = widgetsState
             arrange()
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
@@ -1713,8 +1727,39 @@ public actor SyncEngine {
         }
         snapshot.arrangement = state
         // Shared items are marked from the layout's own entries (`shared`).
-        let rows = SidebarArrangementRows.sharing(snapshot.allRows, shared: state.shared, users: users, automata: automataHeld, seen: Set(sharesSeenHere.map(\.key)))
+        let placeable = WidgetRows.inserting(widgetsState?.widgets ?? [], into: snapshot.allRows)
+        let rows = SidebarArrangementRows.sharing(placeable, shared: state.shared, users: users, automata: automataHeld, seen: Set(sharesSeenHere.map(\.key)))
         snapshot.arranged = Rows.visible(SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil))
+    }
+
+    // MARK: Widgets
+
+    /// Follows the widgets while the server keeps them, and forgets them
+    /// when it no longer says it does.
+    private func followWidgets(_ served: Bool) {
+        if served, widgetsFollowing == nil, !stopped {
+            let widgets = widgets
+            widgetsFollowing = Task { [weak self] in
+                let states = await widgets.states()
+                await widgets.start()
+                for await state in states {
+                    guard let self else { return }
+                    await self.widgetsChanged(state)
+                }
+            }
+        } else if !served, let following = widgetsFollowing {
+            following.cancel()
+            widgetsFollowing = nil
+            widgetsState = nil
+            let widgets = widgets
+            Task { await widgets.stop() }
+        }
+    }
+
+    private func widgetsChanged(_ state: WidgetLibrary.State) {
+        guard widgetsFollowing != nil, state != widgetsState else { return }
+        widgetsState = state
+        derive()
     }
 
     // MARK: Messaging

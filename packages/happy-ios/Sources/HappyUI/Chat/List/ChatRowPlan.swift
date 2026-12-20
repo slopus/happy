@@ -254,6 +254,8 @@ struct ChatPersonFace: Equatable, Sendable {
 enum ChatEmbed: Equatable, Sendable {
     /// A `gen_ui` tool call's document (`GenUIBlockView`).
     case genUIMessage(GenUIMessageEmbed)
+    /// A widget an agent presented, live (`GenUIBlockView`).
+    case widget(WidgetEmbed)
 }
 
 /// A diagram in a row: `index` is its place among the row's diagrams, so

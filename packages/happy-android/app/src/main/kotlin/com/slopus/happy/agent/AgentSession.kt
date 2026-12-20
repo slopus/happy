@@ -538,6 +538,12 @@ class AgentSession internal constructor(
         keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.sidebar.SidebarLayoutStore.RESOURCE, value) } },
     )
 
+    /** Whether the server keeps widgets: bootstrap health's `capabilities.widgets`. */
+    private val widgetsAvailability = keptCapability(WIDGETS_AVAILABLE)
+
+    /** Every live widget, followed while health says `widgets`; its state is null while it doesn't. */
+    val widgets = com.slopus.happy.widgets.WidgetStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
+
     /** Whether the server has home suggestion cards (happy-cluster's home cards): bootstrap health's `capabilities.homeCards`. */
     private val homeCardsAvailability = keptCapability(HOME_CARDS_AVAILABLE)
 
@@ -912,14 +918,17 @@ class AgentSession internal constructor(
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogWithIntents, subtasksHidden, ::Pair), combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(people, combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), sharedEntries) { users, (plugins, pipelines, automations), (channels, spaces, inbox), shared ->
-            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared)
+        combine(
+            combine(people, widgets.state.map { it != null }.distinctUntilChanged(), ::Pair),
+            combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple), sharedEntries,
+        ) { (users, widgets), (plugins, pipelines, automations), (channels, spaces, inbox), shared ->
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets)
         },
     ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
         val (catalog, pending) = current
         AgentFeed.derive(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
-            plugins = extras.plugins, pipelines = extras.pipelines, automations = extras.automations, recent = client.cloud, messaging = extras.channels, spaces = extras.spaces,
+            plugins = extras.plugins, pipelines = extras.pipelines, automations = extras.automations, widgets = extras.widgets, recent = client.cloud, messaging = extras.channels, spaces = extras.spaces,
             reads = catalog.reads(), hideSubtasks = subtasksHidden,
             inboxUnread = extras.inbox,
             shared = extras.shared,
@@ -1518,6 +1527,7 @@ class AgentSession internal constructor(
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }
         scope.launch { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
+        scope.launch { widgetsAvailability.available.collectLatest { if (it) widgets.follow() } }
         scope.launch { genuiFormsAvailability.available.collectLatest { if (it) genuiForms.follow(events) } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
@@ -1800,6 +1810,7 @@ class AgentSession internal constructor(
         hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
         sidebarLayoutAvailability.noteHealth(capabilities?.get("sidebarLayout") == JsonPrimitive(true))
         homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
+        widgetsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.CAPABILITY) == JsonPrimitive(true))
         genuiFormsAvailability.noteHealth(com.slopus.happy.forms.HttpFormSource.served(bootstrap.health))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
@@ -2258,6 +2269,7 @@ class AgentSession internal constructor(
         const val HOME_CARDS_AVAILABLE = "home-cards-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"
+        const val WIDGETS_AVAILABLE = "widgets-available"
         const val CALLS_AVAILABLE = "calls-available"
         /** The person wrote in a chat: its push alerts go (happy-cluster's private event). */
         const val PUSH_NOTIFICATION_CLEARED = "push.notification.cleared"
@@ -2283,6 +2295,7 @@ private data class FeedExtras(
     val spaces: Boolean,
     val inbox: Int?,
     val shared: List<com.slopus.happy.shares.SharedEntry>,
+    val widgets: Boolean = false,
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

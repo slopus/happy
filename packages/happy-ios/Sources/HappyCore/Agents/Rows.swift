@@ -71,6 +71,8 @@ public struct Row: Equatable, Sendable, Identifiable {
         /// The new sidebar's icons or avatars widget: its items as a grid of
         /// tiles (`tiles`), one row for all of them (`SidebarArrangementRows`).
         case tiles
+        /// A widget's live card (`widget`), in a list widget or the recents.
+        case card
     }
 
     /// The mark in a row's leading lane.
@@ -193,6 +195,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// The name of whoever shared it, as the team directory has it; nil
     /// while unknown.
     public var sharedByName: String?
+    /// A widget's row (`WidgetRows`): the widget whose live card it draws.
+    public var widget: Widget?
     public struct MentionAt: Equatable, Sendable {
         public var agentId: String?
         public var messageId: String

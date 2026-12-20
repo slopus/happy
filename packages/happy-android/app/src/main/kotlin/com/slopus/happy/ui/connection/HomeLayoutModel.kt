@@ -30,7 +30,7 @@ data class HomeLayoutBlocks(
     val keyOfRow: Map<String, String> = buildMap { for ((key, block) in blocks) for (row in block) put(row.key, key) }
 
     companion object {
-        fun of(feed: AgentFeed): HomeLayoutBlocks {
+        fun of(feed: AgentFeed, widgets: List<com.slopus.happy.widgets.Widget> = emptyList()): HomeLayoutBlocks {
             val blocks = LinkedHashMap<String, MutableList<AgentFeedRow>>()
             val listed = ArrayList<String>()
             val places = ArrayList<AgentFeedRow>()
@@ -64,6 +64,7 @@ data class HomeLayoutBlocks(
                     AgentFeedRow.Artifacts -> start(SidebarItem.ARTIFACTS, row, false)
                     AgentFeedRow.Pipelines -> start(SidebarItem.PIPELINES, row, false)
                     AgentFeedRow.Automations -> start(SidebarItem.AUTOMATIONS, row, false)
+                    AgentFeedRow.Widgets -> start(SidebarItem.WIDGETS, row, false)
                     is AgentFeedRow.OpenSpace -> start(SidebarItem.space(row.id), row, false)
                     is AgentFeedRow.Channel -> start(SidebarItem.channel(row.channelId), row, true)
                     is AgentFeedRow.DirectMessage -> start(SidebarItem.channel(row.channelId), row, true)
@@ -81,6 +82,8 @@ data class HomeLayoutBlocks(
                     }
                 }
             }
+            // Every live widget can stand in the layout (`widget:<id>`); none is listed on its own.
+            for (widget in widgets) blocks.getOrPut(SidebarItem.widget(widget.id)) { mutableListOf(AgentFeedRow.Widget(widget)) }
             return HomeLayoutBlocks(blocks, listed, places, projects)
         }
 
@@ -135,6 +138,17 @@ fun homeLayoutAfter(space: SidebarSpace, section: HomeLayoutSection, moved: Stri
     return null
 }
 
+/**
+ * The move a carried [key] set down where [sections] now show it sends
+ * (`POST /v0/sidebar/entries/move`): the widget it stands in (null for the
+ * recents, which unpins it) and the placed item above it there (null: first).
+ * Null where it stands nowhere.
+ */
+fun homeLayoutDrop(space: SidebarSpace, sections: List<HomeLayoutSection>, key: String): Pair<String?, String?>? {
+    val section = sections.firstOrNull { key in it.keys } ?: return null
+    return section.widget?.id to homeLayoutAfter(space, section, key)
+}
+
 /** [sections] with [key] taken out of wherever it stands and put in [sectionId] at [index]. */
 fun List<HomeLayoutSection>.moved(key: String, sectionId: String, index: Int): List<HomeLayoutSection> {
     val without = map { if (key in it.keys) it.copy(keys = it.keys - key) else it }
@@ -169,7 +183,9 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks,
     fun rows(keys: List<String>) {
         for (key in keys) {
             val block = blocks.blocks[key] ?: continue
-            if (key == folded) out += AgentHomeItem.Row(block.first(), first = false, last = false)
+            val card = block.first() as? AgentFeedRow.Widget
+            if (card != null) out += AgentHomeItem.Card(card)
+            else if (key == folded) out += AgentHomeItem.Row(block.first(), first = false, last = false)
             else block.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
         }
     }

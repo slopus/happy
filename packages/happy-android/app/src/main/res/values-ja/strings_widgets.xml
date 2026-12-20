@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widgets_title">ウィジェット</string>
+    <string name="widgets_create">ウィジェットを作成</string>
+    <string name="widgets_create_body">Chief of Staff にウィジェットを頼みましょう：見守りたいものを表示するライブカードです</string>
+    <string name="widgets_add_to_sidebar">サイドバーに追加</string>
+    <string name="widgets_remove_from_sidebar">サイドバーから削除</string>
+    <string name="widgets_delete">削除</string>
+    <string name="widgets_delete_confirm">「%1$s」を削除しますか？</string>
+    <string name="widgets_delete_body">サーバーの全員から、すべてのサイドバーからも削除されます。</string>
+    <string name="widgets_delete_failed">ウィジェットを削除できませんでした</string>
+    <string name="widgets_removed">ウィジェットは削除されました：%1$s</string>
+    <string name="widgets_removed_unnamed">ウィジェットは削除されました</string>
+    <string name="widgets_open">ウィジェットで開く</string>
+    <string name="widgets_delete_widget">ウィジェットを削除</string>
+</resources>

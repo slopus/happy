@@ -48,6 +48,8 @@ class AgentSearchTest {
             AgentFeedRow.Plugins -> "Plugins"
             AgentFeedRow.Pipelines -> "Pipelines"
             AgentFeedRow.Automations -> "Automations"
+            AgentFeedRow.Widgets -> "Widgets"
+            is AgentFeedRow.Widget -> row.widget.name
             is AgentFeedRow.Feed -> "Activity"
             is AgentFeedRow.Inbox -> "Inbox"
             is AgentFeedRow.Channel -> "#${row.name}"

@@ -349,7 +349,7 @@ final class SidebarList: UIView {
     /// drawing, and a new revision only for a slot that draws differently.
     nonisolated static func derive(_ input: Input, previous: Prepared?) -> Prepared {
         typealias G = GroupedSidebarMetrics
-        let layoutRows = SidebarView.layoutRows(input.rows, scale: input.displayScale)
+        let layoutRows = SidebarView.layoutRows(input.rows, scale: input.displayScale, cardWidth: max(0, input.width - 2 * G.side))
         let result = SidebarLayout.layout(layoutRows, width: input.width, top: G.contentTop, bottom: G.contentBottom, scale: input.displayScale, style: .grouped)
         let slots = SidebarLayout.slots(layoutRows, result, width: input.width)
         var old: [String: Entry] = [:]
@@ -407,6 +407,11 @@ final class SidebarList: UIView {
         }
         var keptTiles: [String: SidebarTilesItem] = [:]
         for entry in next.entries {
+            if entry.row.kind == .card {
+                // A widget's live card: a Gen UI block, not a drawing.
+                shown.append(SidebarWidgetCardItem(entry: entry, owner: self))
+                continue
+            }
             if entry.row.kind == .tiles {
                 // An icons widget: its tiles are views of their own, not a drawing.
                 let tiles: SidebarTilesItem
@@ -956,6 +961,7 @@ final class SidebarList: UIView {
     private func holdEnded(cancelled: Bool) {
         heldTile = nil
         heldRow = nil
+        heldCard = nil
         guard let carry else { return }
         self.carry = nil
         carry.link?.invalidate()
@@ -996,6 +1002,11 @@ final class SidebarList: UIView {
         let target = carry.target
         // Where it lands: its row, or its tile.
         let frame = view(for: carry.rowId).map { $0.convert($0.box, to: self) }
+            ?? cardViews.first { $0.item.entry.row.id == carry.rowId }.map { card in
+                // The preview settles over the card's top.
+                let box = card.convert(card.item.entry.box, to: self)
+                return CGRect(x: box.minX, y: box.minY, width: box.width, height: min(box.height, carry.box.height))
+            }
             ?? tilesViews.lazy.compactMap { tiles in tiles.index(of: item).flatMap { tiles.tile(at: $0, in: self)?.frame } }.first
             ?? carry.box
         settle(carry, at: frame) { [weak self] in
@@ -1168,6 +1179,7 @@ final class SidebarList: UIView {
     /// was first held, for a carry it may lift.
     private var heldRow: (view: SidebarItemView, start: CGPoint)?
     private var heldTile: (view: SidebarTilesView, index: Int, start: CGPoint)?
+    private var heldCard: (view: UIView, row: Row, start: CGPoint)?
 
     /// Follows the finger that holds a row or tile in the new sidebar, from
     /// the list itself: the row's own view may go while it is carried (it
@@ -1208,7 +1220,38 @@ final class SidebarList: UIView {
             let row = held.view.rows[held.index]
             beginCarry(rowId: row.id, item: row.arranged?.item, image: tile.view.picture(scale: traitCollection.displayScale),
                        radius: held.view.grid.radius, box: tile.frame, start: held.start)
+        } else if let held = heldCard {
+            guard held.view.window != nil, carries(held.row),
+                  hypot(point.x - held.start.x, point.y - held.start.y) >= SidebarCarryLayout.liftDistance else { return }
+            liftCard(held.view, row: held.row, at: held.start)
         }
+    }
+
+    /// A widget's card lifts as a compact picture of its top
+    /// (`SidebarCarryLayout.cardPreview` high) under the finger, however
+    /// tall the card: it moves among rows and tiles as a row does, and the
+    /// list scrolls under it near its edges.
+    private func liftCard(_ view: UIView, row: Row, at start: CGPoint) {
+        let card = view.convert(view.bounds, to: self)
+        let height = min(card.height, SidebarCarryLayout.cardPreview)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: view.bounds.width, height: height)).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+        let top = min(max(start.y - height / 2, card.minY), card.maxY - height)
+        let box = CGRect(x: card.minX, y: top, width: card.width, height: height)
+        beginCarry(rowId: row.id, item: row.arranged?.item, image: image, radius: GroupedSidebarMetrics.cornerRadius(height: height), box: box, start: start)
+    }
+
+    /// The widget cards the list shows.
+    private var cardViews: [SidebarWidgetCardView] { list.loadedItemViews.compactMap { $0 as? SidebarWidgetCardView } }
+
+    /// A widget's card held: its menu over it, as a row's; it lifts once
+    /// the finger, at `point` in this view, moves.
+    func openCardHold(_ view: UIView, row: Row, at point: CGPoint) {
+        closeSwipe()
+        guard hold == nil, carry == nil, let window else { return }
+        if onArrange != nil { heldCard = (view, row, point) }
+        presentHold(row, source: view.convert(view.bounds, to: window), snapshot: { view.snapshotView(afterScreenUpdates: true) })
     }
 
     /// A tile was tapped: it opens, as its row would.
@@ -1260,6 +1303,7 @@ final class SidebarList: UIView {
         shown?.isCarried = true
         let item = carry?.item ?? landing.flatMap { landing in (heldRows ?? rows).first { $0.id == landing }?.arranged?.item ?? landing }
         for tiles in tilesViews { tiles.carried = id == nil ? nil : item }
+        for card in cardViews { card.isCarried = id != nil && card.item.entry.row.id == id }
     }
 }
 

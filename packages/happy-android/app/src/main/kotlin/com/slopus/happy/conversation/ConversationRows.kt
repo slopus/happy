@@ -287,6 +287,8 @@ sealed interface ConversationRow {
         val ownerOnly: Boolean = false,
         /** The call's form state where its card is a form the server keeps (`form`), else null. */
         val form: com.slopus.happy.genui.GenUiForm? = null,
+        /** A presented widget, drawn live where the server keeps widgets; [document] is the card as it was presented. */
+        val widget: Presentation.PresentedWidget? = null,
     ) : ConversationRow
 
     /**
@@ -738,6 +740,7 @@ class ConversationRowBuilder(
                         recorded = call.name == com.slopus.happy.genui.GenUiMessage.REQUEST_SECRET && call.id != null,
                         ownerOnly = ((call.arguments as? JsonObject)?.get("changeOwner") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { !it.isString }?.content == "true",
                         form = com.slopus.happy.genui.GenUiForm.parse(call.form),
+                        widget = p.widget,
                     ),
                 )
                 is Presentation.Media -> if (call.id == null || p.items.isEmpty()) {

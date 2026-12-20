@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widgets_title">Ginys</string>
+    <string name="widgets_create">Crea un giny</string>
+    <string name="widgets_create_body">Demana al teu Chief of Staff que faci un giny: una targeta en directe per a tot allò que vulguis vigilar</string>
+    <string name="widgets_add_to_sidebar">Afegeix a la barra lateral</string>
+    <string name="widgets_remove_from_sidebar">Treu de la barra lateral</string>
+    <string name="widgets_delete">Elimina</string>
+    <string name="widgets_delete_confirm">Vols eliminar «%1$s»?</string>
+    <string name="widgets_delete_body">Desapareix per a tothom al servidor i de totes les barres laterals.</string>
+    <string name="widgets_delete_failed">No s\'ha pogut eliminar el giny</string>
+    <string name="widgets_removed">Giny eliminat: %1$s</string>
+    <string name="widgets_removed_unnamed">Giny eliminat</string>
+    <string name="widgets_open">Obre a Ginys</string>
+    <string name="widgets_delete_widget">Elimina el giny</string>
+</resources>

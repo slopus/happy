@@ -858,6 +858,7 @@ final class HomeViewController: UIViewController {
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
         if shown is FeedViewController { return rows.first { $0.targetKind == "feed" }?.id }
         if shown is InboxViewController { return rows.first { $0.targetKind == "inbox" }?.id }
+        if shown is WidgetsViewController { return rows.first { $0.targetKind == WidgetRows.placeKind }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         return nil
     }
@@ -912,6 +913,9 @@ final class HomeViewController: UIViewController {
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
+        case _ where row.targetKind == WidgetRows.kind:
+            // A widget's card or tile: it opens on the Widgets page, brought into view.
+            show(WidgetsViewController(session: session, focus: row.targetId), for: row, animated: animated)
         case .search:
             beginSearch()
         case .create:
@@ -1005,7 +1009,35 @@ final class HomeViewController: UIViewController {
             place.append(MenuItem(title: S.pinAsAvatar, icon: "person-circle-outline") { Task { await store.itemPin(item, kind: .avatars) } })
         }
         place.append(MenuItem(title: S.remove, icon: "close-circle-outline", destructive: true) { Task { await store.itemRemove(item) } })
+        // A widget's creator or a server owner deletes it from here too, as from its page.
+        if let widget = deletableWidget(item) {
+            place.append(MenuItem(title: Strings.Widgets.deleteWidget, icon: "trash-outline", destructive: true) { [weak self] in self?.deleteWidget(widget) })
+        }
         return [place] + (messaging ?? [])
+    }
+
+    /// The widget sidebar `item` names, where the person may delete it.
+    private func deletableWidget(_ item: String) -> Widget? {
+        guard let session, let state = connectionHome.widgets else { return nil }
+        switch session.gate {
+        case .open: return state.deletable(item: item, userId: nil, owner: false, gated: false)
+        case .cloud(let permissions): return state.deletable(item: item, userId: session.home.userId, owner: permissions?.owner == true, gated: true)
+        }
+    }
+
+    /// Asks, then deletes `widget` for everyone: gone at once, back with the error if the server refuses.
+    private func deleteWidget(_ widget: Widget) {
+        guard let session, let host = parent ?? navigationController?.topViewController else { return }
+        let library = session.engine.widgets
+        Task { @MainActor in
+            guard await Alerts.confirm(Strings.Widgets.deleteConfirm(widget.name), Strings.Widgets.deleteBody,
+                                       confirmTitle: Strings.Widgets.delete, destructive: true, on: host) else { return }
+            do {
+                try await library.delete(widget.id)
+            } catch {
+                Alerts.show(Strings.Widgets.deleteFailed, Store.describe(error), on: host)
+            }
+        }
     }
 
     /// The bar's spaces menu while the new sidebar shows: each space to
@@ -1141,6 +1173,7 @@ final class HomeViewController: UIViewController {
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)
         case "inbox": return InboxViewController(session: session)
+        case WidgetRows.placeKind: return WidgetsViewController(session: session)
         default: return nil
         }
     }
@@ -1377,5 +1410,10 @@ final class EmptyView: UIView {
         label.frame = layout.label
         button.frame = layout.button ?? .zero
     }
+}
+
+extension HomeViewController: WidgetActing {
+    /// The sidebar's widget cards read their pictures and run their links here.
+    var widgetSession: Session? { session }
 }
 #endif

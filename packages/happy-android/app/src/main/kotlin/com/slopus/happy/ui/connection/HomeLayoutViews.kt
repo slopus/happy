@@ -127,6 +127,8 @@ object HomeLayoutSpec {
     fun avatarTileHeight(density: Density): Int = with(density) {
         (avatarTileTop + avatar + avatarNameGap + avatarTileBottom).roundToPx() + avatarName.lineHeight.roundToPx()
     }
+    val widgetTileMark = 24.dp
+    val widgetTileName = happyTextStyle(fontSize = 11, lineHeight = 13)
     val emptyHeight = 56.dp
     val empty = happyTextStyle(fontSize = 15, lineHeight = 20)
     val notice = happyTextStyle(fontSize = 15, lineHeight = 20)
@@ -146,6 +148,8 @@ class HomeRowOpeners(
     val messaging: com.slopus.happy.ui.messaging.MessagingRowActions?,
     val onOpenInbox: () -> Unit,
     val onOpenAutomations: () -> Unit = {},
+    /** The Widgets page, on the widget given (a `widget:` entry's own) or at its top. */
+    val onOpenWidgets: (String?) -> Unit = {},
 ) {
     fun open(row: AgentFeedRow) {
         when (row) {
@@ -155,6 +159,8 @@ class HomeRowOpeners(
             AgentFeedRow.Plugins -> onOpenPlugins()
             AgentFeedRow.Pipelines -> onOpenPipelines()
             AgentFeedRow.Automations -> onOpenAutomations()
+            AgentFeedRow.Widgets -> onOpenWidgets(null)
+            is AgentFeedRow.Widget -> onOpenWidgets(row.widget.id)
             is AgentFeedRow.Feed -> onOpenFeed()
             is AgentFeedRow.Inbox -> onOpenInbox()
             is AgentFeedRow.Surface -> onOpenSurface(row)
@@ -367,6 +373,65 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
     }
 }
 
+/**
+ * A widget pinned in a list widget: its live card, full width, a card of its
+ * own. Its buttons work as on its page; a tap anywhere else opens it on the
+ * Widgets page, and a hold offers its menu. Held and moved it is carried as
+ * its compact row ([HomeLayout.pickup]), however tall the card.
+ */
+@Composable
+internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
+    if (layout != null) LaunchedEffect(layout, layout.carried) { menu = false }
+    val widget = item.row.widget
+    Box(
+        modifier
+            .contentMaxWidth(LocalWindowLayout.current)
+            .padding(horizontal = HomeCardSpec.inset)
+            .graphicsLayer { alpha = if (layout?.hides(item.key) == true) 0f else 1f }
+            .testTag(AgentHomeTags.row(item.key)),
+    ) {
+        // The card's own buttons take their taps first; what they leave opens it or holds it.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(HomeCardSpec.radius))
+                .combinedClickable(
+                    role = Role.Button,
+                    onLongClick = layout?.takeIf { it.keyOf(item.key) != null }?.let {
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            layout.cardHeld = layout.keyOf(item.key)
+                            menu = true
+                        }
+                    },
+                    onClick = onOpen,
+                )
+                .semantics { contentDescription = widget.name }
+                .testTag(com.slopus.happy.ui.widgets.WidgetTags.entry(widget.id)),
+        ) { com.slopus.happy.ui.widgets.WidgetCard(widget, Modifier.fillMaxWidth()) }
+        if (layout != null) ActionMenu(menu, remember(menu) { if (menu) layout.holdActions(item.key) else emptyList() }) { menu = false }
+    }
+}
+
+/** A widget's tile among icons: its mark over its name, small. */
+@Composable
+private fun BoxScope.WidgetTileFace(row: AgentFeedRow.Widget) {
+    androidx.compose.foundation.layout.Column(Modifier.align(Alignment.Center).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        TileMark(Ionicon.GridOutline, com.slopus.happy.ui.connection.RowTile.Purple, HomeLayoutSpec.widgetTileMark)
+        Text(
+            row.widget.name,
+            style = HomeLayoutSpec.widgetTileName,
+            color = HappyTheme.colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
 /** One tile: the entry's mark (large, a bot's avatar over its name), a dot at its corner while it waits or is unread. */
 @Composable
 private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOpeners, selected: Boolean, large: Boolean) {
@@ -436,6 +501,7 @@ private fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String) {
 /** A tile's face, also carried: the row's mark and its status. */
 @Composable
 private fun BoxScope.TileFace(row: AgentFeedRow) {
+    if (row is AgentFeedRow.Widget) return WidgetTileFace(row)
     Box(Modifier.size(AgentHomeSpec.mark)) {
         when (row) {
             is AgentFeedRow.Conversation -> ConversationMark(row, AgentHomeSpec.mark)
@@ -484,6 +550,8 @@ private fun tileLabel(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Artifacts -> stringResource(R.string.artifacts_title)
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
     AgentFeedRow.Automations -> stringResource(R.string.automations_title)
+    AgentFeedRow.Widgets -> stringResource(R.string.widgets_title)
+    is AgentFeedRow.Widget -> row.widget.name
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)
     is AgentFeedRow.Inbox -> stringResource(R.string.tabs_inbox)

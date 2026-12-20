@@ -450,6 +450,26 @@ class SidebarLayoutTest {
         assertEquals(1, rig.server.asked.size)
     }
 
+    /** A drag set down sends one move with its widget and the item above it; refused, it goes back. */
+    @Test fun aDroppedEntryShowsAtOnceAndGoesBackWhenRefused() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.server.latency = 500
+        rig.server.refuseNext = "too_many_pinned"
+        val pinned = rig.store.state.value.space.widgets.single()
+        assertTrue(rig.store.move("task:1", pinned.id, SidebarItem.ACTIVITY))
+        assertEquals("shown at once", listOf(SidebarItem.ACTIVITY, "task:1", SidebarItem.ARTIFACTS, SidebarItem.AUTOMATIONS), rig.store.state.value.space.widgets.single().items)
+        settle()
+        val sent = rig.server.asked.single()
+        assertEquals("/v0/sidebar/entries/move", sent.second)
+        assertEquals("task:1", (sent.third!!["item"] as JsonPrimitive).content)
+        assertEquals(pinned.id, (sent.third!!["widgetId"] as JsonPrimitive).content)
+        assertEquals(SidebarItem.ACTIVITY, (sent.third!!["afterItem"] as JsonPrimitive).content)
+        assertTrue(rig.store.state.value.failed)
+        assertEquals("put back", SidebarLayout.DEFAULT_PINS, rig.store.state.value.space.widgets.single().items)
+        assertTrue("task:1" in rig.store.state.value.space.recents)
+    }
+
     @Test fun aRefusalIsSaidAndWhatTheServerHoldsIsReadAgain() = runTest {
         val rig = Rig(this)
         runCurrent()

@@ -15,7 +15,7 @@ import kotlinx.serialization.json.put
 /**
  * What one sidebar entry stands for, by the server's own ID for it
  * (happy-cluster docs/sidebar-layout.md, "Items"): a bot, a task, a channel or
- * direct message, an automaton, a Happy Space, or one of the app's own pages.
+ * direct message, an automaton, a Happy Space, a widget, or one of the app's own pages.
  * Keys are plain strings (`bot:<id>`); these read and make them.
  */
 object SidebarItem {
@@ -23,14 +23,17 @@ object SidebarItem {
     const val ARTIFACTS = "nav:artifacts"
     const val AUTOMATIONS = "nav:automations"
     const val PIPELINES = "nav:pipelines"
+    /** The Widgets page: no space pins it by default. */
+    const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM
 
-    private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES)
-    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space")
+    private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS)
+    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget")
 
     fun bot(id: String) = "bot:$id"
     fun task(id: String) = "task:$id"
     fun channel(id: String) = "channel:$id"
     fun space(id: String) = "space:$id"
+    fun widget(id: String) = com.slopus.happy.widgets.Widget.item(id)
 
     /** An item key the server sent, or null for one this app cannot name. */
     fun read(value: String?): String? {

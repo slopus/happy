@@ -138,7 +138,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private let toolScreens = NSHashTable<AgentToolViewController>.weakObjects()
     private var following: Task<Void, Never>?
     private var planning: Task<Void, Never>?
-    private var planned: (items: [ChatItem], key: ChatPlanner.Key, copied: String?, opened: Set<String>, proposals: [String: ProposalShown], queued: Set<String>)?
+    private var planned: (items: [ChatItem], key: ChatPlanner.Key, copied: String?, opened: Set<String>, proposals: [String: ProposalShown], widgets: [String: WidgetShown], queued: Set<String>)?
     /// The steering waiting under the working line, as of the plans on
     /// screen: read with them, never with a snapshot they don't show yet.
     private var plansQueued = Set<String>()
@@ -1577,6 +1577,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The row's name as the sidebar has it, and whether it is one of its own.
     private var rowName: (label: String, titled: Bool)?
     private var homeWatch: Watch?
+    /// The server's widgets as last heard, which presented ones are drawn from.
+    private var widgetsHeld: WidgetLibrary.State?
 
     /// The name home gives this conversation's row, as it changes: a bot
     /// or task the agent renames is renamed here too, on a computer whose
@@ -1585,6 +1587,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// session too, whenever home has it: from a closed app that is after
     /// this screen is up.
     private func follow(_ home: HomeSnapshot) {
+        if home.widgets != widgetsHeld {
+            widgetsHeld = home.widgets
+            replan()
+        }
         followPins()
         followReceipts()
         followTyping()
@@ -2295,9 +2301,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         let copiedId = copied?.id
         let shown = proposals.shown
+        let widgetsHeld = widgetsHeld
+        let shownWidgets = Dictionary(items.flatMap(\.widgetIds).map { ($0, WidgetShown.of($0, in: widgetsHeld)) }, uniquingKeysWith: { first, _ in first })
         let opened = opened
         let queued = Set(items.suffix(chat.queued).map(\.id))
-        if let planned, planned.items == items, planned.key == key, planned.copied == copiedId, planned.opened == opened, planned.proposals == shown {
+        if let planned, planned.items == items, planned.key == key, planned.copied == copiedId, planned.opened == opened, planned.proposals == shown, planned.widgets == shownWidgets {
             // Only where the steering stands moved: the rows are the same.
             if planned.queued != queued, planning == nil {
                 self.planned?.queued = queued
@@ -2308,11 +2316,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
             return
         }
-        planned = (items, key, copiedId, opened, shown, queued)
+        planned = (items, key, copiedId, opened, shown, shownWidgets, queued)
         planning?.cancel()
         // Rows as they stand untouched are shared with the warm chat: taken
         // from it as it laid them out ahead, and left with it for the next open.
-        let untouched = !previewing && copiedId == nil && opened.isEmpty && shown.isEmpty && expandedTurns.isEmpty && picks.isEmpty
+        let untouched = !previewing && copiedId == nil && opened.isEmpty && shown.isEmpty && shownWidgets.isEmpty && expandedTurns.isEmpty && picks.isEmpty
         if untouched, let ahead = warm?.chat.plans(for: items, key: key) {
             planning = nil
             shownProposals = shown
@@ -2322,7 +2330,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let planner = planner
         let warmChat = untouched ? warm?.chat : nil
         planning = Task { [weak self] in
-            let plans = await planner.plans(items, key: key, copied: copiedId, opened: opened, proposals: shown)
+            let plans = await planner.plans(items, key: key, copied: copiedId, opened: opened, proposals: shown, widgets: shownWidgets)
             guard !Task.isCancelled, let self else { return }
             self.planning = nil
             warmChat?.keep(plans, items: items, key: key)
@@ -3942,5 +3950,12 @@ extension ChatViewController: AgentChatTranscriptHost {
         }
         hold(action)
     }
+}
+#endif
+
+#if canImport(UIKit)
+extension ChatViewController: WidgetActing {
+    /// A widget an agent presented runs its links here; a preview runs none.
+    var widgetSession: Session? { previewing ? nil : session }
 }
 #endif

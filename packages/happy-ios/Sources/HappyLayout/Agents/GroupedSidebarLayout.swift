@@ -67,7 +67,7 @@ extension SidebarLayout {
 
         for (index, row) in rows.enumerated() {
             // Tiles stand on the ground, not in a card, but part from what follows as one does.
-            let afterCard = index > 0 && (inCard(rows[index - 1]) || rows[index - 1].kind == .tiles)
+            let afterCard = index > 0 && (inCard(rows[index - 1]) || rows[index - 1].kind == .tiles || rows[index - 1].kind == .card)
             switch row.kind {
             case .tiles:
                 close(at: index)
@@ -75,6 +75,13 @@ extension SidebarLayout {
                 var frame = Frame(box: box)
                 frame.tiles = SidebarTilesLayout.frames(count: row.tileCount, box: box, scale: scale, grid: row.tileGrid)
                 frames.append(frame)
+                y += box.height
+            case .card:
+                // A widget's card is its own card; one after another parts by a card's gap.
+                close(at: index)
+                if index > 0, rows[index - 1].kind == .card || inCard(rows[index - 1]) { y += G.cardGap }
+                let box = CGRect(x: cardX, y: y, width: cardWidth, height: row.cardHeight)
+                frames.append(Frame(box: box))
                 y += box.height
             case .section:
                 close(at: index)
@@ -90,7 +97,11 @@ extension SidebarLayout {
                 frames.append(Frame(box: CGRect(x: cardX, y: y, width: cardWidth, height: height)))
                 y += height
             case .row, .widget:
-                if card == nil { card = (index, y) }
+                if card == nil {
+                    // Rows after a widget's card start a card of their own a gap on.
+                    if index > 0, rows[index - 1].kind == .card { y += G.cardGap }
+                    card = (index, y)
+                }
                 let box = CGRect(x: cardX, y: y, width: cardWidth, height: row.kind == .row && row.hasDetail ? G.detailRowHeight : height(row.kind))
                 var frame = cellRow(row, box: box, cardRight: cardRight, scale: scale)
                 let last = index + 1 == rows.count || !inCard(rows[index + 1])

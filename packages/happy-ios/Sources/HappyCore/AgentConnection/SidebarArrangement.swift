@@ -122,8 +122,9 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         public static let avatars = 3
     }
 
-    /// The app's own pages, which every new space starts with pinned.
-    public static let navItems = ["activity", "artifacts", "automations", "pipelines"]
+    /// The app's own pages an item may name. Every new space starts with
+    /// `startingPins`; Widgets (`nav:widgets`) is never among them.
+    public static let navItems = ["activity", "artifacts", "automations", "pipelines", "widgets"]
     /// What a new space's one widget holds.
     public static let startingPins = ["nav:activity", "nav:artifacts", "nav:automations"]
 
@@ -140,7 +141,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         let kind = value[..<colon], rest = value[value.index(after: colon)...]
         switch kind {
         case "nav": return navItems.contains(String(rest))
-        case "bot", "task", "channel", "automaton", "space": return true
+        case "bot", "task", "channel", "automaton", "space", "widget": return true
         default: return false
         }
     }

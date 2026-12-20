@@ -105,6 +105,8 @@ enum Glyphs {
         case "plugin": .ionicons("extension-puzzle-outline")
         // Desktop's `pipeline`: a fixed graph of steps, branching.
         case "pipeline": .ionicons("git-network-outline")
+        // Widgets: live cards, laid out as a grid.
+        case "widgets": .ionicons("grid-outline")
         default: .ionicons(name)
         }
     }
