@@ -201,7 +201,7 @@ class OnboardingChatCardsTest {
     }
 
     @Test fun withoutAFaceTheTranscriptIsWhereItWas() {
-        screen(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1"))
+        screen(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1", steady = false, avatar = null))
         rule.node(SetupStepCardTags.FACE).assertDoesNotExist()
         assertDp("card left", 20, rule.node(SetupStepCardTags.card("a1")).bounds.left)
         // A server before the steps: no field under a step's card.

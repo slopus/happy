@@ -73,11 +73,15 @@ data class OnboardingChatState(
     /**
      * A server with the setup steps (it says `text_open`, or whose face the agent has): under the transcript is one
      * steady lane, where the options, the looks and the field come and go without moving what is above. False from a
-     * server before them: the footer as it was.
+     * server before them: the footer as it was. True from the start (Steve, 2026-12-20): every server has the steps
+     * now, and a chat that started on the old page jumped to the top when its first read turned it steady.
      */
-    val steady: Boolean = false,
-    /** Whose face the agent's turns have; null from a server before the faces: no face, the transcript as it was. */
-    val avatar: ChatAvatar? = null,
+    val steady: Boolean = true,
+    /**
+     * Whose face the agent's turns have: always the founder's (Steve, 2026-12-20), whatever arm the server's A/B
+     * gives the chat; null only where a test draws the transcript without one.
+     */
+    val avatar: ChatAvatar? = ChatAvatar.Founder,
     /**
      * The agent has waited a while on something the person can't answer here (no input, or a step this phone doesn't
      * do): the field is offered, so the chat is never stuck. Cleared by anything new.
@@ -324,7 +328,7 @@ class OnboardingChatModel(
             val pending = state.pending?.takeUnless { p -> settled(p, answer, items, known, state.steady || answer.steady) }
             state.copy(
                 items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
-                textOpen = answer.textOpen, steady = state.steady || answer.steady, avatar = answer.avatar ?: state.avatar,
+                textOpen = answer.textOpen, steady = state.steady || answer.steady,
             )
         }
         if (state.value.pending == null) answers.clear(server)
