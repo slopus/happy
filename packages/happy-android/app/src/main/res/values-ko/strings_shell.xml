@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_kind_add_cli_account">Happy CLI 계정 추가</string>
+    <string name="account_kind_new_cli_account">새 Happy CLI 계정</string>
+    <string name="account_kind_connect_agent">Happy Agent 연결</string>
+    <string name="account_kind_restore_cli_account">Happy CLI 계정 복원</string>
+    <string name="account_kind_cli_server">Happy CLI 서버</string>
+    <string name="account_kind_disconnect_agent_title">Happy Agent 연결을 해제할까요?</string>
+    <string name="account_kind_sign_out_cli_title">Happy CLI에서 로그아웃할까요?</string>
+    <string name="account_kind_device_needs_account_title">공유할 계정 없음</string>
+    <string name="account_kind_device_needs_cli_account">이 코드에는 Happy CLI 계정이 필요합니다. 먼저 이 휴대폰에 계정을 추가하세요.</string>
+    <string name="account_kind_account_not_shareable">이 계정은 컴퓨터용으로 만들어졌으며, 키가 이 휴대폰을 벗어나지 않습니다. 백업할 비밀 키가 있는 Happy CLI 계정만 다른 기기에 연결할 수 있습니다.</string>
+    <string name="account_kind_enter_link_message">컴퓨터의 Happy CLI 또는 Happy Agent에서 받은 링크를 붙여넣으세요.</string>
+    <string name="account_kind_agent_unreachable">%1$s에 연결할 수 없습니다.\nHappy Agent 연결을 확인한 다음 새로고침하세요.</string>
+    <string name="account_kind_restore_another_cli_account">Happy CLI 계정 복원</string>
+    <string name="account_kind_restore_another_footer">비밀 키나 해당 계정이 있는 휴대폰으로 다른 Happy CLI 계정에 로그인하세요. 이 계정은 그대로 유지됩니다.</string>
+    <string name="tablet_hide_sidebar">사이드바 가리기</string>
+    <string name="tablet_show_sidebar">사이드바 보기</string>
+    <string name="drawer_open">메뉴 열기</string>
+</resources>

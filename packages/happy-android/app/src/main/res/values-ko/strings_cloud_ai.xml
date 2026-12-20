@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_ai_custom">사용자 지정 엔드포인트</string>
+    <string name="cloud_ai_offer_chatgpt">ChatGPT 요금제 또는 OpenAI API 키</string>
+    <string name="cloud_ai_offer_claude">Claude 요금제 또는 Anthropic API 키</string>
+    <string name="cloud_ai_offer_xai">Grok용 xAI API 키</string>
+    <string name="cloud_ai_offer_bedrock">AWS 키, AWS 계정으로 청구</string>
+    <string name="cloud_ai_offer_custom">OpenAI API를 지원하는 모든 서버</string>
+    <plurals name="cloud_ai_accounts">
+        <item quantity="other">계정 %1$d개</item>
+    </plurals>
+    <string name="cloud_ai_add_another">하나 더 추가</string>
+    <string name="cloud_ai_close">닫기</string>
+    <string name="cloud_ai_connect_with">연결 방법</string>
+    <string name="cloud_ai_plan_chatgpt">ChatGPT 요금제</string>
+    <string name="cloud_ai_note_token">Claude Code로 만든 토큰을 통해 Claude 요금제를 사용합니다.</string>
+    <string name="cloud_ai_note_key">에이전트가 사용한 만큼 %1$s 계정으로 청구됩니다.</string>
+    <string name="cloud_ai_connect">연결</string>
+    <string name="cloud_ai_run_setup_token">Claude Code에 로그인된 곳에서 실행하세요</string>
+    <string name="cloud_ai_paste_token">출력된 토큰을 붙여넣으세요</string>
+    <string name="cloud_ai_token_hint">&lt;redacted&gt;oat01로 시작합니다.</string>
+    <string name="cloud_ai_key_hint">Happy는 저장하기 전에 %1$s에서 키를 확인합니다.</string>
+    <string name="cloud_ai_get_key">%1$s에서 키 발급받기</string>
+    <string name="cloud_ai_add_key">키 추가</string>
+    <string name="cloud_ai_sign_with">서명 방식</string>
+    <string name="cloud_ai_bedrock_key">Bedrock API 키</string>
+    <string name="cloud_ai_aws_keys">AWS 액세스 키</string>
+    <string name="cloud_ai_access_key_id">액세스 키 ID</string>
+    <string name="cloud_ai_secret_access_key">비밀 액세스 키</string>
+    <string name="cloud_ai_region">리전</string>
+    <string name="cloud_ai_region_hint">팀의 모든 Bedrock 키는 이 리전으로 라우팅됩니다.</string>
+    <string name="cloud_ai_aws_hint">이 키는 지정한 리전의 Bedrock을 호출합니다.</string>
+    <string name="cloud_ai_add_keys">키 추가</string>
+    <string name="cloud_ai_add_endpoint">엔드포인트 추가</string>
+    <string name="cloud_ai_connected">%1$s 연결됨</string>
+    <string name="cloud_ai_done_team">이제 %1$s의 모든 멤버가 사용할 수 있습니다.</string>
+    <string name="cloud_ai_done_private">나만 사용할 수 있습니다.</string>
+    <string name="cloud_ai_done_detail">%1$s. %2$s</string>
+    <string name="cloud_ai_done">완료</string>
+    <string name="cloud_ai_note_plan_chatgpt">이미 결제 중인 ChatGPT 요금제를 사용합니다. 키가 필요 없습니다.</string>
+</resources>

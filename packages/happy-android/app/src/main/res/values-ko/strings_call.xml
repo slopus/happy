@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_start">음성 통화 시작</string>
+    <string name="call_voice_call">음성 통화</string>
+    <string name="call_muted">음소거됨</string>
+    <string name="call_mute">마이크 음소거</string>
+    <string name="call_unmute">마이크 음소거 해제</string>
+    <string name="call_end">통화 종료</string>
+    <string name="call_close">닫기</string>
+    <string name="call_listening">듣는 중</string>
+    <string name="call_user_speaking">말하는 중</string>
+    <string name="call_agent_speaking">Happy가 말하는 중</string>
+    <string name="call_not_set_up">이 연결에는 아직 음성이 설정되지 않았습니다</string>
+    <string name="call_microphone">마이크 접근이 꺼져 있습니다</string>
+    <string name="call_subscription">음성을 사용하려면 구독이 필요합니다</string>
+    <string name="call_limit">무료 음성 시간 소진: 30일마다 20분</string>
+    <string name="call_authentication">음성을 사용하려면 다시 로그인하세요</string>
+    <string name="call_connection">통화 종료: 연결이 끊어졌습니다</string>
+    <string name="call_open_settings">설정 열기</string>
+    <string name="call_paywall_title">음성 시간</string>
+    <string name="call_welcome_title">에이전트와 대화하기</string>
+    <string name="call_welcome_ask">작업 진행 상황 물어보기</string>
+    <string name="call_welcome_act">음성으로 열고 보내기</string>
+    <string name="call_welcome_free">무료 20분</string>
+    <string name="call_start_session">음성 세션 시작</string>
+    <string name="call_used_today">무료 음성 시간을 모두 사용했습니다. %1$s에 다시 충전됩니다.</string>
+    <string name="call_used_week">무료 음성 시간을 모두 사용했습니다. %1$s %2$s에 다시 충전됩니다.</string>
+    <string name="call_used_date">무료 음성 시간을 모두 사용했습니다. %1$s에 다시 충전됩니다.</string>
+    <string name="call_used_later">무료 음성 시간을 모두 사용했습니다. 이전 통화가 30일이 지나면 다시 충전됩니다.</string>
+    <string name="call_support_for">월 %1$s로 Happy 후원하기</string>
+    <string name="call_subscribe_allowance">실시간 음성 2시간 포함</string>
+    <string name="call_subscribe_support">Happy는 오픈 소스입니다. 음성 구독료는 개발 비용으로 쓰입니다.</string>
+    <string name="call_subscribe">구독</string>
+    <string name="call_preview_note">테스트 미리보기입니다. 요금이 청구되지 않습니다.</string>
+    <string name="call_preview_title">미리보기 전용</string>
+    <string name="call_preview_message">음성 구독은 아직 판매되지 않습니다. 구매나 청구가 이루어지지 않았으며 음성 시간도 변경되지 않았습니다.</string>
+    <string name="call_paid_used">이번 달 음성 2시간을 모두 사용했습니다. %1$s에 다시 충전됩니다.</string>
+    <string name="call_paid_used_later">이번 달 음성 2시간을 모두 사용했습니다.</string>
+    <string name="call_restore">구매 복원</string>
+    <string name="call_restore_done">구독이 복원되었습니다.</string>
+    <string name="call_restore_none">이 스토어 계정에서 음성 구독을 찾을 수 없습니다.</string>
+    <string name="call_restore_failed">스토어에 연결할 수 없습니다. 나중에 다시 시도하세요.</string>
+    <string name="call_purchase_unconfirmed">구매가 아직 확인되지 않았습니다. 다시 돌아오면 Happy가 다시 확인합니다.</string>
+</resources>
