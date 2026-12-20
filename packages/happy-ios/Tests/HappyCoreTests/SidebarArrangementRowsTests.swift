@@ -178,15 +178,22 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertFalse(SidebarArrangementRows.admits(fullRow, item: "bot:research"), "full")
         XCTAssertTrue(SidebarArrangementRows.admits(fullRow, item: "bot:a"), "already there: it may move within")
 
+        // Emptied by a carry, it goes at once with its gap: nothing drawn, no placeholder.
         let emptied = SidebarArrangementRows.moved(rows, item: "bot:happy", to: .init(widgetId: nil, index: 0))
-        let empty = emptied.first { $0.id == SidebarArrangementRows.emptyId("large") }!
-        XCTAssertEqual(empty.targetId, "avatars")
-        XCTAssertEqual(empty.label, "Large bot avatars")
-        XCTAssertFalse(SidebarArrangementRows.admits(empty, item: "task:crash"))
-        let refilled = SidebarArrangementRows.moved(emptied, item: "bot:happy", to: .init(widgetId: "large", index: 0))
-        let back = refilled.first { $0.id == SidebarArrangementRows.tilesId("large") }
-        XCTAssertEqual(back?.tiles.map(\.id), ["bot:happy"])
-        XCTAssertEqual(back?.avatars, true, "an emptied avatars widget takes large tiles again")
+        XCTAssertFalse(emptied.contains { $0.arranged?.widgetId == "large" })
+        XCTAssertFalse(emptied.contains { $0.id == "arrangement:gap:large" })
+        XCTAssertEqual(SidebarArrangementRows.places(emptied).first?.widgetId, "pins")
+    }
+
+    /// An empty avatars widget draws nothing, no gap either, as desktop's;
+    /// an empty list or icons widget keeps its place.
+    func testAnEmptyAvatarsWidgetDrawsNothing() {
+        var empty = space
+        empty.widgets.insert(.init(id: "large", kind: .avatars, items: []), at: 1)
+        let rows = SidebarArrangementRows.make(home, space: empty)
+        XCTAssertEqual(rows.map(\.id), SidebarArrangementRows.make(home, space: space).map(\.id))
+        XCTAssertFalse(rows.contains { $0.arranged?.widgetId == "large" })
+        XCTAssertTrue(rows.contains { $0.id == SidebarArrangementRows.emptyId("later") }, "an empty list still shows")
     }
 
     func testAMoveToWhereItIsChangesNothingDrawn() {

@@ -983,12 +983,8 @@ final class HomeViewController: UIViewController {
         guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }
         typealias S = Strings.SidebarArrangement
         if row.targetKind == SidebarArrangementRows.emptyKind, let widgetId = row.arranged?.widgetId {
-            let title = switch row.targetId.flatMap(SidebarArrangement.WidgetKind.init(rawValue:)) {
-            case .icons: S.removeIcons
-            case .avatars: S.removeAvatars
-            default: S.removeList
-            }
-            return [[MenuItem(title: title, icon: "trash-outline", destructive: true) {
+            let icons = row.targetId == SidebarArrangement.WidgetKind.icons.rawValue
+            return [[MenuItem(title: icons ? S.removeIcons : S.removeList, icon: "trash-outline", destructive: true) {
                 Task { await store.widgetRemove(widgetId) }
             }]]
         }

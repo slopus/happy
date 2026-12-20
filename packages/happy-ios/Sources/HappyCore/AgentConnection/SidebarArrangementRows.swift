@@ -20,7 +20,8 @@ public enum SidebarArrangementRows {
     public static func tilesId(_ widgetId: String) -> String { "arrangement:tiles:\(widgetId)" }
 
     /// An empty widget's place: a carried row can land in it, and its menu
-    /// takes the widget away. Its `targetId` is the widget's kind.
+    /// takes the widget away. Its `targetId` is the widget's kind. An empty
+    /// avatars widget has none: it draws nothing, as desktop's.
     static func empty(_ widgetId: String, kind: SidebarArrangement.WidgetKind) -> Row {
         let label = switch kind {
         case .list: "Pinned list"
@@ -54,9 +55,6 @@ public enum SidebarArrangementRows {
         if row.kind == .tiles, row.avatars {
             let items = row.tiles.compactMap(\.arranged?.item)
             return SidebarArrangement.Widget(id: widgetId, kind: .avatars, items: items).admits(item)
-        }
-        if row.targetKind == emptyKind, row.targetId == SidebarArrangement.WidgetKind.avatars.rawValue {
-            return SidebarArrangement.Widget(id: widgetId, kind: .avatars).admits(item)
         }
         return true
     }
@@ -145,8 +143,10 @@ public enum SidebarArrangementRows {
         for widget in space.widgets {
             let blocks = widget.items.compactMap { item in entries.blocks[item].map { (item, $0) } }
             if blocks.isEmpty {
-                // An empty widget is still a place a carried row can land, and one to take away.
-                card(widget.id, [empty(widget.id, kind: widget.kind)])
+                // An empty widget is still a place a carried row can land, and
+                // one to take away; an empty avatars widget draws nothing, no
+                // gap either, until a bot is pinned in it (desktop's).
+                if widget.kind != .avatars { card(widget.id, [empty(widget.id, kind: widget.kind)]) }
                 continue
             }
             switch widget.kind {
@@ -329,7 +329,13 @@ public enum SidebarArrangementRows {
             guard let tile = rows[index].tiles.firstIndex(where: { $0.arranged?.item == item }) else { continue }
             let block = [rows[index].tiles.remove(at: tile)]
             if rows[index].tiles.isEmpty, let widgetId = rows[index].arranged?.widgetId {
-                rows[index] = empty(widgetId, kind: rows[index].avatars ? .avatars : .icons)
+                if rows[index].avatars {
+                    // Emptied avatars go, with the gap before them.
+                    rows.remove(at: index)
+                    if index > 0, rows[index - 1].id == gap(widgetId).id { rows.remove(at: index - 1) }
+                } else {
+                    rows[index] = empty(widgetId, kind: .icons)
+                }
             }
             return (rows, block, original)
         }

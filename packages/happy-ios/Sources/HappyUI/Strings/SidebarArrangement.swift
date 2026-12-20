@@ -11,7 +11,6 @@ extension Strings {
         static let remove = "Remove from sidebar"
         static let removeList = "Remove pinned list"
         static let removeIcons = "Remove pinned icons"
-        static let removeAvatars = "Remove large bot avatars"
         static let spaces = "Spaces"
         static let newSpace = "New space"
         static let rename = "Rename space"
