@@ -72,6 +72,8 @@ final class WarmChats {
     var groupsToolCalls: @Sendable () -> Bool = { true }
     /// Settings › Appearance › Show thinking, as a conversation kept or begun now reads it.
     var showsThinking: @Sendable () -> Bool = { false }
+    /// Settings › Appearance › Always use bubbles, as a screen opening now reads it.
+    var bubbles: @Sendable () -> Bool = { false }
     private var references = References()
     /// The server and installation the conversations are on, which their
     /// screens plan with too (`ChatPlanner.Key`), so what is planned here is taken.
@@ -385,6 +387,7 @@ final class WarmChats {
         var key = ChatPlanner.Key(width: layout.width, maxContentWidth: ContentWidth.maxWidth, environment: layout.environment, references: references, subagentTitles: chat.snapshot.subagentTitles)
         key.server = server
         key.agentId = chat.agentId
+        key.bubbles = bubbles()
         if chat.plans?.items == items, chat.plans?.key == key { return }
         chat.planning?.cancel()
         let planner = chat.planner

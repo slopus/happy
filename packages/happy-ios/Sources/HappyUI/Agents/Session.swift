@@ -245,6 +245,7 @@ final class Session {
         warm = WarmChats(client: client, store: store, syntax: syntax, persistence: engine)
         warm.groupsToolCalls = { [localSettings] in localSettings.groupsToolCalls }
         warm.showsThinking = { [localSettings] in localSettings.showsThinking }
+        warm.bubbles = { [localSettings] in localSettings.alwaysBubbles }
         warm.server = server
         warm.instanceId = instanceId
         models = ModelState(client: client, offline: offline, store: store, cloud: isCloud)

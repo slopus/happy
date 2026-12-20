@@ -150,6 +150,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var expandedTurns = Set<String>()
     /// Settings › Appearance › Group tool calls, as this screen last read it.
     private lazy var groupsToolCalls = session.localSettings.groupsToolCalls
+    /// Settings › Appearance › Always use bubbles, as this screen last read it.
+    private lazy var bubbles = session.localSettings.alwaysBubbles
+    /// The channels' wallpaper under the transcript, with Always use bubbles.
+    private let wallpaper = ChannelWallpaperView()
     /// The tool sections this screen saw end and the questions it saw
     /// waiting (`ToolSections`): what a row shows, never how tall it is.
     private var sections = ToolSections.Memory()
@@ -385,7 +389,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(cancelOpeningPreview), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reportFailures), name: UIApplication.didBecomeActiveNotification, object: nil)
-        view.backgroundColor = UIColor(Palette.surface)
+        view.insertSubview(wallpaper, at: 0)
+        showGround()
         introView.accessibilityIdentifier = "intro"
         ultra.host = self
         ultra.onReachedOldest = { [weak self] in self?.loadOlder() }
@@ -627,6 +632,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // Group tool calls turned on or off on a screen over this one.
         if session.localSettings.groupsToolCalls != groupsToolCalls {
             groupsToolCalls = session.localSettings.groupsToolCalls
+            replan()
+        }
+        // Always use bubbles likewise.
+        if session.localSettings.alwaysBubbles != bubbles {
+            bubbles = session.localSettings.alwaysBubbles
+            showGround()
             replan()
         }
         ultraKeyboard?.activate()
@@ -1951,7 +1962,21 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             key.catalog = session.models.catalog
         }
         key.people = teammates
+        key.bubbles = bubbles
         return key
+    }
+
+    /// The screen's ground: with Always use bubbles, every message is a
+    /// bubble, so they lie on the channels' wallpaper, whose ground the
+    /// header's and the composer's edges fade into, as a channel's do.
+    private func showGround() {
+        // A preview's card fades out into the plain ground (`PreviewFadeView`).
+        let papered = bubbles && !previewing
+        let ground = UIColor(papered ? Palette.channelGround : Palette.surface)
+        view.backgroundColor = ground
+        wallpaper.isHidden = !papered
+        transcriptHeaderScrim.ground = ground
+        composerScrim.ground = ground
     }
 
     /// On a team's computer, the people whose messages are another
@@ -2544,6 +2569,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if wallpaper.frame != view.bounds { wallpaper.frame = view.bounds }
         if previewing { return layoutPreview() }
         placeUnavailable(unavailable)
         planInPlace()

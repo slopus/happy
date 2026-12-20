@@ -184,6 +184,15 @@ public final class LocalSettings: Sendable {
         set { storage.set(newValue ? "true" : nil, forKey: Keys.thinkingShown) }
     }
 
+    /// Settings › Appearance › Always use bubbles: an agent's chat is drawn
+    /// as a channel's is, the agent's words in another person's bubble at
+    /// the left, over the channels' wallpaper; off (the default), the
+    /// agent's words lie on the plain ground.
+    public var alwaysBubbles: Bool {
+        get { storage.string(forKey: Keys.alwaysBubbles) == "true" }
+        set { storage.set(newValue ? "true" : nil, forKey: Keys.alwaysBubbles) }
+    }
+
     /// The projects showing every worktree on the grouped home list
     /// (localSettings.ts `expandedProjects`, keyed by project id).
     public var expandedProjects: Set<String> {
@@ -229,7 +238,7 @@ public final class LocalSettings: Sendable {
     }
 
     public func clear() {
-        for key in [Keys.linkComputerChecklist, Keys.themePreference, Keys.customTheme, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, NewSessionDraft.storageKey] {
+        for key in [Keys.linkComputerChecklist, Keys.themePreference, Keys.customTheme, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, Keys.alwaysBubbles, NewSessionDraft.storageKey] {
             storage.set(nil, forKey: key)
         }
     }
@@ -264,5 +273,6 @@ public final class LocalSettings: Sendable {
         static let toolCallsUngrouped = "toolCallsUngrouped"
         static let subtasksHighlighted = "subtasksHighlighted"
         static let thinkingShown = "thinkingShown"
+        static let alwaysBubbles = "alwaysBubbles"
     }
 }

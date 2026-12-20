@@ -61,6 +61,32 @@ final class AgentChatBubbleTests: XCTestCase {
         }
     }
 
+    /// Always use bubbles: the agent's reply is another person's bubble at
+    /// the left, as a DM's other person's is; off, it lies on the ground.
+    func testAlwaysUseBubblesPutsTheAgentsReplyInABubble() async {
+        let reply = [ChatItem(id: "a", role: .agent, pieces: [.text("Sure, on it.")], delivery: .sent, time: Self.start)]
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        let plain = await ChatPlanner(syntax: CodeSyntaxService()).plans(reply, key: key, copied: nil)
+        key.bubbles = true
+        let bubbled = await ChatPlanner(syntax: CodeSyntaxService()).plans(reply, key: key, copied: nil)
+        func bubbles(_ plans: [ChatRowPlan]) -> [ChatBox] {
+            plans.flatMap { $0.items.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } } }
+        }
+        XCTAssertTrue(bubbles(plain).isEmpty)
+        let bubble = bubbles(bubbled).first
+        XCTAssertEqual(bubble?.frame.minX ?? 0, MessageLayout.Metrics.plainEdge, accuracy: 0.01)
+        XCTAssertEqual(bubble.map { String(describing: $0.fill) }, String(describing: Optional(Palette.otherBubble)))
+        XCTAssertTrue(bubbled[0].revealable)
+    }
+
+    func testAlwaysUseBubblesRunsTheAgentsMessages() {
+        let agent = { (id: String) in ChatItem(id: id, role: .agent, pieces: [.text(id)], delivery: .sent, time: Self.start) }
+        let items = [agent("a"), agent("b"), ChatItem(id: "u", role: .user, pieces: [.text("ok")], delivery: .sent, time: Self.start), agent("c")]
+        let runs = ChatPlanner.runs(items, me: "steve", agents: true)
+        XCTAssertEqual(runs.map(\.continues), [false, true, false, false])
+        XCTAssertEqual(runs.map(\.endsRun), [false, true, true, true])
+    }
+
     func testAnAgentsReplyEndsTheRun() {
         var items = items()
         items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)

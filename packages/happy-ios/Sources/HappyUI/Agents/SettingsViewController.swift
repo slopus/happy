@@ -861,6 +861,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             [Row(SettingsIndex.showThinking, accessory: .toggle, isOn: context.account.localSettings.showsThinking, toggled: { [weak self] on in
                 self?.context.account.localSettings.showsThinking = on
             })].withFooter(Strings.ThinkingShown.description),
+            // This phone's: a chat open under Settings reads it as it comes back.
+            [Row(SettingsIndex.alwaysBubbles, accessory: .toggle, isOn: context.account.localSettings.alwaysBubbles, toggled: { [weak self] on in
+                self?.context.account.localSettings.alwaysBubbles = on
+            })].withFooter(Strings.AlwaysBubbles.description),
             // This phone's: home lays it on as it comes back.
             [Row(SettingsIndex.highlightSubtasks, accessory: .toggle, isOn: context.account.localSettings.highlightsSubtasks, toggled: { [weak self] on in
                 self?.context.account.localSettings.highlightsSubtasks = on

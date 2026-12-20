@@ -24,6 +24,8 @@ enum SettingsIndex {
     static var groupToolCalls: Entry { Entry(id: "group-tool-calls", title: Strings.ToolSections.title, glyph: "layers-outline", tile: .indigo) }
     /// On Appearance, this phone's own: whether an agent's reasoning shows in a chat.
     static var showThinking: Entry { Entry(id: "show-thinking", title: Strings.ThinkingShown.title, glyph: "bulb-outline", tile: .purple) }
+    /// On Appearance, this phone's own: whether an agent's chat is drawn in bubbles on the wallpaper.
+    static var alwaysBubbles: Entry { Entry(id: "always-bubbles", title: Strings.AlwaysBubbles.title, glyph: "chatbubbles-outline", tile: .blue) }
     /// On Appearance, this phone's own: whether an unread subtask's row stands out on home.
     /// On Appearance, the person's own on this server: whether home lists subtasks.
     static var hideSubtasks: Entry { Entry(id: "hide-subtasks", title: Strings.SubtasksHidden.title, glyph: "git-branch-outline", tile: .gray) }
@@ -106,7 +108,7 @@ enum SettingsIndex {
     /// is Data and Storage's. Disconnect is left
     /// out: a search doesn't offer to take the computer away.
     static var computer: [Entry] {
-        [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, hideSubtasks, sendReadReceipts, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, chatPages, contextRing, subtleSend, privacySettings, analytics, connectAgent, addAccount] + aboutRows
+        [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, alwaysBubbles, hideSubtasks, sendReadReceipts, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, chatPages, contextRing, subtleSend, privacySettings, analytics, connectAgent, addAccount] + aboutRows
     }
 
     /// Cloud has no project settings; paired and self-hosted agents keep them.

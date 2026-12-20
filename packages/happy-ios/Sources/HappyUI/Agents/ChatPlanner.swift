@@ -57,6 +57,9 @@ actor ChatPlanner {
         /// A channel's people, or a team conversation's members other than
         /// the reader: nil where every person's message is the reader's own bubble.
         var people: ChatPeople?
+        /// Settings › Appearance › Always use bubbles: the agent's words in
+        /// another person's bubble at the left (`agentBubble`).
+        var bubbles = false
         /// The screens' language as the key was made on the main thread:
         /// the planner's own words (a form's answer row) speak it.
         var language = AppLocalization.language
@@ -162,7 +165,7 @@ actor ChatPlanner {
             if let first = times[items[index].id], items[index].time != first { items[index].time = first }
             shownTimes[items[index].id] = items[index].time
         }
-        if key.people?.messaging != true { items = Self.runs(items, me: key.people?.me) }
+        if key.people?.messaging != true { items = Self.runs(items, me: key.people?.me, agents: key.bubbles) }
         for item in items {
             // The message's copy button, or one of its blocks'.
             let isCopied = copied.flatMap { ChatBlockCopies.belongs($0, to: item.id) ? $0 : nil }
@@ -314,6 +317,9 @@ actor ChatPlanner {
             // A member's @happy agent's message in a channel: Happy's bubble.
             if let owner = item.agentOwner, key.people?.messaging == true {
                 return Self.channelAgent(item, owner: owner, key: key, syntax: syntax, copied: copied)
+            }
+            if key.bubbles {
+                return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, copied: copied)
             }
             return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: true, copied: copied) {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
@@ -1241,8 +1247,18 @@ actor ChatPlanner {
     /// a person's message goes on from the one just before it when that is
     /// the same person's, written within `groupWindow`, on the same day;
     /// anything between (the agent's reply, a tool) starts a new run.
-    static func runs(_ items: [ChatItem], me: String?, calendar: Calendar = .current) -> [ChatItem] {
+    /// With `agents` (Always use bubbles), the agent's messages one after
+    /// another make a run of their own too.
+    static func runs(_ items: [ChatItem], me: String?, agents: Bool = false, calendar: Calendar = .current) -> [ChatItem] {
         var items = items
+        if agents {
+            for index in items.indices where items[index].role == .agent {
+                let continues = index > 0 && items[index - 1].role == .agent
+                let ends = index + 1 == items.count || items[index + 1].role != .agent
+                if items[index].continues != continues { items[index].continues = continues }
+                if items[index].endsRun != ends { items[index].endsRun = ends }
+            }
+        }
         for index in items.indices {
             guard items[index].role == .user else { continue }
             let previous = index > 0 ? items[index - 1] : nil
