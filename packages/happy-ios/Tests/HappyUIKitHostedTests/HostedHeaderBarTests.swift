@@ -215,10 +215,9 @@ final class HostedHeaderBarTests: XCTestCase {
             sidebar.tap(row, at: CGPoint(x: row.box.midX, y: row.box.midY))
             try await settle(navigation)
             let chat = try XCTUnwrap(navigation.topViewController as? ChatViewController)
-            // Back, the name, and Compose alone: no More menu.
-            XCTAssertEqual(chat.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier), ["compose"])
+            // Back and the name alone: no More menu, no Compose (home's alone).
+            XCTAssertEqual(chat.navigationItem.rightBarButtonItems ?? [], [])
             XCTAssertNil(chat.navigationItem.leftBarButtonItems, "Back alone at the left")
-            XCTAssertNotNil(chat.navigationItem.rightBarButtonItems?.first?.primaryAction, "Compose composes at a tap")
             // The name and status sit on one capsule of the system's glass,
             // the bar's 44 tall, inside the room the bar gave the title.
             let header = try XCTUnwrap(chat.navigationItem.titleView as? ChatHeaderView)

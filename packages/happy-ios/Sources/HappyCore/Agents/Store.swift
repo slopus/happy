@@ -1131,6 +1131,26 @@ public actor Store {
         return task
     }
 
+    /// A draft task's row opened: the draft as the new work it still is, so
+    /// it opens on the New Tab page as compose opens it, never as an
+    /// ordinary conversation. Leaving new work empty leaves its draft in
+    /// Recent (made the moment compose opened it), and that row opened as a
+    /// plain conversation lost the Thread | Channel | DM selector for good.
+    /// The one compose holds if it is this; else the draft as the computer
+    /// keeps it, made already, which compose then opens again too. Nil for
+    /// a draft no longer one (published, archived) or unknown here.
+    public func newTask(openingDraft taskId: String) async -> NewTask? {
+        if let unsent, unsent.isDraft, unsent.identity.taskId == taskId, !(await unsent.isSent), !settled(unsent) { return unsent }
+        guard let kept = tasks.first(where: { $0["id"]?.stringValue == taskId }), kept["draft"]?.boolValue == true,
+              kept["archivedAt"].map({ $0 == .null }) ?? true,
+              let agentId = kept["agent"]?["id"]?.stringValue else { return nil }
+        let workspaceId = kept["agent"]?["workspaceId"]?.stringValue ?? kept["workspaceId"]?.stringValue ?? ""
+        let task = NewTask(client: client, identity: Identity(taskId: taskId, workspaceId: workspaceId, agentId: agentId), draft: true)
+        await task.adopt(agentId: agentId, isPrivate: kept["private"]?.boolValue == true)
+        unsent = task
+        return task
+    }
+
     /// The computer says the draft compose made is not one to open again:
     /// its first message went from somewhere else (its row's own screen,
     /// another device), which `NewTask.sent` never hears of, or it was

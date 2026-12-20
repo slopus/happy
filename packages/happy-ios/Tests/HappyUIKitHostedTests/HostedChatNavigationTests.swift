@@ -196,10 +196,10 @@ final class HostedChatNavigationTests: XCTestCase {
         print(String(format: "OPENING push ready after %.1f ms, missing %@", report.elapsed * 1000, report.missing.description))
         Self.assertStill(sampler.frames, report: report, "push")
         Self.assertSeeded(chat, report, "push")
-        // The header is whole: the capsule and Compose, the strip.
+        // The header is whole: the capsule, no Compose (home's alone), the strip.
         let last = try XCTUnwrap(sampler.frames.last)
         XCTAssertGreaterThan(last.title.width, 40, "the title capsule")
-        XCTAssertTrue(last.compose, "Compose")
+        XCTAssertFalse(last.compose, "Compose")
         XCTAssertNotNil(last.strip, "the strip")
         XCTAssertGreaterThan(last.rows, 0)
         await controller.signOut()

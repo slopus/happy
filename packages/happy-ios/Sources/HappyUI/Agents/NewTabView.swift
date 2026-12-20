@@ -25,6 +25,10 @@ import UIKit
 /// only the cards, the slot and the row take touches: a drag anywhere
 /// else is the transcript's. Short of room it all scrolls together, from
 /// the top. A switch of Start puts it back at its top.
+///
+/// While the composer is written in, Thread's Go to gives way
+/// (`showsGoTo`): the slot fades and sinks behind the composer as the
+/// Starts glide down onto it, on a spring stepped on the same frames.
 final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate, UIScrollViewDelegate {
     enum Place: CaseIterable {
         case spaces, plugins, automations, widgets, artifacts, activity, handbook, memory, files
@@ -32,7 +36,10 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
 
     /// The Start picked: the slot and the row follow it.
     var start: NewTab.Start = .thread {
-        didSet { if start != oldValue { showStart() } }
+        didSet {
+            if start != oldValue { showStart() }
+            showGoTo()
+        }
     }
     /// The Starts this server has: one it hasn't is dimmed and can't be picked.
     var startsAvailable: Set<NewTab.Start> = [.thread] {
@@ -61,6 +68,55 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     var onSend: (() -> Void)?
     /// The finder's field took or gave up the keyboard.
     var onFinding: (() -> Void)?
+
+    /// The composer is written in: focused, or holding words or pictures.
+    /// Thread's Go to gives way to it; a Channel's or DM's finder stays.
+    /// A change glides on `NewTabMotion`'s spring, from wherever it is,
+    /// once the host follows the page (`follow`).
+    var writing = false {
+        didSet { showGoTo() }
+    }
+    /// Go to shows, or is coming back.
+    private var showsGoTo: Bool { start != .thread || !writing }
+    /// How much of Go to shows this frame, 0 to 1: the layout's `goTo`.
+    private(set) var goToShown: CGFloat = 1
+    private var goToTarget: CGFloat = 1
+    private var goToVelocity: CGFloat = 0
+    /// Go to is still on its way.
+    var goToMoving: Bool { goToShown != goToTarget || goToVelocity != 0 }
+    /// The frame the spring was last stepped to.
+    private var goToStepped: CFTimeInterval?
+    /// Where Go to was when it began riding the keyboard's motion.
+    private var rideStart: CGFloat?
+
+    /// Go to rides the composer's motion from here (`ride`), not the spring.
+    func beginRide() {
+        rideStart = goToShown
+        goToVelocity = 0
+    }
+
+    /// The composer has come `progress` of its way.
+    func ride(_ progress: CGFloat) {
+        guard let rideStart else { return }
+        goToShown = rideStart + (goToTarget - rideStart) * progress
+    }
+
+    /// The motion is over: what is left of the way, if anything, is the spring's.
+    func endRide() {
+        rideStart = nil
+    }
+
+    var isRiding: Bool { rideStart != nil }
+
+    private func showGoTo() {
+        let target: CGFloat = showsGoTo ? 1 : 0
+        // Turned back mid-ride: the rest of the way back is the spring's.
+        if target != goToTarget { rideStart = nil }
+        goToTarget = target
+        // Not on screen yet (a prefilled ask): as it will stand, at once.
+        if window == nil { (goToShown, goToVelocity) = (goToTarget, 0) }
+        for card in goTo { card.accessibilityElementsHidden = !showsGoTo }
+    }
 
     /// The finder is being typed into.
     var isFinding: Bool { start != .thread && field.isFirstResponder }
@@ -285,7 +341,7 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     // MARK: Layout
 
     /// Where the layout says, at once: what moves it is the composer's
-    /// motion, frame by frame, never an animation of its own.
+    /// motion and Go to's spring, frame by frame, never a UIView animation.
     func place(_ layout: NewTabLayout) {
         UIView.performWithoutAnimation { apply(layout) }
     }
@@ -301,7 +357,15 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         let offset = followsFinder ? layout.maxOffset : min(layout.maxOffset, max(0, area.contentOffset.y))
         if !area.isDragging, !area.isDecelerating, area.contentOffset.y != offset { area.contentOffset = CGPoint(x: 0, y: offset) }
         if startsRow.frame != layout.startsRow { startsRow.frame = layout.startsRow }
-        if slot.frame != layout.slot { slot.frame = layout.slot }
+        // By its centre, under the scale Go to gives way with.
+        let slotBounds = CGRect(origin: .zero, size: layout.slot.size)
+        if slot.bounds != slotBounds { slot.bounds = slotBounds }
+        let slotCenter = CGPoint(x: layout.slot.midX, y: layout.slot.midY)
+        if slot.center != slotCenter { slot.center = slotCenter }
+        let slotTransform = CGAffineTransform(scaleX: layout.slotScale, y: layout.slotScale)
+        if slot.transform != slotTransform { slot.transform = slotTransform }
+        if slot.alpha != layout.slotAlpha { slot.alpha = layout.slotAlpha }
+        slot.isUserInteractionEnabled = showsGoTo
         for (card, frame) in zip(starts, layout.starts) where card.frame != frame { card.frame = frame }
         for (card, frame) in zip(goTo, layout.goTo) where card.frame != frame { card.frame = frame }
         finder.frame = CGRect(origin: .zero, size: layout.slot.size)
@@ -334,19 +398,36 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     func follow(_ place: @escaping () -> Bool) {
         frames = place
         guard link == nil else { return }
-        let link = CADisplayLink(target: FrameTarget(self), selector: #selector(FrameTarget.tick))
+        let link = CADisplayLink(target: FrameTarget(self), selector: #selector(FrameTarget.tick(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
 
-    fileprivate func tick() {
-        guard window != nil, let frames, frames() else {
+    fileprivate func tick(_ time: CFTimeInterval) {
+        stepGoTo(to: time)
+        guard window != nil, let frames, frames() || goToMoving else {
             link?.invalidate()
             link = nil
             frames = nil
+            goToStepped = nil
             return
         }
+    }
+
+    /// Go to's spring, stepped to the frame about to be drawn; the first
+    /// frame of a motion only marks its start.
+    private func stepGoTo(to time: CFTimeInterval) {
+        defer { goToStepped = goToMoving && rideStart == nil ? time : nil }
+        guard goToMoving, rideStart == nil else { return }
+        guard window != nil, !UIAccessibility.isReduceMotionEnabled else {
+            (goToShown, goToVelocity) = (goToTarget, 0)
+            return
+        }
+        guard let last = goToStepped else { return }
+        // A frame held back (a hitch) takes the spring on by at most a tenth of a second.
+        let dt = CGFloat(min(0.1, max(0, time - last)))
+        (goToShown, goToVelocity) = NewTabMotion.step(value: goToShown, velocity: goToVelocity, target: goToTarget, dt: dt)
     }
 
     override func removeFromSuperview() {
@@ -445,7 +526,7 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
 private final class FrameTarget: NSObject {
     weak var view: NewTabView?
     init(_ view: NewTabView) { self.view = view }
-    @objc func tick() { view?.tick() }
+    @objc func tick(_ link: CADisplayLink) { view?.tick(link.targetTimestamp) }
 }
 
 /// A New Tab card: its animated emoji over its name and what it does,

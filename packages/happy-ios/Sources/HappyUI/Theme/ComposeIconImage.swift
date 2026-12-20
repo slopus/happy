@@ -4,10 +4,10 @@ import HappyLayout
 import UIKit
 
 extension UIImage {
-    /// The existing compose outline, aligned by its square rather than its
-    /// pencil's overhang or the icon font's line box. The bar's compose
-    /// button draws it, and so does every V2 tile and row that shows
-    /// create-outline (`Glyphs.image`).
+    /// The compose outline, aligned by its square rather than its pencil's
+    /// overhang or the icon font's line box: every tile and row that shows
+    /// create-outline (`Glyphs.image`), an edit or a rename. New work is a
+    /// plus (`newWorkIcon`).
     static func composeIcon(size: CGFloat = 22, scale: CGFloat? = nil) -> UIImage {
         let format = UIGraphicsImageRendererFormat.preferred()
         if let scale { format.scale = scale }
@@ -26,6 +26,18 @@ extension UIImage {
         composeIcons.setObject(image, forKey: key)
         return image
     }
+}
+
+extension UIImage {
+    /// New work's button, wherever it is: HappyIcons' plus (Ionicons'
+    /// "add"). Its cross is a little over half the font's square, so it is
+    /// drawn larger than its neighbours' outlines to stand as tall.
+    static func newWorkIcon(size: CGFloat = 22) -> UIImage {
+        .icon(.ionicons("add"), size: (size * newWorkIconGrowth).rounded())
+    }
+
+    /// The plus's size against an outline icon's beside it.
+    static let newWorkIconGrowth: CGFloat = 1.3
 }
 
 private nonisolated(unsafe) let composeIcons = NSCache<NSString, UIImage>()

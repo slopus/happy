@@ -940,6 +940,9 @@ final class HomeViewController: UIViewController {
             beginSearch()
         case .create:
             makeNewWork()
+        case .space where row.isDraft && row.targetKind == "task" && row.targetId != nil:
+            sidebar.selectedRowId = row.id
+            openDraft(row, animated: animated)
         case .space, .session:
             guard var agentId = row.agentId else { return }
             sidebar.selectedRowId = row.id
@@ -954,6 +957,24 @@ final class HomeViewController: UIViewController {
             show(chat, for: row, animated: animated)
         default:
             break
+        }
+    }
+
+    /// A draft task's row: the new work it still is, on the New Tab page as
+    /// compose opens it (`Store.newTask(openingDraft:)`); one the store no
+    /// longer knows as a draft opens as any conversation.
+    private func openDraft(_ row: Row, animated: Bool) {
+        guard let session, let taskId = row.targetId, let agentId = row.agentId, !opening else { return }
+        opening = true
+        Task { @MainActor in
+            defer { opening = false }
+            let chat: ChatViewController
+            if let task = await session.store.newTask(openingDraft: taskId) {
+                chat = NewWork.chat(session, task: task)
+            } else {
+                chat = ChatViewController(session: session, agentId: agentId, title: row.label, spaceId: row.spaceId, intro: nil)
+            }
+            show(chat, for: row, animated: animated)
         }
     }
 
@@ -1303,7 +1324,7 @@ final class HomeViewController: UIViewController {
     }
 
     /// A new task: its empty conversation is pushed with the keyboard
-    /// coming up, or, for a picture, the "+" sheet over it. Nothing is made
+    /// down, or, for a picture, the "+" sheet over it. Nothing is made
     /// on the computer and no row shows until its first message is sent,
     /// so leaving it leaves nothing behind; compose again before then opens
     /// the same one, with what was typed in it.
@@ -1324,16 +1345,16 @@ final class HomeViewController: UIViewController {
             Haptics.play(.newWork)
             let chat = NewWork.chat(session, task: task, library: library, prefill: draft.map { ChatPrefill(prefix: $0) }, saying: saying)
             guard let navigation = navigationController else { return }
-            if saying != nil {
-                // Nothing to type: no keyboard, the words go as it comes in.
-                navigation.pushViewController(chat, animated: true)
-            } else if library {
+            if draft != nil {
+                // The words to finish: the keyboard first, then the push in
+                // its frame (`KeyboardPush`).
+                KeyboardPush.push(chat, on: navigation, traits: chat.card.textView)
+            } else {
+                // No keyboard: the New Tab page's cards in full view, and
+                // said words go as it comes in.
                 navigation.pushViewController(chat, animated: true)
                 // Over the screen it goes to, as that screen comes in.
-                chat.presentAttach(from: navigation)
-            } else {
-                // The keyboard first, then the push in its frame (`KeyboardPush`).
-                KeyboardPush.push(chat, on: navigation, traits: chat.card.textView)
+                if library { chat.presentAttach(from: navigation) }
             }
         }
     }
