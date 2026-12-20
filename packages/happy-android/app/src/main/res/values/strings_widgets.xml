@@ -16,4 +16,5 @@
     <string name="widgets_removed">Widget removed: %1$s</string>
     <string name="widgets_removed_unnamed">Widget removed</string>
     <string name="widgets_open">Open in Widgets</string>
+    <string name="widgets_delete_widget">Delete widget</string>
 </resources>

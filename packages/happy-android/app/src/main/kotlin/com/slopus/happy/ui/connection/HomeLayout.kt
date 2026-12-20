@@ -59,6 +59,7 @@ class HomeLayoutWords(
     val pinIcon: String,
     val unpin: String,
     val remove: String,
+    val deleteWidget: String = "",
 )
 
 /**
@@ -150,8 +151,18 @@ class HomeLayout internal constructor(
                 add(HoldAction(words.pinIcon, Ionicon.AppsOutline) { store.pin(key, SidebarWidgetKind.Icons) })
             }
             add(HoldAction(words.remove, Ionicon.RemoveCircleOutline) { this@HomeLayout.remove(key) })
+            // Its creator or a server owner deletes a widget from here too, asked first ([deleteWidget]).
+            if (widgetDeletable(key)) add(HoldAction(words.deleteWidget, Ionicon.TrashOutline, destructive = true) { deleteWidget(key) })
         }
     }
+
+    /** The widget card whose own hold fired: a card lifts only then, so a hold on one of its buttons never does. */
+    internal var cardHeld: String? = null
+
+    /** Whether the person may delete the widget [key] names; set by home ([com.slopus.happy.widgets.WidgetsState.deletable]). */
+    internal var widgetDeletable: (String) -> Boolean = { false }
+    /** Asks, then deletes the widget [key] names; set by home. */
+    internal var deleteWidget: (String) -> Unit = {}
 
     /** Takes [key] out of the space shown, offering for a few seconds to put it back where it stood. */
     fun remove(key: String) {
@@ -207,6 +218,8 @@ class HomeLayout internal constructor(
         val key = keyOf(item.key as? String ?: return null) ?: return null
         val row = blocks.blocks[key]?.firstOrNull() ?: return null
         val top = item.offset - info.viewportStartOffset
+        // A widget's card, however tall, is carried as its compact row, under the finger.
+        if (row is AgentFeedRow.Widget && rowHeight > 0) return Carry(key, row, tile = false, IntSize(boxSize.width, rowHeight), Offset(point.x, rowHeight / 2f))
         return Carry(key, row, tile = false, IntSize(boxSize.width, item.size), Offset(point.x, point.y - top))
     }
 
@@ -287,8 +300,8 @@ class HomeLayout internal constructor(
     internal fun drop(cancelled: Boolean) {
         val carry = carry ?: return
         val current = order
-        val section = if (cancelled) null else current?.placeOf(carry.key)?.first
-        val moved = section != null && store.move(carry.key, section.widget?.id, homeLayoutAfter(state.space, section, carry.key))
+        val drop = if (cancelled || current == null) null else homeLayoutDrop(state.space, current, carry.key)
+        val moved = drop != null && store.move(carry.key, drop.first, drop.second)
         if (cancelled || !moved) order = null
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         val from = pointer - carry.grab + boxOrigin
@@ -481,6 +494,7 @@ fun rememberHomeLayout(store: SidebarLayoutStore?, available: Boolean, list: Laz
         stringResource(R.string.sidebar_layout_pin_icon),
         stringResource(R.string.pins_unpin),
         stringResource(R.string.sidebar_layout_remove),
+        stringResource(R.string.widgets_delete_widget),
     )
     LaunchedEffect(layout, state, blocks) { layout.acknowledge() }
     LaunchedEffect(layout, layout.carry != null) { layout.autoscroll() }
@@ -523,6 +537,7 @@ fun Modifier.homeLayoutGestures(layout: HomeLayout, rtl: Boolean): Modifier = th
                         break
                     }
                     if (!carrying && (change.position - down.position).getDistance() > slop) {
+                        if (pickup.row is AgentFeedRow.Widget && layout.cardHeld != pickup.key) break
                         carrying = true
                         layout.start(pickup, change.position)
                     }
@@ -533,6 +548,7 @@ fun Modifier.homeLayoutGestures(layout: HomeLayout, rtl: Boolean): Modifier = th
                 }
             } finally {
                 if (carrying) layout.drop(cancelled = true)
+                layout.cardHeld = null
             }
         }
     }

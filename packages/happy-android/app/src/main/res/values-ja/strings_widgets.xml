@@ -12,4 +12,5 @@
     <string name="widgets_removed">ウィジェットは削除されました：%1$s</string>
     <string name="widgets_removed_unnamed">ウィジェットは削除されました</string>
     <string name="widgets_open">ウィジェットで開く</string>
+    <string name="widgets_delete_widget">ウィジェットを削除</string>
 </resources>

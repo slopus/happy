@@ -12,4 +12,5 @@
     <string name="widgets_removed">Giny eliminat: %1$s</string>
     <string name="widgets_removed_unnamed">Giny eliminat</string>
     <string name="widgets_open">Obre a Ginys</string>
+    <string name="widgets_delete_widget">Elimina el giny</string>
 </resources>

@@ -1136,6 +1136,38 @@ private fun SignedInAgentHome(
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
     val blocks = remember(feed, widgets) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty()) }
     val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks)
+    // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
+    val me = session.catalog.collectAsStateWithLifecycle().value.userId
+    var deleting by remember { mutableStateOf<com.slopus.happy.widgets.Widget?>(null) }
+    var deleteFailure by remember { mutableStateOf<String?>(null) }
+    val deleteScope = rememberCoroutineScope()
+    if (layout != null) {
+        val currentWidgets by rememberUpdatedState(widgets)
+        val currentPermissions by rememberUpdatedState(permissions)
+        layout.widgetDeletable = { key -> currentWidgets?.deletable(key, me, currentPermissions.owner, currentPermissions.gated) != null }
+        layout.deleteWidget = { key -> deleting = currentWidgets?.deletable(key, me, currentPermissions.owner, currentPermissions.gated) }
+    }
+    deleting?.let { widget ->
+        com.slopus.happy.ui.components.HappyAlert(
+            com.slopus.happy.ui.components.Alert(
+                stringResource(R.string.widgets_delete_confirm, widget.name),
+                stringResource(R.string.widgets_delete_body),
+                listOf(
+                    com.slopus.happy.ui.components.AlertButton(stringResource(R.string.common_cancel)),
+                    com.slopus.happy.ui.components.AlertButton(stringResource(R.string.widgets_delete), destructive = true) {
+                        deleteScope.launch {
+                            runCatching { session.widgets.delete(widget.id) }.onFailure { deleteFailure = it.message.orEmpty() }
+                        }
+                    },
+                ),
+            ),
+        ) { deleting = null }
+    }
+    deleteFailure?.let { message ->
+        com.slopus.happy.ui.components.HappyAlert(
+            com.slopus.happy.ui.components.Alert(stringResource(R.string.widgets_delete_failed), message.ifBlank { null }, listOf(com.slopus.happy.ui.components.AlertButton("OK"))),
+        ) { deleteFailure = null }
+    }
     val currentLayout by rememberUpdatedState(layout)
     // Opening what stands nowhere in the space shown, or was taken out of it, brings it to the top of its recents.
     val opening = remember { { key: String? -> key?.let { currentLayout?.opened(it) }; Unit } }
@@ -1215,8 +1247,8 @@ private fun SignedInAgentHome(
     // Search finds the Spaces the phone holds and the automata the person sees, which home lists no row of.
     val shareState by session.shares.state.collectAsStateWithLifecycle()
     val searchExtras by rememberUpdatedState(searchExtras(feed, shareState, sharesAvailable))
-    // A widget's card on home only shows it: a tap opens it on the Widgets page, where its links work.
-    val widgetHost = remember(session) { com.slopus.happy.ui.widgets.widgetHost(session, onOpenWeb = {}) }
+    // A widget's card on home: its own buttons open their links; a tap elsewhere opens it on the Widgets page.
+    val widgetHost = remember(session, context) { com.slopus.happy.ui.widgets.widgetHost(session, onOpenWeb = { url -> com.slopus.happy.ui.gates.openUrl(context, url) }) }
     CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) {
         AgentHomeScreen(
             name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),

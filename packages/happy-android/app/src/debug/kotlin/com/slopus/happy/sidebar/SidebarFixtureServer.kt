@@ -32,6 +32,8 @@ class SidebarFixtureServer(
     private val made = HashMap<String, String>()
     private var next = 0
     var offline = false
+    /** The next change is refused with this code (409), as a full widget refuses a pin (`too_many_pinned`). */
+    var refuseNext: String? = null
     /** Every change asked, in order: method, path and body. */
     val asked = ArrayList<Triple<String, String, JsonObject?>>()
     /** How many times the sidebar was read. */
@@ -47,6 +49,7 @@ class SidebarFixtureServer(
         if (offline) throw java.io.IOException("offline")
         val o = body.obj
         if (method != "GET") asked += Triple(method, path, o)
+        if (method != "GET") refuseNext?.let { code -> refuseNext = null; refuse(409, code) }
         val mutationId = o?.get("mutationId")?.str
         val parts = path.removePrefix(SidebarOp.PATH).trim('/').split('/')
         val before = layout

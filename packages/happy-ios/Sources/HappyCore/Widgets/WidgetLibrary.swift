@@ -22,6 +22,14 @@ public actor WidgetLibrary {
         }
 
         public func widget(_ id: String) -> Widget? { widgets.first { $0.id == id } }
+
+        /// The widget sidebar `item` names, where the person may delete it
+        /// (its creator, or a server owner; anyone on a server that gates
+        /// nothing): what offers "Delete widget" in its sidebar menu.
+        public func deletable(item: String, userId: String?, owner: Bool, gated: Bool) -> Widget? {
+            guard let id = Widget.id(item: item), let widget = widget(id) else { return nil }
+            return !gated || widget.deletable(by: userId, owner: owner) ? widget : nil
+        }
     }
 
     private let routes: any WidgetRoutes
@@ -92,10 +100,12 @@ public actor WidgetLibrary {
         guard let held = state.widget(id) else { return }
         gone.insert(id)
         drop(id)
+        // One mutation for the delete, however often it is sent. A 404 is a
+        // refusal too: the widget comes back with the error, and the next
+        // read settles whether it is there.
+        let mutationId = makeID()
         do {
-            try await routes.deleteWidget(id, mutationId: makeID())
-        } catch AgentClientError.status(404, _, _) {
-            // Already gone.
+            try await routes.deleteWidget(id, mutationId: mutationId)
         } catch {
             gone.remove(id)
             if state.widget(id) == nil { set(State(loaded: state.loaded, widgets: Widget.sorted(state.widgets + [held]))) }

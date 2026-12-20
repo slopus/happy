@@ -117,20 +117,42 @@ final class WidgetTests: XCTestCase {
         let deletes = await routes.deleted
         XCTAssertEqual(deletes, ["a"])
     }
+
+    func testOnlyItsCreatorOrAnOwnerIsOfferedDeleteInTheSidebar() {
+        let mine = Widget.read(Self.served(id: "w1", createdBy: "u-1"))!
+        let state = WidgetLibrary.State(loaded: true, widgets: [mine])
+        XCTAssertEqual(state.deletable(item: "widget:w1", userId: "u-1", owner: false, gated: true)?.id, "w1")
+        XCTAssertNil(state.deletable(item: "widget:w1", userId: "u-2", owner: false, gated: true))
+        XCTAssertEqual(state.deletable(item: "widget:w1", userId: "u-2", owner: true, gated: true)?.id, "w1")
+        XCTAssertEqual(state.deletable(item: "widget:w1", userId: nil, owner: false, gated: false)?.id, "w1", "a server that gates nothing")
+        XCTAssertNil(state.deletable(item: "bot:w1", userId: "u-1", owner: true, gated: true), "only a widget's entry")
+        XCTAssertNil(state.deletable(item: "widget:gone", userId: "u-1", owner: true, gated: true))
+    }
+
+    func testADeleteTheServerRefusesWithA404ComesBackToo() async throws {
+        let routes = FakeWidgetRoutes()
+        await routes.set([Widget.read(Self.served(id: "a"))!])
+        let library = WidgetLibrary(routes: routes, makeID: { "m" })
+        await library.start()
+        await routes.refuseDelete(404)
+        do { try await library.delete("a"); XCTFail("refused") } catch AgentClientError.status(let status, _, _) { XCTAssertEqual(status, 404) }
+        let state = await library.current
+        XCTAssertEqual(state.widgets.map(\.id), ["a"])
+    }
 }
 
 actor FakeWidgetRoutes: WidgetRoutes {
     private var held: [Widget] = []
-    private var refusing = false
+    private var refusing: Int?
     private(set) var deleted: [String] = []
 
     func set(_ widgets: [Widget]) { held = widgets }
-    func refuseDelete() { refusing = true }
+    func refuseDelete(_ status: Int = 403) { refusing = status }
 
     func widgets() async throws -> [Widget] { Widget.sorted(held) }
     func widget(_ id: String) async throws -> Widget? { held.first { $0.id == id } }
     func deleteWidget(_ id: String, mutationId: String) async throws {
         deleted.append(id)
-        if refusing { throw AgentClientError.status(403, code: "forbidden", message: "No") }
+        if let refusing { throw AgentClientError.status(refusing, code: "refused", message: "No") }
     }
 }

@@ -7,7 +7,8 @@ import UltraView
 /// A widget pinned in the new sidebar's list or standing in its recents:
 /// its live card, the card's full width (`SidebarLayout.Kind.card`). A tap
 /// opens it on the Widgets page; a hold shows its menu (Unpin, Remove from
-/// sidebar), as a row's does.
+/// sidebar, Delete widget), and held and moved it is carried as a row is.
+/// The card's own buttons keep their taps: a press on one is never a hold.
 @MainActor
 final class SidebarWidgetCardItem: ListRow {
     let identity: String
@@ -28,9 +29,13 @@ final class SidebarWidgetCardItem: ListRow {
 }
 
 @MainActor
-final class SidebarWidgetCardView: ListRowView {
+final class SidebarWidgetCardView: ListRowView, UIGestureRecognizerDelegate {
     private(set) var item: SidebarWidgetCardItem
     private let block = GenUIBlockView()
+    /// Carried: its place stays, empty, where it will land.
+    var isCarried = false {
+        didSet { block.alpha = isCarried ? 0 : 1 }
+    }
 
     init(item: SidebarWidgetCardItem) {
         self.item = item
@@ -38,9 +43,11 @@ final class SidebarWidgetCardView: ListRowView {
         addSubview(block)
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         tap.cancelsTouchesInView = false
+        tap.delegate = self
         addGestureRecognizer(tap)
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
         hold.minimumPressDuration = 0.5
+        hold.delegate = self
         addGestureRecognizer(hold)
         isAccessibilityElement = true
         accessibilityTraits = .button
@@ -74,8 +81,22 @@ final class SidebarWidgetCardView: ListRowView {
     @objc private func tapped() { item.owner?.tapTile(item.entry.row) }
 
     @objc private func held(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else { return }
-        item.owner?.openCardHold(block, row: item.entry.row)
+        guard gesture.state == .began, let owner = item.owner else { return }
+        owner.openCardHold(block, row: item.entry.row, at: gesture.location(in: owner))
     }
+
+    /// A press on one of the card's buttons or links is that element's
+    /// alone: Gen UI draws them as pressable views that say they are one.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var view = touch.view
+        while let at = view, at !== self {
+            if at is UIControl || !at.accessibilityTraits.isDisjoint(with: [.button, .link]) { return false }
+            view = at.superview
+        }
+        return true
+    }
+
+    /// Its hold runs beside the list's, which carries it once the finger moves.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 #endif

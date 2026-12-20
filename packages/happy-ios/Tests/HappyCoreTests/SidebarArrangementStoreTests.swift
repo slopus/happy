@@ -130,6 +130,26 @@ final class SidebarArrangementStoreTests: XCTestCase {
         await eventually { await server.reads > readsBefore }
     }
 
+    /// A drag set down sends one move with its widget and the item above it,
+    /// and is put back when the server refuses it.
+    func testADraggedEntryShowsAtOnceAndGoesBackWhenRefused() async {
+        let server = Server(layout: sidebar)
+        let store = store(server)
+        await store.start()
+        await store.setOnline(true)
+        await eventually { await store.current.loaded }
+        await server.fail([AgentClientError.status(409, code: "too_many_pinned", message: "Too many")])
+        await store.itemMove("task:landing", widgetId: "pins", after: .after("nav:activity"))
+        await eventually { await store.current.failure != nil }
+        let sent = await server.sent.last?.body
+        XCTAssertEqual(sent?["item"], "task:landing")
+        XCTAssertEqual(sent?["widgetId"], "pins")
+        XCTAssertEqual(sent?["afterItem"], "nav:activity")
+        let state = await store.current
+        XCTAssertEqual(state.space.widgets.first { $0.id == "pins" }?.items, ["nav:activity", "nav:artifacts"], "put back")
+        XCTAssertEqual(state.space.recents, ["task:landing", "task:crash"])
+    }
+
     func testAnOlderReadNeverPutsBackWhatAChangeMoved() async {
         let server = Server(layout: SidebarArrangementTests.sidebar(revision: 5))
         await server.answering { _ in

@@ -12,4 +12,5 @@
     <string name="widgets_removed">小工具已刪除：%1$s</string>
     <string name="widgets_removed_unnamed">小工具已刪除</string>
     <string name="widgets_open">在小工具中開啟</string>
+    <string name="widgets_delete_widget">刪除小工具</string>
 </resources>

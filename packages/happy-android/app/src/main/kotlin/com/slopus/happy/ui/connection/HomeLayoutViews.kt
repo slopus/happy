@@ -352,8 +352,9 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
 
 /**
  * A widget pinned in a list widget: its live card, full width, a card of its
- * own. A tap opens it on the Widgets page; a hold offers its menu, and held
- * and moved it is carried, as a row is ([HomeLayout]).
+ * own. Its buttons work as on its page; a tap anywhere else opens it on the
+ * Widgets page, and a hold offers its menu. Held and moved it is carried as
+ * its compact row ([HomeLayout.pickup]), however tall the card.
  */
 @Composable
 internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, modifier: Modifier = Modifier, onOpen: () -> Unit) {
@@ -368,17 +369,17 @@ internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, mod
             .graphicsLayer { alpha = if (layout?.hides(item.key) == true) 0f else 1f }
             .testTag(AgentHomeTags.row(item.key)),
     ) {
-        com.slopus.happy.ui.widgets.WidgetCard(widget, Modifier.fillMaxWidth())
-        // The card is looked at here, not used: its whole face opens it.
+        // The card's own buttons take their taps first; what they leave opens it or holds it.
         Box(
             Modifier
-                .matchParentSize()
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(HomeCardSpec.radius))
                 .combinedClickable(
                     role = Role.Button,
                     onLongClick = layout?.takeIf { it.keyOf(item.key) != null }?.let {
                         {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            layout.cardHeld = layout.keyOf(item.key)
                             menu = true
                         }
                     },
@@ -386,7 +387,7 @@ internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, mod
                 )
                 .semantics { contentDescription = widget.name }
                 .testTag(com.slopus.happy.ui.widgets.WidgetTags.entry(widget.id)),
-        )
+        ) { com.slopus.happy.ui.widgets.WidgetCard(widget, Modifier.fillMaxWidth()) }
         if (layout != null) ActionMenu(menu, remember(menu) { if (menu) layout.holdActions(item.key) else emptyList() }) { menu = false }
     }
 }

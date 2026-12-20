@@ -12,4 +12,5 @@
     <string name="widgets_removed">Виджет удалён: %1$s</string>
     <string name="widgets_removed_unnamed">Виджет удалён</string>
     <string name="widgets_open">Открыть в виджетах</string>
+    <string name="widgets_delete_widget">Удалить виджет</string>
 </resources>

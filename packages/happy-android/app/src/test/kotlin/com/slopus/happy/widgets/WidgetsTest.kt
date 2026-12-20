@@ -12,7 +12,10 @@ import com.slopus.happy.sidebar.SidebarWidget
 import com.slopus.happy.sidebar.SidebarWidgetKind
 import com.slopus.happy.ui.connection.AgentHomeItem
 import com.slopus.happy.ui.connection.HomeLayoutBlocks
+import com.slopus.happy.ui.connection.HomeLayoutSection
+import com.slopus.happy.ui.connection.homeLayoutDrop
 import com.slopus.happy.ui.connection.homeLayoutItems
+import com.slopus.happy.ui.connection.moved
 import com.slopus.happy.ui.connection.homeLayoutSections
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -122,6 +125,39 @@ class WidgetsTest {
         assertNull(parse(null).widget)
     }
 
+    @Test fun onlyItsCreatorOrAnOwnerIsOfferedDeleteInTheSidebar() {
+        val state = WidgetsState(true, listOf(Widget.parse(served(id = "w1", createdBy = "u-1"))!!))
+        assertEquals("w1", state.deletable("widget:w1", "u-1", owner = false, gated = true)?.id)
+        assertNull(state.deletable("widget:w1", "u-2", owner = false, gated = true))
+        assertEquals("w1", state.deletable("widget:w1", "u-2", owner = true, gated = true)?.id)
+        assertEquals("a server that gates nothing", "w1", state.deletable("widget:w1", null, owner = false, gated = false)?.id)
+        assertNull("only a widget's entry", state.deletable("bot:w1", "u-1", owner = true, gated = true))
+        assertNull(state.deletable("widget:gone", "u-1", owner = true, gated = true))
+    }
+
+    /** Where a carried widget is set down is told as its widget and the placed item above it there. */
+    @Test fun aCarriedWidgetIsToldAsItsWidgetAndTheItemAboveIt() {
+        val space = SidebarSpace(
+            "s", "Home",
+            listOf(
+                SidebarWidget("l", SidebarWidgetKind.List, listOf("nav:activity", "widget:w1", "bot:a", "task:1")),
+                SidebarWidget("i", SidebarWidgetKind.Icons, listOf("task:2")),
+            ),
+            listOf("task:3", "task:4"),
+        )
+        val all = listOf("nav:activity", "widget:w1", "bot:a", "task:1", "task:2", "task:3", "task:4")
+        val blocks = HomeLayoutBlocks(all.associateWith { listOf<AgentFeedRow>(AgentFeedRow.Plugins) }, emptyList())
+        val sections = homeLayoutSections(space, blocks)
+        fun drop(section: String, index: Int) = homeLayoutDrop(space, sections.moved("widget:w1", section, index), "widget:w1")
+        assertEquals("l" to null, drop("l", 0))
+        assertEquals("the middle", "l" to "bot:a", drop("l", 2))
+        assertEquals("the end", "l" to "task:1", drop("l", 3))
+        assertEquals("another widget", "i" to "task:2", drop("i", 1))
+        assertEquals("the recents: unpinned", null to "task:3", drop(HomeLayoutSection.RECENTS, 1))
+        assertEquals(null to null, drop(HomeLayoutSection.RECENTS, 0))
+        assertNull(homeLayoutDrop(space, sections, "widget:nowhere"))
+    }
+
     @Test fun whatAChatShowsFollowsTheStore() {
         val widget = Widget.parse(served(id = "w1"))!!
         assertEquals(WidgetShown.Unserved, WidgetShown.of("w1", null))
@@ -198,13 +234,18 @@ class WidgetsTest {
             assertEquals(403, e.status)
         }
         assertEquals(listOf("a", "b"), store.state.value!!.widgets.map { it.id })
-        // Already gone on the server: done.
+        // A 404 is a refusal too: back, and said.
         server.refuseDelete = 404
-        store.delete("b")
-        assertEquals(listOf("a"), store.state.value!!.widgets.map { it.id })
+        try {
+            store.delete("b")
+            fail("a 404 is thrown")
+        } catch (e: AgentApiException) {
+            assertEquals(404, e.status)
+        }
+        assertEquals(listOf("a", "b"), store.state.value!!.widgets.map { it.id })
         server.refuseDelete = null
         store.delete("a")
-        assertTrue(store.state.value!!.widgets.isEmpty())
+        assertEquals(listOf("b"), store.state.value!!.widgets.map { it.id })
         assertTrue("DELETE /v0/widgets/a" in server.asked)
     }
 }

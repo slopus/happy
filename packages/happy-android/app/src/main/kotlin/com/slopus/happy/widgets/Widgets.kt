@@ -122,6 +122,16 @@ data class WidgetEvent(val widgetId: String, val version: String?, val deleted: 
 @Immutable
 data class WidgetsState(val loaded: Boolean = false, val widgets: List<Widget> = emptyList()) {
     fun widget(id: String): Widget? = widgets.firstOrNull { it.id == id }
+
+    /**
+     * The widget sidebar [item] names, where the person may delete it (its
+     * creator, or a server owner; anyone where the server [gated] nothing):
+     * what offers "Delete widget" in its sidebar menu.
+     */
+    fun deletable(item: String, userId: String?, owner: Boolean, gated: Boolean): Widget? {
+        val widget = Widget.idOf(item)?.let(::widget) ?: return null
+        return widget.takeIf { !gated || it.deletableBy(userId, owner) }
+    }
 }
 
 /** What a chat draws for a widget an agent presented. */
@@ -186,7 +196,10 @@ class WidgetStore(
         gone.clear()
     }
 
-    /** Deletes [id]: gone at once, back where the server refuses (and the refusal thrown). */
+    /**
+     * Deletes [id] under one mutation ID: gone at once, back where the
+     * server refuses (403, or 404 too), and the refusal thrown.
+     */
     suspend fun delete(id: String) {
         val held = lock.withLock {
             val held = stateFlow.value?.widget(id) ?: return
@@ -197,7 +210,6 @@ class WidgetStore(
         try {
             request("DELETE", "${Widget.PATH}/${AgentClient.escape(id)}", buildJsonObject { put("mutationId", mutationId()) })
         } catch (e: AgentApiException) {
-            if (e.status == 404) return
             lock.withLock {
                 gone -= id
                 stateFlow.value?.let { state -> if (state.widget(id) == null) stateFlow.value = state.copy(widgets = Widget.sorted(state.widgets + held)) }

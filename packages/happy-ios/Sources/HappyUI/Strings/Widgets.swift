@@ -9,6 +9,7 @@ extension Strings {
         static let addToSidebar = "Add to sidebar"
         static let removeFromSidebar = "Remove from sidebar"
         static let delete = "Delete"
+        static let deleteWidget = "Delete widget"
         static func deleteConfirm(_ name: String) -> String { "Delete \u{201C}\(name)\u{201D}?" }
         static let deleteBody = "It goes for everyone on the server, from every sidebar too."
         static let deleteFailed = "Couldn't delete the widget"

@@ -135,6 +135,17 @@ fun homeLayoutAfter(space: SidebarSpace, section: HomeLayoutSection, moved: Stri
     return null
 }
 
+/**
+ * The move a carried [key] set down where [sections] now show it sends
+ * (`POST /v0/sidebar/entries/move`): the widget it stands in (null for the
+ * recents, which unpins it) and the placed item above it there (null: first).
+ * Null where it stands nowhere.
+ */
+fun homeLayoutDrop(space: SidebarSpace, sections: List<HomeLayoutSection>, key: String): Pair<String?, String?>? {
+    val section = sections.firstOrNull { key in it.keys } ?: return null
+    return section.widget?.id to homeLayoutAfter(space, section, key)
+}
+
 /** [sections] with [key] taken out of wherever it stands and put in [sectionId] at [index]. */
 fun List<HomeLayoutSection>.moved(key: String, sectionId: String, index: Int): List<HomeLayoutSection> {
     val without = map { if (key in it.keys) it.copy(keys = it.keys - key) else it }
