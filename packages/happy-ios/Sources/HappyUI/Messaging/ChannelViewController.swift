@@ -714,7 +714,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let guide = keyboardTracker.frame.minY
         let safe = LayoutInsets(view.safeAreaInsets)
         let rest = keyboardTop ?? (guide < view.bounds.maxY - safe.bottom - 0.5 ? guide : .greatestFiniteMagnitude)
-        let compact = ChatScreenLayout.compacts(size: view.bounds.size, safeArea: safe, keyboardTop: rest, maxContentWidth: maxWidth, restingCardHeight: card.restingHeight(fitting:))
+        let compact = compactCard(rest: rest)
         if card.configuration.compact != compact { card.configuration.compact = compact }
         keyboard?.prepareLayout(guideTop: guide)
         let top = keyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guide) : nil } ?? rest
@@ -802,6 +802,17 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     // MARK: Reading
 
     private func scrolled() {
+        // Away with the keyboard down, then back at the newest: it opens.
+        if !scrolledAway, transcript.list.isTracking || transcript.list.isDecelerating, !card.isTextFocused,
+           transcript.distanceFromNewest > ChatScreenLayout.scrolledAway {
+            scrolledAway = true
+            scrolledBack = false
+            reshapeCard()
+        } else if scrolledAway, transcript.followsNewest {
+            scrolledAway = false
+            scrolledBack = true
+            reshapeCard()
+        }
         headerScrim.presence = HeaderScrim.presence(scrolledUnder: transcript.distanceFromOldest)
         placeSticky()
         readLinkPreviews()
@@ -843,7 +854,37 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     // MARK: Composer
 
+
+    /// A phone's one-row card, until focus, text or pictures open it (or
+    /// any screen's, where the room above the keyboard at `rest` is too
+    /// short).
+    private func compactCard(rest: CGFloat) -> Bool {
+        let short = ChatScreenLayout.compacts(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboardTop: rest, maxContentWidth: ContentWidth.maxWidth, restingCardHeight: card.restingHeight(fitting:))
+        return ChatScreenLayout.compactCard(short: short, large: traitCollection.userInterfaceIdiom == .pad || ChatScreenLayout.isLarge(view.bounds.size), focused: card.isTextFocused, hasContent: !card.isEmpty || !card.configuration.attachments.isEmpty, scrolledBack: scrolledBack)
+    }
+
+    /// The person scrolled away from the newest row with the keyboard down.
+    private var scrolledAway = false
+    /// The person scrolled back down to the newest row: the card opens
+    /// until they scroll away again or leave it.
+    private var scrolledBack = false
+
+    /// Opens or closes the one-row card as focus and text come and go.
+    private var cardOpened = false
+    private func reshapeCard() {
+        let opened = card.isTextFocused || !card.isEmpty || !card.configuration.attachments.isEmpty || scrolledBack
+        guard opened != cardOpened else { return }
+        cardOpened = opened
+        UIView.animate(withDuration: 0.2) { self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
+    }
+
+    func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
+        if !card.isTextFocused { scrolledBack = false }
+        reshapeCard()
+    }
+
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
+        reshapeCard()
         updatePrimary()
         mentions.update(units: card.textUnits, selection: card.selectedRange)
         if !restoringDraft {

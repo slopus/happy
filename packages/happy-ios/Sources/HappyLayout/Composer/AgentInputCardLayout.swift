@@ -143,10 +143,11 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         /// the text wraps clear of the circle, so the newest words show.
         public var recording: Bool
 
-        /// The compact card's options button: there whenever a chip is, or
-        /// the way back to the full card.
+        /// The compact card's options button: only the way back to the full
+        /// card (`offersRowToggle`). The chips are the full card's; the one
+        /// row is add, the text and send.
         public var showsOptions: Bool {
-            offersRowToggle || !zenMode && (permission != nil || model != nil || effort != nil)
+            offersRowToggle
         }
 
         public init(
@@ -315,15 +316,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
                 textPaddingBottom = metrics.inputPaddingBottom
             }
             self.text = textFrame
-            if input.offersExpand, textScrolls {
-                let size = metrics.primaryActionSize
-                let expand = CGRect(x: inputContainer.maxX - size, y: inputContainer.minY, width: size, height: size)
-                self.expand = expand
-                textTrailingInset = max(0, self.text.maxX - expand.minX)
-            } else {
-                expand = nil
-                textTrailingInset = 0
-            }
+            // The full-screen editor is the full card's; the one row has none.
+            expand = nil
+            textTrailingInset = 0
             // The buttons stand where they do beside one line, however
             // many the text grows to.
             let centreY = y + containerHeight - minimum / 2

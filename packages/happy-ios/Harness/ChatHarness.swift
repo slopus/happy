@@ -853,6 +853,9 @@ final class ChatScrollProbe: NSObject {
         // How far over the keyboard (or the safe area) the dock stands: the
         // agents' card keeps the gap under it (`ChatScreenLayout`).
         if let agent = chat as? ChatViewController {
+            // The composer's shape (`ComposerOneRowUITests`) and where it stands.
+            value["composerOneRow"] = agent.card.configuration.compact
+            value["card"] = rect(agent.card.convert(agent.card.bounds, to: window)) as Any
             value["dockBelow"] = agent.meter.isHidden ? ChatScreenLayout.Metrics.paddingBottom : ContextMeterLayout.Metrics.height
         } else {
             value["dockBelow"] = 0

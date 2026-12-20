@@ -77,7 +77,7 @@ public struct ChatScreenLayout: Equatable, Sendable {
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, tabBar: CGFloat = 0, cardHeight: (CGFloat) -> CGFloat) {
         typealias M = Metrics
         list = Self.transcript(size: size, safeArea: safeArea)
-        let column = ChatColumn(rowWidth: size.width, maxContentWidth: maxContentWidth, sides: safeArea.evenSides)
+        let column = ChatColumn(rowWidth: size.width, maxContentWidth: maxContentWidth, sides: Self.sides(size: size, safeArea: safeArea))
         let width = max(0, column.width - 2 * M.paddingH)
         let height = cardHeight(width)
         let foot = min(keyboardTop, size.height - max(safeArea.bottom, tabBar))
@@ -98,7 +98,19 @@ public struct ChatScreenLayout: Equatable, Sendable {
     /// Where the transcript stands in a screen `size` with `safeArea`
     /// (`list`): what its rows are planned at.
     public static func transcript(size: CGSize, safeArea: LayoutInsets) -> CGRect {
-        safeArea.evenSides.sides(of: size)
+        sides(size: size, safeArea: safeArea).sides(of: size)
+    }
+
+    /// Below this width (a phone, an iPhone Duo folded) the transcript and
+    /// the card fill what the safe area leaves; at or above it (the Duo
+    /// open, an iPad) both sides give up the deeper one's inset, so they
+    /// stay centred on the screen.
+    public static let evenSidesFrom: CGFloat = 700
+
+    /// The sides the transcript and the card keep inside, the same for both
+    /// so the card lines up with the messages.
+    public static func sides(size: CGSize, safeArea: LayoutInsets) -> LayoutInsets {
+        size.width >= evenSidesFrom ? safeArea.evenSides : safeArea
     }
 
     /// The least transcript the full card may leave; under it the card is
@@ -112,6 +124,28 @@ public struct ChatScreenLayout: Equatable, Sendable {
     /// card as it is, so going compact (or typing) can't undo itself.
     public static func compacts(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, tabBar: CGFloat = 0, restingCardHeight: (CGFloat) -> CGFloat) -> Bool {
         ChatScreenLayout(size: size, safeArea: safeArea, keyboardTop: keyboardTop, meter: meter, maxContentWidth: maxContentWidth, tabBar: tabBar, cardHeight: restingCardHeight).viewport < compactBelow
+    }
+
+    /// A screen whose shorter side is at least this (an iPad, an iPhone
+    /// Duo open, either way up) keeps the full card at rest.
+    public static let largeFrom: CGFloat = 600
+
+    public static func isLarge(_ size: CGSize) -> Bool {
+        min(size.width, size.height) >= largeFrom
+    }
+
+    /// How far past the newest row the person must scroll for the card to
+    /// fold back to one row; more than the card grows by opening.
+    public static let scrolledAway: CGFloat = 160
+
+    /// Whether the card is the one-row card: on a phone, while it is left
+    /// alone (not focused, no text, no pictures) and the transcript hasn't
+    /// been scrolled back to its newest row since it was left; and on any
+    /// screen whenever the room calls for it (`short`, from `compacts`).
+    /// A `large` screen (an iPad) keeps the full card otherwise. There is
+    /// no button between the two.
+    public static func compactCard(short: Bool, large: Bool = false, focused: Bool, hasContent: Bool, scrolledBack: Bool = false) -> Bool {
+        short || !large && !focused && !hasContent && !scrolledBack
     }
 
     /// Whether the meter's row shows: whenever there is a meter, except
@@ -270,7 +304,7 @@ public struct MessageLayout: Equatable, Sendable {
         public static let marginV: CGFloat = 8
         public static let blockGap: CGFloat = 8
         /// The least room left of a person's bubble, and of their pictures.
-        public static let bubbleLeading: CGFloat = 36
+        public static let bubbleLeading: CGFloat = 16
         public static let bubblePaddingH: CGFloat = 12
         public static let bubblePaddingV: CGFloat = 10
         public static let bubbleRadius: CGFloat = 10
@@ -279,7 +313,7 @@ public struct MessageLayout: Equatable, Sendable {
         public static let messagingPaddingV: CGFloat = 5.5
         public static let messagingRadius: CGFloat = 16
         public static let messagingTightRadius: CGFloat = 6
-        public static let messagingMaxShare: CGFloat = 0.76
+        public static let messagingMaxShare: CGFloat = 0.88
         public static let messagingMaxWidth: CGFloat = 480
         /// A channel's bubble as desktop's reference sets it, by its ink at
         /// 3x: a one-line bubble 35 tall, its last baseline 12 over its foot.
@@ -392,7 +426,7 @@ public struct MessageLayout: Equatable, Sendable {
 
         /// Desktop's: 11/3 over the words and 22/3 under (its 6 and 5, by
         /// the ink: `messagingLift`) and 11 beside them, another's
-        /// bubble at most 76% of the column, the reader's own as far as 36
+        /// bubble at most 88% of the column, the reader's own as far as 16
         /// from its start, and either at most 480 wide. Others' start 48
         /// in where faces show (12, the face's 28 and 8), 20 in a DM with
         /// one other person; the reader's own all end on one line 12 from

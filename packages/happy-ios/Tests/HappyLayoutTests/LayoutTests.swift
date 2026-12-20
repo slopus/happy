@@ -376,24 +376,24 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(short.text, rect(322, 18, 40, 20))
         XCTAssertNil(short.status)
         XCTAssertEqual(short.size, CGSize(width: 390, height: 56))
-        // Long text wraps at 36 from the left, less the padding: 314.
+        // Long text wraps at 16 from the left, less the padding: 334.
         let long = MessageLayout.user(width: 390, text: text(String(repeating: "a", count: 100), lineHeight: 20), showsStatus: true)
-        XCTAssertEqual(long.bubble, rect(38, 8, 336, 80))
-        XCTAssertEqual(long.text, rect(50, 18, 312, 60))
+        XCTAssertEqual(long.bubble, rect(22, 8, 352, 80))
+        XCTAssertEqual(long.text, rect(34, 18, 328, 60))
         XCTAssertEqual(long.status, rect(16, 90, 358, 14))
         XCTAssertEqual(long.size.height, 112)
         XCTAssertNil(long.foldControl)
     }
 
-    /// As wide as Telegram's on a phone: 36 clear at the left, our 16 at
-    /// the right; a picture sent alone reaches as far.
+    /// Wider than Telegram's on a phone: 16 clear at either side; a
+    /// picture sent alone reaches as far.
     func testAPersonsBubbleReachesTelegramsWidth() {
-        for (width, bubble) in [(375, 323), (402, 350), (440, 388)] as [(CGFloat, CGFloat)] {
+        for (width, bubble) in [(375, 343), (402, 370), (440, 408)] as [(CGFloat, CGFloat)] {
             let layout = MessageLayout.user(width: width, text: block(height: 24), showsStatus: false)
-            XCTAssertEqual(layout.bubble, rect(36, 8, bubble, 44), "at \(width)")
-            XCTAssertEqual(layout.text, rect(48, 18, bubble - 24, 24), "at \(width)")
+            XCTAssertEqual(layout.bubble, rect(16, 8, bubble, 44), "at \(width)")
+            XCTAssertEqual(layout.text, rect(28, 18, bubble - 24, 24), "at \(width)")
             let picture = MessageLayout.user(width: width, text: nil, pictures: [MediaFlow.Image(width: 4000, height: 2000, scale: nil)], showsStatus: false)
-            XCTAssertEqual(picture.pictures, [rect(36, 8, bubble, bubble / 2)], "at \(width)")
+            XCTAssertEqual(picture.pictures, [rect(16, 8, bubble, bubble / 2)], "at \(width)")
         }
     }
 
@@ -411,8 +411,8 @@ final class LayoutTests: XCTestCase {
                 showsStatus: false
             )
         }
-        // 375: 37 a line, 122 lines; 402: 40, 113; 440: 45, 100.
-        for (width, x, line, lines) in [(375, 39, 296, 122), (402, 42, 320, 113), (440, 40, 360, 100)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+        // 375: 39 a line, 116 lines; 402: 43, 105; 440: 48, 94.
+        for (width, x, line, lines) in [(375, 23, 312, 116), (402, 18, 344, 105), (440, 16, 384, 94)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
             let closed = layout(width, opened: false)
             XCTAssertTrue(closed.cut)
             XCTAssertEqual(closed.bubble, rect(x, 8, line + 24, 1724), "at \(width)")
@@ -428,15 +428,15 @@ final class LayoutTests: XCTestCase {
         }
         // What desktop folds, and a message right at the limit, show whole:
         // 30 lines and exactly 70 at 402.
-        for (count, lines) in [(1200, 30), (2800, 70)] as [(Int, CGFloat)] {
+        for (count, lines) in [(1290, 30), (3010, 70)] as [(Int, CGFloat)] {
             let whole = layout(402, opened: false, String(repeating: "a", count: count))
             XCTAssertFalse(whole.cut, "\(count)")
             XCTAssertNil(whole.foldControl, "\(count)")
-            XCTAssertEqual(whole.bubble, rect(42, 8, 344, lines * 24 + 20), "\(count)")
-            XCTAssertEqual(whole.text, rect(54, 18, 320, lines * 24), "\(count)")
+            XCTAssertEqual(whole.bubble, rect(18, 8, 368, lines * 24 + 20), "\(count)")
+            XCTAssertEqual(whole.text, rect(30, 18, 344, lines * 24), "\(count)")
         }
         // One line more folds.
-        XCTAssertTrue(layout(402, opened: false, String(repeating: "a", count: 2801)).cut)
+        XCTAssertTrue(layout(402, opened: false, String(repeating: "a", count: 3011)).cut)
         // Cut, it keeps the whole text's width: a wider line further down
         // doesn't widen it on opening.
         let narrowTop = MessageLayout.user(

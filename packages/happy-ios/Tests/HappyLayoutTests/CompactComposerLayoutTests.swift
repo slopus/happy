@@ -5,8 +5,8 @@ import CoreGraphics
 import HappyLayout
 import XCTest
 
-/// The compact card (the text in the action row, the chips behind an
-/// options button) and when the chat's screen asks for it.
+/// The compact card (add, the text and send in one row; the chips are the
+/// full card's) and when the chat's screen asks for it.
 final class CompactComposerLayoutTests: XCTestCase {
     /// A phone held sideways: 874 wide, the card 8 in from each side.
     private let width: CGFloat = 858
@@ -28,14 +28,14 @@ final class CompactComposerLayoutTests: XCTestCase {
         ))
     }
 
-    func testOneRowIsAddTextOptionsAndSend() throws {
+    func testOneRowIsAddTextAndSend() throws {
         let layout = card()
         XCTAssertEqual(layout.size, CGSize(width: width, height: 60))
         XCTAssertEqual(card(compact: false).size.height, 102)
         XCTAssertEqual(layout.add, CGRect(x: 10, y: 9, width: 42, height: 42))
-        XCTAssertEqual(layout.inputContainer, CGRect(x: 54, y: 8, width: 700, height: 44))
-        XCTAssertEqual(layout.text, CGRect(x: 62, y: 15, width: 684, height: 30))
-        XCTAssertEqual(layout.options, CGRect(x: 756, y: 9, width: 42, height: 42))
+        XCTAssertEqual(layout.inputContainer, CGRect(x: 54, y: 8, width: 742, height: 44))
+        XCTAssertEqual(layout.text, CGRect(x: 62, y: 15, width: 726, height: 30))
+        XCTAssertNil(layout.options, "no settings in the one row")
         XCTAssertEqual(layout.primary, CGRect(x: 806, y: 9, width: 42, height: 42))
         XCTAssertEqual(layout.middleContent, .init())
         XCTAssertNil(card(compact: false).options)
@@ -50,15 +50,15 @@ final class CompactComposerLayoutTests: XCTestCase {
         XCTAssertEqual(AgentInputCardLayout.textWidth(full), card(compact: false).text.width)
     }
 
-    /// The compact card's text ends before options, clear of the
-    /// recording circle on send already: dictating changes nothing.
-    func testDictatingLeavesTheCompactTextAsItIs() {
+    /// The compact card's text runs to send's margin; dictating, it wraps
+    /// clear of the recording circle on send, as the full card's does.
+    func testDictatingKeepsTheCompactTextClearOfTheCircle() {
         var input = AgentInputCardLayout.Input(width: width, textContentHeight: 0, hasText: false, showsAdd: true,
                                                model: .init(labelSize: .zero), compact: true)
-        let resting = AgentInputCardLayout(input).text
+        XCTAssertEqual(AgentInputCardLayout.textWidth(input), 726)
         input.recording = true
-        XCTAssertEqual(AgentInputCardLayout(input).text, resting)
-        XCTAssertEqual(AgentInputCardLayout.textWidth(input), 684)
+        XCTAssertEqual(AgentInputCardLayout(input).text.width, 702)
+        XCTAssertEqual(AgentInputCardLayout.textWidth(input), 702)
     }
 
     func testNoChipsNoOptionsButton() {
@@ -76,7 +76,6 @@ final class CompactComposerLayoutTests: XCTestCase {
         XCTAssertNil(two.expand)
         // The buttons keep to the row's foot.
         XCTAssertEqual(two.primary.midY, two.inputContainer.maxY - 22)
-        XCTAssertEqual(two.options?.midY, two.primary.midY)
 
         XCTAssertEqual(two.textPaddingTop, 4)
         XCTAssertEqual(two.textPaddingBottom, 4)
@@ -91,10 +90,9 @@ final class CompactComposerLayoutTests: XCTestCase {
         XCTAssertEqual(three.textPaddingTop, 0)
         XCTAssertEqual(three.textPaddingBottom, 0)
         XCTAssertEqual(card(text: 8 * 22 + 8, hasText: true, compact: false).textPaddingTop, 4, "the full card keeps its padding")
-        let expand = try XCTUnwrap(three.expand)
-        XCTAssertEqual(expand.maxX, three.inputContainer.maxX)
-        XCTAssertLessThan(expand.maxX, try XCTUnwrap(three.options).minX)
-        XCTAssertGreaterThan(three.textTrailingInset, 0)
+        // No full-screen editor's button in the one row.
+        XCTAssertNil(three.expand)
+        XCTAssertEqual(three.textTrailingInset, 0)
     }
 
     /// The "+" sheet's caption: the row alone, text and send, growing to

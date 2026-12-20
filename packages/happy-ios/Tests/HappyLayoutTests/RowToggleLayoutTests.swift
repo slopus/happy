@@ -75,4 +75,39 @@ final class EvenSidesLayoutTests: XCTestCase {
         let narrow = ChatScreenLayout(size: size, safeArea: bar, keyboardTop: size.height, maxContentWidth: 400) { _ in 100 }
         XCTAssertEqual(narrow.card.midX, size.width / 2)
     }
+
+    func testANarrowScreenFillsTheWidthTheBarLeaves() {
+        // An iPhone Duo folded, its bar on the right.
+        let size = CGSize(width: 466, height: 678)
+        let bar = LayoutInsets(top: 0, left: 0, bottom: 20, right: 64)
+        let screen = ChatScreenLayout(size: size, safeArea: bar, keyboardTop: size.height) { _ in 100 }
+        XCTAssertEqual(screen.list, CGRect(x: 0, y: 0, width: 402, height: 678))
+        // The card lines up with the messages.
+        XCTAssertEqual(screen.card, CGRect(x: 8, y: 550, width: 386, height: 100))
+    }
+}
+
+/// The one-row card at rest on a phone; focus, text, pictures or a scroll
+/// back to the newest row open it, and a screen too short for the full
+/// card keeps it.
+final class CompactCardTests: XCTestCase {
+    func testTheCardOpensOnFocusOrContent() {
+        XCTAssertTrue(ChatScreenLayout.compactCard(short: false, focused: false, hasContent: false))
+        XCTAssertFalse(ChatScreenLayout.compactCard(short: false, focused: true, hasContent: false))
+        XCTAssertFalse(ChatScreenLayout.compactCard(short: false, focused: false, hasContent: true))
+        XCTAssertFalse(ChatScreenLayout.compactCard(short: false, focused: false, hasContent: false, scrolledBack: true))
+        XCTAssertTrue(ChatScreenLayout.compactCard(short: true, focused: true, hasContent: true))
+    }
+
+    func testTheDuoOpenIsLargeEitherWayUpAndFoldedIsNot() {
+        XCTAssertTrue(ChatScreenLayout.isLarge(CGSize(width: 951, height: 669)))
+        XCTAssertTrue(ChatScreenLayout.isLarge(CGSize(width: 669, height: 951)))
+        XCTAssertFalse(ChatScreenLayout.isLarge(CGSize(width: 466, height: 678)))
+        XCTAssertFalse(ChatScreenLayout.isLarge(CGSize(width: 956, height: 440)))
+    }
+
+    func testALargeScreenKeepsTheFullCardUnlessShort() {
+        XCTAssertFalse(ChatScreenLayout.compactCard(short: false, large: true, focused: false, hasContent: false))
+        XCTAssertTrue(ChatScreenLayout.compactCard(short: true, large: true, focused: false, hasContent: false))
+    }
 }

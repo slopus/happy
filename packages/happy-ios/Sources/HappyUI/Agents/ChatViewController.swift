@@ -1181,29 +1181,24 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
     }
 
-    /// Where there is room for either card (an iPad, an iPhone Duo), the
-    /// person picks the one-row card or the full one (the card's collapse
-    /// button, and the options menu's way back), remembered across chats.
-    /// A phone keeps the card the room decides (`compacts`), and so does
-    /// any screen while the room decides it.
-    private var offersRowToggle: Bool {
-        traitCollection.userInterfaceIdiom == .pad || hasVerticalBar
+    /// Focus, text, pictures or a scroll back to the newest row open the
+    /// phone's one-row card into the full one; an iPad or an open iPhone Duo
+    /// keeps the full card.
+    private func compactCard(short: Bool) -> Bool {
+        ChatScreenLayout.compactCard(
+            short: short,
+            large: traitCollection.userInterfaceIdiom == .pad || ChatScreenLayout.isLarge(view.bounds.size),
+            focused: card.isTextFocused,
+            hasContent: !card.isEmpty || !card.configuration.attachments.isEmpty,
+            scrolledBack: scrolledBack
+        )
     }
 
-    private static let oneRowKey = "happy.composer.oneRow"
-    private var prefersOneRow: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.oneRowKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.oneRowKey) }
-    }
-
-    /// iOS 27.1 stands the status bar up the window's side on a device
-    /// that has one (an iPhone Duo, folded or open).
-    private var hasVerticalBar: Bool {
-        #if compiler(>=6.4.1)
-        if #available(iOS 27.1, *) { return traitCollection.verticalBarEdge != .unspecified }
-        #endif
-        return false
-    }
+    /// The person scrolled back down to the newest row: the card opens
+    /// until they scroll away again or leave it.
+    private var scrolledBack = false
+    /// The person scrolled away from the newest row with the keyboard down.
+    private var scrolledAway = false
 
     /// Steve's OK, in the conversation of 2026-10-30 (AGENTS.md rule 9):
     /// a phone held sideways with the keyboard up and the card compact
@@ -2637,9 +2632,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // From where the keyboard rests, not the finger dragging it: the
         // card keeps its shape through a drag and changes once it settles.
         let short = compacts
-        let toggles = offersRowToggle && !short
-        let compact = short || toggles && prefersOneRow
-        card.configuration.offersRowToggle = toggles
+        let compact = compactCard(short: short)
         card.configuration.compact = compact
         let guideTop = keyboardTracker.frame.minY
         ultraKeyboard?.prepareLayout(guideTop: guideTop)
@@ -2649,7 +2642,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             // the keyboard, or the guide under the system's own dismissal.
             keyboardTop: ultraKeyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guideTop) : nil }
                 ?? (fingerOnKeyboard ? guideTop : keyboardTop),
-            meter: ChatScreenLayout.showsMeter(hasGauge: gauge != nil, compact: compact),
+            // The one-row card at rest keeps the meter; only a short screen drops it.
+            meter: ChatScreenLayout.showsMeter(hasGauge: gauge != nil, compact: short),
             maxContentWidth: ContentWidth.maxWidth,
             tabBar: tabBarHeight
         ) { [card] width in card.height(fitting: width) }
@@ -3593,6 +3587,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
 extension ChatViewController: AgentInputCardDelegate {
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
+        reshapeCard()
         updatePrimary()
         newTab?.textChanged()
         updateSlash()
@@ -3636,8 +3631,15 @@ extension ChatViewController: AgentInputCardDelegate {
         present(editor, animated: true)
     }
 
-    func agentInputCardDidToggleRow(_ card: AgentInputCardView) {
-        prefersOneRow.toggle()
+    func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
+        if !card.isTextFocused { scrolledBack = false }
+        reshapeCard()
+    }
+
+    /// The one-row card opens on focus, the first character or a scroll
+    /// back to the newest row, and closes once it is left empty.
+    private func reshapeCard() {
+        guard card.configuration.compact != compactCard(short: compacts) else { return }
         UIView.animate(withDuration: 0.2) { self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
     }
 
@@ -4073,6 +4075,21 @@ extension ChatViewController: AgentChatTranscriptHost {
         #if DEBUG || HAPPY_FIXTURES
         GymFrameMeter.noteScroll()
         #endif
+        // Scrolled away the card goes to one row; brought back to the
+        // newest row (a drag, a fling or the jump button) it opens. Away
+        // while the keyboard is up (pulling it down) doesn't count, and
+        // away is well past the newest row, so the card's own growth
+        // can't undo it.
+        if !scrolledAway, ultra.list.isTracking || ultra.list.isDecelerating, !card.isTextFocused,
+           ultra.distanceFromNewest > ChatScreenLayout.scrolledAway {
+            scrolledAway = true
+            scrolledBack = false
+            reshapeCard()
+        } else if scrolledAway, ultra.followsNewest {
+            scrolledAway = false
+            scrolledBack = true
+            reshapeCard()
+        }
         followsNewest = ultra.followsNewest
         updateHeaderEdge()
         updatePreviewFade()
