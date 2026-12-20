@@ -262,6 +262,12 @@ final class HoldOverlay: UIView, UIGestureRecognizerDelegate {
         !((preview as? HoldPreview)?.holdPreviewMoving ?? false)
     }
 
+    /// The conversation's own drag takes the touch as it lands; the tap
+    /// still fails by itself once the finger moves.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+
     override func accessibilityPerformEscape() -> Bool {
         close(animated: true)
         return true
