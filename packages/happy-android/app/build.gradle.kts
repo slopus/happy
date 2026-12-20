@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -140,6 +141,16 @@ fun signingKey(variant: String): SigningKey? {
 // and for which ratex has no build; nor JNA's armeabi and mips, which no API 26 device runs.
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
+// The app's languages, as BCP 47 tags: Languages.supported, res/xml/locales_config.xml
+// and the values-* string resources say the same ten (checkTranslations).
+val appLocales = listOf("en", "ru", "pl", "es", "it", "pt", "ca", "zh-Hans", "zh-Hant", "ja")
+/** A tag's resource qualifier: `zh-Hans` -> `b+zh+Hans`. */
+fun resourceQualifier(tag: String): String = if ('-' in tag) "b+" + tag.replace('-', '+') else tag
+val translationLintChecks = listOf(
+    "MissingTranslation", "ExtraTranslation", "MissingQuantity", "ImpliedQuantity", "PluralsCandidate",
+    "StringFormatMatches", "StringFormatInvalid", "StringFormatCount", "SetTextI18n", "HardcodedText",
+)
+
 val releaseKey = signingKey("release")
 val previewKey = signingKey("preview")
 
@@ -246,6 +257,24 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // The ten languages and nothing else: dependencies' other translations would make
+    // Android think the app speaks them (and pick their words for parts of the screen).
+    androidResources {
+        localeFilters += appLocales.map(::resourceQualifier)
+    }
+
+    // The translation gate (AGENTS.md, Localization): each of these is an error, and every
+    // assemble and bundle runs lint<Variant> (below), so a missing, extra or mismatched
+    // translation fails the build. Lint here checks only these, so it takes about a minute;
+    // -Phappy.lint=all runs every check.
+    lint {
+        error += translationLintChecks
+        if (providers.gradleProperty("happy.lint").orNull != "all") checkOnly += translationLintChecks
+        abortOnError = true
+        checkDependencies = false
+        ignoreTestSources = true
     }
 
     // The language picker switches locale in the app (ui/settings/LocalizedContent.kt),
@@ -547,6 +576,103 @@ for (variant in listOf("Release", "Preview")) {
         report.set(layout.buildDirectory.file("reports/verify${variant}CallsCoreAbis.txt"))
     }
     tasks.matching { it.name == "assemble$variant" || it.name == "bundle$variant" }.configureEach { dependsOn(verify) }
+}
+
+/**
+ * What lint can't see about translations, before anything compiles:
+ *
+ * - No user-visible English in Kotlin: `Text("…")` or `contentDescription = "…"`
+ *   with words in the literal (string templates don't count), or a plural
+ *   written by hand (`if (n == 1) "file" else "files"`, `if (n == 1)
+ *   stringResource(…)`), which is wrong in Russian and Polish. Text people
+ *   see is a resource (AGENTS.md, Localization).
+ * - No `Locale.US`, `Locale.ENGLISH` or `Locale.UK` in ui/: dates, numbers and
+ *   lists people read are formatted in the app's locale.
+ *   A line that must keep one says why with `// i18n-ignore: <reason>`
+ *   (brand names, code, sample input, text for a model or a machine).
+ * - The languages agree: locales_config.xml and the values-* folders with
+ *   strings.xml are exactly [locales].
+ * - The generated strings.xml are from the shared catalogs as they are now
+ *   (translation-vectors.json's hashes): else run tools/translations/generate.mjs.
+ */
+abstract class CheckTranslations : DefaultTask() {
+    @get:InputFiles abstract val sources: ConfigurableFileCollection
+    @get:InputDirectory abstract val res: DirectoryProperty
+    @get:InputDirectory abstract val catalogs: DirectoryProperty
+    @get:InputFile abstract val vectors: RegularFileProperty
+    @get:Input abstract val locales: ListProperty<String>
+    @get:OutputFile abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val problems = mutableListOf<String>()
+        val root = res.get().asFile.parentFile.parentFile.parentFile
+        val words = Regex("""\p{L}{2,}""")
+        fun visible(literal: String) = words.containsMatchIn(
+            literal.replace(Regex("""\$\{[^}]*\}"""), "").replace(Regex("""\$[A-Za-z_]\w*"""), "").replace(Regex("""\\."""), ""),
+        )
+        val literal = """"((?:[^"\\\n]|\\.)*)""""
+        val rules = listOf(
+            Regex("""\bText\(\s*(?:text\s*=\s*)?$literal""") to "user-visible text in a Text literal: use a string resource",
+            Regex("""\bcontentDescription\s*=\s*$literal""") to "user-visible text in a contentDescription literal: use a string resource",
+            Regex("""==\s*1L?\s*\)\s*$literal""") to "a plural written by hand: use <plurals> and pluralResource",
+        )
+        val handPluralResource = Regex("""==\s*1L?\s*\)\s*(?:stringResource|pluralResource|resources\.getString|context\.getString|getString)\(""")
+        val handPluralSuffix = Regex("""==\s*1L?\s*\)\s*"[^"]*"\s*else\s*"s"""")
+        val englishLocale = Regex("""\bLocale\.(US|ENGLISH|UK)\b""")
+        for (file in sources.files.filter { it.extension == "kt" }.sorted()) {
+            val text = file.readText()
+            val lines = text.lines()
+            val where = file.relativeTo(root).path
+            fun lineOf(offset: Int) = text.substring(0, offset).count { it == '\n' }
+            fun comment(line: Int) = lines[line].trimStart().let { it.startsWith("*") || it.startsWith("//") || it.startsWith("/*") }
+            fun ignored(line: Int) = lines[line].contains("i18n-ignore:") || comment(line)
+            for ((rule, message) in rules) for (match in rule.findAll(text)) {
+                val line = lineOf(match.groups[1]!!.range.first)
+                if (!ignored(line) && !comment(lineOf(match.range.first)) && visible(match.groupValues[1])) problems += "$where:${line + 1}: $message"
+            }
+            for (match in handPluralResource.findAll(text) + handPluralSuffix.findAll(text)) {
+                val line = lineOf(match.range.first)
+                if (!ignored(line)) problems += "$where:${line + 1}: a plural written by hand: use <plurals> and pluralResource"
+            }
+            if ("/ui/" in file.invariantSeparatorsPath) lines.forEachIndexed { index, line ->
+                if (englishLocale.containsMatchIn(line) && !ignored(index)) {
+                    problems += "$where:${index + 1}: ${englishLocale.find(line)!!.value} in UI code: format in the app's locale (LocalConfiguration.current.locales[0])"
+                }
+            }
+        }
+
+        val tags = locales.get()
+        val qualifiers = tags.drop(1).map { if ('-' in it) "b+" + it.replace('-', '+') else it }.toSet()
+        val resDir = res.get().asFile
+        val folders = resDir.listFiles { dir -> dir.isDirectory && dir.name.startsWith("values-") && File(dir, "strings.xml").exists() }!!
+            .map { it.name.removePrefix("values-") }.toSet()
+        if (folders != qualifiers) problems += "res: values-* with strings.xml are $folders, the app's languages ${qualifiers.sorted()}"
+        val config = Regex("""android:name="([^"]+)"""").findAll(resDir.resolve("xml/locales_config.xml").readText()).map { it.groupValues[1] }.toList()
+        if (config != tags) problems += "res/xml/locales_config.xml lists $config, the app's languages $tags"
+
+        val sources = Regex(""""sources":\{([^}]*)\}""").find(vectors.get().asFile.useLines { it.first() })?.groupValues?.get(1).orEmpty()
+        for ((name, hash) in Regex(""""([^"]+)":"([0-9a-f]+)"""").findAll(sources).map { it.groupValues[1] to it.groupValues[2] }) {
+            val bytes = catalogs.get().asFile.resolve(name).readBytes()
+            val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            if (actual != hash) problems += "packages/happy-i18n/translations/$name changed since strings.xml was generated: run `node tools/translations/generate.mjs`"
+        }
+
+        check(problems.isEmpty()) { "Translations (AGENTS.md, Localization):\n" + problems.joinToString("\n") { "  $it" } }
+        report.get().asFile.writeText("ok\n")
+    }
+}
+val checkTranslations = tasks.register<CheckTranslations>("checkTranslations") {
+    sources.from(fileTree("src/main/kotlin"))
+    res.set(layout.projectDirectory.dir("src/main/res"))
+    catalogs.set(layout.projectDirectory.dir("../../happy-i18n/translations"))
+    vectors.set(layout.projectDirectory.file("src/test/resources/translation-vectors.json"))
+    locales.set(appLocales)
+    report.set(layout.buildDirectory.file("reports/checkTranslations.txt"))
+}
+tasks.named("preBuild") { dependsOn(checkTranslations) }
+for (variant in listOf("Debug", "Release", "Preview", "Bench")) {
+    tasks.matching { it.name == "assemble$variant" || it.name == "bundle$variant" }.configureEach { dependsOn("lint$variant") }
 }
 
 val verifyReleaseKeeps = tasks.register<VerifyReleaseKeeps>("verifyReleaseKeeps") {
