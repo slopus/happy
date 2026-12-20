@@ -17,8 +17,12 @@ import UIKit
 /// rest, and only, with Reduce Motion, it is its last frame.
 ///
 /// It spans the screen's width from the cards' top to the row's foot, and
-/// rides the keyboard with the composer; only the cards, the slot and the
-/// row take touches: a drag anywhere else is the transcript's.
+/// is placed again on every frame the composer moves (`follow`), from
+/// where the composer is drawn: the row stays on the composer, and the
+/// Starts and the slot fade as the room for them goes (`NewTabLayout`),
+/// a little smaller as they do, or only fading with Reduce Motion. Only
+/// the cards, the slot and the row take touches, and only where they
+/// show: a drag anywhere else is the transcript's.
 final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate {
     enum Place: CaseIterable {
         case spaces, plugins, automations
@@ -60,6 +64,12 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     var isFinding: Bool { start != .thread && field.isFirstResponder }
 
     private let block = UIView()
+    /// The Starts' room, which the row closing in cuts, and the row of
+    /// them in it, which fades.
+    private let startsBox = UIView()
+    private let startsRow = UIView()
+    /// The slot's room, as the Starts'.
+    private let slotBox = UIView()
     private let starts = NewTab.Start.allCases.map { NewTabCard(name: NewTabView.name($0), detail: NewTabView.detail($0), scene: NewTabView.scene($0)) }
     private let slot = UIView()
     private let goTo = Place.allCases.map { NewTabCard(name: Strings.NewTab.goTo(NewTabView.name($0)), detail: NewTabView.detail($0), scene: NewTabView.scene($0)) }
@@ -80,7 +90,7 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
                 card.play()
                 self?.picked(start)
             }, for: .touchUpInside)
-            block.addSubview(card)
+            startsRow.addSubview(card)
         }
         for (card, place) in zip(goTo, Place.allCases) {
             card.accessibilityIdentifier = "new-tab-go-\(place)"
@@ -113,7 +123,12 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         finder.addSubview(field)
         finder.addSubview(list)
         slot.addSubview(finder)
-        block.addSubview(slot)
+        startsBox.clipsToBounds = true
+        slotBox.clipsToBounds = true
+        startsBox.addSubview(startsRow)
+        slotBox.addSubview(slot)
+        block.addSubview(startsBox)
+        block.addSubview(slotBox)
         rowLabel.font = Fonts.ui(.regular, size: 15)
         rowLabel.textColor = UIColor(Palette.textSecondary)
         rowValue.font = Fonts.ui(.semiBold, size: 15)
@@ -244,13 +259,20 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
 
     // MARK: Layout
 
+    /// Where the layout says, at once: what moves it is the composer's
+    /// motion, frame by frame, never an animation of its own.
     func place(_ layout: NewTabLayout) {
+        UIView.performWithoutAnimation { apply(layout) }
+    }
+
+    private func apply(_ layout: NewTabLayout) {
         if frame != layout.frame { frame = layout.frame }
         if block.frame != layout.blockInFrame { block.frame = layout.blockInFrame }
+        if startsBox.frame != layout.startsClip { startsBox.frame = layout.startsClip }
+        if slotBox.frame != layout.slotClip { slotBox.frame = layout.slotClip }
+        fade(startsRow, in: layout.startsRow, shown: layout.startsShown)
+        fade(slot, in: layout.slot, shown: layout.slotShown)
         for (card, frame) in zip(starts, layout.starts) where card.frame != frame { card.frame = frame }
-        for card in starts where card.isHidden == layout.showsStarts { card.isHidden = !layout.showsStarts }
-        if slot.frame != layout.slot { slot.frame = layout.slot }
-        if slot.isHidden == layout.showsSlot { slot.isHidden = !layout.showsSlot }
         for (card, frame) in zip(goTo, layout.goTo) where card.frame != frame { card.frame = frame }
         finder.frame = CGRect(origin: .zero, size: layout.slot.size)
         field.frame = layout.field
@@ -263,10 +285,58 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         sendButton.frame = parts.send
     }
 
+    /// A part as far shown as `shown`: as clear, a little smaller about its
+    /// middle (only clear with Reduce Motion), and out of touches and
+    /// VoiceOver once nearly gone.
+    private func fade(_ part: UIView, in frame: CGRect, shown: CGFloat) {
+        let scale = UIAccessibility.isReduceMotionEnabled ? 1 : NewTabLayout.scale(shown: shown)
+        let transform = CGAffineTransform(scaleX: scale, y: scale)
+        let bounds = CGRect(origin: .zero, size: frame.size)
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        if part.bounds != bounds { part.bounds = bounds }
+        if part.center != center { part.center = center }
+        if part.transform != transform { part.transform = transform }
+        if part.alpha != shown { part.alpha = shown }
+        let touchable = shown >= NewTabLayout.Metrics.touchable
+        if part.isUserInteractionEnabled != touchable { part.isUserInteractionEnabled = touchable }
+        if part.accessibilityElementsHidden == touchable { part.accessibilityElementsHidden = !touchable }
+    }
+
+    // MARK: Frames
+
+    private var link: CADisplayLink?
+    private var frames: (() -> Bool)?
+
+    /// `place` is called on every frame from now until it says nothing
+    /// moves any more; asked again while running, the new one replaces it.
+    func follow(_ place: @escaping () -> Bool) {
+        frames = place
+        guard link == nil else { return }
+        let link = CADisplayLink(target: FrameTarget(self), selector: #selector(FrameTarget.tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    fileprivate func tick() {
+        guard window != nil, let frames, frames() else {
+            link?.invalidate()
+            link = nil
+            frames = nil
+            return
+        }
+    }
+
+    override func removeFromSuperview() {
+        link?.invalidate()
+        link = nil
+        super.removeFromSuperview()
+    }
+
     /// Only the cards, the slot and the row take touches.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        return hit === self || hit === block || hit === slot ? nil : hit
+        return hit === self || hit === block || hit === startsBox || hit === startsRow || hit === slotBox || hit === slot ? nil : hit
     }
 
     // MARK: Finder
@@ -344,6 +414,14 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         tableView.deselectRow(at: indexPath, animated: true)
         onPick?(items[indexPath.row])
     }
+}
+
+/// Holds the view weakly for its display link, which holds its target.
+@MainActor
+private final class FrameTarget: NSObject {
+    weak var view: NewTabView?
+    init(_ view: NewTabView) { self.view = view }
+    @objc func tick() { view?.tick() }
 }
 
 /// A New Tab card: its animated emoji over its name and what it does,

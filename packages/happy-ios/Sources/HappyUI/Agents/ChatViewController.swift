@@ -1084,6 +1084,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let held = list.isTracking || list.isDragging || list.isDecelerating
         insetMotion = ChatUltraKeyboard.Change(transition: .keyboard(duration), compensates: !held)
         defer { insetMotion = nil }
+        newTabHeld = true
         UIView.animate(withDuration: duration, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState, .allowUserInteraction]) {
             // The bar goes or comes back in the keyboard's time, so the
             // transcript moves once.
@@ -1091,6 +1092,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             self.view.setNeedsLayout()
             self.view.layoutIfNeeded()
         }
+        followNewTab()
     }
 
     /// The move the screen is being laid out in (the keyboard's, the card
@@ -1114,7 +1116,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// What rides the keyboard: placed from its top, so carried with it.
-    private var keyboardRiders: [UIView] { [card, questionDock, formTray, meter, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) + (newTab.map { [$0.view] } ?? []) }
+    /// The New Tab page isn't one: it is placed on every frame from where
+    /// the card is drawn (`placeNewTab`).
+    private var keyboardRiders: [UIView] { [card, questionDock, formTray, meter, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -1124,12 +1128,16 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// bottom, so its height moves too.
     private func followUltraKeyboard(_ change: ChatUltraKeyboard.Change) {
         guard isViewLoaded, view.window != nil else { return }
+        // A finger's move is drawn at once, from the card as laid out; a
+        // motion from the card's next frame on.
+        newTabHeld = !change.transition.isImmediate
         ChatComposerMotion.follow(list: ultra.list, riders: keyboardRiders, scrim: composerScrim, finishes: change.finishes) {
             insetMotion = change
             defer { insetMotion = nil }
             view.setNeedsLayout()
             view.layoutIfNeeded()
         }
+        followNewTab()
     }
 
     /// The screen has gone or the keyboard is done with: nothing the list's
@@ -1225,10 +1233,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         card.textView.isFirstResponder || newWorkPanel?.name.isFirstResponder == true
     }
 
-    /// The keyboard is this screen's or a form's field in its transcript
-    /// has it: a drag down the transcript carries it away all the same.
+    /// The keyboard is this screen's, or a form's field in its transcript
+    /// or the New Tab page's finder has it: a drag down the transcript
+    /// carries it away all the same.
     private var hasKeyboard: Bool {
-        ownsKeyboard || formField?.isFirstResponder == true
+        ownsKeyboard || formField?.isFirstResponder == true || newTab?.view.field.isFirstResponder == true
     }
 
     /// The form's field that last took the keyboard (`genUIFieldBeganEditing`),
@@ -1249,7 +1258,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let layout = newWorkPanel.layout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, bottom: card.minY)
         newWorkPanel.place(layout)
         if let tab = newTab?.view {
-            tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: card, finding: tab.isFinding))
+            let finding: CGFloat = tab.isFinding ? 1 : 0
+            if finding != newTabFinding.to { newTabFinding = (newTabFindingNow, finding, CACurrentMediaTime()) }
+            // Held, the card's motion is placed from its next frame.
+            if !newTabHeld { followNewTab(now: true) }
         }
         if let homeCardsView {
             if homeCardsView.frame != view.bounds { homeCardsView.frame = view.bounds }
@@ -1281,6 +1293,45 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     // MARK: New Tab
+
+    /// How far the finder being typed into has the New Tab page give way
+    /// its own way (`NewTabLayout`'s `finding`), and the change under way
+    /// to `to`, eased over `findingChange` from `start`.
+    private var newTabFinding: (from: CGFloat, to: CGFloat, start: CFTimeInterval) = (0, 0, 0)
+    private static let findingChange: CFTimeInterval = 0.3
+    /// The card is about to be given its motion: the page stays as drawn
+    /// until the motion is on the card, so its first frame is the card's.
+    private var newTabHeld = false
+
+    private var newTabFindingNow: CGFloat {
+        let (from, to, start) = newTabFinding
+        let time = min(1, max(0, (CACurrentMediaTime() - start) / Self.findingChange))
+        return from + (to - from) * time * time * (3 - 2 * time)
+    }
+
+    /// The New Tab page placed now, unless the card has just been given a
+    /// motion that its presentation shows only from the next frame, and on
+    /// every frame after while the card or the finder's change moves.
+    private func followNewTab(now: Bool = false) {
+        newTabHeld = false
+        guard let tab = newTab?.view else { return }
+        if now, !placeNewTab() { return }
+        tab.follow { [weak self] in self?.placeNewTab() ?? false }
+    }
+
+    /// The New Tab page for the card as it is drawn this frame: under the
+    /// keyboard's motion the layer's presentation, which is where the
+    /// keyboard is; else the card as laid out, as a finger's move leaves
+    /// it (the presentation shows that only from the next frame). True
+    /// while something still moves.
+    private func placeNewTab() -> Bool {
+        guard let tab = newTab?.view, !tab.isHidden, !newWorkPanelGone else { return false }
+        let moving = card.layer.animationKeys()?.isEmpty == false
+        let drawn = moving ? card.layer.presentation()?.frame ?? card.frame : card.frame
+        let finding = newTabFindingNow
+        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: finding))
+        return moving || finding != newTabFinding.to
+    }
 
     /// The header's foot in this view, its floating buttons (Back,
     /// Shared | Private) included: nothing of the New Tab page goes above it.

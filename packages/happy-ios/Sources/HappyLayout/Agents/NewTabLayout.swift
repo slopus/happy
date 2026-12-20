@@ -12,8 +12,18 @@ import CoreGraphics
 /// moves nothing: not the cards, not the slot, not the composer.
 ///
 /// The block stands centred between the bar and that row, as new work's
-/// own does (`NewWorkLayout`); short of room it stands `margin` over the
-/// row and runs up under the bar.
+/// own does (`NewWorkLayout`). Short of room (the keyboard coming up) it
+/// stands `margin` under the bar, and the row, rising with the composer,
+/// takes the room from below: nothing is ever above the bar.
+///
+/// Nothing pops. Each part has a `shown` from 1 to 0, a function of the
+/// room alone, over `fade` points of it: the slot as the room drops under
+/// the whole block, then the Starts as it drops under their own height;
+/// with the finder being typed into, the Starts first and the finder
+/// last. A part is drawn only in its `clip`, so the row closing in
+/// covers it rather than running into it. The keyboard's every frame (or the
+/// finger's, dragging it down) gives the room, so a part half way faded
+/// is a keyboard half way there.
 ///
 ///     bar ─────────────────────────
 ///          [Thread] [Channel] [DM]      starts, 100 high, three across
@@ -57,14 +67,35 @@ public struct NewTabLayout: Equatable, Sendable {
         /// The least room kept over and under the block.
         public static let margin: CGFloat = 12
         public static var blockHeight: CGFloat { cardHeight + startsToSlot + slotHeight }
+        /// The room over which a part fades out, or back in.
+        public static let fade: CGFloat = 48
+        /// A part faded out is drawn this much smaller; with Reduce Motion
+        /// it only fades.
+        public static let fadedScale: CGFloat = 0.96
+        /// Under this a part takes no touches and VoiceOver skips it.
+        public static let touchable: CGFloat = 0.1
+        /// The finder's least: its field and one row.
+        public static var leastFinder: CGFloat { fieldInset + fieldHeight + fieldToList + itemHeight }
+        /// The finder's field alone.
+        public static var leastField: CGFloat { 2 * fieldInset + fieldHeight }
     }
 
-    /// The block, in the screen.
+    /// The block, in the screen: from its top to the row's room.
     public var block: CGRect
-    /// Thread, Channel and DM, in the block.
+    /// Thread, Channel and DM, in `startsClip`, which is in the block.
     public var starts: [CGRect]
-    /// The slot, in the block.
+    /// The row of them, in `startsClip`: it fades as one.
+    public var startsRow: CGRect { CGRect(x: 0, y: 0, width: block.width, height: Metrics.cardHeight) }
+    /// Where the Starts are drawn, in the block; what is outside isn't.
+    public var startsClip: CGRect
+    /// How much the Starts show, 0 to 1.
+    public var startsShown: CGFloat
+    /// The slot, in `slotClip`, which is in the block.
     public var slot: CGRect
+    /// Where the slot is drawn, in the block; what is outside isn't.
+    public var slotClip: CGRect
+    /// How much the slot shows, 0 to 1.
+    public var slotShown: CGFloat
     /// Spaces, Plugins and Automations, in the slot.
     public var goTo: [CGRect]
     /// The finder's field and its list under it, in the slot.
@@ -72,28 +103,32 @@ public struct NewTabLayout: Equatable, Sendable {
     public var list: CGRect
     /// The "In:" or "To:" row over the composer, in the screen.
     public var target: CGRect
-    /// There is room for the block between the bar and the row.
+    /// There is room for the whole block between the bar and the row.
     public var fits: Bool
 
     /// The view's own frame, the screen's width from the block's top to the
-    /// row's foot, so it moves as one with the composer and the keyboard;
-    /// the block and the row in it.
+    /// row's foot; the block and the row in it.
     public var frame: CGRect
     public var blockInFrame: CGRect { block.offsetBy(dx: 0, dy: -frame.minY) }
     public var targetInFrame: CGRect { target.offsetBy(dx: 0, dy: -frame.minY) }
 
-    /// `top` is the bar's foot and `composer` the composer's frame, in the
-    /// screen. The block stands centred in what the safe area's `sides`
-    /// leave of the screen's `width`, at most `maxWidth` wide.
+    /// Thread, Channel and DM can be touched and read.
+    public var showsStarts: Bool { startsShown >= Metrics.touchable }
+    /// The slot (Go to, or the finder) can be touched and read.
+    public var showsSlot: Bool { slotShown >= Metrics.touchable }
+
     /// `top` is the header's foot, its floating buttons included, and
-    /// `composer` the composer's frame, in the screen. The block stands
-    /// centred in what the safe area's `sides` leave of the screen's
-    /// `width`, at most `maxWidth` wide. It never reaches above `top`:
-    /// with less room than it takes (the keyboard up) it gives way, the
-    /// slot first, then the Starts; with the finder being typed into
-    /// (`finding`) the finder stays, its list shorter, and the Starts go
-    /// first.
+    /// `composer` the composer's frame, in the screen, as drawn this frame.
+    /// The block stands centred in what the safe area's `sides` leave of
+    /// the screen's `width`, at most `maxWidth` wide. `finding` is whether
+    /// the finder is being typed into.
     public init(width: CGFloat, sides: LayoutInsets = .zero, top: CGFloat, composer: CGRect, finding: Bool = false) {
+        self.init(width: width, sides: sides, top: top, composer: composer, finding: finding ? 1 : 0)
+    }
+
+    /// `finding` from 0 to 1, as the finder takes or gives up the keyboard:
+    /// the two ways of giving way, mixed.
+    public init(width: CGFloat, sides: LayoutInsets = .zero, top: CGFloat, composer: CGRect, finding: CGFloat) {
         typealias M = Metrics
         let band = sides.sides(of: CGSize(width: width, height: 0))
         let blockWidth = max(0, min(M.maxWidth, band.width - 2 * M.side))
@@ -105,46 +140,74 @@ public struct NewTabLayout: Equatable, Sendable {
         let floor = target.minY - M.margin
         let room = floor - ceiling
         fits = room >= M.blockHeight
-        // The finder's least: its field and one row.
-        let leastSlot = M.fieldInset + M.fieldHeight + M.fieldToList + M.itemHeight
-        let startsAndGap = M.cardHeight + M.startsToSlot
-        let slotHeight: CGFloat
-        let y: CGFloat
-        if fits {
-            (showsStarts, showsSlot, slotHeight) = (true, true, M.slotHeight)
-            y = ceiling + ((room - M.blockHeight) / 2).rounded(.down)
-        } else if finding {
-            if room >= startsAndGap + leastSlot {
-                (showsStarts, showsSlot, slotHeight) = (true, true, room - startsAndGap)
-            } else {
-                // The field alone at the least, else nothing.
-                let least = M.fieldInset * 2 + M.fieldHeight
-                (showsStarts, showsSlot, slotHeight) = (false, room >= least, min(M.slotHeight, max(0, room)))
-            }
-            y = ceiling
-        } else if room >= M.cardHeight {
-            // The Starts alone, standing on the row, to switch while typing.
-            (showsStarts, showsSlot, slotHeight) = (true, false, 0)
-            y = floor - M.cardHeight
-        } else {
-            (showsStarts, showsSlot, slotHeight) = (false, false, 0)
-            y = floor
+        let y = fits ? ceiling + ((room - M.blockHeight) / 2).rounded(.down) : ceiling
+        let mix = min(1, max(0, finding))
+        let typing = Self.typing(room: room, width: blockWidth)
+        let found = Self.finding(room: room, width: blockWidth)
+        func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * mix }
+        func lerp(_ a: CGRect, _ b: CGRect) -> CGRect {
+            CGRect(x: lerp(a.minX, b.minX), y: lerp(a.minY, b.minY), width: lerp(a.width, b.width), height: lerp(a.height, b.height))
         }
+        startsShown = lerp(typing.startsShown, found.startsShown)
+        startsClip = lerp(typing.startsClip, found.startsClip)
+        slotShown = lerp(typing.slotShown, found.slotShown)
+        slotClip = lerp(typing.slotClip, found.slotClip)
+        let slotInBlock = lerp(typing.slot, found.slot)
+        slot = slotInBlock.offsetBy(dx: -slotClip.minX, dy: -slotClip.minY)
         starts = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
-        slot = CGRect(x: 0, y: showsStarts ? startsAndGap : 0, width: blockWidth, height: showsSlot ? slotHeight : 0)
         goTo = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
         field = CGRect(x: M.fieldInset, y: M.fieldInset, width: max(0, blockWidth - 2 * M.fieldInset), height: M.fieldHeight)
         let listTop = field.maxY + M.fieldToList
         list = CGRect(x: 0, y: listTop, width: blockWidth, height: max(0, slot.height - listTop))
-        let height = (showsSlot ? slot.maxY : showsStarts ? M.cardHeight : 0)
-        block = CGRect(x: blockX, y: y, width: blockWidth, height: height)
+        block = CGRect(x: blockX, y: y, width: blockWidth, height: min(M.blockHeight, max(0, room)))
         frame = CGRect(x: 0, y: min(block.minY, target.minY), width: width, height: target.maxY - min(block.minY, target.minY))
     }
 
-    /// Thread, Channel and DM show; false when the keyboard leaves no room.
-    public var showsStarts: Bool
-    /// The slot (Go to, or the finder) shows.
-    public var showsSlot: Bool
+    private typealias Parts = (startsShown: CGFloat, startsClip: CGRect, slotShown: CGFloat, slot: CGRect, slotClip: CGRect)
+
+    /// From 0 at `from` to 1 at `from + fade`.
+    private static func shown(_ room: CGFloat, from: CGFloat) -> CGFloat {
+        min(1, max(0, (room - from) / Metrics.fade))
+    }
+
+    /// Typing into the composer, or nothing: the slot fades as the row
+    /// reaches it, covered by the row as it rises, then the Starts fade
+    /// before it reaches them, standing under the bar.
+    private static func typing(room: CGFloat, width: CGFloat) -> Parts {
+        typealias M = Metrics
+        let slotTop = M.cardHeight + M.startsToSlot
+        return (
+            startsShown: shown(room, from: M.cardHeight),
+            startsClip: CGRect(x: 0, y: 0, width: width, height: min(M.cardHeight, max(0, room))),
+            slotShown: shown(room, from: M.blockHeight - M.fade),
+            slot: CGRect(x: 0, y: min(slotTop, max(0, room)), width: width, height: M.slotHeight),
+            // Covered whole, it is none of the room, not under the row.
+            slotClip: CGRect(x: 0, y: min(slotTop, max(0, room)), width: width, height: min(M.slotHeight, max(0, room - slotTop)))
+        )
+    }
+
+    /// The finder being typed into stays: its list shortens to one row,
+    /// then the Starts fade over it, then it rises into their room and
+    /// shortens again to its field, and last fades itself.
+    private static func finding(room: CGFloat, width: CGFloat) -> Parts {
+        typealias M = Metrics
+        let startsRoom = M.cardHeight + M.startsToSlot
+        let least = startsRoom + M.leastFinder
+        let slotTop = startsRoom * shown(room, from: least - M.fade)
+        let slot = CGRect(x: 0, y: slotTop, width: width, height: min(M.slotHeight, max(0, room - slotTop)))
+        return (
+            startsShown: shown(room, from: least),
+            startsClip: CGRect(x: 0, y: 0, width: width, height: min(M.cardHeight, max(0, room))),
+            slotShown: shown(room, from: M.leastField),
+            slot: slot,
+            slotClip: slot
+        )
+    }
+
+    /// A part's scale at `shown`: smaller as it fades.
+    public static func scale(shown: CGFloat) -> CGFloat {
+        1 - (1 - Metrics.fadedScale) * (1 - min(1, max(0, shown)))
+    }
 
     /// A card's animation over its name over what it does, centred in the
     /// card; `detailLine` is one line's height, and two are always kept.
