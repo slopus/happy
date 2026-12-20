@@ -933,9 +933,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             [Row(SettingsIndex.chatPages, accessory: .toggle, isOn: context.account.localSettings.chatPages, toggled: { [weak self] on in
                 self?.context.account.localSettings.chatPages = on
             })].withFooter(Strings.ChatPages.settingFooter),
-            [Row(SettingsIndex.contextRing, accessory: .toggle, isOn: context.account.localSettings.contextRing, toggled: { [weak self] on in
-                self?.context.account.localSettings.contextRing = on
-            })].withFooter(Strings.ChatPages.contextRingFooter),
             [Row(SettingsIndex.subtleSend, accessory: .toggle, isOn: context.account.localSettings.subtleSendButton, toggled: { [weak self] on in
                 self?.context.account.localSettings.subtleSendButton = on
             })].withFooter(Strings.ChatPages.subtleSendFooter),

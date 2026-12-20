@@ -86,7 +86,7 @@ final class RecordButton: UIControl {
 
     init(style: Style) {
         self.style = style
-        glyph = IconView(nil, size: style == .toolbar ? 22 : AgentInputCardLayout.Metrics.primaryIconSize)
+        glyph = IconView(nil, size: style == .toolbar ? 22 : AgentInputCardLayout.Metrics.recordIconSize)
         super.init(frame: .zero)
         // The keyboard's language is heard from the first microphone on,
         // before any press: dictation starts in it.

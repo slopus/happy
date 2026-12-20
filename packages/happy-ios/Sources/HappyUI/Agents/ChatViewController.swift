@@ -97,7 +97,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Desktop's way back to the newest message.
     private let jump = ChatJumpButton()
     private var jumpShown = false
-    let card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Composer.inputPlaceholder))
+    let card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Composer.inputPlaceholder), metrics: .glass)
     /// The question the agent waits on, on the card, while one tap answers it.
     private let questionDock = QuestionDockView()
     /// The GenUI Forms waiting in this conversation, above the composer.
@@ -113,11 +113,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// `skills.updated`.
     private var globalSkills: [AgentWire.SlashCommand] = []
     private var skillsFollow: Task<Void, Never>?
-    /// How much of the context window the conversation has spent, under
-    /// the card at its far end, as desktop's under its composer.
-    let meter = ContextMeterView()
-    /// What it shows; nil hides its row.
-    private(set) var gauge: AgentContextGauge?
     private let keyboardTracker = UIView()
     /// The keyboard's top as its notifications last said (down: past any
     /// screen), which the composer rides on the keyboard's own curve. The
@@ -282,12 +277,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// between, the tab bar under the composer; none for a preview or new
     /// work, and only with Settings › Agents › Chat pages on.
     private lazy var pagesOn = !previewing && newTask == nil && session.localSettings.chatPages
-    /// With pages, the context ring in the composer's row, not the line under it.
-    private lazy var ringOn = pagesOn && session.localSettings.contextRing
     private let pager = ChatPagerView()
     private let tabs = ChatPagesTabBar()
     private let awayStrip = ChatAwayStrip()
-    private let contextRing = ContextRingView()
     private var awayShown = false
     private let activityPage = ChatActivityViewController()
     private var changesPage: WorkspaceChangesViewController?
@@ -405,6 +397,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             self?.reportFailure(id)
             self?.wantReceipts()
         }
+        card.subtlePrimary = session.localSettings.subtleSendButton
+        card.usesGlass = true
+        // The card's glass reads what is under it: no ground fading in
+        // behind it.
+        composerScrim.alpha = 0
         if pagesOn { setUpPages() } else { view.addSubview(ultra) }
         if !previewing {
             // The header's own edge: the ground at the top, easing out
@@ -520,8 +517,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         readTeammates()
         // A member's name and face, once known, are drawn on their messages.
         session.viewerPeople.watch(self) { [weak self] in self?.replan() }
-        meter.isHidden = true
-        view.addSubview(meter)
         header.onOpen = { [weak self] in self?.openDetail() }
 
         keyboardTracker.isHidden = true
@@ -799,11 +794,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private func setUpPages() {
-        card.subtlePrimary = session.localSettings.subtleSendButton
-        card.usesGlass = true
-        // The card's glass reads the page under it as the tabs' does: no
-        // ground fading in behind it.
-        composerScrim.alpha = 0
         view.addSubview(pager)
         pager.addSubview(ultra)
         addPage(activityPage)
@@ -880,19 +870,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     #if DEBUG
-    /// The harness's context, where its computer reports no model.
-    func showContext(_ gauge: AgentContextGauge) {
-        guard ringOn else {
-            meter.show(gauge)
-            let rowChanged = self.gauge == nil
-            self.gauge = gauge
-            if rowChanged { view.setNeedsLayout() }
-            return
-        }
-        contextRing.show(gauge)
-        if card.ringAccessory !== contextRing { card.ringAccessory = contextRing }
-    }
-
     /// The harness's still of a swipe: the pager `fraction` of a page on.
     func holdPages(at fraction: CGFloat) {
         pager.contentOffset = CGPoint(x: ChatPagesLayout.offset(page: 1, width: pager.bounds.width) * fraction, y: 0)
@@ -1136,7 +1113,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// What rides the keyboard: placed from its top, so carried with it.
     /// The New Tab page isn't one: it is placed on every frame from where
     /// the card is drawn (`placeNewTab`).
-    private var keyboardRiders: [UIView] { [card, questionDock, formTray, meter, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
+    private var keyboardRiders: [UIView] { [card, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -1176,7 +1153,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var compacts: Bool {
         var safeArea = LayoutInsets(view.safeAreaInsets)
         if let barSafeTop { safeArea.top = barSafeTop }
-        return ChatScreenLayout.compacts(size: view.bounds.size, safeArea: safeArea, keyboardTop: keyboardTop, meter: gauge != nil, maxContentWidth: ContentWidth.maxWidth, tabBar: tabBarHeight) { [card] width in
+        return ChatScreenLayout.compacts(size: view.bounds.size, safeArea: safeArea, keyboardTop: keyboardTop, maxContentWidth: ContentWidth.maxWidth, tabBar: tabBarHeight, placement: .glass) { [card] width in
             card.restingHeight(fitting: width)
         }
     }
@@ -1824,12 +1801,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func settled(_ chat: ChatSnapshot) -> Bool { reading(chat) || !chat.items.isEmpty }
 
     private func apply(_ snapshot: ChatSnapshot) {
-        // A new measurement alone, as each turn streams: only the meter moves.
+        // A new measurement alone, as each turn streams: nothing shows it.
         var measured = chat
         measured.context = snapshot.context
         if snapshot.context != chat.context, measured == snapshot {
             chat = snapshot
-            return updateMeter()
+            return
         }
         let wasSettled = settled(chat)
         let modeChanged = chat.mode != snapshot.mode
@@ -1912,28 +1889,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             picker?.pools = session.models.pools
             picker?.update(menus: menus, usage: session.models.usage)
         }
-        updateMeter()
-    }
-
-    /// The meter for the conversation's last measurement against the
-    /// selected model's window. There is none while history is read, nor
-    /// for new work before its first message, which has no conversation
-    /// to measure yet (desktop's gauge needs a session).
-    private func updateMeter() {
-        let next = (reading(chat) && picked == nil) || (opensFocused && chat.items.isEmpty) ? nil
-            : AgentContextGauge.derive(catalog: session.models.catalog, context: chat.context, selection: mode)
-        // With pages, the ring after the model and effort, which never moves the
-        // card; the row under it stays empty.
-        if ringOn {
-            if let next { contextRing.show(next) }
-            let ring = next == nil ? nil : contextRing
-            if card.ringAccessory !== ring { card.ringAccessory = ring }
-            return
-        }
-        if let next { meter.show(next) }
-        let rowChanged = (next == nil) != (gauge == nil)
-        gauge = next
-        if rowChanged { view.setNeedsLayout() }
     }
 
     /// The "+" menu over `host`: new work for a picture opens it over this
@@ -2642,10 +2597,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             // the keyboard, or the guide under the system's own dismissal.
             keyboardTop: ultraKeyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guideTop) : nil }
                 ?? (fingerOnKeyboard ? guideTop : keyboardTop),
-            // The one-row card at rest keeps the meter; only a short screen drops it.
-            meter: ChatScreenLayout.showsMeter(hasGauge: gauge != nil, compact: short),
             maxContentWidth: ContentWidth.maxWidth,
-            tabBar: tabBarHeight
+            tabBar: tabBarHeight,
+            placement: .glass
         ) { [card] width in card.height(fitting: width) }
         transcriptHeaderScrim.setLayoutFrame(screen.headerScrim)
         let pinsRoom = pinned?.room ?? 0
@@ -2688,8 +2642,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         placeSlash()
         placeMentions()
-        meter.isHidden = screen.meter == nil
-        if let frame = screen.meter { meter.setLayoutFrame(frame) }
         layoutNewWorkPanel(above: screen.card)
         picker?.follow()
         let foot = ChatFootLayout(size: view.bounds.size, card: screen.card.union(dock))
@@ -3906,7 +3858,7 @@ extension ChatViewController {
             if screen.ownsKeyboard,
                top > screen.keyboardTop + 20, top < screen.view.bounds.maxY - 30 {
                 keyboardFrames += 1
-                let rest = screen.meter.isHidden ? ChatScreenLayout.Metrics.paddingBottom : ContextMeterLayout.Metrics.height
+                let rest = ChatScreenLayout.CardPlacement.glass.gap
                 keyboardGap = max(keyboardGap, abs(top - screen.card.frame.maxY - rest))
             }
             observePop()

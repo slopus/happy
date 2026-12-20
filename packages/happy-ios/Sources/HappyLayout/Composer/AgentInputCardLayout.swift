@@ -59,6 +59,8 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         /// The primary button's glyphs: arrow-up and stop 16, the lock 14.
         public static let primaryIconSize: CGFloat = 16
         public static let lockIconSize: CGFloat = 14
+        /// The chat's bare microphone over send, as tall as the text's line.
+        public static let recordIconSize: CGFloat = 24
         /// A disabled (non-menu) model or effort chip.
         public static let disabledChipOpacity: CGFloat = 0.58
         /// `MultiTextInput`'s `opacity: editable ? 1 : 0.58`.
@@ -468,7 +470,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             fixed += ring
         }
         let free = width - CGFloat(items - 1) * gap - fixed - modelBasis
-        let spacer = max(0, free)
+        let slack = max(0, free)
+        // Leading chips leave the slack after them, before the ring.
+        let spacer = metrics.chipsLead ? 0 : slack
         let model = free < 0 ? max(0, modelBasis + free) : modelBasis
 
         let chipY = (rowHeight - chipHeight) / 2
@@ -505,7 +509,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             x += effortWidth
         }
         if let ring = input.ring {
-            x += gap
+            x += gap + (metrics.chipsLead ? slack : 0)
             content.ring = CGRect(x: x, y: (rowHeight - ring) / 2, width: ring, height: ring)
         }
         return content

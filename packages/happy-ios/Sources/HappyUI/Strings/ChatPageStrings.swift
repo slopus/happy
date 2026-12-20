@@ -7,8 +7,6 @@ extension Strings {
     enum ChatPages {
         static var setting: String { L.native_chatPages_setting }
         static var settingFooter: String { L.native_chatPages_settingFooter }
-        static var contextRing: String { L.native_chatPages_contextRing }
-        static var contextRingFooter: String { L.native_chatPages_contextRingFooter }
         static var subtleSend: String { L.native_chatPages_subtleSend }
         static var subtleSendFooter: String { L.native_chatPages_subtleSendFooter }
         static var chat: String { L.native_chatPages_chat }

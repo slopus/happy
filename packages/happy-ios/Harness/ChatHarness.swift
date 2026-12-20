@@ -856,7 +856,7 @@ final class ChatScrollProbe: NSObject {
             // The composer's shape (`ComposerOneRowUITests`) and where it stands.
             value["composerOneRow"] = agent.card.configuration.compact
             value["card"] = rect(agent.card.convert(agent.card.bounds, to: window)) as Any
-            value["dockBelow"] = agent.meter.isHidden ? ChatScreenLayout.Metrics.paddingBottom : ContextMeterLayout.Metrics.height
+            value["dockBelow"] = ChatScreenLayout.CardPlacement.glass.gap
         } else {
             value["dockBelow"] = 0
         }

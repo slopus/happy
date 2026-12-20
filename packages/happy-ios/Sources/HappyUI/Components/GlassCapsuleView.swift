@@ -11,10 +11,14 @@ import UIKit
 final class GlassCapsuleView: UIVisualEffectView {
     private let interactive: Bool
     private let tinted: Bool
+    private let shaded: Bool
 
-    init(interactive: Bool = false, tinted: Bool = true) {
+    /// `shaded`, the composer's: a step darker in the dark, so over a
+    /// near-black screen it reads as a dark pane rather than a milky one.
+    init(interactive: Bool = false, tinted: Bool = true, shaded: Bool = false) {
         self.interactive = interactive
         self.tinted = tinted
+        self.shaded = shaded
         super.init(effect: nil)
         cornerConfiguration = .capsule()
         applyGlass()
@@ -31,7 +35,12 @@ final class GlassCapsuleView: UIVisualEffectView {
     /// Telegram's panel tint: white at 10% in the light, 2.5% in the dark.
     private func applyGlass() {
         let glass = UIGlassEffect(style: .regular)
-        if tinted { glass.tintColor = UIColor(white: 1, alpha: traitCollection.userInterfaceStyle == .dark ? 0.025 : 0.1) }
+        let dark = traitCollection.userInterfaceStyle == .dark
+        if shaded, dark {
+            glass.tintColor = UIColor(white: 0, alpha: 0.4)
+        } else if tinted {
+            glass.tintColor = UIColor(white: 1, alpha: dark ? 0.025 : 0.1)
+        }
         glass.isInteractive = interactive
         effect = glass
     }

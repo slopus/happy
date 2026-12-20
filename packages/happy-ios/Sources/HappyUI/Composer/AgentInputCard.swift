@@ -421,20 +421,8 @@ public final class AgentInputCardView: UIView {
     /// the strip's own glass, its corners the card's; under the surface,
     /// not in it, since clipping glass takes its edge away.
     private var glassView: GlassCapsuleView?
-    /// A view the action row holds after the model and effort chips, in a square
-    /// of `ContextRingLayout.Metrics.slot` taken from the spacer (the
-    /// context ring): it never grows the card.
-    var ringAccessory: UIView? {
-        didSet {
-            guard ringAccessory !== oldValue else { return }
-            oldValue?.removeFromSuperview()
-            if let ringAccessory { middle.addSubview(ringAccessory) }
-            setNeedsLayout()
-        }
-    }
-    /// Glass, the card rounds as the chat pages' tabs and strip do. What
-    /// sits on the card (the forms' tray) takes these corners too.
-    var shellRadius: CGFloat { usesGlass ? ChatPagesTabsLayout.Metrics.radius : metrics.shellRadius }
+    /// What sits on the card (the forms' tray) takes these corners too.
+    var shellRadius: CGFloat { metrics.shellRadius }
     /// On glass, the round button a shade off the card rather than white.
     var subtlePrimary = true {
         didSet { primaryButton.inked = usesGlass && subtlePrimary }
@@ -444,7 +432,7 @@ public final class AgentInputCardView: UIView {
             guard usesGlass != oldValue else { return }
             surface.layer.cornerRadius = shellRadius
             if usesGlass, glassView == nil {
-                let glass = GlassCapsuleView(interactive: false, tinted: false)
+                let glass = GlassCapsuleView(interactive: false, tinted: false, shaded: true)
                 glass.isUserInteractionEnabled = false
                 glass.cornerConfiguration = .corners(radius: .fixed(shellRadius))
                 insertSubview(glass, belowSubview: surface)
@@ -452,6 +440,7 @@ public final class AgentInputCardView: UIView {
             }
             glassView?.isHidden = !usesGlass
             primaryButton.inked = usesGlass && subtlePrimary
+            primaryButton.bareRecord = usesGlass
             applyAppearance()
             setNeedsLayout()
         }
@@ -1368,7 +1357,6 @@ public final class AgentInputCardView: UIView {
             modelIsMenu: config.model?.menu != nil,
             effort: config.effort.map { _ in chip(effortChip) },
             separator: config.effort == nil || !measuresChips ? .zero : separator.sizeThatFits(.zero),
-            ring: ringAccessory == nil || !measuresChips ? nil : ContextRingLayout.Metrics.slot,
             zenMode: config.zenMode,
             offersExpand: config.showsExpand,
             compact: compact,
@@ -1458,10 +1446,6 @@ public final class AgentInputCardView: UIView {
         place(effortChip, content.effort)
         if let frame = content.separator {
             separator.setLayoutFrame(frame)
-        }
-        if let ringAccessory {
-            ringAccessory.isHidden = content.ring == nil
-            if let frame = content.ring { ringAccessory.setLayoutFrame(frame) }
         }
         // Bounds and centre, so the flash's scale is about the middle.
         let primary = PixelGrid.snap(layout.primary, scale: max(1, traitCollection.displayScale))
@@ -2112,6 +2096,10 @@ final class ComposerPrimaryButton: ComposerPressableButton {
     var inked = false {
         didSet { if inked != oldValue { applyColors() } }
     }
+    /// On glass the microphone is a bare glyph, no disc under it.
+    var bareRecord = false {
+        didSet { if bareRecord != oldValue { applyColors() } }
+    }
     private var configured = false
 
     /// The refusal wash's alpha, drawn under the glyph on Stop only.
@@ -2260,6 +2248,8 @@ final class ComposerPrimaryButton: ComposerPressableButton {
             layer.borderWidth = 1
             layer.borderColor = UIColor(Palette.legacyDivider).resolvedColor(with: traitCollection).cgColor
             iconView.tintColor = UIColor(Palette.textSecondary)
+        case .record where bareRecord:
+            backgroundColor = .clear
         case .send, .record:
             backgroundColor = UIColor(inked ? Palette.composerGlassControl : Palette.composerControl)
             iconView.tintColor = UIColor(Palette.text)

@@ -228,8 +228,7 @@ final class AgentToolsHarness {
             window.layoutIfNeeded()
             // `-page` or `-pages`: the chat's pages on, as Settings turns them on.
             if arguments.contains("-page") || arguments.contains("-pages") { account.localSettings.chatPages = true }
-            // `-contextLine`, `-whiteSend`: the two chat pages settings switched off.
-            account.localSettings.contextRing = !arguments.contains("-contextLine")
+            // `-whiteSend`: the chat pages' send setting switched off.
             account.localSettings.subtleSendButton = !arguments.contains("-whiteSend")
             let chat = ChatViewController(session: session, agentId: "tools", title: "Flaky cache test", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
@@ -243,14 +242,6 @@ final class AgentToolsHarness {
             chat.act(.toggleTurn("r1"))
             if let page, let shown = ["chat": ChatPage.chat, "activity": .activity, "changes": .changes, "browser": .browser][page] {
                 chat.show(shown, animated: false)
-            }
-            // `-context 0.42`: the context ring at that share, later at `-contextTo`.
-            if let index = arguments.firstIndex(of: "-context"), arguments.indices.contains(index + 1), let share = Double(arguments[index + 1]) {
-                chat.showContext(AgentContextGauge(usedTokens: Int(share * 200_000), totalTokens: 200_000, compactTokens: 160_000))
-                if let next = arguments.firstIndex(of: "-contextTo"), arguments.indices.contains(next + 1), let to = Double(arguments[next + 1]) {
-                    try? await Task.sleep(for: .seconds(2))
-                    chat.showContext(AgentContextGauge(usedTokens: Int(to * 200_000), totalTokens: 200_000, compactTokens: 160_000))
-                }
             }
             // `-keyboard`: the composer focused, the keyboard over the tab bar.
             if arguments.contains("-keyboard") { chat.card.focus() }
