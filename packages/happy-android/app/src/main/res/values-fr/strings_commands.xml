@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="command_desc_compact">Compacter l’historique de la conversation</string>
+    <string name="command_desc_clear">Effacer la conversation</string>
+    <string name="command_desc_goal">Définir un objectif de session</string>
+    <string name="command_desc_mcp">Afficher les serveurs MCP connectés</string>
+    <string name="command_desc_skills">Afficher les compétences disponibles</string>
+    <string name="command_desc_help">Afficher les commandes disponibles</string>
+    <string name="command_desc_reset">Réinitialiser la session</string>
+    <string name="command_desc_export">Exporter la conversation</string>
+    <string name="command_desc_debug">Afficher les informations de débogage</string>
+    <string name="command_desc_status">Afficher l’état de la connexion</string>
+    <string name="command_desc_stop">Arrêter l’opération en cours</string>
+    <string name="command_desc_abort">Interrompre l’opération en cours</string>
+    <string name="command_desc_cancel">Annuler l’opération en cours</string>
+</resources>

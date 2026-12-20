@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="todo_empty">Rien pour l’instant. Que faut-il faire ?</string>
+    <string name="todo_loading">Chargement des tâches à faire…</string>
+    <string name="todo_missing">Cette liste de tâches à faire est introuvable. Elle appartient peut-être à un Happy Agent inaccessible depuis celui-ci.</string>
+    <string name="todo_completed">Tâches à faire terminées</string>
+    <string name="todo_deleted_todos">Tâches à faire supprimées</string>
+    <string name="todo_deleted_empty">Aucune tâche à faire supprimée.</string>
+    <string name="todo_deleted_loading">Lecture des tâches à faire supprimées…</string>
+    <string name="todo_undo">Annuler</string>
+    <string name="todo_deleted">« %1$s » supprimée</string>
+    <string name="todo_failure">Cette modification n’a pas pu être enregistrée et a donc été annulée : %1$s</string>
+    <string name="todo_failure_generic">Cette modification n’a pas pu être enregistrée et a donc été annulée.</string>
+    <string name="todo_text">Texte de la tâche à faire</string>
+    <string name="todo_not_sent">Pas encore envoyée</string>
+    <string name="todo_move_up">Monter</string>
+    <string name="todo_move_down">Descendre</string>
+    <string name="todo_someone">Quelqu’un</string>
+    <string name="todo_agent">Un agent</string>
+    <string name="todo_mark_done">Marquer « %1$s » comme faite</string>
+    <string name="todo_mark_not_done">Marquer « %1$s » comme non faite</string>
+    <string name="todo_delete_heading">Supprimer le titre « %1$s »</string>
+    <string name="todo_added_by">Ajoutée par %1$s</string>
+    <string name="todo_done">Faite</string>
+    <string name="todo_not_done">Non faite</string>
+    <string name="todo_heading">Titre</string>
+    <string name="todo_history_empty">Aucun historique à afficher.</string>
+    <string name="todo_history_unavailable">Impossible de lire l’historique. Vérifiez que votre ordinateur est allumé.</string>
+    <string name="todo_history_loading">Lecture de l’historique…</string>
+    <string name="todo_history_edited">Modifiée, avant : « %1$s »</string>
+    <string name="todo_history_done">Marquée comme faite</string>
+    <string name="todo_history_not_done">Marquée comme non faite</string>
+    <string name="todo_history_restored">Restaurée</string>
+    <string name="todo_history_moved">Déplacée</string>
+    <string name="todo_history_changed_and">Modifiée et %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="one">Afficher %1$d terminée</item>
+        <item quantity="many">Afficher %1$d terminées</item>
+        <item quantity="other">Afficher %1$d terminées</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="one">Masquer %1$d terminée</item>
+        <item quantity="many">Masquer %1$d terminées</item>
+        <item quantity="other">Masquer %1$d terminées</item>
+    </plurals>
+</resources>
