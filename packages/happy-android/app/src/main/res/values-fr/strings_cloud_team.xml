@@ -8,7 +8,7 @@
     <string name="cloud_members_you">%1$s (vous)</string>
     <plurals name="cloud_people_count">
         <item quantity="one">%1$d personne</item>
-        <item quantity="many">%1$d personnes</item>
+        <item quantity="many">%1$d de personnes</item>
         <item quantity="other">%1$d personnes</item>
     </plurals>
     <string name="cloud_members_reading">Lecture des membres…</string>
@@ -72,17 +72,17 @@
     <string name="cloud_invites_used_up">Épuisée</string>
     <plurals name="cloud_invites_expires_days">
         <item quantity="one">Expire dans %1$d jour</item>
-        <item quantity="many">Expire dans %1$d jours</item>
+        <item quantity="many">Expire dans %1$d de jours</item>
         <item quantity="other">Expire dans %1$d jours</item>
     </plurals>
     <plurals name="cloud_invites_expires_hours">
         <item quantity="one">Expire dans %1$d heure</item>
-        <item quantity="many">Expire dans %1$d heures</item>
+        <item quantity="many">Expire dans %1$d d’heures</item>
         <item quantity="other">Expire dans %1$d heures</item>
     </plurals>
     <plurals name="cloud_invites_pending_count">
         <item quantity="one">%1$d invitation en attente</item>
-        <item quantity="many">%1$d invitations en attente</item>
+        <item quantity="many">%1$d d’invitations en attente</item>
         <item quantity="other">%1$d invitations en attente</item>
     </plurals>
     <string name="cloud_invites_email_failed_short">Échec de l’e-mail</string>

@@ -70,7 +70,7 @@
     <string name="monitor_shown">Échantillon : %1$d sur %2$d · Plus gros consommateurs de CPU et de mémoire · CPU en part de la machine entière · Ordre actualisé toutes les 5 s</string>
     <plurals name="monitor_activity">
         <item quantity="one">%1$d seconde d’activité</item>
-        <item quantity="many">%1$d secondes d’activité</item>
+        <item quantity="many">%1$d de secondes d’activité</item>
         <item quantity="other">%1$d secondes d’activité</item>
     </plurals>
     <string name="monitor_collecting">Collecte de l’historique d’activité</string>

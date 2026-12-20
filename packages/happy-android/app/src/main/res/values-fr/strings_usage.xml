@@ -16,7 +16,7 @@
     <string name="usage_window_week">Semaine : %1$s</string>
     <string name="usage_window_month">Mois : %1$s</string>
     <string name="usage_empty_title">Aucune utilisation pour l’instant</string>
-    <string name="usage_empty_detail">Dès qu’un compte indique son abonnement ou consomme des tokens, il apparaît ici.</string>
+    <string name="usage_empty_detail">Dès qu’un compte indique son forfait ou consomme des tokens, il apparaît ici.</string>
     <string name="usage_grid_label">Tokens utilisés chaque jour</string>
     <string name="usage_strip_label">Tokens utilisés chaque jour par %1$s</string>
 </resources>

@@ -33,10 +33,10 @@
     <string name="guest_status_too_long">4 000 caractères maximum.</string>
     <string name="guest_status_limit_reached">Limite de messages atteinte. Vous pouvez toujours lire cette conversation.</string>
     <string name="guest_status_rejected">Message refusé. Modifiez-le et renvoyez-le (4 000 caractères maximum).</string>
-    <string name="guest_status_report_sent">Signalement envoyé au propriétaire du bot.</string>
+    <string name="guest_status_report_sent">Signalement envoyé à la personne propriétaire du bot.</string>
     <string name="guest_status_report_failed">Impossible d’envoyer le signalement. Réessayez.</string>
     <string name="guest_status_invite_full">Cette invitation est complète. Il n’y a plus de place libre.</string>
-    <string name="guest_status_expired">Cette invitation a expiré. Demandez un nouveau lien au propriétaire du bot.</string>
+    <string name="guest_status_expired">Cette invitation a expiré. Demandez un nouveau lien à la personne propriétaire du bot.</string>
     <string name="guest_status_revoked">Cette invitation n’est plus disponible.</string>
     <string name="guest_status_already_used">Cette invitation a déjà été utilisée sur un autre appareil.</string>
     <string name="guest_status_left">Vous avez quitté cette conversation.</string>

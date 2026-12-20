@@ -75,7 +75,7 @@
     <string name="conversation_permission_full_access">Accès complet</string>
     <string name="conversation_permission_full_access_description">Exécute n’importe quoi sur cet ordinateur sans demander.</string>
     <string name="conversation_media_reading">Ouverture…</string>
-    <string name="conversation_media_no_app">Aucune application de ce téléphone n’ouvre ce type de fichier.</string>
+    <string name="conversation_media_no_app">Aucune app de ce téléphone n’ouvre ce type de fichier.</string>
     <string name="conversation_media_failed">Impossible d’ouvrir ce fichier. Touchez pour réessayer.</string>
     <string name="conversation_picture_close">Fermer l’image</string>
     <string name="conversation_chief_unavailable">Impossible d’ouvrir le Chief of Staff</string>
@@ -130,5 +130,5 @@
     <string name="conversation_preview_upgrade">Mettez Happy à jour sur l’ordinateur pour ouvrir cet aperçu.</string>
     <string name="conversation_preview_no_computer">Aucun ordinateur n’est connecté à cette discussion.</string>
     <string name="conversation_preview_unavailable">Impossible d’ouvrir l’aperçu. Réessayez.</string>
-    <string name="send_unsupported_permission_mode">Le Happy CLI de cette session (v%2$s) ne prend pas en charge le mode d’autorisation « %1$s ». Choisissez un autre mode pour cette session ou mettez à jour le Happy CLI sur cette machine.</string>
+    <string name="send_unsupported_permission_mode">Happy CLI (v%2$s) de cette session ne prend pas en charge le mode d’autorisation « %1$s ». Choisissez un autre mode pour cette session ou mettez à jour Happy CLI sur cette machine.</string>
 </resources>

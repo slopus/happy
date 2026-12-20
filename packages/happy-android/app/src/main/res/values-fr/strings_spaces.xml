@@ -18,7 +18,7 @@
     <string name="spaces_conflict">Ce Space a changé. Consultez la dernière version et réessayez.</string>
     <string name="spaces_open_live">Ouvrir la version en ligne</string>
     <string name="spaces_open_draft">Prévisualiser le brouillon</string>
-    <string name="spaces_fork">Dupliquer en brouillon privé</string>
+    <string name="spaces_fork">Bifurquer en brouillon privé</string>
     <string name="spaces_sharing">Gérer l’accès</string>
     <string name="spaces_publish">Publier le brouillon</string>
     <string name="spaces_confirm_publish">Toutes les personnes ayant accès à « %1$s » verront cette version.</string>

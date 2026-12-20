@@ -40,7 +40,7 @@
     <string name="tool_review_unproven">Non examiné</string>
     <string name="tool_review_why">Raison</string>
     <string name="tool_review_timed_out">L’examen a expiré</string>
-    <string name="tool_review_unavailable">L’examinateur n’était pas disponible</string>
+    <string name="tool_review_unavailable">Le service d’examen n’était pas disponible</string>
     <string name="tool_review_risk">Risque</string>
     <string name="tool_review_asked">Demande</string>
     <string name="tool_review_access">Accès</string>

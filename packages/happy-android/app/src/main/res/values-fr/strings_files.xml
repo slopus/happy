@@ -20,7 +20,7 @@
     <string name="attach_files_workspace_detail">Indiquer un fichier déjà présent sur l’ordinateur</string>
     <plurals name="markdown_diff_unchanged">
         <item quantity="one">Afficher %1$d bloc inchangé</item>
-        <item quantity="many">Afficher %1$d blocs inchangés</item>
+        <item quantity="many">Afficher %1$d de blocs inchangés</item>
         <item quantity="other">Afficher %1$d blocs inchangés</item>
     </plurals>
     <string name="files_git_unreadable">Happy Agent a envoyé une réponse que Happy n’a pas pu lire.</string>

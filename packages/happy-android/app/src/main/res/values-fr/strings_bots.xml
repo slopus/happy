@@ -9,7 +9,7 @@
     <string name="bot_settings_could_not_save">Impossible d’enregistrer le bot</string>
     <plurals name="bot_settings_name_too_long">
         <item quantity="one">Un nom ne peut pas dépasser %1$d caractère.</item>
-        <item quantity="many">Un nom ne peut pas dépasser %1$d caractères.</item>
+        <item quantity="many">Un nom ne peut pas dépasser %1$d de caractères.</item>
         <item quantity="other">Un nom ne peut pas dépasser %1$d caractères.</item>
     </plurals>
 </resources>

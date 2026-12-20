@@ -35,7 +35,7 @@
     <string name="photo_edit_edited">Modifiée</string>
     <plurals name="camera_shots">
         <item quantity="one">%1$d photo</item>
-        <item quantity="many">%1$d photos</item>
+        <item quantity="many">%1$d de photos</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
 </resources>

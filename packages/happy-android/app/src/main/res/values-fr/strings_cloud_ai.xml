@@ -12,18 +12,18 @@
     <string name="cloud_ai_offer_custom">Tout serveur compatible avec l’API d’OpenAI</string>
     <plurals name="cloud_ai_accounts">
         <item quantity="one">%1$d compte</item>
-        <item quantity="many">%1$d comptes</item>
+        <item quantity="many">%1$d de comptes</item>
         <item quantity="other">%1$d comptes</item>
     </plurals>
     <string name="cloud_ai_add_another">En ajouter un autre</string>
     <string name="cloud_ai_close">Fermer</string>
     <string name="cloud_ai_connect_with">Se connecter avec</string>
     <string name="cloud_ai_plan_chatgpt">Forfait ChatGPT</string>
-    <string name="cloud_ai_note_token">Utilise votre forfait Claude, via un token généré par Claude Code.</string>
+    <string name="cloud_ai_note_token">Utilise votre forfait Claude, via un jeton généré par Claude Code.</string>
     <string name="cloud_ai_note_key">La consommation des agents est facturée sur votre compte %1$s.</string>
     <string name="cloud_ai_connect">Connecter</string>
     <string name="cloud_ai_run_setup_token">Exécutez ceci là où Claude Code est connecté</string>
-    <string name="cloud_ai_paste_token">Collez le token affiché</string>
+    <string name="cloud_ai_paste_token">Collez le jeton affiché</string>
     <string name="cloud_ai_token_hint">Il commence par sk-ant-oat01.</string>
     <string name="cloud_ai_key_hint">Happy vérifie la clé auprès de %1$s avant de l’enregistrer.</string>
     <string name="cloud_ai_get_key">Obtenir une clé sur %1$s</string>

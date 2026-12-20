@@ -9,7 +9,7 @@
     <string name="turn_failed">Échec</string>
     <string name="turn_failed_after">Échec après %1$s</string>
     <string name="turn_worked">Travail effectué</string>
-    <string name="turn_worked_for">A travaillé pendant %1$s</string>
+    <string name="turn_worked_for">Travail : %1$s</string>
     <string name="turn_copy_final">Copier le message final</string>
     <string name="turn_final_copied">Message final copié</string>
 
@@ -51,8 +51,8 @@
     <string name="turn_updated">Mis à jour</string>
     <string name="turn_opening">Ouverture</string>
     <string name="turn_opened">Ouvert</string>
-    <string name="turn_reading_skill">Lecture de la compétence :</string>
-    <string name="turn_read_skill">Compétence lue :</string>
+    <string name="turn_reading_skill">Lecture du skill :</string>
+    <string name="turn_read_skill">Skill lu :</string>
     <string name="turn_failed_call">Échec</string>
     <string name="turn_artifact">artefact</string>
     <string name="turn_is_running">%1$s en cours d’exécution</string>
@@ -73,7 +73,7 @@
 
     <plurals name="turn_more_lines">
         <item quantity="one">%1$s … +%2$d ligne</item>
-        <item quantity="many">%1$s … +%2$d lignes</item>
+        <item quantity="many">%1$s … +%2$d de lignes</item>
         <item quantity="other">%1$s … +%2$d lignes</item>
     </plurals>
 

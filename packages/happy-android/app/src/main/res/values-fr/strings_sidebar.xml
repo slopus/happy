@@ -19,9 +19,9 @@
     <string name="inbox_an_agent">Un agent</string>
     <string name="inbox_mentioned">%1$s vous mentionne</string>
     <string name="inbox_mentioned_in">%1$s vous mentionne dans %2$s</string>
-    <string name="inbox_reacted">%1$s a réagi %2$s à votre message</string>
-    <string name="inbox_reacted_in">%1$s a réagi %2$s à votre message dans %3$s</string>
+    <string name="inbox_reacted">%1$s a réagi avec %2$s à votre message</string>
+    <string name="inbox_reacted_in">%1$s a réagi avec %2$s à votre message dans %3$s</string>
     <string name="inbox_pinned">%1$s a épinglé votre message</string>
     <string name="inbox_pinned_in">%1$s a épinglé votre message dans %2$s</string>
-    <string name="inbox_more">Afficher plus ancien</string>
+    <string name="inbox_more">Afficher les éléments plus anciens</string>
 </resources>

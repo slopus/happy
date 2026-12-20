@@ -23,12 +23,12 @@
     <string name="cloud_accounts_resetting">Réinitialisation</string>
     <plurals name="cloud_accounts_count">
         <item quantity="one">%1$d compte</item>
-        <item quantity="many">%1$d comptes</item>
+        <item quantity="many">%1$d de comptes</item>
         <item quantity="other">%1$d comptes</item>
     </plurals>
     <plurals name="cloud_accounts_average">
         <item quantity="one">Moyenne de %1$d compte</item>
-        <item quantity="many">Moyenne de %1$d comptes</item>
+        <item quantity="many">Moyenne de %1$d de comptes</item>
         <item quantity="other">Moyenne de %1$d comptes</item>
     </plurals>
     <plurals name="cloud_accounts_signed_out_count">

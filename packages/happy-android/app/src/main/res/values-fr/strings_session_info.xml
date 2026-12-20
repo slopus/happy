@@ -9,22 +9,22 @@
     <string name="session_info_copy_metadata_and_logs">Copier les métadonnées de la session et les journaux du client</string>
     <plurals name="session_bar_agents">
         <item quantity="one">%1$d agent</item>
-        <item quantity="many">%1$d agents</item>
+        <item quantity="many">%1$d d’agents</item>
         <item quantity="other">%1$d agents</item>
     </plurals>
     <plurals name="session_bar_workflows">
         <item quantity="one">%1$d workflow</item>
-        <item quantity="many">%1$d workflows</item>
+        <item quantity="many">%1$d de workflows</item>
         <item quantity="other">%1$d workflows</item>
     </plurals>
     <plurals name="session_bar_processes">
         <item quantity="one">%1$d processus</item>
-        <item quantity="many">%1$d processus</item>
+        <item quantity="many">%1$d de processus</item>
         <item quantity="other">%1$d processus</item>
     </plurals>
     <plurals name="session_bar_tasks">
         <item quantity="one">%1$d tâche</item>
-        <item quantity="many">%1$d tâches</item>
+        <item quantity="many">%1$d de tâches</item>
         <item quantity="other">%1$d tâches</item>
     </plurals>
     <plurals name="session_bar_queued">

@@ -12,12 +12,12 @@
     <string name="artifact_video">Vidéo</string>
     <plurals name="artifact_count_images">
         <item quantity="one">%1$d image</item>
-        <item quantity="many">%1$d images</item>
+        <item quantity="many">%1$d d’images</item>
         <item quantity="other">%1$d images</item>
     </plurals>
     <plurals name="artifact_count_videos">
         <item quantity="one">%1$d vidéo</item>
-        <item quantity="many">%1$d vidéos</item>
+        <item quantity="many">%1$d de vidéos</item>
         <item quantity="other">%1$d vidéos</item>
     </plurals>
     <string name="artifact_share">Partager</string>
@@ -123,22 +123,22 @@
     </plurals>
     <plurals name="feed_new_todos">
         <item quantity="one">%1$d nouvelle tâche à faire</item>
-        <item quantity="many">%1$d nouvelles tâches à faire</item>
+        <item quantity="many">%1$d de nouvelles tâches à faire</item>
         <item quantity="other">%1$d nouvelles tâches à faire</item>
     </plurals>
     <plurals name="feed_edits">
         <item quantity="one">%1$d modification</item>
-        <item quantity="many">%1$d modifications</item>
+        <item quantity="many">%1$d de modifications</item>
         <item quantity="other">%1$d modifications</item>
     </plurals>
     <plurals name="feed_versions">
         <item quantity="one">%1$d nouvelle version</item>
-        <item quantity="many">%1$d nouvelles versions</item>
+        <item quantity="many">%1$d de nouvelles versions</item>
         <item quantity="other">%1$d nouvelles versions</item>
     </plurals>
     <plurals name="feed_updates">
         <item quantity="one">%1$d mise à jour</item>
-        <item quantity="many">%1$d mises à jour</item>
+        <item quantity="many">%1$d de mises à jour</item>
         <item quantity="other">%1$d mises à jour</item>
     </plurals>
     <string name="artifact_new">Nouveau</string>

@@ -4,7 +4,7 @@
   catalogs. AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
-    <string name="compute_title">Calcul</string>
+    <string name="compute_title">Ressources de calcul</string>
     <string name="compute_permission">L’utilisation des ressources de calcul nécessite l’autorisation compute.use.</string>
     <string name="compute_action_failed">L’opération n’a pas abouti</string>
     <string name="compute_requests_title">Demandes d’accès</string>
@@ -38,12 +38,12 @@
     <string name="compute_owner_member">D’un membre</string>
     <plurals name="compute_agents_count">
         <item quantity="one">%1$d agent sur %2$d</item>
-        <item quantity="many">%1$d agents sur %2$d</item>
+        <item quantity="many">%1$d d’agents sur %2$d</item>
         <item quantity="other">%1$d agents sur %2$d</item>
     </plurals>
     <plurals name="compute_agents_count_unlimited">
         <item quantity="one">%1$d agent</item>
-        <item quantity="many">%1$d agents</item>
+        <item quantity="many">%1$d d’agents</item>
         <item quantity="other">%1$d agents</item>
     </plurals>
     <string name="compute_no_agents">Aucun agent ne travaille ici.</string>

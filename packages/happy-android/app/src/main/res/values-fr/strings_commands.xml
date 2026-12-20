@@ -4,7 +4,7 @@
     <string name="command_desc_clear">Effacer la conversation</string>
     <string name="command_desc_goal">Définir un objectif de session</string>
     <string name="command_desc_mcp">Afficher les serveurs MCP connectés</string>
-    <string name="command_desc_skills">Afficher les compétences disponibles</string>
+    <string name="command_desc_skills">Afficher les skills disponibles</string>
     <string name="command_desc_help">Afficher les commandes disponibles</string>
     <string name="command_desc_reset">Réinitialiser la session</string>
     <string name="command_desc_export">Exporter la conversation</string>

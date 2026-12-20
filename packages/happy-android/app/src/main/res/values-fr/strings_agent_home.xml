@@ -8,7 +8,7 @@
     <string name="agent_home_empty_title">Aucune conversation pour l’instant</string>
     <string name="agent_home_empty_body">Lancez une discussion avec cet agent : elle apparaîtra ici.</string>
     <string name="agent_home_revoked">Ce téléphone a été retiré dans Happy Agent. Reconnectez l’agent pour l’utiliser.</string>
-    <string name="agent_home_update_required">Cet agent nécessite une version plus récente de Happy. Mettez l’application à jour pour l’utiliser.</string>
+    <string name="agent_home_update_required">Cet agent nécessite une version plus récente de Happy. Mettez l’app à jour pour l’utiliser.</string>
 
     <string name="agent_artifacts_untitled">Sans titre</string>
     <string name="agent_surface_add_todo">Ajouter une tâche à faire</string>
@@ -35,8 +35,8 @@
 
     <string name="agent_settings_edit_name">Changer le nom de l’agent</string>
     <string name="agent_settings_edit_avatar">Changer l’avatar de l’agent</string>
-    <string name="agent_settings_edit_name_prefix">"Changez votre nom en "</string>
-    <string name="agent_settings_edit_avatar_prefix">"Changez votre avatar en "</string>
+    <string name="agent_settings_edit_name_prefix">"Change ton nom en "</string>
+    <string name="agent_settings_edit_avatar_prefix">"Change ton avatar en "</string>
     <string name="agent_settings_connected">Connecté</string>
     <string name="agent_settings_connecting">Connexion…</string>
     <string name="agent_settings_revoked">Retiré de Happy Agent</string>

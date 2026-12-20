@@ -38,7 +38,7 @@
     </plurals>
     <plurals name="attach_limit_message">
         <item quantity="one">Vous pouvez envoyer jusqu’à %1$d élément à la fois.</item>
-        <item quantity="many">Vous pouvez envoyer jusqu’à %1$d éléments à la fois.</item>
+        <item quantity="many">Vous pouvez envoyer jusqu’à %1$d d’éléments à la fois.</item>
         <item quantity="other">Vous pouvez envoyer jusqu’à %1$d éléments à la fois.</item>
     </plurals>
 </resources>
