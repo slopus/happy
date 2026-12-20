@@ -234,18 +234,13 @@ class WidgetsTest {
             assertEquals(403, e.status)
         }
         assertEquals(listOf("a", "b"), store.state.value!!.widgets.map { it.id })
-        // A 404 is a refusal too: back, and said.
+        // Already deleted on the server (404): it stays gone.
         server.refuseDelete = 404
-        try {
-            store.delete("b")
-            fail("a 404 is thrown")
-        } catch (e: AgentApiException) {
-            assertEquals(404, e.status)
-        }
-        assertEquals(listOf("a", "b"), store.state.value!!.widgets.map { it.id })
+        store.delete("b")
+        assertEquals(listOf("a"), store.state.value!!.widgets.map { it.id })
         server.refuseDelete = null
         store.delete("a")
-        assertEquals(listOf("b"), store.state.value!!.widgets.map { it.id })
+        assertTrue(store.state.value!!.widgets.isEmpty())
         assertTrue("DELETE /v0/widgets/a" in server.asked)
     }
 }

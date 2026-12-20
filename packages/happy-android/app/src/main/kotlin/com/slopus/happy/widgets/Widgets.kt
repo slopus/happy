@@ -198,7 +198,7 @@ class WidgetStore(
 
     /**
      * Deletes [id] under one mutation ID: gone at once, back where the
-     * server refuses (403, or 404 too), and the refusal thrown.
+     * server refuses (a 404 is already gone), and the refusal thrown.
      */
     suspend fun delete(id: String) {
         val held = lock.withLock {
@@ -210,6 +210,7 @@ class WidgetStore(
         try {
             request("DELETE", "${Widget.PATH}/${AgentClient.escape(id)}", buildJsonObject { put("mutationId", mutationId()) })
         } catch (e: AgentApiException) {
+            if (e.status == 404) return
             lock.withLock {
                 gone -= id
                 stateFlow.value?.let { state -> if (state.widget(id) == null) stateFlow.value = state.copy(widgets = Widget.sorted(state.widgets + held)) }

@@ -100,12 +100,12 @@ public actor WidgetLibrary {
         guard let held = state.widget(id) else { return }
         gone.insert(id)
         drop(id)
-        // One mutation for the delete, however often it is sent. A 404 is a
-        // refusal too: the widget comes back with the error, and the next
-        // read settles whether it is there.
+        // One mutation for the delete, however often it is sent.
         let mutationId = makeID()
         do {
             try await routes.deleteWidget(id, mutationId: mutationId)
+        } catch AgentClientError.status(404, _, _) {
+            // Already gone.
         } catch {
             gone.remove(id)
             if state.widget(id) == nil { set(State(loaded: state.loaded, widgets: Widget.sorted(state.widgets + [held]))) }

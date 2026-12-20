@@ -129,15 +129,15 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(state.deletable(item: "widget:gone", userId: "u-1", owner: true, gated: true))
     }
 
-    func testADeleteTheServerRefusesWithA404ComesBackToo() async throws {
+    func testADeleteAnsweredWith404StaysGone() async throws {
         let routes = FakeWidgetRoutes()
         await routes.set([Widget.read(Self.served(id: "a"))!])
         let library = WidgetLibrary(routes: routes, makeID: { "m" })
         await library.start()
         await routes.refuseDelete(404)
-        do { try await library.delete("a"); XCTFail("refused") } catch AgentClientError.status(let status, _, _) { XCTAssertEqual(status, 404) }
+        try await library.delete("a")
         let state = await library.current
-        XCTAssertEqual(state.widgets.map(\.id), ["a"])
+        XCTAssertEqual(state.widgets.map(\.id), [], "already deleted: it stays gone")
     }
 }
 
