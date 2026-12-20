@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.slopus.happy.ui.assertDp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.config.NewTabStart
 import com.slopus.happy.conversation.ConversationState
@@ -27,7 +28,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The New Tab with little room between the bar and the composer, as a
  * phone on its side or with the keyboard up leaves it: new work's block
- * goes first, then the slot, and nothing is ever drawn under the bar.
+ * goes, then Start and the slot scroll as one, never hidden and never
+ * drawn under the bar.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,32 +76,32 @@ class NewTabShortScreenTest {
     }
 
     @Test @Config(qualifiers = "w891dp-h340dp-xxhdpi")
-    fun `on its side nothing is hidden, Start and the slot scroll together`() {
-        show(NewTabStart.Thread)
-        rule.node(NewTabTags.start(NewTabStart.Thread)).assertIsDisplayed()
-        val before = rule.node(NewTabTags.goTo("spaces")).bounds.top
-        assertBelowHeader(rule)
-        rule.node(NewTabTags.PANEL).performTouchInput { swipeUp() }
-        rule.waitForIdle()
-        org.junit.Assert.assertTrue("the cards scrolled", rule.node(NewTabTags.goTo("spaces")).bounds.top < before)
-        rule.node(NewTabTags.goTo("activity")).assertIsDisplayed()
-    }
+    fun `on its side nothing is hidden, Start and the slot scroll as one`() = assertScrollsAsOne()
 
-    @Test @Config(qualifiers = "w411dp-h520dp-xxhdpi")
-    fun `short of room Start stays at the top, the slot scrolls under it, a new pick starts at the top`() {
-        show(NewTabStart.Thread)
-        val startTop = rule.node(NewTabTags.start(NewTabStart.Thread)).bounds.top
-        val before = rule.node(NewTabTags.goTo("spaces")).bounds.top
-        rule.node(NewTabTags.PANEL).performTouchInput { swipeUp() }
-        rule.waitForIdle()
-        org.junit.Assert.assertTrue("the slot scrolled", rule.node(NewTabTags.goTo("spaces")).bounds.top < before)
-        assertDp("Start held", startTop, rule.node(NewTabTags.start(NewTabStart.Thread)).bounds.top)
-        rule.node(NewTabTags.goTo("activity")).assertIsDisplayed()
+    @Test @Config(qualifiers = "w411dp-h470dp-xxhdpi")
+    fun `short of room Start shows first, the whole block scrolls as one, a new pick starts at the top`() {
+        assertScrollsAsOne()
         // A new pick starts at the top again, at once.
         rule.node(NewTabTags.start(NewTabStart.Channel)).performClick()
         rule.node(NewTabTags.start(NewTabStart.Thread)).performClick()
         rule.waitForIdle()
-        assertDp("back at the top", before, rule.node(NewTabTags.goTo("spaces")).bounds.top)
+        rule.node(NewTabTags.start(NewTabStart.Thread)).assertIsDisplayed()
+        assertBelowHeader(rule)
+    }
+
+    private fun assertScrollsAsOne() {
+        show(NewTabStart.Thread)
+        // At the top: Start first, right under the header, nothing over it.
+        rule.node(NewTabTags.start(NewTabStart.Thread)).assertIsDisplayed()
+        assertBelowHeader(rule)
+        val start = rule.node(NewTabTags.start(NewTabStart.Thread)).bounds.top
+        val spaces = rule.node(NewTabTags.goTo("spaces")).bounds.top
+        rule.node(NewTabTags.goTo("spaces")).performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        val by = start - rule.node(NewTabTags.start(NewTabStart.Thread)).bounds.top
+        org.junit.Assert.assertTrue("Start scrolled too: $by", by > 0.dp)
+        assertDp("the slot moved with it", spaces - by, rule.node(NewTabTags.goTo("spaces")).bounds.top)
+        rule.node(NewTabTags.goTo("activity")).assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi", fontScale = 1.3f)

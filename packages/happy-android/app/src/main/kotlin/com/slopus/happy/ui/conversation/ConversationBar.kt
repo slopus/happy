@@ -2,11 +2,14 @@ package com.slopus.happy.ui.conversation
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -16,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -75,6 +79,8 @@ internal fun ConversationBar(
     locked: Boolean = false,
     /** [title] is a draft's placeholder, "New Tab": italic and secondary, in the same line, so nothing moves when it gets one. */
     placeholder: Boolean = false,
+    /** Over a clear header, what scrolls passes under Back: it sits on its own raised round, lightly shadowed. */
+    floating: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = HappyTheme.colors
@@ -152,7 +158,11 @@ internal fun ConversationBar(
         },
         navigationIcon = {
             BackOrSidebarToggle {
-                IconButton(onClick = onBack, modifier = Modifier.testTag(ConversationScreenTags.BACK)) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = (if (floating) Modifier.padding(4.dp).shadow(4.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)).background(colors.surfaceHigh, CircleShape) else Modifier)
+                        .testTag(ConversationScreenTags.BACK),
+                ) {
                     Icon(MaterialSymbols.ArrowBack, stringResource(R.string.common_back))
                 }
             }

@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.config.NewTabStart
@@ -29,8 +28,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The New Tab page (NewTab.kt): new work's block, then Start's three cards
- * and group 2's slot under it, each card a fixed 112 and the slot a fixed
- * 200; picking Thread, Channel or DM moves none of them, nor the composer.
+ * and group 2's slot under it, each card at least 112 and Go to's two rows
+ * under Start; picking Thread, Channel or DM moves none of them, nor the composer.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -71,11 +70,12 @@ class NewTabLayoutTest {
         )
     }
 
-    private fun places(): List<DpRect> = listOf(
+    // The slot's top, not its height: a finder is as long as its rows, scrolling on with the page.
+    private fun places(): List<Any> = listOf(
         rule.node(NewTabTags.start(NewTabStart.Thread)).bounds,
         rule.node(NewTabTags.start(NewTabStart.Channel)).bounds,
         rule.node(NewTabTags.start(NewTabStart.Dm)).bounds,
-        rule.node(NewTabTags.SLOT).bounds,
+        rule.node(NewTabTags.SLOT).bounds.top,
         rule.node(ConversationComposerTags.PILL).bounds,
     )
 

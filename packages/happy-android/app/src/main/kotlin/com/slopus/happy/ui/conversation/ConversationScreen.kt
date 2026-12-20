@@ -468,6 +468,8 @@ fun ConversationScreen(
                 source = glass,
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == TranscriptPhase.Rows,
+                // The New Tab's cards scroll on under a clear header, to the top of the screen ([NewTabRoom]).
+                clear = tab != null && phase != TranscriptPhase.Rows,
                 bar = {
                     // One status line, under the title and nowhere else: the
                     // link while it isn't live, otherwise what the agent
@@ -515,6 +517,8 @@ fun ConversationScreen(
                         shown = state.created && state.newWork == null,
                         running = running,
                         locked = privateTask || state.newWork?.choice?.privacy?.private == true,
+                        // The New Tab's header is clear, its cards scrolling under Back.
+                        floating = tab != null && phase != TranscriptPhase.Rows,
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
                         if (state.created) viewers()
@@ -575,15 +579,17 @@ fun ConversationScreen(
                     val cardsWork = state.newWork?.takeIf { !it.bots && !it.choice.privacy.private }
                     val cardsShowing = remember { booleanArrayOf(false) }
                     if (state.newWork != null) cardsShowing[0] = cards != null && cardsWork != null
-                    // The New Tab's room holds either, between the bar's foot and the composer, never under the bar ([NewTabRoom]).
-                    val tabRoom = Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight)
+                    // The New Tab's room holds either, from the top of the screen to the composer: its cards rest
+                    // under the header's measured foot and scroll on under it ([NewTabRoom]).
+                    // The In: / To: row's room is the room's own foot ([NewTabRoom]): under Thread its scroll runs on over it.
+                    val tabRoom = Modifier.keyboardPadding(keyboard, (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp))
                     if (cards != null && cardsWork != null) {
                         HomeCardsRoom(
                             cards,
                             bottomPadding = dockHeight,
                             modifier = (if (newTab != null) Modifier else Modifier.riding(keyboard, 0.5f)).padding(top = barFoot).keyboardPadding(keyboard),
                             collapsedModifier = Modifier.padding(bottom = dockHeight),
-                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = dockHeight), aboveFillsBlock = false, headerBottom = headerFoot, above = above) } },
+                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp)), aboveFillsBlock = false, headerBottom = headerFoot, above = above) } },
                         )
                     } else if (!cardsShowing[0]) (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
                         if (newTab != null) {
@@ -690,7 +696,8 @@ fun ConversationScreen(
                                     modifier = Modifier
                                         .onGloballyPositioned { rowTop = it.positionInRoot().y.roundToInt() }
                                         .graphicsLayer { alpha = rowAlpha() }
-                                        .then(if (rowGone) Modifier.untouched() else Modifier),
+                                        // Under Thread it is empty room the cards scroll over: nothing to take a touch.
+                                        .then(if (rowGone && tab.sendsElsewhere) Modifier.untouched() else Modifier),
                                 )
                             }
                             ConversationComposer(

@@ -4246,11 +4246,10 @@ Steve's New Tab (the same on desktop and iOS): every "New thread" entry is
 (`ConversationRoute` with no agent) with two groups of cards under its block
 (`ui/conversation/NewTab.kt`, `NewTabRoutes.kt`): Start's Thread, Channel and
 DM, one picked and remembered on this phone (`NewTabStartSetting`, Thread
-when none), and under them one fixed-height slot: Go to's six cards under Thread, in
+when none), and under them one slot: Go to's six cards under Thread, in
 two rows of three (Spaces, Plugins, Automations; Widgets, Artifacts on its
 own tab, Activity, the `AgentFeedRoute`; each dimmed where the connection
-has no such place), the slot as tall as those two rows whichever is picked
-(measured from an unshown copy, so it grows with the font), a channel's finder under Channel ("+ New
+has no such place), a channel's finder under Channel ("+ New
 channel", Recent, "Create #name"), a person's or a DM with people under DM, people only, no bots or agents ("+ New
 group DM", Recent). Channel and DM add the In: / To: row over the composer,
 whose room is kept with Thread too: switching moves nothing and nothing
@@ -4262,31 +4261,40 @@ Each card is at least 112 high: picture, name, two lines of what it is. Wherever
 inclusive). A channel's or DM's words go to `ChannelRoute(send)`, which
 sends them once as its own composer would; pictures wait in its composer.
 
-The cards only ever use the room between the header's foot and the In: /
-To: row, never under the header. The foot is measured, not assumed: the
-header's column (Back, the Shared/Private pill and what is pinned under
-them) reports its bottom in the window (`onGloballyPositioned`), and
-`NewTabRoom` lays its parts out under it and clips its drawing there. It
+The cards rest between the header's foot and the In: / To: row; scrolled,
+they pass under the header, which is clear on the New Tab (only Back and
+the pill draw, `GlassBarLayout(clear)`), up to the top of the screen, so no
+room is lost to it. The foot is measured, not assumed: the header's column
+(Back, the Shared/Private pill and what is pinned under them) reports its
+bottom in the window (`onGloballyPositioned`); `NewTabRoom` runs from the
+top of the screen and the scroll's first room is that foot. It
 reads the keyboard's lift as it places and draws, so the room follows the
-keyboard frame by frame. While it all fits it is centred, or rests 12 over
-the In: row; the block over the cards (new work's picture and note, or the
-home cards) fades over the last `NewTabSpec.fade` (60) of the keyboard's
-travel before it would reach the header. Start and the slot are never
-hidden or faded: short of room they scroll (`NewTabScroll`, a
-`scrollable` whose range each frame's placement sets), Start held at the top
-while it leaves the slot `scrollPeek` (48), else scrolling too, the slot
-going under it with a 24 soft edge (`NewTabClip`) wherever more scrolls past.
-A new pick starts at the top, at once. A focused finder keeps its field and a
-list that shrinks with the room, Start giving way when it would leave less
-than `scrollLeast` (96). A drag over the cards scrolls them first and takes
-the keyboard down only from the top (`imeNestedScroll`, the finder's list too
-while its field is focused); with the keyboard down a drag up never brings it
-(`NewTabKeepsKeyboardDown`). The In: / To: row keeps its room and fades
+keyboard frame by frame. Start and the slot are one plain `verticalScroll`
+Column, scrolled as one piece: no pinning, no inner scroll, no edge fades;
+a finder's rows are part of it. They stand where Start and Go to's two rows
+would (measured from an unshown copy, so it grows with the font) whichever is
+picked, so switching moves nothing: while that fits it is centred, or rests
+12 over the In: row, and nothing scrolls; short of room Start rests at the
+header's foot (or that place) and the Column scrolls, under the header too.
+Under Thread it then runs on over the In: row's empty room, which is the
+room's own foot (`NewTabRoom` is laid out down to the composer and keeps
+`NewTabSpec.target` clear there itself), so a phone on its side with the
+keyboard up still shows a strip of Start to drag; the empty row never takes
+a touch. A drag scrolls the cards first; only what is left of one down past
+the top hides the keyboard (`NewTabHidesKeyboard`), not `imeNestedScroll`,
+which takes a downward drag before the scroll and swallows it where it
+can't move the keyboard. Back sits on a raised round with a light shadow
+over the clear header (`ConversationBar(floating)`). A longer finder scrolls on past the same foot. A new pick starts at
+the top, at once. The block over the cards (new work's picture and note, or
+the home cards) fades over the last `NewTabSpec.fade` (60) of the keyboard's
+travel before it would reach the header. The In: / To: row keeps its room and fades
 before it would reach the header. Cards are at least 112 and grow with the
 font, all three alike (a description may take a third line).
 `NewTabLayoutTest` and `NewTabShortScreenTest` check nothing shown intersects
-the header, with the pill and home cards at font 1.3 too, and that short
-screens scroll instead of hiding. `NewTabFixturesActivity` takes `--ez newTab.private true` (the pill) and
+the header, with the pill and home cards at font 1.3 too, that switching moves
+nothing, and that short screens scroll Start and the slot as one instead of
+hiding. With home cards (`HomeCardsRoom`) the room still starts at the
+header's foot. `NewTabFixturesActivity` takes `--ez newTab.private true` (the pill) and
 `--ez newTab.cards true` (home cards).
 
 A draft task with no title of its own is called "New Tab" wherever it is
