@@ -17,7 +17,7 @@
     <string name="tool_title_remove_task">Rimuovi attività</string>
     <string name="tool_title_create_goal">Crea obiettivo</string>
     <string name="tool_title_update_goal">Aggiorna obiettivo</string>
-    <string name="tool_title_clear_goal">Cancella obiettivo</string>
+    <string name="tool_title_clear_goal">Rimuovi obiettivo</string>
     <string name="tool_title_create_workspace">Crea spazio di lavoro</string>
     <string name="tool_title_rename_workspace">Rinomina spazio di lavoro</string>
     <string name="tool_title_archive_workspace">Archivia spazio di lavoro</string>
@@ -58,7 +58,7 @@
     <string name="tool_title_list_mcp_resources">Elenca risorse MCP</string>
     <string name="tool_title_list_mcp_resource_templates">Elenca modelli di risorse MCP</string>
     <string name="tool_title_list_mcp_prompts">Elenca prompt MCP</string>
-    <string name="tool_title_list_skills">Elenca competenze</string>
+    <string name="tool_title_list_skills">Elenca skill</string>
     <string name="tool_title_list_bots">Elenca bot</string>
     <string name="tool_title_search_web">Cerca sul web</string>
     <string name="tool_title_search_x">Cerca su X</string>
@@ -73,7 +73,7 @@
     <string name="tool_title_read_secret_reference">Leggi riferimento al segreto</string>
     <string name="tool_title_read_mcp_resource">Leggi risorsa MCP</string>
     <string name="tool_title_read_mcp_prompt">Leggi prompt MCP</string>
-    <string name="tool_title_read_skill">Leggi competenza</string>
+    <string name="tool_title_read_skill">Leggi skill</string>
     <string name="tool_title_read_token_usage">Leggi uso dei token</string>
     <string name="tool_title_read_agent_tree_usage">Leggi uso dell’albero di agenti</string>
     <string name="tool_title_read_agent_history">Leggi cronologia dell’agente</string>

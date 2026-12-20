@@ -57,7 +57,7 @@
     <string name="tool_title_list_mcp_tools">Llista les eines MCP</string>
     <string name="tool_title_list_mcp_resources">Llista els recursos MCP</string>
     <string name="tool_title_list_mcp_resource_templates">Llista les plantilles de recursos MCP</string>
-    <string name="tool_title_list_mcp_prompts">Llista les indicacions MCP</string>
+    <string name="tool_title_list_mcp_prompts">Llista els prompts MCP</string>
     <string name="tool_title_list_skills">Llista les habilitats</string>
     <string name="tool_title_list_bots">Llista els bots</string>
     <string name="tool_title_search_web">Cerca al web</string>
@@ -72,7 +72,7 @@
     <string name="tool_title_check_presence">Comprova la presència</string>
     <string name="tool_title_read_secret_reference">Llegeix la referència del secret</string>
     <string name="tool_title_read_mcp_resource">Llegeix un recurs MCP</string>
-    <string name="tool_title_read_mcp_prompt">Llegeix una indicació MCP</string>
+    <string name="tool_title_read_mcp_prompt">Llegeix un prompt MCP</string>
     <string name="tool_title_read_skill">Llegeix l’habilitat</string>
     <string name="tool_title_read_token_usage">Llegeix l’ús de tokens</string>
     <string name="tool_title_read_agent_tree_usage">Llegeix l’ús de l’arbre d’agents</string>

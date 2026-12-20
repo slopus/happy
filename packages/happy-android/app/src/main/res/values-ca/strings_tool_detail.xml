@@ -58,8 +58,8 @@
         <item quantity="other">No es mostren %1$d fitxers més</item>
     </plurals>
     <plurals name="tool_plan_progress">
-        <item quantity="one">pla · %1$d de %2$d pas fet</item>
-        <item quantity="many">pla · %1$d de %2$d passos fets</item>
-        <item quantity="other">pla · %1$d de %2$d passos fets</item>
+        <item quantity="one">pla · %1$d de %2$d pas completat</item>
+        <item quantity="many">pla · %1$d de %2$d passos completats</item>
+        <item quantity="other">pla · %1$d de %2$d passos completats</item>
     </plurals>
 </resources>

@@ -218,7 +218,7 @@
     <string name="pipelines_child_pipeline">Pipeline fill</string>
     <string name="pipelines_child_pipeline_words">Executa la versió actual de %1$s com a execució filla.</string>
     <plurals name="pipelines_log_dropped">
-        <item quantity="one">El servidor ha descartat l’entrada més antiga (%1$d).</item>
+        <item quantity="one">El servidor ha descartat %1$d entrada, la més antiga.</item>
         <item quantity="many">El servidor ha descartat les %1$d entrades més antigues.</item>
         <item quantity="other">El servidor ha descartat les %1$d entrades més antigues.</item>
     </plurals>
