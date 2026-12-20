@@ -3,13 +3,13 @@
     <string name="workspace_initializing">Dieser Arbeitsbereich wird noch eingerichtet. Versuche es gleich noch einmal.</string>
     <string name="workspace_unreachable">Der Computer ist gerade nicht erreichbar.</string>
     <string name="workspace_not_found">Dieser Ordner oder diese Datei ist nicht mehr vorhanden.</string>
-    <string name="workspace_file_too_large">Diese Datei ist zu groß, um sie auf dem Telefon zu öffnen.</string>
+    <string name="workspace_file_too_large">Diese Datei ist zu groß, um sie auf dem Smartphone zu öffnen.</string>
     <string name="workspace_folder">Ordner</string>
     <string name="workspace_folder_empty">Dieser Ordner ist leer</string>
     <string name="workspace_rendered">Gerendert</string>
     <string name="workspace_source">Quelltext</string>
     <string name="file_save">Herunterladen</string>
-    <string name="file_saving">Wird heruntergeladen …</string>
+    <string name="file_saving">Wird heruntergeladen…</string>
     <string name="file_saved">Gespeichert</string>
     <string name="file_save_failed">Download fehlgeschlagen. Tippe, um es erneut zu versuchen.</string>
     <string name="attach_files_workspace">Arbeitsbereich</string>
@@ -20,7 +20,7 @@
     </plurals>
     <string name="files_git_unreadable">Happy Agent hat eine Antwort gesendet, die Happy nicht lesen konnte.</string>
     <string name="files_git_unavailable">Git-Änderungen sind für diese Sitzung nicht verfügbar.</string>
-    <string name="files_git_too_large">Diese Datei ist zu groß für eine Vorschau auf dem Telefon.</string>
+    <string name="files_git_too_large">Diese Datei ist zu groß für eine Vorschau auf dem Smartphone.</string>
     <string name="files_git_binary">Für Änderungen an Binärdateien gibt es keine Vorschau.</string>
     <string name="files_git_no_side">Diese Datei hat keine Seite zum Vergleichen.</string>
     <string name="files_git_image_empty">Das Bild ist leer.</string>

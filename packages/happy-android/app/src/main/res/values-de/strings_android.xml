@@ -21,8 +21,8 @@
     <string name="scan_no_camera">Dieses Gerät hat keine Kamera. Füge stattdessen den Link ein.</string>
     <string name="scan_camera_failed">Die Kamera konnte nicht starten. Versuche es erneut oder füge stattdessen den Link ein.</string>
     <string name="scan_not_happy_code">Dieser QR-Code ist kein Happy-Code.</string>
-    <string name="scan_terminal_code_elsewhere">Dieser Code verbindet ein Terminal. Scanne ihn unter Einstellungen › QR-Code scannen, um dich zu authentifizieren.</string>
-    <string name="scan_account_code_elsewhere">Dieser Code verknüpft ein neues Gerät. Scanne ihn unter Einstellungen › Sicherung &amp; Wiederherstellung › Neues Gerät verknüpfen.</string>
+    <string name="scan_terminal_code_elsewhere">Dieser Code verbindet ein Terminal. Scanne ihn unter Einstellungen › QR-Code zum Authentifizieren scannen.</string>
+    <string name="scan_account_code_elsewhere">Dieser Code verknüpft ein neues Gerät. Scanne ihn unter Einstellungen › Sichern &amp; Wiederherstellen › Neues Gerät verknüpfen.</string>
     <string name="scan_pairing_unavailable">Dieser Code verbindet Happy Agent. Nutze „Hinzufügen“ im Kontomenü auf der Startseite.</string>
 
     <string name="scan_close">Schließen</string>
@@ -35,7 +35,7 @@
     <string name="scan_torch_off">Taschenlampe ausschalten</string>
 
     <string name="state_animation_replay">Erneut abspielen</string>
-    <string name="scan_explanation">Kopple dieses Telefon, während du Local Happy auf deinem Computer einrichtest, oder später unter Einstellungen › Mobiler Zugriff.</string>
+    <string name="scan_explanation">Kopple dieses Smartphone, während du Local Happy auf deinem Computer einrichtest, oder später unter Settings › Mobile access.</string>
     <string name="review_enjoying_happy">Gefällt dir Happy bisher?</string>
     <string name="review_yeah">Ja!</string>
 </resources>

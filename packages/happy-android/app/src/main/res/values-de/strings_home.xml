@@ -41,8 +41,8 @@
     <string name="home_dock_ask">%1$s fragen</string>
     <string name="home_dock_send">Senden</string>
     <string name="home_dock_add_image">Bild hinzufügen</string>
-    <string name="home_dock_stop">Stopp</string>
-    <string name="home_dock_interrupt_hint">Zum Unterbrechen auf Stopp tippen</string>
+    <string name="home_dock_stop">Stoppen</string>
+    <string name="home_dock_interrupt_hint">Zum Unterbrechen auf „Stoppen“ tippen</string>
     <string name="home_dock_row_machine">MASCHINE</string>
     <string name="home_dock_row_project">PROJEKT</string>
     <string name="home_dock_row_worktree">WORKTREE</string>

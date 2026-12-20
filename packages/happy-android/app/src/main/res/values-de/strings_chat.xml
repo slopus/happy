@@ -8,7 +8,7 @@
     <string name="chat_no_messages">Noch keine Nachrichten</string>
     <string name="chat_created">Erstellt %1$s</string>
     <string name="chat_permissions_in_terminal">Berechtigungen werden nur im Terminal angezeigt. Setze zurück oder sende eine Nachricht, um sie in der App zu steuern.</string>
-    <string name="chat_stop">Stopp</string>
+    <string name="chat_stop">Stoppen</string>
     <string name="chat_send">Senden</string>
     <string name="chat_markdown_image">Markdown-Bild</string>
     <string name="chat_remove_image">%1$s entfernen</string>
@@ -31,7 +31,7 @@
     <string name="files_no_comparison">Für diesen Arbeitsbereich ist kein Vergleich mit origin/main verfügbar.</string>
     <string name="files_no_details">Für diesen Vergleich sind keine Dateidetails verfügbar.</string>
     <string name="link_status_updating">wird aktualisiert…</string>
-    <string name="link_status_connecting">verbindet…</string>
+    <string name="link_status_connecting">wird verbunden…</string>
     <string name="link_status_waiting_for_network">wartet auf Netzwerk…</string>
     <string name="link_status_restarting">Agent startet neu…</string>
     <string name="message_select">Auswählen</string>

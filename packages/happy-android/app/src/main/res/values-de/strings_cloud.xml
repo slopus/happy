@@ -25,12 +25,12 @@
     <string name="cloud_connecting">Verbindung zu %1$s wird hergestellt…</string>
     <string name="cloud_connect_timed_out">Happy konnte nicht rechtzeitig eine Verbindung zu %1$s herstellen. Prüfe deine Verbindung und versuche es erneut, oder geh zurück zu „Deine Server“.</string>
     <string name="cloud_back_to_servers">Zurück zu „Deine Server“</string>
-    <string name="cloud_session_expired">Deine Anmeldung bei Happy Cloud ist abgelaufen. Melde dich erneut an, um einen Server zu öffnen, zu erstellen oder ihm beizutreten. Server, die schon auf diesem Handy sind, bleiben angemeldet.</string>
+    <string name="cloud_session_expired">Deine Anmeldung bei Happy Cloud ist abgelaufen. Melde dich erneut an, um einen Server zu öffnen, zu erstellen oder ihm beizutreten. Server, die schon auf diesem Smartphone sind, bleiben angemeldet.</string>
     <string name="cloud_members">Mitglieder</string>
     <string name="cloud_leave">Server verlassen</string>
     <string name="cloud_leave_confirm_title">%1$s verlassen?</string>
     <string name="cloud_leave_confirm_message">Du verlierst seine Agenten und Aufgaben auf allen Geräten. Mit einem neuen Einladungslink kannst du zurückkommen.</string>
-    <string name="cloud_leave_last_owner">Ohne dich gäbe es keinen Owner mehr, daher kannst du ihn nicht verlassen.</string>
+    <string name="cloud_leave_last_owner">Du bist die einzige Person mit Owner-Rolle, daher kannst du den Server nicht verlassen.</string>
     <string name="cloud_test_title">Mit einem Testkonto anmelden.</string>
     <string name="cloud_test_login">Login</string>
     <string name="cloud_test_password">Passwort</string>
@@ -47,9 +47,9 @@
     <string name="cloud_slide_permissions_title">Programmierbare Berechtigungen</string>
     <string name="cloud_slide_permissions_body">Lege fest, was jeder Agent sehen und tun darf, und halte jeden isoliert.</string>
     <string name="cloud_slide_yours_title">Kein Lock-in</string>
-    <string name="cloud_slide_yours_body">Nie an fremde Rechenleistung gebunden. Nutze unsere oder deine eigene, und beziehe Tokens und RAM von überall.</string>
+    <string name="cloud_slide_yours_body">Nie an fremde Rechenressourcen gebunden. Nutze unsere oder deine eigenen, und beziehe Tokens und RAM von überall.</string>
     <string name="cloud_slide_source_title">Privates Open Source</string>
-    <string name="cloud_slide_source_body">Wir legen jede Zeile von Happy Cloud ausgewählten Kunden und Sicherheitsfirmen zur Prüfung offen.</string>
+    <string name="cloud_slide_source_body">Wir legen jede Zeile von Happy Cloud ausgewählten Kundenunternehmen und Sicherheitsfirmen zur Prüfung offen.</string>
     <string name="cloud_servers_detail">Öffne einen beliebigen Server, auf dem dein Konto ist.</string>
     <string name="cloud_create_first_detail">Gib dem ersten Server deines Teams einen Namen. Du kannst ihn jederzeit ändern.</string>
     <string name="cloud_sign_in_apple">Mit Apple anmelden</string>
@@ -108,7 +108,7 @@
     <string name="cloud_banned_title">Dieser Server ist nicht verfügbar</string>
     <string name="cloud_banned_body">Dieser Happy-Cloud-Server wurde gesperrt. Wende dich an den Support, wenn du das für einen Fehler hältst.</string>
     <string name="cloud_create_server">Server erstellen</string>
-    <string name="cloud_account_waitlist_signature">Kirill, Mitgründer von Happy</string>
+    <string name="cloud_account_waitlist_signature">Kirill, Co-Founder von Happy</string>
     <string name="cloud_account_waitlist_title">Server-Handle reservieren</string>
     <string name="cloud_account_waitlist_body">Happy Cloud ist in der Beta, und ich nehme Teams nacheinander auf.</string>
     <string name="cloud_account_waitlist_body_email">Reserviere dein Handle, und ich schreibe dir an %1$s, sobald du dran bist.</string>

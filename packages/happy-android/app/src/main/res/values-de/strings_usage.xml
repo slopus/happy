@@ -12,7 +12,7 @@
     <string name="usage_window_week">Woche: %1$s</string>
     <string name="usage_window_month">Monat: %1$s</string>
     <string name="usage_empty_title">Noch keine Nutzung</string>
-    <string name="usage_empty_detail">Sobald ein Konto sein Abo meldet oder Tokens verbraucht, erscheint es hier.</string>
+    <string name="usage_empty_detail">Sobald ein Konto seinen Tarif meldet oder Tokens verbraucht, erscheint es hier.</string>
     <string name="usage_grid_label">Verbrauchte Tokens pro Tag</string>
     <string name="usage_strip_label">Von %1$s verbrauchte Tokens pro Tag</string>
 </resources>

@@ -8,7 +8,7 @@
     <string name="cloud_onboarding_update_title">Aktualisiere Happy, um fortzufahren</string>
     <string name="cloud_onboarding_update_body">Dieser Server verlangt einen Schritt, den diese Version von Happy nicht anzeigen kann. Installiere die neueste Version von Happy und melde dich dann erneut an. Du machst genau hier weiter.</string>
     <string name="cloud_onboarding_update_action">Google Play öffnen</string>
-    <string name="cloud_onboarding_waiting_title">Warten auf die Verwaltung</string>
+    <string name="cloud_onboarding_waiting_title">Warten auf die Administration</string>
     <string name="cloud_onboarding_not_ready_title">Fast fertig</string>
     <string name="cloud_onboarding_not_ready_body">Dieser Server kann „%1$s“ noch nicht prüfen. Hier ist nichts zu tun. Diese Seite geht von selbst weiter, sobald es möglich ist.</string>
     <string name="cloud_onboarding_open_web">Im Web öffnen</string>
@@ -17,12 +17,12 @@
     <string name="cloud_onboarding_step_inference">KI</string>
     <string name="cloud_onboarding_step_plugins">Tools</string>
     <string name="cloud_onboarding_step_teammates">Team</string>
-    <string name="cloud_onboarding_step_mobile_app">Telefon</string>
+    <string name="cloud_onboarding_step_mobile_app">Smartphone</string>
     <string name="cloud_onboarding_step_payment_method">Zahlung</string>
     <string name="cloud_onboarding_step_payment">Guthaben</string>
     <string name="cloud_onboarding_step_unknown">Mehr</string>
     <string name="cloud_onboarding_inference_title">Verbinde deine KI</string>
-    <string name="cloud_onboarding_inference_body">Nutze ein Abo, das du schon bezahlst, oder einen API-Schlüssel.</string>
+    <string name="cloud_onboarding_inference_body">Nutze einen Tarif, den du schon bezahlst, oder einen API-Schlüssel.</string>
     <string name="cloud_onboarding_plugins_title">Verbinde deine Tools</string>
     <string name="cloud_onboarding_set_up">Einrichten</string>
     <string name="cloud_onboarding_connected">Verbunden</string>
@@ -42,16 +42,16 @@
     <string name="cloud_onboarding_no_email">Dieser Server kann noch keine E-Mails senden. Teile stattdessen einen Einladungslink.</string>
     <string name="cloud_onboarding_invites_on_web">Einladungen für diesen Server verschickst du in Happy auf deinem Computer oder im Web.</string>
     <string name="cloud_onboarding_invite_failed">Die Einladung konnte nicht gesendet werden. Versuche es erneut.</string>
-    <string name="cloud_onboarding_notifications_title">Mitteilungen einschalten</string>
+    <string name="cloud_onboarding_notifications_title">Benachrichtigungen einschalten</string>
     <string name="cloud_onboarding_notifications_body">Erfahre überall, wenn ein Agent fertig ist, eine Antwort braucht oder dich jemand erwähnt.</string>
-    <string name="cloud_onboarding_turn_on_notifications">Mitteilungen einschalten</string>
-    <string name="cloud_onboarding_notifications_off">Mitteilungen für Happy sind aus. Schalte sie in den Einstellungen ein und komm dann zurück.</string>
+    <string name="cloud_onboarding_turn_on_notifications">Benachrichtigungen einschalten</string>
+    <string name="cloud_onboarding_notifications_off">Benachrichtigungen für Happy sind aus. Schalte sie in den Einstellungen ein und komm dann zurück.</string>
     <string name="cloud_onboarding_open_settings">Einstellungen öffnen</string>
-    <string name="cloud_onboarding_notifications_unsupported">Dieser Build von Happy kann keine Mitteilungen dieses Servers empfangen. Lade Happy über Google Play.</string>
-    <string name="cloud_onboarding_notifications_failed">Mitteilungen konnten nicht eingeschaltet werden. Versuche es erneut.</string>
-    <string name="cloud_onboarding_waiting_body_owner">Ein Owner dieses Servers muss „%1$s“ abschließen, bevor du loslegen kannst. Sag einem Owner Bescheid, dass du da bist. Diese Seite geht von selbst weiter, sobald das erledigt ist.</string>
+    <string name="cloud_onboarding_notifications_unsupported">Dieser Build von Happy kann keine Benachrichtigungen dieses Servers empfangen. Lade Happy über Google Play.</string>
+    <string name="cloud_onboarding_notifications_failed">Benachrichtigungen konnten nicht eingeschaltet werden. Versuche es erneut.</string>
+    <string name="cloud_onboarding_waiting_body_owner">Jemand mit Owner-Rolle auf diesem Server muss „%1$s“ abschließen, bevor du loslegen kannst. Sag einer Person mit Owner-Rolle Bescheid, dass du da bist. Diese Seite geht von selbst weiter, sobald das erledigt ist.</string>
     <string name="cloud_onboarding_waiting_body_one">%1$s muss „%2$s“ abschließen, bevor du loslegen kannst. Gib Bescheid, dass du da bist. Diese Seite geht von selbst weiter, sobald das erledigt ist.</string>
-    <string name="cloud_onboarding_waiting_body_owners">%1$s muss „%2$s“ abschließen, bevor du loslegen kannst. Sag einem Owner Bescheid, dass du da bist. Diese Seite geht von selbst weiter, sobald das erledigt ist.</string>
+    <string name="cloud_onboarding_waiting_body_owners">%1$s muss „%2$s“ abschließen, bevor du loslegen kannst. Sag einer Person mit Owner-Rolle Bescheid, dass du da bist. Diese Seite geht von selbst weiter, sobald das erledigt ist.</string>
     <string name="cloud_onboarding_owners_or">%1$s oder %2$s</string>
     <string name="cloud_onboarding_step_computer">Computer</string>
     <string name="cloud_onboarding_tools_ship_pitch">Verwalte deine\nDeployments</string>
@@ -106,5 +106,5 @@
     <string name="cloud_onboarding_perk_sandboxes_title">Sandboxes</string>
     <string name="cloud_onboarding_perk_sandboxes_detail">Code sicher auf einem eigenen Computer ausführen</string>
     <string name="cloud_onboarding_perk_voice_title">Sprache und Audio</string>
-    <string name="cloud_onboarding_perk_voice_detail">Sprachausgabe, Musik und Transkripte mit Sprecherkennung</string>
+    <string name="cloud_onboarding_perk_voice_detail">Sprachausgabe, Musik und Transkripte mit Zuordnung der Stimmen</string>
 </resources>

@@ -2,7 +2,7 @@
 <resources>
     <string name="private_task_toggle">Privat</string>
     <string name="private_task_title">Privaten Thread erstellen</string>
-    <string name="private_task_lede">Nur du kannst ihn lesen. Er bleibt aus dem Gedächtnis heraus, und du kannst ihn sich selbst löschen lassen.</string>
+    <string name="private_task_lede">Nur du kannst ihn lesen. Er wird nicht im Gedächtnis gespeichert, und du kannst festlegen, dass er sich selbst löscht.</string>
     <string name="private_task_self_destruct">Selbstzerstörung</string>
     <string name="private_task_off">Aus</string>
     <string name="private_task_hour">1 Stunde</string>

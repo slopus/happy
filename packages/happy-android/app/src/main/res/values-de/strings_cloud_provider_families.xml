@@ -9,7 +9,7 @@
     <string name="cloud_families_sign_in">Anmelden</string>
     <string name="cloud_families_setup_token">Setup-Token</string>
     <string name="cloud_families_api_key">API-Schlüssel</string>
-    <string name="cloud_families_custom_ways">Jeder Endpunkt, der die OpenAI API spricht</string>
+    <string name="cloud_families_custom_ways">Jeder Endpunkt, der die OpenAI-API spricht</string>
     <string name="cloud_families_chatgpt_plan">Nutzt deinen ChatGPT-Tarif</string>
     <string name="cloud_families_use_setup_token">Setup-Token verwenden</string>
     <string name="cloud_families_claude_plan">Nutzt deinen Claude-Tarif, über claude setup-token</string>

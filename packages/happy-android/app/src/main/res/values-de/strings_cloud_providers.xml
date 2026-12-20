@@ -13,7 +13,7 @@
     <string name="cloud_providers_add_setup_token">Claude-Setup-Token verwenden</string>
     <string name="cloud_providers_add_key">API-Schlüssel hinzufügen</string>
     <string name="cloud_providers_save_to">Speichern unter</string>
-    <string name="cloud_providers_waiting">Warte, bis du fertig bist…</string>
+    <string name="cloud_providers_waiting">Wartet, bis du fertig bist…</string>
     <string name="cloud_providers_setup_token">Setup-Token</string>
     <string name="cloud_providers_setup_token_hint">Von `claude setup-token` auf deinem Computer.</string>
     <string name="cloud_providers_key">API-Schlüssel</string>
@@ -35,9 +35,9 @@
     <string name="cloud_loopback_failed_body">Kehre zu Happy zurück, um es erneut zu versuchen.</string>
     <string name="cloud_loopback_return">Zurück zu Happy</string>
     <string name="cloud_loopback_channel">Anmeldung</string>
-    <string name="cloud_loopback_notification">Warte auf ChatGPT-Anmeldung</string>
-    <string name="cloud_providers_chatgpt_unavailable">Anmeldung konnte nicht gestartet werden. Versuch es erneut.</string>
-    <string name="cloud_providers_chatgpt_expired">Die Anmeldung ist abgelaufen. Versuch es erneut.</string>
+    <string name="cloud_loopback_notification">Warten auf ChatGPT-Anmeldung</string>
+    <string name="cloud_providers_chatgpt_unavailable">Anmeldung konnte nicht gestartet werden. Versuche es erneut.</string>
+    <string name="cloud_providers_chatgpt_expired">Die Anmeldung ist abgelaufen. Versuche es erneut.</string>
     <string name="cloud_providers_chatgpt_failed_title">Anmeldung nicht möglich</string>
     <string name="cloud_loopback_wrong_sign_in">Das ist nicht die Anmeldung, auf die Happy wartet.</string>
 </resources>

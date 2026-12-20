@@ -5,8 +5,8 @@
 -->
 <resources>
     <string name="cloud_ai_custom">Eigener Endpunkt</string>
-    <string name="cloud_ai_offer_chatgpt">Dein ChatGPT-Abo oder ein OpenAI-API-Schlüssel</string>
-    <string name="cloud_ai_offer_claude">Dein Claude-Abo oder ein Anthropic-API-Schlüssel</string>
+    <string name="cloud_ai_offer_chatgpt">Dein ChatGPT-Tarif oder ein OpenAI-API-Schlüssel</string>
+    <string name="cloud_ai_offer_claude">Dein Claude-Tarif oder ein Anthropic-API-Schlüssel</string>
     <string name="cloud_ai_offer_xai">Ein xAI-API-Schlüssel für Grok</string>
     <string name="cloud_ai_offer_bedrock">AWS-Schlüssel, abgerechnet über dein AWS-Konto</string>
     <string name="cloud_ai_offer_custom">Jeder Server, der die OpenAI-API spricht</string>
@@ -17,13 +17,13 @@
     <string name="cloud_ai_add_another">Weiteres hinzufügen</string>
     <string name="cloud_ai_close">Schließen</string>
     <string name="cloud_ai_connect_with">Verbinden mit</string>
-    <string name="cloud_ai_plan_chatgpt">ChatGPT-Abo</string>
-    <string name="cloud_ai_note_token">Nutzt dein Claude-Abo über einen Token, den Claude Code erstellt.</string>
+    <string name="cloud_ai_plan_chatgpt">ChatGPT-Tarif</string>
+    <string name="cloud_ai_note_token">Nutzt deinen Claude-Tarif über ein Token, das Claude Code erstellt.</string>
     <string name="cloud_ai_note_key">Was Agenten verbrauchen, wird über dein %1$s-Konto abgerechnet.</string>
     <string name="cloud_ai_connect">Verbinden</string>
     <string name="cloud_ai_run_setup_token">Führe dies dort aus, wo Claude Code angemeldet ist</string>
-    <string name="cloud_ai_paste_token">Füge den ausgegebenen Token ein</string>
-    <string name="cloud_ai_token_hint">Er beginnt mit sk-ant-oat01.</string>
+    <string name="cloud_ai_paste_token">Füge das ausgegebene Token ein</string>
+    <string name="cloud_ai_token_hint">Es beginnt mit sk-ant-oat01.</string>
     <string name="cloud_ai_key_hint">Happy prüft den Schlüssel bei %1$s, bevor er gespeichert wird.</string>
     <string name="cloud_ai_get_key">Schlüssel erhältst du bei %1$s</string>
     <string name="cloud_ai_add_key">Schlüssel hinzufügen</string>
@@ -42,5 +42,5 @@
     <string name="cloud_ai_done_private">Nur du kannst es nutzen.</string>
     <string name="cloud_ai_done_detail">%1$s. %2$s</string>
     <string name="cloud_ai_done">Fertig</string>
-    <string name="cloud_ai_note_plan_chatgpt">Nutzt das ChatGPT-Abo, für das du schon bezahlst. Kein Schlüssel nötig.</string>
+    <string name="cloud_ai_note_plan_chatgpt">Nutzt den ChatGPT-Tarif, für den du schon bezahlst. Kein Schlüssel nötig.</string>
 </resources>

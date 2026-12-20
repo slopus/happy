@@ -48,7 +48,7 @@
     <string name="pipelines_run_abort_message">Laufende Knoten stoppen, und was sie danach noch abschließen, wird nicht behalten. Unterläufe, auf die nichts anderes wartet, werden ebenfalls abgebrochen.</string>
     <string name="pipelines_run_abort_confirm">Abbrechen</string>
     <string name="pipelines_run_abort_cancel">Weiterlaufen lassen</string>
-    <string name="pipelines_run_abort_failed">Der Lauf wurde nicht abgebrochen. Prüfe die Verbindung und versuch es erneut.</string>
+    <string name="pipelines_run_abort_failed">Der Lauf wurde nicht abgebrochen. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="pipelines_run_abort_failed_because">Der Lauf wurde nicht abgebrochen: %1$s</string>
     <string name="pipelines_nodes">Knoten</string>
     <string name="pipelines_nodes_unordered">Der Graph dieser Version konnte nicht gelesen werden, daher stehen die Knoten in der Reihenfolge ihres Starts.</string>
@@ -77,7 +77,7 @@
     <string name="pipelines_failure_unsupported">Auf diesem Cluster nicht unterstützt</string>
     <string name="pipelines_failure_internal_error">Der Cluster ist fehlgeschlagen</string>
     <string name="pipelines_failure_no_output">Ohne Ausgabe beendet</string>
-    <string name="pipelines_failure_agent_error">Der Zug des Agenten ist fehlgeschlagen</string>
+    <string name="pipelines_failure_agent_error">Die Runde des Agenten ist fehlgeschlagen</string>
     <string name="pipelines_failure_model_unavailable">Modell nicht verfügbar</string>
     <string name="pipelines_failure_child_failed">Sein Unterlauf ist fehlgeschlagen</string>
     <string name="pipelines_failure_child_aborted">Sein Unterlauf wurde abgebrochen</string>
@@ -126,7 +126,7 @@
     <string name="pipelines_enabled">Aktiviert</string>
     <string name="pipelines_enabled_words">Agenten, die sie starten dürfen, können sie ausführen.</string>
     <string name="pipelines_disabled_words">Neue Läufe werden abgelehnt; bisherige Läufe bleiben lesbar.</string>
-    <string name="pipelines_archived_footer">Diese Pipeline wurde archiviert: Sie nimmt keine Läufe an, und der Server hat ihre Definition nicht mehr. Ihre Läufe bleiben lesbar.</string>
+    <string name="pipelines_archived_footer">Diese Pipeline wurde archiviert: Sie nimmt keine Läufe an, und der Server hat ihre Definition nicht mehr. Bisherige Läufe bleiben lesbar.</string>
     <string name="pipelines_current_version">Aktuelle Version</string>
     <string name="pipelines_concurrency">Parallelität</string>
     <string name="pipelines_concurrency_independent">Jeder Lauf startet sofort, neben bereits laufenden.</string>
@@ -158,7 +158,7 @@
     <string name="pipelines_triggers_none">Noch darf kein Agent sie starten.</string>
     <string name="pipelines_permissions">Berechtigungen</string>
     <string name="pipelines_permissions_footer">Das Maximum, das ein Knoten erhalten kann. Jeder Knoten hat nur, was er selbst aufführt.</string>
-    <string name="pipelines_permissions_none">Nichts gewährt: Ihre Knoten können rechnen und sonst nichts.</string>
+    <string name="pipelines_permissions_none">Nichts gewährt: Die Knoten können rechnen und sonst nichts.</string>
     <string name="pipelines_node_permissions">Berechtigungen der Knoten</string>
     <string name="pipelines_nothing_granted">Nichts gewährt</string>
     <string name="pipelines_node_permissions_none">Keine. Er kann die Computer nutzen, die er belegt, und sonst nichts.</string>
@@ -171,7 +171,7 @@
     <string name="pipelines_grants_agents">Schreibt Agenten</string>
     <string name="pipelines_grants_pipelines">Führt Pipelines aus</string>
     <string name="pipelines_grants_hosts">Erreicht Hosts</string>
-    <string name="pipelines_grants_pools">Compute-Pools</string>
+    <string name="pipelines_grants_pools">Rechenressourcen-Pools</string>
     <string name="pipelines_grants_computers">Computer</string>
     <string name="pipelines_grants_max_leases">Computer gleichzeitig</string>
     <string name="pipelines_compute_acquires">Belegt</string>
@@ -218,7 +218,7 @@
     <string name="pipelines_child_pipeline">Unter-Pipeline</string>
     <string name="pipelines_child_pipeline_words">Führt die aktuelle Version von %1$s als Unterlauf aus.</string>
     <plurals name="pipelines_log_dropped">
-        <item quantity="one">Der Server hat den ältesten %1$d Eintrag verworfen.</item>
+        <item quantity="one">Der Server hat den ältesten Eintrag (%1$d) verworfen.</item>
         <item quantity="other">Der Server hat die ältesten %1$d Einträge verworfen.</item>
     </plurals>
 </resources>

@@ -38,7 +38,7 @@
     </plurals>
     <string name="server_settings_title">Server</string>
     <string name="server_settings_failed">Die Servereinstellungen konnten nicht geladen werden.</string>
-    <string name="server_settings_save_failed">Die Änderung konnte nicht gespeichert werden. Versuch es erneut.</string>
+    <string name="server_settings_save_failed">Die Änderung konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="server_receipts_footer">Zeigt, wann Nachrichten gelesen wurden, vom Agenten oder von anderen. Wenn aus, zeigt jede Nachricht nur ein Häkchen.</string>
     <string name="server_read_times">Lesezeiten aufbewahren</string>
     <string name="server_read_times_footer">Wie lange gespeichert wird, wann jemand eine Nachricht gelesen hat. Ältere Lesevorgänge zählen weiter; nur ihre Uhrzeit entfällt.</string>

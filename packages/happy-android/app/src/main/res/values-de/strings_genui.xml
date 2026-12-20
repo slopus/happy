@@ -25,7 +25,7 @@
     <string name="genui_secret_refused">Der Computer hat dieses Formular abgelehnt. Prüfe die Namen und Werte.</string>
     <string name="genui_secret_unavailable">Dieser Computer kann von hier aus keine Secrets speichern. Aktualisiere dort Happy Agent.</string>
     <string name="genui_secret_conflict">Speichern nicht möglich: Der anfragende Agent ist archiviert oder dieses Secret kann hier nicht geändert werden.</string>
-    <string name="genui_secret_failed">Das Secret konnte nicht gespeichert werden. Versuch es erneut.</string>
+    <string name="genui_secret_failed">Das Secret konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="genui_secret_added">%1$s hinzugefügt</string>
     <string name="genui_secret_updated">%1$s geändert</string>
     <string name="genui_secret_told">Der anfragende Agent kann %1$s verwenden und wurde informiert. Die Werte sieht er nie.</string>
@@ -36,7 +36,7 @@
     <string name="genui_cluster_new_environment">Neues Umgebungs-Secret</string>
     <string name="genui_cluster_about">Die Werte gehen nur an den Secret-Speicher von Happy Cloud. Der anfragende Agent erhält Zugriff auf das Secret und erfährt dessen Namen und die Feldnamen, nie die Werte.</string>
     <string name="genui_cluster_loading">Wird geladen…</string>
-    <string name="genui_cluster_load_failed">Dieses Formular konnte nicht geöffnet werden. Schließe es und versuch es erneut.</string>
+    <string name="genui_cluster_load_failed">Dieses Formular konnte nicht geöffnet werden. Schließe es und versuche es erneut.</string>
     <string name="genui_cluster_missing">Dieses Secret ist weg oder für dich nicht sichtbar.</string>
     <string name="genui_cluster_unchangeable">Du kannst dieses Secret nicht ändern.</string>
     <string name="genui_cluster_owner">Gehört zu</string>
@@ -100,7 +100,7 @@
     <string name="genui_form_expired">Dieses Formular ist abgelaufen.</string>
     <string name="genui_form_cancelled">Dieses Formular wurde abgebrochen.</string>
     <string name="genui_form_closed">Dieses Formular ist geschlossen.</string>
-    <string name="genui_form_send_failed">Senden fehlgeschlagen. Versuch es erneut.</string>
+    <string name="genui_form_send_failed">Senden fehlgeschlagen. Versuche es erneut.</string>
     <string name="genui_form_choose">Auswählen…</string>
     <string name="genui_form_pick_date">Datum wählen</string>
     <string name="genui_form_clear">Leeren</string>

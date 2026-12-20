@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="compose_tasks_unsupported">Happy Agent auf diesem Computer kann noch keine Aufgaben erstellen. Aktualisiere ihn und versuch es erneut.</string>
+    <string name="compose_tasks_unsupported">Happy Agent auf diesem Computer kann noch keine Aufgaben erstellen. Aktualisiere ihn und versuche es erneut.</string>
     <string name="compose_creating_task">Aufgabe wird erstellt…</string>
     <string name="compose_opening_task">Aufgabe wird geöffnet…</string>
     <string name="compose_task_placeholder">Was soll diese Aufgabe tun?</string>
     <string name="compose_loading_computers">Computer werden geladen…</string>
     <string name="compose_session_note">Eine Sitzung ist ein Agent, der in einem Ordner auf deinem Computer arbeitet, als hättest du ihn im Terminal gestartet.</string>
-    <string name="compose_still_loading">Deine Computer werden noch geladen. Versuch es gleich noch mal.</string>
+    <string name="compose_still_loading">Deine Computer werden noch geladen. Versuche es gleich noch einmal.</string>
     <string name="compose_offline_computer">Dieser Computer ist offline. Starte Happy darauf oder wähle einen anderen.</string>
     <string name="compose_offline_happy_agent">Happy Agent ist auf diesem Computer offline. Starte ihn oder wähle einen anderen Computer.</string>
     <string name="compose_offline_happy_cli">Happy CLI ist auf diesem Computer offline. Führe dort `happy daemon start` aus oder wähle einen anderen Computer.</string>
@@ -26,7 +26,7 @@
     <string name="task_failed_to_leave">Aufgabe konnte nicht verlassen werden</string>
     <string name="task_archive_needs_machine">Verbinde dich mit der Maschine der Aufgabe, um sie zu archivieren.</string>
     <string name="task_leave_needs_machine">Verbinde dich mit der Maschine der Aufgabe, um sie zu verlassen.</string>
-    <string name="task_cannot_leave">Happy Agent auf diesem Computer kann Aufgaben noch nicht verlassen. Aktualisiere ihn und versuch es erneut.</string>
+    <string name="task_cannot_leave">Happy Agent auf diesem Computer kann Aufgaben noch nicht verlassen. Aktualisiere ihn und versuche es erneut.</string>
     <string name="agent_search_new_task">Neuer Thread</string>
     <string name="agent_search_new_task_picture">Neuer Thread mit Bild</string>
     <string name="agent_search_connect_agent">Happy Agent verbinden</string>

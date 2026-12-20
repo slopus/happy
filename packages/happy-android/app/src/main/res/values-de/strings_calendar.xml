@@ -32,7 +32,7 @@
     <string name="calendar_location">Ort</string>
     <string name="calendar_notes">Notizen</string>
     <string name="calendar_invalid">Prüfe Datum, Zeitzone und Wiederholung.</string>
-    <string name="calendar_save_failed">Die Änderung konnte nicht gespeichert werden. Versuch es erneut.</string>
+    <string name="calendar_save_failed">Die Änderung konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="calendar_conflict">Dieser Termin wurde woanders geändert</string>
     <string name="calendar_use_updated">Aktualisierten Termin verwenden</string>
     <string name="calendar_deleted_elsewhere">Dieser Termin wurde woanders gelöscht.</string>

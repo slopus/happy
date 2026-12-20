@@ -83,7 +83,7 @@
     <string name="agent_settings_completion_sound_always">Immer</string>
     <string name="agent_settings_completion_sound_focused">Im Vordergrund</string>
     <string name="agent_settings_completion_sound_never">Nie</string>
-    <string name="agent_settings_completion_sound_footer">Ein Signalton, wenn eine Unterhaltung fertig ist. Auf diesem Telefon ertönt er, während diese Verbindung offen ist, daher ist „Im Vordergrund“ dasselbe wie „Immer“. Jede Verbindung merkt sich deine Wahl auf jedem Gerät, auf dem du sie nutzt.</string>
+    <string name="agent_settings_completion_sound_footer">Ein Signalton, wenn eine Unterhaltung fertig ist. Auf diesem Smartphone ertönt er, während diese Verbindung offen ist, daher ist „Im Vordergrund“ dasselbe wie „Immer“. Jede Verbindung merkt sich deine Wahl auf jedem Gerät, auf dem du sie nutzt.</string>
     <string name="turn_kind_read">Lesen</string>
     <string name="turn_kind_edit">Bearbeiten</string>
     <string name="turn_kind_explore">Erkunden</string>
@@ -105,6 +105,6 @@
     <string name="agent_settings_show_thinking">Denkprozess anzeigen</string>
     <string name="agent_settings_show_thinking_footer">Der Denkprozess des Agenten erscheint als Zitat unter „Denkt nach“, immer aufgeklappt. Wenn aus, lassen Chats ihn weg.</string>
     <string name="agent_settings_message_sound">Nachrichtenton</string>
-    <string name="agent_settings_message_sound_footer">Ein Ton, wenn jemand in einem Kanal oder einer Direktnachricht schreibt, die dich benachrichtigt. Das ist nicht der Signalton des Agenten, und er bleibt still für die geöffnete Unterhaltung und wenn das Telefon stumm ist.</string>
+    <string name="agent_settings_message_sound_footer">Ein Ton, wenn jemand in einem Kanal oder einer Direktnachricht schreibt, die dich benachrichtigt. Das ist nicht der Signalton des Agenten, und er bleibt still für die geöffnete Unterhaltung und wenn das Smartphone stumm ist.</string>
     <string name="notification_channel_humans">Nachrichten von Personen</string>
 </resources>

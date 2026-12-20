@@ -19,7 +19,7 @@
     <string name="spaces_confirm_publish">Alle mit Zugriff auf „%1$s“ sehen diese Version.</string>
     <string name="spaces_confirm_discard">Den Entwurf von „%1$s“ verwerfen? Das kann nicht rückgängig gemacht werden.</string>
     <string name="spaces_everyone">Alle auf diesem Server</string>
-    <string name="spaces_only_owner">Zugriff nur für den Owner.</string>
+    <string name="spaces_only_owner">Nur die Person, der der Space gehört, hat Zugriff.</string>
     <string name="spaces_memory">Zugriff auf das Gedächtnis</string>
     <string name="spaces_memory_preview">Vorschau: Zugriff auf das Gedächtnis</string>
     <string name="spaces_memory_missing">Das Gedächtnis ist auf diesem Server nicht installiert.</string>
@@ -31,5 +31,5 @@
     <string name="spaces_memory_allow">Schreiben erlauben</string>
     <string name="spaces_remove_shortcut">Aus der Seitenleiste entfernen, %1$s</string>
     <string name="spaces_preview_ended">Diese Vorschau ist beendet. Geh zurück zu den Artefakten, um verfügbare Versionen zu sehen.</string>
-    <string name="spaces_retrying">Dieser Space konnte nicht geladen werden. Neuer Versuch …</string>
+    <string name="spaces_retrying">Dieser Space konnte nicht geladen werden. Neuer Versuch…</string>
 </resources>

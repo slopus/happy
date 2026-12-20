@@ -2,10 +2,10 @@
 <resources>
     <string name="conversation_context_used">%1$s von %2$s Kontext-Tokens verwendet</string>
     <string name="conversation_context_used_approximate">%1$s von %2$s Kontext-Tokens verwendet (ungefähr)</string>
-    <string name="conversation_context_pending">Warte auf die erste Kontextmessung (Fenster mit %1$s Tokens)</string>
+    <string name="conversation_context_pending">Warten auf die erste Kontextmessung (Fenster mit %1$s Tokens)</string>
     <string name="conversation_context_compacts_at">komprimiert bei %1$s</string>
     <string name="conversation_context_compact_soon">Komprimierung steht bevor; komprimiere jetzt, um den Zeitpunkt selbst zu wählen</string>
-    <string name="conversation_context_compact_next">der nächste Zug komprimiert die Unterhaltung</string>
+    <string name="conversation_context_compact_next">die nächste Runde komprimiert die Unterhaltung</string>
     <string name="conversation_usage_week_limit">Wochenlimit</string>
     <string name="conversation_usage_session_limit">Sitzungslimit</string>
     <string name="conversation_usage_left">%1$s · %2$d%% übrig</string>

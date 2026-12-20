@@ -9,7 +9,7 @@
     <string name="agent_voice_title">Sprache</string>
     <string name="agent_voice_minutes_left">Noch %1$d Min.</string>
     <string name="agent_voice_used_up">Aufgebraucht</string>
-    <string name="agent_voice_plan">Tarif</string>
+    <string name="agent_voice_plan">Abo</string>
     <string name="agent_voice_free">Kostenlos</string>
     <string name="agent_voice_free_time">Kostenlose Sprachzeit</string>
     <string name="agent_voice_free_time_value">20 Min. / 30 Tage</string>

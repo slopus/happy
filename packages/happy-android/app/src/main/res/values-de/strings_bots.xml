@@ -3,7 +3,7 @@
     <string name="bot_settings_title">Bot-Einstellungen</string>
     <string name="bot_settings_instructions">Anweisungen</string>
     <string name="bot_settings_instructions_placeholder">Wofür dieser Bot da ist und wie er arbeiten soll</string>
-    <string name="bot_settings_instructions_footer">Gespeicherte Änderungen gelten in allen Unterhaltungen mit diesem Bot ab seinem nächsten Zug.</string>
+    <string name="bot_settings_instructions_footer">Gespeicherte Änderungen gelten in allen Unterhaltungen mit diesem Bot ab seiner nächsten Runde.</string>
     <string name="bot_settings_name_blank">Ein Bot braucht einen Namen.</string>
     <string name="bot_settings_name_control">Ein Name darf keine Steuerzeichen enthalten.</string>
     <string name="bot_settings_could_not_save">Bot konnte nicht gespeichert werden</string>

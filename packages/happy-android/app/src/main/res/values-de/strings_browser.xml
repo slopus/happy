@@ -4,10 +4,10 @@
   catalogs. AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
-    <string name="browser_stop">Stopp</string>
+    <string name="browser_stop">Stoppen</string>
     <string name="browser_try_again">Erneut versuchen</string>
     <string name="browser_problem_offline_title">Du bist offline</string>
-    <string name="browser_problem_offline_message">Dieses Handy ist nicht mit dem Internet verbunden. Seiten öffnen sich, sobald es verbunden ist.</string>
+    <string name="browser_problem_offline_message">Dieses Smartphone ist nicht mit dem Internet verbunden. Seiten öffnen sich, sobald es verbunden ist.</string>
     <string name="browser_problem_unreachable_title">%1$s nicht erreichbar</string>
     <string name="browser_problem_unreachable_message">Seiten werden über %1$s geöffnet, aber es kommt keine Antwort. Stelle sicher, dass das Gerät wach ist und Happy dort läuft.</string>
     <string name="browser_problem_unavailable_title">Seite kann nicht geöffnet werden</string>
@@ -36,8 +36,8 @@
     <string name="browser_problem_crashed_title">Seite funktioniert nicht mehr</string>
     <string name="browser_problem_crashed_message">Beim Laden trat wiederholt ein Problem auf. Versuche, die Seite erneut zu öffnen.</string>
     <string name="browser_problem_unsupported_title">Link kann nicht geöffnet werden</string>
-    <string name="browser_problem_unsupported_message">Keine App auf diesem Handy öffnet „%1$s:“-Links.</string>
-    <string name="browser_problem_unsupported_message_no_scheme">Keine App auf diesem Handy öffnet diesen Link.</string>
+    <string name="browser_problem_unsupported_message">Keine App auf diesem Smartphone öffnet „%1$s:“-Links.</string>
+    <string name="browser_problem_unsupported_message_no_scheme">Keine App auf diesem Smartphone öffnet diesen Link.</string>
     <string name="browser_allow">Erlauben</string>
     <string name="browser_dont_allow">Nicht erlauben</string>
     <string name="browser_permission_camera">„%1$s“ den Zugriff auf deine Kamera erlauben?</string>

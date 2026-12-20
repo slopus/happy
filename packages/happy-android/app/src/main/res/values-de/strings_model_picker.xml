@@ -3,7 +3,7 @@
     <string name="conversation_models_not_configured">Keine Modelle konfiguriert</string>
     <string name="conversation_model_hidden_account">Ausgeblendetes Konto. Es funktioniert weiterhin, erscheint nur nicht in den Listen.</string>
     <string name="conversation_model_account_removed">Das Konto %1$s ist auf diesem Happy Agent nicht mehr konfiguriert.</string>
-    <string name="conversation_model_account_off">Das Konto %1$s ist ausgeschaltet, daher wird nichts daran gesendet.</string>
+    <string name="conversation_model_account_off">Das Konto %1$s ist ausgeschaltet, daher wird nichts dorthin gesendet.</string>
     <string name="conversation_model_chip">Modell: %1$s</string>
     <string name="conversation_effort_chip">Aufwand: %1$s</string>
     <string name="conversation_select_model">Modell wählen</string>
@@ -35,7 +35,7 @@
     <string name="effort_ultra">Ultra</string>
     <string name="effort_persistent">Ausdauernd</string>
     <string name="model_desc_latest_most_capable">neuestes &amp; leistungsstärkstes</string>
-    <string name="model_desc_latest_fast">neuestes &amp; schnell</string>
+    <string name="model_desc_latest_fast">neuestes &amp; schnelles</string>
     <string name="model_desc_latest_fastest">neuestes &amp; schnellstes</string>
     <string name="model_desc_most_capable">leistungsstärkstes</string>
     <string name="model_desc_fast_efficient">schnell &amp; effizient</string>

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="agent_home_working">Arbeitet …</string>
+    <string name="agent_home_working">Arbeitet…</string>
     <string name="agent_home_empty_title">Noch keine Unterhaltungen</string>
     <string name="agent_home_empty_body">Starte einen Chat mit diesem Agenten, dann erscheint er hier.</string>
-    <string name="agent_home_revoked">Dieses Telefon wurde in Happy Agent entfernt. Verbinde den Agenten erneut, um ihn zu nutzen.</string>
+    <string name="agent_home_revoked">Dieses Smartphone wurde in Happy Agent entfernt. Verbinde den Agenten erneut, um ihn zu nutzen.</string>
     <string name="agent_home_update_required">Dieser Agent braucht eine neuere Version von Happy. Aktualisiere die App, um ihn zu nutzen.</string>
 
     <string name="agent_artifacts_untitled">Ohne Titel</string>
@@ -34,8 +34,8 @@
     <string name="agent_settings_edit_name_prefix">"Ändere deinen Namen in "</string>
     <string name="agent_settings_edit_avatar_prefix">"Ändere deinen Avatar in "</string>
     <string name="agent_settings_connected">Verbunden</string>
-    <string name="agent_settings_connecting">Verbinde</string>
+    <string name="agent_settings_connecting">Wird verbunden</string>
     <string name="agent_settings_revoked">Aus Happy Agent entfernt</string>
     <string name="agent_settings_update">Update erforderlich</string>
-    <string name="agent_settings_remove_message">Happy vergisst diesen Agenten auf diesem Telefon. Happy Agent führt das Telefon weiter auf, bis du es auch dort entfernst.</string>
+    <string name="agent_settings_remove_message">Happy vergisst diesen Agenten auf diesem Smartphone. Happy Agent führt das Smartphone weiter auf, bis du es auch dort entfernst.</string>
 </resources>

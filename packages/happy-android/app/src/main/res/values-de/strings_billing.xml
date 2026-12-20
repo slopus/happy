@@ -31,14 +31,14 @@
     <string name="billing_subscriptions">Abos</string>
     <string name="billing_sub_attention">Erfordert Aufmerksamkeit</string>
     <string name="billing_sub_expired">Abgelaufen</string>
-    <string name="billing_sub_phone">Happy Phone-Nummer</string>
-    <string name="billing_sub_mail">Happy Mail-Posteingang</string>
+    <string name="billing_sub_phone">Happy-Phone-Nummer</string>
+    <string name="billing_sub_mail">Happy-Mail-Posteingang</string>
     <string name="billing_sub_empty">Keine Telefonnummern oder Posteingänge auf diesem Server.</string>
     <string name="billing_sub_ending">Endet</string>
     <string name="billing_sub_consent">Zustimmung erforderlich</string>
     <string name="billing_sub_grace">In der Kulanzfrist</string>
     <string name="billing_sub_monthly">%1$s/Monat</string>
-    <string name="billing_sub_previous">Zuvor genehmigt zu %1$s</string>
+    <string name="billing_sub_previous">Zuvor genehmigter Preis: %1$s</string>
     <string name="billing_sub_ended">Abgelaufen am %1$s</string>
     <string name="billing_sub_until">Kulanzfrist endet am %1$s</string>
     <string name="billing_sub_end">Endet am %1$s</string>

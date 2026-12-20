@@ -13,7 +13,7 @@
     <string name="desktop_migration_settings_step">Öffne Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="desktop_migration_up_to_date">Stelle sicher, dass Happy Desktop aktuell ist.</string>
     <string name="desktop_migration_server_step">Nutzt du Happy auf einem Server?</string>
-    <string name="desktop_migration_server_step_detail">Wähle ihn in Happy Desktop aus und scanne seinen Code.\nUm einen neuen Remote-Server einzurichten, frag einfach den Chief of Staff Bot in Happy Desktop.</string>
+    <string name="desktop_migration_server_step_detail">Wähle ihn in Happy Desktop aus und scanne seinen Code.\nUm einen neuen Remote-Server einzurichten, frag einfach den Chief-of-Staff-Bot in Happy Desktop.</string>
     <string name="desktop_migration_learn_more">Mehr erfahren</string>
     <string name="desktop_migration_server_code_title">Das ist ein Happy-Server-Code</string>
     <string name="desktop_migration_server_code_body">Damit wird dein Computer über den Happy-Server verbunden, nicht direkt. Wenn Happy Desktop einen Code für die Direktverbindung zeigt, scanne stattdessen diesen. Eventuell musst du Happy Desktop aktualisieren.</string>

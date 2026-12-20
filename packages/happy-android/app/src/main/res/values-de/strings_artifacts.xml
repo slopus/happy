@@ -22,18 +22,18 @@
     <string name="artifact_play">Abspielen</string>
     <string name="artifact_pause">Pause</string>
     <string name="artifact_open_with">In anderer App öffnen</string>
-    <string name="artifact_open_with_body">Android kann diese Datei hier nicht anzeigen. Sie wird in einer App auf diesem Handy geöffnet, die sie lesen kann.</string>
+    <string name="artifact_open_with_body">Android kann diese Datei hier nicht anzeigen. Sie wird in einer App auf diesem Smartphone geöffnet, die sie lesen kann.</string>
 
     <string name="browser_via">über %1$s</string>
     <string name="browser_default_computer">Agent-Verbindung</string>
-    <string name="browser_unsupported">Die WebView dieses Handys kann Seiten nicht über deinen Computer laden. Aktualisiere Android System WebView und tippe dann auf „Neu laden“.</string>
+    <string name="browser_unsupported">Die WebView dieses Smartphones kann Seiten nicht über deinen Computer laden. Aktualisiere Android System WebView und tippe dann auf „Neu laden“.</string>
     <string name="browser_forward">Vorwärts</string>
     <string name="browser_close">Schließen</string>
     <string name="browser_share_link">Link teilen</string>
     <string name="browser_open_outside">Im Browser öffnen (ohne Proxy)</string>
 
     <string name="link_menu_open_in_app">Im Happy-Browser öffnen</string>
-    <string name="link_menu_open_in_app_direct">In der App, über das Netzwerk dieses Handys</string>
+    <string name="link_menu_open_in_app_direct">In der App, über das Netzwerk dieses Smartphones</string>
     <string name="link_menu_open_external">In externem Browser öffnen</string>
     <string name="link_menu_open_external_proxied">Außerhalb des Netzwerks des Agenten</string>
     <string name="link_menu_copy">Link kopieren</string>
@@ -89,7 +89,7 @@
     <string name="artifact_delete_failed">Dieses Artefakt konnte nicht gelöscht werden.</string>
 
     <string name="feed_activity">Aktivität</string>
-    <string name="feed_following">Gefolgt</string>
+    <string name="feed_following">Folge ich</string>
     <string name="feed_all">Alle</string>
     <string name="feed_highlights">Highlights</string>
     <string name="feed_highlights_empty_title">Noch keine Highlights</string>

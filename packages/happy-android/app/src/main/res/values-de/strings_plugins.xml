@@ -4,7 +4,7 @@
     <string name="plugins_installed">Installiert</string>
     <string name="plugins_available">Verfügbar</string>
     <string name="plugins_features">Funktionen</string>
-    <string name="plugins_loading">Plugins werden geladen …</string>
+    <string name="plugins_loading">Plugins werden geladen…</string>
     <string name="plugins_empty">Dieser Server bietet noch keine Plugins an.</string>
     <string name="plugins_failed">Plugins konnten nicht geladen werden</string>
     <string name="plugins_tap_to_retry">Tippe, um es erneut zu versuchen.</string>
@@ -12,7 +12,7 @@
     <string name="plugins_status_ready">Bereit</string>
     <string name="plugins_status_needs_setup">Einrichtung nötig</string>
     <string name="plugins_status_setup_again">Erneute Einrichtung nötig</string>
-    <string name="plugins_status_installing">Wird installiert …</string>
+    <string name="plugins_status_installing">Wird installiert…</string>
     <string name="plugins_status_failed">Installation fehlgeschlagen</string>
     <string name="plugins_status_unavailable">Nicht verfügbar</string>
     <string name="plugins_version">Version %1$s</string>
@@ -59,7 +59,7 @@
     <string name="plugins_fact_pricing">Preise</string>
     <string name="plugins_pricing_free">Kostenlos</string>
     <string name="plugins_pricing_pay_per_use">Nutzungsbasiert</string>
-    <string name="plugins_pricing_own_account">Dein Abo</string>
+    <string name="plugins_pricing_own_account">Dein Tarif</string>
     <string name="plugins_fact_setup">Einrichtung</string>
     <string name="plugins_setup_none">Keine</string>
     <string name="plugins_setup_none_detail">Funktioniert sofort</string>

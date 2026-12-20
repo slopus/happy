@@ -70,8 +70,8 @@
     <string name="messaging_leave_public_body">Über „Kanäle durchsuchen“ kannst du wieder beitreten.</string>
     <string name="messaging_leave_private_body">Jemand im Kanal muss dich erneut hinzufügen.</string>
     <string name="messaging_channel_name_taken">Ein Kanal mit diesem Namen existiert bereits.</string>
-    <string name="messaging_error_offline">Happy konnte keine Verbindung herstellen. Prüfe deine Verbindung und versuch es erneut.</string>
-    <string name="messaging_error_failed">Das hat nicht geklappt. Versuch es erneut.</string>
+    <string name="messaging_error_offline">Happy konnte keine Verbindung herstellen. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="messaging_error_failed">Das hat nicht geklappt. Versuche es erneut.</string>
     <string name="messaging_error_poster">Dieses Video hat noch kein Vorschaubild. Sende es erneut.</string>
     <string name="messaging_error_missing">Das ist nicht mehr da.</string>
     <string name="messaging_conversation_with">Unterhaltung mit %1$s</string>

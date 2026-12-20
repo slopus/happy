@@ -6,8 +6,8 @@
         <item quantity="one">%1$d Person</item>
         <item quantity="other">%1$d Personen</item>
     </plurals>
-    <string name="cloud_members_reading">Mitglieder werden gelesen …</string>
-    <string name="cloud_teams_reading">Teams werden gelesen …</string>
+    <string name="cloud_members_reading">Mitglieder werden gelesen…</string>
+    <string name="cloud_teams_reading">Teams werden gelesen…</string>
     <string name="cloud_teams_built_in">Integriert</string>
     <string name="cloud_teams_everyone">Alle auf dem Server</string>
     <string name="cloud_teams_new">Neues Team</string>
@@ -18,7 +18,7 @@
     <string name="cloud_team_rename_title">Team umbenennen</string>
     <string name="cloud_team_delete">Team löschen</string>
     <string name="cloud_team_delete_title">%1$s löschen?</string>
-    <string name="cloud_team_delete_message">Seine Personen verlieren, was das Team ihnen gegeben hat. Es wird aus allen Teams, Vaults und Secrets entfernt, in denen es steht.</string>
+    <string name="cloud_team_delete_message">Die Personen darin verlieren, was das Team ihnen gegeben hat. Es wird aus allen Teams, Vaults und Secrets entfernt, in denen es steht.</string>
     <string name="cloud_team_built_in_note">Owner und Mitglieder folgen den Personen des Servers: Niemand wird hinzugefügt oder entfernt, und die Namen bleiben.</string>
     <string name="cloud_team_people">Personen</string>
     <string name="cloud_team_directly">Direkt</string>
@@ -33,7 +33,7 @@
     <string name="cloud_team_nobody">Noch niemand ist in diesem Team.</string>
     <string name="cloud_team_gone">Dieses Team wurde gelöscht.</string>
     <string name="cloud_team_refused_not_held">Du kannst nur geben oder entziehen, was du selbst hast, und dies würde eine Berechtigung geben oder entziehen, die du nicht hast.</string>
-    <string name="cloud_team_refused_not_owner">Nur ein Owner kann die Owner-Rolle vergeben oder entziehen oder einen Owner einladen.</string>
+    <string name="cloud_team_refused_not_owner">Nur Owner können die Owner-Rolle vergeben oder entziehen oder weitere Owner einladen.</string>
     <string name="cloud_team_refused_built_in">Owner und Mitglieder folgen den Personen des Servers: Niemand wird hinzugefügt oder entfernt, kein Team kommt hinein, und sie können nicht gelöscht werden.</string>
     <string name="cloud_team_refused_taken">Ein Team mit der ID dieses Namens gibt es bereits. Wähle einen anderen Namen.</string>
     <string name="cloud_team_refused_too_many">Dieser Server hat bereits so viele Teams wie erlaubt.</string>
@@ -54,7 +54,7 @@
     <string name="cloud_invites_pending">Ausstehend</string>
     <string name="cloud_invites_past">Vergangen</string>
     <string name="cloud_invites_none">Keine ausstehenden Einladungen.</string>
-    <string name="cloud_invites_reading">Einladungen werden gelesen …</string>
+    <string name="cloud_invites_reading">Einladungen werden gelesen…</string>
     <string name="cloud_invites_link">Link</string>
     <string name="cloud_invites_resend">Erneut senden</string>
     <string name="cloud_invites_revoke">Widerrufen</string>

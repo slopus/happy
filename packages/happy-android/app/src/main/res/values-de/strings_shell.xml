@@ -12,12 +12,12 @@
     <string name="account_kind_disconnect_agent_title">Happy Agent trennen?</string>
     <string name="account_kind_sign_out_cli_title">Von Happy CLI abmelden?</string>
     <string name="account_kind_device_needs_account_title">Kein Konto zum Teilen</string>
-    <string name="account_kind_device_needs_cli_account">Dieser Code verlangt ein Happy-CLI-Konto. Füge zuerst eins auf diesem Handy hinzu.</string>
-    <string name="account_kind_account_not_shareable">Dieses Konto wurde für deinen Computer erstellt, und sein Schlüssel verlässt dieses Handy nie. Nur ein Happy-CLI-Konto mit einem sicherbaren geheimen Schlüssel kann mit einem anderen Gerät verknüpft werden.</string>
+    <string name="account_kind_device_needs_cli_account">Dieser Code verlangt ein Happy-CLI-Konto. Füge zuerst eins auf diesem Smartphone hinzu.</string>
+    <string name="account_kind_account_not_shareable">Dieses Konto wurde für deinen Computer erstellt, und sein Schlüssel verlässt dieses Smartphone nie. Nur ein Happy-CLI-Konto mit einem sicherbaren geheimen Schlüssel kann mit einem anderen Gerät verknüpft werden.</string>
     <string name="account_kind_enter_link_message">Füge den Link aus Happy CLI auf deinem Computer oder aus Happy Agent ein.</string>
     <string name="account_kind_agent_unreachable">%1$s ist nicht erreichbar.\nPrüfe die Verbindung zu Happy Agent und lade dann neu.</string>
     <string name="account_kind_restore_another_cli_account">Ein Happy-CLI-Konto wiederherstellen</string>
-    <string name="account_kind_restore_another_footer">Melde dich mit dem geheimen Schlüssel oder einem Handy, das ihn hat, bei einem anderen Happy-CLI-Konto an. Dieses Konto bleibt hier.</string>
+    <string name="account_kind_restore_another_footer">Melde dich mit dem geheimen Schlüssel oder einem Smartphone, das ihn hat, bei einem anderen Happy-CLI-Konto an. Dieses Konto bleibt hier.</string>
     <string name="tablet_hide_sidebar">Seitenleiste ausblenden</string>
     <string name="tablet_show_sidebar">Seitenleiste einblenden</string>
     <string name="drawer_open">Menü öffnen</string>

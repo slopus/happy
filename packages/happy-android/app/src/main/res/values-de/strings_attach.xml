@@ -16,13 +16,13 @@
     <string name="attach_partial_manage">Verwalten</string>
     <string name="attach_gallery_empty">Noch keine Fotos oder Videos</string>
     <string name="attach_files_browse">Durchsuchen</string>
-    <string name="attach_files_browse_detail">Eine Datei von diesem Telefon senden</string>
+    <string name="attach_files_browse_detail">Eine Datei von diesem Smartphone senden</string>
     <string name="attach_files_gallery">Galerie</string>
     <string name="attach_files_gallery_detail">Fotos und Videos als Dateien senden</string>
     <string name="attach_files_paste">Einfügen</string>
     <string name="attach_files_paste_detail">Das Bild aus der Zwischenablage senden</string>
     <string name="attach_files_recent">Letzte Dateien</string>
-    <string name="attach_caption_hint">Bildunterschrift hinzufügen …</string>
+    <string name="attach_caption_hint">Bildunterschrift hinzufügen…</string>
     <string name="attach_send">Senden</string>
     <string name="attach_unsupported_title">Datei kann nicht gesendet werden</string>
     <string name="attach_unsupported_message">„%1$s“ ist ein Dateityp, den dieser Chat nicht annimmt.</string>

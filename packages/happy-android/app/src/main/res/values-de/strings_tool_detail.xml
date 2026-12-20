@@ -44,7 +44,7 @@
     <string name="tool_review_risk">Risiko</string>
     <string name="tool_review_asked">Angefordert</string>
     <string name="tool_review_access">Zugriff</string>
-    <string name="tool_review_full_access">Mit vollem Zugriff ausgeführt</string>
+    <string name="tool_review_full_access">Mit Vollzugriff ausgeführt</string>
     <string name="tool_review_sandbox">In der Sandbox geblieben</string>
     <string name="tool_level_low">Niedrig</string>
     <string name="tool_level_medium">Mittel</string>
