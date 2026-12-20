@@ -173,7 +173,7 @@ extension FrenchText {
     public var components_emptyMainScreen_harnessDescription: String { "Utilisez Claude Code ou Codex, ou essayez Happy Harness. Votre compte reste lié entre votre ordinateur et votre téléphone." }
     public var components_emptyMainScreen_installCli: String { "Installez Happy CLI" }
     public var components_emptyMainScreen_openCamera: String { "Ouvrir l’appareil photo" }
-    public var components_emptyMainScreen_readyToCode: String { "C’est parti ?" }
+    public var components_emptyMainScreen_readyToCode: String { "Envie de coder ?" }
     public var components_emptyMainScreen_runIt: String { "Lancez-la" }
     public var components_emptyMainScreen_scanQrCode: String { "Scannez le code QR" }
     public var components_emptyMainScreen_terminalAlternative: String { "Vous préférez le terminal ? Installez Happy CLI" }
@@ -196,7 +196,7 @@ extension FrenchText {
         "\(count) lignes modifiées — touchez pour développer"
     }
     public func diff_unchangedLines(count: Int) -> String {
-        Plural.shared(.french, count, one: "\(count) ligne inchangée", many: "\(count) lignes inchangées", other: "\(count) lignes inchangées")
+        Plural.shared(.french, count, one: "\(count) ligne inchangée", many: "\(count) de lignes inchangées", other: "\(count) lignes inchangées")
     }
     public var errors_authenticationFailed: String { "Échec de l’authentification" }
     public func errors_connectServiceFailed(service: String) -> String {
@@ -228,7 +228,7 @@ extension FrenchText {
     public var errors_operationFailed: String { "Échec de l’opération" }
     public var errors_permissionDenied: String { "Autorisation refusée" }
     public func errors_retryIn(seconds: Int) -> String {
-        Plural.shared(.french, seconds, one: "Nouvel essai dans \(seconds) seconde", many: "Nouvel essai dans \(seconds) secondes", other: "Nouvel essai dans \(seconds) secondes")
+        Plural.shared(.french, seconds, one: "Nouvel essai dans \(seconds) seconde", many: "Nouvel essai dans \(seconds) de secondes", other: "Nouvel essai dans \(seconds) secondes")
     }
     public var errors_searchFailed: String { "La recherche a échoué. Veuillez réessayer." }
     public var errors_serverError: String { "Une erreur serveur s’est produite" }
@@ -264,7 +264,7 @@ extension FrenchText {
     public var files_binaryFile: String { "Fichier binaire" }
     public var files_cannotDisplayBinary: String { "Impossible d’afficher le contenu d’un fichier binaire" }
     public func files_changedFiles(count: Int) -> String {
-        Plural.shared(.french, count, one: "\(count) fichier modifié", many: "\(count) fichiers modifiés", other: "\(count) fichiers modifiés")
+        Plural.shared(.french, count, one: "\(count) fichier modifié", many: "\(count) de fichiers modifiés", other: "\(count) fichiers modifiés")
     }
     public var files_changes: String { "Modifications" }
     public var files_closePanel: String { "Fermer le panneau" }
@@ -355,7 +355,7 @@ extension FrenchText {
     public func friends_sentOn(date: String) -> String {
         "Envoyée le \(date)"
     }
-    public var friends_status_friend: String { "Contact" }
+    public var friends_status_friend: String { "En contact" }
     public var friends_status_none: String { "Pas en contact" }
     public var friends_status_pending: String { "Demande en attente" }
     public var friends_status_rejected: String { "Refusée" }
@@ -372,7 +372,7 @@ extension FrenchText {
         "Les fichiers ne peuvent pas dépasser \(maxMb) Mo."
     }
     public func imageUpload_limitMessage(max: Int) -> String {
-        Plural.shared(.french, max, one: "Vous pouvez joindre jusqu’à \(max) image par message.", many: "Vous pouvez joindre jusqu’à \(max) images par message.", other: "Vous pouvez joindre jusqu’à \(max) images par message.")
+        Plural.shared(.french, max, one: "Vous pouvez joindre jusqu’à \(max) image par message.", many: "Vous pouvez joindre jusqu’à \(max) d’images par message.", other: "Vous pouvez joindre jusqu’à \(max) images par message.")
     }
     public var imageUpload_limitTitle: String { "Limite d’images atteinte" }
     public var imageUpload_notSupportedMessage: String { "Cet agent ne prend pas en charge les images jointes. Les images n’ont pas été envoyées." }
@@ -386,7 +386,7 @@ extension FrenchText {
         "Les photos ne peuvent pas dépasser \(maxMb) Mo."
     }
     public func imageUpload_uploadFailedMessage(count: Int) -> String {
-        Plural.shared(.french, count, one: "\(count) image n’a pas pu être importée et n’a pas été envoyée.", many: "\(count) images n’ont pas pu être importées et n’ont pas été envoyées.", other: "\(count) images n’ont pas pu être importées et n’ont pas été envoyées.")
+        Plural.shared(.french, count, one: "\(count) image n’a pas pu être importée et n’a pas été envoyée.", many: "\(count) d’images n’ont pas pu être importées et n’ont pas été envoyées.", other: "\(count) images n’ont pas pu être importées et n’ont pas été envoyées.")
     }
     public var imageUpload_uploadFailedTitle: String { "Échec de l’envoi" }
     public var inbox_emptyDescription: String { "Ajoutez des contacts pour commencer à partager des sessions" }
@@ -426,7 +426,7 @@ extension FrenchText {
     public var machine_offlineHelp: String { "• Exécutez `happy daemon start` sur votre ordinateur\n• Vérifiez que votre ordinateur est en ligne\n• Exécutez `happy daemon status` pour diagnostiquer\n• Utilisez-vous la dernière version de la CLI ? Mettez-la à jour avec `npm install -g happy@latest`" }
     public var machine_offlineUnableToSpawn: String { "Lancement désactivé tant que la machine est hors ligne" }
     public var machine_platform: String { "Plateforme" }
-    public var machine_startedAt: String { "Démarré le" }
+    public var machine_startedAt: String { "Date de démarrage" }
     public var machine_status: String { "Statut" }
     public var machine_stopDaemon: String { "Arrêter le daemon" }
     public var machine_untitledSession: String { "Session sans titre" }
@@ -615,7 +615,7 @@ extension FrenchText {
     public var session_statusBarContext: String { "Contexte" }
     public var session_statusBarPathTitle: String { "Répertoire de travail" }
     public func sessionHistory_daysAgo(count: Int) -> String {
-        Plural.shared(.french, count, one: "il y a \(count) jour", many: "il y a \(count) jours", other: "il y a \(count) jours")
+        Plural.shared(.french, count, one: "il y a \(count) jour", many: "il y a \(count) de jours", other: "il y a \(count) jours")
     }
     public var sessionHistory_empty: String { "Aucune session trouvée" }
     public var sessionHistory_title: String { "Historique des sessions" }
@@ -693,7 +693,7 @@ extension FrenchText {
     public var sessionsFilter_groupingTitle: String { "Regroupement" }
     public var sessionsFilter_title: String { "Filtrer" }
     public func sessionsFilter_worktreeTabs(count: Int) -> String {
-        Plural.shared(.french, count, one: "\(count) onglet", many: "\(count) onglets", other: "\(count) onglets")
+        Plural.shared(.french, count, one: "\(count) onglet", many: "\(count) d’onglets", other: "\(count) onglets")
     }
     public var settings_about: String { "À propos" }
     public var settings_aboutFooter: String { "Happy Coder est un client mobile pour Codex et Claude Code. Tout est chiffré de bout en bout et votre compte est stocké uniquement sur votre appareil. Non affilié à Anthropic." }
@@ -734,7 +734,7 @@ extension FrenchText {
     public var settings_reportIssue: String { "Signaler un problème" }
     public var settings_scanQrCodeToAuthenticate: String { "Scanner un code QR pour s’authentifier" }
     public func settings_showOfflineMachines(count: Int) -> String {
-        Plural.shared(.french, count, one: "Afficher \(count) machine hors ligne", many: "Afficher \(count) machines hors ligne", other: "Afficher \(count) machines hors ligne")
+        Plural.shared(.french, count, one: "Afficher \(count) machine hors ligne", many: "Afficher \(count) de machines hors ligne", other: "Afficher \(count) machines hors ligne")
     }
     public var settings_social: String { "Social" }
     public var settings_supportUnavailable: String { "Les achats sont indisponibles pour le moment. Réessayez plus tard." }
@@ -806,7 +806,7 @@ extension FrenchText {
     public var settingsAppearance_showLineNumbersInToolViewsDescription: String { "Afficher les numéros de ligne dans les diffs des vues d’outils" }
     public var settingsAppearance_theme: String { "Thème" }
     public var settingsAppearance_themeDescription: String { "Choisissez votre jeu de couleurs" }
-    public var settingsAppearance_themeDescriptions_adaptive: String { "Suivre les réglages du système" }
+    public var settingsAppearance_themeDescriptions_adaptive: String { "Suivre les paramètres du système" }
     public var settingsAppearance_themeDescriptions_dark: String { "Toujours utiliser le thème sombre" }
     public var settingsAppearance_themeDescriptions_light: String { "Toujours utiliser le thème clair" }
     public var settingsAppearance_themeOnlyThisDevice: String { "Uniquement sur cet appareil" }
@@ -844,7 +844,7 @@ extension FrenchText {
     public var settingsFeatures_webFeatures: String { "Fonctionnalités web" }
     public var settingsFeatures_webFeaturesDescription: String { "Fonctionnalités disponibles uniquement dans la version web de l’app." }
     public var settingsLanguage_automatic: String { "Automatique" }
-    public var settingsLanguage_automaticSubtitle: String { "Détecter selon les réglages de l’appareil" }
+    public var settingsLanguage_automaticSubtitle: String { "Détecter selon les paramètres de l’appareil" }
     public var settingsLanguage_currentLanguage: String { "Langue actuelle" }
     public var settingsLanguage_description: String { "Choisissez la langue de l’interface de l’app. Ce réglage est synchronisé sur tous vos appareils." }
     public var settingsLanguage_needsRestart: String { "Langue modifiée" }
@@ -862,7 +862,7 @@ extension FrenchText {
     public var settingsVoice_customAgentIdPlaceholder: String { "ex. abc123def456" }
     public var settingsVoice_language_autoDetect: String { "Détection automatique" }
     public func settingsVoice_language_footer(count: Int) -> String {
-        Plural.shared(.french, count, one: "\(count) langue disponible", many: "\(count) langues disponibles", other: "\(count) langues disponibles")
+        Plural.shared(.french, count, one: "\(count) langue disponible", many: "\(count) de langues disponibles", other: "\(count) langues disponibles")
     }
     public var settingsVoice_language_searchPlaceholder: String { "Rechercher une langue…" }
     public var settingsVoice_language_title: String { "Langues" }
@@ -870,7 +870,7 @@ extension FrenchText {
     public var settingsVoice_languageTitle: String { "Langue" }
     public var settingsVoice_preferredLanguage: String { "Langue préférée" }
     public var settingsVoice_preferredLanguageSubtitle: String { "Langue des réponses de l’assistant vocal" }
-    public var settingsVoice_promptGuideDescription: String { "Votre agent ElevenLabs a besoin de :\n\n• Outil : sendMessageToSession — paramètres : sessionId (string), message (string). Envoie un message à la session de code indiquée.\n• Outil : processPermissionRequest — paramètres : requestId (string), decision (\"allow\" ou \"deny\"). Approuve ou refuse une autorisation d’outil en attente.\n• Variable dynamique : {{initialConversationContext}} — reçoit l’historique et le contexte de la session au démarrage.\n\nL’agent sert de pont vocal entre la personne et les agents de code. Il doit être concis, ne répondre que lorsqu’on s’adresse à lui et signaler quand un agent de code a terminé son travail." }
+    public var settingsVoice_promptGuideDescription: String { "Votre agent ElevenLabs a besoin de :\n\n• Outil : sendMessageToSession — paramètres : sessionId (string), message (string). Envoie un message à la session de code indiquée.\n• Outil : processPermissionRequest — paramètres : requestId (string), decision (\"allow\" ou \"deny\"). Approuve ou refuse une autorisation d’outil en attente.\n• Variable dynamique : {{initialConversationContext}} — reçoit l’historique et le contexte de la session au démarrage.\n\nL’agent sert de pont vocal entre vous et les agents de code. Il doit être concis, ne répondre que lorsqu’on s’adresse à lui et signaler quand un agent de code a terminé son travail." }
     public var settingsVoice_promptGuideTitle: String { "Guide du prompt de l’agent" }
     public var settingsVoice_supportSubtitle: String { "Obtenez plus de temps de voix et soutenez le développement" }
     public var settingsVoice_supportTitle: String { "Améliorer la voix" }
@@ -883,7 +883,7 @@ extension FrenchText {
     public var sideChat_close: String { "Fermer la discussion annexe" }
     public var sideChat_composerPlaceholder: String { "Message dans la discussion annexe…" }
     public var sideChat_creating: String { "Démarrage de la discussion annexe…" }
-    public var sideChat_emptySubtitle: String { "Posez une question à l’agent en aparté. Elle hérite du contexte de cette discussion mais reste isolée : rien ici n’affecte la conversation principale." }
+    public var sideChat_emptySubtitle: String { "Posez une question à l’agent en aparté. La discussion annexe hérite du contexte de cette discussion mais reste isolée : rien ici n’affecte la conversation principale." }
     public var sideChat_emptyTitle: String { "Démarrer une discussion annexe" }
     public var sideChat_expand: String { "Ouvrir en plein écran" }
     public var sideChat_newChat: String { "Nouvelle discussion annexe" }
@@ -949,14 +949,14 @@ extension FrenchText {
     public var textSelection_textNotFound: String { "Texte introuvable ou expiré" }
     public var textSelection_title: String { "Sélectionner le texte" }
     public func time_daysAgo(count: Int) -> String {
-        Plural.shared(.french, count, one: "il y a \(count) jour", many: "il y a \(count) jours", other: "il y a \(count) jours")
+        Plural.shared(.french, count, one: "il y a \(count) jour", many: "il y a \(count) de jours", other: "il y a \(count) jours")
     }
     public func time_hoursAgo(count: Int) -> String {
-        Plural.shared(.french, count, one: "il y a \(count) heure", many: "il y a \(count) heures", other: "il y a \(count) heures")
+        Plural.shared(.french, count, one: "il y a \(count) heure", many: "il y a \(count) d’heures", other: "il y a \(count) heures")
     }
     public var time_justNow: String { "à l’instant" }
     public func time_minutesAgo(count: Int) -> String {
-        Plural.shared(.french, count, one: "il y a \(count) minute", many: "il y a \(count) minutes", other: "il y a \(count) minutes")
+        Plural.shared(.french, count, one: "il y a \(count) minute", many: "il y a \(count) de minutes", other: "il y a \(count) minutes")
     }
     public var toolGroup_edited: String { "Modifié" }
     public var toolGroup_fetched: String { "Récupéré" }
@@ -1091,9 +1091,9 @@ extension FrenchText {
     public var usage_last7Days: String { "7 derniers jours" }
     public var usage_noData: String { "Aucune donnée d’utilisation disponible" }
     public var usage_today: String { "Aujourd’hui" }
-    public var usage_tokens: String { "Jetons" }
+    public var usage_tokens: String { "Tokens" }
     public var usage_totalCost: String { "Coût total" }
-    public var usage_totalTokens: String { "Total des jetons" }
+    public var usage_totalTokens: String { "Total des tokens" }
     public var usage_usageOverTime: String { "Utilisation dans le temps" }
     public var voiceStatusBar_active: String { "Assistant vocal actif" }
     public var voiceStatusBar_connecting: String { "Connexion…" }
