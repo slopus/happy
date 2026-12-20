@@ -583,7 +583,7 @@ describe('SidebarUsageStrip.web', () => {
             renderer.update(renderTree(true, false));
         });
         act(() => {
-            renderer.root.findByProps({ testID: 'sidebar-usage-rail-trigger' }).props.onPress();
+            renderer.root.findByProps({ testID: 'sidebar-usage-rail-trigger' }).props.onClick();
         });
         expect(mocks.onOpenChange).toHaveBeenCalledWith(true, 'trigger');
 

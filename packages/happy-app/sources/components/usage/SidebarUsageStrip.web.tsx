@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Text } from '@/components/StyledText';
@@ -750,7 +750,9 @@ const SidebarUsageStripInner = React.memo(function SidebarUsageStripInner({
                     onFocus={() => setFocused(true)}
                     onHoverIn={() => setHovered(true)}
                     onHoverOut={() => setHovered(false)}
-                    onPress={handleTriggerPress}
+                    {...(Platform.OS === 'web'
+                        ? { onClick: handleTriggerPress }
+                        : { onPress: handleTriggerPress })}
                     style={({ pressed }) => [
                         styles.railTrigger,
                         open && styles.surfaceSelected,
@@ -767,7 +769,7 @@ const SidebarUsageStripInner = React.memo(function SidebarUsageStripInner({
                             ? theme.colors.status.error
                             : highestTone !== 'healthy'
                                 ? getUsageToneColor(highestTone, theme.colors)
-                                : theme.colors.textSecondary}
+                                : (hovered || open ? theme.colors.text : theme.colors.textSecondary)}
                     />
                     {stripRefreshError || highestTone !== 'healthy' ? (
                         <View
