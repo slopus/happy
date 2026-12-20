@@ -36,7 +36,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
             && a.row.isNew == b.row.isNew && a.row.status == b.row.status && a.row.collapsed == b.row.collapsed
             && a.row.hasHiddenSessions == b.row.hasHiddenSessions && a.row.lineChanges == b.row.lineChanges
             && a.row.targetKind == b.row.targetKind && a.row.count == b.row.count && a.row.detail == b.row.detail
-            && a.row.isDraft == b.row.isDraft
+            && a.row.isDraft == b.row.isDraft && a.row.isPlaceholder == b.row.isPlaceholder
             && a.row.badge == b.row.badge && a.row.formAlert == b.row.formAlert
     }
 
@@ -119,7 +119,9 @@ struct SidebarItemDrawing: Drawing, Equatable {
 
     private func title(_ ink: UIColor) -> NSAttributedString {
         let font = Fonts.ui(row.unread || row.isNew ? .bold : selected ? .semiBold : .medium, size: Metrics.labelSize)
-        return NSAttributedString(string: row.label, attributes: [.font: font, .foregroundColor: ink])
+        // A placeholder ("New Tab") is italic and muted, in the same box.
+        guard row.isPlaceholder else { return NSAttributedString(string: row.label, attributes: [.font: font, .foregroundColor: ink]) }
+        return NSAttributedString(string: row.label, attributes: [.font: Fonts.italic(font), .foregroundColor: UIColor(Palette.settingsSecondary)])
     }
 
     // MARK: Shimmer

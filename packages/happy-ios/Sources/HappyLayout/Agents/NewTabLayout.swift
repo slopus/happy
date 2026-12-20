@@ -28,8 +28,9 @@ import CoreGraphics
 ///     bar ─────────────────────────
 ///          [Thread] [Channel] [DM]      starts, 100 high, three across
 ///          ╭─────────────────────╮
-///          │ [Spaces][Plugins][…]│      slot, 184 high: Go to, three
-///          │  or  [ Find …     ] │      across, or a field over a list
+///          │ [Spaces][Plugins][…]│      slot, 208 high: Go to, two
+///          │ [Widgets][Artif.][…]│      rows of three, or a field over
+///          │  or  [ Find …     ] │      a list
 ///          │      list …         │
 ///          ╰─────────────────────╯
 ///          In: # general     Send       target row, 36 high
@@ -42,7 +43,8 @@ public struct NewTabLayout: Equatable, Sendable {
         public static let cardHeight: CGFloat = 100
         public static let cardGap: CGFloat = 8
         public static let startsToSlot: CGFloat = 12
-        public static let slotHeight: CGFloat = 184
+        /// Two rows of Go to cards, whichever Start is picked.
+        public static var slotHeight: CGFloat { 2 * cardHeight + cardGap }
         public static let fieldHeight: CGFloat = 36
         /// The field's inset in the finder's card.
         public static let fieldInset: CGFloat = 8
@@ -96,7 +98,8 @@ public struct NewTabLayout: Equatable, Sendable {
     public var slotClip: CGRect
     /// How much the slot shows, 0 to 1.
     public var slotShown: CGFloat
-    /// Spaces, Plugins and Automations, in the slot.
+    /// Spaces, Plugins and Automations over Widgets, Artifacts and
+    /// Activity, in the slot.
     public var goTo: [CGRect]
     /// The finder's field and its list under it, in the slot.
     public var field: CGRect
@@ -156,6 +159,7 @@ public struct NewTabLayout: Equatable, Sendable {
         slot = slotInBlock.offsetBy(dx: -slotClip.minX, dy: -slotClip.minY)
         starts = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
         goTo = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
+            + Self.thirds(width: blockWidth, y: M.cardHeight + M.cardGap, height: M.cardHeight)
         field = CGRect(x: M.fieldInset, y: M.fieldInset, width: max(0, blockWidth - 2 * M.fieldInset), height: M.fieldHeight)
         let listTop = field.maxY + M.fieldToList
         list = CGRect(x: 0, y: listTop, width: blockWidth, height: max(0, slot.height - listTop))

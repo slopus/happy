@@ -76,6 +76,9 @@ final class NewTabController {
         let kinds = Set(session.home.allRows.compactMap(\.targetKind))
         if kinds.contains("plugins") { places.insert(.plugins) }
         if kinds.contains("automations") { places.insert(.automations) }
+        if kinds.contains(WidgetRows.placeKind) { places.insert(.widgets) }
+        if kinds.contains("artifacts") { places.insert(.artifacts) }
+        if kinds.contains("feed") { places.insert(.activity) }
         view.placesAvailable = places
         // A Start remembered on a server without messaging is a thread here;
         // what is remembered stays as it was.
@@ -207,6 +210,9 @@ final class NewTabController {
         case .spaces: ArtifactsViewController(session: session, opensOnSpaces: true)
         case .plugins: PluginsViewController(session: session)
         case .automations: AutomationsViewController(session: session)
+        case .widgets: WidgetsViewController(session: session)
+        case .artifacts: ArtifactsViewController(session: session)
+        case .activity: FeedViewController(session: session)
         }
         host.view.endEditing(true)
         ComposeNavigation.replace(host, with: screen)

@@ -6372,16 +6372,19 @@ extension FrenchText {
     public var native_newTab_automations: String { "Automatisations" }
     public var native_newTab_threadDetail: String { "Parler à un agent" }
     public var native_newTab_channelDetail: String { "Publier pour votre équipe" }
-    public var native_newTab_dmDetail: String { "Écrire à une personne ou un bot" }
+    public var native_newTab_dmDetail: String { "Écrire à une personne" }
     public var native_newTab_spacesDetail: String { "Créer et ouvrir des apps" }
     public var native_newTab_pluginsDetail: String { "Ajouter des outils et des skills" }
     public var native_newTab_automationsDetail: String { "Exécuter selon un planning" }
+    public var native_newTab_widgetsDetail: String { "Infos en direct d'un coup d'œil" }
+    public var native_newTab_artifactsDetail: String { "Documents, pages et fichiers" }
+    public var native_newTab_activityDetail: String { "Ce que font vos agents" }
     public var native_newTab_findChannel: String { "Rechercher un canal ou saisir un nouveau nom…" }
     public var native_newTab_newChannel: String { "+ Nouveau canal" }
     public func native_newTab_createChannel(name: String) -> String {
         "Créer #\(name)"
     }
-    public var native_newTab_findPerson: String { "Rechercher une personne, un bot ou un agent…" }
+    public var native_newTab_findPerson: String { "Rechercher une personne…" }
     public var native_newTab_newGroupDM: String { "+ Nouveau MP de groupe" }
     public var native_newTab_recent: String { "Récents" }
     public var native_newTab_people: String { "Personnes" }

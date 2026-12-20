@@ -83,9 +83,10 @@ public enum NewTab {
     // MARK: DM
 
     /// The DM finder's rows: "+ New group DM" where the person is in a
-    /// group DM already, then their DMs, the newest first, under "Recent",
-    /// then the people they have none with alone, under "People". Typing
-    /// filters both by name.
+    /// group DM already, then their DMs, the newest first, under "Recent";
+    /// typing filters them by name and adds, under "People", the teammates
+    /// they have none with alone. People only: an agent's or a bot's
+    /// conversation is a Thread's.
     public static func dmItems(query: String, channels: [MessagingWire.JoinedChannel], me: String?, names: [String: String],
                                people: [(id: String, name: String)]) -> [Item] {
         let dms = channels.filter { $0.channel.kind == .dm && $0.channel.archivedAt == nil }.sorted(by: newestFirst)
@@ -98,7 +99,9 @@ public enum NewTab {
         let matches = { (title: String) in typed.isEmpty || title.localizedCaseInsensitiveContains(typed) }
         let recent = dms.map { Target.dm(id: $0.id, title: MessagingRules.title($0.channel, me: me, names: names)) }
             .filter { if case .dm(_, let title) = $0 { return matches(title) }; return false }
-        let others = people.filter { $0.id != me && !alone.contains($0.id) && matches($0.name) }
+        // Teammates once something is typed: the list is for people, and
+        // starts with the DMs already had.
+        let others = typed.isEmpty ? [] : people.filter { $0.id != me && !alone.contains($0.id) && matches($0.name) }
             .map { Target.people(ids: [$0.id], title: $0.name) }
         var items: [Item] = typed.isEmpty && groups ? [.new] : []
         if !recent.isEmpty { items += [.section(.recent)] + recent.map(Item.target) }

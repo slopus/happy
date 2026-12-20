@@ -6372,16 +6372,19 @@ extension EnglishText {
     public var native_newTab_automations: String { "Automations" }
     public var native_newTab_threadDetail: String { "Talk to an agent" }
     public var native_newTab_channelDetail: String { "Post to your team" }
-    public var native_newTab_dmDetail: String { "Message a person or bot" }
+    public var native_newTab_dmDetail: String { "Message a person" }
     public var native_newTab_spacesDetail: String { "Build and open apps" }
     public var native_newTab_pluginsDetail: String { "Add tools and skills" }
     public var native_newTab_automationsDetail: String { "Run on a schedule" }
+    public var native_newTab_widgetsDetail: String { "Glance at live info" }
+    public var native_newTab_artifactsDetail: String { "Docs, pages and files" }
+    public var native_newTab_activityDetail: String { "What your agents are doing" }
     public var native_newTab_findChannel: String { "Find a channel or type a new name…" }
     public var native_newTab_newChannel: String { "+ New channel" }
     public func native_newTab_createChannel(name: String) -> String {
         "Create #\(name)"
     }
-    public var native_newTab_findPerson: String { "Find a person, bot or agent…" }
+    public var native_newTab_findPerson: String { "Find a person…" }
     public var native_newTab_newGroupDM: String { "+ New group DM" }
     public var native_newTab_recent: String { "Recent" }
     public var native_newTab_people: String { "People" }

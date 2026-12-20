@@ -11476,7 +11476,7 @@ public protocol AppText: Sendable {
     /// native.newTab.channelDetail: Post to your team
     /// - Note: Under the Channel card.
     var native_newTab_channelDetail: String { get }
-    /// native.newTab.dmDetail: Message a person or bot
+    /// native.newTab.dmDetail: Message a person
     /// - Note: Under the DM card.
     var native_newTab_dmDetail: String { get }
     /// native.newTab.spacesDetail: Build and open apps
@@ -11488,6 +11488,15 @@ public protocol AppText: Sendable {
     /// native.newTab.automationsDetail: Run on a schedule
     /// - Note: Under the Automations card.
     var native_newTab_automationsDetail: String { get }
+    /// native.newTab.widgetsDetail: Glance at live info
+    /// - Note: Under the Widgets card.
+    var native_newTab_widgetsDetail: String { get }
+    /// native.newTab.artifactsDetail: Docs, pages and files
+    /// - Note: Under the Artifacts card.
+    var native_newTab_artifactsDetail: String { get }
+    /// native.newTab.activityDetail: What your agents are doing
+    /// - Note: Under the Activity card.
+    var native_newTab_activityDetail: String { get }
     /// native.newTab.findChannel: Find a channel or type a new name…
     /// - Note: Search field placeholder.
     var native_newTab_findChannel: String { get }
@@ -11497,7 +11506,7 @@ public protocol AppText: Sendable {
     /// native.newTab.createChannel: Create #${name}
     /// - Note: List row: create a channel with the typed name; keep # right before the name.
     func native_newTab_createChannel(name: String) -> String
-    /// native.newTab.findPerson: Find a person, bot or agent…
+    /// native.newTab.findPerson: Find a person…
     /// - Note: Search field placeholder.
     var native_newTab_findPerson: String { get }
     /// native.newTab.newGroupDM: + New group DM
@@ -11629,7 +11638,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5082)
+        index.reserveCapacity(5085)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17416,6 +17425,9 @@ extension TranslationCatalog {
         index["native.newTab.spacesDetail"] = { text, _ in text.native_newTab_spacesDetail }
         index["native.newTab.pluginsDetail"] = { text, _ in text.native_newTab_pluginsDetail }
         index["native.newTab.automationsDetail"] = { text, _ in text.native_newTab_automationsDetail }
+        index["native.newTab.widgetsDetail"] = { text, _ in text.native_newTab_widgetsDetail }
+        index["native.newTab.artifactsDetail"] = { text, _ in text.native_newTab_artifactsDetail }
+        index["native.newTab.activityDetail"] = { text, _ in text.native_newTab_activityDetail }
         index["native.newTab.findChannel"] = { text, _ in text.native_newTab_findChannel }
         index["native.newTab.newChannel"] = { text, _ in text.native_newTab_newChannel }
         index["native.newTab.createChannel"] = { text, values in text.native_newTab_createChannel(name: values.text("name")) }

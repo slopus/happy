@@ -6372,16 +6372,19 @@ extension TraditionalChineseText {
     public var native_newTab_automations: String { "Automations" }
     public var native_newTab_threadDetail: String { "與代理對話" }
     public var native_newTab_channelDetail: String { "發佈給團隊" }
-    public var native_newTab_dmDetail: String { "傳訊息給人員或機器人" }
+    public var native_newTab_dmDetail: String { "傳訊息給人員" }
     public var native_newTab_spacesDetail: String { "建置並開啟應用程式" }
     public var native_newTab_pluginsDetail: String { "新增工具和技能" }
     public var native_newTab_automationsDetail: String { "依排程執行" }
+    public var native_newTab_widgetsDetail: String { "一眼看到即時資訊" }
+    public var native_newTab_artifactsDetail: String { "文件、頁面和檔案" }
+    public var native_newTab_activityDetail: String { "你的代理在做什麼" }
     public var native_newTab_findChannel: String { "尋找頻道或輸入新名稱…" }
     public var native_newTab_newChannel: String { "+ 新增頻道" }
     public func native_newTab_createChannel(name: String) -> String {
         "建立 #\(name)"
     }
-    public var native_newTab_findPerson: String { "尋找人員、機器人或代理…" }
+    public var native_newTab_findPerson: String { "尋找人員…" }
     public var native_newTab_newGroupDM: String { "+ 新增群組私訊" }
     public var native_newTab_recent: String { "最近" }
     public var native_newTab_people: String { "成員" }

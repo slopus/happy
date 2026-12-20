@@ -574,6 +574,7 @@ final class HomeViewController: UIViewController {
                 switch found {
                 case .row(let held):
                     row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: .glyph(Self.glyph(held)))
+                    row.isPlaceholder = held.isPlaceholder
                     runs[id] = { [weak self] in self?.open(held) }
                 case .surface(let surface):
                     row = Row(id: id, nodeId: id, kind: .result, label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)))

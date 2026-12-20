@@ -6372,16 +6372,19 @@ extension RussianText {
     public var native_newTab_automations: String { "Automations" }
     public var native_newTab_threadDetail: String { "Поговорить с агентом" }
     public var native_newTab_channelDetail: String { "Написать команде" }
-    public var native_newTab_dmDetail: String { "Написать человеку или боту" }
+    public var native_newTab_dmDetail: String { "Написать человеку" }
     public var native_newTab_spacesDetail: String { "Создавайте и открывайте приложения" }
     public var native_newTab_pluginsDetail: String { "Добавьте инструменты и навыки" }
     public var native_newTab_automationsDetail: String { "Запуск по расписанию" }
+    public var native_newTab_widgetsDetail: String { "Живые данные с одного взгляда" }
+    public var native_newTab_artifactsDetail: String { "Документы, страницы и файлы" }
+    public var native_newTab_activityDetail: String { "Что делают ваши агенты" }
     public var native_newTab_findChannel: String { "Найдите канал или введите новое название…" }
     public var native_newTab_newChannel: String { "+ Новый канал" }
     public func native_newTab_createChannel(name: String) -> String {
         "Создать #\(name)"
     }
-    public var native_newTab_findPerson: String { "Найдите человека, бота или агента…" }
+    public var native_newTab_findPerson: String { "Найдите человека…" }
     public var native_newTab_newGroupDM: String { "+ Новый групповой чат" }
     public var native_newTab_recent: String { "Недавние" }
     public var native_newTab_people: String { "Люди" }

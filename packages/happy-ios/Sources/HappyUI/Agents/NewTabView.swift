@@ -5,7 +5,8 @@ import UIKit
 
 /// The New Tab page's cards over new work's composer (`NewTabLayout`), in
 /// the kind's picture and note's place: Thread, Channel and DM, one picked,
-/// over a slot of one size whichever it is: Thread's "Go to" cards, or the
+/// over a slot of one size whichever it is: Thread's six "Go to" cards in
+/// two rows, or the
 /// finder of a channel or of the people to message, whose list scrolls
 /// inside it. Over the composer, the "In:" or "To:" row of what a channel
 /// or DM message goes to; its room is kept for a thread too, so a switch
@@ -25,7 +26,7 @@ import UIKit
 /// show: a drag anywhere else is the transcript's.
 final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate {
     enum Place: CaseIterable {
-        case spaces, plugins, automations
+        case spaces, plugins, automations, widgets, artifacts, activity
     }
 
     /// The Start picked: the slot and the row follow it.
@@ -172,6 +173,9 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         case .spaces: .magicWand
         case .plugins: .sparkles
         case .automations: .owl
+        case .widgets: .tickets
+        case .artifacts: .cloudVariation
+        case .activity: .llama
         }
     }
 
@@ -188,6 +192,9 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         case .spaces: Strings.NewTab.spaces
         case .plugins: Strings.NewTab.plugins
         case .automations: Strings.NewTab.automations
+        case .widgets: Strings.NewTab.widgets
+        case .artifacts: Strings.NewTab.artifacts
+        case .activity: Strings.NewTab.activity
         }
     }
 
@@ -196,6 +203,9 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         case .spaces: Strings.NewTab.spacesDetail
         case .plugins: Strings.NewTab.pluginsDetail
         case .automations: Strings.NewTab.automationsDetail
+        case .widgets: Strings.NewTab.widgetsDetail
+        case .artifacts: Strings.NewTab.artifactsDetail
+        case .activity: Strings.NewTab.activityDetail
         }
     }
 

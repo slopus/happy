@@ -376,7 +376,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 for await home in await engine.snapshots() {
                     guard let self, !Task.isCancelled else { return }
                     guard let row = home.allRows.first(where: { $0.agentId == id && $0.depth == 0 }) else { continue }
-                    rowName = (row.label, true)
+                    rowName = (row.label, true, false)
                     applyTitle()
                 }
             }
@@ -1624,7 +1624,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             showChanges(workspaceId: workspaceId)
         }
         guard let spaceId, let row = snapshot.allRows.first(where: { $0.spaceId == spaceId }) else { return }
-        rowName = (row.label, row.titled)
+        rowName = (row.label, row.titled, row.isPlaceholder)
         applyTitle()
         let next: Intro? = switch row.mark {
         case .clay(let slug): .clay(slug)
@@ -1637,7 +1637,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// The row's name as the sidebar has it, and whether it is one of its own.
-    private var rowName: (label: String, titled: Bool)?
+    private var rowName: (label: String, titled: Bool, placeholder: Bool)?
     private var homeWatch: Watch?
     /// The server's widgets as last heard, which presented ones are drawn from.
     private var widgetsHeld: WidgetLibrary.State?
@@ -1673,8 +1673,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         guard let row = found
                 ?? (unnamed && spaceId == nil ? home.allRows.first { $0.agentId == agentId } : nil),
-              rowName.map({ $0.label != row.label || $0.titled != row.titled }) ?? true else { return }
-        rowName = (row.label, row.titled)
+              rowName.map({ $0.label != row.label || $0.titled != row.titled || $0.placeholder != row.isPlaceholder }) ?? true else { return }
+        rowName = (row.label, row.titled, row.isPlaceholder)
         applyTitle()
     }
     /// Each failure card on screen in the conversation the person is
@@ -1700,8 +1700,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // Opened with no name and on no row (an agent newer than the home
         // this phone has read, from a push or a link): its own title.
         guard let label = rowName.map({ $0.titled ? $0.label : own ?? $0.label }) ?? (unnamed ? own : nil) else { return }
+        // A draft's "New Tab" is a placeholder: italic, muted, never a name.
+        let placeholder = own == nil && rowName?.placeholder == true && rowName?.titled == false
+        if titleView.isPlaceholder != placeholder { titleView.isPlaceholder = placeholder; header.resize() }
         if title != label { title = label }
-        if newTask == nil { card.configuration.placeholder = Strings.Composer.reply(to: label) }
+        if newTask == nil { card.configuration.placeholder = placeholder ? Strings.Composer.inputPlaceholder : Strings.Composer.reply(to: label) }
         if titleView.text != label { titleView.text = label; header.resize() }
         if previewing, previewTitle.text != label {
             previewTitle.text = label

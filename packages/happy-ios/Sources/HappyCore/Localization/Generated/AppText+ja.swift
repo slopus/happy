@@ -6372,16 +6372,19 @@ extension JapaneseText {
     public var native_newTab_automations: String { "Automations" }
     public var native_newTab_threadDetail: String { "エージェントと話す" }
     public var native_newTab_channelDetail: String { "チームに投稿" }
-    public var native_newTab_dmDetail: String { "人やボットにメッセージ" }
+    public var native_newTab_dmDetail: String { "人にメッセージ" }
     public var native_newTab_spacesDetail: String { "アプリを作って開く" }
     public var native_newTab_pluginsDetail: String { "ツールとスキルを追加" }
     public var native_newTab_automationsDetail: String { "スケジュールで実行" }
+    public var native_newTab_widgetsDetail: String { "ライブ情報をひと目で" }
+    public var native_newTab_artifactsDetail: String { "ドキュメント、ページ、ファイル" }
+    public var native_newTab_activityDetail: String { "エージェントの動き" }
     public var native_newTab_findChannel: String { "チャンネルを検索、または新しい名前を入力…" }
     public var native_newTab_newChannel: String { "+ 新しいチャンネル" }
     public func native_newTab_createChannel(name: String) -> String {
         "#\(name) を作成"
     }
-    public var native_newTab_findPerson: String { "人、ボット、エージェントを検索…" }
+    public var native_newTab_findPerson: String { "人を検索…" }
     public var native_newTab_newGroupDM: String { "+ 新しいグループDM" }
     public var native_newTab_recent: String { "最近" }
     public var native_newTab_people: String { "メンバー" }

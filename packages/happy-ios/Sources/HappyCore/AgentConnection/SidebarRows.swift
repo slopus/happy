@@ -86,6 +86,12 @@ public enum SidebarRows {
             }
             if kind == "task" {
                 row.isDraft = owner?.draft == true
+                // Unnamed and unsent: the New Tab it was opened as, never
+                // stored as its name.
+                if row.isDraft, label?.isEmpty != false, agent.title?.isEmpty != false {
+                    row.label = L.native_agents_newWork
+                    row.isPlaceholder = true
+                }
                 row.isPrivate = owner?.isPrivate == true
                 row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
             }

@@ -6372,16 +6372,19 @@ extension PolishText {
     public var native_newTab_automations: String { "Automations" }
     public var native_newTab_threadDetail: String { "Porozmawiaj z agentem" }
     public var native_newTab_channelDetail: String { "Napisz do zespołu" }
-    public var native_newTab_dmDetail: String { "Napisz do osoby lub bota" }
+    public var native_newTab_dmDetail: String { "Napisz do osoby" }
     public var native_newTab_spacesDetail: String { "Twórz i otwieraj aplikacje" }
     public var native_newTab_pluginsDetail: String { "Dodaj narzędzia i umiejętności" }
     public var native_newTab_automationsDetail: String { "Uruchamiaj według harmonogramu" }
+    public var native_newTab_widgetsDetail: String { "Bieżące informacje w skrócie" }
+    public var native_newTab_artifactsDetail: String { "Dokumenty, strony i pliki" }
+    public var native_newTab_activityDetail: String { "Co robią Twoi agenci" }
     public var native_newTab_findChannel: String { "Znajdź kanał lub wpisz nową nazwę…" }
     public var native_newTab_newChannel: String { "+ Nowy kanał" }
     public func native_newTab_createChannel(name: String) -> String {
         "Utwórz #\(name)"
     }
-    public var native_newTab_findPerson: String { "Znajdź osobę, bota lub agenta…" }
+    public var native_newTab_findPerson: String { "Znajdź osobę…" }
     public var native_newTab_newGroupDM: String { "+ Nowa grupowa wiadomość" }
     public var native_newTab_recent: String { "Ostatnie" }
     public var native_newTab_people: String { "Osoby" }

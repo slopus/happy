@@ -173,6 +173,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A draft task, nobody else's to see until its first message: the row
     /// says "Draft" where a count would stand.
     public var isDraft = false
+    /// The label is a placeholder, not a name: a draft task with none yet
+    /// says "New Tab", in italic and muted, until it has one.
+    public var isPlaceholder = false
     /// A private task, its owner's alone for good (`private`).
     public var isPrivate = false
     /// A private task's self-destruct time (ms); nil for no timer.

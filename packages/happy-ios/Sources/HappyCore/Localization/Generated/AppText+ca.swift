@@ -6372,16 +6372,19 @@ extension CatalanText {
     public var native_newTab_automations: String { "Automatitzacions" }
     public var native_newTab_threadDetail: String { "Parla amb un agent" }
     public var native_newTab_channelDetail: String { "Publica per al teu equip" }
-    public var native_newTab_dmDetail: String { "Escriu a una persona o un bot" }
+    public var native_newTab_dmDetail: String { "Escriu a una persona" }
     public var native_newTab_spacesDetail: String { "Crea i obre apps" }
     public var native_newTab_pluginsDetail: String { "Afegeix eines i habilitats" }
     public var native_newTab_automationsDetail: String { "Executa segons una programació" }
+    public var native_newTab_widgetsDetail: String { "Informació en directe d'un cop d'ull" }
+    public var native_newTab_artifactsDetail: String { "Documents, pàgines i fitxers" }
+    public var native_newTab_activityDetail: String { "Què fan els teus agents" }
     public var native_newTab_findChannel: String { "Cerca un canal o escriu un nom nou…" }
     public var native_newTab_newChannel: String { "+ Canal nou" }
     public func native_newTab_createChannel(name: String) -> String {
         "Crea #\(name)"
     }
-    public var native_newTab_findPerson: String { "Cerca una persona, un bot o un agent…" }
+    public var native_newTab_findPerson: String { "Cerca una persona…" }
     public var native_newTab_newGroupDM: String { "+ MD de grup nou" }
     public var native_newTab_recent: String { "Recents" }
     public var native_newTab_people: String { "Persones" }

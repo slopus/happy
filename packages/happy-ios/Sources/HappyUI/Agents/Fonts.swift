@@ -35,6 +35,16 @@ enum Fonts {
         return .systemFont(ofSize: size, weight: system)
     }
 
+    /// `font` in italic: its own italic where it has one, else slanted, as
+    /// a browser draws `em` in a face without one.
+    static func italic(_ font: UIFont) -> UIFont {
+        if let italic = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)),
+           italic.symbolicTraits.contains(.traitItalic) {
+            return UIFont(descriptor: italic, size: font.pointSize)
+        }
+        return UIFont(descriptor: font.fontDescriptor.withMatrix(CGAffineTransform(a: 1, b: 0, c: 0.2, d: 1, tx: 0, ty: 0)), size: font.pointSize)
+    }
+
     /// The face with even-width figures (`tabular-nums`), for a clock.
     static func tabular(_ font: UIFont) -> UIFont {
         UIFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [[

@@ -12,6 +12,10 @@ extension Strings {
         static var spaces: String { L.native_newTab_spaces }
         static var plugins: String { L.native_newTab_plugins }
         static var automations: String { L.native_newTab_automations }
+        /// The Go to cards' second row, named as the places they open are.
+        static var widgets: String { L.native_widgets_title }
+        static var artifacts: String { L.native_sidebarRows_artifacts }
+        static var activity: String { L.native_sidebarRows_activity }
         /// What each card does, under its name.
         static var threadDetail: String { L.native_newTab_threadDetail }
         static var channelDetail: String { L.native_newTab_channelDetail }
@@ -19,6 +23,9 @@ extension Strings {
         static var spacesDetail: String { L.native_newTab_spacesDetail }
         static var pluginsDetail: String { L.native_newTab_pluginsDetail }
         static var automationsDetail: String { L.native_newTab_automationsDetail }
+        static var widgetsDetail: String { L.native_newTab_widgetsDetail }
+        static var artifactsDetail: String { L.native_newTab_artifactsDetail }
+        static var activityDetail: String { L.native_newTab_activityDetail }
         /// A Go to card's name, with its arrow.
         static func goTo(_ name: String) -> String { name + " →" }
 

@@ -6372,16 +6372,19 @@ extension SimplifiedChineseText {
     public var native_newTab_automations: String { "Automations" }
     public var native_newTab_threadDetail: String { "与智能体对话" }
     public var native_newTab_channelDetail: String { "发布给团队" }
-    public var native_newTab_dmDetail: String { "给人员或机器人发消息" }
+    public var native_newTab_dmDetail: String { "给人员发消息" }
     public var native_newTab_spacesDetail: String { "构建并打开应用" }
     public var native_newTab_pluginsDetail: String { "添加工具和技能" }
     public var native_newTab_automationsDetail: String { "按计划运行" }
+    public var native_newTab_widgetsDetail: String { "一眼看到实时信息" }
+    public var native_newTab_artifactsDetail: String { "文档、页面和文件" }
+    public var native_newTab_activityDetail: String { "你的智能体在做什么" }
     public var native_newTab_findChannel: String { "查找频道或输入新名称…" }
     public var native_newTab_newChannel: String { "+ 新建频道" }
     public func native_newTab_createChannel(name: String) -> String {
         "创建 #\(name)"
     }
-    public var native_newTab_findPerson: String { "查找人员、机器人或智能体…" }
+    public var native_newTab_findPerson: String { "查找人员…" }
     public var native_newTab_newGroupDM: String { "+ 新建群组私信" }
     public var native_newTab_recent: String { "最近" }
     public var native_newTab_people: String { "人员" }

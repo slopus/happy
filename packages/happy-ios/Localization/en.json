@@ -9187,7 +9187,7 @@
     "note": "Under the Channel card."
   },
   "native.newTab.dmDetail": {
-    "t": "Message a person or bot",
+    "t": "Message a person",
     "note": "Under the DM card."
   },
   "native.newTab.spacesDetail": {
@@ -9202,6 +9202,18 @@
     "t": "Run on a schedule",
     "note": "Under the Automations card."
   },
+  "native.newTab.widgetsDetail": {
+    "t": "Glance at live info",
+    "note": "Under the Widgets card."
+  },
+  "native.newTab.artifactsDetail": {
+    "t": "Docs, pages and files",
+    "note": "Under the Artifacts card."
+  },
+  "native.newTab.activityDetail": {
+    "t": "What your agents are doing",
+    "note": "Under the Activity card."
+  },
   "native.newTab.findChannel": {
     "t": "Find a channel or type a new name…",
     "note": "Search field placeholder."
@@ -9215,7 +9227,7 @@
     "note": "List row: create a channel with the typed name; keep # right before the name."
   },
   "native.newTab.findPerson": {
-    "t": "Find a person, bot or agent…",
+    "t": "Find a person…",
     "note": "Search field placeholder."
   },
   "native.newTab.newGroupDM": {

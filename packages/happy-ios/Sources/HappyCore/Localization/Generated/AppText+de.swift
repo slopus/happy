@@ -6372,16 +6372,19 @@ extension GermanText {
     public var native_newTab_automations: String { "Automationen" }
     public var native_newTab_threadDetail: String { "Mit einem Agenten sprechen" }
     public var native_newTab_channelDetail: String { "An dein Team posten" }
-    public var native_newTab_dmDetail: String { "Einer Person oder einem Bot schreiben" }
+    public var native_newTab_dmDetail: String { "Einer Person schreiben" }
     public var native_newTab_spacesDetail: String { "Apps bauen und öffnen" }
     public var native_newTab_pluginsDetail: String { "Tools und Skills hinzufügen" }
     public var native_newTab_automationsDetail: String { "Nach Zeitplan ausführen" }
+    public var native_newTab_widgetsDetail: String { "Live-Infos auf einen Blick" }
+    public var native_newTab_artifactsDetail: String { "Dokumente, Seiten und Dateien" }
+    public var native_newTab_activityDetail: String { "Was deine Agenten tun" }
     public var native_newTab_findChannel: String { "Kanal suchen oder neuen Namen eingeben…" }
     public var native_newTab_newChannel: String { "+ Neuer Kanal" }
     public func native_newTab_createChannel(name: String) -> String {
         "#\(name) erstellen"
     }
-    public var native_newTab_findPerson: String { "Person, Bot oder Agent suchen…" }
+    public var native_newTab_findPerson: String { "Person suchen…" }
     public var native_newTab_newGroupDM: String { "+ Neue Gruppen-DM" }
     public var native_newTab_recent: String { "Zuletzt" }
     public var native_newTab_people: String { "Personen" }

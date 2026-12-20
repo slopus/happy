@@ -31,7 +31,12 @@ final class NewTabLayoutTests: XCTestCase {
             CGRect(x: 126, y: 0, width: 118, height: M.cardHeight),
             CGRect(x: 252, y: 0, width: 118, height: M.cardHeight),
         ])
-        XCTAssertEqual(layout.goTo, layout.starts)
+        // Six Go to cards, two rows of three, in a slot of two cards' height.
+        XCTAssertEqual(M.slotHeight, 2 * M.cardHeight + M.cardGap)
+        XCTAssertEqual(layout.goTo.count, 6)
+        XCTAssertEqual(Array(layout.goTo[0..<3]), layout.starts)
+        XCTAssertEqual(Array(layout.goTo[3..<6]), layout.starts.map { $0.offsetBy(dx: 0, dy: M.cardHeight + M.cardGap) })
+        XCTAssertEqual(layout.goTo[5].maxY, M.slotHeight)
         XCTAssertEqual(layout.startsClip, CGRect(x: 0, y: 0, width: 370, height: M.cardHeight))
         XCTAssertEqual(layout.slotClip, CGRect(x: 0, y: M.cardHeight + M.startsToSlot, width: 370, height: M.slotHeight))
         XCTAssertEqual(layout.slot, CGRect(x: 0, y: 0, width: 370, height: M.slotHeight))

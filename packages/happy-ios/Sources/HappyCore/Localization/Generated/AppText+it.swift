@@ -6372,16 +6372,19 @@ extension ItalianText {
     public var native_newTab_automations: String { "Automations" }
     public var native_newTab_threadDetail: String { "Parla con un agente" }
     public var native_newTab_channelDetail: String { "Scrivi al tuo team" }
-    public var native_newTab_dmDetail: String { "Scrivi a una persona o a un bot" }
+    public var native_newTab_dmDetail: String { "Scrivi a una persona" }
     public var native_newTab_spacesDetail: String { "Crea e apri app" }
     public var native_newTab_pluginsDetail: String { "Aggiungi strumenti e abilità" }
     public var native_newTab_automationsDetail: String { "Esegui secondo una pianificazione" }
+    public var native_newTab_widgetsDetail: String { "Info in tempo reale a colpo d’occhio" }
+    public var native_newTab_artifactsDetail: String { "Documenti, pagine e file" }
+    public var native_newTab_activityDetail: String { "Cosa fanno i tuoi agenti" }
     public var native_newTab_findChannel: String { "Cerca un canale o scrivi un nuovo nome…" }
     public var native_newTab_newChannel: String { "+ Nuovo canale" }
     public func native_newTab_createChannel(name: String) -> String {
         "Crea #\(name)"
     }
-    public var native_newTab_findPerson: String { "Cerca una persona, un bot o un agente…" }
+    public var native_newTab_findPerson: String { "Cerca una persona…" }
     public var native_newTab_newGroupDM: String { "+ Nuovo DM di gruppo" }
     public var native_newTab_recent: String { "Recenti" }
     public var native_newTab_people: String { "Persone" }

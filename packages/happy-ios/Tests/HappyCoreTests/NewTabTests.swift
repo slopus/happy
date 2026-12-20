@@ -33,13 +33,16 @@ final class NewTabTests: XCTestCase {
         XCTAssertEqual(NewTab.channelItems(query: "#launch", channels: channels), [.create(name: "launch")])
     }
 
+    /// People only: the DMs already had, and teammates once something is typed.
     func testTheDMFinderOffersGroupsOnlyWhereThereAreSomeAndPeopleWithoutADM() {
         let names = ["o": "Olga", "k": "Kirill", "a": "Ada"]
         let people = [(id: "a", name: "Ada"), (id: "k", name: "Kirill"), (id: "o", name: "Olga"), (id: "me", name: "Me")]
         let alone = [joined("d1", .dm, people: ["me", "o"], at: 3)]
         XCTAssertEqual(NewTab.dmItems(query: "", channels: alone, me: "me", names: names, people: people), [
             .section(.recent), .target(.dm(id: "d1", title: "Olga")),
-            .section(.people), .target(.people(ids: ["a"], title: "Ada")), .target(.people(ids: ["k"], title: "Kirill")),
+        ])
+        XCTAssertEqual(NewTab.dmItems(query: "i", channels: alone, me: "me", names: names, people: people), [
+            .section(.people), .target(.people(ids: ["k"], title: "Kirill")),
         ])
         let group = alone + [joined("d2", .dm, people: ["me", "o", "k"], at: 7)]
         let items = NewTab.dmItems(query: "", channels: group, me: "me", names: names, people: people)

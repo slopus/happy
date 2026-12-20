@@ -6372,16 +6372,19 @@ extension PortugueseText {
     public var native_newTab_automations: String { "Automações" }
     public var native_newTab_threadDetail: String { "Converse com um agente" }
     public var native_newTab_channelDetail: String { "Publique para sua equipe" }
-    public var native_newTab_dmDetail: String { "Envie mensagem a uma pessoa ou bot" }
+    public var native_newTab_dmDetail: String { "Envie mensagem a uma pessoa" }
     public var native_newTab_spacesDetail: String { "Crie e abra apps" }
     public var native_newTab_pluginsDetail: String { "Adicione ferramentas e habilidades" }
     public var native_newTab_automationsDetail: String { "Execute em um horário" }
+    public var native_newTab_widgetsDetail: String { "Informações ao vivo num relance" }
+    public var native_newTab_artifactsDetail: String { "Documentos, páginas e arquivos" }
+    public var native_newTab_activityDetail: String { "O que seus agentes estão fazendo" }
     public var native_newTab_findChannel: String { "Encontre um canal ou digite um novo nome…" }
     public var native_newTab_newChannel: String { "+ Novo canal" }
     public func native_newTab_createChannel(name: String) -> String {
         "Criar #\(name)"
     }
-    public var native_newTab_findPerson: String { "Encontre uma pessoa, bot ou agente…" }
+    public var native_newTab_findPerson: String { "Encontre uma pessoa…" }
     public var native_newTab_newGroupDM: String { "+ Nova DM em grupo" }
     public var native_newTab_recent: String { "Recentes" }
     public var native_newTab_people: String { "Pessoas" }
