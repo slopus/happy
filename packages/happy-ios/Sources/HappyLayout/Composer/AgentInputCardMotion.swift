@@ -92,9 +92,21 @@ public enum AgentInputCardReveal {
     }
 }
 
-/// The card is either shape, never between; as it opens the chips fade
-/// in on Core Animation, and a chip whose label changes cross-fades.
+/// The agent chat's card turning between its two rows and its one-row
+/// capsule: on a spring with no bounce, so it settles softly rather than
+/// at a constant rate. It starts with the keyboard (as it leaves, the card
+/// folds; as it comes, it opens) and `duration` is how long the spring
+/// takes to settle; tune it here.
 public enum ComposerMorph {
-    public static let chipsIn: Double = 0.2
+    /// Seconds: about the keyboard's own dismissal (0.38), so the two land
+    /// together.
+    public static let duration: Double = 0.4
+    /// 0 settles without overshoot; up to about 0.15 adds a hint of give.
+    public static let bounce: Double = 0
+    /// The chips fade out at the start of a fold, before the text comes
+    /// down over their row, and in through the later part of an open.
+    public static let chipsOut: (delay: Double, duration: Double) = (0, 0.12)
+    public static let chipsIn: (delay: Double, duration: Double) = (0.12, 0.22)
+    /// A chip that comes or changes its words cross-fades in place.
     public static let chipChange: Double = 0.18
 }

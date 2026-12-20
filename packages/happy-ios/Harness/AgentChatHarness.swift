@@ -387,6 +387,9 @@ final class AgentChatHarness {
                 }
             }
             // `-focusLoop`: the keyboard up for two seconds, down for two, over and over.
+            // `-morphDuration 0.6`, `-morphBounce 0.1`: the card's fold and open, tuned.
+            if let index = arguments.firstIndex(of: "-morphDuration"), arguments.indices.contains(index + 1), let value = Double(arguments[index + 1]) { chat.morphDuration = value }
+            if let index = arguments.firstIndex(of: "-morphBounce"), arguments.indices.contains(index + 1), let value = Double(arguments[index + 1]) { chat.morphBounce = value }
             // `-cardTrace`: the card's drawn frame every frame, printed and kept
             // in Documents/card-trace.txt, to time its fold against the keyboard.
             if arguments.contains("-cardTrace") || arguments.contains("-focusLoop") {
@@ -436,7 +439,7 @@ private final class CardTrace: NSObject {
         guard let chat, let window = chat.view.window else { return }
         let card = chat.card.layer.presentation()?.frame ?? chat.card.frame
         _ = window
-        let line = String(format: "top %.1f h %.1f compact %d", card.minY, card.height, chat.card.configuration.compact ? 1 : 0)
+        let line = String(format: "top %.1f h %.1f bottom %.1f compact %d focused %d", card.minY, card.height, card.maxY, chat.card.configuration.compact ? 1 : 0, chat.card.isTextFocused ? 1 : 0)
         if line != last {
             let entry = String(format: "CARD %.3f ", CACurrentMediaTime()) + line
             print(entry)

@@ -494,6 +494,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         jump.addTarget(self, action: #selector(jumpToLatest), for: .touchUpInside)
         view.addSubview(jump)
         if pagesOn { view.addSubview(awayStrip) }
+        // Anchored at its foot: a change of shape springs its height from
+        // there and never moves its position, which the keyboard's ride
+        // alone carries (`ChatComposerMotion`), so the two never add up.
+        card.layer.anchorPoint = CGPoint(x: 0.5, y: 1)
         view.addSubview(card)
         if pagesOn { view.addSubview(tabs) }
         questionDock.isHidden = true
@@ -1144,8 +1148,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             view.layoutIfNeeded()
         }
         // The card rides the keyboard in its old shape; its fold or open
-        // then plays over that ride, so the two start together.
-        keyboardHeading(change.heading)
+        // then plays over that ride, so the two start together. A keyboard
+        // put straight back up (a swipe back let go) has no heading: up is
+        // where it is.
+        keyboardHeading(change.heading ?? ((ultraKeyboard?.height ?? 0) > 0 ? .up : nil))
         followNewTab()
     }
 
@@ -1172,16 +1178,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
     }
 
-    /// Focus, text, pictures or a scroll back to the newest row open the
-    /// phone's one-row card into the full one; an iPad or an open iPhone Duo
+    /// Focus, text or pictures open the phone's one-row card into the
+    /// full one; an iPad or an open iPhone Duo
     /// keeps the full card.
     private func compactCard(short: Bool) -> Bool {
         ChatScreenLayout.compactCard(
             short: short,
             large: traitCollection.userInterfaceIdiom == .pad || ChatScreenLayout.isLarge(view.bounds.size),
             focused: card.isTextFocused && !keyboardLeaving,
-            hasContent: !card.isEmpty || !card.configuration.attachments.isEmpty,
-            scrolledBack: scrolledBack
+            hasContent: !card.isEmpty || !card.configuration.attachments.isEmpty
         )
     }
 
@@ -1189,12 +1194,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (a finger let it go, or it was told to go): the card folds now, with
     /// the keyboard, not once focus has gone after it.
     private var keyboardLeaving = false
+    /// How long the card's fold and open take (`ComposerMorph`); the
+    /// harness's `-morphDuration` sets it.
+    var morphDuration = ComposerMorph.duration
+    var morphBounce = ComposerMorph.bounce
 
-    /// The person scrolled back down to the newest row: the card opens
-    /// until they scroll away again or leave it.
-    private var scrolledBack = false
-    /// The person scrolled away from the newest row with the keyboard down.
-    private var scrolledAway = false
 
     /// Steve's OK, in the conversation of 2026-10-30 (AGENTS.md rule 9):
     /// a phone held sideways with the keyboard up and the card compact
@@ -3603,20 +3607,19 @@ extension ChatViewController: AgentInputCardDelegate {
     }
 
     func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
-        if !card.isTextFocused { scrolledBack = false }
         if card.isTextFocused { keyboardLeaving = false }
         reshapeCard()
     }
 
-    /// The one-row card opens on focus, the first character or a scroll
-    /// back to the newest row, and closes once it is left empty. It is
-    /// either shape, never between: the change is drawn at once (a morph
-    /// fought the finger while it scrolled), only the chips fading in.
+    /// The one-row card opens on focus or the first character, and closes
+    /// once it is left empty; scrolling never changes it.
     private func reshapeCard() {
         guard card.configuration.compact != compactCard(short: compacts) else { return }
-        UIView.performWithoutAnimation {
-            view.setNeedsLayout()
-            view.layoutIfNeeded()
+        insetMotion = ChatUltraKeyboard.Change(transition: .easeInOut(morphDuration), compensates: !(ultra.list.isTracking || ultra.list.isDragging || ultra.list.isDecelerating))
+        defer { insetMotion = nil }
+        UIView.animate(springDuration: morphDuration, bounce: morphBounce, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+            self.view.setNeedsLayout()
+            self.view.layoutIfNeeded()
         }
     }
 
@@ -4052,21 +4055,6 @@ extension ChatViewController: AgentChatTranscriptHost {
         #if DEBUG || HAPPY_FIXTURES
         GymFrameMeter.noteScroll()
         #endif
-        // Scrolled away the card goes to one row; brought back to the
-        // newest row (a drag, a fling or the jump button) it opens. Away
-        // while the keyboard is up (pulling it down) doesn't count, and
-        // away is well past the newest row, so the card's own growth
-        // can't undo it.
-        if !scrolledAway, ultra.list.isTracking || ultra.list.isDecelerating, !card.isTextFocused,
-           ultra.distanceFromNewest > ChatScreenLayout.scrolledAway {
-            scrolledAway = true
-            scrolledBack = false
-            reshapeCard()
-        } else if scrolledAway, ultra.followsNewest {
-            scrolledAway = false
-            scrolledBack = true
-            reshapeCard()
-        }
         followsNewest = ultra.followsNewest
         updateHeaderEdge()
         updatePreviewFade()

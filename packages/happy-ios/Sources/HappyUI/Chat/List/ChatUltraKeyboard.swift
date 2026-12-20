@@ -252,7 +252,9 @@ final class ChatUltraKeyboard: NSObject {
 @MainActor
 enum ChatComposerMotion {
     static func follow(list: UltraListView, riders: [UIView], scrim: UIView, finishes: Bool, layout: () -> Void) {
-        let drawn = riders.map { $0.layer.presentation()?.frame ?? $0.frame }
+        // Positions, not frames: a rider's own change of size (the card's
+        // fold, anchored at its foot) is no part of the ride.
+        let drawn = riders.map { $0.layer.presentation()?.position.y ?? $0.layer.position.y }
         let scrimHeight = scrim.layer.presentation()?.bounds.height ?? scrim.bounds.height
         let insets = list.viewportInsets
         CATransaction.begin()
@@ -261,7 +263,7 @@ enum ChatComposerMotion {
         let moved = list.viewportInsets != insets
         if moved || finishes {
             for (rider, old) in zip(riders, drawn) {
-                list.applyViewportMotion(to: rider.layer, keyPath: "position.y", displacement: moved ? Double(old.midY - rider.frame.midY) : 0)
+                list.applyViewportMotion(to: rider.layer, keyPath: "position.y", displacement: moved ? Double(old - rider.layer.position.y) : 0)
             }
             list.applyViewportMotion(to: scrim.layer, keyPath: "bounds.size.height", displacement: moved ? Double(scrimHeight - scrim.bounds.height) : 0)
         }

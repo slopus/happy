@@ -1436,7 +1436,8 @@ public final class AgentInputCardView: UIView {
             collapseButton.setLayoutFrame(collapse)
         }
         // The chips stay in the hierarchy, unseen, while the options
-        // button holds them; faded, not hidden, so they fade back in.
+        // button holds them; faded, not hidden, so they go and come back
+        // with the card's fold.
         fadeChips(shown: !isCompact)
         middle.setLayoutFrame(layout.middle)
         let content = layout.middleContent
@@ -1518,21 +1519,26 @@ public final class AgentInputCardView: UIView {
         textView.textContainerInset.right = inset
     }
 
-    /// The chips as the card changes shape: gone at once as it folds, and
-    /// faded in on the layer as it opens, from where they are drawn now.
+    /// The chips going or coming with the card's fold: inside its
+    /// animation they leave quickly, before the text slides down over
+    /// their row, and come back only once the row has opened under them.
     private func fadeChips(shown: Bool) {
         middle.isUserInteractionEnabled = shown
         let alpha: CGFloat = shown ? 1 : 0
         guard middle.alpha != alpha else { return }
+        guard UIView.inheritedAnimationDuration > 0 else { return middle.alpha = alpha }
+        // Its own timing, not the fold's spring: a fade of its own on the
+        // layer, from where it is drawn now.
+        let timing = shown ? ComposerMorph.chipsIn : ComposerMorph.chipsOut
         let from = middle.layer.presentation()?.opacity ?? Float(middle.alpha)
-        middle.layer.removeAnimation(forKey: "chipsFade")
         UIView.performWithoutAnimation { middle.alpha = alpha }
-        guard shown, window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = from
         fade.toValue = Float(alpha)
-        fade.duration = ComposerMorph.chipsIn
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.beginTime = CACurrentMediaTime() + timing.delay
+        fade.duration = timing.duration
+        fade.fillMode = .backwards
+        fade.timingFunction = CAMediaTimingFunction(name: shown ? .easeOut : .easeIn)
         middle.layer.add(fade, forKey: "chipsFade")
     }
 

@@ -1,9 +1,8 @@
 import XCTest
 
 /// The agent chat's composer on a phone (`-screen agentChat`): one row
-/// while it is left alone, the full card once it is focused, holds text or
-/// the transcript is scrolled back down to the newest row; there is no
-/// button between the two. On an iPad the full card stays. Each step says
+/// while it is left alone, the full card once it is focused or holds text;
+/// scrolling never changes it, and there is no button between the two. On an iPad the full card stays. Each step says
 /// `COMPOSER_STEP <name>` so a recording can be cut by it.
 @MainActor
 final class ComposerOneRowUITests: XCTestCase {
@@ -121,7 +120,7 @@ final class ComposerOneRowUITests: XCTestCase {
             pause(0.5)
         }
         pause(1)
-        expect(composer, oneRow: false, "\(tag)-scrolled-back")
+        expect(composer, oneRow: true, "\(tag)-scrolled-back")
 
         composer.tap()
         expect(composer, oneRow: shortWithKeyboard, "\(tag)-refocused")
@@ -149,7 +148,7 @@ final class ComposerOneRowUITests: XCTestCase {
         run(orientation: nil, ProcessInfo.processInfo.environment["COMPOSER_TAG"] ?? "held")
     }
 
-    func testScrollBackOpensTheCard() {
+    func testScrollingKeepsTheCard() {
         app = XCUIApplication()
         app.launchArguments = ["-screen", "agentChat"]
         app.launch()
@@ -169,7 +168,7 @@ final class ComposerOneRowUITests: XCTestCase {
             pause(0.5)
         }
         pause(1)
-        expect(composer, oneRow: false, "sb-back")
+        expect(composer, oneRow: true, "sb-back")
     }
 
     /// The swipe back started and let go, and the chat left, with the
