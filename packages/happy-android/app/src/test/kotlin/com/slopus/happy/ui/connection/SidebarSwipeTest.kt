@@ -1,0 +1,92 @@
+package com.slopus.happy.ui.connection
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.sidebar.SidebarFixtureServer
+import com.slopus.happy.sidebar.SidebarLayoutStore
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.home.AccountMenu
+import com.slopus.happy.ui.home.AccountMenuEntry
+import com.slopus.happy.ui.home.CardSwipeSpec
+import com.slopus.happy.ui.home.FlatRowTags
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.setHappyContent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Home drawn from the new sidebar's layout (docs/sidebar-layout.md), as iOS's
+ * arranged home: a swipe takes an entry out of the sidebar and nothing else,
+ * so a task is never left nor a chat archived from it.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SidebarSwipeTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val server = SidebarFixtureServer(listOf("bot:b1", "bot:b2", "task:t1", "task:t2", "task:t3"))
+    private val store = SidebarLayoutStore(server::call, server.events, scope, kept = { null }, keep = {})
+    private val accounts = AccountMenu(listOf(AccountMenuEntry("agent-connection-1", "Studio", agent = true, active = true)))
+
+    @After fun stop() = scope.cancel()
+
+    @Test
+    fun aSwipeTakesAnEntryOutOfTheSidebarAndLeavesOrArchivesNothing() {
+        scope.launch { store.follow() }
+        val acted = mutableListOf<String>()
+        val actions = AgentHomeActions(
+            onOpenConversation = {}, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
+            onArchive = { row -> acted += row.agentId },
+        )
+        val feed = AgentFeed.derive(AgentHomeLayoutTest.catalog(AgentHomeLayoutTest.sample))
+        rule.setHappyContent {
+            val list = rememberLazyListState()
+            val layout = rememberHomeLayout(store, true, list, remember { HomeLayoutBlocks.of(feed) })
+            AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts, actions, listState = list, layout = layout)
+        }
+        rule.waitUntil(5_000) { server.reads > 0 }
+        rule.waitForIdle()
+
+        val task = AgentHomeTags.row("agent-at2")
+        rule.onNode(hasTestTag(AgentHomeTags.LIST)).performScrollToNode(hasTestTag(task))
+        rule.node(task).performTouchInput {
+            val start = right - (AgentHomeSpec.cardInset * 2).toPx()
+            swipeLeft(startX = start, endX = start - (CardSwipeSpec.action * 0.9f).toPx(), durationMillis = 600)
+        }
+        rule.waitForIdle()
+        val inRow = hasAnyAncestor(hasTestTag(task))
+        rule.onNode(hasContentDescription("Remove from sidebar") and inRow, useUnmergedTree = true).assertExists()
+        rule.onAllNodes(hasContentDescription("Leave task") and inRow, useUnmergedTree = true).assertCountEquals(0)
+
+        rule.onNode(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and inRow, useUnmergedTree = true).performClick()
+        rule.waitUntil(5_000) { server.asked.any { (_, _, body) -> body.toString().contains("task:t2") } }
+        // Out of the sidebar only: the task is neither left nor archived.
+        assertEquals(emptyList<String>(), acted)
+        assertTrue(server.asked.none { (_, path, _) -> "/tasks/" in path || "/agents/" in path })
+    }
+}

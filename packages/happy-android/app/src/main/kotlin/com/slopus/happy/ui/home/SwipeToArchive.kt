@@ -66,7 +66,9 @@ import kotlinx.coroutines.launch
  * the 84 action grows in from the card's trailing edge as far as the row has
  * moved, a pill inset 6 with radius 12, the error red at 18% under its 22
  * glyph in the error red, centred in its last 84 and labelled for TalkBack. Let go past half the action, the row stays
- * open on it; past 55% of the row, the action fills it and archives at once.
+ * open on it; past 55% of the row, the action fills it and acts at once.
+ * With [remove] it takes the row out of the new sidebar (iOS's arranged
+ * swipe): a remove glyph labelled "Remove from sidebar".
  */
 @Composable
 internal fun SwipeToArchive(
@@ -75,6 +77,7 @@ internal fun SwipeToArchive(
     modifier: Modifier = Modifier,
     leave: Boolean = false,
     workspace: Boolean = false,
+    remove: Boolean = false,
     card: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
@@ -119,13 +122,19 @@ internal fun SwipeToArchive(
                 ) {
                     val title = stringResource(
                         when {
+                            remove -> R.string.sidebar_layout_remove
                             leave -> R.string.task_leave
                             workspace -> R.string.agent_home_archive_workspace
                             card -> R.string.session_archive_action
                             else -> R.string.session_info_archive_session
                         },
                     )
-                    Icon(if (leave) Ionicon.ExitOutline else Ionicon.ArchiveOutline, size = if (card) CardSwipeSpec.icon else FlatRowSpec.swipeIcon, color = ink, contentDescription = title.takeIf { card })
+                    val glyph = when {
+                        remove -> Ionicon.RemoveCircleOutline
+                        leave -> Ionicon.ExitOutline
+                        else -> Ionicon.ArchiveOutline
+                    }
+                    Icon(glyph, size = if (card) CardSwipeSpec.icon else FlatRowSpec.swipeIcon, color = ink, contentDescription = title.takeIf { card })
                     // A card's pill is its glyph alone: the title is what TalkBack says.
                     if (!card) Text(
                         text = title,

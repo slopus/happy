@@ -474,6 +474,7 @@ fun AgentHomeScreen(
         actions.onArchive?.let { run -> { row: AgentFeedRow.Conversation -> scope.launch { run(row) }; Unit } }
     }
     val archiveTitle = stringResource(R.string.session_archive_action)
+    val leaveTitle = stringResource(R.string.task_leave)
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
@@ -695,9 +696,16 @@ fun AgentHomeScreen(
         } }
         // Over the bar too: the whole screen blurs under a held row's preview.
         if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row ->
-                // The held row's own items, then Archive where the person may archive the row (a draft's is Discard).
+                // The held row's own items, then Leave task or Archive where home offers it (a draft's is Discard).
+                // In the new sidebar its Remove stands for both, as on iOS.
                 layout?.holdActions(row.key).orEmpty() + actions.holdActions(row) + draftActions(row) + listOfNotNull(
-                    archive?.takeIf { row.archive != null && !row.draft }?.let { run -> HoldAction(archiveTitle, Ionicon.ArchiveOutline, destructive = true) { run(row) } },
+                    archive?.takeIf { layout == null && !row.draft }?.let { run ->
+                        when {
+                            row.archive == null -> null
+                            row.archive.leaves -> HoldAction(leaveTitle, Ionicon.ExitOutline) { run(row) }
+                            else -> HoldAction(archiveTitle, Ionicon.ArchiveOutline, destructive = true) { run(row) }
+                        }
+                    },
                 )
             }, content = preview)
         // Carrying a held row closes its preview: the row goes with the finger instead.
@@ -1323,7 +1331,8 @@ private fun SignedInAgentHome(
                 }
             },
             // Whoever may start work may archive it, as on desktop; a viewer's home has no Archive.
-            onArchive = if (canCompose) { row -> row.archive?.let { session.archive(it.kind, it.id) } } else null,
+            // A task is left, as iOS's home swipe leaves it; anything else is archived.
+            onArchive = if (canCompose) { row -> row.archive?.let { if (it.leaves) session.leave(it.kind, it.id) else session.archive(it.kind, it.id) } } else null,
             // A workspace too, after its confirm (desktop archives one from its sidebar row).
             onArchiveWorkspace = if (canCompose) { row -> row.archive?.let { session.archive(it.kind, it.id) } } else null,
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },

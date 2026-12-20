@@ -139,11 +139,11 @@ class ChatPreviewTest {
     }
 
     @Test
-    fun archiveIsInTheMenuUnderTheCardOfARowThatMayBeArchivedAndATapPutsThePreviewAwayAndArchives() {
+    fun aTasksMenuUnderTheCardOffersLeaveTaskAndATapPutsThePreviewAwayAndLeaves() {
         val archived = mutableListOf<String>()
         show(archived = archived)
         hold("at2")
-        // HoldLayout's menu, 10 under the card from its left edge; without pins, Archive alone.
+        // HoldLayout's menu, 10 under the card from its left edge: a task offers Leave task alone, never Archive.
         val card = rule.node(ChatPreviewTags.CARD).bounds
         val menu = rule.node(ChatPreviewTags.MENU).bounds
         assertDp("the menu 10 under the card", card.bottom + ChatPreviewSpec.spacing, menu.top)
@@ -152,7 +152,7 @@ class ChatPreviewTest {
         rule.onAllNodesWithTag(ChatPreviewTags.menuItem(1), useUnmergedTree = true).assertCountEquals(0)
         // The phone has room for it under the card, which keeps its place.
         assertBox("card", card, 12.dp, ((891 - 460) / 2f).dp, 387.dp, 460.dp)
-        rule.onNode(hasText("Archive") and hasAnyAncestor(hasTestTag(ChatPreviewTags.menuItem(0))), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("Leave task") and hasAnyAncestor(hasTestTag(ChatPreviewTags.menuItem(0))), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(ChatPreviewTags.menuItem(0)), useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("at2"), archived)

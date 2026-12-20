@@ -241,7 +241,7 @@ class AgentHomeLayoutTest {
     }
 
     @Test
-    fun aChatOrTaskRowSwipesToArchiveAndABotsRowStaysPut() {
+    fun aChatSwipesToArchiveATaskToLeaveAndABotsRowStaysPut() {
         val archived = mutableListOf<String>()
         val acting = AgentHomeActions(
             onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
@@ -273,10 +273,18 @@ class AgentHomeLayoutTest {
         rule.waitForIdle()
         assertEquals(listOf("agent ap1"), archived)
 
-        // A swipe across most of the card archives as it's let go; a task goes by its task ID.
+        // A task's swipe leaves it (iOS's home), so nobody archives a team's task for everyone by a swipe.
         val task = AgentHomeTags.row("agent-at2")
-        swipe(task)
+        open(task)
+        rule.onNode(hasContentDescription("Leave task") and hasAnyAncestor(hasTestTag(task)), useUnmergedTree = true).assertExists()
+        rule.onAllNodes(hasContentDescription("Archive") and hasAnyAncestor(hasTestTag(task)), useUnmergedTree = true).assertCountEquals(0)
+        action(task).performClick()
+        rule.waitForIdle()
         assertEquals(listOf("agent ap1", "task t2"), archived)
+
+        // A swipe across most of the card acts as it's let go.
+        swipe(AgentHomeTags.row("agent-at1"))
+        assertEquals(listOf("agent ap1", "task t2", "task t1"), archived)
 
         // A bot is never archived from home: its row doesn't move under the finger.
         val bot = AgentHomeTags.row("agent-ab1")
@@ -285,7 +293,7 @@ class AgentHomeLayoutTest {
         val before = title.bounds.left
         swipe(bot)
         assertDp("the bot's title after a swipe", before, title.bounds.left)
-        assertEquals(listOf("agent ap1", "task t2"), archived)
+        assertEquals(listOf("agent ap1", "task t2", "task t1"), archived)
     }
 
     /** A short swipe on [tag]'s row: past half the action, short of filling the row, so it stands open. */
