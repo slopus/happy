@@ -6432,4 +6432,52 @@ extension CatalanText {
         "No s'ha pogut canviar la icona de «\(name)»."
     }
     public var native_entityIcons_failedUnnamed: String { "No s'ha pogut canviar la icona." }
+    public var native_handbook_title: String { "Manual" }
+    public var native_handbook_search: String { "Cerca al manual" }
+    public var native_handbook_private: String { "Privat" }
+    public var native_handbook_alwaysInContext: String { "Sempre en context" }
+    public var native_handbook_security: String { "Document de seguretat" }
+    public var native_handbook_unapplied: String { "Canvis sense aplicar" }
+    public var native_handbook_loading: String { "Carregant el manual…" }
+    public var native_handbook_empty: String { "El manual és buit" }
+    public var native_handbook_emptyDetail: String { "Aquí apareixen les pàgines que el teu equip escriu sobre com es treballa." }
+    public var native_handbook_noResults: String { "Cap pàgina coincideix" }
+    public var native_handbook_failed: String { "No s’ha pogut carregar el manual" }
+    public var native_handbook_unavailable: String { "Aquest servidor no té manual" }
+    public var native_handbook_draft: String { "Encara no s’ha aplicat. Aquest n’és l’esborrany." }
+    public var native_handbook_pending: String { "Els canvis d’aquesta pàgina encara no s’han aplicat." }
+    public var native_handbook_pageEmpty: String { "Aquesta pàgina encara no té res escrit." }
+    public var native_handbook_pageFailed: String { "No s’ha pogut carregar aquesta pàgina" }
+    public var native_memory_title: String { "Memòria" }
+    public var native_memory_graph: String { "Graf" }
+    public var native_memory_table: String { "Taula" }
+    public var native_memory_loading: String { "Carregant la memòria…" }
+    public var native_memory_empty: String { "Encara no hi ha res a la memòria" }
+    public var native_memory_emptyDetail: String { "Aquí apareix el que els agents aprenen sobre el teu equip, la seva gent i la seva feina." }
+    public var native_memory_unavailable: String { "La memòria no està disponible aquí" }
+    public var native_memory_failed: String { "No s’ha pogut carregar la memòria" }
+    public var native_memory_name: String { "Nom" }
+    public var native_memory_yes: String { "Sí" }
+    public var native_memory_no: String { "No" }
+    public var native_memory_noRecords: String { "Encara no hi ha registres" }
+    public var native_memory_class: String { "Classe" }
+    public var native_memory_links: String { "Enllaços" }
+    public var native_memory_linkedFrom: String { "Enllaçat des de" }
+    public var native_memory_history: String { "Historial" }
+    public var native_memory_retracted: String { "Retirat" }
+    public var native_memory_bySystem: String { "Sistema" }
+    public var native_memory_byAgent: String { "Agent" }
+    public var native_memory_byPerson: String { "Membre" }
+    public var native_memory_entityFailed: String { "No s’ha pogut carregar aquesta entrada" }
+    public var native_memory_entityGone: String { "Aquesta entrada no és a la memòria" }
+    public var native_memory_disabled: String { "Desactivat" }
+    public var native_files_title: String { "Fitxers" }
+    public var native_files_loading: String { "Carregant fitxers…" }
+    public var native_files_empty: String { "Encara no hi ha caixes fortes" }
+    public var native_files_emptyDetail: String { "Aquí apareixen les caixes fortes on el teu equip desa fitxers." }
+    public var native_files_readOnly: String { "Només lectura" }
+    public var native_files_policy: String { "Polítiques" }
+    public var native_newTab_handbookDetail: String { "Llegeix com es treballa aquí" }
+    public var native_newTab_memoryDetail: String { "Mira què recorda el teu equip" }
+    public var native_newTab_filesDetail: String { "Explora les caixes fortes del teu equip" }
 }

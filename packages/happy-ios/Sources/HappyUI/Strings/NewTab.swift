@@ -26,6 +26,9 @@ extension Strings {
         static var widgetsDetail: String { L.native_newTab_widgetsDetail }
         static var artifactsDetail: String { L.native_newTab_artifactsDetail }
         static var activityDetail: String { L.native_newTab_activityDetail }
+        static var handbookDetail: String { L.native_newTab_handbookDetail }
+        static var memoryDetail: String { L.native_newTab_memoryDetail }
+        static var filesDetail: String { L.native_newTab_filesDetail }
         /// A Go to card's name, with its arrow.
         static func goTo(_ name: String) -> String { name + " →" }
 

@@ -41,8 +41,9 @@ public struct NewTabLayout: Equatable, Sendable {
         public static let cardHeight: CGFloat = 100
         public static let cardGap: CGFloat = 8
         public static let startsToSlot: CGFloat = 12
-        /// Two rows of Go to cards, whichever Start is picked.
-        public static var slotHeight: CGFloat { 2 * cardHeight + cardGap }
+        /// Three rows of Go to cards, whichever Start is picked.
+        public static let goToRows = 3
+        public static var slotHeight: CGFloat { CGFloat(goToRows) * cardHeight + CGFloat(goToRows - 1) * cardGap }
         public static let fieldHeight: CGFloat = 36
         /// The field's inset in the finder's card.
         public static let fieldInset: CGFloat = 8
@@ -89,7 +90,7 @@ public struct NewTabLayout: Equatable, Sendable {
     /// The slot, in the content.
     public var slot: CGRect
     /// Spaces, Plugins and Automations over Widgets, Artifacts and
-    /// Activity, in the slot.
+    /// Activity over Handbook, Memory and Files, in the slot.
     public var goTo: [CGRect]
     /// The finder's field and its list under it, in the slot.
     public var field: CGRect
@@ -132,8 +133,7 @@ public struct NewTabLayout: Equatable, Sendable {
         startsRow = CGRect(x: blockX, y: startsY, width: blockWidth, height: M.cardHeight)
         slot = CGRect(x: blockX, y: startsY + M.slotTop, width: blockWidth, height: slotHeight)
         starts = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
-        goTo = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
-            + Self.thirds(width: blockWidth, y: M.cardHeight + M.cardGap, height: M.cardHeight)
+        goTo = (0..<M.goToRows).flatMap { Self.thirds(width: blockWidth, y: CGFloat($0) * (M.cardHeight + M.cardGap), height: M.cardHeight) }
         field = CGRect(x: M.fieldInset, y: M.fieldInset, width: max(0, blockWidth - 2 * M.fieldInset), height: M.fieldHeight)
         let listTop = field.maxY + M.fieldToList
         list = CGRect(x: 0, y: listTop, width: blockWidth, height: max(0, slotHeight - listTop))

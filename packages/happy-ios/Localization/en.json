@@ -9384,5 +9384,197 @@
   "native.entityIcons.change": "Change Icon…",
   "native.entityIcons.remove": "Remove Icon",
   "native.entityIcons.failed": "Could not change the icon of “${name}”.",
-  "native.entityIcons.failedUnnamed": "Could not change the icon."
+  "native.entityIcons.failedUnnamed": "Could not change the icon.",
+  "native.handbook.title": {
+    "t": "Handbook",
+    "note": "Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow."
+  },
+  "native.handbook.search": {
+    "t": "Search the handbook",
+    "note": "Placeholder of the search field on the Handbook page."
+  },
+  "native.handbook.private": {
+    "t": "Private",
+    "note": "Section title: the reader's own handbook pages, which only they see."
+  },
+  "native.handbook.alwaysInContext": {
+    "t": "Always in context",
+    "note": "Small badge on a handbook page every agent always reads."
+  },
+  "native.handbook.security": {
+    "t": "Security document",
+    "note": "Small badge on a handbook page that is a security document, which the permission reviewer follows."
+  },
+  "native.handbook.unapplied": {
+    "t": "Unapplied changes",
+    "note": "Read by VoiceOver for the orange dot on a page whose changes are not applied yet."
+  },
+  "native.handbook.loading": {
+    "t": "Loading the handbook…",
+    "note": "Placeholder while the handbook loads."
+  },
+  "native.handbook.empty": {
+    "t": "The handbook is empty",
+    "note": "Title when the handbook has no pages."
+  },
+  "native.handbook.emptyDetail": {
+    "t": "Pages your team writes about how work is done here show up here.",
+    "note": "Under the empty handbook’s title."
+  },
+  "native.handbook.noResults": {
+    "t": "No pages match",
+    "note": "When a search of the handbook finds no page."
+  },
+  "native.handbook.failed": {
+    "t": "Couldn’t load the handbook",
+    "note": "When the handbook could not be read."
+  },
+  "native.handbook.unavailable": {
+    "t": "This server has no handbook",
+    "note": "When the server keeps no handbook."
+  },
+  "native.handbook.draft": {
+    "t": "Not applied yet. This is its draft.",
+    "note": "Over a handbook page that was never applied: what shows is its draft."
+  },
+  "native.handbook.pending": {
+    "t": "Changes to this page aren’t applied yet.",
+    "note": "Over a handbook page whose draft has changes not applied yet; what shows is what was applied."
+  },
+  "native.handbook.pageEmpty": {
+    "t": "Nothing is written on this page yet.",
+    "note": "A handbook page with nothing written on it."
+  },
+  "native.handbook.pageFailed": {
+    "t": "Couldn’t load this page",
+    "note": "When a handbook page could not be read."
+  },
+  "native.memory.title": {
+    "t": "Memory",
+    "note": "Page and sidebar item name: the team's memory, a graph of what agents and the server record about people, projects and more."
+  },
+  "native.memory.graph": {
+    "t": "Graph",
+    "note": "Segment: memory drawn as a graph of connected dots."
+  },
+  "native.memory.table": {
+    "t": "Table",
+    "note": "Segment: memory as a table, one class at a time."
+  },
+  "native.memory.loading": {
+    "t": "Loading memory…",
+    "note": "Placeholder while memory loads."
+  },
+  "native.memory.empty": {
+    "t": "Nothing is remembered yet",
+    "note": "Title when memory holds nothing yet."
+  },
+  "native.memory.emptyDetail": {
+    "t": "What agents learn about your team, its people and its work shows up here.",
+    "note": "Under the empty memory’s title."
+  },
+  "native.memory.unavailable": {
+    "t": "Memory isn’t available here",
+    "note": "When the server or the reader’s account has no memory to read."
+  },
+  "native.memory.failed": {
+    "t": "Couldn’t load memory",
+    "note": "When memory could not be read."
+  },
+  "native.memory.name": {
+    "t": "Name",
+    "note": "Column title in the memory table: each record’s name."
+  },
+  "native.memory.yes": {
+    "t": "Yes",
+    "note": "A yes/no value in memory: yes."
+  },
+  "native.memory.no": {
+    "t": "No",
+    "note": "A yes/no value in memory: no."
+  },
+  "native.memory.noRecords": {
+    "t": "No records yet",
+    "note": "The memory table when no class has any records."
+  },
+  "native.memory.class": {
+    "t": "Class",
+    "note": "Button over the memory table that picks which class (kind of record) it shows."
+  },
+  "native.memory.links": {
+    "t": "Links",
+    "note": "Section on an entity’s page: the entities it links to."
+  },
+  "native.memory.linkedFrom": {
+    "t": "Linked from",
+    "note": "Section on an entity’s page: the entities that link to it."
+  },
+  "native.memory.history": {
+    "t": "History",
+    "note": "Section on an entity’s page: every statement made about it, newest first, retracted ones too."
+  },
+  "native.memory.retracted": {
+    "t": "Retracted",
+    "note": "Read by VoiceOver for a statement in an entity’s history that was taken back."
+  },
+  "native.memory.bySystem": {
+    "t": "System",
+    "note": "Who recorded a statement in memory: the server itself."
+  },
+  "native.memory.byAgent": {
+    "t": "Agent",
+    "note": "Who recorded a statement in memory: an agent."
+  },
+  "native.memory.byPerson": {
+    "t": "Member",
+    "note": "Who recorded a statement in memory: a team member, when their name is not known."
+  },
+  "native.memory.entityFailed": {
+    "t": "Couldn’t load this entry",
+    "note": "When an entity of memory could not be read."
+  },
+  "native.memory.entityGone": {
+    "t": "This entry isn’t in memory",
+    "note": "When an entity of memory is not there for the reader."
+  },
+  "native.memory.disabled": {
+    "t": "Disabled",
+    "note": "Small badge on a memory entry that is disabled (its source is gone, or it is no longer believed)."
+  },
+  "native.files.title": {
+    "t": "Files",
+    "note": "Page and sidebar item name: every vault of the team, with its folders and files."
+  },
+  "native.files.loading": {
+    "t": "Loading files…",
+    "note": "Placeholder while the vaults load."
+  },
+  "native.files.empty": {
+    "t": "No vaults yet",
+    "note": "Title when the team has no vaults the reader can see."
+  },
+  "native.files.emptyDetail": {
+    "t": "The vaults your team keeps files in show up here.",
+    "note": "Under the empty Files page’s title."
+  },
+  "native.files.readOnly": {
+    "t": "Read only",
+    "note": "Under a vault’s name on the Files page: the reader may look but not change it."
+  },
+  "native.files.policy": {
+    "t": "Policies",
+    "note": "Under the Policy vault’s name on the Files page: the vault holding the server’s policies."
+  },
+  "native.newTab.handbookDetail": {
+    "t": "Read how work is done here",
+    "note": "Under the Handbook card on the New Tab page."
+  },
+  "native.newTab.memoryDetail": {
+    "t": "See what your team remembers",
+    "note": "Under the Memory card on the New Tab page."
+  },
+  "native.newTab.filesDetail": {
+    "t": "Browse your team’s vaults",
+    "note": "Under the Files card on the New Tab page."
+  }
 }

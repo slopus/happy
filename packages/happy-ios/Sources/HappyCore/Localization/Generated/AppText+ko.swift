@@ -6432,4 +6432,52 @@ extension KoreanText {
         "‘\(name)’의 아이콘을 바꾸지 못했어요."
     }
     public var native_entityIcons_failedUnnamed: String { "아이콘을 바꾸지 못했어요." }
+    public var native_handbook_title: String { "핸드북" }
+    public var native_handbook_search: String { "핸드북 검색" }
+    public var native_handbook_private: String { "비공개" }
+    public var native_handbook_alwaysInContext: String { "항상 컨텍스트에 포함" }
+    public var native_handbook_security: String { "보안 문서" }
+    public var native_handbook_unapplied: String { "적용되지 않은 변경 사항" }
+    public var native_handbook_loading: String { "핸드북 불러오는 중…" }
+    public var native_handbook_empty: String { "핸드북이 비어 있습니다" }
+    public var native_handbook_emptyDetail: String { "팀이 일하는 방식에 대해 작성한 페이지가 여기에 표시됩니다." }
+    public var native_handbook_noResults: String { "일치하는 페이지가 없습니다" }
+    public var native_handbook_failed: String { "핸드북을 불러올 수 없습니다" }
+    public var native_handbook_unavailable: String { "이 서버에는 핸드북이 없습니다" }
+    public var native_handbook_draft: String { "아직 적용되지 않았습니다. 초안입니다." }
+    public var native_handbook_pending: String { "이 페이지의 변경 사항은 아직 적용되지 않았습니다." }
+    public var native_handbook_pageEmpty: String { "이 페이지에는 아직 내용이 없습니다." }
+    public var native_handbook_pageFailed: String { "이 페이지를 불러올 수 없습니다" }
+    public var native_memory_title: String { "메모리" }
+    public var native_memory_graph: String { "그래프" }
+    public var native_memory_table: String { "표" }
+    public var native_memory_loading: String { "메모리 불러오는 중…" }
+    public var native_memory_empty: String { "아직 기억된 것이 없습니다" }
+    public var native_memory_emptyDetail: String { "에이전트가 팀과 사람, 일에 대해 알게 된 내용이 여기에 표시됩니다." }
+    public var native_memory_unavailable: String { "여기서는 메모리를 사용할 수 없습니다" }
+    public var native_memory_failed: String { "메모리를 불러올 수 없습니다" }
+    public var native_memory_name: String { "이름" }
+    public var native_memory_yes: String { "예" }
+    public var native_memory_no: String { "아니요" }
+    public var native_memory_noRecords: String { "아직 레코드가 없습니다" }
+    public var native_memory_class: String { "클래스" }
+    public var native_memory_links: String { "링크" }
+    public var native_memory_linkedFrom: String { "연결한 항목" }
+    public var native_memory_history: String { "기록" }
+    public var native_memory_retracted: String { "철회됨" }
+    public var native_memory_bySystem: String { "시스템" }
+    public var native_memory_byAgent: String { "에이전트" }
+    public var native_memory_byPerson: String { "멤버" }
+    public var native_memory_entityFailed: String { "이 항목을 불러올 수 없습니다" }
+    public var native_memory_entityGone: String { "이 항목은 메모리에 없습니다" }
+    public var native_memory_disabled: String { "비활성" }
+    public var native_files_title: String { "파일" }
+    public var native_files_loading: String { "파일 불러오는 중…" }
+    public var native_files_empty: String { "아직 볼트가 없습니다" }
+    public var native_files_emptyDetail: String { "팀이 파일을 보관하는 볼트가 여기에 표시됩니다." }
+    public var native_files_readOnly: String { "읽기 전용" }
+    public var native_files_policy: String { "정책" }
+    public var native_newTab_handbookDetail: String { "여기서 일하는 방식 읽기" }
+    public var native_newTab_memoryDetail: String { "팀이 기억하는 것 보기" }
+    public var native_newTab_filesDetail: String { "팀의 볼트 둘러보기" }
 }

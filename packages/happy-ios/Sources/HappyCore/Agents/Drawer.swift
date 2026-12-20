@@ -8,8 +8,9 @@ import Foundation
 /// from the rows `SidebarRows.make` draws, so they keep its order.
 public enum Drawer {
     /// The places' kinds, in the drawer's order (Android's too): a Happy
-    /// Cloud server's Automations, Plugins, Pipelines and Widgets after the person's own.
-    public static let placeKinds = ["inbox", "feed", "artifacts", "automations", "plugins", "pipelines", "widgets"]
+    /// Cloud server's Automations, Plugins, Pipelines and Widgets after the person's own,
+    /// then the team's Handbook, Memory and Files.
+    public static let placeKinds = ["inbox", "feed", "artifacts", "automations", "plugins", "pipelines", "widgets", "handbook", "memory", "files"]
     public static let homeId = "drawer:home"
     public static let settingsId = "drawer:settings"
     public static let surfacesId = "drawer:surfaces"

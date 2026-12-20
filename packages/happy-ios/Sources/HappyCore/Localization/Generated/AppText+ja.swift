@@ -6432,4 +6432,52 @@ extension JapaneseText {
         "「\(name)」のアイコンを変更できませんでした。"
     }
     public var native_entityIcons_failedUnnamed: String { "アイコンを変更できませんでした。" }
+    public var native_handbook_title: String { "ハンドブック" }
+    public var native_handbook_search: String { "ハンドブックを検索" }
+    public var native_handbook_private: String { "プライベート" }
+    public var native_handbook_alwaysInContext: String { "常にコンテキスト内" }
+    public var native_handbook_security: String { "セキュリティ文書" }
+    public var native_handbook_unapplied: String { "未適用の変更" }
+    public var native_handbook_loading: String { "ハンドブックを読み込み中…" }
+    public var native_handbook_empty: String { "ハンドブックは空です" }
+    public var native_handbook_emptyDetail: String { "チームが仕事の進め方について書いたページがここに表示されます。" }
+    public var native_handbook_noResults: String { "一致するページはありません" }
+    public var native_handbook_failed: String { "ハンドブックを読み込めませんでした" }
+    public var native_handbook_unavailable: String { "このサーバーにはハンドブックがありません" }
+    public var native_handbook_draft: String { "まだ適用されていません。これは下書きです。" }
+    public var native_handbook_pending: String { "このページの変更はまだ適用されていません。" }
+    public var native_handbook_pageEmpty: String { "このページにはまだ何も書かれていません。" }
+    public var native_handbook_pageFailed: String { "このページを読み込めませんでした" }
+    public var native_memory_title: String { "メモリー" }
+    public var native_memory_graph: String { "グラフ" }
+    public var native_memory_table: String { "表" }
+    public var native_memory_loading: String { "メモリーを読み込み中…" }
+    public var native_memory_empty: String { "まだ何も記憶されていません" }
+    public var native_memory_emptyDetail: String { "エージェントがチームやメンバー、仕事について学んだことがここに表示されます。" }
+    public var native_memory_unavailable: String { "ここではメモリーを利用できません" }
+    public var native_memory_failed: String { "メモリーを読み込めませんでした" }
+    public var native_memory_name: String { "名前" }
+    public var native_memory_yes: String { "はい" }
+    public var native_memory_no: String { "いいえ" }
+    public var native_memory_noRecords: String { "レコードはまだありません" }
+    public var native_memory_class: String { "クラス" }
+    public var native_memory_links: String { "リンク" }
+    public var native_memory_linkedFrom: String { "リンク元" }
+    public var native_memory_history: String { "履歴" }
+    public var native_memory_retracted: String { "撤回済み" }
+    public var native_memory_bySystem: String { "システム" }
+    public var native_memory_byAgent: String { "エージェント" }
+    public var native_memory_byPerson: String { "メンバー" }
+    public var native_memory_entityFailed: String { "この項目を読み込めませんでした" }
+    public var native_memory_entityGone: String { "この項目はメモリーにありません" }
+    public var native_memory_disabled: String { "無効" }
+    public var native_files_title: String { "ファイル" }
+    public var native_files_loading: String { "ファイルを読み込み中…" }
+    public var native_files_empty: String { "ボールトはまだありません" }
+    public var native_files_emptyDetail: String { "チームがファイルを保管しているボールトがここに表示されます。" }
+    public var native_files_readOnly: String { "読み取り専用" }
+    public var native_files_policy: String { "ポリシー" }
+    public var native_newTab_handbookDetail: String { "ここでの仕事の進め方を読む" }
+    public var native_newTab_memoryDetail: String { "チームが覚えていることを見る" }
+    public var native_newTab_filesDetail: String { "チームのボールトを見る" }
 }

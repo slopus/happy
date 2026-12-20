@@ -6432,4 +6432,52 @@ extension EnglishText {
         "Could not change the icon of “\(name)”."
     }
     public var native_entityIcons_failedUnnamed: String { "Could not change the icon." }
+    public var native_handbook_title: String { "Handbook" }
+    public var native_handbook_search: String { "Search the handbook" }
+    public var native_handbook_private: String { "Private" }
+    public var native_handbook_alwaysInContext: String { "Always in context" }
+    public var native_handbook_security: String { "Security document" }
+    public var native_handbook_unapplied: String { "Unapplied changes" }
+    public var native_handbook_loading: String { "Loading the handbook…" }
+    public var native_handbook_empty: String { "The handbook is empty" }
+    public var native_handbook_emptyDetail: String { "Pages your team writes about how work is done here show up here." }
+    public var native_handbook_noResults: String { "No pages match" }
+    public var native_handbook_failed: String { "Couldn’t load the handbook" }
+    public var native_handbook_unavailable: String { "This server has no handbook" }
+    public var native_handbook_draft: String { "Not applied yet. This is its draft." }
+    public var native_handbook_pending: String { "Changes to this page aren’t applied yet." }
+    public var native_handbook_pageEmpty: String { "Nothing is written on this page yet." }
+    public var native_handbook_pageFailed: String { "Couldn’t load this page" }
+    public var native_memory_title: String { "Memory" }
+    public var native_memory_graph: String { "Graph" }
+    public var native_memory_table: String { "Table" }
+    public var native_memory_loading: String { "Loading memory…" }
+    public var native_memory_empty: String { "Nothing is remembered yet" }
+    public var native_memory_emptyDetail: String { "What agents learn about your team, its people and its work shows up here." }
+    public var native_memory_unavailable: String { "Memory isn’t available here" }
+    public var native_memory_failed: String { "Couldn’t load memory" }
+    public var native_memory_name: String { "Name" }
+    public var native_memory_yes: String { "Yes" }
+    public var native_memory_no: String { "No" }
+    public var native_memory_noRecords: String { "No records yet" }
+    public var native_memory_class: String { "Class" }
+    public var native_memory_links: String { "Links" }
+    public var native_memory_linkedFrom: String { "Linked from" }
+    public var native_memory_history: String { "History" }
+    public var native_memory_retracted: String { "Retracted" }
+    public var native_memory_bySystem: String { "System" }
+    public var native_memory_byAgent: String { "Agent" }
+    public var native_memory_byPerson: String { "Member" }
+    public var native_memory_entityFailed: String { "Couldn’t load this entry" }
+    public var native_memory_entityGone: String { "This entry isn’t in memory" }
+    public var native_memory_disabled: String { "Disabled" }
+    public var native_files_title: String { "Files" }
+    public var native_files_loading: String { "Loading files…" }
+    public var native_files_empty: String { "No vaults yet" }
+    public var native_files_emptyDetail: String { "The vaults your team keeps files in show up here." }
+    public var native_files_readOnly: String { "Read only" }
+    public var native_files_policy: String { "Policies" }
+    public var native_newTab_handbookDetail: String { "Read how work is done here" }
+    public var native_newTab_memoryDetail: String { "See what your team remembers" }
+    public var native_newTab_filesDetail: String { "Browse your team’s vaults" }
 }

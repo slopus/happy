@@ -1505,6 +1505,8 @@ public actor SyncEngine {
             tellMessaging(me: desktop.profile?.userId)
             // What the person changed here, over what the server last said.
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), automations: automataListed != nil, widgets: widgetsState != nil,
+                                                              handbook: desktop.health?.supports(Handbook.capability) == true,
+                                                              memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(Files.capability) == true,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))

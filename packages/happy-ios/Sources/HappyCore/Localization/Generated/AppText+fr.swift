@@ -6432,4 +6432,52 @@ extension FrenchText {
         "Impossible de modifier l’icône de « \(name) »."
     }
     public var native_entityIcons_failedUnnamed: String { "Impossible de modifier l’icône." }
+    public var native_handbook_title: String { "Manuel" }
+    public var native_handbook_search: String { "Rechercher dans le manuel" }
+    public var native_handbook_private: String { "Privé" }
+    public var native_handbook_alwaysInContext: String { "Toujours en contexte" }
+    public var native_handbook_security: String { "Document de sécurité" }
+    public var native_handbook_unapplied: String { "Modifications non appliquées" }
+    public var native_handbook_loading: String { "Chargement du manuel…" }
+    public var native_handbook_empty: String { "Le manuel est vide" }
+    public var native_handbook_emptyDetail: String { "Les pages que votre équipe écrit sur la façon de travailler apparaissent ici." }
+    public var native_handbook_noResults: String { "Aucune page ne correspond" }
+    public var native_handbook_failed: String { "Impossible de charger le manuel" }
+    public var native_handbook_unavailable: String { "Ce serveur n’a pas de manuel" }
+    public var native_handbook_draft: String { "Pas encore appliquée. Voici son brouillon." }
+    public var native_handbook_pending: String { "Les modifications de cette page ne sont pas encore appliquées." }
+    public var native_handbook_pageEmpty: String { "Rien n’est encore écrit sur cette page." }
+    public var native_handbook_pageFailed: String { "Impossible de charger cette page" }
+    public var native_memory_title: String { "Mémoire" }
+    public var native_memory_graph: String { "Graphe" }
+    public var native_memory_table: String { "Tableau" }
+    public var native_memory_loading: String { "Chargement de la mémoire…" }
+    public var native_memory_empty: String { "Rien n’est encore mémorisé" }
+    public var native_memory_emptyDetail: String { "Ce que les agents apprennent sur votre équipe, ses membres et son travail apparaît ici." }
+    public var native_memory_unavailable: String { "La mémoire n’est pas disponible ici" }
+    public var native_memory_failed: String { "Impossible de charger la mémoire" }
+    public var native_memory_name: String { "Nom" }
+    public var native_memory_yes: String { "Oui" }
+    public var native_memory_no: String { "Non" }
+    public var native_memory_noRecords: String { "Aucun enregistrement pour l’instant" }
+    public var native_memory_class: String { "Classe" }
+    public var native_memory_links: String { "Liens" }
+    public var native_memory_linkedFrom: String { "Lié depuis" }
+    public var native_memory_history: String { "Historique" }
+    public var native_memory_retracted: String { "Retiré" }
+    public var native_memory_bySystem: String { "Système" }
+    public var native_memory_byAgent: String { "Agent" }
+    public var native_memory_byPerson: String { "Membre" }
+    public var native_memory_entityFailed: String { "Impossible de charger cette entrée" }
+    public var native_memory_entityGone: String { "Cette entrée n’est pas en mémoire" }
+    public var native_memory_disabled: String { "Désactivé" }
+    public var native_files_title: String { "Fichiers" }
+    public var native_files_loading: String { "Chargement des fichiers…" }
+    public var native_files_empty: String { "Aucun coffre pour l’instant" }
+    public var native_files_emptyDetail: String { "Les coffres où votre équipe conserve ses fichiers apparaissent ici." }
+    public var native_files_readOnly: String { "Lecture seule" }
+    public var native_files_policy: String { "Politiques" }
+    public var native_newTab_handbookDetail: String { "Découvrez comment on travaille ici" }
+    public var native_newTab_memoryDetail: String { "Voyez ce que votre équipe a retenu" }
+    public var native_newTab_filesDetail: String { "Parcourez les coffres de votre équipe" }
 }

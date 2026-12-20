@@ -876,6 +876,9 @@ final class HomeViewController: UIViewController {
         if shown is FeedViewController { return rows.first { $0.targetKind == "feed" }?.id }
         if shown is InboxViewController { return rows.first { $0.targetKind == "inbox" }?.id }
         if shown is WidgetsViewController { return rows.first { $0.targetKind == WidgetRows.placeKind }?.id }
+        if shown is HandbookViewController { return rows.first { $0.targetKind == "handbook" }?.id }
+        if shown is MemoryViewController { return rows.first { $0.targetKind == "memory" }?.id }
+        if shown is FilesViewController { return rows.first { $0.targetKind == "files" }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         return nil
     }
@@ -1191,6 +1194,9 @@ final class HomeViewController: UIViewController {
         case "feed": return FeedViewController(session: session)
         case "inbox": return InboxViewController(session: session)
         case WidgetRows.placeKind: return WidgetsViewController(session: session)
+        case "handbook": return HandbookViewController(session: session)
+        case "memory": return MemoryViewController(session: session)
+        case "files": return FilesViewController(session: session)
         default: return nil
         }
     }

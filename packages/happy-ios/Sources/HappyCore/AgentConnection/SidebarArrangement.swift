@@ -123,8 +123,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
     }
 
     /// The app's own pages an item may name. Every new space starts with
-    /// `startingPins`; Widgets (`nav:widgets`) is never among them.
-    public static let navItems = ["activity", "artifacts", "automations", "pipelines", "widgets"]
+    /// `startingPins`; Widgets, Handbook, Memory and Files are never among them.
+    public static let navItems = ["activity", "artifacts", "automations", "pipelines", "widgets", "handbook", "memory", "files"]
     /// What a new space's one widget holds.
     public static let startingPins = ["nav:activity", "nav:artifacts", "nav:automations"]
 
