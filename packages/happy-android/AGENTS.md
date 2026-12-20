@@ -4166,6 +4166,16 @@ inclusive). A channel's or DM's words go to `ChannelRoute(send)`, which
 sends them once as its own composer would; pictures wait in its composer.
 A bot's go in its own conversation.
 
+The cards only ever use the room between the header's foot (Back and the
+Shared/Private pill) and the composer's top, never under the header
+(`NewTabRoom`, which reads the keyboard's lift as it places, so it follows
+the keyboard without animating). The whole block when it fits, else Start
+and the slot alone just above the composer, else Start alone, else nothing;
+everything comes back as the keyboard closes. A finder being typed in keeps
+its field and a shorter list, Start giving way first. The In: / To: row
+hides too when it would reach the header. `NewTabLayoutTest` and
+`NewTabShortScreenTest` check no card intersects the header.
+
 ### Hide subtasks
 
 `sidebar.hideSubtasks` (§11), a user setting on unless explicitly `false`,

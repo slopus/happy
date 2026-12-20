@@ -64,7 +64,6 @@ import com.slopus.happy.conversation.NewWork
 import com.slopus.happy.conversation.WorkChoice
 import com.slopus.happy.conversation.WorkKind
 import com.slopus.happy.ui.components.Icon
-import com.slopus.happy.ui.conversation.inert
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.StateAnimation
 import com.slopus.happy.ui.components.StateArt
@@ -200,21 +199,9 @@ fun NewWorkArtAbove(art: StateArt, modifier: Modifier = Modifier) {
  * with it, in the same frame. Short of room it stands 12 over the composer
  * and runs up under the bar, picture and all; it is never hidden for it.
  * Going ([shown] false) it fades out over 0.2 s, ease-out, and is gone.
- * A [footer] (the New Tab's cards) stands [footerGap] under the block, as
- * wide, centred with it as one; [blockShown] false keeps the block's and
- * the picture's room but neither shows nor takes a touch, so the footer
- * stays where it was.
  */
 @Composable
-fun NewWorkRoom(
-    shown: Boolean,
-    modifier: Modifier = Modifier,
-    art: StateArt? = null,
-    footer: (@Composable () -> Unit)? = null,
-    footerGap: Dp = 0.dp,
-    blockShown: Boolean = true,
-    content: @Composable () -> Unit,
-) {
+fun NewWorkRoom(shown: Boolean, modifier: Modifier = Modifier, art: StateArt? = null, content: @Composable () -> Unit) {
     val reduceMotion = rememberReduceMotion()
     val alpha by animateFloatAsState(
         if (shown) 1f else 0f,
@@ -222,29 +209,24 @@ fun NewWorkRoom(
         label = "new work",
     )
     if (!shown && alpha == 0f) return
-    val hidden = if (blockShown) Modifier else Modifier.inert()
     Layout({
-        Box(hidden) { content() }
-        if (footer != null) Box { footer() }
-        if (art != null) Box(hidden) { NewWorkArt(art) }
+        Box { content() }
+        if (art != null) NewWorkArt(art)
     }, modifier.fillMaxSize()) { measurables, constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val blockWidth = NewWorkSpec.blockWidth(width.toDp()).roundToPx()
         val block = measurables[0].measure(Constraints(minWidth = blockWidth, maxWidth = blockWidth))
-        val under = if (footer != null) measurables[1].measure(Constraints(minWidth = blockWidth, maxWidth = blockWidth)) else null
         val margin = NewWorkSpec.margin.roundToPx()
         val side = NewWorkSpec.art.roundToPx()
-        val picture = if (art != null) measurables.last().measure(Constraints.fixed(side, side)) else null
+        val picture = if (measurables.size > 1) measurables[1].measure(Constraints.fixed(side, side)) else null
         val above = picture?.let { it.height + NewWorkSpec.artToKind.roundToPx() } ?: 0
-        val below = under?.let { it.height + footerGap.roundToPx() } ?: 0
-        val total = above + block.height + below
+        val total = above + block.height
         val fits = height >= total + 2 * margin
         layout(width, height) {
             val top = if (fits) (height - total) / 2 else height - margin - total
             picture?.placeWithLayer((width - picture.width) / 2, top) { this.alpha = alpha }
             block.placeWithLayer((width - blockWidth) / 2, top + above) { this.alpha = alpha }
-            under?.placeWithLayer((width - blockWidth) / 2, top + above + block.height + footerGap.roundToPx()) { this.alpha = alpha }
         }
     }
 }

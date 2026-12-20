@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -39,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -412,6 +414,9 @@ fun ConversationScreen(
     // The New Tab's cards and row, while the page is still new work; they go as its block does.
     val tab = newTab?.takeIf { state.newWork != null }
     val tabScope = rememberCoroutineScope()
+    // The room under the bar, for whether the In: / To: row fits over the composer with the keyboard up.
+    var screenHeight by remember { mutableIntStateOf(0) }
+    val navigation = WindowInsets.navigationBars
     val sendTab: () -> Unit = {
         val shown = tab
         if (shown != null && !shown.sending) tabScope.launch {
@@ -513,7 +518,7 @@ fun ConversationScreen(
                     }
                 },
             ) { top ->
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().onSizeChanged { screenHeight = it.height }) {
                     val barFoot = top - GlassSpec.feather
                     // The loader fades into the transcript, and every state into the next.
                     // The chat blurs behind a held message; the composer stays sharp ([liftClear]).
@@ -560,25 +565,29 @@ fun ConversationScreen(
                     val cardsWork = state.newWork?.takeIf { !it.bots && !it.choice.privacy.private }
                     val cardsShowing = remember { booleanArrayOf(false) }
                     if (state.newWork != null) cardsShowing[0] = cards != null && cardsWork != null
-                    // The New Tab's cards stand under either; with Channel or DM picked, the block above them keeps its room unseen.
-                    val tabCards: (@Composable () -> Unit)? = newTab?.let { shown -> { NewTabCards(shown) } }
-                    val blockShown = newTab?.sendsElsewhere != true
+                    // The New Tab's room holds either, between the bar's foot and the composer, never under the bar ([NewTabRoom]).
+                    val tabRoom = Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight)
                     if (cards != null && cardsWork != null) {
                         HomeCardsRoom(
                             cards,
                             bottomPadding = dockHeight,
-                            modifier = Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard),
+                            modifier = (if (newTab != null) Modifier else Modifier.riding(keyboard, 0.5f)).padding(top = barFoot).keyboardPadding(keyboard),
                             collapsedModifier = Modifier.padding(bottom = dockHeight),
-                            footer = tabCards,
-                            footerGap = NewTabSpec.blockToCards,
-                            blockShown = blockShown,
+                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = dockHeight), aboveFillsBlock = false, above = above) } },
                         )
                     } else if (!cardsShowing[0]) (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
-                        NewWorkRoom(
-                            state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.art,
-                            footer = tabCards, footerGap = NewTabSpec.blockToCards, blockShown = blockShown,
-                        ) {
-                            NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
+                        if (newTab != null) {
+                            NewTabRoom(newTab, keyboard, tabRoom, visible = state.newWork != null) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    com.slopus.happy.ui.chat.NewWorkArt(shown.choice.art)
+                                    Spacer(Modifier.height(com.slopus.happy.ui.chat.NewWorkSpec.artToKind))
+                                    NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
+                                }
+                            }
+                        } else {
+                            NewWorkRoom(state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.art) {
+                                NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
+                            }
                         }
                     }
                     // What scrolls under the dock goes soft and pale over the dock's top 48, full width. The fade
@@ -650,7 +659,12 @@ fun ConversationScreen(
                                 modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).padding(16.dp).testTag(ConversationScreenTags.READ_ONLY),
                             )
                         } else {
-                            if (tab != null) NewTabTargetRow(tab, onSend = sendTab)
+                            // The In: / To: row goes where the keyboard leaves no room for it and the composer under the bar.
+                            if (tab != null) NewTabTargetRow(tab, onSend = sendTab, modifier = Modifier.layout { measurable, constraints ->
+                                val room = screenHeight - keyboard.rest - navigation.getBottom(this) - barFoot.roundToPx()
+                                if (room < (NewTabSpec.target + NewTabSpec.composerRoom).roundToPx()) layout(0, 0) {}
+                                else measurable.measure(constraints).let { row -> layout(row.width, row.height) { row.place(0, 0) } }
+                            })
                             ConversationComposer(
                                 state = state,
                                 text = text,

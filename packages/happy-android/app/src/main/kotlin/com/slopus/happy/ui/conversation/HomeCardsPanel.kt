@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -143,11 +142,8 @@ fun HomeCardsRoom(
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
     collapsedModifier: Modifier = Modifier,
-    /** The New Tab's cards, [footerGap] under the stack and centred with it, while collapsed. */
-    footer: (@Composable () -> Unit)? = null,
-    footerGap: Dp = 0.dp,
-    /** False keeps the greeting's and the stack's room, unseen and untouchable, so the footer stays put. */
-    blockShown: Boolean = true,
+    /** The New Tab's room ([NewTabRoom]) holding the collapsed greeting and stack, in [CenteredBlock]'s place. */
+    newTab: (@Composable (above: @Composable () -> Unit) -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
@@ -160,18 +156,17 @@ fun HomeCardsRoom(
         if (open) {
             HomeCardsList(shown, bottomPadding, onClose = { expanded = false })
         } else {
-            CenteredBlock(collapsedModifier) {
+            val collapsed: @Composable () -> Unit = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Column(if (blockShown) Modifier else Modifier.inert(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        HomeCardsGreeting()
-                        Spacer(Modifier.height(HomeCardsSpec.greetingToCards))
-                        HomeCardsStack(shown.cards, onExpand = { expanded = true })
-                    }
-                    if (footer != null) {
-                        Spacer(Modifier.height(footerGap))
-                        Box(Modifier.widthIn(max = com.slopus.happy.ui.chat.NewWorkSpec.maxWidth).fillMaxWidth()) { footer() }
-                    }
+                    HomeCardsGreeting()
+                    Spacer(Modifier.height(HomeCardsSpec.greetingToCards))
+                    HomeCardsStack(shown.cards, onExpand = { expanded = true })
                 }
+            }
+            if (newTab != null) {
+                newTab { Box(Modifier.contentMaxWidth(LocalWindowLayout.current).padding(horizontal = 16.dp)) { collapsed() } }
+            } else {
+                CenteredBlock(collapsedModifier) { collapsed() }
             }
         }
     }

@@ -37,12 +37,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +72,8 @@ import com.slopus.happy.ui.theme.happyTextStyle
 
 object NewTabTags {
     const val PANEL = "newTab"
+    /** Start's row of three. */
+    const val START = "newTab.start"
     fun start(start: NewTabStart) = "newTab.start.${start.name}"
     /** Group 2's slot: Go to's cards, or a finder. */
     const val SLOT = "newTab.slot"
@@ -105,6 +112,8 @@ object NewTabSpec {
     val rowMark = 26.dp
     /** The In: / To: row over the composer, kept whichever is picked so the composer never moves. */
     val target = 44.dp
+    /** The composer at rest with its margins: the least the row leaves it under the bar before giving way. */
+    val composerRoom = 64.dp
     const val DISABLED_ALPHA = 0.4f
     val name = happyTextStyle(fontSize = 13, lineHeight = 16, weight = FontWeight.SemiBold)
     val description = happyTextStyle(fontSize = 12, lineHeight = 15)
@@ -227,51 +236,152 @@ fun Modifier.inert(): Modifier = reserved().pointerInput(Unit) {
 }
 
 /**
- * Start's cards (Thread · Channel · DM, one picked) over group 2's slot
- * ([NewTabSpec.slot] high whichever is picked): Go to's Spaces, Plugins and
- * Automations under Thread, a channel's finder under Channel, a person's
- * under DM. Without Happy Messaging Channel and DM are dimmed and can't be
- * picked. Picking changes nothing's size or place, and nothing animates.
+ * The New Tab's room, between the bar's foot and the composer's top: what
+ * stands over the cards ([above]: new work's block under its picture, or
+ * the home cards' greeting and stack), then Start's cards (Thread · Channel
+ * · DM, one picked) and group 2's slot ([NewTabSpec.slot] high whichever is
+ * picked: Go to's Spaces, Plugins and Automations under Thread, a channel's
+ * finder under Channel, a person's under DM). Without Happy Messaging
+ * Channel and DM are dimmed and can't be picked. Picking changes nothing's
+ * size or place, and nothing animates. [aboveFillsBlock] gives [above] the
+ * cards' width; otherwise it takes what it needs, centred.
+ *
+ * Nothing is ever drawn under the bar: as the keyboard takes room (read
+ * each frame where things are placed, so it follows the keyboard and
+ * nothing is measured again), the whole page stays centred while it fits
+ * with 12 over and under it; else only Start and the slot, 12 over the
+ * composer; else Start alone; else nothing. While a finder's field has the
+ * keyboard, the finder stays: Start goes first, then its list shrinks.
+ * [shown] false fades it out over 0.2 s, as new work's block does.
  */
 @Composable
-fun NewTabCards(shown: NewTabShown, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().testTag(NewTabTags.PANEL)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
-            for (start in NewTabStart.entries) {
-                val enabled = start == NewTabStart.Thread || shown.messaging
-                NewTabCard(
-                    label = stringResource(start.label),
-                    description = stringResource(start.description),
-                    animation = start.animation,
-                    selected = shown.start == start,
-                    enabled = enabled,
-                    onClick = { shown.onStart(start) },
-                    tag = NewTabTags.start(start),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        Spacer(Modifier.height(NewTabSpec.groupGap))
-        Box(Modifier.fillMaxWidth().height(NewTabSpec.slot).testTag(NewTabTags.SLOT)) {
-            when (shown.start) {
-                NewTabStart.Thread -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
-                    for (place in shown.goTo) {
-                        NewTabCard(
-                            label = place.label,
-                            description = place.description,
-                            animation = place.animation,
-                            selected = false,
-                            enabled = place.enabled,
-                            onClick = place.onOpen,
-                            tag = NewTabTags.goTo(place.key),
-                            modifier = Modifier.weight(1f),
-                            role = Role.Button,
-                        )
-                    }
+fun NewTabRoom(
+    shown: NewTabShown,
+    keyboard: KeyboardLift,
+    modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    aboveFillsBlock: Boolean = true,
+    above: @Composable () -> Unit,
+) {
+    val reduceMotion = com.slopus.happy.ui.components.rememberReduceMotion()
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        if (visible) 1f else 0f,
+        if (reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(
+            com.slopus.happy.ui.chat.NewWorkSpec.FADE_MILLIS, easing = androidx.compose.animation.core.FastOutSlowInEasing,
+        ),
+        label = "new tab",
+    )
+    if (!visible && alpha == 0f) return
+    var finderFocused by remember { mutableStateOf(false) }
+    // What the last placement left out, told back so TalkBack and tests don't find it either (a frame later).
+    var placed by remember { mutableIntStateOf(PLACED_ALL) }
+    fun Modifier.ifPlaced(part: Int) = if (placed and part != 0) this else clearAndSetSemantics {}
+    val keepsFinder = finderFocused && shown.sendsElsewhere
+    // With Channel or DM picked the block over the cards keeps its room unseen, so switching moves nothing.
+    val blockShown = !shown.sendsElsewhere
+    Layout(
+        contents = listOf(
+            { Box((if (blockShown) Modifier else Modifier.inert()).ifPlaced(PLACED_BLOCK)) { above() } },
+            { Box(Modifier.ifPlaced(PLACED_START)) { NewTabStartRow(shown) } },
+            { Box(Modifier.ifPlaced(PLACED_SLOT)) { NewTabSlot(shown, onFinderFocus = { finderFocused = it }) } },
+        ),
+        modifier = modifier.fillMaxSize().clipToBounds().testTag(NewTabTags.PANEL),
+    ) { (aboveM, startM, slotM), constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val cardsWidth = com.slopus.happy.ui.chat.NewWorkSpec.blockWidth(width.toDp()).roundToPx()
+        val margin = com.slopus.happy.ui.chat.NewWorkSpec.margin.roundToPx()
+        val toCards = NewTabSpec.blockToCards.roundToPx()
+        val gap = NewTabSpec.groupGap.roundToPx()
+        val block = aboveM.single().measure(if (aboveFillsBlock) Constraints.fixedWidth(cardsWidth) else Constraints(maxWidth = width))
+        val start = startM.single().measure(Constraints.fixedWidth(cardsWidth))
+        // A finder keeping the keyboard gives up its list's foot to the room the keyboard leaves.
+        val slotHeight = NewTabSpec.slot.roundToPx().let { full -> if (keepsFinder) minOf(full, (height - 2 * margin).coerceAtLeast(0)) else full }
+        val slot = slotM.single().measure(Constraints.fixed(cardsWidth, slotHeight))
+        layout(width, height) {
+            // The composer's top this frame: the keyboard on its way draws it higher than it was laid out.
+            val room = height - keyboard.lift
+            val cards = start.height + gap + slot.height
+            val whole = block.height + toCards + cards
+            fun fits(h: Int) = room >= h + 2 * margin
+            val left = (width - cardsWidth) / 2
+            val foot = room - margin
+            fun place(p: androidx.compose.ui.layout.Placeable, x: Int, y: Int) = p.placeWithLayer(x, y) { this.alpha = alpha }
+            val parts = when {
+                !keepsFinder && fits(whole) -> {
+                    val top = (room - whole) / 2
+                    place(block, (width - block.width) / 2, top)
+                    place(start, left, top + block.height + toCards)
+                    place(slot, left, top + block.height + toCards + start.height + gap)
+                    PLACED_ALL
                 }
-                NewTabStart.Channel -> NewTabFinderView(shown.channels, shown.target, shown.onTarget, key = "channel")
-                NewTabStart.Dm -> NewTabFinderView(shown.dms, shown.target, shown.onTarget, key = "dm")
+                fits(cards) -> {
+                    place(start, left, foot - cards)
+                    place(slot, left, foot - slot.height)
+                    PLACED_START or PLACED_SLOT
+                }
+                keepsFinder -> {
+                    place(slot, left, foot - slot.height)
+                    PLACED_SLOT
+                }
+                fits(start.height) -> {
+                    place(start, left, foot - start.height)
+                    PLACED_START
+                }
+                else -> 0
             }
+            if (parts != placed) placed = parts
+        }
+    }
+}
+
+private const val PLACED_BLOCK = 1
+private const val PLACED_START = 2
+private const val PLACED_SLOT = 4
+private const val PLACED_ALL = PLACED_BLOCK or PLACED_START or PLACED_SLOT
+
+/** Start's three cards in one row: Thread, Channel, DM, the one picked lit. */
+@Composable
+fun NewTabStartRow(shown: NewTabShown, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().testTag(NewTabTags.START), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
+        for (start in NewTabStart.entries) {
+            val enabled = start == NewTabStart.Thread || shown.messaging
+            NewTabCard(
+                label = stringResource(start.label),
+                description = stringResource(start.description),
+                animation = start.animation,
+                selected = shown.start == start,
+                enabled = enabled,
+                onClick = { shown.onStart(start) },
+                tag = NewTabTags.start(start),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Group 2's slot, filling what it is given: Go to's cards, or a finder whose list scrolls inside it. */
+@Composable
+fun NewTabSlot(shown: NewTabShown, modifier: Modifier = Modifier, onFinderFocus: (Boolean) -> Unit = {}) {
+    Box(modifier.fillMaxSize().testTag(NewTabTags.SLOT)) {
+        when (shown.start) {
+            NewTabStart.Thread -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
+                for (place in shown.goTo) {
+                    NewTabCard(
+                        label = place.label,
+                        description = place.description,
+                        animation = place.animation,
+                        selected = false,
+                        enabled = place.enabled,
+                        onClick = place.onOpen,
+                        tag = NewTabTags.goTo(place.key),
+                        modifier = Modifier.weight(1f),
+                        role = Role.Button,
+                    )
+                }
+            }
+            NewTabStart.Channel -> NewTabFinderView(shown.channels, shown.target, shown.onTarget, key = "channel", onFocus = onFinderFocus)
+            NewTabStart.Dm -> NewTabFinderView(shown.dms, shown.target, shown.onTarget, key = "dm", onFocus = onFinderFocus)
         }
     }
 }
@@ -365,8 +475,10 @@ private fun NewTabCard(
  * picked is what the In: or To: row holds, marked with a check.
  */
 @Composable
-private fun NewTabFinderView(finder: NewTabFinder, target: NewTabTarget?, onPick: (NewTabTarget) -> Unit, key: String) {
+private fun NewTabFinderView(finder: NewTabFinder, target: NewTabTarget?, onPick: (NewTabTarget) -> Unit, key: String, onFocus: (Boolean) -> Unit) {
     val colors = HappyTheme.colors
+    val focus by androidx.compose.runtime.rememberUpdatedState(onFocus)
+    androidx.compose.runtime.DisposableEffect(key) { onDispose { focus(false) } }
     var query by rememberSaveable(key) { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -386,7 +498,7 @@ private fun NewTabFinderView(finder: NewTabFinder, target: NewTabTarget?, onPick
                     textStyle = NewTabSpec.text.copy(color = colors.input.text),
                     cursorBrush = SolidColor(colors.text),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth().testTag(NewTabTags.FIELD),
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) }.testTag(NewTabTags.FIELD),
                 )
             }
         }
