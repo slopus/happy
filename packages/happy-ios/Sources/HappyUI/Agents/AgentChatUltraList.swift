@@ -190,6 +190,9 @@ final class AgentChatUltraList: UIView {
     /// The room the rows have between the bar and the composer.
     var viewportHeight: CGFloat { max(0, bounds.height - insets.top - insets.bottom) }
 
+    /// Where the rows show, between the insets.
+    var rowsBand: CGRect { CGRect(x: 0, y: insets.top, width: bounds.width, height: viewportHeight) }
+
     var distanceFromOldest: CGFloat { max(0, contentHeight - viewportHeight - distanceFromNewest) }
 
     /// How far the reader is from the newest row, which is at the foot:

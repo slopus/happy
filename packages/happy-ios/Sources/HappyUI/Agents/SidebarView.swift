@@ -26,8 +26,8 @@ final class SidebarView: UIScrollView {
     /// What a hold shows of the row over its menu: its conversation, read
     /// only, or nothing for a row that has none.
     var preview: ((Row) -> UIViewController?)?
-    /// The preview was tapped: the row opens at once, under it.
-    var onOpenPreview: ((Row) -> Void)?
+    /// The preview was tapped: the row opens at once, under it; what opened.
+    var onOpenPreview: ((Row) -> UIViewController?)?
     var images: Images?
     /// Room above the first row and below the last; the sidebar's own when nil.
     var padding: (top: CGFloat, bottom: CGFloat)?
@@ -524,7 +524,6 @@ final class SidebarView: UIScrollView {
         let items = menu?(row) ?? []
         let preview = preview?(row)
         guard !items.isEmpty || preview != nil else { return }
-        Haptics.play(.hold)
         let source = view.convert(view.bounds, to: window)
         // The row as it rests, not pressed.
         view.pressed = false
