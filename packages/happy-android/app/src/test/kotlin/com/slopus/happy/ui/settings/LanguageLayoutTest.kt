@@ -3,6 +3,8 @@ package com.slopus.happy.ui.settings
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -51,8 +53,10 @@ class LanguageLayoutTest {
     @Test
     fun rowsAreStandardItems() {
         rule.setHappyContent { LanguageScreen(preferredLanguage = "en", detectedLanguageName = "English", onSelect = {}, onBack = {}) }
-        val row = rule.onNodeWithText("English").performScrollTo()
-        assertDp("title-only row: 16 + 32 icon + 16", 64, rule.node(LanguageTags.row(com.slopus.happy.model.settings.Languages.supported.first().code)).bounds.let { it.bottom - it.top })
+        // System's subtitle names the detected language too: English's own row, by its tag.
+        val english = LanguageTags.row("en")
+        val row = rule.onNode(hasTestTag(english) and hasText("English")).performScrollTo()
+        assertDp("title-only row: 16 + 32 icon + 16", 64, rule.node(english).bounds.let { it.bottom - it.top })
         row.assertIsDisplayed()
     }
 

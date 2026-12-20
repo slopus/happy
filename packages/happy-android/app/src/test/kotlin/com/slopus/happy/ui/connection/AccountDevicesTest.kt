@@ -53,7 +53,7 @@ class AccountDevicesTest {
         assertEquals(listOf("Pixel 9", "Studio", "Browser", "Unknown device"), devices.map { it.title(resources) })
         // The model only when it differs from the name; "Account" only without servers.
         assertEquals("Android 16 · Happy 1.9.0 · acme", devices[0].subtitle(resources))
-        assertEquals("MacBook Pro · macOS 15.2 · Happy 1.9.0 · acme, beta", devices[1].subtitle(resources))
+        assertEquals("MacBook Pro · macOS 15.2 · Happy 1.9.0 · acme and beta", devices[1].subtitle(resources))
         assertEquals("Account", devices[2].subtitle(resources))
         assertNull(devices[3].subtitle(resources))
     }

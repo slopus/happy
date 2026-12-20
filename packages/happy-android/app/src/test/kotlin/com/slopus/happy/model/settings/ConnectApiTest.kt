@@ -11,6 +11,7 @@ import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
@@ -53,7 +54,8 @@ class ConnectApiTest {
         respond = { json(400, """{"error":"GitHub OAuth is not configured"}""") }
         assertEquals("GitHub OAuth is not configured", assertThrows(ConnectException::class.java) { kotlinx.coroutines.runBlocking { api.gitHubOAuthUrl() } }.message)
         respond = { json(500, "{}") }
-        assertEquals("Failed to get GitHub OAuth params: 500", assertThrows(ConnectException::class.java) { kotlinx.coroutines.runBlocking { api.gitHubOAuthUrl() } }.message)
+        // No words from the server: the screen says what failed.
+        assertNull(assertThrows(ConnectException::class.java) { kotlinx.coroutines.runBlocking { api.gitHubOAuthUrl() } }.message)
     }
 
     @Test

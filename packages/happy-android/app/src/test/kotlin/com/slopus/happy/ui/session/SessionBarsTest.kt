@@ -152,8 +152,8 @@ class SessionBarsTest {
                 RigActivityBar(emptyList())
             }
         }
-        rule.onNodeWithText("2 +3 queued agents").assertIsDisplayed()
-        rule.onNodeWithText("1 processes").assertIsDisplayed()
+        rule.onNodeWithText("2 agents +3 queued").assertIsDisplayed()
+        rule.onNodeWithText("1 process").assertIsDisplayed()
         val agents = rule.node(SessionBarTags.activity("subagents")).bounds
         val processes = rule.node(SessionBarTags.activity("processes")).bounds
         assertDp("first indicator left", 16, agents.left)
