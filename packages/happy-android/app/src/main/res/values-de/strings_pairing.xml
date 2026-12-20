@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pairing_link_title">Computer verknüpfen</string>
+    <string name="pairing_connecting">Verbinde mit %1$s …</string>
+    <string name="pairing_unverified">Der Name stammt aus dem Code und ist erst nach Abschluss der Verbindung bestätigt.</string>
+    <string name="pairing_compare">Prüfe, ob %1$s dieselben vier Emojis in derselben Reihenfolge zeigt.</string>
+    <string name="pairing_match">Sie stimmen überein</string>
+    <string name="pairing_mismatch">Sie stimmen nicht überein</string>
+    <string name="pairing_confirming">Bestätige auch auf %1$s.</string>
+    <string name="pairing_paired">Mit %1$s verbunden</string>
+    <string name="pairing_paired_detail">Die Verbindung bleibt bestehen, bis du sie hier oder in Happy auf deinem Computer entfernst.</string>
+    <string name="pairing_failed">Verbindung fehlgeschlagen</string>
+    <string name="pairing_done">Fertig</string>
+    <string name="pairing_setup_title">Setze die Einrichtung auf deinem Computer fort</string>
+    <string name="pairing_setup_body">Happy öffnet sich hier, sobald die Einrichtung abgeschlossen ist.</string>
+    <string name="pairing_setup_open">Trotzdem öffnen</string>
+    <string name="pairing_setup_here">Auf diesem Telefon weitermachen</string>
+    <string name="pairing_error_invalid_code">Dieser Code ist ungültig. Erstelle in Happy auf deinem Computer einen neuen.</string>
+    <string name="pairing_error_update_required">Aktualisiere Happy, um diesen Code zu nutzen.</string>
+    <string name="pairing_error_expired">Dieser Code ist abgelaufen. Erstelle in Happy auf deinem Computer einen neuen.</string>
+    <string name="pairing_error_used">Dieser Code wurde bereits verwendet. Erstelle in Happy auf deinem Computer einen neuen.</string>
+    <string name="pairing_error_rejected">Die Verbindung wurde abgelehnt. Erstelle einen neuen Code und vergleiche die Emojis erneut.</string>
+    <string name="pairing_error_invalid_proof">Der Agent konnte nicht verifiziert werden. Erstelle einen neuen Code.</string>
+    <string name="pairing_error_invalid_response">Der Agent hat eine ungültige Antwort gesendet.</string>
+    <string name="pairing_error_unavailable">Der Agent war nicht erreichbar. Prüfe seine Verbindung und versuche es erneut.</string>
+    <string name="pairing_error_disabled">Die Kopplung mit Telefonen ist bei diesem Agenten ausgeschaltet.</string>
+    <string name="pairing_error_revoked">Dieses Gerät ist nicht mehr autorisiert. Verbinde den Agenten erneut.</string>
+</resources>

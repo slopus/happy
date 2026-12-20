@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="conversation_attached_picture_count">
+        <item quantity="one">%1$d angehängtes Bild</item>
+        <item quantity="other">%1$d angehängte Bilder</item>
+    </plurals>
+    <string name="server_url_empty">Die Server-URL darf nicht leer sein</string>
+    <string name="server_url_protocol">Die Server-URL muss HTTP oder HTTPS verwenden</string>
+    <string name="server_url_invalid">Ungültiges URL-Format</string>
+
+    <string name="settings_agents">Agenten</string>
+    <string name="happy_action_unknown_error">Unbekannter Fehler</string>
+
+    <string name="live_avatars_title">Animierte Avatare</string>
+    <string name="live_avatars_description">Avatare ohne Bild bewegen sich. Verbraucht mehr Akku.</string>
+    <string name="settings_appearance_file_diffs_sidebar">Seitenleiste für Datei-Diffs</string>
+    <string name="settings_appearance_file_diffs_sidebar_description">Git-Änderungen auf dem Desktop neben dem Chat anzeigen</string>
+    <string name="chat_scroll_to_bottom">Nach unten scrollen</string>
+
+    <string name="scan_unavailable">Der QR-Scanner ist auf diesem Gerät nicht verfügbar. Füge stattdessen den Link ein.</string>
+    <string name="scan_no_camera">Dieses Gerät hat keine Kamera. Füge stattdessen den Link ein.</string>
+    <string name="scan_camera_failed">Die Kamera konnte nicht starten. Versuche es erneut oder füge stattdessen den Link ein.</string>
+    <string name="scan_not_happy_code">Dieser QR-Code ist kein Happy-Code.</string>
+    <string name="scan_terminal_code_elsewhere">Dieser Code verbindet ein Terminal. Scanne ihn unter Einstellungen › QR-Code scannen, um dich zu authentifizieren.</string>
+    <string name="scan_account_code_elsewhere">Dieser Code verknüpft ein neues Gerät. Scanne ihn unter Einstellungen › Sicherung &amp; Wiederherstellung › Neues Gerät verknüpfen.</string>
+    <string name="scan_pairing_unavailable">Dieser Code verbindet Happy Agent. Nutze „Hinzufügen“ im Kontomenü auf der Startseite.</string>
+
+    <string name="scan_close">Schließen</string>
+    <string name="toast_close">Schließen</string>
+    <string name="scan_hint">Richte die Kamera auf den QR-Code</string>
+    <string name="scan_hold_steady">Ruhig halten</string>
+    <string name="scan_h_failed">Das H konnte nicht überprüft werden. Versuche einen neuen Code oder scanne den QR-Code.</string>
+    <string name="scan_open_settings">Einstellungen öffnen</string>
+    <string name="scan_torch_on">Taschenlampe einschalten</string>
+    <string name="scan_torch_off">Taschenlampe ausschalten</string>
+
+    <string name="state_animation_replay">Erneut abspielen</string>
+    <string name="scan_explanation">Kopple dieses Telefon, während du Local Happy auf deinem Computer einrichtest, oder später unter Einstellungen › Mobiler Zugriff.</string>
+    <string name="review_enjoying_happy">Gefällt dir Happy bisher?</string>
+    <string name="review_yeah">Ja!</string>
+</resources>

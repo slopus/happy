@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_accounts_team">Team</string>
+    <string name="cloud_accounts_personal">Persönlich</string>
+    <string name="cloud_accounts_team_meta">Alle Agenten im Team nutzen diese</string>
+    <string name="cloud_accounts_personal_meta">Nur deine Agenten nutzen diese</string>
+    <string name="cloud_accounts_team_empty">Noch keine Team-Konten</string>
+    <string name="cloud_accounts_personal_empty">Du hast keine rein persönlichen Konten eingerichtet</string>
+    <string name="cloud_accounts_hidden">Nur wer die Anbieter des Servers verwaltet, sieht dessen Konten.</string>
+    <string name="cloud_accounts_unlabeled">Ohne Bezeichnung</string>
+    <string name="cloud_accounts_api_key">API-Schlüssel</string>
+    <string name="cloud_accounts_aws_keys">AWS-Schlüssel</string>
+    <string name="cloud_accounts_sign_in">Anmeldung</string>
+    <string name="cloud_accounts_paused">Pausiert</string>
+    <string name="cloud_accounts_window_weekly">Wöchentlich</string>
+    <string name="cloud_accounts_window_session">Sitzung</string>
+    <string name="cloud_accounts_window_fable">Fable wöchentlich</string>
+    <string name="cloud_accounts_window_monthly">Monatlich</string>
+    <string name="cloud_accounts_resetting">Wird zurückgesetzt</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d Konto</item>
+        <item quantity="other">%1$d Konten</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Durchschnitt von %1$d Konto</item>
+        <item quantity="other">Durchschnitt von %1$d Konten</item>
+    </plurals>
+    <plurals name="cloud_accounts_signed_out_count">
+        <item quantity="one">%1$d abgemeldet</item>
+        <item quantity="other">%1$d abgemeldet</item>
+    </plurals>
+    <plurals name="cloud_accounts_paused_count">
+        <item quantity="one">%1$d pausiert</item>
+        <item quantity="other">%1$d pausiert</item>
+    </plurals>
+</resources>
