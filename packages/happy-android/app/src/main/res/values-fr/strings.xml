@@ -155,7 +155,7 @@
     <string name="settings_appearance_theme_options_adaptive">Adaptatif</string>
     <string name="settings_appearance_theme_options_light">Clair</string>
     <string name="settings_appearance_theme_options_dark">Sombre</string>
-    <string name="settings_appearance_theme_descriptions_adaptive">Suivre les réglages du système</string>
+    <string name="settings_appearance_theme_descriptions_adaptive">Suivre les paramètres du système</string>
     <string name="settings_appearance_theme_descriptions_light">Toujours utiliser le thème clair</string>
     <string name="settings_appearance_theme_descriptions_dark">Toujours utiliser le thème sombre</string>
     <string name="settings_appearance_theme_only_this_device">Uniquement sur cet appareil</string>
@@ -438,7 +438,7 @@
     <string name="components_empty_main_screen_harness_description">Utilisez Claude Code ou Codex, ou essayez Happy Harness. Votre compte reste lié entre votre ordinateur et votre téléphone.</string>
     <string name="components_empty_main_screen_get_desktop">Obtenir Happy Desktop</string>
     <string name="components_empty_main_screen_terminal_alternative">Vous préférez le terminal ? Installez Happy CLI</string>
-    <string name="components_empty_main_screen_ready_to_code">C’est parti ?</string>
+    <string name="components_empty_main_screen_ready_to_code">Envie de coder ?</string>
     <string name="components_empty_main_screen_install_cli">Installez Happy CLI</string>
     <string name="components_empty_main_screen_run_it">Lancez-la</string>
     <string name="components_empty_main_screen_scan_qr_code">Scannez le code QR</string>
@@ -697,7 +697,7 @@
 
     <string name="side_chat_panel_title">Discussion annexe</string>
     <string name="side_chat_empty_title">Démarrer une discussion annexe</string>
-    <string name="side_chat_empty_subtitle">Posez une question à l’agent en aparté. Elle hérite du contexte de cette discussion mais reste isolée : rien ici n’affecte la conversation principale.</string>
+    <string name="side_chat_empty_subtitle">Posez une question à l’agent en aparté. La discussion annexe hérite du contexte de cette discussion mais reste isolée : rien ici n’affecte la conversation principale.</string>
     <string name="side_chat_start_button">Démarrer une discussion annexe</string>
     <string name="side_chat_creating">Démarrage de la discussion annexe…</string>
     <string name="side_chat_unavailable">Cette session ne peut pas encore démarrer de discussion annexe : attendez que l’agent soit en ligne.</string>
@@ -729,7 +729,7 @@
     <string name="settings_voice_bypass_token">Connexion directe</string>
     <string name="settings_voice_bypass_token_subtitle">Contourner le serveur Happy et se connecter directement à ElevenLabs</string>
     <string name="settings_voice_prompt_guide_title">Guide du prompt de l’agent</string>
-    <string name="settings_voice_prompt_guide_description">Votre agent ElevenLabs a besoin de :\n\n• Outil : sendMessageToSession — paramètres : sessionId (string), message (string). Envoie un message à la session de code indiquée.\n• Outil : processPermissionRequest — paramètres : requestId (string), decision (\"allow\" ou \"deny\"). Approuve ou refuse une autorisation d’outil en attente.\n• Variable dynamique : {{initialConversationContext}} — reçoit l’historique et le contexte de la session au démarrage.\n\nL’agent sert de pont vocal entre la personne et les agents de code. Il doit être concis, ne répondre que lorsqu’on s’adresse à lui et signaler quand un agent de code a terminé son travail.</string>
+    <string name="settings_voice_prompt_guide_description">Votre agent ElevenLabs a besoin de :\n\n• Outil : sendMessageToSession — paramètres : sessionId (string), message (string). Envoie un message à la session de code indiquée.\n• Outil : processPermissionRequest — paramètres : requestId (string), decision (\"allow\" ou \"deny\"). Approuve ou refuse une autorisation d’outil en attente.\n• Variable dynamique : {{initialConversationContext}} — reçoit l’historique et le contexte de la session au démarrage.\n\nL’agent sert de pont vocal entre vous et les agents de code. Il doit être concis, ne répondre que lorsqu’on s’adresse à lui et signaler quand un agent de code a terminé son travail.</string>
     <string name="settings_voice_usage_title">Utilisation (30 derniers jours)</string>
     <string name="settings_voice_usage_footer">Temps de voix utilisé ces 30 derniers jours. Offre gratuite : 20 min. Avec abonnement : 2 heures. Maximum 100 conversations par mois.</string>
     <string name="settings_voice_usage_label">Temps de voix</string>
@@ -774,7 +774,7 @@
     <string name="settings_language_description">Choisissez la langue de l’interface de l’app. Ce réglage est synchronisé sur tous vos appareils.</string>
     <string name="settings_language_current_language">Langue actuelle</string>
     <string name="settings_language_automatic">Automatique</string>
-    <string name="settings_language_automatic_subtitle">Détecter selon les réglages de l’appareil</string>
+    <string name="settings_language_automatic_subtitle">Détecter selon les paramètres de l’appareil</string>
     <string name="settings_language_needs_restart">Langue modifiée</string>
     <string name="settings_language_needs_restart_message">L’app doit redémarrer pour appliquer la nouvelle langue.</string>
     <string name="settings_language_restart_now">Redémarrer maintenant</string>
@@ -936,7 +936,7 @@
     <string name="machine_stop_daemon">Arrêter le daemon</string>
     <string name="machine_last_known_pid">Dernier PID connu</string>
     <string name="machine_last_known_http_port">Dernier port HTTP connu</string>
-    <string name="machine_started_at">Démarré le</string>
+    <string name="machine_started_at">Date de démarrage</string>
     <string name="machine_cli_version">Version de la CLI</string>
     <string name="machine_daemon_state_version">Version de l’état du daemon</string>
     <string name="machine_active_sessions">Sessions actives (%1$d)</string>
@@ -1056,7 +1056,7 @@
     <string name="friends_status_none">Pas en contact</string>
     <string name="friends_status_requested">Demande envoyée</string>
     <string name="friends_status_pending">Demande en attente</string>
-    <string name="friends_status_friend">Contact</string>
+    <string name="friends_status_friend">En contact</string>
     <string name="friends_status_rejected">Refusée</string>
     <string name="friends_accept_request">Accepter la demande</string>
     <string name="friends_remove_friend">Retirer le contact</string>
@@ -1071,9 +1071,9 @@
     <string name="usage_today">Aujourd’hui</string>
     <string name="usage_last7_days">7 derniers jours</string>
     <string name="usage_last30_days">30 derniers jours</string>
-    <string name="usage_total_tokens">Total des jetons</string>
+    <string name="usage_total_tokens">Total des tokens</string>
     <string name="usage_total_cost">Coût total</string>
-    <string name="usage_tokens">Jetons</string>
+    <string name="usage_tokens">Tokens</string>
     <string name="usage_cost">Coût</string>
     <string name="usage_usage_over_time">Utilisation dans le temps</string>
     <string name="usage_by_model">Par modèle</string>

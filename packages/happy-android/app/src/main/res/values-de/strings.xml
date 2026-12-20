@@ -12,7 +12,7 @@
     <string name="cloud_settings_owner_agent">Agent</string>
 
     <string name="voice_status_bar_tap_to_end">Tippen zum Beenden</string>
-    <string name="voice_status_bar_connecting">Verbinden…</string>
+    <string name="voice_status_bar_connecting">Wird verbunden…</string>
     <string name="voice_status_bar_error">Verbindungsfehler</string>
     <string name="voice_status_bar_active">Sprachassistent aktiv</string>
 
@@ -62,9 +62,9 @@
     <string name="profile_username">Benutzername</string>
     <string name="profile_status">Status</string>
 
-    <string name="status_syncing">synchronisiert</string>
+    <string name="status_syncing">wird synchronisiert</string>
     <string name="status_connected">verbunden</string>
-    <string name="status_connecting">verbindet</string>
+    <string name="status_connecting">wird verbunden</string>
     <string name="status_disconnected">getrennt</string>
     <string name="status_error">Fehler</string>
     <string name="status_online">online</string>
@@ -119,7 +119,7 @@
     <string name="settings_voice_assistant_subtitle">Einstellungen für die Sprachsteuerung</string>
     <string name="settings_features_title">Funktionen</string>
     <string name="settings_features_subtitle">App-Funktionen aktivieren oder deaktivieren</string>
-    <string name="settings_developer">Entwickler</string>
+    <string name="settings_developer">Entwicklung</string>
     <string name="settings_developer_tools">Entwicklertools</string>
     <string name="settings_about">Über</string>
     <string name="settings_about_footer">Happy Coder ist ein mobiler Client für Codex und Claude Code. Er ist vollständig Ende-zu-Ende-verschlüsselt, und dein Konto wird nur auf deinem Gerät gespeichert. Nicht mit Anthropic verbunden.</string>
@@ -161,7 +161,7 @@
     <string name="settings_appearance_chat">Chat</string>
     <string name="settings_appearance_chat_description">Darstellung der Chat-Nachrichten anpassen</string>
     <string name="settings_appearance_usage_limit_show_remaining">Verbleibendes Kontingent anzeigen</string>
-    <string name="settings_appearance_usage_limit_show_remaining_description">Plan-Limits vom vollen Kontingent abwärts statt von null aufwärts zählen</string>
+    <string name="settings_appearance_usage_limit_show_remaining_description">Tarif-Limits vom vollen Kontingent abwärts statt von null aufwärts zählen</string>
     <string name="settings_appearance_user_message_bubble_color">Farbe deiner Nachrichten</string>
     <string name="settings_appearance_user_message_bubble_color_description">Deine Nachrichten in langen Chats leichter erkennen</string>
     <string name="settings_appearance_user_message_bubble_color_options_blue">Blau</string>
@@ -173,11 +173,11 @@
     <string name="settings_appearance_display">Anzeige</string>
     <string name="settings_appearance_display_description">Layout und Abstände steuern</string>
     <string name="settings_appearance_compact_tool_calls">Kompakte Tool-Aufrufe</string>
-    <string name="settings_appearance_compact_tool_calls_description">Nicht interaktive Tool-Aufrufe als einzeilige Zeilen anzeigen; Zeile öffnen für Details</string>
+    <string name="settings_appearance_compact_tool_calls_description">Nicht interaktive Tool-Aufrufe einzeilig anzeigen; für Details eine Zeile öffnen</string>
     <string name="settings_appearance_show_line_numbers_in_tool_views">Zeilennummern in Tool-Ansichten</string>
     <string name="settings_appearance_show_line_numbers_in_tool_views_description">Zeilennummern in Diffs von Tool-Ansichten anzeigen</string>
     <string name="settings_appearance_always_show_context_size">Nutzungsstatus anzeigen</string>
-    <string name="settings_appearance_always_show_context_size_description">Kontext- und Plan-Nutzung unter der Eingabe. Warnungen kurz vor dem Limit werden immer angezeigt.</string>
+    <string name="settings_appearance_always_show_context_size_description">Kontext- und Tarifnutzung unter der Eingabe. Warnungen kurz vor dem Limit werden immer angezeigt.</string>
     <string name="settings_appearance_input">Eingabe</string>
     <string name="settings_appearance_input_description">Nachrichteneingabe konfigurieren</string>
     <string name="settings_appearance_show_harness_icon_in_session_header">Harness-Symbol im Sitzungskopf</string>
@@ -289,7 +289,7 @@
     <string name="errors_failed_to_load_friends">Freundesliste konnte nicht geladen werden</string>
     <string name="errors_failed_to_accept_request">Freundschaftsanfrage konnte nicht angenommen werden</string>
     <string name="errors_failed_to_reject_request">Freundschaftsanfrage konnte nicht abgelehnt werden</string>
-    <string name="errors_failed_to_remove_friend">Entfernen aus Freunden fehlgeschlagen</string>
+    <string name="errors_failed_to_remove_friend">Entfernen aus der Freundesliste fehlgeschlagen</string>
     <string name="errors_search_failed">Suche fehlgeschlagen. Bitte versuche es erneut.</string>
     <string name="errors_failed_to_send_request">Freundschaftsanfrage konnte nicht gesendet werden</string>
 
@@ -308,7 +308,7 @@
     <string name="session_history_days_ago_n0">vor 0 Tagen</string>
     <string name="session_history_view_all">Alle Sitzungen ansehen</string>
 
-    <string name="session_input_placeholder">Nachricht eingeben …</string>
+    <string name="session_input_placeholder">Nachricht eingeben…</string>
     <string name="session_inactive_archived">Diese Sitzung ist inaktiv.</string>
     <string name="session_resume_from_terminal">So setzt du sie im Terminal fort:</string>
     <string name="session_new_chat">Neuer Chat</string>
@@ -367,12 +367,12 @@
     <string name="session_info_happy_session_id_copied">Happy-Sitzungs-ID in die Zwischenablage kopiert</string>
     <string name="session_info_failed_to_copy_session_id">Happy-Sitzungs-ID konnte nicht kopiert werden</string>
     <string name="session_info_happy_session_id">Happy-Sitzungs-ID</string>
-    <string name="session_info_claude_code_session_id">Claude Code-Sitzungs-ID</string>
-    <string name="session_info_claude_code_session_id_copied">Claude Code-Sitzungs-ID in die Zwischenablage kopiert</string>
+    <string name="session_info_claude_code_session_id">Claude-Code-Sitzungs-ID</string>
+    <string name="session_info_claude_code_session_id_copied">Claude-Code-Sitzungs-ID in die Zwischenablage kopiert</string>
     <string name="session_info_codex_thread_id">Codex-Thread-ID</string>
     <string name="session_info_codex_thread_id_copied">Codex-Thread-ID in die Zwischenablage kopiert</string>
     <string name="session_info_ai_provider">KI-Anbieter</string>
-    <string name="session_info_failed_to_copy_claude_code_session_id">Claude Code-Sitzungs-ID konnte nicht kopiert werden</string>
+    <string name="session_info_failed_to_copy_claude_code_session_id">Claude-Code-Sitzungs-ID konnte nicht kopiert werden</string>
     <string name="session_info_failed_to_copy_codex_thread_id">Codex-Thread-ID konnte nicht kopiert werden</string>
     <string name="session_info_metadata_copied">Sitzungsmetadaten in die Zwischenablage kopiert</string>
     <string name="session_info_failed_to_copy_metadata">Sitzungsmetadaten konnten nicht kopiert werden</string>
@@ -779,13 +779,13 @@
     <string name="terminal_invalid_connection_link">Ungültiger Verbindungslink</string>
     <string name="terminal_invalid_connection_link_description">Der Verbindungslink fehlt oder ist ungültig. Bitte prüfe die URL und versuche es erneut.</string>
     <string name="terminal_connect_terminal">Terminal verbinden</string>
-    <string name="terminal_terminal_request_description">Ein Terminal möchte sich mit deinem Happy Coder-Konto verbinden. Dann kann das Terminal sicher Nachrichten senden und empfangen.</string>
+    <string name="terminal_terminal_request_description">Ein Terminal möchte sich mit deinem Happy-Coder-Konto verbinden. Dann kann das Terminal sicher Nachrichten senden und empfangen.</string>
     <string name="terminal_connection_details">Verbindungsdetails</string>
     <string name="terminal_public_key">Öffentlicher Schlüssel</string>
     <string name="terminal_encryption">Verschlüsselung</string>
     <string name="terminal_end_to_end_encrypted">Ende-zu-Ende-verschlüsselt</string>
     <string name="terminal_accept_connection">Verbindung annehmen</string>
-    <string name="terminal_connecting">Verbinden…</string>
+    <string name="terminal_connecting">Wird verbunden…</string>
     <string name="terminal_reject">Ablehnen</string>
     <string name="terminal_security">Sicherheit</string>
     <string name="terminal_security_footer">Dieser Verbindungslink wurde sicher in deinem Browser verarbeitet und nie an einen Server gesendet. Deine privaten Daten bleiben geschützt, und nur du kannst die Nachrichten entschlüsseln.</string>
@@ -1065,8 +1065,8 @@
     <string name="new_work_task">Aufgabe</string>
     <string name="new_work_bot">Bot</string>
     <string name="new_work_name">Name (optional)</string>
-    <string name="new_work_task_note">Eine Aufgabe ist ein Stück Arbeit, groß oder klein. Sie kann mehrere Projekte umfassen und Teile an Unteraufgaben abgeben.</string>
-    <string name="new_work_bot_note">Ein Bot ist wie eine Kollegin oder ein Kollege: eine dauerhafte Unterhaltung mit einem eigenen Ordner. Sag ihm in deiner ersten Nachricht, was zu tun ist.</string>
+    <string name="new_work_task_note">Eine Aufgabe ist ein Stück Arbeit, groß oder klein. Sie kann mehrere Projekte umfassen und Teile an Teilaufgaben abgeben.</string>
+    <string name="new_work_bot_note">Ein Bot ist wie ein Teammitglied: eine dauerhafte Unterhaltung mit einem eigenen Ordner. Sag ihm in deiner ersten Nachricht, was zu tun ist.</string>
     <string name="new_work_task_failed">Die Aufgabe konnte nicht gestartet werden. %1$s Dein Text und deine Anhänge sind noch da.</string>
     <string name="new_work_bot_failed">Der Bot konnte nicht gestartet werden. %1$s Dein Text und deine Anhänge sind noch da.</string>
 </resources>

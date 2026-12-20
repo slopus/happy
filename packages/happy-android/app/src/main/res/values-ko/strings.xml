@@ -157,7 +157,7 @@
     <string name="settings_appearance_chat">채팅</string>
     <string name="settings_appearance_chat_description">채팅 메시지 모양 사용자 지정</string>
     <string name="settings_appearance_usage_limit_show_remaining">남은 한도 표시</string>
-    <string name="settings_appearance_usage_limit_show_remaining_description">플랜 한도를 사용량 대신 남은 양으로 표시합니다</string>
+    <string name="settings_appearance_usage_limit_show_remaining_description">요금제 한도를 사용량 대신 남은 양으로 표시합니다</string>
     <string name="settings_appearance_user_message_bubble_color">내 말풍선 색상</string>
     <string name="settings_appearance_user_message_bubble_color_description">긴 채팅에서도 내 메시지를 쉽게 찾을 수 있습니다</string>
     <string name="settings_appearance_user_message_bubble_color_options_blue">파랑</string>
@@ -173,7 +173,7 @@
     <string name="settings_appearance_show_line_numbers_in_tool_views">도구 보기에 줄 번호 표시</string>
     <string name="settings_appearance_show_line_numbers_in_tool_views_description">도구 보기의 diff에 줄 번호를 표시합니다</string>
     <string name="settings_appearance_always_show_context_size">사용량 상태 표시</string>
-    <string name="settings_appearance_always_show_context_size_description">입력창 아래에 컨텍스트 및 플랜 사용량을 표시합니다. 한도 임박 경고는 항상 표시됩니다.</string>
+    <string name="settings_appearance_always_show_context_size_description">입력창 아래에 컨텍스트 및 요금제 사용량을 표시합니다. 한도 임박 경고는 항상 표시됩니다.</string>
     <string name="settings_appearance_input">입력</string>
     <string name="settings_appearance_input_description">메시지 입력창 설정</string>
     <string name="settings_appearance_show_harness_icon_in_session_header">세션 헤더에 하네스 아이콘 표시</string>
@@ -326,7 +326,7 @@
     <string name="session_starting_chat">새 채팅 시작 중…</string>
     <string name="session_actions_title">세션</string>
 
-    <string name="command_palette_placeholder">명령어 입력 또는 검색...</string>
+    <string name="command_palette_placeholder">명령 입력 또는 검색...</string>
 
     <string name="server_server_configuration">서버 구성</string>
     <string name="server_title">서버</string>
@@ -362,7 +362,7 @@
     <string name="session_info_claude_code_session_id_copied">Claude Code 세션 ID가 클립보드에 복사되었습니다</string>
     <string name="session_info_codex_thread_id">Codex 스레드 ID</string>
     <string name="session_info_codex_thread_id_copied">Codex 스레드 ID가 클립보드에 복사되었습니다</string>
-    <string name="session_info_ai_provider">AI 제공업체</string>
+    <string name="session_info_ai_provider">AI 제공자</string>
     <string name="session_info_failed_to_copy_claude_code_session_id">Claude Code 세션 ID를 복사하지 못했습니다</string>
     <string name="session_info_failed_to_copy_codex_thread_id">Codex 스레드 ID를 복사하지 못했습니다</string>
     <string name="session_info_metadata_copied">세션 메타데이터가 클립보드에 복사되었습니다</string>
@@ -459,7 +459,7 @@
     <string name="agent_input_codex_permission_mode_auto_description">확실하지 않으면 확인</string>
     <string name="agent_input_codex_permission_mode_read_only_description">쓰기 없음</string>
     <string name="agent_input_codex_permission_mode_safe_yolo_description">샌드박스, 권한 상승 가능</string>
-    <string name="agent_input_codex_permission_mode_yolo_description">전체 접근</string>
+    <string name="agent_input_codex_permission_mode_yolo_description">전체 액세스</string>
     <string name="agent_input_codex_permission_mode_badge_read_only">읽기 전용</string>
     <string name="agent_input_codex_permission_mode_badge_safe_yolo">safe yolo</string>
     <string name="agent_input_codex_permission_mode_badge_yolo">yolo</string>
@@ -474,7 +474,7 @@
     <string name="agent_input_gemini_permission_mode_title">GEMINI 권한 모드</string>
     <string name="agent_input_gemini_permission_mode_default">모든 도구 사용 전 확인</string>
     <string name="agent_input_gemini_permission_mode_auto_edit">파일 편집 허용</string>
-    <string name="agent_input_gemini_permission_mode_yolo">묻지 않음, 전체 접근</string>
+    <string name="agent_input_gemini_permission_mode_yolo">묻지 않음, 전체 액세스</string>
     <string name="agent_input_gemini_permission_mode_plan">읽기 전용, 계획 먼저</string>
     <string name="agent_input_gemini_permission_mode_badge_auto_edit">자동 편집</string>
     <string name="agent_input_gemini_permission_mode_badge_yolo">yolo</string>
@@ -484,7 +484,7 @@
     <string name="agent_input_context_percent_week">주간 %1$d%%</string>
     <string name="agent_input_usage_popup_session">세션</string>
     <string name="agent_input_usage_popup_week">주간</string>
-    <string name="agent_input_usage_popup_resets">%1$s 재설정</string>
+    <string name="agent_input_usage_popup_resets">%1$s에 초기화</string>
     <string name="agent_input_suggestion_file_label">파일</string>
     <string name="agent_input_suggestion_folder_label">폴더</string>
     <string name="agent_input_no_machines_available">머신 없음</string>
