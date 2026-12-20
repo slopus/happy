@@ -24,7 +24,7 @@
     <string name="cloud_providers_failed">로그인 실패</string>
     <string name="cloud_providers_key_failed">키를 추가하지 못했습니다</string>
     <string name="cloud_providers_try_again">다시 시도</string>
-    <string name="cloud_providers_unavailable">공급자를 불러오지 못했습니다.</string>
+    <string name="cloud_providers_unavailable">제공자를 불러오지 못했습니다.</string>
     <plurals name="cloud_providers_credentials">
         <item quantity="other">자격 증명 %1$d개</item>
     </plurals>

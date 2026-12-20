@@ -17,7 +17,7 @@
     <string name="machine_rename_placeholder">머신 이름 입력</string>
     <string name="machine_renamed">머신 이름을 변경했습니다</string>
     <string name="machine_rename_failed">머신 이름을 변경하지 못했습니다</string>
-    <string name="home_info_resume_command">재개 명령어</string>
+    <string name="home_info_resume_command">재개 명령</string>
     <string name="home_info_client">클라이언트</string>
     <string name="home_info_model">모델</string>
     <string name="home_info_sandbox">샌드박스</string>

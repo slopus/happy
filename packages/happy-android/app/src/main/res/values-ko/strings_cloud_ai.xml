@@ -18,7 +18,7 @@
     <string name="cloud_ai_connect">연결</string>
     <string name="cloud_ai_run_setup_token">Claude Code에 로그인된 곳에서 실행하세요</string>
     <string name="cloud_ai_paste_token">출력된 토큰을 붙여넣으세요</string>
-    <string name="cloud_ai_token_hint">&lt;redacted&gt;oat01로 시작합니다.</string>
+    <string name="cloud_ai_token_hint">sk-ant-oat01로 시작합니다.</string>
     <string name="cloud_ai_key_hint">Happy는 저장하기 전에 %1$s에서 키를 확인합니다.</string>
     <string name="cloud_ai_get_key">%1$s에서 키 발급받기</string>
     <string name="cloud_ai_add_key">키 추가</string>

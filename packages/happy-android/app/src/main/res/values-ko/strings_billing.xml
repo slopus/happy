@@ -53,8 +53,8 @@
     <string name="billing_sub_canceled">갱신 취소됨</string>
     <string name="billing_sub_on">자동 갱신 켜짐</string>
     <string name="billing_sub_off">자동 갱신 꺼짐</string>
-    <string name="billing_sub_failed">구독 정보를 새로 고치지 못했습니다. 변경하기 전에 최신 상태를 확인하세요.</string>
-    <string name="billing_sub_refresh">새로 고침</string>
+    <string name="billing_sub_failed">구독 정보를 새로고침하지 못했습니다. 변경하기 전에 최신 상태를 확인하세요.</string>
+    <string name="billing_sub_refresh">새로고침</string>
     <string name="billing_sub_approve">새 가격 승인</string>
     <string name="billing_sub_resume">자동 갱신 재개</string>
     <string name="billing_sub_enable">자동 갱신 사용</string>

@@ -13,9 +13,9 @@
     <string name="conversation_limit_reached">한도 도달</string>
     <string name="conversation_limit_resets">%1$s에 한도 초기화</string>
     <string name="conversation_usage_updating">업데이트 중…</string>
-    <string name="conversation_usage_couldnt_refresh">새로 고치지 못함</string>
+    <string name="conversation_usage_couldnt_refresh">새로고침하지 못함</string>
     <string name="conversation_usage_updated">%1$s 업데이트됨</string>
-    <string name="conversation_usage_updated_failed">%1$s 업데이트됨 · 새로 고치지 못함</string>
+    <string name="conversation_usage_updated_failed">%1$s 업데이트됨 · 새로고침하지 못함</string>
     <string name="conversation_usage_as_of">%2$s 기준 %1$s</string>
     <string name="conversation_usage_just_now">방금</string>
     <string name="conversation_usage_minutes_ago">%1$d분 전</string>

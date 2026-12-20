@@ -5,6 +5,6 @@
     <string name="network_no_internet">이 네트워크는 인터넷에 연결되어 있지 않습니다. 다른 Wi-Fi나 모바일 데이터를 사용해 보세요.</string>
     <string name="network_blocked_cloud">네트워크에서 Happy Cloud를 차단하고 있습니다. 모바일 데이터나 다른 Wi-Fi를 사용하거나 VPN을 끄세요.</string>
     <string name="network_blocked">네트워크에서 Happy를 차단하고 있습니다. 모바일 데이터나 다른 Wi-Fi를 사용하거나 VPN을 끄세요.</string>
-    <string name="network_unknown">Happy가 연결할 수 없습니다. 연결 상태를 확인하고 다시 시도하세요.</string>
+    <string name="network_unknown">연결할 수 없습니다. 연결 상태를 확인하고 다시 시도하세요.</string>
     <string name="network_sign_in">Wi-Fi에 로그인</string>
 </resources>

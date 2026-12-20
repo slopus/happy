@@ -5,7 +5,7 @@
 -->
 <resources>
     <string name="session_info_branch">브랜치</string>
-    <string name="session_info_loading_delayed">세션 세부정보를 불러오는 데 예상보다 오래 걸리고 있습니다</string>
+    <string name="session_info_loading_delayed">세션 세부 정보를 불러오는 데 예상보다 오래 걸리고 있습니다</string>
     <string name="session_info_copy_metadata_and_logs">세션 메타데이터 및 클라이언트 로그 복사</string>
     <!-- A chat's activity bar: how many subagents, workflows, processes or tasks run. -->
     <plurals name="session_bar_agents">

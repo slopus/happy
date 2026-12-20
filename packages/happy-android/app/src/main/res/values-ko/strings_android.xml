@@ -38,7 +38,7 @@
     <string name="scan_torch_off">손전등 끄기</string>
 
     <string name="state_animation_replay">다시 재생</string>
-    <string name="scan_explanation">컴퓨터에서 Local Happy를 설정할 때, 또는 나중에 설정 › 모바일 액세스에서 이 휴대폰을 페어링하세요.</string>
-    <string name="review_enjoying_happy">Happy, 마음에 드시나요?</string>
+    <string name="scan_explanation">컴퓨터에서 Local Happy를 설정할 때, 또는 나중에 Settings › Mobile access에서 이 휴대폰을 페어링하세요.</string>
+    <string name="review_enjoying_happy">Happy가 마음에 드시나요?</string>
     <string name="review_yeah">네!</string>
 </resources>

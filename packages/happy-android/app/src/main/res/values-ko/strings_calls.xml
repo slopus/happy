@@ -15,8 +15,8 @@
     <string name="calls_ringing">호출 중…</string>
     <string name="calls_connecting">연결 중…</string>
     <string name="calls_reconnecting">다시 연결하는 중…</string>
-    <string name="calls_mute">마이크 끄기</string>
-    <string name="calls_unmute">마이크 켜기</string>
+    <string name="calls_mute">마이크 음소거</string>
+    <string name="calls_unmute">마이크 음소거 해제</string>
     <string name="calls_microphone_unavailable">마이크를 사용할 수 없음</string>
     <string name="calls_microphone_retry">마이크를 사용할 수 없습니다. 다시 시도하세요</string>
     <string name="calls_try_again">다시 시도</string>

@@ -40,7 +40,7 @@
     <string name="tool_review_risk">위험도</string>
     <string name="tool_review_asked">요청 수준</string>
     <string name="tool_review_access">접근</string>
-    <string name="tool_review_full_access">전체 접근으로 실행됨</string>
+    <string name="tool_review_full_access">전체 액세스로 실행됨</string>
     <string name="tool_review_sandbox">샌드박스 안에서 실행됨</string>
     <string name="tool_level_low">낮음</string>
     <string name="tool_level_medium">보통</string>
