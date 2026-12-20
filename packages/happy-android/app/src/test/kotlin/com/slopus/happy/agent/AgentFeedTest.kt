@@ -180,11 +180,11 @@ class AgentFeedTest {
     @Test
     fun rowsNameWhatTheirArchiveArchivesAsDesktopDoes() {
         val rows = AgentFeed.derive(catalog(sample)).conversations.associate { it.agentId to it.archive }
-        // Never a bot; its subtasks one conversation at a time.
+        // Never a bot, nor a subtask (iOS): a subtask goes with its task.
         assertEquals(null, rows.getValue("ab1"))
         assertEquals(null, rows.getValue("ab2"))
-        assertEquals(ArchiveTarget("agent", "as1"), rows.getValue("as1"))
-        assertEquals(ArchiveTarget("agent", "as2"), rows.getValue("as2"))
+        assertEquals(null, rows.getValue("as1"))
+        assertEquals(null, rows.getValue("as2"))
         // A task by its task ID, which is left, never archived; a project's or worktree's chat by its agent, archived.
         assertEquals(ArchiveTarget("task", "t1"), rows.getValue("at1"))
         assertEquals(ArchiveTarget("task", "t2"), rows.getValue("at2"))
@@ -193,7 +193,7 @@ class AgentFeedTest {
         assertEquals(ArchiveTarget("agent", "aw1"), rows.getValue("aw1"))
         assertFalse(rows.getValue("ap1")!!.leaves)
 
-        // A task the person may not archive is still theirs to leave; its subtasks offer nothing.
+        // A task the person may not archive is still theirs to leave.
         val locked = JsonObject(Wire.task("t9", "Theirs", Wire.agent("at9", subtasks = listOf(Wire.agent("as9", subtask = true, parent = "at9")))) + ("canArchive" to JsonPrimitive(false)))
         val theirs = AgentFeed.derive(catalog(Wire.bootstrap(tasks = listOf(locked), memberships = listOf(Wire.membership("t9", "1"))))).conversations
         assertEquals(listOf("at9" to ArchiveTarget("task", "t9"), "as9" to null), theirs.map { it.agentId to it.archive })
