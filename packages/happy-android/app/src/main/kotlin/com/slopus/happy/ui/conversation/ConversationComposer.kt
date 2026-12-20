@@ -401,7 +401,7 @@ internal fun ConversationComposer(
         val words = field.text
         val width = fullWidth.intValue
         val expands = onExpand != null && width > 0 && words.isNotEmpty() &&
-            remember(words, width, bodyStyle) { measurer.measure(com.slopus.happy.autocomplete.shownDraft(words.toString()), bodyStyle, constraints = Constraints(maxWidth = width)).lineCount } > shownLines
+            remember(words, width, bodyStyle) { measurer.measure(com.slopus.happy.autocomplete.shownDraft(words.toString(), agents = true), bodyStyle, constraints = Constraints(maxWidth = width)).lineCount } > shownLines
         val showCount = compact && attached.isNotEmpty()
         val moreLabel = stringResource(R.string.conversation_composer_more) + if (showCount) ", " + pluralResource(R.plurals.conversation_attached_picture_count, attached.size, attached.size) else ""
         Column(

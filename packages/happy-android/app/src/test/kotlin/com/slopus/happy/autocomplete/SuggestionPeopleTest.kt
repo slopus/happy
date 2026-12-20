@@ -55,6 +55,15 @@ class SuggestionPeopleTest {
     }
 
     @Test
+    fun theComposerShowsAnAgentLinkAsItsNameButItIsNoMention() {
+        val draft = "Rename the bot [Scout](happy://agents/a1) to "
+        assertEquals(emptyList<DraftMention>(), draftMentions(draft))
+        assertEquals(listOf("@Scout"), composerMentions(draft).map { it.shown })
+        assertEquals("Rename the bot @Scout to ", shownDraft(draft, agents = true))
+        assertEquals(draft, shownDraft(draft))
+    }
+
+    @Test
     fun aMentionWithoutWordsOrInCodeStaysAsWritten() {
         assertEquals("[](happy://users/u_anna) `[Kirill](happy://users/u_kirill)`", shownDraft("[](happy://users/u_anna) `[Kirill](happy://users/u_kirill)`"))
         assertEquals("plain words @anna", shownDraft("plain words @anna"))
