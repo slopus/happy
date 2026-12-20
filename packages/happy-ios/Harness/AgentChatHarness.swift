@@ -306,6 +306,7 @@ private enum ServedForms {
 final class AgentChatHarness {
     private var account: AccountController?
     private var probe: ChatScrollProbe?
+    private var keyboardScript: AgentChatKeyboardScript?
 
     init(window: HarnessWindow, arguments: [String]) {
         Task { await open(window: window, arguments: arguments) }
@@ -343,6 +344,12 @@ final class AgentChatHarness {
             let probe = ChatScrollProbe(window: window, chat: chat)
             self.probe = probe
             if arguments.contains("-keyboard") { probe.focusComposerWhenFilled() }
+            // `-qaScript keyboard`: the keyboard let go of every way, traced
+            // (`AgentChatKeyboardScript`); `-qaRun <name>` names its files.
+            if let index = arguments.firstIndex(of: "-qaScript"), arguments.indices.contains(index + 1), arguments[index + 1] == "keyboard" {
+                let run = arguments.firstIndex(of: "-qaRun").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } ?? "script"
+                keyboardScript = AgentChatKeyboardScript(chat: chat, run: run)
+            }
             // `-formsAnswer`: the tray's form answered with its primary action, as a tap would.
             if arguments.contains("-formsAnswer") {
                 Task {
