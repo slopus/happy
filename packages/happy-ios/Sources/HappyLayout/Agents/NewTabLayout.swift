@@ -85,26 +85,66 @@ public struct NewTabLayout: Equatable, Sendable {
     /// `top` is the bar's foot and `composer` the composer's frame, in the
     /// screen. The block stands centred in what the safe area's `sides`
     /// leave of the screen's `width`, at most `maxWidth` wide.
-    public init(width: CGFloat, sides: LayoutInsets = .zero, top: CGFloat, composer: CGRect) {
+    /// `top` is the header's foot, its floating buttons included, and
+    /// `composer` the composer's frame, in the screen. The block stands
+    /// centred in what the safe area's `sides` leave of the screen's
+    /// `width`, at most `maxWidth` wide. It never reaches above `top`:
+    /// with less room than it takes (the keyboard up) it gives way, the
+    /// slot first, then the Starts; with the finder being typed into
+    /// (`finding`) the finder stays, its list shorter, and the Starts go
+    /// first.
+    public init(width: CGFloat, sides: LayoutInsets = .zero, top: CGFloat, composer: CGRect, finding: Bool = false) {
         typealias M = Metrics
         let band = sides.sides(of: CGSize(width: width, height: 0))
         let blockWidth = max(0, min(M.maxWidth, band.width - 2 * M.side))
-        starts = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
-        slot = CGRect(x: 0, y: M.cardHeight + M.startsToSlot, width: blockWidth, height: M.slotHeight)
-        goTo = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
-        field = CGRect(x: M.fieldInset, y: M.fieldInset, width: max(0, blockWidth - 2 * M.fieldInset), height: M.fieldHeight)
-        let listTop = field.maxY + M.fieldToList
-        list = CGRect(x: 0, y: listTop, width: blockWidth, height: M.slotHeight - listTop)
+        let blockX = (band.minX + (band.width - blockWidth) / 2).rounded(.down)
         let targetX = max(band.minX + M.side, composer.minX)
         let targetRight = min(band.maxX - M.side, composer.maxX)
         target = CGRect(x: targetX, y: composer.minY - M.targetToComposer - M.targetHeight, width: max(0, targetRight - targetX), height: M.targetHeight)
-        let bottom = target.minY
-        let room = bottom - top - 2 * M.margin
+        let ceiling = top + M.margin
+        let floor = target.minY - M.margin
+        let room = floor - ceiling
         fits = room >= M.blockHeight
-        let y = fits ? top + M.margin + ((room - M.blockHeight) / 2).rounded(.down) : bottom - M.margin - M.blockHeight
-        block = CGRect(x: (band.minX + (band.width - blockWidth) / 2).rounded(.down), y: y, width: blockWidth, height: M.blockHeight)
-        frame = CGRect(x: 0, y: block.minY, width: width, height: target.maxY - block.minY)
+        // The finder's least: its field and one row.
+        let leastSlot = M.fieldInset + M.fieldHeight + M.fieldToList + M.itemHeight
+        let startsAndGap = M.cardHeight + M.startsToSlot
+        let slotHeight: CGFloat
+        let y: CGFloat
+        if fits {
+            (showsStarts, showsSlot, slotHeight) = (true, true, M.slotHeight)
+            y = ceiling + ((room - M.blockHeight) / 2).rounded(.down)
+        } else if finding {
+            if room >= startsAndGap + leastSlot {
+                (showsStarts, showsSlot, slotHeight) = (true, true, room - startsAndGap)
+            } else {
+                // The field alone at the least, else nothing.
+                let least = M.fieldInset * 2 + M.fieldHeight
+                (showsStarts, showsSlot, slotHeight) = (false, room >= least, min(M.slotHeight, max(0, room)))
+            }
+            y = ceiling
+        } else if room >= M.cardHeight {
+            // The Starts alone, standing on the row, to switch while typing.
+            (showsStarts, showsSlot, slotHeight) = (true, false, 0)
+            y = floor - M.cardHeight
+        } else {
+            (showsStarts, showsSlot, slotHeight) = (false, false, 0)
+            y = floor
+        }
+        starts = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
+        slot = CGRect(x: 0, y: showsStarts ? startsAndGap : 0, width: blockWidth, height: showsSlot ? slotHeight : 0)
+        goTo = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
+        field = CGRect(x: M.fieldInset, y: M.fieldInset, width: max(0, blockWidth - 2 * M.fieldInset), height: M.fieldHeight)
+        let listTop = field.maxY + M.fieldToList
+        list = CGRect(x: 0, y: listTop, width: blockWidth, height: max(0, slot.height - listTop))
+        let height = (showsSlot ? slot.maxY : showsStarts ? M.cardHeight : 0)
+        block = CGRect(x: blockX, y: y, width: blockWidth, height: height)
+        frame = CGRect(x: 0, y: min(block.minY, target.minY), width: width, height: target.maxY - min(block.minY, target.minY))
     }
+
+    /// Thread, Channel and DM show; false when the keyboard leaves no room.
+    public var showsStarts: Bool
+    /// The slot (Go to, or the finder) shows.
+    public var showsSlot: Bool
 
     /// A card's animation over its name over what it does, centred in the
     /// card; `detailLine` is one line's height, and two are always kept.

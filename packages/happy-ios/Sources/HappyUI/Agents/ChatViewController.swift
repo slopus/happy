@@ -1248,7 +1248,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let newWorkPanel, !newWorkPanelGone else { return }
         let layout = newWorkPanel.layout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, bottom: card.minY)
         newWorkPanel.place(layout)
-        newTab?.view.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, composer: card))
+        if let tab = newTab?.view {
+            tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: card, finding: tab.isFinding))
+        }
         if let homeCardsView {
             if homeCardsView.frame != view.bounds { homeCardsView.frame = view.bounds }
             homeCardsView.room = (view.safeAreaInsets.top, card.minY, LayoutInsets(view.safeAreaInsets))
@@ -1280,6 +1282,20 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     // MARK: New Tab
 
+    /// The header's foot in this view, its floating buttons (Back,
+    /// Shared | Private) included: nothing of the New Tab page goes above it.
+    private var headerFoot: CGFloat {
+        var feet = [view.safeAreaInsets.top]
+        if let bar = navigationController?.navigationBar, !bar.isHidden, bar.window != nil {
+            feet.append(bar.convert(bar.bounds, to: view).maxY)
+        }
+        let control = privateItem.control
+        if offersPrivate, control.window != nil, !control.isHidden {
+            feet.append(control.convert(control.bounds, to: view).maxY)
+        }
+        return feet.max() ?? 0
+    }
+
     private func setUpNewTab() {
         let tab = NewTabController(session: session, host: self)
         newTab = tab
@@ -1289,6 +1305,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // Private is a thread's: it shows while Thread is picked. Nothing
         // else moves, and nothing animates.
         tab.onStart = { [weak self] _ in self?.showHeader(animated: false) }
+        tab.view.onFinding = { [weak self] in self?.view.setNeedsLayout() }
         view.addSubview(tab.view)
         applyHomeCards()
     }

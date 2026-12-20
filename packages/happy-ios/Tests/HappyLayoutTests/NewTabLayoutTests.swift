@@ -37,12 +37,50 @@ final class NewTabLayoutTests: XCTestCase {
         XCTAssertEqual(layout.list.maxY, M.slotHeight)
     }
 
-    func testShortOfRoomItStandsOverTheRowAndRunsUnderTheBar() {
-        let up = CGRect(x: 8, y: 420, width: 386, height: 103)
-        let layout = NewTabLayout(width: 402, top: 116, composer: up)
-        XCTAssertFalse(layout.fits)
-        XCTAssertEqual(layout.block.maxY, layout.target.minY - M.margin)
-        XCTAssertEqual(layout.block.height, M.blockHeight)
+    /// Room for the Starts but not the slot: the Starts alone, on the row,
+    /// under the header.
+    func testShortOfRoomTheSlotGoesThenTheStarts() {
+        let starts = NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: 330, width: 386, height: 103))
+        XCTAssertFalse(starts.fits)
+        XCTAssertTrue(starts.showsStarts)
+        XCTAssertFalse(starts.showsSlot)
+        XCTAssertEqual(starts.block.maxY, starts.target.minY - M.margin)
+        XCTAssertEqual(starts.block.height, M.cardHeight)
+        XCTAssertGreaterThanOrEqual(starts.block.minY, 116 + M.margin)
+
+        let none = NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: 220, width: 386, height: 103))
+        XCTAssertFalse(none.showsStarts)
+        XCTAssertFalse(none.showsSlot)
+        XCTAssertEqual(none.block.height, 0)
+        XCTAssertGreaterThanOrEqual(none.frame.minY, 116)
+    }
+
+    /// The finder being typed into stays: its list shrinks, then the Starts go.
+    func testTheFinderBeingTypedIntoStaysAndTheStartsGoFirst() {
+        let both = NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: 420, width: 386, height: 103), finding: true)
+        XCTAssertTrue(both.showsStarts)
+        XCTAssertTrue(both.showsSlot)
+        XCTAssertEqual(both.block.minY, 116 + M.margin)
+        XCTAssertEqual(both.block.maxY, both.target.minY - M.margin)
+        XCTAssertLessThan(both.slot.height, M.slotHeight)
+        XCTAssertEqual(both.list.maxY, both.slot.height)
+
+        let finder = NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: 330, width: 386, height: 103), finding: true)
+        XCTAssertFalse(finder.showsStarts)
+        XCTAssertTrue(finder.showsSlot)
+        XCTAssertEqual(finder.slot.minY, 0)
+        XCTAssertEqual(finder.block.minY, 116 + M.margin)
+        XCTAssertLessThanOrEqual(finder.block.maxY, finder.target.minY - M.margin)
+    }
+
+    /// Never above the header's foot, however little room there is.
+    func testNothingEverGoesAboveTheHeader() {
+        for y in stride(from: CGFloat(140), through: 800, by: 7) {
+            for finding in [false, true] {
+                let layout = NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: y, width: 386, height: 103), finding: finding)
+                if layout.showsStarts || layout.showsSlot { XCTAssertGreaterThanOrEqual(layout.block.minY, 116, "y \(y) finding \(finding)") }
+            }
+        }
     }
 
     func testAWideWindowHoldsTheBlockToItsMaxWidthInTheMiddle() {

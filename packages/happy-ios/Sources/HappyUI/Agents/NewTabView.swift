@@ -53,6 +53,11 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     var onQuery: ((String) -> Void)?
     var onPick: ((NewTab.Item) -> Void)?
     var onSend: (() -> Void)?
+    /// The finder's field took or gave up the keyboard.
+    var onFinding: (() -> Void)?
+
+    /// The finder is being typed into.
+    var isFinding: Bool { start != .thread && field.isFirstResponder }
 
     private let block = UIView()
     private let starts = NewTab.Start.allCases.map { NewTabCard(name: NewTabView.name($0), detail: NewTabView.detail($0), scene: NewTabView.scene($0)) }
@@ -95,6 +100,8 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         field.delegate = self
         field.accessibilityIdentifier = "new-tab-find"
         field.addAction(UIAction { [weak self] _ in self?.onQuery?(self?.field.text ?? "") }, for: .editingChanged)
+        // Typing into the finder keeps it on screen with the keyboard up.
+        field.addAction(UIAction { [weak self] _ in self?.onFinding?() }, for: [.editingDidBegin, .editingDidEnd])
         list.dataSource = self
         list.delegate = self
         list.backgroundColor = .clear
@@ -241,7 +248,9 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         if frame != layout.frame { frame = layout.frame }
         if block.frame != layout.blockInFrame { block.frame = layout.blockInFrame }
         for (card, frame) in zip(starts, layout.starts) where card.frame != frame { card.frame = frame }
+        for card in starts where card.isHidden == layout.showsStarts { card.isHidden = !layout.showsStarts }
         if slot.frame != layout.slot { slot.frame = layout.slot }
+        if slot.isHidden == layout.showsSlot { slot.isHidden = !layout.showsSlot }
         for (card, frame) in zip(goTo, layout.goTo) where card.frame != frame { card.frame = frame }
         finder.frame = CGRect(origin: .zero, size: layout.slot.size)
         field.frame = layout.field

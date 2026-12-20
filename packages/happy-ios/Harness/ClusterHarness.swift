@@ -802,7 +802,7 @@ actor ClusterServer: AgentTransport {
             var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
             // `-spaces`: a server with Spaces and Plugins, for the New Tab page's Go to.
             if ProcessInfo.processInfo.arguments.contains("-spaces"), !bootstrap.contains(#""capabilities":{"#) {
-                bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"spaces":true,"plugins":true}}}"#
+                bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"spaces":true,"plugins":true,"privateTasks":true}}}"#
             }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
@@ -1074,7 +1074,7 @@ final class ClusterHarness {
     /// composer; `-send` sends; `-go spaces|plugins|automations` taps Go
     /// to. Each writes the stack's screens after to `newtab-stack.txt`.
     private func newTabSteps(chat: ChatViewController, session: Session, navigation: UINavigationController, arguments: [String]) async {
-        let steps = ["-cycle", "-pick", "-query", "-type", "-send", "-go"]
+        let steps = ["-cycle", "-pick", "-query", "-type", "-send", "-go", "-findfocus", "-measure"]
         guard steps.contains(where: arguments.contains) else { return }
         try? await Task.sleep(for: .seconds(1.5))
         guard let tab = Self.find(NewTabView.self, in: chat.view) else { return }
@@ -1116,6 +1116,36 @@ final class ClusterHarness {
             chat.card.setText(words, selection: NSRange(location: (words as NSString).length, length: 0))
             chat.agentInputCardDidChangeText(chat.card)
             try? await Task.sleep(for: .seconds(0.5))
+        }
+        if arguments.contains("-findfocus") {
+            tab.field.becomeFirstResponder()
+            try? await Task.sleep(for: .seconds(1))
+        }
+        // `-measure`: every card and the slot on screen, and the header's
+        // parts (the bar, its buttons), to `newtab-measure.txt`, with
+        // whether any of them meet.
+        if arguments.contains("-measure") {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let window = chat.view.window else { return }
+            func frame(_ view: UIView) -> CGRect { view.convert(view.bounds, to: window) }
+            func shown(_ view: UIView) -> Bool {
+                var node: UIView? = view
+                while let current = node { if current.isHidden || current.alpha == 0 { return false }; node = current.superview }
+                return view.window != nil
+            }
+            var header: [(String, CGRect)] = [("bar", frame(navigation.navigationBar))]
+            for (index, item) in ((chat.navigationItem.rightBarButtonItems ?? []) + (chat.navigationItem.leftBarButtonItems ?? [])).enumerated() {
+                if let custom = item.customView, custom.window != nil { header.append(("item\(index)", frame(custom))) }
+            }
+            var parts: [(String, CGRect)] = []
+            for id in ["new-tab-thread", "new-tab-channel", "new-tab-dm", "new-tab-go-spaces", "new-tab-go-plugins", "new-tab-go-automations", "new-tab-find", "new-tab-list", "new-tab-target"] {
+                if let view = Self.find(id, in: tab), shown(view) { parts.append((id, frame(view))) }
+            }
+            let overlaps = parts.flatMap { part in header.filter { $0.1.intersects(part.1) }.map { "\(part.0)×\($0.0)" } }
+            let lines = header.map { "header \($0.0)=\(NSCoder.string(for: $0.1))" } + parts.map { "\($0.0)=\(NSCoder.string(for: $0.1))" }
+                + ["keyboard=\(chat.card.textView.isFirstResponder ? "composer" : tab.field.isFirstResponder ? "finder" : "down")", "overlaps=\(overlaps.isEmpty ? "none" : overlaps.joined(separator: ","))"]
+            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            try? lines.joined(separator: "\n").write(to: documents.appendingPathComponent("newtab-measure.txt"), atomically: true, encoding: .utf8)
         }
         if arguments.contains("-send") { tab.onSend?() }
         if let place = value("-go", in: arguments), let go = NewTabView.Place.allCases.first(where: { "\($0)" == place }) { tab.onPlace?(go) }
