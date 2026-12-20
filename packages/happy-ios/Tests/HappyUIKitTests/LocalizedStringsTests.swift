@@ -79,15 +79,15 @@ final class LocalizedStringsTests: XCTestCase {
         }
     }
 
-    /// Words happy-app spells out in its components are English there, so
-    /// they are English here whatever the language.
-    func testSpelledOutWordsStayEnglish() async {
+    /// Words happy-app spells out in English are the app's own keys now,
+    /// so they follow the language too.
+    func testSpelledOutWordsFollowTheLanguage() async {
         AppLocalization.use(await TranslationCatalog.load("ru"))
-        XCTAssertEqual(Strings.Push.title, "Push Notifications")
-        XCTAssertEqual(Strings.Push.registeredTokens(2), "Registered Tokens (2)")
-        XCTAssertEqual(Strings.Agents.clearOverrides, "Clear Overrides")
-        XCTAssertEqual(Strings.Home.dockPlaceholder, "Plan, ask, build…")
-        XCTAssertEqual(Strings.Home.createWorkspaceIn("happy"), "Create workspace in happy")
+        let russian = RussianText()
+        XCTAssertEqual(Strings.Push.title, russian.native_push_title)
+        XCTAssertEqual(Strings.Push.registeredTokens(2), russian.native_push_registeredTokens(count: 2))
+        XCTAssertEqual(Strings.Home.dockPlaceholder, russian.native_home_dockPlaceholder)
+        XCTAssertNotEqual(Strings.Agents.clearOverrides, EnglishText().native_agents_clearOverrides)
     }
 }
 #endif
