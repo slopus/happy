@@ -1070,6 +1070,26 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         if (fileWorkspace?.enabled && fileWorkspace.snapshot.open) { setDesktopPanelMode('files'); setSidebarMode('allFiles'); }
     }, [fileWorkspace?.enabled, fileWorkspace?.snapshot.open]);
     const [desktopPanelMode, setDesktopPanelMode] = React.useState<'capabilities' | 'files' | 'sideChat'>('capabilities');
+    const isStewardBot = Boolean(session && isStewardBotSession(session));
+    const autoExpandedBotRightPanelRef = React.useRef<string | null>(null);
+    React.useEffect(() => {
+        if (props.embedded || !isFocused || !isStewardBot || !session || !desktopRightPanelAvailable || zenMode) return;
+        if (autoExpandedBotRightPanelRef.current === session.id) return;
+        autoExpandedBotRightPanelRef.current = session.id;
+        if (desktopRightPanelCollapsed) {
+            setDesktopRightPanelCollapsed(false);
+        }
+        setDesktopPanelMode(current => (current === 'capabilities' ? current : 'capabilities'));
+    }, [
+        props.embedded,
+        isFocused,
+        isStewardBot,
+        session?.id,
+        desktopRightPanelAvailable,
+        zenMode,
+        desktopRightPanelCollapsed,
+        setDesktopRightPanelCollapsed,
+    ]);
     const sideChatRootId = props.conversationRootId ?? sessionId;
     const isSideChatSourceSupported = React.useMemo(() => {
         const meta = session?.metadata;
@@ -2874,7 +2894,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         );
     }
 
-    const isStewardBot = Boolean(session && isStewardBotSession(session));
     const desktopPanelTabs = [
         {
             key: 'capabilities',

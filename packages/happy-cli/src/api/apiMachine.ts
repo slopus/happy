@@ -400,7 +400,14 @@ export class ApiMachineClient {
                 }), { timeoutMs: 8_000 }))
                 : Promise.resolve({ success: false as const, error: 'Invalid steward request', errorCode: 'invalid-request' });
         });
-        for (const method of ['stewardBotList', 'stewardBotConfigRead', 'stewardBotConfigWrite', 'stewardBotLaunch']) {
+        for (const method of [
+            'stewardBotList',
+            'stewardBotConfigRead',
+            'stewardBotConfigWrite',
+            'stewardBotLaunch',
+            'stewardBotThreadContextRead',
+            'stewardBotThreadContextWrite',
+        ]) {
             if (this.rpcHandlerManager.hasHandler(method)) this.rpcHandlerManager.unregisterHandler(method);
         }
         if (stewardBots) {
@@ -408,6 +415,8 @@ export class ApiMachineClient {
             this.rpcHandlerManager.registerHandler('stewardBotConfigRead', (input: unknown) => stewardBots.configRead(input));
             this.rpcHandlerManager.registerHandler('stewardBotConfigWrite', (input: unknown) => stewardBots.configWrite(input));
             this.rpcHandlerManager.registerHandler('stewardBotLaunch', (input: unknown) => stewardBots.launch(input));
+            this.rpcHandlerManager.registerHandler('stewardBotThreadContextRead', (input: unknown) => stewardBots.threadContextRead(input));
+            this.rpcHandlerManager.registerHandler('stewardBotThreadContextWrite', (input: unknown) => stewardBots.threadContextWrite(input));
         }
         if (this.socket?.connected) {
             this.advertiseDelegation();

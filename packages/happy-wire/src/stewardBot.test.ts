@@ -5,6 +5,10 @@ import {
     StewardBotLaunchRequestSchema,
     StewardBotListResponseSchema,
     StewardBotSessionBindingSchema,
+    StewardBotThreadContextReadRequestSchema,
+    StewardBotThreadContextResponseSchema,
+    StewardBotThreadContextSchema,
+    StewardBotThreadContextWriteRequestSchema,
     buildGlobalStewardSeedDefaults,
 } from './stewardBot';
 import { DelegateTaskInputSchema, DelegateTaskToolInputSchema } from './delegation';
@@ -64,6 +68,73 @@ describe('stewardBot wire contracts', () => {
             botId: GLOBAL_STEWARD_BOT_ID,
             requestId: 'req-1',
         })).toMatchObject({ botId: GLOBAL_STEWARD_BOT_ID, requestId: 'req-1' });
+
+        expect(StewardBotLaunchRequestSchema.parse({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            requestId: 'req-2',
+            goalProject: {
+                projectPath: '/goals/projects/happy',
+                title: 'Happy / Paws',
+                engineeringPath: '/code/happy',
+            },
+            attachedSessions: [{ sessionId: 'sess-1', title: 'Prior discussion' }],
+            threadTitle: 'M2a Bot upgrades',
+        })).toMatchObject({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            goalProject: { title: 'Happy / Paws', engineeringPath: '/code/happy' },
+            attachedSessions: [{ sessionId: 'sess-1', title: 'Prior discussion' }],
+            threadTitle: 'M2a Bot upgrades',
+        });
+    });
+
+    it('validates Layer 2 thread context schemas and target exclusivity', () => {
+        expect(StewardBotThreadContextReadRequestSchema.safeParse({
+            sessionId: 'sess-123',
+            botId: GLOBAL_STEWARD_BOT_ID,
+        }).success).toBe(true);
+
+        expect(StewardBotThreadContextReadRequestSchema.safeParse({
+            sessionId: 'sess-123',
+            scopePath: '/goals/projects/happy',
+        }).success).toBe(true);
+
+        // Must reject missing or dual target, or traversal sessionIds.
+        expect(StewardBotThreadContextReadRequestSchema.safeParse({
+            sessionId: 'sess-123',
+            botId: GLOBAL_STEWARD_BOT_ID,
+            scopePath: '/goals/projects/happy',
+        }).success).toBe(false);
+        expect(StewardBotThreadContextReadRequestSchema.safeParse({
+            sessionId: '../escape',
+            botId: GLOBAL_STEWARD_BOT_ID,
+        }).success).toBe(false);
+
+        expect(StewardBotThreadContextWriteRequestSchema.parse({
+            sessionId: 'sess-123',
+            botId: GLOBAL_STEWARD_BOT_ID,
+            goalProject: null,
+            attachedSessions: [{ sessionId: 'other-1', title: 'Ref chat' }],
+        })).toMatchObject({
+            sessionId: 'sess-123',
+            goalProject: null,
+            attachedSessions: [{ sessionId: 'other-1', title: 'Ref chat' }],
+        });
+
+        const parsedContext = StewardBotThreadContextSchema.parse({
+            sessionId: 'sess-123',
+            updatedAt: 42,
+        });
+        expect(parsedContext).toEqual({
+            sessionId: 'sess-123',
+            goalProject: null,
+            attachedSessions: [],
+            updatedAt: 42,
+        });
+
+        expect(StewardBotThreadContextResponseSchema.safeParse({
+            success: true,
+            context: parsedContext,
+        }).success).toBe(true);
     });
 
     it('enforces explicit intent and mutual exclusion for reuseWorkspaceFromTaskId', () => {

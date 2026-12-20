@@ -137,4 +137,159 @@ describe('globalBotService', () => {
         const authorized = await service.authorizeBotScope(GLOBAL_STEWARD_BOT_ID);
         expect(authorized).toMatchObject({ name: '大总管', avatar: 'steward' });
     });
+
+    it('authorizes goal-first-ops project on launch, prefers its engineeringPath as cwd, and persists Layer 2 thread context', async () => {
+        const root = await makeTempDir();
+        const fallbackHome = await makeTempDir();
+        const repoDir = await makeTempDir();
+        const projectArchive = await makeTempDir();
+        const spawn = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'sess-bound-1' });
+
+        const service = createGlobalStewardBotService({
+            botsRoot: root,
+            defaultWorkingDirectory: fallbackHome,
+            spawn,
+            authorizeGoalProject: async ({ projectPath }) => (
+                projectPath === projectArchive
+                    ? {
+                        projectPath: projectArchive,
+                        title: 'Happy / Paws',
+                        engineeringPath: repoDir,
+                    }
+                    : null
+            ),
+            authorizeProjectScope: async (scopePath) => (
+                scopePath === projectArchive
+                    ? {
+                        scopePath: projectArchive,
+                        defaultGoalProject: {
+                            projectPath: projectArchive,
+                            title: 'Happy / Paws',
+                            engineeringPath: repoDir,
+                        },
+                    }
+                    : null
+            ),
+        });
+
+        // Unauthorized goal project fails closed without spawning.
+        const rejected = await service.launch({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            requestId: 'req-unauth-proj',
+            goalProject: { projectPath: '/etc/evil', title: 'Evil' },
+        });
+        expect(rejected.success).toBe(false);
+        expect(spawn).not.toHaveBeenCalled();
+
+        // Authorized goal project resolves spawn directory to engineeringPath and persists Layer 2 context.
+        const launched = await service.launch({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            requestId: 'req-auth-proj',
+            goalProject: { projectPath: projectArchive, title: 'Client Title Ignored' },
+            attachedSessions: [
+                { sessionId: 'prior-1', title: 'Prototype discussion' },
+                { sessionId: 'prior-1', title: 'Duplicate' },
+            ],
+            threadTitle: 'M2a Bot upgrades',
+        });
+        expect(launched.success).toBe(true);
+        expect(spawn).toHaveBeenCalledTimes(1);
+        expect(spawn.mock.calls[0][0]).toMatchObject({
+            directory: await import('node:fs/promises').then(fs => fs.realpath(repoDir)),
+            stewardBotBinding: {
+                botId: GLOBAL_STEWARD_BOT_ID,
+                goalProject: { projectPath: projectArchive, title: 'Happy / Paws', engineeringPath: repoDir },
+                attachedSessions: [{ sessionId: 'prior-1', title: 'Prototype discussion' }],
+                threadTitle: 'M2a Bot upgrades',
+            },
+        });
+
+        const readGlobal = await service.threadContextRead({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            sessionId: 'sess-bound-1',
+        });
+        expect(readGlobal.success).toBe(true);
+        if (!readGlobal.success) return;
+        expect(readGlobal.context).toMatchObject({
+            sessionId: 'sess-bound-1',
+            goalProject: { projectPath: projectArchive, title: 'Happy / Paws', engineeringPath: repoDir },
+            attachedSessions: [{ sessionId: 'prior-1', title: 'Prototype discussion' }],
+            threadTitle: 'M2a Bot upgrades',
+        });
+
+        // Partial update preserves goalProject while updating attachedSessions (and excludes self).
+        const patched = await service.threadContextWrite({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            sessionId: 'sess-bound-1',
+            attachedSessions: [
+                { sessionId: 'sess-bound-1', title: 'Self should drop' },
+                { sessionId: 'prior-2', title: 'Review thread' },
+            ],
+        });
+        expect(patched.success).toBe(true);
+        if (!patched.success) return;
+        expect(patched.context.goalProject?.title).toBe('Happy / Paws');
+        expect(patched.context.attachedSessions).toEqual([{ sessionId: 'prior-2', title: 'Review thread' }]);
+
+        // Unbinding goalProject clears Layer 2 project cleanly.
+        const unbound = await service.threadContextWrite({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            sessionId: 'sess-bound-1',
+            goalProject: null,
+        });
+        expect(unbound.success).toBe(true);
+        if (!unbound.success) return;
+        expect(unbound.context.goalProject).toBeNull();
+        expect(unbound.context.attachedSessions).toEqual([{ sessionId: 'prior-2', title: 'Review thread' }]);
+
+        // Project-scoped Steward Bot defaults to its own project and allows attaching sessions.
+        const projectRead = await service.threadContextRead({
+            scopePath: projectArchive,
+            sessionId: 'proj-sess-1',
+        });
+        expect(projectRead.success).toBe(true);
+        if (!projectRead.success) return;
+        expect(projectRead.context.goalProject?.title).toBe('Happy / Paws');
+
+        // Unauthorized project scope fails closed.
+        const badScope = await service.threadContextRead({
+            scopePath: fallbackHome,
+            sessionId: 'proj-sess-1',
+        });
+        expect(badScope.success).toBe(false);
+
+        // Thread session authorization fails closed when sessionId does not belong to the requested scope.
+        const guardedService = createGlobalStewardBotService({
+            botsRoot: root,
+            defaultWorkingDirectory: fallbackHome,
+            spawn,
+            authorizeThreadSession: async ({ sessionId, botId }) => (
+                sessionId === 'sess-bound-1' && botId === GLOBAL_STEWARD_BOT_ID
+            ),
+        });
+        const allowedRead = await guardedService.threadContextRead({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            sessionId: 'sess-bound-1',
+        });
+        expect(allowedRead.success).toBe(true);
+
+        const forbiddenRead = await guardedService.threadContextRead({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            sessionId: 'other-session-999',
+        });
+        expect(forbiddenRead.success).toBe(false);
+        if (!forbiddenRead.success) {
+            expect(forbiddenRead.code).toBe('FORBIDDEN');
+        }
+
+        const forbiddenWrite = await guardedService.threadContextWrite({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            sessionId: 'other-session-999',
+            attachedSessions: [{ sessionId: 'prior-1' }],
+        });
+        expect(forbiddenWrite.success).toBe(false);
+        if (!forbiddenWrite.success) {
+            expect(forbiddenWrite.code).toBe('FORBIDDEN');
+        }
+    });
 });

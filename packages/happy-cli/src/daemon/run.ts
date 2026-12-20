@@ -46,7 +46,7 @@ import { createProjectGoalRuntime } from './projectGoalRuntime';
 import { createGlobalStewardBotService, type GlobalStewardBotService } from './steward/globalBotService';
 import { createStewardService, type StewardService } from './steward/service';
 import { STEWARD_BOT_BINDING_ENV, STEWARD_BOT_SCOPE_ENV } from './stewardBotContext';
-import { isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
+import { getRecordedStewardBotScope, isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
 import { discoverRoots as discoverGoalRoots, readProjects as readGoalProjects } from '@/modules/goalBoard/catalog';
 import { createMotionSessionResolver } from './motionSessionAuthority';
 import { projectConversationIndexScope } from './projectConversationIndex';
@@ -997,7 +997,11 @@ export async function startDaemon(): Promise<void> {
         && launchResult.type === 'success'
         && launchResult.sessionId
       ) {
-        await recordStewardBotIdentity({ sessionId: launchResult.sessionId }).catch(() => undefined);
+        const canonicalScope = await fs.realpath(options.stewardBotScopePath).catch(() => options.stewardBotScopePath);
+        await recordStewardBotIdentity({
+          sessionId: launchResult.sessionId,
+          scopePath: canonicalScope,
+        }).catch(() => undefined);
       }
       return (options.crossAgentHistory || options.beforeConversationSpawn) && launchResult.type === 'error' && !continuationWorkerDispatched
         ? { ...launchResult, notDispatched: true } : launchResult;
@@ -1357,7 +1361,11 @@ export async function startDaemon(): Promise<void> {
               const candidate = await fs.realpath(metadata.goalBoard.featurePath.trim());
               const roots = await discoverGoalRoots(process.cwd(), os.homedir());
               const projects = await readGoalProjects(roots);
-              const rawAllowed = projects.flatMap(project => [project.projectPath, ...project.features.map(feature => feature.featurePath)]);
+              const rawAllowed = projects.flatMap(project => [
+                project.projectPath,
+                ...(project.direct ? [project.direct.featurePath] : []),
+                ...project.features.map(feature => feature.featurePath),
+              ]);
               const allowed = new Set(await Promise.all(rawAllowed.map(entry => fs.realpath(entry).catch(() => entry))));
               if (allowed.has(candidate)) {
                 resumedStewardScope = candidate;
@@ -1378,6 +1386,7 @@ export async function startDaemon(): Promise<void> {
             sessionId: happySessionId,
             codexThreadId: metadata.codexThreadId,
             claudeSessionId: metadata.claudeSessionId,
+            scopePath: resumedStewardScope,
           });
         }
         // Do this only after metadata, cwd, Steward Bot authority, and (for a bound Codex account) the
@@ -1816,10 +1825,131 @@ export async function startDaemon(): Promise<void> {
       baseDir: join(configuration.happyHomeDir, 'steward', daemonAccountScope),
       hasStewardAssignment: (sessionId, logId) => delegationRuntime!.hasStewardAssignment(sessionId, logId),
     });
+    const resolveAuthorizedGoalProjects = async () => {
+      const roots = await discoverGoalRoots(process.cwd(), os.homedir());
+      return readGoalProjects(roots);
+    };
+    const canonicalizeExistingDir = async (rawPath?: string): Promise<string | undefined> => {
+      const trimmed = rawPath?.trim();
+      if (!trimmed) return undefined;
+      try {
+        const resolved = await fs.realpath(trimmed);
+        const info = await fs.lstat(resolved);
+        return info.isDirectory() ? resolved : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    const authorizeGoalProjectForBot = async (input: { projectPath: string; featurePath?: string }) => {
+      const candidateProject = await fs.realpath(input.projectPath.trim()).catch(() => null);
+      if (!candidateProject) return null;
+      const projects = await resolveAuthorizedGoalProjects().catch(() => []);
+      for (const project of projects) {
+        const realProject = await fs.realpath(project.projectPath).catch(() => project.projectPath);
+        if (realProject !== candidateProject) continue;
+        let resolvedFeaturePath: string | undefined;
+        let resolvedFeatureTitle: string | undefined;
+        if (input.featurePath?.trim()) {
+          const candidateFeature = await fs.realpath(input.featurePath.trim()).catch(() => null);
+          if (!candidateFeature) return null;
+          const allFeatures = [
+            ...(project.direct ? [project.direct] : []),
+            ...project.features,
+          ];
+          const matched = await Promise.all(allFeatures.map(async entry => ({
+            entry,
+            real: await fs.realpath(entry.featurePath).catch(() => entry.featurePath),
+          }))).then(rows => rows.find(row => row.real === candidateFeature));
+          if (!matched) return null;
+          resolvedFeaturePath = matched.real;
+          resolvedFeatureTitle = matched.entry.title;
+        }
+        const canonicalEngineering = await canonicalizeExistingDir(project.engineeringPath);
+        return {
+          projectPath: realProject,
+          title: project.title,
+          ...(resolvedFeaturePath ? { featurePath: resolvedFeaturePath } : {}),
+          ...(resolvedFeatureTitle ? { featureTitle: resolvedFeatureTitle } : {}),
+          ...(canonicalEngineering ? { engineeringPath: canonicalEngineering } : {}),
+        };
+      }
+      return null;
+    };
+    const authorizeProjectScopeForBot = async (scopePath: string) => {
+      const candidate = await fs.realpath(scopePath.trim()).catch(() => null);
+      if (!candidate) return null;
+      const projects = await resolveAuthorizedGoalProjects().catch(() => []);
+      for (const project of projects) {
+        const realProject = await fs.realpath(project.projectPath).catch(() => project.projectPath);
+        const canonicalEngineering = await canonicalizeExistingDir(project.engineeringPath);
+        if (realProject === candidate) {
+          return {
+            scopePath: realProject,
+            defaultGoalProject: {
+              projectPath: realProject,
+              title: project.title,
+              ...(canonicalEngineering ? { engineeringPath: canonicalEngineering } : {}),
+            },
+          };
+        }
+        const featureEntries = [
+          ...(project.direct ? [project.direct] : []),
+          ...project.features,
+        ];
+        for (const feature of featureEntries) {
+          const realFeature = await fs.realpath(feature.featurePath).catch(() => feature.featurePath);
+          if (realFeature === candidate) {
+            return {
+              scopePath: realFeature,
+              defaultGoalProject: {
+                projectPath: realProject,
+                title: project.title,
+                featurePath: realFeature,
+                featureTitle: feature.title,
+                ...(canonicalEngineering ? { engineeringPath: canonicalEngineering } : {}),
+              },
+            };
+          }
+        }
+      }
+      return null;
+    };
+    const authorizeThreadSessionForBot = async (input: { sessionId: string; botId?: string; scopePath: string }): Promise<boolean> => {
+      const tracked = findTrackedSessionById(input.sessionId);
+      const trackedMeta = tracked?.happySessionMetadataFromLocalWebhook;
+      if (trackedMeta) {
+        if (trackedMeta.delegatedTask || trackedMeta.parentSessionId || trackedMeta.application) {
+          return false;
+        }
+        if (input.botId) {
+          return trackedMeta.stewardBot?.scope === 'global' && trackedMeta.stewardBot.botId === input.botId;
+        }
+        if (trackedMeta.goalBoard?.stewardBot !== true || Boolean(trackedMeta.stewardBot)) {
+          return false;
+        }
+        const trackedFeature = trackedMeta.goalBoard.featurePath?.trim();
+        if (!trackedFeature) return false;
+        const [realTracked, realExpected] = await Promise.all([
+          fs.realpath(trackedFeature).catch(() => null),
+          fs.realpath(input.scopePath).catch(() => input.scopePath),
+        ]);
+        return Boolean(realTracked && realTracked === realExpected);
+      }
+      const recordedScope = await getRecordedStewardBotScope(input.sessionId).catch(() => null);
+      if (!recordedScope) return false;
+      const [realRecorded, realExpected] = await Promise.all([
+        fs.realpath(recordedScope).catch(() => recordedScope),
+        fs.realpath(input.scopePath).catch(() => input.scopePath),
+      ]);
+      return realRecorded === realExpected;
+    };
     globalStewardBotService = createGlobalStewardBotService({
       botsRoot: join(configuration.happyHomeDir, 'bots', daemonAccountScope),
-      defaultWorkingDirectory: process.cwd() === '/' ? os.homedir() : process.cwd(),
+      defaultWorkingDirectory: os.homedir(),
       spawn: spawnSession,
+      authorizeGoalProject: authorizeGoalProjectForBot,
+      authorizeProjectScope: authorizeProjectScopeForBot,
+      authorizeThreadSession: authorizeThreadSessionForBot,
     });
     const nativeHooks = createOwnerNativeSessionHooks({
       serverUrl: configuration.serverUrl, credentials, machine,

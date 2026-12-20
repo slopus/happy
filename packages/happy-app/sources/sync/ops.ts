@@ -664,6 +664,58 @@ export async function machineLaunchStewardBot(
     }
 }
 
+export async function machineReadStewardBotThreadContext(
+    machineId: string,
+    input: import('@slopus/happy-wire').StewardBotThreadContextReadRequest,
+): Promise<import('@slopus/happy-wire').StewardBotThreadContextResponse> {
+    const { StewardBotThreadContextResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotThreadContextReadRequest>(
+            machineId,
+            'stewardBotThreadContextRead',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = StewardBotThreadContextResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bot thread context response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to read Steward Bot thread context',
+        };
+    }
+}
+
+export async function machineWriteStewardBotThreadContext(
+    machineId: string,
+    input: import('@slopus/happy-wire').StewardBotThreadContextWriteRequest,
+): Promise<import('@slopus/happy-wire').StewardBotThreadContextResponse> {
+    const { StewardBotThreadContextResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotThreadContextWriteRequest>(
+            machineId,
+            'stewardBotThreadContextWrite',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = StewardBotThreadContextResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bot thread context write response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to update Steward Bot thread context',
+        };
+    }
+}
+
 /** Every final process launch goes through here; grants never enter persisted App state. */
 async function machineStartSession(
     machineId: string,

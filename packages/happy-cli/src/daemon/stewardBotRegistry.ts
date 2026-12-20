@@ -18,6 +18,7 @@ interface StewardBotRegistryData {
     sessionIds: string[];
     codexThreadIds: string[];
     claudeSessionIds: string[];
+    sessionScopes?: Record<string, string>;
 }
 
 interface LockOwner {
@@ -167,15 +168,20 @@ async function readRegistryStrict(filePath: string): Promise<StewardBotRegistryD
         }
         const parsed = JSON.parse(buffer.subarray(0, offset).toString('utf8')) as Partial<StewardBotRegistryData>;
         const claudeIds = parsed.claudeSessionIds === undefined ? [] : parsed.claudeSessionIds;
+        const rawScopes = parsed.sessionScopes === undefined ? {} : parsed.sessionScopes;
         if (
             !parsed
             || parsed.version !== 1
             || !Array.isArray(parsed.sessionIds)
             || !Array.isArray(parsed.codexThreadIds)
             || !Array.isArray(claudeIds)
+            || !rawScopes
+            || typeof rawScopes !== 'object'
+            || Array.isArray(rawScopes)
             || !parsed.sessionIds.every(item => typeof item === 'string' && item.trim().length > 0)
             || !parsed.codexThreadIds.every(item => typeof item === 'string' && item.trim().length > 0)
             || !claudeIds.every(item => typeof item === 'string' && item.trim().length > 0)
+            || !Object.entries(rawScopes).every(([k, v]) => k.trim().length > 0 && typeof v === 'string' && v.trim().length > 0)
         ) {
             throw new Error('Steward Bot session registry format is invalid.');
         }
@@ -184,6 +190,7 @@ async function readRegistryStrict(filePath: string): Promise<StewardBotRegistryD
             sessionIds: [...parsed.sessionIds],
             codexThreadIds: [...parsed.codexThreadIds],
             claudeSessionIds: [...claudeIds],
+            ...(Object.keys(rawScopes).length > 0 ? { sessionScopes: { ...rawScopes } } : {}),
         };
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
@@ -208,6 +215,7 @@ export async function recordStewardBotIdentity(input: {
     sessionId?: string;
     codexThreadId?: string;
     claudeSessionId?: string;
+    scopePath?: string;
     happyHomeDir?: string;
 }): Promise<void> {
     if (!input.sessionId?.trim() && !input.codexThreadId?.trim() && !input.claudeSessionId?.trim()) return;
@@ -217,14 +225,23 @@ export async function recordStewardBotIdentity(input: {
         // Fail CLOSED if the existing registry is corrupted — never wipe existing Steward Bot records!
         const existing = await readRegistryStrict(filePath);
         const current: StewardBotRegistryData = existing ?? { version: 1, sessionIds: [], codexThreadIds: [], claudeSessionIds: [] };
+        const trimmedSessionId = input.sessionId?.trim();
+        const trimmedScopePath = input.scopePath?.trim();
+        const currentScopes = current.sessionScopes ?? {};
+        const scopeChanged = Boolean(trimmedSessionId && trimmedScopePath && currentScopes[trimmedSessionId] !== trimmedScopePath);
+        const nextScopes = scopeChanged && trimmedSessionId && trimmedScopePath
+            ? { ...currentScopes, [trimmedSessionId]: trimmedScopePath }
+            : currentScopes;
         const next: StewardBotRegistryData = {
             version: 1,
             sessionIds: appendUnique(current.sessionIds, input.sessionId),
             codexThreadIds: appendUnique(current.codexThreadIds, input.codexThreadId),
             claudeSessionIds: appendUnique(current.claudeSessionIds, input.claudeSessionId),
+            ...(Object.keys(nextScopes).length > 0 ? { sessionScopes: nextScopes } : {}),
         };
         if (
             existing
+            && !scopeChanged
             && next.sessionIds.length === current.sessionIds.length
             && next.codexThreadIds.length === current.codexThreadIds.length
             && next.claudeSessionIds.length === current.claudeSessionIds.length
@@ -244,6 +261,21 @@ export async function recordStewardBotIdentity(input: {
             throw error;
         }
     });
+}
+
+/**
+ * Look up the daemon-recorded canonical scopePath for a Steward Bot sessionId.
+ * Fails CLOSED (throws) if the registry exists on disk but cannot be read/parsed.
+ */
+export async function getRecordedStewardBotScope(
+    sessionId: string,
+    happyHomeDir?: string,
+): Promise<string | null> {
+    const sid = sessionId.trim();
+    if (!sid) return null;
+    const data = await readRegistryStrict(registryPath(happyHomeDir));
+    if (!data?.sessionScopes) return null;
+    return data.sessionScopes[sid] ?? null;
 }
 
 /**

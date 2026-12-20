@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
+import { getRecordedStewardBotScope, isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
 
 describe('stewardBotRegistry', () => {
     const tempDirs: string[] = [];
@@ -25,9 +25,11 @@ describe('stewardBotRegistry', () => {
         expect(await isRecordedStewardBotIdentity({ sessionId: 'bot-1', happyHomeDir: home })).toBe(true);
         expect(await isRecordedStewardBotIdentity({ codexThreadId: 'thread-bot-1', happyHomeDir: home })).toBe(false);
 
-        await recordStewardBotIdentity({ sessionId: 'bot-1', codexThreadId: 'thread-bot-1', claudeSessionId: 'claude-uuid-1', happyHomeDir: home });
+        await recordStewardBotIdentity({ sessionId: 'bot-1', codexThreadId: 'thread-bot-1', claudeSessionId: 'claude-uuid-1', scopePath: '/home/.happy/bots/global-steward', happyHomeDir: home });
         expect(await isRecordedStewardBotIdentity({ codexThreadId: 'thread-bot-1', happyHomeDir: home })).toBe(true);
         expect(await isRecordedStewardBotIdentity({ claudeSessionId: 'claude-uuid-1', happyHomeDir: home })).toBe(true);
+        expect(await getRecordedStewardBotScope('bot-1', home)).toBe('/home/.happy/bots/global-steward');
+        expect(await getRecordedStewardBotScope('ordinary-2', home)).toBeNull();
         expect(await isRecordedStewardBotIdentity({ sessionId: 'ordinary-2', codexThreadId: 'thread-ordinary', claudeSessionId: 'claude-ordinary', happyHomeDir: home })).toBe(false);
     });
 

@@ -36,9 +36,15 @@ import {
     getStewardBotAvatar,
     getStewardBotDisplayName,
     getStewardBotDriverLabel,
+    pathBasename,
 } from './stewardBotUtils';
+import { useStewardBotThreadContext } from './useStewardBotThreadContext';
+import {
+    AttachSessionsPickerModal,
+    GoalProjectPickerModal,
+} from './StewardBotContextPickers';
 
-type WorkbenchTab = 'home' | 'memory' | 'workers';
+type WorkbenchTab = 'home' | 'links' | 'memory' | 'workers';
 type DocKind = 'memory' | 'soul';
 
 const EXECUTORS: ReadonlyArray<{ id: GoalAuthorAgent; label: string }> = [
@@ -65,10 +71,12 @@ export interface StewardBotWorkbenchProps {
 }
 
 /**
- * Orca-inspired dedicated right workbench for Steward Bot sessions:
- * - Home: Bot identity + live Matters (Needs you -> In progress -> Done) + Automations
- * - Soul & Memory: Online SOUL.md / MEMORY.md editor with optimistic expectedRevision save
- * - Workers: All managed delegated & linked child sessions for one-click inspection
+ * Orca-aligned dedicated right workbench for Steward Bot sessions:
+ * - Home: Bot identity + current mounted context summary + ranked Matters + Automations
+ * - Context (关联): Layer 2 dynamic bindings (goal-first-ops project & attached Paws sessions)
+ * - Memory (记忆): Transparent 2-layer architecture — editable Layer 1 (SOUL/MEMORY, 1 copy)
+ *   clearly separated from read-only Layer 2 mounted context
+ * - Workers (子会话): All managed delegated & linked child sessions for one-click inspection
  */
 export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
     session,
@@ -96,6 +104,9 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
     const [soulDraft, setSoulDraft] = React.useState('');
     const [memoryDraft, setMemoryDraft] = React.useState('');
 
+    const [projectPickerOpen, setProjectPickerOpen] = React.useState(false);
+    const [sessionsPickerOpen, setSessionsPickerOpen] = React.useState(false);
+
     const globalBotBinding = session.metadata?.stewardBot;
     const projectScopePath = session.metadata?.goalBoard?.featurePath;
     const machineId = session.metadata?.machineId ?? null;
@@ -104,6 +115,11 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
     const loadSeqRef = React.useRef(0);
     const targetKeyRef = React.useRef(targetKey);
     targetKeyRef.current = targetKey;
+
+    const threadCtx = useStewardBotThreadContext(session);
+    const boundProject = threadCtx.context?.goalProject ?? null;
+    const attachedSessions = threadCtx.context?.attachedSessions ?? [];
+    const linkCount = (boundProject ? 1 : 0) + attachedSessions.length;
 
     React.useEffect(() => {
         aliveRef.current = true;
@@ -297,11 +313,14 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
         statusLine = t('stewardBot.statusRunning', { count: runningCount });
     }
 
+    const canEditLinks = !offline && threadCtx.supportsContextRpc && !threadCtx.saving;
+
     return (
         <View style={styles.root} testID="steward-bot-workbench">
             <View style={styles.tabBar}>
                 {([
                     { key: 'home', label: t('stewardBot.tabHome') },
+                    { key: 'links', label: linkCount > 0 ? `${t('stewardBot.tabLinks')} (${linkCount})` : t('stewardBot.tabLinks') },
                     { key: 'memory', label: t('stewardBot.tabMemory') },
                     { key: 'workers', label: workers.length > 0 ? `${t('stewardBot.tabWorkers')} (${workers.length})` : t('stewardBot.tabWorkers') },
                 ] as const).map(tab => {
@@ -349,6 +368,46 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                                 >
                                     <Ionicons name="settings-outline" size={17} color={theme.colors.textSecondary} />
                                 </Pressable>
+                            </View>
+                        </View>
+
+                        <View
+                            style={[styles.card, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}
+                            testID="steward-bot-home-context-summary"
+                        >
+                            <View style={styles.sectionHeader}>
+                                <Text style={styles.sectionTitle}>{t('stewardBot.contextSummaryTitle')}</Text>
+                                <Pressable
+                                    accessibilityRole="button"
+                                    onPress={() => setActiveTab('links')}
+                                    testID="steward-bot-home-manage-links"
+                                    style={({ pressed }) => [styles.smallLinkBtn, pressed && { opacity: 0.7 }]}
+                                >
+                                    <Text style={styles.linkText}>{t('stewardBot.contextManageAction')}</Text>
+                                </Pressable>
+                            </View>
+                            <View style={styles.summaryRow}>
+                                <Ionicons
+                                    name={boundProject ? 'folder-open-outline' : 'folder-outline'}
+                                    size={15}
+                                    color={boundProject ? theme.colors.accent : theme.colors.textSecondary}
+                                />
+                                <Text numberOfLines={1} style={styles.summaryText}>
+                                    {boundProject ? boundProject.title : t('stewardBot.contextUnboundProject')}
+                                </Text>
+                                {boundProject?.engineeringPath ? (
+                                    <Text numberOfLines={1} style={styles.monoChip}>
+                                        {pathBasename(boundProject.engineeringPath)}
+                                    </Text>
+                                ) : null}
+                            </View>
+                            <View style={styles.summaryRow}>
+                                <Ionicons name="chatbubbles-outline" size={15} color={theme.colors.textSecondary} />
+                                <Text numberOfLines={1} style={styles.metaText}>
+                                    {attachedSessions.length > 0
+                                        ? t('stewardBot.contextBoundSessionsCount', { count: attachedSessions.length })
+                                        : t('stewardBot.contextNoSessions')}
+                                </Text>
                             </View>
                         </View>
 
@@ -425,8 +484,138 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                     </>
                 ) : null}
 
+                {activeTab === 'links' ? (
+                    <View style={styles.section} testID="steward-bot-links-panel">
+                        <View style={[styles.card, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
+                            <View style={styles.sectionHeader}>
+                                <Text style={styles.sectionTitle}>{t('stewardBot.contextProjectCardTitle')}</Text>
+                                {threadCtx.isGlobalBot ? (
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        disabled={!canEditLinks}
+                                        onPress={() => setProjectPickerOpen(true)}
+                                        testID="steward-bot-links-pick-project"
+                                        style={({ pressed }) => [
+                                            styles.smallLinkBtn,
+                                            pressed && { opacity: 0.7 },
+                                            !canEditLinks && { opacity: 0.45 },
+                                        ]}
+                                    >
+                                        <Text style={styles.linkText}>
+                                            {boundProject ? t('stewardBot.contextSwitchProject') : t('stewardBot.contextBindProject')}
+                                        </Text>
+                                    </Pressable>
+                                ) : null}
+                            </View>
+                            <Text style={styles.metaText}>{t('stewardBot.contextProjectCardHint')}</Text>
+
+                            {boundProject ? (
+                                <View style={[styles.boundBox, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
+                                    <View style={styles.matterTop}>
+                                        <Text numberOfLines={1} style={styles.matterTitle}>{boundProject.title}</Text>
+                                        {threadCtx.isGlobalBot ? (
+                                            <Pressable
+                                                accessibilityRole="button"
+                                                disabled={!canEditLinks}
+                                                onPress={() => { void threadCtx.updateContext({ goalProject: null }); }}
+                                                testID="steward-bot-links-unbind-project"
+                                                style={({ pressed }) => [styles.smallLinkBtn, pressed && { opacity: 0.7 }]}
+                                            >
+                                                <Text style={[styles.linkText, { color: theme.colors.textDestructive }]}>
+                                                    {t('stewardBot.contextUnbindProject')}
+                                                </Text>
+                                            </Pressable>
+                                        ) : null}
+                                    </View>
+                                    {boundProject.engineeringPath ? (
+                                        <Text numberOfLines={2} style={styles.monoDetail}>{boundProject.engineeringPath}</Text>
+                                    ) : null}
+                                    <Text numberOfLines={2} style={styles.monoDetail}>{boundProject.projectPath}</Text>
+                                </View>
+                            ) : (
+                                <View style={[styles.boundBox, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
+                                    <Text style={styles.metaText}>{t('stewardBot.contextUnboundProject')}</Text>
+                                </View>
+                            )}
+                        </View>
+
+                        <View style={[styles.card, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
+                            <View style={styles.sectionHeader}>
+                                <Text style={styles.sectionTitle}>{t('stewardBot.contextSessionsCardTitle')}</Text>
+                                <Pressable
+                                    accessibilityRole="button"
+                                    disabled={!canEditLinks}
+                                    onPress={() => setSessionsPickerOpen(true)}
+                                    testID="steward-bot-links-attach-sessions"
+                                    style={({ pressed }) => [
+                                        styles.smallLinkBtn,
+                                        pressed && { opacity: 0.7 },
+                                        !canEditLinks && { opacity: 0.45 },
+                                    ]}
+                                >
+                                    <Text style={styles.linkText}>{t('stewardBot.contextAttachSessions')}</Text>
+                                </Pressable>
+                            </View>
+                            <Text style={styles.metaText}>{t('stewardBot.contextSessionsCardHint')}</Text>
+
+                            {attachedSessions.length === 0 ? (
+                                <View style={[styles.boundBox, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
+                                    <Text style={styles.metaText}>{t('stewardBot.contextNoSessions')}</Text>
+                                </View>
+                            ) : (
+                                <View style={styles.listGap}>
+                                    {attachedSessions.map(item => (
+                                        <View
+                                            key={item.sessionId}
+                                            style={[styles.attachedRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}
+                                            testID={`steward-bot-attached-${item.sessionId}`}
+                                        >
+                                            <Pressable
+                                                accessibilityRole="button"
+                                                onPress={() => openTargetSession(item.sessionId)}
+                                                style={styles.attachedMain}
+                                            >
+                                                <Ionicons name="chatbubble-ellipses-outline" size={15} color={theme.colors.accent} />
+                                                <View style={styles.attachedMeta}>
+                                                    <Text numberOfLines={1} style={styles.matterTitle}>
+                                                        {item.title?.trim() || item.sessionId.slice(0, 8)}
+                                                    </Text>
+                                                    <Text numberOfLines={1} style={styles.monoDetail}>{item.sessionId}</Text>
+                                                </View>
+                                            </Pressable>
+                                            <Pressable
+                                                accessibilityRole="button"
+                                                accessibilityLabel={t('stewardBot.contextDetachSession')}
+                                                disabled={!canEditLinks}
+                                                onPress={() => {
+                                                    const next = attachedSessions.filter(entry => entry.sessionId !== item.sessionId);
+                                                    void threadCtx.updateContext({ attachedSessions: next });
+                                                }}
+                                                testID={`steward-bot-detach-${item.sessionId}`}
+                                                style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: theme.colors.surfacePressed }]}
+                                            >
+                                                <Ionicons name="close" size={16} color={theme.colors.textSecondary} />
+                                            </Pressable>
+                                        </View>
+                                    ))}
+                                </View>
+                            )}
+                        </View>
+
+                        {threadCtx.error ? <Text style={styles.errorText}>{threadCtx.error}</Text> : null}
+                    </View>
+                ) : null}
+
                 {activeTab === 'memory' ? (
                     <View style={styles.section}>
+                        <View
+                            style={[styles.layerBanner, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}
+                            testID="steward-bot-memory-layer1-banner"
+                        >
+                            <Text style={styles.sectionTitle}>{t('stewardBot.memoryLayer1Title')}</Text>
+                            <Text style={styles.metaText}>{t('stewardBot.memoryLayer1Desc')}</Text>
+                        </View>
+
                         <View style={[styles.docSwitcher, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
                             {([
                                 { key: 'memory', label: t('stewardBot.memoryTabMemory') },
@@ -490,6 +679,38 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                                     </Text>
                                     {isDirty ? <Text style={styles.dirtyText}>{t('stewardBot.dirtyNotice')}</Text> : null}
                                     {savedNotice && !isDirty ? <Text style={styles.savedText}>{t('stewardBot.savedNotice')}</Text> : null}
+                                </View>
+
+                                <View
+                                    style={[styles.layerBanner, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}
+                                    testID="steward-bot-memory-layer2-card"
+                                >
+                                    <View style={styles.sectionHeader}>
+                                        <Text style={styles.sectionTitle}>{t('stewardBot.memoryLayer2Title')}</Text>
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            onPress={() => setActiveTab('links')}
+                                            testID="steward-bot-memory-goto-links"
+                                            style={({ pressed }) => [styles.smallLinkBtn, pressed && { opacity: 0.7 }]}
+                                        >
+                                            <Text style={styles.linkText}>{t('stewardBot.memoryGoToLinks')}</Text>
+                                        </Pressable>
+                                    </View>
+                                    <Text style={styles.metaText}>{t('stewardBot.memoryLayer2Desc')}</Text>
+                                    <View style={styles.summaryRow}>
+                                        <Ionicons name="folder-outline" size={14} color={theme.colors.textSecondary} />
+                                        <Text numberOfLines={1} style={styles.summaryText}>
+                                            {boundProject ? boundProject.title : t('stewardBot.contextUnboundProject')}
+                                        </Text>
+                                    </View>
+                                    <View style={styles.summaryRow}>
+                                        <Ionicons name="chatbubbles-outline" size={14} color={theme.colors.textSecondary} />
+                                        <Text numberOfLines={1} style={styles.metaText}>
+                                            {attachedSessions.length > 0
+                                                ? t('stewardBot.contextBoundSessionsCount', { count: attachedSessions.length })
+                                                : t('stewardBot.contextNoSessions')}
+                                        </Text>
+                                    </View>
                                 </View>
 
                                 <View style={[styles.card, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
@@ -640,6 +861,22 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                     </View>
                 ) : null}
             </ScrollView>
+
+            <GoalProjectPickerModal
+                visible={projectPickerOpen}
+                machineId={machineId}
+                currentProject={boundProject}
+                onSelect={project => { void threadCtx.updateContext({ goalProject: project }); }}
+                onClose={() => setProjectPickerOpen(false)}
+            />
+            <AttachSessionsPickerModal
+                visible={sessionsPickerOpen}
+                currentSessionId={session.id}
+                machineId={machineId}
+                selectedSessions={attachedSessions}
+                onConfirm={next => { void threadCtx.updateContext({ attachedSessions: next }); }}
+                onClose={() => setSessionsPickerOpen(false)}
+            />
         </View>
     );
 });
@@ -652,7 +889,7 @@ const stylesheet = StyleSheet.create((theme) => ({
     tabBar: {
         flexDirection: 'row',
         gap: 4,
-        paddingHorizontal: 10,
+        paddingHorizontal: 8,
         paddingVertical: 8,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: theme.colors.divider,
@@ -662,13 +899,13 @@ const stylesheet = StyleSheet.create((theme) => ({
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 6,
-        paddingHorizontal: 6,
+        paddingHorizontal: 4,
         borderRadius: 8,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: 'transparent',
     },
     tabText: {
-        fontSize: 12,
+        fontSize: 11.5,
         color: theme.colors.textSecondary,
         ...Typography.default('semiBold'),
     },
@@ -677,14 +914,71 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     scrollContent: {
         padding: 12,
-        gap: 14,
+        gap: 12,
         paddingBottom: 28,
     },
     card: {
         borderRadius: 12,
         borderWidth: StyleSheet.hairlineWidth,
         padding: 12,
-        gap: 10,
+        gap: 8,
+    },
+    layerBanner: {
+        borderRadius: 10,
+        borderWidth: StyleSheet.hairlineWidth,
+        padding: 10,
+        gap: 5,
+    },
+    boundBox: {
+        borderRadius: 9,
+        borderWidth: StyleSheet.hairlineWidth,
+        padding: 10,
+        gap: 4,
+    },
+    attachedRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        borderRadius: 9,
+        borderWidth: StyleSheet.hairlineWidth,
+        paddingLeft: 10,
+        paddingRight: 4,
+        paddingVertical: 8,
+    },
+    attachedMain: {
+        flex: 1,
+        minWidth: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    attachedMeta: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+    },
+    summaryRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7,
+    },
+    summaryText: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 12.5,
+        color: theme.colors.text,
+        ...Typography.default('semiBold'),
+    },
+    monoChip: {
+        maxWidth: 110,
+        fontSize: 11,
+        color: theme.colors.textSecondary,
+        ...Typography.mono(),
+    },
+    monoDetail: {
+        fontSize: 11,
+        color: theme.colors.textSecondary,
+        ...Typography.mono(),
     },
     profileHead: {
         flexDirection: 'row',
@@ -728,6 +1022,7 @@ const stylesheet = StyleSheet.create((theme) => ({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
+        gap: 8,
     },
     sectionTitle: {
         fontSize: 12,
@@ -814,7 +1109,7 @@ const stylesheet = StyleSheet.create((theme) => ({
         alignItems: 'center',
     },
     mdEditor: {
-        minHeight: 220,
+        minHeight: 200,
         borderRadius: 10,
         borderWidth: StyleSheet.hairlineWidth,
         padding: 10,

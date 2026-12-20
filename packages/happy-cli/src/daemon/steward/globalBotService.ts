@@ -8,13 +8,17 @@ import {
     StewardBotIdSchema,
     StewardBotLaunchRequestSchema,
     StewardBotListRequestSchema,
+    StewardBotThreadContextReadRequestSchema,
+    StewardBotThreadContextWriteRequestSchema,
     buildGlobalStewardSeedDefaults,
     type GoalProjectStewardConfigData,
     type StewardBotConfigData,
     type StewardBotConfigResponse,
+    type StewardBotGoalProjectRef,
     type StewardBotLaunchResponse,
     type StewardBotListResponse,
     type StewardBotSummary,
+    type StewardBotThreadContextResponse,
 } from '@slopus/happy-wire';
 import {
     ensureStewardBotInitialized,
@@ -22,12 +26,28 @@ import {
     writeStewardBotConfig,
     type StewardBotFallbackMeta,
 } from '@/modules/goalBoard/stewardBotStore';
+import {
+    readStewardBotThreadContext,
+    sanitizeAttachedSessions,
+    writeStewardBotThreadContext,
+} from './threadContextStore';
 import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
+
+export interface AuthorizedProjectScope {
+    scopePath: string;
+    defaultGoalProject: StewardBotGoalProjectRef;
+}
 
 export interface GlobalStewardBotServiceOptions {
     botsRoot: string;
     defaultWorkingDirectory?: string;
     spawn: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
+    /** Fail-closed verifier that resolves a requested goal-first-ops project/feature into canonical metadata. */
+    authorizeGoalProject?: (input: { projectPath: string; featurePath?: string }) => Promise<StewardBotGoalProjectRef | null>;
+    /** Fail-closed verifier for project-scoped Steward Bot archive directories. */
+    authorizeProjectScope?: (scopePath: string) => Promise<AuthorizedProjectScope | null>;
+    /** Fail-closed verifier that binds a sessionId to the authorized bot/project scope before thread-context reads/writes. */
+    authorizeThreadSession?: (input: { sessionId: string; botId?: string; scopePath: string }) => Promise<boolean>;
 }
 
 export interface GlobalStewardBotService {
@@ -36,6 +56,8 @@ export interface GlobalStewardBotService {
     configRead(raw: unknown): Promise<StewardBotConfigResponse>;
     configWrite(raw: unknown): Promise<StewardBotConfigResponse>;
     launch(raw: unknown): Promise<StewardBotLaunchResponse>;
+    threadContextRead(raw: unknown): Promise<StewardBotThreadContextResponse>;
+    threadContextWrite(raw: unknown): Promise<StewardBotThreadContextResponse>;
     authorizeBotScope(botId: string): Promise<{ scopePath: string; name: string; avatar: StewardBotSummary['avatar'] } | null>;
 }
 
@@ -114,7 +136,17 @@ async function resolveExistingDirectory(target: string): Promise<string | null> 
 
 export function createGlobalStewardBotService(options: GlobalStewardBotServiceOptions): GlobalStewardBotService {
     const configuredRoot = resolve(options.botsRoot);
-    const launchDedupe = new Map<string, { fingerprint: string; promise: Promise<StewardBotLaunchResponse> }>();
+    const launchDedupe = new Map<string, { fingerprint: string; inFlight: boolean; promise: Promise<StewardBotLaunchResponse> }>();
+
+    function pruneCompletedDedupeEntries(): void {
+        if (launchDedupe.size <= 128) return;
+        for (const [key, entry] of launchDedupe.entries()) {
+            if (!entry.inFlight) {
+                launchDedupe.delete(key);
+                if (launchDedupe.size <= 128) break;
+            }
+        }
+    }
 
     async function ensureBotsRoot(): Promise<string> {
         await mkdir(configuredRoot, { recursive: true, mode: 0o700 });
@@ -294,9 +326,16 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
             if (!parsed.success) {
                 return { success: false, error: 'Invalid stewardBotLaunch request.' };
             }
-            const { botId, requestId, agent, directory, language } = parsed.data;
+            const { botId, requestId, agent, directory, goalProject, attachedSessions, threadTitle, language } = parsed.data;
             const fingerprint = createHash('sha256')
-                .update(JSON.stringify([botId, agent ?? null, directory ?? null]))
+                .update(JSON.stringify([
+                    botId,
+                    agent ?? null,
+                    directory ?? null,
+                    goalProject ?? null,
+                    attachedSessions ?? null,
+                    threadTitle ?? null,
+                ]))
                 .digest('hex');
 
             const existing = launchDedupe.get(requestId);
@@ -307,24 +346,53 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                 return existing.promise;
             }
 
+            const dedupeEntry: { fingerprint: string; inFlight: boolean; promise: Promise<StewardBotLaunchResponse> } = {
+                fingerprint,
+                inFlight: true,
+                promise: Promise.resolve({ success: false, error: 'Uninitialized' }),
+            };
+            const deleteIfCurrent = () => {
+                if (launchDedupe.get(requestId) === dedupeEntry) {
+                    launchDedupe.delete(requestId);
+                }
+            };
             const run = (async (): Promise<StewardBotLaunchResponse> => {
                 try {
                     const scopePath = await resolveBotScopeDir(botId, botId === GLOBAL_STEWARD_BOT_ID);
                     if (!scopePath) {
+                        deleteIfCurrent();
                         return { success: false, error: `Steward Bot "${botId}" was not found.` };
                     }
+                    let authorizedGoalProject: StewardBotGoalProjectRef | undefined;
+                    if (goalProject) {
+                        if (!options.authorizeGoalProject) {
+                            deleteIfCurrent();
+                            return { success: false, error: 'Goal First project binding is not enabled on this daemon.' };
+                        }
+                        const verifiedProject = await options.authorizeGoalProject({
+                            projectPath: goalProject.projectPath,
+                            featurePath: goalProject.featurePath,
+                        });
+                        if (!verifiedProject) {
+                            deleteIfCurrent();
+                            return { success: false, error: 'Selected Goal First project is unavailable or unauthorized.' };
+                        }
+                        authorizedGoalProject = verifiedProject;
+                    }
+
                     const config = await ensureStewardBotInitialized(scopePath, buildFallbackMeta(botId, language));
                     const targetAgent = agent ?? config.profile.defaultAgent;
                     let spawnDir = scopePath;
                     if (directory) {
                         const resolvedExplicit = await resolveExistingDirectory(directory);
                         if (!resolvedExplicit) {
-                            launchDedupe.delete(requestId);
+                            deleteIfCurrent();
                             return { success: false, error: 'Requested working directory must be an existing absolute directory.' };
                         }
                         spawnDir = resolvedExplicit;
                     } else {
                         const candidateDirs = [
+                            authorizedGoalProject?.engineeringPath,
                             config.profile.engineeringPath,
                             options.defaultWorkingDirectory,
                             scopePath,
@@ -339,6 +407,8 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                         }
                     }
 
+                    const cleanAttached = sanitizeAttachedSessions('', attachedSessions);
+                    const cleanThreadTitle = threadTitle?.trim() || undefined;
                     const summary = toSummary(botId, config);
                     const result = await options.spawn({
                         directory: spawnDir,
@@ -350,6 +420,9 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                             name: summary.name,
                             avatar: summary.avatar,
                             scopePath,
+                            ...(authorizedGoalProject ? { goalProject: authorizedGoalProject } : {}),
+                            ...(cleanAttached.length > 0 ? { attachedSessions: cleanAttached } : {}),
+                            ...(cleanThreadTitle ? { threadTitle: cleanThreadTitle } : {}),
                         },
                         approvedNewDirectoryCreation: false,
                     });
@@ -357,8 +430,15 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                         const message = result.type === 'error'
                             ? result.errorMessage
                             : 'Failed to launch Steward Bot session.';
-                        launchDedupe.delete(requestId);
+                        deleteIfCurrent();
                         return { success: false, error: message };
+                    }
+                    if (authorizedGoalProject || cleanAttached.length > 0 || cleanThreadTitle) {
+                        await writeStewardBotThreadContext(scopePath, result.sessionId, {
+                            ...(authorizedGoalProject ? { goalProject: authorizedGoalProject } : {}),
+                            ...(cleanAttached.length > 0 ? { attachedSessions: cleanAttached } : {}),
+                            ...(cleanThreadTitle ? { threadTitle: cleanThreadTitle } : {}),
+                        });
                     }
                     return {
                         success: true,
@@ -366,20 +446,150 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                         bot: summary,
                     };
                 } catch (error) {
-                    launchDedupe.delete(requestId);
+                    deleteIfCurrent();
                     return {
                         success: false,
                         error: error instanceof Error ? error.message : 'Failed to launch Steward Bot.',
                     };
+                } finally {
+                    dedupeEntry.inFlight = false;
+                    pruneCompletedDedupeEntries();
                 }
             })();
 
-            launchDedupe.set(requestId, { fingerprint, promise: run });
-            if (launchDedupe.size > 128) {
-                const oldest = launchDedupe.keys().next().value;
-                if (oldest) launchDedupe.delete(oldest);
-            }
+            dedupeEntry.promise = run;
+            launchDedupe.set(requestId, dedupeEntry);
+            pruneCompletedDedupeEntries();
             return run;
+        },
+
+        async threadContextRead(raw: unknown): Promise<StewardBotThreadContextResponse> {
+            const parsed = StewardBotThreadContextReadRequestSchema.safeParse(raw);
+            if (!parsed.success) {
+                return { success: false, code: 'INVALID', error: 'Invalid stewardBotThreadContextRead request.' };
+            }
+            try {
+                let targetScopePath: string | null = null;
+                let fallbackGoalProject: StewardBotGoalProjectRef | null = null;
+                if (parsed.data.botId) {
+                    targetScopePath = await resolveBotScopeDir(parsed.data.botId, parsed.data.botId === GLOBAL_STEWARD_BOT_ID);
+                    if (!targetScopePath) {
+                        return { success: false, code: 'NOT_FOUND', error: `Steward Bot "${parsed.data.botId}" was not found.` };
+                    }
+                    if (parsed.data.botId === GLOBAL_STEWARD_BOT_ID) {
+                        await ensureStewardBotInitialized(targetScopePath, buildFallbackMeta(parsed.data.botId));
+                    }
+                } else if (parsed.data.scopePath) {
+                    if (!options.authorizeProjectScope) {
+                        return { success: false, code: 'FORBIDDEN', error: 'Project Steward scope authorization is unavailable.' };
+                    }
+                    const authorized = await options.authorizeProjectScope(parsed.data.scopePath);
+                    if (!authorized) {
+                        return { success: false, code: 'FORBIDDEN', error: 'Unauthorized Steward Bot scope.' };
+                    }
+                    targetScopePath = authorized.scopePath;
+                    fallbackGoalProject = authorized.defaultGoalProject;
+                }
+                if (!targetScopePath) {
+                    return { success: false, code: 'NOT_FOUND', error: 'Steward Bot scope was not found.' };
+                }
+                if (options.authorizeThreadSession) {
+                    const allowed = await options.authorizeThreadSession({
+                        sessionId: parsed.data.sessionId,
+                        ...(parsed.data.botId ? { botId: parsed.data.botId } : {}),
+                        scopePath: targetScopePath,
+                    });
+                    if (!allowed) {
+                        return { success: false, code: 'FORBIDDEN', error: 'Session does not belong to this Steward Bot scope.' };
+                    }
+                }
+                const context = await readStewardBotThreadContext(targetScopePath, parsed.data.sessionId, fallbackGoalProject);
+                return { success: true, context };
+            } catch (error) {
+                return {
+                    success: false,
+                    code: 'INVALID',
+                    error: error instanceof Error ? error.message : 'Failed to read Steward Bot thread context.',
+                };
+            }
+        },
+
+        async threadContextWrite(raw: unknown): Promise<StewardBotThreadContextResponse> {
+            const parsed = StewardBotThreadContextWriteRequestSchema.safeParse(raw);
+            if (!parsed.success) {
+                return { success: false, code: 'INVALID', error: 'Invalid stewardBotThreadContextWrite request.' };
+            }
+            try {
+                let targetScopePath: string | null = null;
+                let fallbackGoalProject: StewardBotGoalProjectRef | null = null;
+                if (parsed.data.botId) {
+                    targetScopePath = await resolveBotScopeDir(parsed.data.botId, parsed.data.botId === GLOBAL_STEWARD_BOT_ID);
+                    if (!targetScopePath) {
+                        return { success: false, code: 'NOT_FOUND', error: `Steward Bot "${parsed.data.botId}" was not found.` };
+                    }
+                    await ensureStewardBotInitialized(targetScopePath, buildFallbackMeta(parsed.data.botId));
+                } else if (parsed.data.scopePath) {
+                    if (!options.authorizeProjectScope) {
+                        return { success: false, code: 'FORBIDDEN', error: 'Project Steward scope authorization is unavailable.' };
+                    }
+                    const authorized = await options.authorizeProjectScope(parsed.data.scopePath);
+                    if (!authorized) {
+                        return { success: false, code: 'FORBIDDEN', error: 'Unauthorized Steward Bot scope.' };
+                    }
+                    targetScopePath = authorized.scopePath;
+                    fallbackGoalProject = authorized.defaultGoalProject;
+                }
+                if (!targetScopePath) {
+                    return { success: false, code: 'NOT_FOUND', error: 'Steward Bot scope was not found.' };
+                }
+                if (options.authorizeThreadSession) {
+                    const allowed = await options.authorizeThreadSession({
+                        sessionId: parsed.data.sessionId,
+                        ...(parsed.data.botId ? { botId: parsed.data.botId } : {}),
+                        scopePath: targetScopePath,
+                    });
+                    if (!allowed) {
+                        return { success: false, code: 'FORBIDDEN', error: 'Session does not belong to this Steward Bot scope.' };
+                    }
+                }
+
+                let nextGoalProject: StewardBotGoalProjectRef | null | undefined = undefined;
+                if (parsed.data.goalProject !== undefined) {
+                    if (parsed.data.goalProject === null) {
+                        nextGoalProject = null;
+                    } else {
+                        if (!options.authorizeGoalProject) {
+                            return { success: false, code: 'FORBIDDEN', error: 'Goal First project binding is unavailable.' };
+                        }
+                        const verifiedProject = await options.authorizeGoalProject({
+                            projectPath: parsed.data.goalProject.projectPath,
+                            featurePath: parsed.data.goalProject.featurePath,
+                        });
+                        if (!verifiedProject) {
+                            return { success: false, code: 'FORBIDDEN', error: 'Selected Goal First project is unavailable or unauthorized.' };
+                        }
+                        nextGoalProject = verifiedProject;
+                    }
+                }
+
+                const context = await writeStewardBotThreadContext(
+                    targetScopePath,
+                    parsed.data.sessionId,
+                    {
+                        ...(nextGoalProject !== undefined ? { goalProject: nextGoalProject } : {}),
+                        ...(parsed.data.attachedSessions !== undefined ? { attachedSessions: parsed.data.attachedSessions } : {}),
+                        ...(parsed.data.threadTitle !== undefined ? { threadTitle: parsed.data.threadTitle } : {}),
+                    },
+                    fallbackGoalProject,
+                );
+                return { success: true, context };
+            } catch (error) {
+                return {
+                    success: false,
+                    code: 'INVALID',
+                    error: error instanceof Error ? error.message : 'Failed to update Steward Bot thread context.',
+                };
+            }
         },
     };
 }

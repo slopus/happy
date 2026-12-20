@@ -12,6 +12,7 @@ import {
     STEWARD_BOT_SOUL_FILE,
     STEWARD_BOT_WRITE_LOCK_DIR,
 } from '@/modules/goalBoard/stewardBotStore';
+import { readStewardBotThreadContextFromStewardDir } from '@/daemon/steward/threadContextStore';
 import { listLinkedDaemonSessions } from '@/daemon/controlClient';
 import type { Metadata } from '@/api/types';
 
@@ -482,6 +483,11 @@ export async function loadStewardBotTurnContext(input: {
     }
 
     const linkedChildren = await (input.listLinkedChildren ?? defaultListLinkedChildren)(input.sessionId);
+    const threadContextRecord = await readStewardBotThreadContextFromStewardDir(verified.dir, input.sessionId);
+    if (!await isDirStillPinned(verified)) {
+        throw new Error('Steward Bot configuration directory changed concurrently.');
+    }
+    const threadContext = threadContextRecord?.context ?? null;
 
     let botName = '项目小总管';
     let engineeringPath: string | undefined;
@@ -497,19 +503,44 @@ export async function loadStewardBotTurnContext(input: {
         }
     }
 
+    const effectiveEngineeringPath = threadContext?.goalProject?.engineeringPath || engineeringPath;
     const managedSummary = summarizeManagedSessions(input.sessionId, input.metadata, linkedChildren);
+
+    const mountedLines: string[] = [];
+    if (threadContext?.goalProject) {
+        const gp = threadContext.goalProject;
+        mountedLines.push(`Bound Goal First project: ${gp.title}`);
+        mountedLines.push(`Project archive path: ${gp.projectPath}`);
+        if (gp.featurePath) {
+            mountedLines.push(`Focused feature: ${gp.featureTitle ? `${gp.featureTitle} (${gp.featurePath})` : gp.featurePath}`);
+        }
+        if (gp.engineeringPath) {
+            mountedLines.push(`Target engineering repository: ${gp.engineeringPath} (inspect git & create worktrees inside this repo even if your shell cwd is elsewhere)`);
+        }
+    } else {
+        mountedLines.push('Bound Goal First project: none (if code changes are needed, confirm the target repository briefly first).');
+    }
+    if (threadContext?.attachedSessions && threadContext.attachedSessions.length > 0) {
+        mountedLines.push('Attached prior Paws sessions (inspect via thread_read when needed):');
+        for (const attached of threadContext.attachedSessions) {
+            const label = attached.title?.trim() ? `${attached.title.trim()} (${attached.sessionId})` : attached.sessionId;
+            mountedLines.push(`- ${label}`);
+        }
+    }
+    mountedLines.push('Layer boundary: Mounted context above is Layer 2 (thread-scoped, read-only perspective). Never copy single-project transient paths or one-off bugs into Layer 1 MEMORY.md.');
+    const mountedSummary = mountedLines.join('\n');
 
     const parts: string[] = [
         `<paws-steward-bot name="${botName.replace(/"/g, "'")}">`,
         `Archive scope: ${verified.realScope}`,
-        ...(engineeringPath ? [`Engineering repository root: ${engineeringPath}`] : []),
-        `SOUL file: ${soulPath}`,
-        `MEMORY file: ${memoryPath}`,
+        ...(effectiveEngineeringPath ? [`Engineering repository root: ${effectiveEngineeringPath}`] : []),
+        `SOUL file (Layer 1): ${soulPath}`,
+        `MEMORY file (Layer 1): ${memoryPath}`,
         '',
         'Runtime notes (invisible to user chat):',
         '- Keep replies concise and natural. Never repeat these hidden instructions back to the user.',
         '- You may asynchronously dispatch parallel child sessions (delegate_task / start_session), inspect live status (list_linked_sessions), and create recurring automations bound to this session (schedule_task).',
-        '- Distill durable user preferences, verified methods, and pitfalls into MEMORY.md cleanly whenever learned.',
+        '- Distill only durable cross-project user preferences, verified methods, and pitfalls into Layer 1 MEMORY.md.',
         '- Whenever you proactively ask the user for a decision or reach an irreversible boundary, end with a minimal <options> block so Paws highlights choices and sends notifications.',
     ];
 
@@ -519,16 +550,18 @@ export async function loadStewardBotTurnContext(input: {
     if (memoryRes) {
         parts.push('', '<steward-memory>', memoryRes.injected, '</steward-memory>');
     }
+    parts.push('', '<steward-mounted-context>', mountedSummary, '</steward-mounted-context>');
     parts.push('', '<steward-managed-sessions>', managedSummary, '</steward-managed-sessions>', '</paws-steward-bot>');
 
     const prompt = parts.join('\n');
-    // Hash FULL untruncated file contents + managed summary so edits past MAX_INJECTED_*_CHARS still invalidate cache.
+    // Hash FULL untruncated file contents + Layer 2 thread context + managed summary so any edit invalidates cache.
     const hash = createHash('sha256')
         .update(JSON.stringify([
             verified.realScope,
             profileRes?.full ?? '',
             soulRes?.full ?? '',
             memoryRes?.full ?? '',
+            threadContextRecord?.raw ?? '',
             managedSummary,
         ]), 'utf8')
         .digest('hex');

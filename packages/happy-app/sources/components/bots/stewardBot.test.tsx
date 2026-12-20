@@ -6,14 +6,18 @@ import TestRenderer from 'react-test-renderer';
 import { GLOBAL_STEWARD_BOT_ID } from '@slopus/happy-wire';
 import type { Session } from '@/sync/storageTypes';
 import {
+    collectAttachableOrdinarySessions,
     collectBotManagedWorkers,
     collectBotMatters,
+    collectProjectBotsFromSessions,
+    collectSessionsForBot,
     findActiveSessionForBot,
     isStewardBotSession,
 } from './stewardBotUtils';
 import { StewardBotEmptyState } from './StewardBotEmptyState';
 import { SidebarBotsSection } from './SidebarBotsSection';
 import { StewardBotWorkbench } from './StewardBotWorkbench';
+import { resetStewardBotThreadContextCacheForTest } from './useStewardBotThreadContext';
 
 const mocks = vi.hoisted(() => ({
     pathname: '/',
@@ -25,6 +29,9 @@ const mocks = vi.hoisted(() => ({
     launchBot: vi.fn(),
     readConfig: vi.fn(),
     writeConfig: vi.fn(),
+    readThreadContext: vi.fn(),
+    writeThreadContext: vi.fn(),
+    loadGoalProjects: vi.fn(),
 }));
 
 vi.mock('react-native', async () => {
@@ -35,6 +42,7 @@ vi.mock('react-native', async () => {
         ScrollView: 'ScrollView',
         TextInput: 'TextInput',
         ActivityIndicator: 'ActivityIndicator',
+        Modal: ({ visible, children }: any) => (visible ? R.createElement('Modal', null, children) : null),
         Pressable: ({ children, ...props }: any) => R.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children),
     };
 });
@@ -66,8 +74,13 @@ vi.mock('@/sync/ops', () => ({
     machineLaunchStewardBot: (...args: any[]) => mocks.launchBot(...args),
     machineReadStewardBotConfig: (...args: any[]) => mocks.readConfig(...args),
     machineWriteStewardBotConfig: (...args: any[]) => mocks.writeConfig(...args),
+    machineReadStewardBotThreadContext: (...args: any[]) => mocks.readThreadContext(...args),
+    machineWriteStewardBotThreadContext: (...args: any[]) => mocks.writeThreadContext(...args),
     machineReadGoalStewardConfig: vi.fn(),
     machineWriteGoalStewardConfig: vi.fn(),
+}));
+vi.mock('@/sync/projectGoals', () => ({
+    loadGoalProjects: (...args: any[]) => mocks.loadGoalProjects(...args),
 }));
 vi.mock('@/utils/machineUtils', () => ({
     isMachineOnline: (m: any) => Boolean(m?.active),
@@ -165,6 +178,7 @@ describe('Steward Bot UI & utilities (M1)', () => {
 
     beforeEach(() => {
         (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+        resetStewardBotThreadContextCacheForTest();
         mocks.pathname = '/';
         mocks.push.mockReset();
         mocks.navigateToSession.mockReset();
@@ -172,6 +186,17 @@ describe('Steward Bot UI & utilities (M1)', () => {
         mocks.launchBot.mockReset();
         mocks.readConfig.mockReset();
         mocks.writeConfig.mockReset();
+        mocks.readThreadContext.mockReset().mockResolvedValue({
+            success: true,
+            context: {
+                sessionId: 'sess-bot-1',
+                goalProject: null,
+                attachedSessions: [],
+                updatedAt: 0,
+            },
+        });
+        mocks.writeThreadContext.mockReset();
+        mocks.loadGoalProjects.mockReset().mockResolvedValue([]);
         mocks.machines = [{ id: 'machine-1', active: true, metadata: { stewardBots: 1 } }];
         mocks.sessions = {};
     });
@@ -325,5 +350,204 @@ describe('Steward Bot UI & utilities (M1)', () => {
             expectedRevision: 'rev-1',
             memory: '# Updated Memory',
         }));
+    });
+
+    it('renders clickable requirement threads and + New thread without legacy static Main chat row, plus folded project bots', async () => {
+        const thread1 = makeBotSession({
+            id: 'sess-thread-1',
+            updatedAt: 3000,
+            metadata: {
+                ...makeBotSession().metadata!,
+                summary: { text: '修复默认工作目录', updatedAt: 3000 },
+            },
+        });
+        const thread2 = makeBotSession({
+            id: 'sess-thread-2',
+            updatedAt: 2500,
+            metadata: {
+                ...makeBotSession().metadata!,
+                summary: { text: '规划大总管 M2b 模板', updatedAt: 2500 },
+            },
+        });
+        const projectBotSession: Session = {
+            ...makeBotSession(),
+            id: 'sess-proj-bot-1',
+            metadata: {
+                path: '/code/podcast',
+                host: 'macbook',
+                machineId: 'machine-1',
+                flavor: 'codex',
+                goalBoard: {
+                    featurePath: '/goals/projects/podcast-studio',
+                    stewardBot: true,
+                },
+            },
+        };
+        mocks.sessions = {
+            [thread1.id]: thread1,
+            [thread2.id]: thread2,
+            [projectBotSession.id]: projectBotSession,
+        };
+        mocks.pathname = '/session/sess-thread-1';
+        mocks.listBots.mockResolvedValue({
+            success: true,
+            botsRoot: '/tmp/bots',
+            bots: [{
+                botId: GLOBAL_STEWARD_BOT_ID,
+                scope: 'global',
+                name: '大总管',
+                avatar: 'steward',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                scopePath: '/tmp/bots/global-steward',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 1000,
+            }],
+        });
+        mocks.launchBot.mockResolvedValue({
+            success: true,
+            sessionId: 'sess-thread-3',
+            bot: {
+                botId: GLOBAL_STEWARD_BOT_ID,
+                scope: 'global',
+                name: '大总管',
+                avatar: 'steward',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                scopePath: '/tmp/bots/global-steward',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 1000,
+            },
+        });
+
+        expect(collectSessionsForBot(mocks.sessions, 'machine-1', { botId: GLOBAL_STEWARD_BOT_ID, scope: 'global', scopePath: '' }).map(s => s.id))
+            .toEqual(['sess-thread-1', 'sess-thread-2']);
+        const foldedProjectBots = collectProjectBotsFromSessions(mocks.sessions, 'machine-1');
+        expect(foldedProjectBots).toHaveLength(1);
+        expect(foldedProjectBots[0].name).toBe('podcast-studio');
+
+        await act(async () => {
+            tree = TestRenderer.create(<SidebarBotsSection />);
+        });
+
+        // Legacy non-clickable subrow is gone; real clickable threads and + New thread exist.
+        expect(tree.root.findAllByProps({ testID: `sidebar-bot-subrow-${GLOBAL_STEWARD_BOT_ID}` })).toHaveLength(0);
+        const thread2Row = tree.root.findByProps({ testID: 'sidebar-bot-thread-sess-thread-2' });
+        await act(async () => { thread2Row.props.onPress(); });
+        expect(mocks.navigateToSession).toHaveBeenCalledWith('sess-thread-2');
+
+        const newThreadBtn = tree.root.findByProps({ testID: `sidebar-bot-new-thread-${GLOBAL_STEWARD_BOT_ID}` });
+        await act(async () => { await newThreadBtn.props.onPress(); });
+        expect(mocks.launchBot).toHaveBeenCalledTimes(1);
+        expect(mocks.navigateToSession).toHaveBeenCalledWith('sess-thread-3');
+
+        // Folded project bot is visible directly inside Bots section.
+        expect(tree.root.findByProps({ testID: `sidebar-bot-row-${foldedProjectBots[0].botId}` })).toBeTruthy();
+    });
+
+    it('supports Layer 2 project binding, session attachment, and 2-layer memory transparency in StewardBotWorkbench', async () => {
+        const botSession = makeBotSession();
+        const ordinarySession: Session = {
+            ...makeBotSession(),
+            id: 'sess-ordinary-1',
+            metadata: {
+                path: '/code/happy',
+                host: 'macbook',
+                machineId: 'machine-1',
+                flavor: 'antigravity',
+                summary: { text: '原型对齐讨论', updatedAt: 4000 },
+            },
+        };
+        mocks.sessions = {
+            [botSession.id]: botSession,
+            [ordinarySession.id]: ordinarySession,
+        };
+        expect(collectAttachableOrdinarySessions(mocks.sessions, botSession.id, 'machine-1').map(s => s.id))
+            .toEqual(['sess-ordinary-1']);
+
+        mocks.readConfig.mockResolvedValue({
+            success: true,
+            initialized: true,
+            botId: GLOBAL_STEWARD_BOT_ID,
+            scope: 'global',
+            avatar: 'steward',
+            scopePath: '/tmp/bots/global-steward',
+            soulPath: '/tmp/bots/global-steward/.steward/SOUL.md',
+            memoryPath: '/tmp/bots/global-steward/.steward/MEMORY.md',
+            profilePath: '/tmp/bots/global-steward/.steward/profile.json',
+            profile: {
+                version: 1,
+                name: '大总管',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                avatar: 'steward',
+                proactivePush: true,
+                updatedAt: 1000,
+            },
+            soul: '# Soul',
+            memory: '# Memory',
+            revision: 'rev-1',
+        });
+        mocks.loadGoalProjects.mockResolvedValue([
+            {
+                projectPath: '/goals/projects/happy',
+                title: 'Happy / Paws',
+                engineeringPath: '/code/happy',
+                features: [],
+            },
+        ]);
+        mocks.writeThreadContext.mockImplementation(async (_machineId: string, req: any) => ({
+            success: true,
+            context: {
+                sessionId: botSession.id,
+                goalProject: req.goalProject !== undefined ? req.goalProject : null,
+                attachedSessions: req.attachedSessions ?? [],
+                updatedAt: 5000,
+            },
+        }));
+
+        await act(async () => {
+            tree = TestRenderer.create(<StewardBotWorkbench session={botSession} />);
+        });
+
+        // Switch to Context (关联) tab and bind a goal-first-ops project.
+        const linksTab = tree.root.findByProps({ testID: 'steward-bot-tab-links' });
+        await act(async () => { linksTab.props.onPress(); });
+        const pickProjectBtn = tree.root.findByProps({ testID: 'steward-bot-links-pick-project' });
+        await act(async () => { pickProjectBtn.props.onPress(); });
+        const projectOpt = tree.root.findByProps({ testID: 'steward-bot-project-option-happy' });
+        await act(async () => { await projectOpt.props.onPress(); });
+
+        expect(mocks.writeThreadContext).toHaveBeenCalledWith('machine-1', expect.objectContaining({
+            sessionId: botSession.id,
+            botId: GLOBAL_STEWARD_BOT_ID,
+            goalProject: {
+                projectPath: '/goals/projects/happy',
+                title: 'Happy / Paws',
+                engineeringPath: '/code/happy',
+            },
+        }));
+
+        // Attach an existing ordinary session.
+        const attachBtn = tree.root.findByProps({ testID: 'steward-bot-links-attach-sessions' });
+        await act(async () => { attachBtn.props.onPress(); });
+        const sessionOpt = tree.root.findByProps({ testID: 'steward-bot-session-option-sess-ordinary-1' });
+        await act(async () => { sessionOpt.props.onPress(); });
+        const confirmBtn = tree.root.findByProps({ testID: 'steward-bot-sessions-confirm' });
+        await act(async () => { await confirmBtn.props.onPress(); });
+
+        expect(mocks.writeThreadContext).toHaveBeenCalledWith('machine-1', expect.objectContaining({
+            sessionId: botSession.id,
+            botId: GLOBAL_STEWARD_BOT_ID,
+            attachedSessions: [{ sessionId: 'sess-ordinary-1', title: '原型对齐讨论' }],
+        }));
+
+        // Memory tab clearly renders both Layer 1 and Layer 2 separation cards.
+        const memTab = tree.root.findByProps({ testID: 'steward-bot-tab-memory' });
+        await act(async () => { memTab.props.onPress(); });
+        expect(tree.root.findByProps({ testID: 'steward-bot-memory-layer1-banner' })).toBeTruthy();
+        expect(tree.root.findByProps({ testID: 'steward-bot-memory-layer2-card' })).toBeTruthy();
     });
 });

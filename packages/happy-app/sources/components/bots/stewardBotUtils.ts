@@ -64,11 +64,43 @@ export function getStewardBotDriverLabel(flavor?: string | null): string {
     }
 }
 
-export function findActiveSessionForBot(
+export function pathBasename(value?: string | null): string {
+    const trimmed = normalizePath(value);
+    if (!trimmed) return '';
+    const parts = trimmed.split(/[\\/]/).filter(Boolean);
+    return parts[parts.length - 1] ?? trimmed;
+}
+
+export function getBotThreadTitle(
+    session: Session | null | undefined,
+    fallbackTitle: string,
+    overrideTitle?: string | null,
+): string {
+    const explicit = overrideTitle?.trim() || session?.metadata?.stewardBot?.threadTitle?.trim();
+    if (explicit) return explicit;
+    const summaryText = session?.metadata?.summary?.text?.trim();
+    if (summaryText) return summaryText;
+    const boundProjectTitle = session?.metadata?.stewardBot?.goalProject?.title?.trim();
+    if (boundProjectTitle) return boundProjectTitle;
+    const name = session?.metadata?.name?.trim();
+    if (name) return name;
+    return fallbackTitle;
+}
+
+function stableProjectBotSlug(scopePath: string): string {
+    let hash = 2166136261;
+    for (let i = 0; i < scopePath.length; i++) {
+        hash ^= scopePath.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return `project-${(hash >>> 0).toString(36)}`;
+}
+
+export function collectSessionsForBot(
     sessions: Record<string, Session>,
     machineId: string | null | undefined,
     bot: Pick<StewardBotSummary, 'botId' | 'scope' | 'scopePath'>,
-): Session | undefined {
+): Session[] {
     const candidates = Object.values(sessions).filter(session => {
         if (!isStewardBotSession(session)) return false;
         const lifecycle = session.metadata?.lifecycleState;
@@ -78,15 +110,91 @@ export function findActiveSessionForBot(
             return session.metadata?.stewardBot?.scope === 'global'
                 && session.metadata.stewardBot.botId === bot.botId;
         }
-        return normalizePath(session.metadata?.goalBoard?.featurePath) === normalizePath(bot.scopePath);
+        return session.metadata?.goalBoard?.stewardBot === true
+            && !session.metadata?.stewardBot
+            && normalizePath(session.metadata?.goalBoard?.featurePath) === normalizePath(bot.scopePath);
     });
     candidates.sort((a, b) => {
         const aOnline = a.active ? 1 : 0;
         const bOnline = b.active ? 1 : 0;
         if (aOnline !== bOnline) return bOnline - aOnline;
-        return (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+        const delta = (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0);
+        return delta !== 0 ? delta : a.id.localeCompare(b.id);
     });
-    return candidates[0];
+    return candidates;
+}
+
+export function findActiveSessionForBot(
+    sessions: Record<string, Session>,
+    machineId: string | null | undefined,
+    bot: Pick<StewardBotSummary, 'botId' | 'scope' | 'scopePath'>,
+): Session | undefined {
+    return collectSessionsForBot(sessions, machineId, bot)[0];
+}
+
+/** Surface existing project-scoped Steward Bots from /projects directly in the unified Bots sidebar. */
+export function collectProjectBotsFromSessions(
+    sessions: Record<string, Session>,
+    machineId: string | null | undefined,
+): StewardBotSummary[] {
+    const byScope = new Map<string, { scopePath: string; latest: Session }>();
+    for (const session of Object.values(sessions)) {
+        if (!isStewardBotSession(session)) continue;
+        if (session.metadata?.stewardBot) continue;
+        const featurePath = session.metadata?.goalBoard?.featurePath?.trim();
+        if (!featurePath || session.metadata?.goalBoard?.stewardBot !== true) continue;
+        const lifecycle = session.metadata?.lifecycleState;
+        if (lifecycle === 'archived' || lifecycle === 'archiveRequested') continue;
+        if (machineId && session.metadata?.machineId !== machineId) continue;
+        const key = normalizePath(featurePath);
+        if (!key) continue;
+        const existing = byScope.get(key);
+        const ts = session.updatedAt ?? session.createdAt ?? 0;
+        const prevTs = existing ? (existing.latest.updatedAt ?? existing.latest.createdAt ?? 0) : -1;
+        if (!existing || ts > prevTs) {
+            byScope.set(key, { scopePath: featurePath, latest: session });
+        }
+    }
+
+    const result: StewardBotSummary[] = [];
+    for (const [normPath, { scopePath, latest }] of byScope.entries()) {
+        const flavor = latest.metadata?.flavor;
+        const defaultAgent = flavor === 'codex' || flavor === 'claude' || flavor === 'antigravity'
+            ? flavor
+            : 'antigravity';
+        result.push({
+            botId: stableProjectBotSlug(normPath),
+            scope: 'project',
+            name: pathBasename(scopePath) || latest.metadata?.name?.trim() || 'Project Bot',
+            avatar: 'project',
+            templateId: 'multi-model-dev',
+            defaultAgent,
+            scopePath,
+            proactivePush: true,
+            initialized: true,
+            updatedAt: latest.updatedAt ?? latest.createdAt ?? 0,
+        });
+    }
+    return result.sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name));
+}
+
+export function collectAttachableOrdinarySessions(
+    sessions: Record<string, Session>,
+    excludeSessionId: string,
+    machineId?: string | null,
+): Session[] {
+    return Object.values(sessions)
+        .filter(session => {
+            if (!session?.metadata || session.id === excludeSessionId) return false;
+            if (isStewardBotSession(session)) return false;
+            if (session.metadata.delegatedTask || session.metadata.parentSessionId || session.metadata.application) return false;
+            const lifecycle = session.metadata.lifecycleState;
+            if (lifecycle === 'archived' || lifecycle === 'archiveRequested') return false;
+            if (machineId && session.metadata.machineId && session.metadata.machineId !== machineId) return false;
+            return true;
+        })
+        .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+        .slice(0, 40);
 }
 
 export function collectBotManagedWorkers(

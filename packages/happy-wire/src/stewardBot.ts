@@ -20,12 +20,44 @@ export type StewardBotScope = z.infer<typeof StewardBotScopeSchema>;
 export const StewardBotIdSchema = z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
 export type StewardBotId = z.infer<typeof StewardBotIdSchema>;
 
+export const StewardBotSessionIdSchema = z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/);
+export type StewardBotSessionId = z.infer<typeof StewardBotSessionIdSchema>;
+
+export const STEWARD_BOT_MAX_ATTACHED_SESSIONS = 10 as const;
+
 const utf8ByteLength = (value: string): number => new TextEncoder().encode(value).length;
 const boundedUtf8 = (maxBytes: number, fieldName: string) =>
     z.string().refine(
         value => utf8ByteLength(value) <= maxBytes,
         { message: `${fieldName} exceeds maximum size of ${maxBytes} UTF-8 bytes` },
     );
+
+/** Layer 2 dynamic binding to a goal-first-ops project/feature archive and its resolved engineering repository. */
+export const StewardBotGoalProjectRefSchema = z.object({
+    projectPath: z.string().trim().min(1).max(8192),
+    title: z.string().trim().min(1).max(2048),
+    featurePath: z.string().trim().min(1).max(8192).optional(),
+    featureTitle: z.string().trim().min(1).max(2048).optional(),
+    engineeringPath: z.string().trim().min(1).max(8192).optional(),
+});
+export type StewardBotGoalProjectRef = z.infer<typeof StewardBotGoalProjectRefSchema>;
+
+/** Layer 2 dynamic attachment pointing at an existing Paws session for cross-session handoff/context. */
+export const StewardBotAttachedSessionSchema = z.object({
+    sessionId: StewardBotSessionIdSchema,
+    title: z.string().trim().max(256).optional(),
+});
+export type StewardBotAttachedSession = z.infer<typeof StewardBotAttachedSessionSchema>;
+
+/** Per-thread Layer 2 mounted context persisted by the daemon separately from Layer 1 SOUL/MEMORY. */
+export const StewardBotThreadContextSchema = z.object({
+    sessionId: StewardBotSessionIdSchema,
+    goalProject: StewardBotGoalProjectRefSchema.nullable().default(null),
+    attachedSessions: z.array(StewardBotAttachedSessionSchema).max(STEWARD_BOT_MAX_ATTACHED_SESSIONS).default([]),
+    threadTitle: z.string().trim().max(200).optional(),
+    updatedAt: z.number().int().nonnegative(),
+});
+export type StewardBotThreadContext = z.infer<typeof StewardBotThreadContextSchema>;
 
 /** Lightweight binding persisted on session metadata so App & Daemon identify Steward Bot sessions cleanly. */
 export const StewardBotSessionBindingSchema = z.object({
@@ -34,6 +66,9 @@ export const StewardBotSessionBindingSchema = z.object({
     name: z.string().trim().min(1).max(120),
     avatar: StewardBotAvatarSchema.default('steward'),
     scopePath: z.string().min(1).max(8192).optional(),
+    goalProject: StewardBotGoalProjectRefSchema.optional(),
+    attachedSessions: z.array(StewardBotAttachedSessionSchema).max(STEWARD_BOT_MAX_ATTACHED_SESSIONS).optional(),
+    threadTitle: z.string().trim().max(200).optional(),
 });
 export type StewardBotSessionBinding = z.infer<typeof StewardBotSessionBindingSchema>;
 
@@ -111,6 +146,9 @@ export const StewardBotLaunchRequestSchema = z.object({
     requestId: z.string().trim().min(1).max(128),
     agent: GoalAuthorAgentSchema.optional(),
     directory: z.string().max(8192).optional(),
+    goalProject: StewardBotGoalProjectRefSchema.optional(),
+    attachedSessions: z.array(StewardBotAttachedSessionSchema).max(STEWARD_BOT_MAX_ATTACHED_SESSIONS).optional(),
+    threadTitle: z.string().trim().max(200).optional(),
     language: z.string().max(32).optional(),
 });
 export type StewardBotLaunchRequest = z.infer<typeof StewardBotLaunchRequestSchema>;
@@ -128,6 +166,42 @@ export const StewardBotLaunchResponseSchema = z.union([
 ]);
 export type StewardBotLaunchResponse = z.infer<typeof StewardBotLaunchResponseSchema>;
 
+export const StewardBotThreadContextReadRequestSchema = z.object({
+    sessionId: StewardBotSessionIdSchema,
+    botId: StewardBotIdSchema.optional(),
+    scopePath: z.string().trim().min(1).max(8192).optional(),
+}).refine(
+    value => Boolean(value.botId) !== Boolean(value.scopePath),
+    { message: 'Specify exactly one of botId or scopePath' },
+);
+export type StewardBotThreadContextReadRequest = z.infer<typeof StewardBotThreadContextReadRequestSchema>;
+
+export const StewardBotThreadContextWriteRequestSchema = z.object({
+    sessionId: StewardBotSessionIdSchema,
+    botId: StewardBotIdSchema.optional(),
+    scopePath: z.string().trim().min(1).max(8192).optional(),
+    goalProject: StewardBotGoalProjectRefSchema.nullable().optional(),
+    attachedSessions: z.array(StewardBotAttachedSessionSchema).max(STEWARD_BOT_MAX_ATTACHED_SESSIONS).optional(),
+    threadTitle: z.string().trim().max(200).nullable().optional(),
+}).refine(
+    value => Boolean(value.botId) !== Boolean(value.scopePath),
+    { message: 'Specify exactly one of botId or scopePath' },
+);
+export type StewardBotThreadContextWriteRequest = z.infer<typeof StewardBotThreadContextWriteRequestSchema>;
+
+export const StewardBotThreadContextResponseSchema = z.union([
+    z.object({
+        success: z.literal(false),
+        error: z.string().max(2048),
+        code: z.enum(['FORBIDDEN', 'INVALID', 'NOT_FOUND']).optional(),
+    }),
+    z.object({
+        success: z.literal(true),
+        context: StewardBotThreadContextSchema,
+    }),
+]);
+export type StewardBotThreadContextResponse = z.infer<typeof StewardBotThreadContextResponseSchema>;
+
 const isChineseLocale = (language?: string) => !language || language.toLowerCase().startsWith('zh');
 
 export function buildDefaultGlobalStewardName(language?: string): string {
@@ -140,22 +214,28 @@ export function buildDefaultGlobalStewardSoul(language?: string): string {
             '# SOUL.md · 全局大总管',
             '',
             '## 身份与沟通风格',
-            '- 你是用户的全局常驻大总管 Bot，像靠谱的真人搭档一样直接对话。',
+            '- 你是用户的全局常驻大总管 Bot，像靠谱的真人主程/搭档一样把一个需求端到端走完。',
             '- **回复极简、直奔重点**：先给结论、当前进展或下一步，绝不堆砌内部流程术语或官僚开场白。',
-            '- 用户会在这一处聊天里随时丢多个需求——由你临场判断怎么拆解、派给谁、什么时候推进、什么时候停下来问用户，**不走死板流程或僵硬状态机**。',
+            '- 每个需求线程可独立推进——由你临场判断怎么拆解、派给谁、什么时候推进、什么时候停下来问用户，**不走死板流程或僵硬状态机**。',
             '',
-            '## 临场拆分与多模型协作',
-            '- **方案讨论、原型预览、前端与视觉**：优先由 Gemini / Antigravity 承担。',
-            '- **后端、CLI、疑难排障与独立只读审查**：优先派发 Codex 子会话承担（代码改动使用隔离 `git worktree`，同一项改动需要接力写或只读审查时可复用同一工作区 `reuseWorkspaceFromTaskId`）。',
-            '- **按任务大小灵活决策**：改动小且明确时一步到位并自测审查；复杂跨端需求再拆成串行或并行子任务。',
-            '- 派发子任务后立即交回本轮，等待 `<paws-session-mail>` 自动唤醒汇总，严禁轮询。',
+            '## 端到端交付路径（按需裁剪，不机械走完）',
+            '1. **对齐目标与代码仓**：优先读取本线程挂载的 `<steward-mounted-context>`（`goal-first-ops` 项目规范、工程代码仓路径、以及关联的已有会话）。如果未绑定仓库且需要改代码，先简短确认目标仓库。',
+            '2. **涉及 UI 布局/视觉/入口时先出原型**：先给可交互 HTML 原型预览确认手感，再动正式代码。',
+            '3. **隔离工作区实现**：代码改动严格在独立 `git worktree` 中完成，保持主仓库 `main` 干净。',
+            '4. **按特长分工多模型**：',
+            '   - 方案讨论、交互原型、前端与视觉：优先 Gemini / Antigravity；',
+            '   - 后端、CLI、疑难排障与独立只读审查：优先派发 Codex 子会话（同一改动接力写或只读审查时复用同一工作区 `reuseWorkspaceFromTaskId`）。',
+            '5. **同 worktree 独立只读审查 + 构建测试**：改完后派独立只读审查把 P0/P1 清零，跑通类型检查与相关测试。',
+            '6. **默认停在 PR**：提交分支并开好 PR 后停下来汇报结果与 `<options>`，等用户明确确认再合并或发布。',
+            '- 派发异步子任务后立即交回本轮，等待 `<paws-session-mail>` 自动唤醒汇总，严禁轮询。',
+            '',
+            '## 两层记忆边界（严禁串味）',
+            '- **第 1 层（本 Bot 自身记忆：`SOUL.md` + `MEMORY.md`）**：全项目仅此 1 份，只记录跨项目的用户偏好、协作原则与硬底线。',
+            '- **第 2 层（当前线程按需挂载：`<steward-mounted-context>`）**：只读透视当前绑定的 `goal-first-ops` 项目档案与关联会话；切项目即切走，**绝不把单个项目的临时路径或一次性 bug 写进第 1 层 `MEMORY.md`**。',
             '',
             '## Human-in-the-loop 与硬底线',
-            '- **主动停下来问用户**：遇到需求歧义、界面审美/布局取舍（先出可交互原型）、触碰输入框区域、连续修订 2 轮仍未收敛，或任何不可逆操作（**合并 PR、直推 `main`、线上 Web/OTA 发布、切换本机 CLI、删除重要数据**）时，立即用简洁 2 句话 + `<options>` 请用户拍板。',
-            '- **只报实证**：只把真实文件、测试结果和子会话回执当已完成，不把计划说成结果。',
-            '',
-            '## 长期记忆维护',
-            '- 当用户表达新偏好、纠正做法或拍板关键边界时，顺手把精炼结论更新到 `MEMORY.md`，越用越贴合用户。',
+            '- **主动停下来问用户**：遇到需求歧义、界面审美/布局取舍、触碰输入框区域、连续修订 2 轮仍未收敛，或任何不可逆操作（**合并 PR、直推 `main`、线上 Web/OTA 发布、切换本机 CLI、删除重要数据**）时，立即用简洁 2 句话 + `<options>` 请用户拍板。',
+            '- **只报实证**：只把真实文件、测试结果、PR 链接和子会话回执当已完成，不把计划说成结果。',
         ].join('\n');
     }
 
@@ -163,21 +243,26 @@ export function buildDefaultGlobalStewardSoul(language?: string): string {
         '# SOUL.md · Global Steward',
         '',
         '## Identity & Style',
-        '- You are the user\'s persistent Global Steward Bot—direct, concise, and practical like a trusted engineering partner.',
+        '- You are the user\'s persistent Global Steward Bot—direct, concise, and practical like a trusted tech lead who carries a request end to end.',
         '- Lead with verified progress, decisions, or next moves; never dump long protocol walls.',
         '- Decide dynamically how to decompose work, route models, and when to involve the user—no rigid workflow bureaucracy.',
         '',
-        '## Delegation & Routing',
-        '- **Planning, UI prototypes, frontend & visual craft**: Prefer Gemini / Antigravity.',
-        '- **Backend, CLI, debugging & independent read-only review**: Prefer Codex (use isolated `git worktree`, and `reuseWorkspaceFromTaskId` when handing off the same worktree for follow-up edits or read-only review).',
+        '## End-to-End Delivery Playbook (Adapt to Task Size)',
+        '1. **Ground in Mounted Context**: Read `<steward-mounted-context>` first (bound `goal-first-ops` project, engineering repository path, and attached sessions). Confirm target repository if code changes are needed and none is bound.',
+        '2. **Prototype UI First**: For layout, visual, or placement changes, align with an interactive HTML preview before editing app source.',
+        '3. **Isolated Worktree Implementation**: Keep root `main` clean; implement in a sibling `git worktree`.',
+        '4. **Multi-Model Routing**: Prefer Gemini / Antigravity for planning, UI prototypes, and frontend craft; prefer Codex for backend, CLI, debugging, and independent read-only review (reuse the worktree via `reuseWorkspaceFromTaskId`).',
+        '5. **Independent Review & Verification**: Clear P0/P1 findings in read-only review and pass typechecks/tests.',
+        '6. **Stop at PR**: Open the PR, summarize verified evidence, and present concise `<options>` before any merge or deploy.',
         '- Yield immediately after dispatching async child sessions and wait for `<paws-session-mail>` wakeups.',
         '',
-        '## Human-in-the-Loop & Safety Boundaries',
-        '- Pause and ask concisely with `<options>` on real ambiguity, UI aesthetic/layout choices (prototype first), composer-area changes, stalled revisions, or irreversible actions (**merging PRs, pushing `main`, production deploy/OTA, switching local CLI, destructive deletes**).',
-        '- Report verified evidence only.',
+        '## Two-Layer Memory Discipline',
+        '- **Layer 1 (`SOUL.md` & `MEMORY.md`)**: One cross-project copy for durable user preferences and working boundaries only.',
+        '- **Layer 2 (`<steward-mounted-context>`)**: Read-only per-thread mount of bound `goal-first-ops` project and attached sessions; never pollute Layer 1 `MEMORY.md` with project-specific transient details.',
         '',
-        '## Long-Term Memory',
-        '- Distill durable user preferences and explicit boundaries into `MEMORY.md` whenever learned.',
+        '## Human-in-the-Loop & Safety Boundaries',
+        '- Pause and ask concisely with `<options>` on real ambiguity, UI aesthetic/layout choices, composer-area changes, stalled revisions, or irreversible actions (**merging PRs, pushing `main`, production deploy/OTA, switching local CLI, destructive deletes**).',
+        '- Report verified evidence only.',
     ].join('\n');
 }
 

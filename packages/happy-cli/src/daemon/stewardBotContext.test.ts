@@ -16,6 +16,7 @@ import {
     createStewardBotPromptLifecycle,
     resetStewardBotLaunchScopeForTest,
 } from './stewardBotContext';
+import { writeStewardBotThreadContext } from './steward/threadContextStore';
 
 describe('stewardBotContext', () => {
     const tempDirs: string[] = [];
@@ -246,5 +247,55 @@ describe('stewardBotContext', () => {
             listLinkedChildren: async () => [],
         });
         await expect(emptyLifecycle.getUpdate()).rejects.toThrow(/missing or empty/i);
+    });
+
+    it('injects Layer 2 mounted project & attached sessions separately and refreshes hash when bindings change', async () => {
+        const scope = await makeTempDir();
+        await ensureStewardBotInitialized(scope, { projectTitle: '大总管', language: 'zh-Hans' });
+        const lifecycle = createStewardBotPromptLifecycle({
+            delegatedChild: false,
+            launchScopePath: scope,
+            sessionId: 'bot-layer2',
+            getMetadata: () => undefined,
+            listLinkedChildren: async () => [],
+        });
+
+        const initial = await lifecycle.getUpdate();
+        expect(initial).toBeDefined();
+        expect(initial!.prompt).toContain('<steward-mounted-context>');
+        expect(initial!.prompt).toContain('Bound Goal First project: none');
+        lifecycle.markSent(initial!.hash);
+        expect(await lifecycle.getUpdate()).toBeUndefined();
+
+        await writeStewardBotThreadContext(scope, 'bot-layer2', {
+            goalProject: {
+                projectPath: '/goals/projects/happy',
+                title: 'Happy / Paws',
+                engineeringPath: '/code/happy',
+            },
+            attachedSessions: [{ sessionId: 'chat-99', title: 'UI prototype review' }],
+        });
+
+        const afterBind = await lifecycle.getUpdate();
+        expect(afterBind).toBeDefined();
+        expect(afterBind!.prompt).toContain('Bound Goal First project: Happy / Paws');
+        expect(afterBind!.prompt).toContain('Target engineering repository: /code/happy');
+        expect(afterBind!.prompt).toContain('UI prototype review (chat-99)');
+        lifecycle.markSent(afterBind!.hash);
+        expect(await lifecycle.getUpdate()).toBeUndefined();
+
+        // Symlinked threads dir must fail closed.
+        const evilThreadsScope = await makeTempDir();
+        const outside = await makeTempDir();
+        await ensureStewardBotInitialized(evilThreadsScope, { projectTitle: 'Safe' });
+        await symlink(outside, join(evilThreadsScope, STEWARD_BOT_DIR_NAME, 'threads'));
+        const evilLifecycle = createStewardBotPromptLifecycle({
+            delegatedChild: false,
+            launchScopePath: evilThreadsScope,
+            sessionId: 'bot-evil-thread',
+            getMetadata: () => undefined,
+            listLinkedChildren: async () => [],
+        });
+        await expect(evilLifecycle.getUpdate()).rejects.toThrow(/symlink/i);
     });
 });

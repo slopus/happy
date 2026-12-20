@@ -13,19 +13,25 @@ import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { getCurrentLanguage, t } from '@/text';
 import {
-    collectBotManagedWorkers,
     collectBotMatters,
-    findActiveSessionForBot,
+    collectProjectBotsFromSessions,
+    collectSessionsForBot,
     getBotAvatarIonicon,
+    getBotThreadTitle,
 } from './stewardBotUtils';
 
 export interface SidebarBotsSectionProps {
     transparentSidebar?: boolean;
 }
 
+const MAX_VISIBLE_THREADS_PER_BOT = 6;
+
 /**
  * Orca-inspired top-level Bots section pinned above Projects & Ordinary Sessions
  * in both PC Web sidebar and mobile drawer.
+ * - Combines Global Steward Bots + existing project-scoped Steward Bots.
+ * - Replaces the legacy static "Main chat" row with real clickable requirement threads
+ *   and a direct "+ New thread" launcher per Bot.
  */
 export const SidebarBotsSection = React.memo(function SidebarBotsSection({
     transparentSidebar = false,
@@ -44,6 +50,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
     }, [machines]);
 
     const [bots, setBots] = React.useState<StewardBotSummary[]>([]);
+    const [expandedBotIds, setExpandedBotIds] = React.useState<Record<string, boolean>>({});
     const [launchingBotId, setLaunchingBotId] = React.useState<string | null>(null);
     const [launchError, setLaunchError] = React.useState<string | null>(null);
     const launchLockRef = React.useRef<string | null>(null);
@@ -79,36 +86,31 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
     }, [machineId, supportsStewardBots]);
 
     const displayBots = React.useMemo<StewardBotSummary[]>(() => {
-        if (bots.length > 0) return bots;
-        // Fallback when daemon is offline or older CLI has not upgraded yet: still surface
-        // the built-in Global Steward entry cleanly so the sidebar layout stays predictable.
-        const fallbackGlobal: StewardBotSummary = {
-            botId: GLOBAL_STEWARD_BOT_ID,
-            scope: 'global',
-            name: t('stewardBot.globalDefaultName'),
-            avatar: 'steward',
-            templateId: 'multi-model-dev',
-            defaultAgent: 'antigravity',
-            scopePath: '',
-            proactivePush: true,
-            initialized: false,
-            updatedAt: 0,
-        };
-        return [fallbackGlobal];
-    }, [bots]);
+        const globalBots: StewardBotSummary[] = bots.length > 0
+            ? bots
+            : [{
+                botId: GLOBAL_STEWARD_BOT_ID,
+                scope: 'global',
+                name: t('stewardBot.globalDefaultName'),
+                avatar: 'steward',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                scopePath: '',
+                proactivePush: true,
+                initialized: false,
+                updatedAt: 0,
+            }];
+        const projectBots = collectProjectBotsFromSessions(sessions, machineId);
+        return [...globalBots, ...projectBots];
+    }, [bots, machineId, sessions]);
 
     const activeSessionIdFromPath = React.useMemo(() => {
         const match = pathname?.match(/^\/session\/([^/?#]+)/);
         return match ? decodeURIComponent(match[1]) : null;
     }, [pathname]);
 
-    const handleOpenBot = React.useCallback(async (bot: StewardBotSummary) => {
-        const existing = findActiveSessionForBot(sessions, machineId, bot);
-        if (existing) {
-            setLaunchError(null);
-            navigateToSession(existing.id);
-            return;
-        }
+    const launchNewThread = React.useCallback(async (bot: StewardBotSummary) => {
+        if (bot.scope !== 'global') return;
         if (!machineId || !supportsStewardBots) {
             router.push('/bots' as any);
             return;
@@ -126,6 +128,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
             });
             if (!aliveRef.current || machineIdRef.current !== targetMachineId) return;
             if (res.success) {
+                setExpandedBotIds(prev => ({ ...prev, [bot.botId]: true }));
                 navigateToSession(res.sessionId);
             } else {
                 setLaunchError(res.error);
@@ -136,7 +139,26 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                 setLaunchingBotId(null);
             }
         }
-    }, [machineId, navigateToSession, router, sessions, supportsStewardBots]);
+    }, [machineId, navigateToSession, router, supportsStewardBots]);
+
+    const handleBotRowPress = React.useCallback(async (bot: StewardBotSummary) => {
+        const threads = collectSessionsForBot(sessions, machineId, bot);
+        if (threads.length > 0) {
+            setLaunchError(null);
+            const activeInBot = Boolean(activeSessionIdFromPath && threads.some(item => item.id === activeSessionIdFromPath));
+            if (activeInBot) {
+                setExpandedBotIds(prev => ({
+                    ...prev,
+                    [bot.botId]: !(prev[bot.botId] ?? true),
+                }));
+                return;
+            }
+            setExpandedBotIds(prev => ({ ...prev, [bot.botId]: true }));
+            navigateToSession(threads[0].id);
+            return;
+        }
+        await launchNewThread(bot);
+    }, [activeSessionIdFromPath, launchNewThread, machineId, navigateToSession, sessions]);
 
     return (
         <View
@@ -163,11 +185,20 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
 
             <View style={styles.list}>
                 {displayBots.map(bot => {
-                    const liveSession = findActiveSessionForBot(sessions, machineId, bot);
-                    const selected = Boolean(liveSession && liveSession.id === activeSessionIdFromPath);
-                    const { pendingCount, runningCount } = collectBotMatters(liveSession, sessions);
-                    const workers = collectBotManagedWorkers(liveSession, sessions);
-                    const isBusy = Boolean(liveSession?.thinking) || runningCount > 0 || launchingBotId === bot.botId;
+                    const threads = collectSessionsForBot(sessions, machineId, bot);
+                    const hasActiveThread = Boolean(activeSessionIdFromPath && threads.some(item => item.id === activeSessionIdFromPath));
+                    const expanded = expandedBotIds[bot.botId] ?? hasActiveThread;
+
+                    let pendingCount = 0;
+                    let runningCount = 0;
+                    let anyThinking = false;
+                    for (const thread of threads) {
+                        const stats = collectBotMatters(thread, sessions);
+                        pendingCount += stats.pendingCount;
+                        runningCount += stats.runningCount;
+                        if (thread.thinking) anyThinking = true;
+                    }
+                    const isBusy = anyThinking || runningCount > 0 || launchingBotId === bot.botId;
 
                     let statusText = t('stewardBot.statusIdle');
                     if (launchingBotId === bot.botId) {
@@ -180,24 +211,40 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                         statusText = t('stewardBot.statusRunning', { count: runningCount });
                     }
 
+                    const visibleThreads = threads.slice(0, MAX_VISIBLE_THREADS_PER_BOT);
+                    if (
+                        activeSessionIdFromPath
+                        && !visibleThreads.some(item => item.id === activeSessionIdFromPath)
+                    ) {
+                        const activeExtra = threads.find(item => item.id === activeSessionIdFromPath);
+                        if (activeExtra) visibleThreads.push(activeExtra);
+                    }
+
                     return (
-                        <View key={bot.botId}>
+                        <View key={`${bot.scope}:${bot.botId}`}>
                             <Pressable
                                 accessibilityRole="button"
-                                accessibilityState={{ selected }}
-                                onPress={() => { void handleOpenBot(bot); }}
+                                accessibilityState={{ selected: hasActiveThread, expanded }}
+                                onPress={() => { void handleBotRowPress(bot); }}
                                 testID={`sidebar-bot-row-${bot.botId}`}
                                 style={({ pressed }) => [
                                     styles.row,
-                                    selected && { backgroundColor: theme.colors.surfaceSelected },
-                                    !selected && pressed && { backgroundColor: theme.colors.surfacePressed },
+                                    hasActiveThread && { backgroundColor: theme.colors.surfaceSelected },
+                                    !hasActiveThread && pressed && { backgroundColor: theme.colors.surfacePressed },
                                 ]}
                             >
                                 <View style={[styles.avatar, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
                                     <Ionicons name={getBotAvatarIonicon(bot.avatar)} size={17} color={theme.colors.accent} />
                                 </View>
                                 <View style={styles.meta}>
-                                    <Text numberOfLines={1} style={styles.name}>{bot.name}</Text>
+                                    <View style={styles.nameRow}>
+                                        <Text numberOfLines={1} style={styles.name}>{bot.name}</Text>
+                                        {bot.scope === 'project' ? (
+                                            <View style={[styles.scopeBadge, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
+                                                <Text style={styles.scopeBadgeText}>{t('stewardBot.projectScopeBadge')}</Text>
+                                            </View>
+                                        ) : null}
+                                    </View>
                                     <Text numberOfLines={1} style={styles.status}>{statusText}</Text>
                                 </View>
                                 <View style={styles.indicators}>
@@ -208,15 +255,78 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                                     ) : null}
                                     {isBusy ? (
                                         <ActivityIndicator size="small" color={theme.colors.accent} />
+                                    ) : threads.length > 0 ? (
+                                        <Ionicons
+                                            name={expanded ? 'chevron-down' : 'chevron-forward'}
+                                            size={13}
+                                            color={theme.colors.textSecondary}
+                                        />
                                     ) : null}
                                 </View>
                             </Pressable>
-                            {selected ? (
-                                <View style={styles.subRow} testID={`sidebar-bot-subrow-${bot.botId}`}>
-                                    <Ionicons name="home-outline" size={12} color={theme.colors.textSecondary} />
-                                    <Text style={styles.subRowText}>{t('stewardBot.mainChat')}</Text>
-                                    {workers.length > 0 ? (
-                                        <Text style={styles.subRowCount}>{t('stewardBot.workersCount', { count: workers.length })}</Text>
+
+                            {expanded ? (
+                                <View style={styles.threadsWrap} testID={`sidebar-bot-threads-${bot.botId}`}>
+                                    {visibleThreads.map(thread => {
+                                        const threadSelected = thread.id === activeSessionIdFromPath;
+                                        const threadStats = collectBotMatters(thread, sessions);
+                                        const dotColor = threadStats.pendingCount > 0
+                                            ? theme.colors.activityBadge.notificationBackground
+                                            : (thread.thinking || threadStats.runningCount > 0)
+                                                ? theme.colors.accent
+                                                : theme.colors.textSecondary;
+                                        const title = getBotThreadTitle(thread, t('stewardBot.threadFallbackTitle'));
+                                        const boundProjectTitle = thread.metadata?.stewardBot?.goalProject?.title;
+
+                                        return (
+                                            <Pressable
+                                                key={thread.id}
+                                                accessibilityRole="button"
+                                                accessibilityState={{ selected: threadSelected }}
+                                                onPress={() => navigateToSession(thread.id)}
+                                                testID={`sidebar-bot-thread-${thread.id}`}
+                                                style={({ pressed }) => [
+                                                    styles.threadRow,
+                                                    threadSelected && { backgroundColor: theme.colors.surfaceSelected },
+                                                    !threadSelected && pressed && { backgroundColor: theme.colors.surfacePressed },
+                                                ]}
+                                            >
+                                                <View style={[styles.threadDot, { backgroundColor: dotColor }]} />
+                                                <Text
+                                                    numberOfLines={1}
+                                                    style={[
+                                                        styles.threadTitle,
+                                                        threadSelected && { color: theme.colors.text },
+                                                    ]}
+                                                >
+                                                    {title}
+                                                </Text>
+                                                {boundProjectTitle ? (
+                                                    <Text numberOfLines={1} style={styles.threadTag}>
+                                                        {boundProjectTitle}
+                                                    </Text>
+                                                ) : null}
+                                            </Pressable>
+                                        );
+                                    })}
+
+                                    {bot.scope === 'global' && machineId && supportsStewardBots ? (
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            disabled={launchingBotId === bot.botId}
+                                            onPress={() => { void launchNewThread(bot); }}
+                                            testID={`sidebar-bot-new-thread-${bot.botId}`}
+                                            style={({ pressed }) => [
+                                                styles.newThreadBtn,
+                                                pressed && { backgroundColor: theme.colors.surfacePressed },
+                                                launchingBotId === bot.botId && { opacity: 0.5 },
+                                            ]}
+                                        >
+                                            <Ionicons name="add" size={13} color={theme.colors.textLink} />
+                                            <Text numberOfLines={1} style={styles.newThreadText}>
+                                                {t('stewardBot.newThread')}
+                                            </Text>
+                                        </Pressable>
                                     ) : null}
                                 </View>
                             ) : null}
@@ -288,9 +398,27 @@ const stylesheet = StyleSheet.create((theme) => ({
         minWidth: 0,
         gap: 1,
     },
+    nameRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+    },
     name: {
+        flexShrink: 1,
         fontSize: 13.5,
         color: theme.colors.text,
+        ...Typography.default('semiBold'),
+    },
+    scopeBadge: {
+        paddingHorizontal: 5,
+        paddingVertical: 1,
+        borderRadius: 5,
+        borderWidth: StyleSheet.hairlineWidth,
+        flexShrink: 0,
+    },
+    scopeBadgeText: {
+        fontSize: 10,
+        color: theme.colors.textSecondary,
         ...Typography.default('semiBold'),
     },
     status: {
@@ -316,24 +444,54 @@ const stylesheet = StyleSheet.create((theme) => ({
         fontSize: 10.5,
         ...Typography.default('semiBold'),
     },
-    subRow: {
+    threadsWrap: {
+        marginLeft: 20,
+        paddingLeft: 8,
+        paddingTop: 2,
+        paddingBottom: 4,
+        borderLeftWidth: StyleSheet.hairlineWidth,
+        borderLeftColor: theme.colors.divider,
+        gap: 2,
+    },
+    threadRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        marginLeft: 22,
+        gap: 7,
         paddingHorizontal: 8,
-        paddingVertical: 4,
+        paddingVertical: 5,
+        borderRadius: 7,
     },
-    subRowText: {
+    threadDot: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        flexShrink: 0,
+    },
+    threadTitle: {
+        flex: 1,
+        minWidth: 0,
         fontSize: 12,
-        color: theme.colors.text,
+        color: theme.colors.textSecondary,
         ...Typography.default('semiBold'),
     },
-    subRowCount: {
-        marginLeft: 'auto',
-        fontSize: 11,
+    threadTag: {
+        maxWidth: 74,
+        fontSize: 10.5,
         color: theme.colors.textSecondary,
         ...Typography.default(),
+    },
+    newThreadBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 7,
+    },
+    newThreadText: {
+        fontSize: 12,
+        color: theme.colors.textLink,
+        ...Typography.default('semiBold'),
     },
     errorText: {
         marginTop: 4,

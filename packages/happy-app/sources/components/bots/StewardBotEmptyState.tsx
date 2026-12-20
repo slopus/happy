@@ -11,7 +11,13 @@ import {
     getStewardBotAvatar,
     getStewardBotDisplayName,
     getStewardBotDriverLabel,
+    pathBasename,
 } from './stewardBotUtils';
+import { useStewardBotThreadContext } from './useStewardBotThreadContext';
+import {
+    AttachSessionsPickerModal,
+    GoalProjectPickerModal,
+} from './StewardBotContextPickers';
 
 export interface StewardBotEmptyStateProps {
     session: Session;
@@ -20,7 +26,8 @@ export interface StewardBotEmptyStateProps {
 
 /**
  * Orca-inspired zero-opening-wall welcome screen for Steward Bot sessions.
- * Replaces the legacy 600-word prompt dump with a calm identity card and quick starter chips.
+ * Surfaces Layer 1 memory readiness plus one-tap Layer 2 binding for
+ * goal-first-ops projects and existing Paws sessions.
  */
 export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
     session,
@@ -36,6 +43,24 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
         [],
     );
 
+    const {
+        context,
+        machineId,
+        offline,
+        isGlobalBot,
+        supportsContextRpc,
+        saving,
+        error,
+        updateContext,
+    } = useStewardBotThreadContext(session);
+
+    const [projectPickerOpen, setProjectPickerOpen] = React.useState(false);
+    const [sessionsPickerOpen, setSessionsPickerOpen] = React.useState(false);
+
+    const boundProject = context?.goalProject ?? null;
+    const attachedSessions = context?.attachedSessions ?? [];
+    const canEditContext = !offline && supportsContextRpc && !saving;
+
     return (
         <View style={styles.root} testID="steward-bot-empty-state">
             <View style={[styles.avatarBox, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
@@ -47,16 +72,85 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
             <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
                 <View style={styles.checkRow}>
                     <Ionicons name="checkmark-circle" size={16} color={theme.colors.success} />
-                    <Text style={styles.checkText}>{t('stewardBot.emptyCheckProfile')}</Text>
+                    <Text style={styles.checkText}>{t('stewardBot.emptyCheckLayer1')}</Text>
                 </View>
+
                 <View style={styles.checkRow}>
-                    <Ionicons name="checkmark-circle" size={16} color={theme.colors.success} />
-                    <Text style={styles.checkText}>{t('stewardBot.emptyCheckEngines')}</Text>
+                    <Ionicons
+                        name={boundProject ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={16}
+                        color={boundProject ? theme.colors.success : theme.colors.textSecondary}
+                    />
+                    <View style={styles.checkBody}>
+                        <Text style={[styles.checkText, !boundProject && styles.checkPending]}>
+                            {boundProject
+                                ? t('stewardBot.emptyCheckProjectBound', { title: boundProject.title })
+                                : t('stewardBot.emptyCheckProjectUnbound')}
+                        </Text>
+                        {boundProject?.engineeringPath ? (
+                            <Text numberOfLines={1} style={styles.monoCaption}>
+                                {pathBasename(boundProject.engineeringPath)}
+                            </Text>
+                        ) : null}
+                    </View>
+                    {isGlobalBot && supportsContextRpc ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            disabled={!canEditContext}
+                            onPress={() => setProjectPickerOpen(true)}
+                            testID="steward-bot-empty-bind-project"
+                            style={({ pressed }) => [
+                                styles.inlineAction,
+                                {
+                                    borderColor: theme.colors.divider,
+                                    backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh,
+                                    opacity: canEditContext ? 1 : 0.5,
+                                },
+                            ]}
+                        >
+                            <Text style={styles.inlineActionText}>
+                                {boundProject ? t('stewardBot.contextSwitchProject') : t('stewardBot.contextBindProject')}
+                            </Text>
+                        </Pressable>
+                    ) : null}
                 </View>
+
                 <View style={styles.checkRow}>
-                    <Ionicons name="ellipse-outline" size={16} color={theme.colors.textSecondary} />
-                    <Text style={[styles.checkText, styles.checkPending]}>{t('stewardBot.emptyCheckPrompt')}</Text>
+                    <Ionicons
+                        name={attachedSessions.length > 0 ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={16}
+                        color={attachedSessions.length > 0 ? theme.colors.success : theme.colors.textSecondary}
+                    />
+                    <Text style={[styles.checkText, attachedSessions.length === 0 && styles.checkPending]}>
+                        {attachedSessions.length > 0
+                            ? t('stewardBot.emptyCheckSessionsBound', { count: attachedSessions.length })
+                            : t('stewardBot.emptyCheckSessionsUnbound')}
+                    </Text>
+                    {supportsContextRpc ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            disabled={!canEditContext}
+                            onPress={() => setSessionsPickerOpen(true)}
+                            testID="steward-bot-empty-attach-sessions"
+                            style={({ pressed }) => [
+                                styles.inlineAction,
+                                {
+                                    borderColor: theme.colors.divider,
+                                    backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh,
+                                    opacity: canEditContext ? 1 : 0.5,
+                                },
+                            ]}
+                        >
+                            <Text style={styles.inlineActionText}>
+                                {attachedSessions.length > 0
+                                    ? t('stewardBot.contextManageAction')
+                                    : t('stewardBot.contextAttachSessions')}
+                            </Text>
+                        </Pressable>
+                    ) : null}
                 </View>
+
+                {error ? <Text style={styles.errorText}>{error}</Text> : null}
             </View>
 
             {onPickStarter ? (
@@ -80,6 +174,22 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                     ))}
                 </View>
             ) : null}
+
+            <GoalProjectPickerModal
+                visible={projectPickerOpen}
+                machineId={machineId}
+                currentProject={boundProject}
+                onSelect={project => { void updateContext({ goalProject: project }); }}
+                onClose={() => setProjectPickerOpen(false)}
+            />
+            <AttachSessionsPickerModal
+                visible={sessionsPickerOpen}
+                currentSessionId={session.id}
+                machineId={machineId}
+                selectedSessions={attachedSessions}
+                onConfirm={next => { void updateContext({ attachedSessions: next }); }}
+                onClose={() => setSessionsPickerOpen(false)}
+            />
         </View>
     );
 });
@@ -115,17 +225,22 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     card: {
         width: '100%',
-        maxWidth: 400,
+        maxWidth: 440,
         borderRadius: 12,
         borderWidth: StyleSheet.hairlineWidth,
         paddingHorizontal: 14,
         paddingVertical: 12,
-        gap: 10,
+        gap: 11,
     },
     checkRow: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 9,
+    },
+    checkBody: {
+        flex: 1,
+        minWidth: 0,
+        gap: 1,
     },
     checkText: {
         flex: 1,
@@ -136,6 +251,28 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     checkPending: {
         color: theme.colors.textSecondary,
+    },
+    monoCaption: {
+        fontSize: 11,
+        color: theme.colors.textSecondary,
+        ...Typography.mono(),
+    },
+    inlineAction: {
+        paddingHorizontal: 9,
+        paddingVertical: 4,
+        borderRadius: 7,
+        borderWidth: StyleSheet.hairlineWidth,
+        flexShrink: 0,
+    },
+    inlineActionText: {
+        fontSize: 11.5,
+        color: theme.colors.textLink,
+        ...Typography.default('semiBold'),
+    },
+    errorText: {
+        fontSize: 11.5,
+        color: theme.colors.textDestructive,
+        ...Typography.default(),
     },
     starters: {
         flexDirection: 'row',
