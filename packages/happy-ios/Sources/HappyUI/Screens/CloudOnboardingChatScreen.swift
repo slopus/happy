@@ -2,6 +2,7 @@
 import HappyAnalytics
 import HappyCore
 import HappyLayout
+import SafariServices
 import UIKit
 
 /// Happy Cloud's onboarding chat, full screen on the gradient: the agent's
@@ -45,10 +46,22 @@ import UIKit
 /// Where the chat says whose face the agent has (`avatar`), it shows beside
 /// the first bubble of each of the agent's turns.
 ///
+/// v2 (onboarding-chat-v2-spec.md): an agent's message shows what it
+/// attaches under its words (`OnboardingChatAttachmentsView`), with the
+/// app's own media pieces: pictures and recordings in the tiles a channel's
+/// message has, a picture opening in the viewer that swipes between the
+/// chat's pictures, a recording in the system's player; a link or file is a
+/// row that opens in a sheet inside the app (Safari's, or Quick Look for a
+/// file), never outside it. The Complete message's (the terms of use) sit
+/// over Complete. Options may be ticked several at a time, then sent with
+/// Continue, and options with a picture are tiles (`OnboardingChoicesView`),
+/// as the Chief of Staff's face is picked. One picture type for all of it
+/// (`OnboardingChatImage`, `OnboardingChatMedia`).
+///
 /// While the flow makes the temporary server (`creatingChat`) it shows the
 /// typing indicator alone. The chat is read while this screen is on screen
 /// and in front, and never otherwise. Laid out by `OnboardingChatLayout`.
-final class CloudOnboardingChatViewController: CloudFullscreenViewController, CloudFlowScreen {
+final class CloudOnboardingChatViewController: CloudFullscreenViewController, CloudFlowScreen, ChatMediaProviding {
     let context: AppContext
     private let api: any OnboardingChatAPI
     private let store: OnboardingChatPendingStore
@@ -85,6 +98,13 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private let send = UIButton(type: .system)
     /// Setup steps' cards, by the agent item that offered each.
     private var cards: [String: SetupStepCardView] = [:]
+    /// What each agent item attaches, under its words, by the item.
+    private var attached: [String: OnboardingChatAttachmentsView] = [:]
+    /// The chat's pictures and recordings, read with its sign-in; nil until its server is known.
+    private var media: OnboardingChatMedia?
+    var chatMedia: ChatMediaSource? { media }
+    /// A file open in Quick Look.
+    private var preview: FilePreview?
     /// The agent's face, one for each of its turns in sight.
     private var faces: [UIImageView] = []
     /// Does the setup steps the cards offer, and says where each stands
@@ -144,13 +164,13 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     /// How long the update under way takes to move what it moves, and until when the transcript is on its way.
     private var moving: TimeInterval = 0
     private var movingUntil: CFTimeInterval = 0
-    private var options: [RoundButton] = []
     /// The options as one block in the transcript, under the agent's words.
-    private var optionsBlock: OptionsBlock?
+    private var choices: OnboardingChoicesView?
     /// The theme picker, in the options' place, and the looks it shows.
     private var themes: OnboardingThemePicker?
     private var shownLooks: [OnboardingChatInput.Look]?
     private var shownOptions: [OnboardingChatInput.Option] = []
+    private var shownMultiple = false
     /// What shows, as last drawn: the layout reads these, never `isHidden`,
     /// so a view fading out keeps its place until it has gone.
     private var shows = Shown()
@@ -305,6 +325,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         if isViewLoaded { placeBack() }
         guard let server, chat == nil else { return redraw() }
         self.server = server
+        let chatServer = server.id
+        media = OnboardingChatMedia { [api] digest in try await api.onboardingChatMedia(chatServer, digest: digest) }
         let chat = OnboardingChat(server: server.id, api: api, store: store) { [weak self] state in
             Task { @MainActor in self?.changed(state) }
         }
@@ -490,6 +512,52 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         Task { await chat.send(.option(option)) }
     }
 
+    /// Continue under the options ticked: they go as one answer, in the options' order.
+    private func ticked(_ chosen: [OnboardingChatInput.Option], from button: UIView) {
+        guard let chat, state.sending == nil, !chosen.isEmpty else { return }
+        launch = button.convert(button.bounds, to: view)
+        Task { await chat.send(.options(chosen)) }
+    }
+
+    /// What an agent's message attaches, tapped: a picture in the viewer,
+    /// with every picture of the chat to swipe through; a recording in the
+    /// system's player; a link in Safari's sheet over the app; a file in
+    /// Quick Look, else Safari's sheet too. Nothing leaves the app.
+    private func open(_ attachment: OnboardingChatAttachment, key: String?) {
+        guard presentedViewController == nil else { return }
+        view.endEditing(true)
+        switch attachment {
+        case .image:
+            guard let media, let key else { return }
+            let pictures = state.items.flatMap(\.attachments).compactMap { attachment -> Picture? in
+                guard case .image(let image) = attachment else { return nil }
+                let size = image.width.flatMap { width in image.height.map { CGSize(width: width, height: $0) } }
+                return Picture(key: OnboardingChatMedia.key(image), thumbhash: nil, label: Strings.picture, size: size)
+            }
+            present(PictureViewController(source: media, pictures: pictures, index: pictures.firstIndex { $0.key == key } ?? 0), animated: true)
+        case .video(let url, _):
+            guard let media, let key else { return }
+            VideoOpening.shared.open(boardKey: nil, from: self, failed: { [weak self] in self?.browse(url) }) { media.player(key) }
+        case .link(let url, _):
+            browse(url)
+        case .file(let url, let title):
+            guard let media else { return browse(url) }
+            let preview = FilePreview(loader: media, media: media.file(url, title: title))
+            self.preview = preview
+            Task { [weak self] in
+                let controller = await preview.controller()
+                guard let self, self.preview === preview, presentedViewController == nil else { return }
+                if let controller { present(controller, animated: true) } else { browse(url) }
+            }
+        }
+    }
+
+    /// A page in Safari's sheet over the app, never the system's browser.
+    private func browse(_ url: URL) {
+        guard presentedViewController == nil else { return }
+        present(SFSafariViewController(url: url), animated: true)
+    }
+
     private func retry() {
         guard let chat else { return }
         Task { await chat.retry() }
@@ -568,6 +636,17 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             bubble.accessibilityIdentifier = "cloud-chat-\(item.role.rawValue)-\(item.id)"
             scroll.addSubview(bubble)
             bubbles[item.id] = bubble
+            if item.role == .agent, !item.attachments.isEmpty {
+                let attachments = OnboardingChatAttachmentsView(item.attachments, media: media)
+                attachments.onOpen = { [weak self, weak attachments] index, _ in
+                    guard let self, let attachments else { return }
+                    open(attachments.attachments[index], key: attachments.keys[index])
+                }
+                scroll.addSubview(attachments)
+                attached[item.id] = attachments
+                // Once its message has landed, as a card does.
+                if animated, !first { revealed.append(attachments) }
+            }
             if let step = offered {
                 let card = SetupStepCardView()
                 card.apply(step)
@@ -619,27 +698,19 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
                                                             attributes: [.foregroundColor: UIColor(Palette.startTextSecondary).withAlphaComponent(0.5)])
             if let returned = state.returned, (text.text ?? "").isEmpty { text.text = returned }
         }
-        let offered: [OnboardingChatInput.Option] = if case .options(let list, _) = input { list } else { [] }
-        if offered != shownOptions {
-            if let optionsBlock { gone.append(optionsBlock) }
-            options = offered.enumerated().map { index, option in
-                let button = RoundButton(title: option.label, size: .normal, display: .inverted)
-                button.glass = .regular
-                button.label.color = Palette.startText
-                button.accessibilityIdentifier = "cloud-chat-option-\(index)"
-                button.onTap = { [weak self, weak button] in
-                    guard let self, let button else { return }
-                    picked(option, from: button)
-                }
-                return button
-            }
+        let offered: (list: [OnboardingChatInput.Option], multiple: Bool) = if case .options(let list, _, let multiple) = input { (list, multiple) } else { ([], false) }
+        if offered.list != shownOptions || offered.multiple != shownMultiple {
+            if let choices { gone.append(choices) }
             // In the transcript, under the agent's words, as part of the chat.
-            optionsBlock = options.isEmpty ? nil : OptionsBlock(options)
-            if let optionsBlock {
-                scroll.addSubview(optionsBlock)
-                revealed.append(optionsBlock)
+            choices = offered.list.isEmpty ? nil : OnboardingChoicesView(options: offered.list, multiple: offered.multiple, media: media)
+            if let choices {
+                choices.onPick = { [weak self] option, button in self?.picked(option, from: button) }
+                choices.onConfirm = { [weak self] chosen, button in self?.ticked(chosen, from: button) }
+                scroll.addSubview(choices)
+                revealed.append(choices)
             }
-            shownOptions = offered
+            shownOptions = offered.list
+            shownMultiple = offered.multiple
         }
         var looks: [OnboardingChatInput.Look]?
         if case .theme(let listed) = input { looks = listed }
@@ -813,6 +884,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             resulted = false
             let size = bubble.textSize(width: textWidth)
             rows.append((item.role == .agent ? .agent(size) : .user(size), bubble))
+            // What it attaches, under its words, across the agent's side as a card is.
+            if let attachments = attached[item.id] { rows.append((.card(attachments.size(width: card)), attachments)) }
             // A step written out in its message has its actions under it, as wide as the message.
             if let step = cards[item.id] {
                 let width = step.card?.instructsInMessage == true ? ceil(size.width) + OnboardingChatLayout.Metrics.padding.horizontal : card
@@ -820,10 +893,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             }
         }
         // What the agent waits for, under its words, in the chat: the options, or the looks.
-        if let optionsBlock {
-            let placed = OnboardingChatLayout.inlineOptions(options.map { $0.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 50)) }, width: side)
-            optionsBlock.frames = placed.frames
-            rows.append((.card(placed.size), optionsBlock))
+        if let choices {
+            rows.append((.card(choices.size(width: side)), choices))
         } else if let themes {
             rows.append((.card(CGSize(width: side, height: OnboardingChatLayout.inlineThemes(count: themes.looks.count, width: side).height)), themes))
         }
@@ -1035,29 +1106,6 @@ extension CloudOnboardingChatViewController: UITextFieldDelegate {
     /// typed meanwhile goes anywhere.
     func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
         shows.bar
-    }
-}
-
-/// The options the agent offers, as one block of the transcript under its
-/// words: the pills where `OnboardingChatLayout.inlineOptions` puts them.
-private final class OptionsBlock: UIView {
-    let buttons: [RoundButton]
-    var frames: [CGRect] = [] {
-        didSet { if frames != oldValue { setNeedsLayout() } }
-    }
-
-    init(_ buttons: [RoundButton]) {
-        self.buttons = buttons
-        super.init(frame: .zero)
-        accessibilityIdentifier = "cloud-chat-options"
-        buttons.forEach(addSubview)
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        for (button, frame) in zip(buttons, frames) { button.setLayoutFrame(frame) }
     }
 }
 

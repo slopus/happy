@@ -1287,6 +1287,7 @@
   "native.cloudOnboardingChat.send": "Invia",
   "native.cloudOnboardingChat.complete": "Completa",
   "native.cloudOnboardingChat.useTheme": "Usa ${name}",
+  "native.cloudOnboardingChat.continueAction": "Continua",
   "native.cloudOnboardingChat.tryAgain": "Riprova",
   "native.cloudOnboardingChat.listedTitle": "Nuovo server",
   "native.cloudOnboardingChat.listedSubtitle": "Da configurare",

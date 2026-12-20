@@ -1256,6 +1256,7 @@
   "native.cloudOnboardingChat.send": "发送",
   "native.cloudOnboardingChat.complete": "完成",
   "native.cloudOnboardingChat.useTheme": "使用${name}",
+  "native.cloudOnboardingChat.continueAction": "继续",
   "native.cloudOnboardingChat.tryAgain": "重试",
   "native.cloudOnboardingChat.listedTitle": "新服务器",
   "native.cloudOnboardingChat.listedSubtitle": "需要完成设置",

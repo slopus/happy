@@ -2703,6 +2703,7 @@ extension GermanText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "\(name) verwenden"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "Weiter" }
     public var native_cloudOnboardingChat_tryAgain: String { "Erneut versuchen" }
     public var native_cloudOnboardingChat_listedTitle: String { "Neuer Server" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "Einrichtung erforderlich" }

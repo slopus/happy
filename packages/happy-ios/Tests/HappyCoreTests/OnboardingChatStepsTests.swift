@@ -418,4 +418,5 @@ private final class Recorder: OnboardingChatAPI, @unchecked Sendable {
         throw CancellationError()
     }
     func completeOnboardingChat(_ server: String) async throws -> CloudServer { throw CloudAccountError.invalidResponse }
+    func onboardingChatMedia(_ server: String, digest: String) async throws -> Data { throw CloudAccountError.invalidResponse }
 }

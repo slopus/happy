@@ -2703,6 +2703,7 @@ extension JapaneseText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "\(name) を使う"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "続ける" }
     public var native_cloudOnboardingChat_tryAgain: String { "もう一度試す" }
     public var native_cloudOnboardingChat_listedTitle: String { "新しいサーバー" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "セットアップが必要" }

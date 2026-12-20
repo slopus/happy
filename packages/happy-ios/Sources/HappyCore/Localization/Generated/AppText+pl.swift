@@ -2703,6 +2703,7 @@ extension PolishText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "Użyj: \(name)"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "Dalej" }
     public var native_cloudOnboardingChat_tryAgain: String { "Spróbuj ponownie" }
     public var native_cloudOnboardingChat_listedTitle: String { "Nowy serwer" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "Wymaga konfiguracji" }

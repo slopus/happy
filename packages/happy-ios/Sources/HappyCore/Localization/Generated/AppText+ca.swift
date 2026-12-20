@@ -2703,6 +2703,7 @@ extension CatalanText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "Fes servir \(name)"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "Continua" }
     public var native_cloudOnboardingChat_tryAgain: String { "Torna-ho a provar" }
     public var native_cloudOnboardingChat_listedTitle: String { "Servidor nou" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "Cal configurar-lo" }

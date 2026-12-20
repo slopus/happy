@@ -1256,6 +1256,7 @@
   "native.cloudOnboardingChat.send": "送信",
   "native.cloudOnboardingChat.complete": "完了",
   "native.cloudOnboardingChat.useTheme": "${name} を使う",
+  "native.cloudOnboardingChat.continueAction": "続ける",
   "native.cloudOnboardingChat.tryAgain": "もう一度試す",
   "native.cloudOnboardingChat.listedTitle": "新しいサーバー",
   "native.cloudOnboardingChat.listedSubtitle": "セットアップが必要",

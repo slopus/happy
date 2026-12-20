@@ -2703,6 +2703,7 @@ extension SpanishText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "Usar \(name)"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "Continuar" }
     public var native_cloudOnboardingChat_tryAgain: String { "Reintentar" }
     public var native_cloudOnboardingChat_listedTitle: String { "Servidor nuevo" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "Necesita configuración" }

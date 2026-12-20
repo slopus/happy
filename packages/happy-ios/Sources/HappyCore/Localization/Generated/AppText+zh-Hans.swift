@@ -2703,6 +2703,7 @@ extension SimplifiedChineseText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "使用\(name)"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "继续" }
     public var native_cloudOnboardingChat_tryAgain: String { "重试" }
     public var native_cloudOnboardingChat_listedTitle: String { "新服务器" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "需要完成设置" }

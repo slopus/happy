@@ -2703,6 +2703,7 @@ extension RussianText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "Использовать \(name)"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "Продолжить" }
     public var native_cloudOnboardingChat_tryAgain: String { "Повторить" }
     public var native_cloudOnboardingChat_listedTitle: String { "Новый сервер" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "Нужна настройка" }
