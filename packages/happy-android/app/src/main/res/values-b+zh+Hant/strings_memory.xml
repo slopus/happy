@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">記憶</string>
+    <string name="memory_graph">圖譜</string>
+    <string name="memory_table">表格</string>
+    <string name="memory_class">類別</string>
+    <string name="memory_name">名稱</string>
+    <string name="memory_updated">更新時間</string>
+    <string name="memory_links">關聯</string>
+    <string name="memory_history">歷史</string>
+    <string name="memory_retracted">已撤回</string>
+    <string name="memory_evidence">依據：%1$s</string>
+    <string name="memory_disabled">已停用</string>
+    <string name="memory_open">開啟</string>
+    <string name="memory_fit">顯示整個圖譜</string>
+    <string name="memory_truncated">記憶較大：僅顯示最近的部分</string>
+    <string name="memory_no_records">此類別尚無記錄</string>
+    <string name="memory_empty_title">還沒有任何記憶</string>
+    <string name="memory_empty_body">你團隊的代理學到的內容會顯示在這裡。</string>
+    <string name="memory_unavailable_title">記憶無法使用</string>
+    <string name="memory_unavailable_body">此伺服器未為此帳號開啟記憶。</string>
+    <string name="memory_load_failed">無法載入記憶</string>
+    <string name="memory_load_failed_body">Happy 無法連線以載入記憶。請檢查網路連線後再試一次。</string>
+    <string name="memory_entity_gone">此項目已不存在</string>
+    <plurals name="memory_links">
+        <item quantity="other">%1$d 個關聯</item>
+    </plurals>
+</resources>

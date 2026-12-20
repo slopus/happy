@@ -46,6 +46,21 @@ sealed interface AgentFeedRow {
         override val key get() = "widgets"
     }
 
+    /** The team's handbook (`nav:handbook`), where the server keeps one: its pages by section, each opening to read. */
+    data object Handbook : AgentFeedRow {
+        override val key get() = "handbook"
+    }
+
+    /** The team's memory (`nav:memory`), read-only: its graph and a table per class. */
+    data object Memory : AgentFeedRow {
+        override val key get() = "memory"
+    }
+
+    /** Files (`nav:files`): every vault of the team the person sees. */
+    data object Files : AgentFeedRow {
+        override val key get() = "files"
+    }
+
     /** A widget the new sidebar places (`widget:<id>`), drawn as its live card; home lists none on its own. */
     data class Widget(val widget: com.slopus.happy.widgets.Widget) : AgentFeedRow {
         override val key get() = "widget-${widget.id}"
@@ -196,10 +211,14 @@ sealed interface AgentFeedRow {
     }
 }
 
-/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Automations, Plugins or Pipelines. */
+/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Automations, Plugins, Pipelines, Widgets, Handbook, Memory or Files. */
 val AgentFeedRow.homePage: Boolean
     get() = this is AgentFeedRow.Inbox || this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this is AgentFeedRow.OpenSpace || this == AgentFeedRow.Plugins ||
-        this == AgentFeedRow.Pipelines || this == AgentFeedRow.Automations || this == AgentFeedRow.Widgets
+        this == AgentFeedRow.Pipelines || this == AgentFeedRow.Automations || this == AgentFeedRow.Widgets || this.teamPage
+
+/** Handbook, Memory or Files: the team's own pages, which open from a place row as the rest do. */
+val AgentFeedRow.teamPage: Boolean
+    get() = this == AgentFeedRow.Handbook || this == AgentFeedRow.Memory || this == AgentFeedRow.Files
 
 enum class ConversationKind { Bot, Task, Project, Subtask }
 
@@ -318,6 +337,12 @@ data class AgentFeed(
             automations: Boolean = false,
             /** The server keeps widgets: a Widgets row after the other places. */
             widgets: Boolean = false,
+            /** The server keeps a handbook: a Handbook row after Widgets. */
+            handbook: Boolean = false,
+            /** The person may read the team's memory: a Memory row after Handbook. */
+            memory: Boolean = false,
+            /** The server keeps vaults: a Files row after Memory. */
+            files: Boolean = false,
             /** Recent by last activity, as Happy Cloud orders it; the person's list order where false. */
             recent: Boolean = false,
             /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
@@ -481,7 +506,8 @@ data class AgentFeed(
                 }
             }
 
-            // The drawer's order (Steve): the inbox, Activity, Artifacts, Automations, then Plugins, Pipelines and Widgets.
+            // The drawer's order (Steve): the inbox, Activity, Artifacts, Automations, then Plugins, Pipelines and Widgets;
+            // then the team's Handbook, Memory and Files.
             section(AgentFeedSection.Places) {
                 inboxUnread?.let { rows += AgentFeedRow.Inbox(it) }
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
@@ -490,6 +516,9 @@ data class AgentFeed(
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
                 if (widgets) rows += AgentFeedRow.Widgets
+                if (handbook) rows += AgentFeedRow.Handbook
+                if (memory) rows += AgentFeedRow.Memory
+                if (files) rows += AgentFeedRow.Files
             }
             // Channels and DMs after the places, above the bots, as iOS lists them (SidebarRows).
             // What the reader hid has no row: the server's layout never places it, so it

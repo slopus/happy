@@ -27,4 +27,7 @@
     <string name="new_tab_widgets_description">실시간 정보 한눈에 보기</string>
     <string name="new_tab_artifacts_description">문서, 페이지, 파일</string>
     <string name="new_tab_activity_description">에이전트가 하고 있는 일</string>
+    <string name="new_tab_handbook_description">이곳의 일하는 방식</string>
+    <string name="new_tab_memory_description">팀이 기억하는 것</string>
+    <string name="new_tab_files_description">팀의 볼트</string>
 </resources>

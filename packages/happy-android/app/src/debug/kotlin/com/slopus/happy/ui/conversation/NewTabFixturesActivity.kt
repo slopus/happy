@@ -134,6 +134,9 @@ class NewTabFixturesActivity : ComponentActivity() {
                 NewTabGoTo("widgets", "Widgets", "Glance at live info", NewTabAnimation.Widgets, true) { replace("Widgets") },
                 NewTabGoTo("artifacts", "Artifacts", "Docs, pages and files", NewTabAnimation.Artifacts, true) { replace("Artifacts") },
                 NewTabGoTo("activity", "Activity", "What your agents are doing", NewTabAnimation.Activity, true) { replace("Activity") },
+                NewTabGoTo("handbook", "Handbook", "How work is done here", NewTabAnimation.Handbook, true) { replace("Handbook") },
+                NewTabGoTo("memory", "Memory", "What your team remembers", NewTabAnimation.Memory, true) { replace("Memory") },
+                NewTabGoTo("files", "Files", "Your team’s vaults", NewTabAnimation.Files, true) { replace("Files") },
             ),
             channels = NewTabFinder(
                 "Find a channel or type a new name…", "New channel", { replace("Create channel") }, channels, channels,

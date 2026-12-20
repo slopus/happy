@@ -142,4 +142,12 @@
         <item quantity="other">%1$d Versionen</item>
     </plurals>
     <string name="vaults_no_access">Du hast keinen Zugriff auf diesen Vault.</string>
+    <string name="vaults_files_title">Dateien</string>
+    <string name="vaults_files_loading">Vaults werden geladen …</string>
+    <string name="vaults_files_empty_title">Noch keine Vaults</string>
+    <string name="vaults_files_empty_body">Vaults, in denen dein Team Dateien ablegt, erscheinen hier.</string>
+    <string name="vaults_files_untitled">Vault ohne Titel</string>
+    <string name="vaults_files_read_only">Nur ansehen</string>
+    <string name="vaults_files_no_access">Kein Zugriff</string>
+    <string name="vaults_files_policy">Richtlinien-Vault</string>
 </resources>

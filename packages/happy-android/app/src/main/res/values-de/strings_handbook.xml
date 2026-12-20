@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">Handbuch</string>
+    <string name="handbook_search">Handbuch durchsuchen</string>
+    <string name="handbook_search_clear">Suche löschen</string>
+    <string name="handbook_private">Privat</string>
+    <string name="handbook_untitled">Seite ohne Titel</string>
+    <string name="handbook_untitled_folder">Ordner ohne Titel</string>
+    <string name="handbook_always_in_context">Immer im Kontext</string>
+    <string name="handbook_security">Sicherheitsdokument</string>
+    <string name="handbook_unapplied">Nicht übernommene Änderungen</string>
+    <string name="handbook_unapplied_note">Diese Seite hat Änderungen, die noch nicht übernommen sind. Hier steht, was übernommen ist.</string>
+    <string name="handbook_draft_only">Diese Seite ist noch nicht übernommen. Das ist ihr Entwurf.</string>
+    <string name="handbook_empty_title">Das Handbuch ist leer</string>
+    <string name="handbook_empty_body">Seiten, die dein Team und seine Agenten schreiben, erscheinen hier.</string>
+    <string name="handbook_no_results">Keine Seiten passen zu „%1$s“</string>
+    <string name="handbook_unavailable_title">Hier gibt es kein Handbuch</string>
+    <string name="handbook_unavailable_body">Dieser Server führt kein Handbuch.</string>
+    <string name="handbook_load_failed">Handbuch konnte nicht geladen werden</string>
+    <string name="handbook_load_failed_body">Happy konnte keine Verbindung herstellen, um das Handbuch zu laden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="handbook_page_gone">Diese Seite gibt es nicht mehr</string>
+</resources>

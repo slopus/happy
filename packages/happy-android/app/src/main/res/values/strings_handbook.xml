@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The team's handbook (ui/handbook): its home of sections and a page's reader.
+  Android's own words, translated in values-*/strings_handbook.xml.
+-->
+<resources>
+    <string name="handbook_title">Handbook</string>
+    <string name="handbook_search">Search the handbook</string>
+    <string name="handbook_search_clear">Clear search</string>
+    <string name="handbook_private">Private</string>
+    <string name="handbook_untitled">Untitled page</string>
+    <string name="handbook_untitled_folder">Untitled folder</string>
+    <string name="handbook_always_in_context">Always in context</string>
+    <string name="handbook_security">Security document</string>
+    <string name="handbook_unapplied">Unapplied changes</string>
+    <string name="handbook_unapplied_note">This page has changes that aren’t applied yet. This is what’s applied.</string>
+    <string name="handbook_draft_only">This page isn’t applied yet. This is its draft.</string>
+    <string name="handbook_empty_title">The handbook is empty</string>
+    <string name="handbook_empty_body">Pages your team and its agents write show up here.</string>
+    <string name="handbook_no_results">No pages match “%1$s”</string>
+    <string name="handbook_unavailable_title">No handbook here</string>
+    <string name="handbook_unavailable_body">This server doesn’t keep a handbook.</string>
+    <string name="handbook_load_failed">Couldn’t load the handbook</string>
+    <string name="handbook_load_failed_body">Happy couldn’t connect to load the handbook. Check your connection and try again.</string>
+    <string name="handbook_page_gone">This page is gone</string>
+</resources>

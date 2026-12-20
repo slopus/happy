@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">Mémoire</string>
+    <string name="memory_graph">Graphe</string>
+    <string name="memory_table">Tableau</string>
+    <string name="memory_class">Classe</string>
+    <string name="memory_name">Nom</string>
+    <string name="memory_updated">Mis à jour</string>
+    <string name="memory_links">Liens</string>
+    <string name="memory_history">Historique</string>
+    <string name="memory_retracted">Retiré</string>
+    <string name="memory_evidence">Preuve : %1$s</string>
+    <string name="memory_disabled">Désactivé</string>
+    <string name="memory_open">Ouvrir</string>
+    <string name="memory_fit">Afficher tout le graphe</string>
+    <string name="memory_truncated">Mémoire volumineuse : sa partie la plus récente est affichée</string>
+    <string name="memory_no_records">Aucun enregistrement de cette classe pour l’instant</string>
+    <string name="memory_empty_title">Rien en mémoire pour l’instant</string>
+    <string name="memory_empty_body">Ce que les agents de votre équipe apprennent apparaît ici.</string>
+    <string name="memory_unavailable_title">La mémoire n’est pas disponible</string>
+    <string name="memory_unavailable_body">La mémoire n’est pas activée pour ce compte sur ce serveur.</string>
+    <string name="memory_load_failed">Impossible de charger la mémoire</string>
+    <string name="memory_load_failed_body">Happy n’a pas pu se connecter pour charger la mémoire. Vérifiez votre connexion et réessayez.</string>
+    <string name="memory_entity_gone">Cette entrée n’existe plus</string>
+    <plurals name="memory_links">
+        <item quantity="one">%1$d lien</item>
+        <item quantity="many">%1$d de liens</item>
+        <item quantity="other">%1$d liens</item>
+    </plurals>
+</resources>

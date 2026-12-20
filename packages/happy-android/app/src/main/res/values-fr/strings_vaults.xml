@@ -150,4 +150,12 @@
         <item quantity="other">%1$d versions</item>
     </plurals>
     <string name="vaults_no_access">Vous n’avez pas accès à ce coffre.</string>
+    <string name="vaults_files_title">Fichiers</string>
+    <string name="vaults_files_loading">Chargement des coffres…</string>
+    <string name="vaults_files_empty_title">Aucun coffre pour l’instant</string>
+    <string name="vaults_files_empty_body">Les coffres où votre équipe garde des fichiers apparaissent ici.</string>
+    <string name="vaults_files_untitled">Coffre sans titre</string>
+    <string name="vaults_files_read_only">Lecture seule</string>
+    <string name="vaults_files_no_access">Aucun accès</string>
+    <string name="vaults_files_policy">Coffre des règles</string>
 </resources>

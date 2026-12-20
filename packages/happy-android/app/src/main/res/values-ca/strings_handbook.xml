@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">Manual</string>
+    <string name="handbook_search">Cerca al manual</string>
+    <string name="handbook_search_clear">Esborra la cerca</string>
+    <string name="handbook_private">Privat</string>
+    <string name="handbook_untitled">Pàgina sense títol</string>
+    <string name="handbook_untitled_folder">Carpeta sense títol</string>
+    <string name="handbook_always_in_context">Sempre en context</string>
+    <string name="handbook_security">Document de seguretat</string>
+    <string name="handbook_unapplied">Canvis sense aplicar</string>
+    <string name="handbook_unapplied_note">Aquesta pàgina té canvis que encara no s’han aplicat. Això és el que hi ha aplicat.</string>
+    <string name="handbook_draft_only">Aquesta pàgina encara no s’ha aplicat. Aquest és l’esborrany.</string>
+    <string name="handbook_empty_title">El manual és buit</string>
+    <string name="handbook_empty_body">Aquí apareixen les pàgines que escriuen l’equip i els seus agents.</string>
+    <string name="handbook_no_results">Cap pàgina coincideix amb «%1$s»</string>
+    <string name="handbook_unavailable_title">Aquí no hi ha manual</string>
+    <string name="handbook_unavailable_body">Aquest servidor no té manual.</string>
+    <string name="handbook_load_failed">No s’ha pogut carregar el manual</string>
+    <string name="handbook_load_failed_body">Happy no s’ha pogut connectar per carregar el manual. Comprova la connexió i torna-ho a provar.</string>
+    <string name="handbook_page_gone">Aquesta pàgina ja no existeix</string>
+</resources>

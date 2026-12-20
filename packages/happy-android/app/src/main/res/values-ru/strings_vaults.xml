@@ -150,4 +150,12 @@
         <item quantity="other">%1$d версий</item>
     </plurals>
     <string name="vaults_no_access">У вас нет доступа к этому хранилищу.</string>
+    <string name="vaults_files_title">Файлы</string>
+    <string name="vaults_files_loading">Загрузка хранилищ…</string>
+    <string name="vaults_files_empty_title">Хранилищ пока нет</string>
+    <string name="vaults_files_empty_body">Здесь появятся хранилища, в которых команда держит файлы.</string>
+    <string name="vaults_files_untitled">Хранилище без названия</string>
+    <string name="vaults_files_read_only">Только просмотр</string>
+    <string name="vaults_files_no_access">Нет доступа</string>
+    <string name="vaults_files_policy">Хранилище политик</string>
 </resources>

@@ -22,4 +22,7 @@
     <string name="new_tab_widgets_description">Información en directo de un vistazo</string>
     <string name="new_tab_artifacts_description">Documentos, páginas y archivos</string>
     <string name="new_tab_activity_description">Qué hacen tus agentes</string>
+    <string name="new_tab_handbook_description">Cómo se trabaja aquí</string>
+    <string name="new_tab_memory_description">Lo que recuerda tu equipo</string>
+    <string name="new_tab_files_description">Las bóvedas del equipo</string>
 </resources>

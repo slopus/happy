@@ -137,6 +137,16 @@ internal fun rememberNewTab(
         NewTabGoTo("activity", stringResource(R.string.feed_title), stringResource(R.string.new_tab_activity_description), NewTabAnimation.Activity, feed.rows.any { it is AgentFeedRow.Feed }) {
             replace(com.slopus.happy.ui.feed.AgentFeedRoute(connectionId))
         },
+        // The team's own pages, a row of their own under the rest.
+        NewTabGoTo("handbook", stringResource(R.string.handbook_title), stringResource(R.string.new_tab_handbook_description), NewTabAnimation.Handbook, AgentFeedRow.Handbook in feed.rows) {
+            replace(com.slopus.happy.ui.knowledge.HandbookRoute(connectionId))
+        },
+        NewTabGoTo("memory", stringResource(R.string.memory_title), stringResource(R.string.new_tab_memory_description), NewTabAnimation.Memory, AgentFeedRow.Memory in feed.rows) {
+            replace(com.slopus.happy.ui.knowledge.MemoryRoute(connectionId))
+        },
+        NewTabGoTo("files", stringResource(R.string.vaults_files_title), stringResource(R.string.new_tab_files_description), NewTabAnimation.Files, AgentFeedRow.Files in feed.rows) {
+            replace(com.slopus.happy.ui.vaults.FilesRoute(connectionId))
+        },
     )
 
     val target = if (start == NewTabStart.Dm) dmTarget else channelTarget

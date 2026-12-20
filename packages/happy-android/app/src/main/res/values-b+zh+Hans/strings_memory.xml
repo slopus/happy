@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">记忆</string>
+    <string name="memory_graph">图谱</string>
+    <string name="memory_table">表格</string>
+    <string name="memory_class">类</string>
+    <string name="memory_name">名称</string>
+    <string name="memory_updated">更新时间</string>
+    <string name="memory_links">关联</string>
+    <string name="memory_history">历史</string>
+    <string name="memory_retracted">已撤回</string>
+    <string name="memory_evidence">依据：%1$s</string>
+    <string name="memory_disabled">已停用</string>
+    <string name="memory_open">打开</string>
+    <string name="memory_fit">显示整个图谱</string>
+    <string name="memory_truncated">记忆较大：仅显示最近的部分</string>
+    <string name="memory_no_records">此类暂无记录</string>
+    <string name="memory_empty_title">还没有任何记忆</string>
+    <string name="memory_empty_body">你团队的智能体学到的内容会显示在这里。</string>
+    <string name="memory_unavailable_title">记忆不可用</string>
+    <string name="memory_unavailable_body">此服务器上未为此帐户开启记忆。</string>
+    <string name="memory_load_failed">无法加载记忆</string>
+    <string name="memory_load_failed_body">Happy 无法连接以加载记忆。请检查网络连接后重试。</string>
+    <string name="memory_entity_gone">此条目已不存在</string>
+    <plurals name="memory_links">
+        <item quantity="other">%1$d 个关联</item>
+    </plurals>
+</resources>

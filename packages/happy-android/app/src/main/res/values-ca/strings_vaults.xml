@@ -146,4 +146,12 @@
         <item quantity="other">%1$d versions</item>
     </plurals>
     <string name="vaults_no_access">No tens accés a aquesta caixa forta.</string>
+    <string name="vaults_files_title">Fitxers</string>
+    <string name="vaults_files_loading">S’estan carregant les caixes fortes…</string>
+    <string name="vaults_files_empty_title">Encara no hi ha caixes fortes</string>
+    <string name="vaults_files_empty_body">Aquí apareixen les caixes fortes on l’equip desa fitxers.</string>
+    <string name="vaults_files_untitled">Caixa forta sense títol</string>
+    <string name="vaults_files_read_only">Només lectura</string>
+    <string name="vaults_files_no_access">Sense accés</string>
+    <string name="vaults_files_policy">Caixa forta de polítiques</string>
 </resources>

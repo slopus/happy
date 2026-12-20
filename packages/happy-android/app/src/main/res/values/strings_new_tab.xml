@@ -27,4 +27,7 @@
     <string name="new_tab_widgets_description">Glance at live info</string>
     <string name="new_tab_artifacts_description">Docs, pages and files</string>
     <string name="new_tab_activity_description">What your agents are doing</string>
+    <string name="new_tab_handbook_description">How work is done here</string>
+    <string name="new_tab_memory_description">What your team remembers</string>
+    <string name="new_tab_files_description">Your team’s vaults</string>
 </resources>
