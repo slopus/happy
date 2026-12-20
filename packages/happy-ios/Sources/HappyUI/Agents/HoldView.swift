@@ -10,14 +10,25 @@ struct MenuItem {
     var run: () -> Void
 }
 
+/// A preview the reader moves in, as a conversation scrolled: a tap that
+/// only stops it moving doesn't open it, and the row opens on what it
+/// showed.
+@MainActor
+protocol HoldPreview: AnyObject {
+    /// Whether it is being dragged or still gliding.
+    var holdPreviewMoving: Bool { get }
+    /// The card was tapped: the row opens next.
+    func holdPreviewWillOpen()
+}
+
 /// What a hold on a sidebar row shows, as Telegram's chat list shows a held
 /// chat (`ContextControllerImpl`, `ContextControllerExtractedPresentationNode`):
 /// the screen blurred and dimmed, the row's conversation in a rounded card
 /// grown out of the row, and the menu under it. A row without a preview is
-/// lifted where it is with its menu beside it. A tap on the card opens the
-/// row; a tap on an item does it once the overlay has gone; a tap anywhere
-/// else puts it away.
-final class HoldOverlay: UIView {
+/// lifted where it is with its menu beside it. The card scrolls as the
+/// conversation does; a tap on it opens the row; a tap on an item does it
+/// once the overlay has gone; a tap anywhere else puts it away.
+final class HoldOverlay: UIView, UIGestureRecognizerDelegate {
     /// The card was tapped: the row opens under the overlay, which then fades.
     var onOpen: (() -> Void)?
     /// Going, however it goes: from here a new hold may open.
@@ -78,7 +89,9 @@ final class HoldOverlay: UIView {
             preview.view.frame = card.bounds
             preview.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             card.addSubview(preview.view)
-            card.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedCard)))
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tappedCard))
+            tap.delegate = self
+            card.addGestureRecognizer(tap)
             card.isAccessibilityElement = false
             card.accessibilityElements = [preview.view as Any]
         } else if let snapshot {
@@ -234,6 +247,7 @@ final class HoldOverlay: UIView {
         guard !closing else { return }
         closing = true
         onLeave?()
+        (preview as? HoldPreview)?.holdPreviewWillOpen()
         onOpen?()
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in self?.finish() }
@@ -241,6 +255,11 @@ final class HoldOverlay: UIView {
             Self.fade(layer, from: layer.presentation()?.opacity ?? 1, to: 0, duration: 0.2, keep: true)
         }
         CATransaction.commit()
+    }
+
+    /// A touch that catches the card's conversation gliding only stops it.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !((preview as? HoldPreview)?.holdPreviewMoving ?? false)
     }
 
     override func accessibilityPerformEscape() -> Bool {

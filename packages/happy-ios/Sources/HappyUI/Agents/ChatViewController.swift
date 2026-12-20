@@ -126,6 +126,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// from a drag's start until they say where it went.
     private var keyboardTop = CGFloat.greatestFiniteMagnitude
     private var fingerOnKeyboard = false
+    /// The reader scrolled the preview: it opens where they left it.
+    private var previewDragged = false
     /// The keyboard as the transcript's list has it while the screen is
     /// shown (`ChatUltraKeyboard`, as the sessions' chat has): a finger
     /// dragging the transcript down carries it, and every show and hide
@@ -2720,7 +2722,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         card.isHidden = true
         composerScrim.isHidden = true
         navigationItem.titleView = nil
-        ultra.isUserInteractionEnabled = false
+        // Scrolls as the conversation does, as Telegram's held chat does;
+        // a tap opens it (`HoldPreview`).
+        ultra.onlyScrolls = true
+        previewPill.isUserInteractionEnabled = false
+        previewFade.isUserInteractionEnabled = false
         // Read from the start of the newest message, not its end.
         ultra.showsNewestFromItsStart = true
         view.accessibilityIdentifier = "preview"
@@ -2956,6 +2962,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// the runs above (desktop's `trimHistory` on a watched session), so
     /// nothing moves under a finger or a glide.
     private func tellReadsNewest(moving: Bool) {
+        // A preview is only looked at: what it shows stays unread.
+        guard !previewing else { return }
         let reads = followsNewest && !moving
         guard reads != toldReadsNewest else { return }
         toldReadsNewest = reads
@@ -3701,6 +3709,17 @@ extension ChatViewController: UIGestureRecognizerDelegate {
     }
 }
 
+extension ChatViewController: HoldPreview {
+    var holdPreviewMoving: Bool { ultra.list.isTracking || ultra.list.isDecelerating }
+
+    /// Scrolled, the conversation opens on what the preview showed last,
+    /// as Telegram carries its held chat into the navigation.
+    func holdPreviewWillOpen() {
+        guard previewing, previewDragged else { return }
+        session.scrollPlaces[shownAgentId] = ultra.place
+    }
+}
+
 extension ChatViewController: GenUIFieldRevealing {
     func genUIReveal(_ view: UIView, above: CGFloat) {
         if view.isDescendant(of: formTray) { return formTray.reveal(view, above: above) }
@@ -3977,6 +3996,7 @@ extension ChatViewController: AgentChatTranscriptHost {
     }
 
     func transcriptWillBeginDragging() {
+        if previewing { previewDragged = true }
         beginKeyboardDrag()
     }
 
