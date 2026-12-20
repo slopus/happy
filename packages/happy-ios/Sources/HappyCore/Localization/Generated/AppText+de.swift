@@ -214,7 +214,7 @@ extension GermanText {
     public var errors_failedToLoadFriends: String { "Freundesliste konnte nicht geladen werden" }
     public var errors_failedToLoadProfile: String { "Profil konnte nicht geladen werden" }
     public var errors_failedToRejectRequest: String { "Freundschaftsanfrage konnte nicht abgelehnt werden" }
-    public var errors_failedToRemoveFriend: String { "Entfernen aus Freunden fehlgeschlagen" }
+    public var errors_failedToRemoveFriend: String { "Entfernen aus der Freundesliste fehlgeschlagen" }
     public var errors_failedToSendRequest: String { "Freundschaftsanfrage konnte nicht gesendet werden" }
     public func errors_fieldError(field: String, reason: String) -> String {
         "\(field): \(reason)"
@@ -490,13 +490,13 @@ extension GermanText {
     public func newWork_botFailed(reason: String) -> String {
         "Der Bot konnte nicht gestartet werden. \(reason) Dein Text und deine Anhänge sind noch da."
     }
-    public var newWork_botNote: String { "Ein Bot ist wie eine Kollegin oder ein Kollege: eine dauerhafte Unterhaltung mit einem eigenen Ordner. Sag ihm in deiner ersten Nachricht, was zu tun ist." }
+    public var newWork_botNote: String { "Ein Bot ist wie ein Teammitglied: eine dauerhafte Unterhaltung mit einem eigenen Ordner. Sag ihm in deiner ersten Nachricht, was zu tun ist." }
     public var newWork_name: String { "Name (optional)" }
     public var newWork_task: String { "Aufgabe" }
     public func newWork_taskFailed(reason: String) -> String {
         "Die Aufgabe konnte nicht gestartet werden. \(reason) Dein Text und deine Anhänge sind noch da."
     }
-    public var newWork_taskNote: String { "Eine Aufgabe ist ein Stück Arbeit, groß oder klein. Sie kann mehrere Projekte umfassen und Teile an Unteraufgaben abgeben." }
+    public var newWork_taskNote: String { "Eine Aufgabe ist ein Stück Arbeit, groß oder klein. Sie kann mehrere Projekte umfassen und Teile an Teilaufgaben abgeben." }
     public var onboarding_createAccount: String { "Konto erstellen" }
     public var onboarding_drawerEmpty: String { "Hier ist noch nichts. Deine Aktivitäten, Plugins und mehr erscheinen hier, sobald du die Einrichtung abgeschlossen hast." }
     public var onboarding_getHelp: String { "Hilfe holen" }
@@ -608,7 +608,7 @@ extension GermanText {
     public var session_forkedFromLabel: String { "Geforkt von" }
     public var session_forkedFromSubtitle: String { "Die Sitzung öffnen, von der dieser Fork abgezweigt wurde" }
     public var session_inactiveArchived: String { "Diese Sitzung ist inaktiv." }
-    public var session_inputPlaceholder: String { "Nachricht eingeben …" }
+    public var session_inputPlaceholder: String { "Nachricht eingeben…" }
     public var session_newChat: String { "Neuer Chat" }
     public var session_resumeFromTerminal: String { "So setzt du sie im Terminal fort:" }
     public var session_startingChat: String { "Neuer Chat wird gestartet…" }
@@ -628,8 +628,8 @@ extension GermanText {
     public var sessionInfo_archiveSession: String { "Sitzung archivieren" }
     public var sessionInfo_archiveSessionConfirm: String { "Möchtest du diese Sitzung wirklich archivieren?" }
     public var sessionInfo_archiveSessionSubtitle: String { "Sitzung archivieren und stoppen" }
-    public var sessionInfo_claudeCodeSessionId: String { "Claude Code-Sitzungs-ID" }
-    public var sessionInfo_claudeCodeSessionIdCopied: String { "Claude Code-Sitzungs-ID in die Zwischenablage kopiert" }
+    public var sessionInfo_claudeCodeSessionId: String { "Claude-Code-Sitzungs-ID" }
+    public var sessionInfo_claudeCodeSessionIdCopied: String { "Claude-Code-Sitzungs-ID in die Zwischenablage kopiert" }
     public var sessionInfo_cliVersion: String { "CLI-Version" }
     public var sessionInfo_cliVersionOutdated: String { "CLI-Update erforderlich" }
     public func sessionInfo_cliVersionOutdatedMessage(currentVersion: String, requiredVersion: String) -> String {
@@ -646,7 +646,7 @@ extension GermanText {
     public var sessionInfo_deleteSessionSubtitle: String { "Diese Sitzung endgültig entfernen" }
     public var sessionInfo_deleteSessionWarning: String { "Dies kann nicht rückgängig gemacht werden. Alle Nachrichten und Daten dieser Sitzung werden endgültig gelöscht." }
     public var sessionInfo_failedToArchiveSession: String { "Sitzung konnte nicht archiviert werden" }
-    public var sessionInfo_failedToCopyClaudeCodeSessionId: String { "Claude Code-Sitzungs-ID konnte nicht kopiert werden" }
+    public var sessionInfo_failedToCopyClaudeCodeSessionId: String { "Claude-Code-Sitzungs-ID konnte nicht kopiert werden" }
     public var sessionInfo_failedToCopyCodexThreadId: String { "Codex-Thread-ID konnte nicht kopiert werden" }
     public var sessionInfo_failedToCopyMetadata: String { "Sitzungsmetadaten konnten nicht kopiert werden" }
     public var sessionInfo_failedToCopySessionId: String { "Happy-Sitzungs-ID konnte nicht kopiert werden" }
@@ -708,7 +708,7 @@ extension GermanText {
     public var settings_connectAccount: String { "Konto verbinden" }
     public var settings_connectGithubAccount: String { "Verbinde dein GitHub-Konto" }
     public var settings_connectedAccounts: String { "Verbundene Konten" }
-    public var settings_developer: String { "Entwickler" }
+    public var settings_developer: String { "Entwicklung" }
     public var settings_developerTools: String { "Entwicklertools" }
     public var settings_eula: String { "EULA" }
     public var settings_exchangingTokens: String { "Tokens werden ausgetauscht…" }
@@ -781,7 +781,7 @@ extension GermanText {
     public var settingsAccount_tapToHide: String { "Zum Ausblenden tippen" }
     public var settingsAccount_tapToReveal: String { "Zum Anzeigen tippen" }
     public var settingsAppearance_alwaysShowContextSize: String { "Nutzungsstatus anzeigen" }
-    public var settingsAppearance_alwaysShowContextSizeDescription: String { "Kontext- und Plan-Nutzung unter der Eingabe. Warnungen kurz vor dem Limit werden immer angezeigt." }
+    public var settingsAppearance_alwaysShowContextSizeDescription: String { "Kontext- und Tarifnutzung unter der Eingabe. Warnungen kurz vor dem Limit werden immer angezeigt." }
     public var settingsAppearance_avatarMonochrome: String { "Schwarz-weiße Avatare" }
     public var settingsAppearance_avatarMonochromeDescription: String { "Avatare ohne Farbe darstellen" }
     public var settingsAppearance_avatarStyle: String { "Avatar-Stil" }
@@ -793,7 +793,7 @@ extension GermanText {
     public var settingsAppearance_chat: String { "Chat" }
     public var settingsAppearance_chatDescription: String { "Darstellung der Chat-Nachrichten anpassen" }
     public var settingsAppearance_compactToolCalls: String { "Kompakte Tool-Aufrufe" }
-    public var settingsAppearance_compactToolCallsDescription: String { "Nicht interaktive Tool-Aufrufe als einzeilige Zeilen anzeigen; Zeile öffnen für Details" }
+    public var settingsAppearance_compactToolCallsDescription: String { "Nicht interaktive Tool-Aufrufe einzeilig anzeigen; für Details eine Zeile öffnen" }
     public var settingsAppearance_display: String { "Anzeige" }
     public var settingsAppearance_displayDescription: String { "Layout und Abstände steuern" }
     public var settingsAppearance_input: String { "Eingabe" }
@@ -817,7 +817,7 @@ extension GermanText {
     public var settingsAppearance_themeSetForMobile: String { "Für Smartphones und Tablets festgelegt: Sie verwenden dieses Design, unabhängig vom Desktop." }
     public var settingsAppearance_themeSetForThisDevice: String { "Dieses Gerät behält sein eigenes Design. Deine anderen Geräte folgen deiner allgemeinen Auswahl." }
     public var settingsAppearance_usageLimitShowRemaining: String { "Verbleibendes Kontingent anzeigen" }
-    public var settingsAppearance_usageLimitShowRemainingDescription: String { "Plan-Limits vom vollen Kontingent abwärts statt von null aufwärts zählen" }
+    public var settingsAppearance_usageLimitShowRemainingDescription: String { "Tarif-Limits vom vollen Kontingent abwärts statt von null aufwärts zählen" }
     public var settingsAppearance_userMessageBubbleColor: String { "Farbe deiner Nachrichten" }
     public var settingsAppearance_userMessageBubbleColorDescription: String { "Deine Nachrichten in langen Chats leichter erkennen" }
     public var settingsAppearance_userMessageBubbleColorOptions_blue: String { "Blau" }
@@ -905,7 +905,7 @@ extension GermanText {
     public var sidebar_showFewerWorkspaces: String { "Weniger anzeigen" }
     public var status_activeNow: String { "Jetzt aktiv" }
     public var status_connected: String { "verbunden" }
-    public var status_connecting: String { "verbindet" }
+    public var status_connecting: String { "wird verbunden" }
     public var status_disconnected: String { "getrennt" }
     public var status_error: String { "Fehler" }
     public var status_inputRequired: String { "wartet auf deine Antwort" }
@@ -915,7 +915,7 @@ extension GermanText {
     public var status_offline: String { "offline" }
     public var status_online: String { "online" }
     public var status_permissionRequired: String { "Berechtigung erforderlich" }
-    public var status_syncing: String { "synchronisiert" }
+    public var status_syncing: String { "wird synchronisiert" }
     public var status_unknown: String { "unbekannt" }
     public var status_unread: String { "neue Ergebnisse" }
     public var tabs_inbox: String { "Posteingang" }
@@ -924,7 +924,7 @@ extension GermanText {
     public var terminal_acceptConnection: String { "Verbindung annehmen" }
     public var terminal_clientSideProcessing: String { "Clientseitige Verarbeitung" }
     public var terminal_connectTerminal: String { "Terminal verbinden" }
-    public var terminal_connecting: String { "Verbinden…" }
+    public var terminal_connecting: String { "Wird verbunden…" }
     public var terminal_connectionDetails: String { "Verbindungsdetails" }
     public var terminal_encryption: String { "Verschlüsselung" }
     public var terminal_endToEndEncrypted: String { "Ende-zu-Ende-verschlüsselt" }
@@ -938,7 +938,7 @@ extension GermanText {
     public var terminal_security: String { "Sicherheit" }
     public var terminal_securityFooter: String { "Dieser Verbindungslink wurde sicher in deinem Browser verarbeitet und nie an einen Server gesendet. Deine privaten Daten bleiben geschützt, und nur du kannst die Nachrichten entschlüsseln." }
     public var terminal_securityFooterDevice: String { "Diese Verbindung wurde sicher auf deinem Gerät verarbeitet und nie an einen Server gesendet. Deine privaten Daten bleiben geschützt, und nur du kannst die Nachrichten entschlüsseln." }
-    public var terminal_terminalRequestDescription: String { "Ein Terminal möchte sich mit deinem Happy Coder-Konto verbinden. Dann kann das Terminal sicher Nachrichten senden und empfangen." }
+    public var terminal_terminalRequestDescription: String { "Ein Terminal möchte sich mit deinem Happy-Coder-Konto verbinden. Dann kann das Terminal sicher Nachrichten senden und empfangen." }
     public var terminal_webBrowserRequired: String { "Webbrowser erforderlich" }
     public var terminal_webBrowserRequiredDescription: String { "Aus Sicherheitsgründen können Terminal-Verbindungslinks nur in einem Webbrowser geöffnet werden. Nutze den QR-Code-Scanner oder öffne diesen Link auf einem Computer." }
     public var textSelection_failedToCopy: String { "Text konnte nicht in die Zwischenablage kopiert werden" }
@@ -1096,7 +1096,7 @@ extension GermanText {
     public var usage_totalTokens: String { "Tokens gesamt" }
     public var usage_usageOverTime: String { "Nutzung im Zeitverlauf" }
     public var voiceStatusBar_active: String { "Sprachassistent aktiv" }
-    public var voiceStatusBar_connecting: String { "Verbinden…" }
+    public var voiceStatusBar_connecting: String { "Wird verbunden…" }
     public var voiceStatusBar_error: String { "Verbindungsfehler" }
     public var voiceStatusBar_tapToEnd: String { "Tippen zum Beenden" }
     public var welcome_createAccount: String { "Konto erstellen" }

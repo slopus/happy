@@ -32,7 +32,7 @@ extension KoreanText {
     public var agentInput_codexPermissionMode_safeYoloDescription: String { "샌드박스, 권한 상승 가능" }
     public var agentInput_codexPermissionMode_title: String { "CODEX 권한 모드" }
     public var agentInput_codexPermissionMode_yolo: String { "yolo" }
-    public var agentInput_codexPermissionMode_yoloDescription: String { "전체 접근" }
+    public var agentInput_codexPermissionMode_yoloDescription: String { "전체 액세스" }
     public func agentInput_context_detailContext(used: String, total: String) -> String {
         "컨텍스트 \(used) / \(total)"
     }
@@ -50,7 +50,7 @@ extension KoreanText {
     public var agentInput_geminiPermissionMode_default: String { "모든 도구 사용 전 확인" }
     public var agentInput_geminiPermissionMode_plan: String { "읽기 전용, 계획 먼저" }
     public var agentInput_geminiPermissionMode_title: String { "GEMINI 권한 모드" }
-    public var agentInput_geminiPermissionMode_yolo: String { "묻지 않음, 전체 접근" }
+    public var agentInput_geminiPermissionMode_yolo: String { "묻지 않음, 전체 액세스" }
     public var agentInput_model_configureInCli: String { "CLI 설정에서 모델 구성" }
     public var agentInput_model_title: String { "모델" }
     public var agentInput_noMachinesAvailable: String { "머신 없음" }
@@ -69,7 +69,7 @@ extension KoreanText {
     public var agentInput_suggestion_fileLabel: String { "파일" }
     public var agentInput_suggestion_folderLabel: String { "폴더" }
     public func agentInput_usagePopup_resets(time: String) -> String {
-        "\(time) 재설정"
+        "\(time)에 초기화"
     }
     public var agentInput_usagePopup_session: String { "세션" }
     public var agentInput_usagePopup_week: String { "주간" }
@@ -129,7 +129,7 @@ extension KoreanText {
     public var cloudSettings_secrets: String { "시크릿" }
     public var codex_permissions_stopAndExplain: String { "중지하고 할 일 설명하기" }
     public var codex_permissions_yesForSession: String { "예, 이 세션 동안 묻지 않기" }
-    public var commandPalette_placeholder: String { "명령어 입력 또는 검색..." }
+    public var commandPalette_placeholder: String { "명령 입력 또는 검색..." }
     public var common_authenticate: String { "인증" }
     public var common_back: String { "뒤로" }
     public var common_cancel: String { "취소" }
@@ -624,7 +624,7 @@ extension KoreanText {
     public var sessionHistory_yesterday: String { "어제" }
     public var sessionInfo_activity: String { "활동" }
     public var sessionInfo_agentState: String { "에이전트 상태" }
-    public var sessionInfo_aiProvider: String { "AI 제공업체" }
+    public var sessionInfo_aiProvider: String { "AI 제공자" }
     public var sessionInfo_archiveSession: String { "세션 보관" }
     public var sessionInfo_archiveSessionConfirm: String { "이 세션을 보관할까요?" }
     public var sessionInfo_archiveSessionSubtitle: String { "이 세션을 보관하고 중지합니다" }
@@ -781,7 +781,7 @@ extension KoreanText {
     public var settingsAccount_tapToHide: String { "탭하여 숨기기" }
     public var settingsAccount_tapToReveal: String { "탭하여 표시" }
     public var settingsAppearance_alwaysShowContextSize: String { "사용량 상태 표시" }
-    public var settingsAppearance_alwaysShowContextSizeDescription: String { "입력창 아래에 컨텍스트 및 플랜 사용량을 표시합니다. 한도 임박 경고는 항상 표시됩니다." }
+    public var settingsAppearance_alwaysShowContextSizeDescription: String { "입력창 아래에 컨텍스트 및 요금제 사용량을 표시합니다. 한도 임박 경고는 항상 표시됩니다." }
     public var settingsAppearance_avatarMonochrome: String { "흑백 아바타" }
     public var settingsAppearance_avatarMonochromeDescription: String { "아바타를 색상 없이 표시합니다" }
     public var settingsAppearance_avatarStyle: String { "아바타 스타일" }
@@ -817,7 +817,7 @@ extension KoreanText {
     public var settingsAppearance_themeSetForMobile: String { "휴대폰 및 태블릿용 설정: 데스크톱 설정과 관계없이 이 테마를 사용합니다." }
     public var settingsAppearance_themeSetForThisDevice: String { "이 기기는 자체 테마를 사용합니다. 다른 기기는 기본 선택을 따릅니다." }
     public var settingsAppearance_usageLimitShowRemaining: String { "남은 한도 표시" }
-    public var settingsAppearance_usageLimitShowRemainingDescription: String { "플랜 한도를 사용량 대신 남은 양으로 표시합니다" }
+    public var settingsAppearance_usageLimitShowRemainingDescription: String { "요금제 한도를 사용량 대신 남은 양으로 표시합니다" }
     public var settingsAppearance_userMessageBubbleColor: String { "내 말풍선 색상" }
     public var settingsAppearance_userMessageBubbleColorDescription: String { "긴 채팅에서도 내 메시지를 쉽게 찾을 수 있습니다" }
     public var settingsAppearance_userMessageBubbleColorOptions_blue: String { "파랑" }
