@@ -4278,6 +4278,9 @@ once as the page shows and again on a tap, a still with animations off.
 Each card is at least 112 high: picture, name, two lines of what it is. Wherever the page leads, it is replaced (popUpTo
 inclusive). The page opens with the keyboard down (Steve): nothing asks the
 composer for focus as new work starts, here or in a Happy CLI empty chat.
+An empty draft task left unsent stays in Recent as "New Tab"; opened again,
+from its row or reused by the next compose, it is the New Tab with its cards
+(`ConversationRoutes`: `route.agentId == null || draft`), never a bare chat.
 While the composer is open (focused, or holding words or pictures; its
 `onOpenChange`), Go to's cards step back (`NewTabGoToFade`): drawn only, their
 room kept so nothing else moves, they fade while shrinking to 0.96 from their

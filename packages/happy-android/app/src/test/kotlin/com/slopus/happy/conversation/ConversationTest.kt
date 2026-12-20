@@ -924,6 +924,18 @@ class ConversationTest {
         assertNull(chat.state.value.newWork)
     }
 
+    @Test fun `an empty draft opened again is new work again, its selector shown`() = runTest {
+        val agent = FakeAgent()
+        agent.bootstrap = """{"agent":{"id":"a1","workspaceId":"w1","status":"idle"},"draft":{"value":null,"updatedAt":null},"pending":[]}"""
+        // Opened from Recent or reused by the next compose: the chat exists, nothing in it yet.
+        val chat = conversation(agent, draftTask = true)
+        advanceUntilIdle()
+        chat.followDraft("t1", draft = true, private = false)
+        advanceUntilIdle()
+        assertTrue(chat.state.value.created)
+        assertNotNull(chat.state.value.newWork)
+    }
+
     @Test fun `a draft made private is told so before its first message goes, and its timer after`() = runTest {
         val agent = FakeAgent()
         agent.bootstrap = """{"agent":{"id":"a9","workspaceId":"w1","status":"idle"},"draft":{"value":null,"updatedAt":null},"pending":[]}"""
