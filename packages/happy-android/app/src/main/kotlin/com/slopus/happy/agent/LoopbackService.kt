@@ -34,6 +34,7 @@ class AndroidLoopbackCallbacks(context: Context) : LoopbackCallbacks {
             failedTitle = context.getString(R.string.cloud_loopback_failed),
             failedBody = context.getString(R.string.cloud_loopback_failed_body),
             action = context.getString(R.string.cloud_loopback_return),
+            wrongSignIn = context.getString(R.string.cloud_loopback_wrong_sign_in),
         )
         LoopbackServer.bind(loopback, pages, onClose = { LoopbackService.release(context) })
             ?.also { LoopbackService.hold(context) }

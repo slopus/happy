@@ -48,4 +48,6 @@
     <string name="push_not_enabled">Les notificacions push encara no estan activades en aquest dispositiu.</string>
     <string name="push_refresh_failed">No s\'ha pogut actualitzar el testimoni push d\'aquest dispositiu.</string>
     <string name="push_delete_failed">No s\'ha pogut suprimir el testimoni push.</string>
+    <string name="notification_channel_default">Per defecte</string>
+    <string name="notification_channel_messages">Missatges</string>
 </resources>

@@ -174,6 +174,9 @@ class AppGraph(
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
+    /** A string resource in the app's current language, for services that outlive a screen. */
+    fun string(id: Int): String = appContext.resources.getString(id)
+
     private val services = HashMap<Any, Any>()
 
     /**
@@ -1157,7 +1160,7 @@ class AppGraph(
                     val metadata = chat.session?.metadata
                     val mirror = chat.session?.id?.let { sync.composer.mirrors.value[it] } ?: ComposerMirror()
                     val composer = ComposerModeResolver.resolve(metadata, mirror, settings.settings.value.agentDefaultOverrides, resources::getString)
-                    return LegacyCallTargets.modes(composer) { key -> ModeOptions.effortLevelsForModel(metadata?.flavor, key, metadata) }
+                    return LegacyCallTargets.modes(composer) { key -> ModeOptions.effortLevelsForModel(metadata?.flavor, key, metadata, resources::getString) }
                 }
                 override suspend fun setModes(sessionId: String, model: String?, effort: String?) {
                     val patch = buildMap {

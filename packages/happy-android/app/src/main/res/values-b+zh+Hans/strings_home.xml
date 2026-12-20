@@ -91,9 +91,12 @@
     <string name="home_first_message_failed">无法发送第一条消息</string>
     <string name="home_not_signed_in">未登录</string>
     <string name="home_bot_name_empty">请为机器人起个名字</string>
-    <string name="home_bot_name_too_long">机器人的名字最多 %1$d 个字符</string>
     <string name="home_bot_name_control">机器人的名字不能包含换行或控制字符</string>
     <string name="home_worktree_unreachable">无法连接到设备</string>
     <string name="home_worktree_not_git">不是 Git 仓库</string>
     <string name="home_worktree_failed">无法创建 Worktree</string>
+    <plurals name="home_bot_name_too_long">
+        <item quantity="other">机器人的名字最多 %1$d 个字符</item>
+    </plurals>
+    <string name="machine_unknown_name">未知设备</string>
 </resources>

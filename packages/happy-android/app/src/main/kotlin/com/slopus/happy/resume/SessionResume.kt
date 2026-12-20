@@ -2,6 +2,7 @@ package com.slopus.happy.resume
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -19,13 +20,21 @@ import java.util.WeakHashMap
 import kotlinx.coroutines.CancellationException
 
 /** What a failed resume says, in the screen's language. */
-data class ResumeTexts(val unexpectedDirectory: String, val unknownError: String)
+data class ResumeTexts(
+    val unexpectedDirectory: String,
+    val unknownError: String,
+    /** A permission mode (first) the session's Happy CLI (its version, second) can't run. */
+    val unsupportedMode: (String, String) -> String = { _, _ -> unknownError },
+)
 
 @Composable
 fun rememberResumeTexts(): ResumeTexts {
     val unexpectedDirectory = stringResource(R.string.session_info_resume_session_unexpected_directory_prompt)
     val unknownError = stringResource(R.string.errors_unknown_error)
-    return remember(unexpectedDirectory, unknownError) { ResumeTexts(unexpectedDirectory, unknownError) }
+    val resources = LocalResources.current
+    return remember(unexpectedDirectory, unknownError, resources) {
+        ResumeTexts(unexpectedDirectory, unknownError) { mode, version -> resources.getString(R.string.send_unsupported_permission_mode, mode, version) }
+    }
 }
 
 sealed interface ResumeOutcome {
@@ -110,7 +119,7 @@ class SessionResumer {
         val meta = try {
             MessageMetaResolver.mode(metadata, mirror, ops.overrides())
         } catch (e: UnsupportedPermissionModeException) {
-            return ResumeOutcome.Failed(e.message ?: texts.unknownError)
+            return ResumeOutcome.Failed(texts.unsupportedMode(e.mode, e.cliVersion))
         }
         return when (val result = ops.resume(machineId, sessionId, meta.model?.value, meta.permissionMode)) {
             is SpawnSessionResult.Success -> {

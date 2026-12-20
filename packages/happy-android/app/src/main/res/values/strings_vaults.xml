@@ -18,7 +18,7 @@
     <string name="vaults_activity_restored">Restored from the Trash to %1$s</string>
     <string name="vaults_activity_unpinned">Unpinned version %1$d</string>
     <string name="vaults_activity_version">Made version %1$d</string>
-    <string name="vaults_activity_version_restored">Made version %1$d from version %2$d</string>
+    <string name="vaults_activity_version_restored">Made version %1$d (from version %2$d)</string>
     <string name="vaults_actor_via">%1$s via %2$s</string>
     <string name="vaults_add">Add</string>
     <string name="vaults_add_tier">Add a step</string>

@@ -2,8 +2,6 @@
     <string name="todo_empty">Encara no hi ha res. Què cal fer?</string>
     <string name="todo_loading">S’estan carregant les tasques…</string>
     <string name="todo_missing">Aquesta llista de tasques no és aquí. Pot pertànyer a un Happy Agent al qual aquest no pot accedir.</string>
-    <string name="todo_show_completed">Mostra les completades: %1$d</string>
-    <string name="todo_hide_completed">Amaga les completades: %1$d</string>
     <string name="todo_completed">Tasques completades</string>
     <string name="todo_deleted_todos">Tasques suprimides</string>
     <string name="todo_deleted_empty">No hi ha tasques suprimides.</string>
@@ -34,4 +32,14 @@
     <string name="todo_history_restored">Restaurada</string>
     <string name="todo_history_moved">Moguda</string>
     <string name="todo_history_changed_and">S’ha canviat i %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="one">Mostra les completades: %1$d</item>
+        <item quantity="many">Mostra les completades: %1$d</item>
+        <item quantity="other">Mostra les completades: %1$d</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="one">Amaga les completades: %1$d</item>
+        <item quantity="many">Amaga les completades: %1$d</item>
+        <item quantity="other">Amaga les completades: %1$d</item>
+    </plurals>
 </resources>

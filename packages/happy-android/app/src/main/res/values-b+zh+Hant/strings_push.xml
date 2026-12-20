@@ -48,4 +48,6 @@
     <string name="push_not_enabled">此裝置尚未啟用推播通知。</string>
     <string name="push_refresh_failed">無法重新整理此裝置的推播權杖。</string>
     <string name="push_delete_failed">無法刪除推播權杖。</string>
+    <string name="notification_channel_default">預設</string>
+    <string name="notification_channel_messages">訊息</string>
 </resources>

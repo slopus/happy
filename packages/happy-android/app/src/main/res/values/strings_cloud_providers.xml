@@ -44,4 +44,6 @@
     <string name="cloud_providers_chatgpt_unavailable">Couldn\'t start the sign-in. Try again.</string>
     <string name="cloud_providers_chatgpt_expired">The sign-in expired. Try again.</string>
     <string name="cloud_providers_chatgpt_failed_title">Couldn\'t sign in</string>
+    <!-- The browser page for a sign-in callback that belongs to another sign-in. -->
+    <string name="cloud_loopback_wrong_sign_in">This isn’t the sign-in Happy is waiting for.</string>
 </resources>

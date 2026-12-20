@@ -4,6 +4,7 @@ import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.FailureAction
 import com.slopus.happy.analytics.FailureKind
+import com.slopus.happy.model.settings.ModeOptions
 import com.slopus.happy.ui.genui.GenUiInline
 import com.slopus.happy.ui.artifacts.artifactCardDetail
 import com.slopus.happy.ui.artifacts.ArtifactSlot
@@ -482,7 +483,7 @@ private fun changeText(change: ConfigurationChange): String {
         ConfigurationChange.Field.Model -> stringResource(R.string.conversation_change_model, before.orEmpty(), after.orEmpty())
         ConfigurationChange.Field.Account -> if (before != null && after != null) stringResource(R.string.conversation_change_account, before, after) else stringResource(R.string.conversation_change_account_changed)
         ConfigurationChange.Field.Provider -> stringResource(R.string.conversation_change_provider, before.orEmpty(), after.orEmpty())
-        ConfigurationChange.Field.Effort -> stringResource(R.string.conversation_change_effort, before.orEmpty(), after.orEmpty())
+        ConfigurationChange.Field.Effort -> stringResource(R.string.conversation_change_effort, effortName(before), effortName(after))
         ConfigurationChange.Field.Permissions -> stringResource(R.string.conversation_change_permissions, permissionName(before), permissionName(after))
         ConfigurationChange.Field.Speed -> stringResource(R.string.conversation_change_speed, speedName(before), speedName(after))
     }
@@ -491,6 +492,13 @@ private fun changeText(change: ConfigurationChange): String {
 @Composable
 private fun permissionName(mode: String?): String =
     stringResource(if (mode == HappyAgentPermission.FULL_ACCESS) R.string.conversation_permission_full_access else R.string.conversation_permission_auto)
+
+/** An effort level in the person's language; a level the app doesn't know, as written. */
+@Composable
+private fun effortName(key: String?): String {
+    val id = ModeOptions.EFFORT_NAMES[key] ?: return key.orEmpty()
+    return stringResource(id)
+}
 
 /** A tier's label, else none is Default and `fast` is Fast, else the tier as written. */
 @Composable

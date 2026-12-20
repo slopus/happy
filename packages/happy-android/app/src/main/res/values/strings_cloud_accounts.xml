@@ -8,8 +8,6 @@
     <string name="cloud_accounts_team_empty">No team accounts yet</string>
     <string name="cloud_accounts_personal_empty">You don\'t have any personal-only accounts set up</string>
     <string name="cloud_accounts_hidden">Only those who manage the server\'s providers see its accounts.</string>
-    <string name="cloud_accounts_signed_out_count">%1$d signed out</string>
-    <string name="cloud_accounts_paused_count">%1$d paused</string>
     <string name="cloud_accounts_unlabeled">Unlabeled</string>
     <string name="cloud_accounts_api_key">API key</string>
     <string name="cloud_accounts_aws_keys">AWS keys</string>
@@ -27,5 +25,13 @@
     <plurals name="cloud_accounts_average">
         <item quantity="one">Average of %1$d account</item>
         <item quantity="other">Average of %1$d accounts</item>
+    </plurals>
+    <plurals name="cloud_accounts_signed_out_count">
+        <item quantity="one">%1$d signed out</item>
+        <item quantity="other">%1$d signed out</item>
+    </plurals>
+    <plurals name="cloud_accounts_paused_count">
+        <item quantity="one">%1$d paused</item>
+        <item quantity="other">%1$d paused</item>
     </plurals>
 </resources>

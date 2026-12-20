@@ -109,7 +109,6 @@
     <string name="pipelines_log_skipped">Этот узел пропущен и ничего не делал.</string>
     <string name="pipelines_log_pending">Этот узел ещё не начался.</string>
     <string name="pipelines_log_not_run">Этот узел не выполнялся.</string>
-    <string name="pipelines_log_dropped">Сервер удалил самые старые записи: %1$d.</string>
     <string name="pipelines_log_out_of_date">Журнал может быть устаревшим: последнее обновление не удалось.</string>
     <string name="pipelines_log_exit">Код выхода %1$d</string>
     <string name="pipelines_log_exit_unknown">Код выхода ?</string>
@@ -218,4 +217,10 @@
     <string name="pipelines_instructions_none">Инструкций нет.</string>
     <string name="pipelines_child_pipeline">Дочерний пайплайн</string>
     <string name="pipelines_child_pipeline_words">Запускает текущую версию %1$s как дочерний запуск.</string>
+    <plurals name="pipelines_log_dropped">
+        <item quantity="one">Сервер удалил самые старые записи: %1$d.</item>
+        <item quantity="few">Сервер удалил самые старые записи: %1$d.</item>
+        <item quantity="many">Сервер удалил самые старые записи: %1$d.</item>
+        <item quantity="other">Сервер удалил самые старые записи: %1$d.</item>
+    </plurals>
 </resources>

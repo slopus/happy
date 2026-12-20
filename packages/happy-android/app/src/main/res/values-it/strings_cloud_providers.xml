@@ -40,4 +40,5 @@
     <string name="cloud_providers_chatgpt_unavailable">Impossibile avviare l\'accesso. Riprova.</string>
     <string name="cloud_providers_chatgpt_expired">L\'accesso è scaduto. Riprova.</string>
     <string name="cloud_providers_chatgpt_failed_title">Impossibile accedere</string>
+    <string name="cloud_loopback_wrong_sign_in">Questo non è l’accesso che Happy sta aspettando.</string>
 </resources>

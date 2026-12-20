@@ -44,36 +44,36 @@ data class ModelProviderGroup(val key: String, val title: String?, val models: L
  */
 object ModeOptions {
     private fun claudePermissionModes(translate: (Int) -> String) = listOf(
-        ModeOption("auto", "Auto", translate(R.string.agent_input_permission_mode_auto), AgentDefaults.CLI_VERSION_WITH_AUTO),
-        ModeOption("acceptEdits", "Edits", translate(R.string.agent_input_permission_mode_accept_edits)),
-        ModeOption("plan", "Plan", translate(R.string.agent_input_permission_mode_plan)),
+        ModeOption("auto", translate(R.string.mode_name_auto), translate(R.string.agent_input_permission_mode_auto), AgentDefaults.CLI_VERSION_WITH_AUTO),
+        ModeOption("acceptEdits", translate(R.string.mode_name_edits), translate(R.string.agent_input_permission_mode_accept_edits)),
+        ModeOption("plan", translate(R.string.mode_name_plan), translate(R.string.agent_input_permission_mode_plan)),
         ModeOption("bypassPermissions", "Yolo", translate(R.string.agent_input_permission_mode_bypass_permissions)),
-        ModeOption("default", "Default", translate(R.string.agent_input_permission_mode_default)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_permission_mode_default)),
     )
 
     private fun codexPermissionModes(translate: (Int) -> String) = listOf(
-        ModeOption("auto", "Auto", translate(R.string.agent_input_codex_permission_mode_auto_description), AgentDefaults.CLI_VERSION_WITH_AUTO),
-        ModeOption("safe-yolo", "Workspace", translate(R.string.agent_input_codex_permission_mode_safe_yolo_description)),
-        ModeOption("read-only", "Read", translate(R.string.agent_input_codex_permission_mode_read_only_description)),
+        ModeOption("auto", translate(R.string.mode_name_auto), translate(R.string.agent_input_codex_permission_mode_auto_description), AgentDefaults.CLI_VERSION_WITH_AUTO),
+        ModeOption("safe-yolo", translate(R.string.mode_name_workspace), translate(R.string.agent_input_codex_permission_mode_safe_yolo_description)),
+        ModeOption("read-only", translate(R.string.mode_name_read), translate(R.string.agent_input_codex_permission_mode_read_only_description)),
         ModeOption("yolo", "Yolo", translate(R.string.agent_input_codex_permission_mode_yolo_description)),
-        ModeOption("default", "Default", translate(R.string.agent_input_codex_permission_mode_default_description)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_codex_permission_mode_default_description)),
     )
 
     // Only the keys runGemini honours.
     private fun geminiPermissionModes(translate: (Int) -> String) = listOf(
         ModeOption("yolo", "Yolo", translate(R.string.agent_input_gemini_permission_mode_yolo)),
-        ModeOption("default", "Default", translate(R.string.agent_input_gemini_permission_mode_default)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_gemini_permission_mode_default)),
     )
 
     // runOpenClaw never reads permissionMode; both rows say so.
     private fun openClawPermissionModes(translate: (Int) -> String) = listOf(
         ModeOption("bypassPermissions", "Yolo", translate(R.string.agent_input_permission_mode_openclaw_inert)),
-        ModeOption("default", "Default", translate(R.string.agent_input_permission_mode_openclaw_inert)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_permission_mode_openclaw_inert)),
     )
 
     // agy's own sandboxed launch default leads, against the shared ranking.
     private fun agyPermissionModes(translate: (Int) -> String) = listOf(
-        ModeOption("default", "Default", translate(R.string.agent_input_permission_mode_agy_default)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_permission_mode_agy_default)),
         ModeOption("bypassPermissions", "Yolo", translate(R.string.agent_input_permission_mode_bypass_permissions)),
     )
 
@@ -87,8 +87,8 @@ object ModeOptions {
     }
 
     // The current generation by full model ID, one row each: every one is 1M-native.
-    private val claudeModelModes = listOf(
-        ModeOption("claude-fable-5-2", "Fable 5.2", "1M context", AgentDefaults.CLI_VERSION_WITH_FABLE_5_2),
+    private fun claudeModelModes(translate: (Int) -> String) = listOf(
+        ModeOption("claude-fable-5-2", "Fable 5.2", translate(R.string.model_desc_1m_context), AgentDefaults.CLI_VERSION_WITH_FABLE_5_2),
         ModeOption("claude-fable-5-1", "Fable 5.1"),
         ModeOption("claude-fable-5", "Fable 5"),
         ModeOption("claude-opus-5-5", "Opus 5.5"),
@@ -100,8 +100,8 @@ object ModeOptions {
     /** Claude models that left the list but can still be saved. */
     private val unlistedClaudeModelNames = mapOf("claude-sonnet-5" to "Sonnet 5")
 
-    private val codexModelModes = listOf(
-        ModeOption("gpt-6.2-astra", "GPT-6.2 Astra", "most capable"),
+    private fun codexModelModes(translate: (Int) -> String) = listOf(
+        ModeOption("gpt-6.2-astra", "GPT-6.2 Astra", translate(R.string.model_desc_most_capable)),
         ModeOption("gpt-6.2-sol", "GPT-6.2 Sol"),
         ModeOption("gpt-6-astra", "GPT-6 Astra"),
         ModeOption("gpt-6.1-sol", "GPT-6.1 Sol"),
@@ -113,16 +113,16 @@ object ModeOptions {
         ModeOption("gpt-5.6-luna", "GPT-5.6 Luna"),
     )
 
-    private val geminiModelModes = listOf(
-        ModeOption("gemini-3.1-pro-preview", "Gemini 3.1 Pro", "latest & most capable"),
-        ModeOption("gemini-3-flash-preview", "Gemini 3 Flash", "latest & fast"),
-        ModeOption("gemini-3.1-flash-lite-preview", "Gemini 3.1 Flash Lite", "latest & fastest"),
-        ModeOption("gemini-2.5-pro", "Gemini 2.5 Pro", "most capable"),
-        ModeOption("gemini-2.5-flash", "Gemini 2.5 Flash", "fast & efficient"),
-        ModeOption("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", "fastest"),
+    private fun geminiModelModes(translate: (Int) -> String) = listOf(
+        ModeOption("gemini-3.1-pro-preview", "Gemini 3.1 Pro", translate(R.string.model_desc_latest_most_capable)),
+        ModeOption("gemini-3-flash-preview", "Gemini 3 Flash", translate(R.string.model_desc_latest_fast)),
+        ModeOption("gemini-3.1-flash-lite-preview", "Gemini 3.1 Flash Lite", translate(R.string.model_desc_latest_fastest)),
+        ModeOption("gemini-2.5-pro", "Gemini 2.5 Pro", translate(R.string.model_desc_most_capable)),
+        ModeOption("gemini-2.5-flash", "Gemini 2.5 Flash", translate(R.string.model_desc_fast_efficient)),
+        ModeOption("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", translate(R.string.model_desc_fastest)),
     )
 
-    private val openClawModelModes = listOf(ModeOption("default", "Default model"))
+    private fun openClawModelModes(translate: (Int) -> String) = listOf(ModeOption("default", translate(R.string.model_default_model)))
 
     private val agyModelModes = listOf(
         ModeOption("Gemini 4 Neon", "Gemini 4 Neon"),
@@ -138,13 +138,13 @@ object ModeOptions {
         ModeOption("GPT-OSS 120B (Medium)", "GPT-OSS 120B (Medium)"),
     )
 
-    /** getHardcodedModelModes: Claude's for an unknown flavor. */
-    fun modelModes(flavor: String?): List<ModeOption> = when (flavor) {
-        "codex" -> codexModelModes
-        "gemini" -> geminiModelModes
-        "openclaw" -> openClawModelModes
+    /** getHardcodedModelModes: Claude's for an unknown flavor; [translate] words the app's own descriptions. */
+    fun modelModes(flavor: String?, translate: (Int) -> String): List<ModeOption> = when (flavor) {
+        "codex" -> codexModelModes(translate)
+        "gemini" -> geminiModelModes(translate)
+        "openclaw" -> openClawModelModes(translate)
         "agy" -> agyModelModes
-        else -> claudeModelModes
+        else -> claudeModelModes(translate)
     }
 
     /**
@@ -152,22 +152,38 @@ object ModeOptions {
      * it, so a pick that left the catalog still shows as itself. Codex, agy
      * and Claude only; a saved Claude `[1m]` key maps onto its row first.
      */
-    fun includeConfiguredModel(flavor: String?, models: List<ModeOption>, configuredModelKey: String?): List<ModeOption> {
+    fun includeConfiguredModel(flavor: String?, models: List<ModeOption>, configuredModelKey: String?, translate: (Int) -> String): List<ModeOption> {
         val isClaude = flavor != "rig" && AgentKey.normalize(flavor) == AgentKey.Claude
         val key = AgentDefaults.retireModelMode(flavor, configuredModelKey)
         if ((flavor != "codex" && flavor != "agy" && !isClaude) || key.isNullOrEmpty() || models.any { it.key == key }) {
             return models
         }
         // Claude takes `--model default` (its account default) and its CLI reports it as such.
-        if (key == "default") return if (isClaude) models + ModeOption(key, "Default", "Claude's default") else models
+        if (key == "default") {
+            return if (isClaude) models + ModeOption(key, translate(R.string.model_default), translate(R.string.model_desc_claude_default)) else models
+        }
         val name = (if (isClaude) unlistedClaudeModelNames[key] else null) ?: key
-        return models + ModeOption(key, name, if (flavor == "codex") "custom model" else "saved model")
+        return models + ModeOption(key, name, translate(if (flavor == "codex") R.string.model_desc_custom else R.string.model_desc_saved))
     }
 
-    /** effortDisplayName: capitalised, but `xhigh` keeps its brand spelling. */
-    fun effortDisplayName(key: String): String = if (key == "xhigh") "xHigh" else key.replaceFirstChar { it.uppercaseChar() }
+    /** Effort levels the app has words for, by key. */
+    val EFFORT_NAMES: Map<String, Int> = mapOf(
+        "none" to R.string.effort_none,
+        "minimal" to R.string.effort_minimal,
+        "low" to R.string.effort_low,
+        "medium" to R.string.effort_medium,
+        "high" to R.string.effort_high,
+        "xhigh" to R.string.effort_xhigh,
+        "max" to R.string.effort_max,
+        "ultra" to R.string.effort_ultra,
+        "persistent" to R.string.effort_persistent,
+    )
 
-    private fun effortLevels(keys: List<String>) = keys.map { ModeOption(it, effortDisplayName(it)) }
+    /** effortDisplayName: a known level in the person's language; any other key capitalised. */
+    fun effortDisplayName(key: String, translate: (Int) -> String): String =
+        EFFORT_NAMES[key]?.let(translate) ?: key.replaceFirstChar { it.uppercaseChar() }
+
+    private fun effortLevels(keys: List<String>, translate: (Int) -> String) = keys.map { ModeOption(it, effortDisplayName(it, translate)) }
 
     // The Agent SDK's EffortLevel union: one scale for every Claude model.
     private val claudeEfforts = listOf("low", "medium", "high", "xhigh", "max")
@@ -200,10 +216,10 @@ object ModeOptions {
     private val codexEffortsFallback = listOf("low", "medium", "high", "xhigh")
 
     /** getEffortLevelsForModel without rig metadata: empty when the model has no effort. */
-    fun effortLevelsForModel(flavor: String?, modelKey: String?): List<ModeOption> = when (flavor) {
-        "claude" -> effortLevels(claudeEfforts)
-        "codex" -> effortLevels(codexEffortsByModel[modelKey] ?: codexEffortsFallback)
-        "agy" -> effortLevels(agyEffortsByModel[modelKey] ?: emptyList())
+    fun effortLevelsForModel(flavor: String?, modelKey: String?, translate: (Int) -> String): List<ModeOption> = when (flavor) {
+        "claude" -> effortLevels(claudeEfforts, translate)
+        "codex" -> effortLevels(codexEffortsByModel[modelKey] ?: codexEffortsFallback, translate)
+        "agy" -> effortLevels(agyEffortsByModel[modelKey] ?: emptyList(), translate)
         else -> emptyList()
     }
 
@@ -211,9 +227,9 @@ object ModeOptions {
      * getEffortLevelsForModel: a Happy Agent session's levels for the
      * model (its own, else the session's), otherwise [effortLevelsForModel].
      */
-    fun effortLevelsForModel(flavor: String?, modelKey: String?, metadata: SessionMetadata?): List<ModeOption> {
-        if (metadata.isRigV1()) return rigReasoningLevels(metadata, modelKey).map { ModeOption(it, effortDisplayName(it)) }
-        return effortLevelsForModel(flavor, modelKey)
+    fun effortLevelsForModel(flavor: String?, modelKey: String?, metadata: SessionMetadata?, translate: (Int) -> String): List<ModeOption> {
+        if (metadata.isRigV1()) return rigReasoningLevels(metadata, modelKey).map { ModeOption(it, effortDisplayName(it, translate)) }
+        return effortLevelsForModel(flavor, modelKey, translate)
     }
 
     // rig.ts getRigReasoningLevels; Sync's copy is in sync/RigCapabilities.kt.
@@ -294,8 +310,7 @@ object ModeOptions {
             val current = (selectedKey ?: metadata?.currentOperatingModeCode ?: metadata?.permissionMode ?: metadata?.session?.permissionMode)
                 ?.let(HappyAgentPermission::normalized)
             if (!current.isNullOrEmpty() && modes.none { it.key == current }) {
-                // Literal in happy-app.
-                return listOf(ModeOption(current, current, "Unavailable in the current Happy mode catalog", disabled = true)) + modes
+                return listOf(ModeOption(current, current, translate(R.string.mode_unavailable_in_catalog), disabled = true)) + modes
             }
             return modes
         }
@@ -344,7 +359,7 @@ object ModeOptions {
                 models += ModeOption(
                     key = current.key,
                     name = current.name,
-                    description = "${current.providerName} · unavailable",
+                    description = translate(R.string.model_desc_unavailable).format(current.providerName),
                     disabled = true,
                     providerId = current.providerId,
                     providerName = current.providerName,
@@ -357,7 +372,7 @@ object ModeOptions {
                 models += ModeOption(
                     key = local,
                     name = local.substringAfter(':'),
-                    description = "$providerId · unavailable",
+                    description = translate(R.string.model_desc_unavailable).format(providerId),
                     disabled = true,
                     providerId = providerId,
                     providerName = providerId,
@@ -368,11 +383,11 @@ object ModeOptions {
         }
         val published = metadataModels(metadata?.models)
         if (published.isNotEmpty()) {
-            if (flavor == "codex" && published.none { it.key == "default" }) return listOf(ModeOption("default", "default model")) + published
+            if (flavor == "codex" && published.none { it.key == "default" }) return listOf(ModeOption("default", translate(R.string.model_default_model))) + published
             return published
         }
-        val models = filterModelModesForCli(modelModes(flavor), metadata?.version, AgentDefaults.retireModelMode(flavor, selectedKey))
-        return includeConfiguredModel(flavor, models, selectedKey)
+        val models = filterModelModesForCli(modelModes(flavor, translate), metadata?.version, AgentDefaults.retireModelMode(flavor, selectedKey))
+        return includeConfiguredModel(flavor, models, selectedKey, translate)
     }
 
     /** resolveCurrentOption: the first of [preferredKeys] the list has. */

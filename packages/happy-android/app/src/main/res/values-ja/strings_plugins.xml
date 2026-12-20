@@ -92,7 +92,6 @@
     <string name="plugins_connected_title">接続済み</string>
     <string name="plugins_connected_body">エージェントが%1$sを使えるようになりました。</string>
     <string name="plugins_guide">ガイド</string>
-    <string name="plugins_groups_on">%2$d グループ中 %1$d がオン</string>
     <string name="plugins_done">完了</string>
     <string name="plugins_play_video">動画を再生</string>
     <plurals name="plugins_action_count">
@@ -102,4 +101,7 @@
         <item quantity="other">%1$d グループ</item>
     </plurals>
     <string name="plugins_discover_empty">すべてのプラグインをインストール済みです。</string>
+    <plurals name="plugins_groups_on">
+        <item quantity="other">%2$d グループ中 %1$d がオン</item>
+    </plurals>
 </resources>

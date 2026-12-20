@@ -80,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
+import com.slopus.happy.text.pluralResource
 import com.slopus.happy.todos.TodoItem
 import com.slopus.happy.todos.TodoText
 import com.slopus.happy.todos.TodoLibrary
@@ -218,7 +219,7 @@ fun TodoListContent(state: TodoListState, actions: TodoActions, deleted: Boolean
                         is TodoRow.Notice -> TodoNotice(if (row.reason.isEmpty()) stringResource(R.string.todo_failure_generic) else stringResource(R.string.todo_failure, row.reason), actions.dismissFailure)
                         is TodoRow.Completed -> Row(Modifier.contentMaxWidth(LocalWindowLayout.current).clickable { completedShown = !completedShown }.padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 6.dp).heightIn(min = 20.dp).testTag("todo.completed"), verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (row.shown) Ionicon.ChevronDown else Ionicon.ChevronForward, 12.dp, colors.textSecondary)
-                            Text(stringResource(if (row.shown) R.string.todo_hide_completed else R.string.todo_show_completed, row.count), style = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.Medium), color = colors.textSecondary, modifier = Modifier.padding(start = 6.dp))
+                            Text(pluralResource(if (row.shown) R.plurals.todo_hide_completed else R.plurals.todo_show_completed, row.count, row.count), style = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.Medium), color = colors.textSecondary, modifier = Modifier.padding(start = 6.dp))
                         }
                         is TodoRow.Heading -> {
                             val todo = row.todo

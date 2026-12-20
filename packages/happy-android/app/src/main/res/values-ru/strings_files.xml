@@ -24,4 +24,17 @@
         <item quantity="many">Показать %1$d неизменённых блоков</item>
         <item quantity="other">Показать %1$d неизменённого блока</item>
     </plurals>
+    <string name="files_git_unreadable">Happy Agent прислал ответ, который Happy не смог прочитать.</string>
+    <string name="files_git_unavailable">Изменения Git недоступны для этого сеанса.</string>
+    <string name="files_git_too_large">Файл слишком большой для просмотра на телефоне.</string>
+    <string name="files_git_binary">Изменения двоичных файлов нельзя просмотреть.</string>
+    <string name="files_git_no_side">У этого файла нет версии для сравнения.</string>
+    <string name="files_git_image_empty">Изображение пустое.</string>
+    <string name="files_git_too_many_lines">В файле слишком много строк для просмотра здесь.</string>
+    <string name="files_git_not_utf8">Этот файл — не корректный текст UTF-8.</string>
+    <string name="files_git_binary_data">Файл содержит двоичные данные, его нельзя показать как текст.</string>
+    <string name="files_git_conflicted">В файле есть неразрешённые конфликты, его нельзя просмотреть.</string>
+    <string name="files_git_submodule">Изменения подмодулей нельзя просмотреть.</string>
+    <string name="files_git_type_changed">Тип этого файла изменился, его нельзя просмотреть.</string>
+    <string name="diff_too_large">Эти изменения слишком велики для показа на этом устройстве.</string>
 </resources>

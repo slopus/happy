@@ -63,9 +63,9 @@ class ConnectApiTest {
         assertEquals(listOf("DELETE /v1/connect/github", "DELETE /v1/connect/anthropic"), requests.map { "${it.method} ${it.url.encodedPath}" })
 
         respond = { json(404, "{}") }
-        assertEquals("anthropic account not connected", assertThrows(ConnectException::class.java) { kotlinx.coroutines.runBlocking { api.disconnectService("anthropic") } }.message)
+        assertEquals(null, assertThrows(ConnectException::class.java) { kotlinx.coroutines.runBlocking { api.disconnectService("anthropic") } }.message)
         respond = { json(200, """{"success":false}""") }
-        assertEquals("Failed to disconnect GitHub account", assertThrows(ConnectException::class.java) { kotlinx.coroutines.runBlocking { api.disconnectGitHub() } }.message)
+        assertEquals(null, assertThrows(ConnectException::class.java) { kotlinx.coroutines.runBlocking { api.disconnectGitHub() } }.message)
     }
 
     @Test

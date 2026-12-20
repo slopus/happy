@@ -1,5 +1,6 @@
 package com.slopus.happy.chat
 
+import com.slopus.happy.R
 import com.slopus.happy.model.SessionMetadata
 import com.slopus.happy.model.settings.ModeOption
 import com.slopus.happy.model.settings.ModeOptions
@@ -92,7 +93,7 @@ class ComposerModesTest {
         val last = ModeOptions.availableModels("codex", missing, translate, selectedKey = "other:local").takeLast(2)
         assertEquals(listOf("custom-provider:temporarily-missing", "other:local"), last.map { it.key })
         assertTrue(last.all { it.disabled })
-        assertEquals("other · unavailable", last[1].description)
+        assertEquals(translate(R.string.model_desc_unavailable).format("other"), last[1].description)
     }
 
     @Test
@@ -100,7 +101,7 @@ class ComposerModesTest {
         val modes = ModeOptions.availablePermissionModes("codex", rig(), translate, selectedKey = "plan_only")
         assertEquals("plan_only", modes.first().key)
         assertTrue(modes.first().disabled)
-        assertEquals("Unavailable in the current Happy mode catalog", modes.first().description)
+        assertEquals(translate(R.string.mode_unavailable_in_catalog), modes.first().description)
     }
 
     @Test
@@ -143,7 +144,7 @@ class ComposerModesTest {
         assertEquals("claude-fable-5-2", keys(null).first())
         // A saved pick keeps its own row on an older CLI.
         val saved = ModeOptions.availableModels("claude", plain("claude") { put("version", "1.2.6") }, translate, "claude-fable-5-2")
-        assertEquals(ModeOptions.modelModes("claude"), saved)
+        assertEquals(ModeOptions.modelModes("claude", translate), saved)
     }
 
     @Test
@@ -227,7 +228,7 @@ class ComposerModesTest {
         // Started with `happy --model default`: the chip has a row for it, and messages
         // and resume keep `--model default` rather than dropping the model.
         val chip = ComposerModeResolver.resolve(session, ComposerMirror(), null, translate).modelMode
-        assertEquals("default" to "Default", chip?.key to chip?.name)
+        assertEquals("default" to translate(R.string.model_default), chip?.key to chip?.name)
         assertEquals(Present("default"), MessageMetaResolver.mode(session, ComposerMirror(), null).model)
 
         // The app's own `default` pick is its reset: still sent as null.

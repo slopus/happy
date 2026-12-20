@@ -12,7 +12,7 @@
     <string name="vaults_activity_restored">Przywrócono z kosza do %1$s</string>
     <string name="vaults_activity_unpinned">Odpięto wersję %1$d</string>
     <string name="vaults_activity_version">Utworzono wersję %1$d</string>
-    <string name="vaults_activity_version_restored">Utworzono wersję %1$d z wersji %2$d</string>
+    <string name="vaults_activity_version_restored">Utworzono wersję %1$d (z wersji %2$d)</string>
     <string name="vaults_actor_via">%1$s przez %2$s</string>
     <string name="vaults_add">Dodaj</string>
     <string name="vaults_add_tier">Dodaj krok</string>

@@ -40,4 +40,5 @@
     <string name="cloud_providers_chatgpt_unavailable">No se pudo iniciar sesión. Inténtalo de nuevo.</string>
     <string name="cloud_providers_chatgpt_expired">El inicio de sesión caducó. Inténtalo de nuevo.</string>
     <string name="cloud_providers_chatgpt_failed_title">No se pudo iniciar sesión</string>
+    <string name="cloud_loopback_wrong_sign_in">Este no es el inicio de sesión que Happy está esperando.</string>
 </resources>

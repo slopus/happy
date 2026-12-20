@@ -5,7 +5,12 @@
     <string name="bot_settings_instructions_placeholder">Do czego służy ten bot i jak ma działać</string>
     <string name="bot_settings_instructions_footer">Zapisane zmiany trafią do rozmów wszystkich z tym botem przy jego następnej turze.</string>
     <string name="bot_settings_name_blank">Bot potrzebuje nazwy.</string>
-    <string name="bot_settings_name_too_long">Nazwa może mieć najwyżej %1$d znaków.</string>
     <string name="bot_settings_name_control">Nazwa nie może zawierać znaków sterujących.</string>
     <string name="bot_settings_could_not_save">Nie udało się zapisać bota</string>
+    <plurals name="bot_settings_name_too_long">
+        <item quantity="one">Nazwa może mieć najwyżej %1$d znak.</item>
+        <item quantity="few">Nazwa może mieć najwyżej %1$d znaki.</item>
+        <item quantity="many">Nazwa może mieć najwyżej %1$d znaków.</item>
+        <item quantity="other">Nazwa może mieć najwyżej %1$d znaku.</item>
+    </plurals>
 </resources>

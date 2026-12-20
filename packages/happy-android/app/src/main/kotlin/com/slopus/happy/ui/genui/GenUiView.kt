@@ -1056,8 +1056,8 @@ private fun CodeView(key: String, e: Element.Code, modifier: Modifier) {
                 contentAlignment = Alignment.Center,
             ) {
                 val ink = LocalGenUiColors.current.ink(Tone.Muted)
-                if (copied) GenUiIcon(IconName.Check, 14.dp, ink, contentDescription = "Copied")
-                else GenUiIcon(IconName.Copy, 14.dp, ink, contentDescription = "Copy")
+                if (copied) GenUiIcon(IconName.Check, 14.dp, ink, contentDescription = stringResource(R.string.common_copied))
+                else GenUiIcon(IconName.Copy, 14.dp, ink, contentDescription = stringResource(R.string.common_copy))
             }
         }
         Text(

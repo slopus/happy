@@ -2,7 +2,6 @@
 <resources>
     <string name="tool_open">Obre els detalls</string>
     <string name="tool_open_file">Obre el fitxer</string>
-    <string name="tool_plan_progress">pla · %1$d de %2$d fets</string>
     <string name="tool_unavailable">Aquesta crida d’eina ja no és a la conversa.</string>
     <string name="tool_reading_whole">S’està llegint la crida sencera…</string>
     <string name="tool_whole_failed">No s’ha pogut llegir la crida sencera. Es mostra el que tenia el xat.</string>
@@ -57,5 +56,10 @@
         <item quantity="one">No es mostra %1$d fitxer més</item>
         <item quantity="many">No es mostren %1$d fitxers més</item>
         <item quantity="other">No es mostren %1$d fitxers més</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="one">pla · %1$d de %2$d pas fet</item>
+        <item quantity="many">pla · %1$d de %2$d passos fets</item>
+        <item quantity="other">pla · %1$d de %2$d passos fets</item>
     </plurals>
 </resources>

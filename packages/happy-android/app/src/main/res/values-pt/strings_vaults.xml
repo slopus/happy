@@ -12,7 +12,7 @@
     <string name="vaults_activity_restored">Restaurado da lixeira para %1$s</string>
     <string name="vaults_activity_unpinned">Versão %1$d desafixada</string>
     <string name="vaults_activity_version">Versão %1$d criada</string>
-    <string name="vaults_activity_version_restored">Versão %1$d criada a partir da versão %2$d</string>
+    <string name="vaults_activity_version_restored">Versão %1$d criada (a partir da versão %2$d)</string>
     <string name="vaults_actor_via">%1$s via %2$s</string>
     <string name="vaults_add">Adicionar</string>
     <string name="vaults_add_tier">Adicionar etapa</string>

@@ -55,7 +55,7 @@
     <string name="monitor_user">User</string>
     <string name="monitor_state">State</string>
     <string name="monitor_threads">Threads</string>
-    <string name="monitor_shown">%1$d of %2$d sampled · Top CPU and memory consumers · CPU is a share of the whole machine · Order updates every 5s</string>
+    <string name="monitor_shown">Sampled: %1$d of %2$d · Top CPU and memory consumers · CPU is a share of the whole machine · Order updates every 5s</string>
     <plurals name="monitor_activity"><item quantity="one">%1$d second of activity</item><item quantity="other">%1$d seconds of activity</item></plurals>
     <string name="monitor_collecting">Collecting activity history</string>
     <string name="monitor_sampled">Sampled %1$s · Every %2$ss</string>

@@ -45,7 +45,7 @@ class ChangeRowTest {
             ConfigurationChange(Field.Account, "Work", "Personal") to "Account Work → Personal",
             ConfigurationChange(Field.Account, null, null) to "Account changed",
             ConfigurationChange(Field.Provider, "OpenAI", "Anthropic") to "Provider selection changed: OpenAI → Anthropic",
-            ConfigurationChange(Field.Effort, "Medium", "Extra high") to "Effort Medium → Extra high",
+            ConfigurationChange(Field.Effort, "medium", "xhigh") to "Effort Medium → Extra high",
             ConfigurationChange(Field.Permissions, "auto", "full_access") to "Permissions Auto → Full access",
             ConfigurationChange(Field.Speed, null, "fast") to "Speed Default → Fast",
             ConfigurationChange(Field.Speed, "Regular", "flex") to "Speed Regular → flex",

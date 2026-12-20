@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">プレビューを開くには、コンピュータで Happy を更新してください。</string>
     <string name="conversation_preview_no_computer">このチャットに接続されているコンピュータはありません。</string>
     <string name="conversation_preview_unavailable">プレビューを開けませんでした。もう一度お試しください。</string>
+    <string name="send_unsupported_permission_mode">このセッションの Happy CLI (v%2$s) は権限モード「%1$s」に対応していません。このセッションで別のモードを選ぶか、そのマシンの Happy CLI を更新してください。</string>
 </resources>

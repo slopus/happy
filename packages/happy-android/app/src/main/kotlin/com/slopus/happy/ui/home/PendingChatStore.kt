@@ -104,7 +104,7 @@ class PendingChatHandover(private val store: PendingChatStore, private val sessi
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    sessions.alert(Words.said(e.message, R.string.home_first_message_failed))
+                    sessions.alert(Words.of(e, R.string.home_first_message_failed))
                 }
                 // A message that failed must not be overtaken by the one written after it.
                 failed = true
@@ -165,7 +165,7 @@ class PendingChatStarter(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    StartResult.Failed(Words.said(e.message, R.string.home_start_failed))
+                    StartResult.Failed(Words.of(e, R.string.home_start_failed))
                 }
                 when (result) {
                     is StartResult.Started -> handover.handOver(chat.id, result.sessionId)

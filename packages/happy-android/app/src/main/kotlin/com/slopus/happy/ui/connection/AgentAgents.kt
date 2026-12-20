@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.slopus.happy.R
@@ -121,8 +122,8 @@ fun AgentAgentsScreen(
                         ChoiceRow(
                             tag = AgentAgentsTags.EFFORT,
                             title = stringResource(R.string.agent_settings_default_effort),
-                            detail = start?.effort?.let(ModeOptions::effortDisplayName),
-                            choices = efforts.map { Choice(it, ModeOptions.effortDisplayName(it)) },
+                            detail = start?.effort?.let { ModeOptions.effortDisplayName(it, LocalResources.current::getString) },
+                            choices = efforts.map { Choice(it, ModeOptions.effortDisplayName(it, LocalResources.current::getString)) },
                             selected = start?.effort,
                             onSelect = onEffort,
                         )

@@ -48,4 +48,6 @@
     <string name="push_not_enabled">このデバイスではまだプッシュ通知が有効になっていません。</string>
     <string name="push_refresh_failed">このデバイスのプッシュトークンを更新できませんでした。</string>
     <string name="push_delete_failed">プッシュトークンを削除できませんでした。</string>
+    <string name="notification_channel_default">デフォルト</string>
+    <string name="notification_channel_messages">メッセージ</string>
 </resources>

@@ -111,8 +111,6 @@
     <string name="genui_form_clear">Wyczyść</string>
     <string name="genui_form_required">Wymagane</string>
     <string name="genui_form_required_on">Włącz, aby kontynuować</string>
-    <string name="genui_form_too_short">Co najmniej %1$d znaków</string>
-    <string name="genui_form_too_long">Najwyżej %1$d znaków</string>
     <string name="genui_form_email">Wpisz adres e-mail</string>
     <string name="genui_form_url">Wpisz adres strony zaczynający się od https://</string>
     <string name="genui_form_number">Wpisz liczbę</string>
@@ -122,4 +120,16 @@
     <string name="genui_form_too_few">Wybierz co najmniej %1$d</string>
     <string name="genui_form_too_many">Wybierz najwyżej %1$d</string>
     <string name="genui_form_other_empty">Wpisz swoją odpowiedź</string>
+    <plurals name="genui_form_too_short">
+        <item quantity="one">Co najmniej %1$d znak</item>
+        <item quantity="few">Co najmniej %1$d znaki</item>
+        <item quantity="many">Co najmniej %1$d znaków</item>
+        <item quantity="other">Co najmniej %1$d znaku</item>
+    </plurals>
+    <plurals name="genui_form_too_long">
+        <item quantity="one">Najwyżej %1$d znak</item>
+        <item quantity="few">Najwyżej %1$d znaki</item>
+        <item quantity="many">Najwyżej %1$d znaków</item>
+        <item quantity="other">Najwyżej %1$d znaku</item>
+    </plurals>
 </resources>

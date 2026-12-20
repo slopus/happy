@@ -46,7 +46,7 @@ data class PushToken(val id: String, val token: String, val createdAt: Long, val
 
 /** apiPush.ts: the account's registered push tokens. */
 class PushTokensApi(private val http: HappyHttp, private val token: () -> String?) {
-    private fun bearer() = token() ?: throw ConnectException("Not signed in")
+    private fun bearer() = token() ?: throw ConnectException()
 
     suspend fun list(): List<PushToken> =
         HappyJson.decodeFromString(PushTokenList.serializer(), http.send("GET", "/v1/push-tokens", bearer())).tokens

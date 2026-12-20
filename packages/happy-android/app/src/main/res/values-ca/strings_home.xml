@@ -91,9 +91,14 @@
     <string name="home_first_message_failed">No s\'ha pogut enviar el primer missatge</string>
     <string name="home_not_signed_in">No has iniciat la sessió</string>
     <string name="home_bot_name_empty">Posa un nom al bot</string>
-    <string name="home_bot_name_too_long">El nom d\'un bot té com a màxim %1$d caràcters</string>
     <string name="home_bot_name_control">El nom d\'un bot no pot contenir salts de línia ni caràcters de control</string>
     <string name="home_worktree_unreachable">No s\'ha pogut connectar amb la màquina</string>
     <string name="home_worktree_not_git">No és un repositori Git</string>
     <string name="home_worktree_failed">No s\'ha pogut crear el worktree</string>
+    <plurals name="home_bot_name_too_long">
+        <item quantity="one">El nom d’un bot té com a màxim %1$d caràcter</item>
+        <item quantity="many">El nom d’un bot té com a màxim %1$d caràcters</item>
+        <item quantity="other">El nom d’un bot té com a màxim %1$d caràcters</item>
+    </plurals>
+    <string name="machine_unknown_name">Ordinador desconegut</string>
 </resources>

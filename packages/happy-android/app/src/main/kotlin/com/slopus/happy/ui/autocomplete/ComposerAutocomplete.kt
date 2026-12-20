@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -145,7 +146,8 @@ val LocalSuggestionSource = staticCompositionLocalOf<SuggestionSource?> { null }
 fun rememberSessionSuggestions(graph: AppGraph, sessionId: String, metadata: SessionMetadata?): SuggestionSource {
     val latest by rememberUpdatedState(metadata)
     val files = remember(graph) { AutocompleteServices.of(graph).files }
-    return remember(files, sessionId) { SessionSuggestions(sessionId, { latest }, files) }
+    val resources = LocalResources.current
+    return remember(files, sessionId, resources) { SessionSuggestions(sessionId, { latest }, files, resources::getString) }
 }
 
 /** useActiveWord + useActiveSuggestions for one composer. */

@@ -1,8 +1,10 @@
 package com.slopus.happy.sync
 
+import com.slopus.happy.R
 import com.slopus.happy.data.HappyStore
 import com.slopus.happy.model.SessionMetadata
 import com.slopus.happy.model.isRigV1
+import com.slopus.happy.text.Words
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +72,7 @@ sealed interface GitFileContent {
     data class Image(val before: String?, val after: String?) : GitFileContent
 
     /** Why this file is not shown. */
-    data class Message(val message: String) : GitFileContent
+    data class Message(val words: Words) : GitFileContent
 }
 
 /**
@@ -88,23 +90,23 @@ class HappyAgentGit internal constructor(
         requireSupported(sessionId)
         // The agent resolves its workspace from the session itself.
         val response = rpc.sessionRpc(sessionId, "gitState", JsonObject(emptyMap())) as? JsonObject
-            ?: throw RpcException(INVALID_STATE)
+            ?: throw RpcException(INVALID_STATE, UNREADABLE)
         failure(response)?.let { throw RpcException(it) }
-        if (response["success"] != JsonPrimitive(true)) throw RpcException(INVALID_STATE)
-        return parseState(response["git"]) ?: throw RpcException(INVALID_STATE)
+        if (response["success"] != JsonPrimitive(true)) throw RpcException(INVALID_STATE, UNREADABLE)
+        return parseState(response["git"]) ?: throw RpcException(INVALID_STATE, UNREADABLE)
     }
 
     /** happyAgentGit.ts `readHappyAgentGitFile`: the base side at [gitBase], the other from the working tree. */
     suspend fun readFile(sessionId: String, gitBase: String, file: GitFile): GitFileContent {
         requireSupported(sessionId)
-        if (!validFile(file)) throw RpcException("Happy Agent returned an invalid Git file.")
-        if (!REVISION.matches(gitBase)) throw RpcException("Happy Agent returned an invalid Git comparison base.")
+        if (!validFile(file)) throw RpcException("Happy Agent returned an invalid Git file.", UNREADABLE)
+        if (!REVISION.matches(gitBase)) throw RpcException("Happy Agent returned an invalid Git comparison base.", UNREADABLE)
         return compare(file, io) { path, base -> readSide(sessionId, path, if (base) gitBase else null) }
     }
 
     private suspend fun requireSupported(sessionId: String) {
         val metadata = withContext(io) { SessionMetadata.parse(store.session(sessionId)?.metadataJson) }
-        if (!supportsHappyAgentGit(metadata)) throw RpcException("Git changes are not available for this session.")
+        if (!supportsHappyAgentGit(metadata)) throw RpcException("Git changes are not available for this session.", Words.ours(R.string.files_git_unavailable))
     }
 
     private suspend fun readSide(sessionId: String, path: String, revision: String?): String {
@@ -115,12 +117,12 @@ class HappyAgentGit internal constructor(
                 put("path", path)
                 put("revision", revision)
             })
-        } as? JsonObject ?: throw RpcException(INVALID_FILE)
+        } as? JsonObject ?: throw RpcException(INVALID_FILE, UNREADABLE)
         failure(response)?.let { throw RpcException(it) }
         val content = response.string("content")
         val valid = response["success"] == JsonPrimitive(true) && content != null &&
             (revision != null || response.string("hash")?.let(HASH::matches) == true)
-        if (!valid) throw RpcException(INVALID_FILE)
+        if (!valid) throw RpcException(INVALID_FILE, UNREADABLE)
         return content
     }
 
@@ -148,7 +150,8 @@ class HappyAgentGit internal constructor(
         private const val INVALID_FILE = "Happy Agent returned an invalid file response."
         private const val INVALID_CONTENTS = "Happy Agent returned invalid file contents."
         private const val TOO_LARGE = "This file is too large to preview on the phone."
-        private const val BINARY = "Binary file changes cannot be previewed."
+        private val UNREADABLE = Words.ours(R.string.files_git_unreadable)
+        private val BINARY = Words.ours(R.string.files_git_binary)
 
         /**
          * Both sides of [file], read through [read] (`base` true for the
@@ -156,12 +159,12 @@ class HappyAgentGit internal constructor(
          * `readHappyAgentGitFile`, whoever reads the bytes.
          */
         internal suspend fun compare(file: GitFile, io: CoroutineDispatcher, read: suspend (path: String, base: Boolean) -> String): GitFileContent {
-            if (!validFile(file)) throw RpcException("Happy Agent returned an invalid Git file.")
+            if (!validFile(file)) throw RpcException("Happy Agent returned an invalid Git file.", UNREADABLE)
             unsupportedMessage(file)?.let { return GitFileContent.Message(it) }
 
             val beforePath = if (file.status == "added" || file.status == "untracked") null else file.previousPath ?: file.path
             val afterPath = if (file.status == "deleted") null else file.path
-            if (beforePath == null && afterPath == null) return GitFileContent.Message("This file has no readable comparison side.")
+            if (beforePath == null && afterPath == null) return GitFileContent.Message(Words.ours(R.string.files_git_no_side))
 
             if (file.binary) {
                 val nonImage = (beforePath != null && imageMimeType(beforePath) == null) ||
@@ -187,9 +190,9 @@ class HappyAgentGit internal constructor(
             for ((index, side) in listOf(beforePath to before, afterPath to after).withIndex()) {
                 val (path, content) = side
                 if (path == null || content == null) continue
-                val inspected = inspectBase64(content) ?: throw RpcException(INVALID_CONTENTS)
-                if (inspected.decodedBytes > MAX_BYTES) throw RpcException(TOO_LARGE)
-                if (inspected.decodedBytes == 0) return GitFileContent.Message("Image content is empty.")
+                val inspected = inspectBase64(content) ?: throw RpcException(INVALID_CONTENTS, UNREADABLE)
+                if (inspected.decodedBytes > MAX_BYTES) throw RpcException(TOO_LARGE, Words.ours(R.string.files_git_too_large))
+                if (inspected.decodedBytes == 0) return GitFileContent.Message(Words.ours(R.string.files_git_image_empty))
                 val mime = imageMimeType(path) ?: return GitFileContent.Message(BINARY)
                 uris[index] = "data:$mime;base64,${inspected.normalized}"
             }
@@ -199,13 +202,14 @@ class HappyAgentGit internal constructor(
         private fun text(before: String?, after: String?): GitFileContent {
             val old = if (before == null) Base64Size("", 0) else inspectBase64(before)
             val new = if (after == null) Base64Size("", 0) else inspectBase64(after)
-            if (old == null || new == null) throw RpcException(INVALID_CONTENTS)
-            if (old.decodedBytes > MAX_BYTES || new.decodedBytes > MAX_BYTES) throw RpcException(TOO_LARGE)
-            val oldText = decodeUtf8(old).getOrElse { return GitFileContent.Message(it.message!!) }
-            val newText = decodeUtf8(new).getOrElse { return GitFileContent.Message(it.message!!) }
+            if (old == null || new == null) throw RpcException(INVALID_CONTENTS, UNREADABLE)
+            if (old.decodedBytes > MAX_BYTES || new.decodedBytes > MAX_BYTES) throw RpcException(TOO_LARGE, Words.ours(R.string.files_git_too_large))
+            val oldText = decodeUtf8(old) ?: return GitFileContent.Message(NOT_UTF8)
+            val newText = decodeUtf8(new) ?: return GitFileContent.Message(NOT_UTF8)
+            if ('\u0000' in oldText || '\u0000' in newText) return GitFileContent.Message(Words.ours(R.string.files_git_binary_data))
             val oldLines = countLinesWithin(oldText, MAX_TEXT_LINES)
             if (oldLines == null || countLinesWithin(newText, MAX_TEXT_LINES - oldLines) == null) {
-                return GitFileContent.Message("This file has too many lines to preview here.")
+                return GitFileContent.Message(Words.ours(R.string.files_git_too_many_lines))
             }
             return GitFileContent.Text(oldText, newText)
         }
@@ -239,10 +243,10 @@ class HappyAgentGit internal constructor(
             return error.takeIf { response.string("code") in FAILURE_CODES }
         }
 
-        private fun unsupportedMessage(file: GitFile): String? = when (file.status) {
-            "conflicted" -> "This file has unresolved conflicts and cannot be previewed."
-            "submodule" -> "Submodule changes cannot be previewed."
-            "type_changed" -> "This file changed type and cannot be previewed."
+        private fun unsupportedMessage(file: GitFile): Words? = when (file.status) {
+            "conflicted" -> Words.ours(R.string.files_git_conflicted)
+            "submodule" -> Words.ours(R.string.files_git_submodule)
+            "type_changed" -> Words.ours(R.string.files_git_type_changed)
             else -> null
         }
 
@@ -337,24 +341,24 @@ class HappyAgentGit internal constructor(
         }
 
         /** Strict UTF-8 that keeps a leading byte order mark, so adding or removing one shows as a change. */
-        private fun decodeUtf8(inspected: Base64Size): Result<String> {
+        private fun decodeUtf8(inspected: Base64Size): String? {
             val bytes = try {
                 Base64.getDecoder().decode(inspected.normalized)
             } catch (_: IllegalArgumentException) {
-                return Result.failure(IllegalStateException("This file is not valid UTF-8 text."))
+                return null
             }
-            val text = try {
+            return try {
                 Charsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes))
                     .toString()
             } catch (_: CharacterCodingException) {
-                return Result.failure(IllegalStateException("This file is not valid UTF-8 text."))
+                null
             }
-            if ('\u0000' in text) return Result.failure(IllegalStateException("This file contains binary data and cannot be shown as text."))
-            return Result.success(text)
         }
+
+        private val NOT_UTF8 = Words.ours(R.string.files_git_not_utf8)
 
         /** Real lines only: a final newline ends the last line rather than starting another. */
         private fun countLinesWithin(text: String, maximum: Int): Int? {
