@@ -37,37 +37,38 @@ data class ChatItem(
     val offersStep: String? = null,
     /** That card narrowed to one thing of the step (the `plugins` step's `github`). */
     val offersFocus: String? = null,
+    /** A user's item from several options ticked together: their ids, with their labels joined as [text]. */
+    val optionIds: List<String> = emptyList(),
+    /** An agent's item's pictures, recordings, links and files, shown under its words (up to 4). */
+    val attachments: List<ChatAttachment> = emptyList(),
 )
 
-/** What a setup step came to: done, or [skipped]. */
-data class ChatStepResult(val id: String, val skipped: Boolean)
-
-/** Whose face the agent's turns have: the server's A/B, the same on every read. */
-enum class ChatAvatar {
-    Founder, Happy;
-
-    companion object {
-        fun from(value: String?): ChatAvatar? = when (value) {
-            "founder" -> Founder
-            "happy" -> Happy
-            else -> null
-        }
-    }
+/**
+ * The chat's one picture type, everywhere it shows one (an attachment, an option's tile, the Chief of Staff's face):
+ * at a public https [url], or the chat's own [media] by its sha256, read from the chat's media route with the chat's
+ * own auth ([OnboardingChatApi.media]). Exactly one of the two.
+ */
+data class ChatImage(val url: String?, val media: String?, val mime: String? = null, val width: Int? = null, val height: Int? = null) {
+    /** What it is known by, in the viewer and the image caches. */
+    val key: String get() = media?.let { "onboarding-chat/media/$it" } ?: "onboarding-chat/url/$url"
 }
 
-/** One look the theme input offers: [id] is the synced theme setting's own value (`ui.theme`). */
-data class ChatLook(val id: String, val label: String) {
-    companion object {
-        /** What `ui.theme` takes from this input; a server that names no looks offers these. */
-        val STANDARD = listOf(ChatLook("system", "System"), ChatLook("light", "Light"), ChatLook("dark", "Dark"))
-        private val known = STANDARD.mapTo(HashSet()) { it.id }
+/**
+ * One attachment of an agent's item: a picture or recording shown inline as other chats show theirs, or a link or file
+ * shown as a row that opens in the app.
+ */
+sealed interface ChatAttachment {
+    data class Image(val image: ChatImage) : ChatAttachment
 
-        /** The looks of [offered] this app can show, else the standard ones. */
-        fun usable(offered: List<ChatLook>): List<ChatLook> = offered.filter { it.id in known }.ifEmpty { STANDARD }
-    }
+    /** A recording at [source] (a URL or the chat's media, as a picture's), [title] its name. */
+    data class Video(val source: ChatImage, val title: String? = null) : ChatAttachment
+
+    /** A page or a file at [url], opened in the app; [file]: a document (a PDF), not a page. */
+    data class Link(val url: String, val title: String? = null, val file: Boolean = false) : ChatAttachment
 }
 
-data class ChatOption(val id: String, val label: String)
+/** One option; [image]: a picture shown as its tile, the label under it (a Chief of Staff's face to pick). */
+data class ChatOption(val id: String, val label: String, val image: ChatImage? = null)
 
 /**
  * What goes under the transcript: nothing, a text field, options to tap, a setup step's card
@@ -79,8 +80,11 @@ sealed interface ChatInput {
 
     data class Text(val placeholder: String?) : ChatInput
 
-    /** [placeholder]: the field's, where the options take words too (`text`), typed instead of a tap. */
-    data class Options(val options: List<ChatOption>, val placeholder: String? = null) : ChatInput
+    /**
+     * [placeholder]: the field's, where the options take words too (`text`), typed instead of a tap. [multiple]: one or
+     * more are ticked, then Continue sends them together ([ChatMessage.Options]).
+     */
+    data class Options(val options: List<ChatOption>, val placeholder: String? = null, val multiple: Boolean = false) : ChatInput
 
     /** The agent waits on the setup step [step]: the server answers it itself once the step is done or skipped. */
     data class Step(val step: String, val focus: String? = null) : ChatInput
@@ -118,11 +122,14 @@ sealed interface ChatOutcome {
 /** An answer's response: the read's body, and what became of the answer. */
 data class ChatAnswer(val chat: OnboardingChat, val outcome: ChatOutcome)
 
-/** What the person sends: words, or an option's id. */
+/** What the person sends: words, an option's id, or the ids of several ticked together. */
 sealed interface ChatMessage {
     data class Text(val text: String) : ChatMessage
 
     data class Option(val id: String) : ChatMessage
+
+    /** `option_ids`: 1 to 8 distinct ids of a `multiple` input's options. */
+    data class Options(val ids: List<String>) : ChatMessage
 }
 
 /**
@@ -165,6 +172,9 @@ interface OnboardingChatApi {
 
     /** `POST …/complete`, only while [ChatStatus.Completable]: the server under its real name and URL. The same again when repeated. */
     suspend fun complete(server: String): CloudServer
+
+    /** `GET …/media/{sha256}`: the chat's own media [digest]'s bytes, as the chat's own; null where they can't be had. */
+    suspend fun media(server: String, digest: String): ByteArray? = null
 }
 
 /** [OnboardingChatApi] at Happy Cloud's API, as [account]. */
@@ -181,6 +191,7 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
         val body = when (message) {
             is ChatMessage.Text -> mapOf("reply_to" to JsonPrimitive(replyTo), "text" to JsonPrimitive(message.text))
             is ChatMessage.Option -> mapOf("reply_to" to JsonPrimitive(replyTo), "option_id" to JsonPrimitive(message.id))
+            is ChatMessage.Options -> mapOf("reply_to" to JsonPrimitive(replyTo), "option_ids" to JsonArray(message.ids.map(::JsonPrimitive)))
         }
         val root = answer(account.request("POST", "${path(server)}/messages", JsonObject(body)))
         val answer = root["answer"] as? JsonObject
@@ -194,6 +205,10 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
     }
 
     override suspend fun complete(server: String): CloudServer = server(answer(account.request("POST", "${path(server)}/complete")))
+
+    /** The chat's media is the API's, under the account's session: [CloudAccount.image] reads it (and keeps it, as its digest never changes). */
+    override suspend fun media(server: String, digest: String): ByteArray? =
+        digest.takeIf(OnboardingChatJson::isDigest)?.let { account.image("${account.api.value}${path(server)}/media/$it") }
 
     private fun path(server: String) = "/v1/servers/${encode(server)}/onboarding-chat"
 
@@ -283,9 +298,10 @@ internal object OnboardingChatJson {
         "options" -> ChatInput.Options(
             (input?.get("options") as? JsonArray).orEmpty().mapNotNull { element ->
                 val option = element as? JsonObject ?: return@mapNotNull null
-                ChatOption(option.text("id") ?: return@mapNotNull null, option.text("label").orEmpty())
+                ChatOption(option.text("id") ?: return@mapNotNull null, option.text("label").orEmpty(), image((option["image"] as? JsonObject)))
             },
             placeholder = (input?.get("text") as? JsonObject).text("placeholder")?.takeIf { it.isNotBlank() },
+            multiple = (input?.get("multiple") as? JsonPrimitive)?.booleanOrNull == true,
         )
         // A kind from a newer server: the person can still answer in words.
         else -> ChatInput.Text(null)
@@ -305,7 +321,43 @@ internal object OnboardingChatJson {
         step = (item["step"] as? JsonObject)?.let { step -> step.text("id")?.let { ChatStepResult(it, skipped = step.text("outcome") == "skipped") } },
         offersStep = item.text("offers_step"),
         offersFocus = item.text("offers_focus"),
+        optionIds = (item["option_ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { id -> id.isString }?.content },
+        attachments = (item["attachments"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::attachment) }.take(MAX_ATTACHMENTS),
     )
+
+    /** An attachment of a kind this app knows, with a source it can read (an https URL, or a digest); anything else is left out. */
+    private fun attachment(body: JsonObject): ChatAttachment? {
+        val title = body.text("title")?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        return when (body.text("kind")) {
+            "image" -> image(body)?.let(ChatAttachment::Image)
+            "video" -> image(body)?.let { ChatAttachment.Video(it, title) }
+            // Rows open a page: only a URL.
+            "link", "file" -> body.text("url")?.takeIf(::isHttps)?.let { ChatAttachment.Link(it, title, file = body.text("kind") == "file") }
+            else -> null
+        }
+    }
+
+    /** An option's picture: `{url}` or `{media, mime, width?, height?}`. */
+    private fun image(body: JsonObject?): ChatImage? {
+        if (body == null) return null
+        val url = body.text("url")?.takeIf(::isHttps)
+        val media = body.text("media")?.takeIf(::isDigest)
+        if (url == null && media == null) return null
+        return ChatImage(url, media.takeIf { url == null }, body.text("mime"), body.int("width"), body.int("height"))
+    }
+
+    private fun isHttps(url: String) = url.startsWith("https://", ignoreCase = true) && url.length <= MAX_URL
+
+    /** A sha256 in hex: the only thing a media path segment may be. */
+    fun isDigest(value: String) = value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+
+    private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.contentOrNull?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 }
+
+    /** The most attachments one item carries. */
+    private const val MAX_ATTACHMENTS = 4
+
+    /** The contract's longest attachment URL. */
+    private const val MAX_URL = 2048
 
     private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 }

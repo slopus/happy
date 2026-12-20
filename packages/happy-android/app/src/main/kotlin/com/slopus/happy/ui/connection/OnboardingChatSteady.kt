@@ -95,6 +95,7 @@ internal fun SteadyChatPage(
     room: SteadyRoom,
     onSend: (String) -> Unit,
     onPick: (ChatOption) -> Unit,
+    onPickAll: (List<String>) -> Unit,
     onComplete: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -182,9 +183,7 @@ internal fun SteadyChatPage(
                     // On the agent's side: from its bubbles' leading edge to the person's trailing one.
                     ChatAgentSide(gutter) {
                         when (val input = row.input) {
-                            is ChatInput.Options -> Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap)) {
-                                input.options.forEach { option -> OptionRow(option.label, ink, enabled = live) { onPick(option) } }
-                            }
+                            is ChatInput.Options -> ChatOptions(input, row.replyTo, ink, live, onPick = { if (live) onPick(it) }, onPickAll = { if (live) onPickAll(it) })
                             is ChatInput.Theme -> ChatThemePicker(
                                 looks = input.looks,
                                 tried = look,

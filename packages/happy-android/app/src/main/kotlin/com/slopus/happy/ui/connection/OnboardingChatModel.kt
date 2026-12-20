@@ -155,7 +155,9 @@ class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers
         val json = runCatching { Json.parseToJsonElement(kept) as? JsonObject }.getOrNull() ?: return null
         fun text(key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
         val replyTo = text("reply_to") ?: return null
-        val message = text("option_id")?.let { ChatMessage.Option(it) } ?: text("text")?.let { ChatMessage.Text(it) } ?: return null
+        val ids = (json["option_ids"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { id -> id.isString }?.contentOrNull }
+        val message = ids?.takeIf { it.isNotEmpty() }?.let { ChatMessage.Options(it) }
+            ?: text("option_id")?.let { ChatMessage.Option(it) } ?: text("text")?.let { ChatMessage.Text(it) } ?: return null
         return PendingChatMessage(replyTo, message, text("label") ?: (message as? ChatMessage.Text)?.text.orEmpty())
     }
 
@@ -164,6 +166,7 @@ class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers
         when (val message = pending.message) {
             is ChatMessage.Text -> fields["text"] = JsonPrimitive(message.text)
             is ChatMessage.Option -> fields["option_id"] = JsonPrimitive(message.id)
+            is ChatMessage.Options -> fields["option_ids"] = kotlinx.serialization.json.JsonArray(message.ids.map(::JsonPrimitive))
         }
         prefs.edit().putString(server, JsonObject(fields).toString()).apply()
     }
@@ -360,6 +363,17 @@ class OnboardingChatModel(
     /** Sends the option [id], labelled [label]. */
     fun pick(id: String, label: String) = send(ChatMessage.Option(id), label, state.value.awaiting)
 
+    /**
+     * Sends the options [ids] ticked together (a `multiple` input's Continue), in the options' order, labelled as the
+     * server labels the item it makes of them: their labels joined with ", ". One alone is still `option_ids`.
+     */
+    fun pickAll(ids: Collection<String>) {
+        val options = (state.value.shownInput as? ChatInput.Options)?.options ?: return
+        val picked = options.filter { it.id in ids }.take(MAX_PICKS)
+        if (picked.isEmpty()) return
+        send(ChatMessage.Options(picked.map { it.id }), picked.joinToString(", ") { it.label }, state.value.awaiting)
+    }
+
     private fun send(message: ChatMessage, label: String, replyTo: String?) {
         val current = state.value
         if (replyTo == null || current.pending != null) return
@@ -450,6 +464,8 @@ class OnboardingChatModel(
         private const val WORKING_PATIENCE_MS = 45_000L
         private const val FIRST_RETRY_MS = 1_000L
         private const val MAX_RETRY_MS = 30_000L
+        /** The most options one answer ticks: the contract's. */
+        private const val MAX_PICKS = 8
         /** Failed tries in a row before "Reconnecting…" shows. */
         private const val RECONNECTING_AFTER = 3
     }

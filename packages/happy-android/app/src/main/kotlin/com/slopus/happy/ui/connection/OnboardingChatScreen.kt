@@ -46,6 +46,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -226,10 +227,14 @@ internal fun OnboardingChatPage(
     if (steps != null) LaunchedEffect(model, steps) { steps.eachGateChange(model::gateChanged) }
     val state by model.state.collectAsStateWithLifecycle()
     if (state.items.isNotEmpty()) onRead(state.avatar)
+    // The chat's own media is read as the chat is, at its own route.
+    val media = remember(api, server.id) { ChatMedia(load = { image -> image.media?.let { api.media(server.id, it) } }) }
     OnboardingChatScreen(
         state = state,
         onSend = model::send,
         onPick = { model.pick(it.id, it.label) },
+        onPickAll = model::pickAll,
+        media = media,
         onComplete = { model.complete(onCompleted) },
         onRetry = { model.retry(onCompleted) },
         onBack = onBack,
@@ -321,6 +326,10 @@ internal fun OnboardingChatScreen(
     /** The account has other servers to go back to: a round glass back at the top. Without, there is no way back (Steve). */
     canGoBack: Boolean = false,
     steps: SetupStepHost? = null,
+    /** Several options ticked together, by id in the options' order: a `multiple` input's Continue. */
+    onPickAll: (List<String>) -> Unit = {},
+    /** Where the chat's pictures, recordings and documents are read; null: public addresses only. */
+    media: ChatMedia? = null,
 ) {
     // Every Happy Cloud step holds a phone upright.
     PortraitOnPhone()
@@ -339,13 +348,22 @@ internal fun OnboardingChatScreen(
     if (steps != null && (cards.isNotEmpty() || state.input is ChatInput.Theme)) LaunchedEffect(steps) { steps.wake() }
     // The AI step offered and still open: the person's own computers are looked on for sign-ins to import, as Desktop does.
     if (steps != null && cards.values.any { it.kind == SetupStepCard.Kind.Inference && it.open }) LaunchedEffect(steps) { steps.lookForSignIns() }
-    // A look tried or picked: the whole page, as it was, fades to the page in the new look.
-    ThemeFade {
-        if (state.steady) {
-            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onComplete, onRetry, onBack, canGoBack, steps)
-        } else {
-            ChatPage(state, cards, look, draft, seen, room, onSend, onPick, onComplete, onRetry, onBack, canGoBack, steps)
+    val chatMedia = media ?: remember { ChatMedia(load = { null }) }
+    val pictureLabel = stringResource(R.string.conversation_picture)
+    val videoLabel = stringResource(R.string.artifact_video)
+    chatMedia.entries = remember(state.items) { chatViewerEntries(state.items, pictureLabel, videoLabel) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalChatMedia provides chatMedia) {
+        // A look tried or picked: the whole page, as it was, fades to the page in the new look.
+        ThemeFade {
+            if (state.steady) {
+                SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onComplete, onRetry, onBack, canGoBack, steps)
+            } else {
+                ChatPage(state, cards, look, draft, seen, room, onSend, onPick, onPickAll, onComplete, onRetry, onBack, canGoBack, steps)
+            }
         }
+        // The chat's pictures and recordings whole, and a document in the app's preview, over the page.
+        ChatViewerHost(chatMedia)
+        ChatDocumentHost(chatMedia)
     }
 }
 
@@ -387,6 +405,7 @@ private fun ChatPage(
     room: ChatRoom,
     onSend: (String) -> Unit,
     onPick: (ChatOption) -> Unit,
+    onPickAll: (List<String>) -> Unit,
     onComplete: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -499,9 +518,7 @@ private fun ChatPage(
                             )
                         }
                         is ChatInput.Options -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
-                            Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap)) {
-                                input.options.forEach { option -> OptionRow(option.label, ink) { onPick(option) } }
-                            }
+                            ChatOptions(input, state.awaiting, ink, live = true, onPick = onPick, onPickAll = onPickAll)
                         }
                         is ChatInput.Theme -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
                             ChatThemePicker(
@@ -560,6 +577,7 @@ internal fun ChatRowContent(
                 under = if (row.computer) ({ ComputerStepList(ink) }) else null,
             )
         }
+        is ChatRow.Attachments -> AgentSide(null, gutter) { ChatAttachments(row.item, row.attachments, agentMax, ink) }
         is ChatRow.Card -> AgentSide(null, gutter) {
             // Over already when it first showed: one line, what it came to. One seen open stays a card, on either look's page.
             if (row.card.open) opened += row.key
@@ -651,6 +669,12 @@ internal sealed interface ChatRow {
 
     data class User(override val key: String, val text: String, val sending: Boolean, override val gap: Dp) : ChatRow
 
+    /** An agent item's pictures, recordings, links and files, under its words on its side ([ChatAttachments]). */
+    data class Attachments(val item: String, val attachments: List<com.slopus.happy.connection.ChatAttachment>) : ChatRow {
+        override val key = "attachments-$item"
+        override val gap = OnboardingChatSpec.gapRun
+    }
+
     /** What the agent offers to pick (options, the looks), inline under its words on its side: steady chats only. */
     data class Choice(val input: ChatInput, val replyTo: String?) : ChatRow {
         override val key = "choice-$replyTo"
@@ -703,6 +727,7 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
             ChatRole.Agent -> {
                 val card = cards[item.id]
                 rows += agent(item.text).let { if (card?.kind == SetupStepCard.Kind.Computer) it.copy(computer = true) else it }
+                if (item.attachments.isNotEmpty()) rows += ChatRow.Attachments(item.id, item.attachments)
                 card?.let { rows += ChatRow.Card(it) }
             }
             ChatRole.User -> {
@@ -946,20 +971,30 @@ internal fun TextInput(draft: String, placeholder: String, ink: Color, onDraft: 
     }
 }
 
-/** One option: a Cloud step's glass row, its label and a chevron. */
+/**
+ * One option: a Cloud step's glass row, its label and a chevron. With several to pick ([ticked] not null) a circle
+ * in the chevron's place, filled in the ink with a check while ticked, and a tap ticks or unticks it.
+ */
 @Composable
-internal fun OptionRow(label: String, ink: Color, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun OptionRow(label: String, ink: Color, enabled: Boolean = true, ticked: Boolean? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = OnboardingChatSpec.option)
             .glass(RoundedCornerShape(CloudSpec.rowRadius))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(
+                if (ticked == null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                else Modifier.toggleable(value = ticked, enabled = enabled, role = Role.Checkbox) { onClick() },
+            )
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = OnboardingChatSpec.option_, color = ink, modifier = Modifier.weight(1f))
-        Icon(Ionicon.ChevronForward, 18.dp, ink.copy(alpha = 0.45f))
+        when (ticked) {
+            null -> Icon(Ionicon.ChevronForward, 18.dp, ink.copy(alpha = 0.45f))
+            true -> Box(Modifier.size(ChatMediaSpec.tick).clip(CircleShape).background(ink), contentAlignment = Alignment.Center) { Icon(Ionicon.Checkmark, 14.dp, inverse(ink)) }
+            false -> Box(Modifier.size(ChatMediaSpec.tick).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape))
+        }
     }
 }
 
