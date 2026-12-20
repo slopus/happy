@@ -1422,7 +1422,7 @@ public actor SyncEngine {
     public func openedSpace(_ edition: SpaceApp.Edition, preview: Bool, viewer: UUID? = nil, restoring: Bool = false) {
         guard servesSpaces, !stopped, edition.version.number == (preview ? edition.space.draftVersion : edition.space.publishedVersion) else { return }
         let old = openedSpaces.items
-        let item = SpaceApp.Opened(id: edition.space.id, title: edition.version.title, preview: preview)
+        let item = SpaceApp.Opened(id: edition.space.id, title: edition.version.title, preview: preview, icon: edition.space.icon)
         if restoring {
             guard let viewer else { return }
             openedSpaces.restore(item, viewer: viewer)

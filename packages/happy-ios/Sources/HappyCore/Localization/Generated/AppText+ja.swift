@@ -2234,8 +2234,6 @@ extension JapaneseText {
     }
     public var native_artifacts_rename: String { "名前を変更" }
     public var native_artifacts_renameTitle: String { "名前を変更" }
-    public var native_artifacts_choosePicture: String { "写真を選択" }
-    public var native_artifacts_removePicture: String { "写真を削除" }
     public var native_artifacts_pictureFailedTitle: String { "写真は変更されていません" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "写真を変更できませんでした。\(reason)"
@@ -6426,4 +6424,10 @@ extension JapaneseText {
     public var native_pipelines_readWrite: String { "読み書き" }
     public var native_pipelines_readOnly: String { "読み取り専用" }
     public var native_pipelines_startedByAgent: String { "エージェントによる" }
+    public var native_entityIcons_change: String { "アイコンを変更…" }
+    public var native_entityIcons_remove: String { "アイコンを削除" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "「\(name)」のアイコンを変更できませんでした。"
+    }
+    public var native_entityIcons_failedUnnamed: String { "アイコンを変更できませんでした。" }
 }

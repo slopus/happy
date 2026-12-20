@@ -151,6 +151,9 @@ extension AgentWire {
             public var collaborativeArtifacts: Bool?
             /// An artifact's picture (`/v0/artifacts/:id/image`); missing is none.
             public var artifactImages: Bool?
+            /// Icons of their own on tasks, Spaces and channels
+            /// (`PUT`/`DELETE …/avatar`), which people may change; missing is none.
+            public var entityAvatars: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?
@@ -298,6 +301,21 @@ extension AgentWire {
 
     public struct Avatar: Equatable, Sendable, Codable {
         public var thumbhash: String?
+        /// A task's, Space's or channel's: `image` for a picture of its own
+        /// (`capabilities.entityAvatars`); a bot's says none.
+        public var kind: String?
+
+        public init(thumbhash: String? = nil, kind: String? = nil) {
+            self.thumbhash = thumbhash
+            self.kind = kind
+        }
+
+        /// A task's, Space's or channel's icon as the row draws it, read
+        /// from `path` over its ThumbHash; nil for anything but a picture.
+        public static func icon(_ avatar: Avatar?, path: String) -> Row.Mark? {
+            guard let avatar, avatar.kind == "image" else { return nil }
+            return .image(path: path, thumbhash: avatar.thumbhash)
+        }
     }
 
     public struct Bot: Equatable, Sendable, Codable {

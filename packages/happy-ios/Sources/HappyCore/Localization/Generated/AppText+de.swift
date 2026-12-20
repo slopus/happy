@@ -2234,8 +2234,6 @@ extension GermanText {
     }
     public var native_artifacts_rename: String { "Umbenennen" }
     public var native_artifacts_renameTitle: String { "Umbenennen" }
-    public var native_artifacts_choosePicture: String { "Bild auswählen" }
-    public var native_artifacts_removePicture: String { "Bild entfernen" }
     public var native_artifacts_pictureFailedTitle: String { "Bild nicht geändert" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "Das Bild konnte nicht geändert werden. \(reason)"
@@ -6426,4 +6424,10 @@ extension GermanText {
     public var native_pipelines_readWrite: String { "lesen und schreiben" }
     public var native_pipelines_readOnly: String { "nur lesen" }
     public var native_pipelines_startedByAgent: String { "von einem Agenten" }
+    public var native_entityIcons_change: String { "Symbol ändern…" }
+    public var native_entityIcons_remove: String { "Symbol entfernen" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "Das Symbol von „\(name)“ konnte nicht geändert werden."
+    }
+    public var native_entityIcons_failedUnnamed: String { "Das Symbol konnte nicht geändert werden." }
 }

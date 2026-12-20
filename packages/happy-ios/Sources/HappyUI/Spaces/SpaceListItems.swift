@@ -17,6 +17,8 @@ struct SpaceListInput: Sendable {
     var dark = false
     /// The custom theme, so a change of it lays the list out again.
     var theme: CustomTheme? = nil
+    /// A Space's own icon over its tile's glyph, keyed by its ThumbHash, so a new one is read again.
+    static let iconKind = "icon"
     static let joinedMore = "spaces:joined-more"
     static let discoverMore = "spaces:discover-more"
 
@@ -64,6 +66,10 @@ struct SpaceListInput: Sendable {
         drawing.rule(layout.separator)
         var item = CardItem(id: id, kind: .row, size: layout.size, card: layout.card, place: place, drawing: drawing, opens: true)
         if let frame = layout.trailing { item.overlays = [CardOverlay(kind: join ? "join" : "more", key: (join ? "join-" : "more-") + id, frame: frame)] }
+        // Its own icon lands over the glyph, which stays while it loads.
+        if let frame = layout.leading, case .image(_, let thumbhash)? = app?.icon {
+            item.overlays.append(CardOverlay(kind: Self.iconKind, key: "icon|\(id)|\(thumbhash ?? "")", frame: frame, radius: ArtifactListMetrics.slotRadius))
+        }
         item.accessibilityLabel = title
         item.accessibilityValue = detail
         return item

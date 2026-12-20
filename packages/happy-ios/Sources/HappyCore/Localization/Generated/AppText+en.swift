@@ -2234,8 +2234,6 @@ extension EnglishText {
     }
     public var native_artifacts_rename: String { "Rename" }
     public var native_artifacts_renameTitle: String { "Rename" }
-    public var native_artifacts_choosePicture: String { "Choose Picture" }
-    public var native_artifacts_removePicture: String { "Remove Picture" }
     public var native_artifacts_pictureFailedTitle: String { "Picture not changed" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "The picture couldn’t be changed. \(reason)"
@@ -6426,4 +6424,10 @@ extension EnglishText {
     public var native_pipelines_readWrite: String { "read and write" }
     public var native_pipelines_readOnly: String { "read only" }
     public var native_pipelines_startedByAgent: String { "by an agent" }
+    public var native_entityIcons_change: String { "Change Icon…" }
+    public var native_entityIcons_remove: String { "Remove Icon" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "Could not change the icon of “\(name)”."
+    }
+    public var native_entityIcons_failedUnnamed: String { "Could not change the icon." }
 }

@@ -897,8 +897,6 @@
   "native.artifacts.notMade": "作成できませんでした。${reason}",
   "native.artifacts.rename": "名前を変更",
   "native.artifacts.renameTitle": "名前を変更",
-  "native.artifacts.choosePicture": "写真を選択",
-  "native.artifacts.removePicture": "写真を削除",
   "native.artifacts.pictureFailedTitle": "写真は変更されていません",
   "native.artifacts.pictureFailed": "写真を変更できませんでした。${reason}",
   "native.artifacts.calendarElsewhere": "このカレンダーはコンピューターで開いてください。",
@@ -4335,5 +4333,9 @@
   },
   "native.pipelines.readWrite": "読み書き",
   "native.pipelines.readOnly": "読み取り専用",
-  "native.pipelines.startedByAgent": "エージェントによる"
+  "native.pipelines.startedByAgent": "エージェントによる",
+  "native.entityIcons.change": "アイコンを変更…",
+  "native.entityIcons.remove": "アイコンを削除",
+  "native.entityIcons.failed": "「${name}」のアイコンを変更できませんでした。",
+  "native.entityIcons.failedUnnamed": "アイコンを変更できませんでした。"
 }

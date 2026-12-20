@@ -73,6 +73,10 @@ final class HomeViewController: UIViewController {
     /// The Spaces the person joined, read as search opens, searched as it types.
     private var spaceApps: [SpaceApp] = []
     private var spacesReading: Task<Void, Never>?
+    /// Change Icon… and Remove Icon on tasks' and channels' holds, where
+    /// the server keeps icons (`entityIconsOffered`, read as home attaches).
+    private var entityIcons: EntityIconActions?
+    private var entityIconsOffered = false
 
     /// One of desktop's palette actions (`actionRows`), as a phone has them.
     private struct QuickAction {
@@ -259,6 +263,15 @@ final class HomeViewController: UIViewController {
         headerWatch = nil; networkProblem = nil
         accessWatch?.invalidate(); accessWatch = nil
         session = id.flatMap { Session.session(for: $0, context: context) }
+        entityIcons = session.map { EntityIconActions(session: $0, controller: self) }
+        entityIconsOffered = false
+        if let session {
+            Task { [weak self] in
+                let offered = await EntityIconActions.offered(session)
+                guard let self, self.session === session else { return }
+                entityIconsOffered = offered
+            }
+        }
         // Forms waiting say so on their rows (`listed`).
         session?.forms.watch(self) { [weak self] in
             guard let self else { return }
@@ -983,7 +996,7 @@ final class HomeViewController: UIViewController {
     /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
     /// empty widget's takes the widget away.
     private func menu(_ row: Row) -> [[MenuItem]]? {
-        let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + botMenu(row)
+        let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + botMenu(row) + iconMenu(row)
         let messaging = groups.isEmpty ? nil : groups
         guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }
         typealias S = Strings.SidebarArrangement
@@ -1113,7 +1126,7 @@ final class HomeViewController: UIViewController {
             }
         }
         var groups = [[mark, notifications], [hide]]
-        if row.mark == .glyph("hash") || row.mark == .glyph("lock-closed-outline") {
+        if row.isChannel {
             groups.append([MenuItem(title: Strings.Messaging.leave, icon: "exit-outline", destructive: true) { [weak self] in
                 Task { @MainActor in
                     guard let self, let host = self.parent ?? self.navigationController?.topViewController,
@@ -1185,6 +1198,26 @@ final class HomeViewController: UIViewController {
         guard let share = row.share, let session, let host = parent ?? navigationController?.topViewController else { return nil }
         let items = ShareActions.menuItems(share.item, title: row.label, canShare: share.canShare, agentId: share.agentId, session: session, from: host)
         return items.isEmpty ? nil : [items]
+    }
+
+    /// A task's or channel's Change Icon… and, with one, Remove Icon, as
+    /// desktop's menus offer them: a task's to anyone in it (not a draft's
+    /// or a subtask's), a channel's to its admins and the server's owners.
+    /// The server refuses whoever may not, and says why.
+    private func iconMenu(_ row: Row) -> [[MenuItem]] {
+        guard entityIconsOffered, let entityIcons, let session, let id = row.targetId else { return [] }
+        if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
+            return [entityIcons.menuItems(.task(id), name: row.label, set: row.ownIcon)]
+        }
+        if row.isChannel {
+            let owner: Bool = switch session.gate {
+            case .open: true
+            case .cloud(let permissions): permissions?.owner == true
+            }
+            guard owner || row.channelAdmin else { return [] }
+            return [entityIcons.menuItems(.channel(id), name: "#" + row.label, set: row.ownIcon)]
+        }
+        return []
     }
 
     /// A bot's asks of the Chief of Staff, typed into its conversation

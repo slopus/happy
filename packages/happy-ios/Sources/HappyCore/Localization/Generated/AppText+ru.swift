@@ -2234,8 +2234,6 @@ extension RussianText {
     }
     public var native_artifacts_rename: String { "Переименовать" }
     public var native_artifacts_renameTitle: String { "Переименовать" }
-    public var native_artifacts_choosePicture: String { "Выбрать картинку" }
-    public var native_artifacts_removePicture: String { "Удалить картинку" }
     public var native_artifacts_pictureFailedTitle: String { "Картинка не изменена" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "Не удалось изменить картинку. \(reason)"
@@ -6426,4 +6424,10 @@ extension RussianText {
     public var native_pipelines_readWrite: String { "чтение и запись" }
     public var native_pipelines_readOnly: String { "только чтение" }
     public var native_pipelines_startedByAgent: String { "агентом" }
+    public var native_entityIcons_change: String { "Изменить значок…" }
+    public var native_entityIcons_remove: String { "Удалить значок" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "Не удалось изменить значок «\(name)»."
+    }
+    public var native_entityIcons_failedUnnamed: String { "Не удалось изменить значок." }
 }

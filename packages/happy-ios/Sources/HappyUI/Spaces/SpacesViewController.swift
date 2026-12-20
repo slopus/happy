@@ -22,6 +22,10 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     private weak var memoryPrompt: UIAlertController?
     private var memorySpace: SpaceApp?
     private var writing = false
+    /// Change Icon… and Remove Icon for a Space the person manages, where the
+    /// server keeps icons (`iconsOffered`); the list is read again once one is taken.
+    private lazy var icons = EntityIconActions(session: session, controller: self)
+    private var iconsOffered = false
 
     init(session: Session) {
         self.session = session
@@ -45,7 +49,14 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         list.accessibilityIdentifier = "spaces-list"
         view.addSubview(list)
         list.onSelect = { [weak self] id in self?.select(id) }
-        list.makeOverlay = { [weak self] overlay, id in self?.controls(id, join: overlay.kind == "join") }
+        list.makeOverlay = { [weak self] overlay, id in
+            overlay.kind == SpaceListInput.iconKind ? self?.icon(overlay, id: id) : self?.controls(id, join: overlay.kind == "join")
+        }
+        icons.changed = { [weak self] _ in self?.refresh() }
+        Task { [weak self, session] in
+            let offered = await EntityIconActions.offered(session)
+            self?.iconsOffered = offered
+        }
         list.menu = { [weak self] id in self?.menu(id) }
         list.accessibilityActions = { [weak self] id in self?.accessibleActions(id) ?? [] }
         pipeline = ApplyPipeline(input: input, state: Applied(), derive: Self.derive, apply: { [weak self] output in
@@ -233,6 +244,13 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         return controls
     }
 
+    /// A Space's own icon over its tile, through the computer's images over its ThumbHash.
+    private func icon(_ overlay: CardOverlay, id: String) -> UIView? {
+        guard let space = apps[id], case .image(let path, let thumbhash)? = space.icon else { return nil }
+        return FeedCoverView(image: path, width: 0, height: 0, thumbhash: thumbhash, frame: overlay.frame, radius: overlay.radius,
+                             displayScale: traitCollection.displayScale, images: session.images)
+    }
+
     private func joinButton(_ id: String) -> UIButton {
         var config = UIButton.Configuration.tinted()
         config.cornerStyle = .capsule
@@ -277,6 +295,10 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
                 guard let self else { return }
                 present(SpaceViewController(session: session, id: source.spaceId, preview: false), animated: true)
             })
+        }
+        // Its own icon, for the people who manage it, as desktop's Space menu has it.
+        if space.sharing != nil, iconsOffered {
+            options.append(UIMenu(options: .displayInline, children: icons.menuActions(.space(id), name: space.title, set: space.icon != nil)))
         }
         if let sharing = space.sharing {
             options.append(shareMenu(space, sharing: sharing))

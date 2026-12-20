@@ -20,7 +20,7 @@ enum HomeEvent {
     static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.deleted", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created"]
 
     /// What of a task `task.updated` may change for it to be applied here.
-    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft", "private", "selfDestructAt"]
+    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft", "private", "selfDestructAt", "avatar"]
 
     static func apply(_ event: JSONValue, to desktop: inout DesktopSnapshot) -> Outcome {
         guard let type = event["type"]?.stringValue else { return .reread }
@@ -68,6 +68,13 @@ enum HomeEvent {
             if let isPrivate = changes["private"] {
                 guard let isPrivate = isPrivate.boolValue else { return .reread }
                 tasks[index].isPrivate = isPrivate
+            }
+            // Its own icon, set or taken away (`capabilities.entityAvatars`).
+            if let avatar = changes["avatar"] {
+                if avatar == .null { tasks[index].avatar = nil } else {
+                    guard let avatar = decode(AgentWire.Avatar.self, avatar) else { return .reread }
+                    tasks[index].avatar = avatar
+                }
             }
             if let at = changes["selfDestructAt"] {
                 if at == .null { tasks[index].selfDestructAt = nil } else {

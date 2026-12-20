@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Icons of their own on tasks, Happy Spaces, channels and artifacts (happy-cluster
+  `capabilities.entityAvatars`; desktop's Change icon… and Remove icon).
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="entity_icon_change">Change icon…</string>
+    <string name="entity_icon_remove">Remove icon</string>
+    <string name="entity_icon_failed">Could not change the icon of “%1$s”.</string>
+    <string name="entity_icon_failed_unnamed">Could not change the icon.</string>
+</resources>

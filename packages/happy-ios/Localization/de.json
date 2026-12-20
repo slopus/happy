@@ -910,8 +910,6 @@
   "native.artifacts.notMade": "Es konnte nicht erstellt werden. ${reason}",
   "native.artifacts.rename": "Umbenennen",
   "native.artifacts.renameTitle": "Umbenennen",
-  "native.artifacts.choosePicture": "Bild auswählen",
-  "native.artifacts.removePicture": "Bild entfernen",
   "native.artifacts.pictureFailedTitle": "Bild nicht geändert",
   "native.artifacts.pictureFailed": "Das Bild konnte nicht geändert werden. ${reason}",
   "native.artifacts.calendarElsewhere": "Öffne diesen Kalender auf deinem Computer.",
@@ -4398,5 +4396,9 @@
   },
   "native.pipelines.readWrite": "lesen und schreiben",
   "native.pipelines.readOnly": "nur lesen",
-  "native.pipelines.startedByAgent": "von einem Agenten"
+  "native.pipelines.startedByAgent": "von einem Agenten",
+  "native.entityIcons.change": "Symbol ändern…",
+  "native.entityIcons.remove": "Symbol entfernen",
+  "native.entityIcons.failed": "Das Symbol von „${name}“ konnte nicht geändert werden.",
+  "native.entityIcons.failedUnnamed": "Das Symbol konnte nicht geändert werden."
 }

@@ -156,9 +156,6 @@
     <string name="artifact_name">Nome</string>
     <string name="artifact_create_failed">Non è stato possibile crearlo.</string>
     <string name="artifact_rename_failed">Non è stato possibile rinominarlo.</string>
-    <string name="artifact_picture_choose">Scegli immagine…</string>
-    <string name="artifact_picture_change">Cambia immagine…</string>
-    <string name="artifact_picture_remove">Rimuovi immagine</string>
     <string name="artifact_picture_failed">Non è stato possibile cambiare l’immagine.</string>
     <string name="feed_team_view">Team</string>
     <string name="feed_team_empty_title">Ancora niente dal team</string>

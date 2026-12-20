@@ -2234,8 +2234,6 @@ extension FrenchText {
     }
     public var native_artifacts_rename: String { "Renommer" }
     public var native_artifacts_renameTitle: String { "Renommer" }
-    public var native_artifacts_choosePicture: String { "Choisir une image" }
-    public var native_artifacts_removePicture: String { "Supprimer l’image" }
     public var native_artifacts_pictureFailedTitle: String { "Image non modifiée" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "Impossible de modifier l’image. \(reason)"
@@ -6426,4 +6424,10 @@ extension FrenchText {
     public var native_pipelines_readWrite: String { "lecture et écriture" }
     public var native_pipelines_readOnly: String { "lecture seule" }
     public var native_pipelines_startedByAgent: String { "par un agent" }
+    public var native_entityIcons_change: String { "Changer l’icône…" }
+    public var native_entityIcons_remove: String { "Retirer l’icône" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "Impossible de modifier l’icône de « \(name) »."
+    }
+    public var native_entityIcons_failedUnnamed: String { "Impossible de modifier l’icône." }
 }

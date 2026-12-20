@@ -50,7 +50,7 @@ internal class OpenedSpaces(val connectionId: String, private val lifetime: Stri
         if (entry.get<String>(RECORDED) == lifetime && !authorizedAgain) return
         entry[RECORDED] = lifetime
         revealed = null
-        val next = AgentFeedRow.OpenSpace(page.space.id, page.title, page.preview)
+        val next = AgentFeedRow.OpenSpace(page.space.id, page.title, page.preview, page.space.icon)
         // Even when already first, give a reopen a fresh identity so older reads cannot overwrite it.
         rows = listOf(next) + rows.filterNot { it.id == next.id }
     }
@@ -98,7 +98,7 @@ internal class OpenedSpaces(val connectionId: String, private val lifetime: Stri
                 null
             }
             val next = space?.takeIf { it.id == row.id && (it.publishedVersion != null || it.draftVersion != null) }?.let {
-                row.copy(title = it.title, preview = it.previewOnly || row.preview && it.draftVersion != null)
+                row.copy(title = it.title, preview = it.previewOnly || row.preview && it.draftVersion != null, icon = it.icon)
             }
             if (rows.any { it === row }) {
                 if (next == null) lostAccess(row.id)

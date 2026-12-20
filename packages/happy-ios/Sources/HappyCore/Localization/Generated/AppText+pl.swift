@@ -2234,8 +2234,6 @@ extension PolishText {
     }
     public var native_artifacts_rename: String { "Zmień nazwę" }
     public var native_artifacts_renameTitle: String { "Zmień nazwę" }
-    public var native_artifacts_choosePicture: String { "Wybierz zdjęcie" }
-    public var native_artifacts_removePicture: String { "Usuń zdjęcie" }
     public var native_artifacts_pictureFailedTitle: String { "Zdjęcie bez zmian" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "Nie udało się zmienić zdjęcia. \(reason)"
@@ -6426,4 +6424,10 @@ extension PolishText {
     public var native_pipelines_readWrite: String { "odczyt i zapis" }
     public var native_pipelines_readOnly: String { "tylko odczyt" }
     public var native_pipelines_startedByAgent: String { "przez agenta" }
+    public var native_entityIcons_change: String { "Zmień ikonę…" }
+    public var native_entityIcons_remove: String { "Usuń ikonę" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "Nie udało się zmienić ikony „\(name)”."
+    }
+    public var native_entityIcons_failedUnnamed: String { "Nie udało się zmienić ikony." }
 }

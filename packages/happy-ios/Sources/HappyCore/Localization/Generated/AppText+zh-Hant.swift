@@ -2234,8 +2234,6 @@ extension TraditionalChineseText {
     }
     public var native_artifacts_rename: String { "重新命名" }
     public var native_artifacts_renameTitle: String { "重新命名" }
-    public var native_artifacts_choosePicture: String { "選擇圖片" }
-    public var native_artifacts_removePicture: String { "移除圖片" }
     public var native_artifacts_pictureFailedTitle: String { "圖片未變更" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "無法變更圖片。\(reason)"
@@ -6426,4 +6424,10 @@ extension TraditionalChineseText {
     public var native_pipelines_readWrite: String { "讀寫" }
     public var native_pipelines_readOnly: String { "唯讀" }
     public var native_pipelines_startedByAgent: String { "由代理" }
+    public var native_entityIcons_change: String { "更換圖示…" }
+    public var native_entityIcons_remove: String { "移除圖示" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "無法變更「\(name)」的圖示。"
+    }
+    public var native_entityIcons_failedUnnamed: String { "無法變更圖示。" }
 }

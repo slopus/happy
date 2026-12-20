@@ -128,9 +128,6 @@
     <string name="artifact_name">이름</string>
     <string name="artifact_create_failed">만들 수 없습니다.</string>
     <string name="artifact_rename_failed">이름을 변경할 수 없습니다.</string>
-    <string name="artifact_picture_choose">사진 선택…</string>
-    <string name="artifact_picture_change">사진 변경…</string>
-    <string name="artifact_picture_remove">사진 제거</string>
     <string name="artifact_picture_failed">사진을 변경할 수 없습니다.</string>
     <string name="feed_team_view">팀</string>
     <string name="feed_team_empty_title">아직 팀의 활동이 없습니다</string>

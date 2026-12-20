@@ -474,6 +474,13 @@ class AgentSession internal constructor(
     private val artifactImagesAvailability = keptCapability(ARTIFACT_IMAGES_AVAILABLE)
     val artifactImagesAvailable: StateFlow<Boolean> get() = artifactImagesAvailability.available
 
+    /**
+     * Whether tasks, Happy Spaces and channels offer Change icon… and Remove icon, and an artifact's page its
+     * picture too: bootstrap health's `capabilities.entityAvatars`.
+     */
+    private val entityAvatarsAvailability = keptCapability(ENTITY_AVATARS_AVAILABLE)
+    val entityAvatarsAvailable: StateFlow<Boolean> get() = entityAvatarsAvailability.available
+
     /** Whether Settings lists System monitor: bootstrap health's `capabilities.systemMonitorSurfaces` or `hostSystemMonitor`. */
     private val systemMonitorAvailability = keptCapability(SYSTEM_MONITOR_AVAILABLE)
     val systemMonitorAvailable: StateFlow<Boolean> get() = systemMonitorAvailability.available
@@ -1187,6 +1194,19 @@ class AgentSession internal constructor(
         catalogLock.withLock { catalogState.update { it.withoutTask(taskId) } }
     }
 
+    /**
+     * Puts [image] (a JPEG) on a task as its own icon, or takes its icon away with null
+     * (`PUT`/`DELETE /v0/tasks/:id/avatar`). Nothing changes here until the computer answers:
+     * its `{task, membership}` goes to the catalog, as `task.updated` would bring it. A refusal throws.
+     */
+    suspend fun setTaskIcon(taskId: String, image: ByteArray?) {
+        val path = EntityIcon.taskPath(taskId)
+        val answer = if (image == null) client.send("DELETE", path) else client.sendBytes("PUT", path, image, mapOf("Content-Type" to "image/jpeg"))
+        val body = AgentClient.json.parseToJsonElement(answer.text) as? JsonObject
+        val task = body?.get("task") as? JsonObject ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        catalogLock.withLock { catalogState.update { it.withTask(task, body["membership"] as? JsonObject) } }
+    }
+
     /** Names a task or bot (`kind`): the row wears it at once. */
     suspend fun rename(kind: String, id: String, title: String): Intent =
         intents.enqueue(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) })
@@ -1802,6 +1822,7 @@ class AgentSession internal constructor(
         featuresAvailability.noteHealth(info.features)
         providerSignInAvailability.noteHealth(info.providerSignIn)
         artifactImagesAvailability.noteHealth(info.artifactImages)
+        entityAvatarsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatars") == JsonPrimitive(true))
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
@@ -2261,6 +2282,7 @@ class AgentSession internal constructor(
         /** Where the connection keeps whether its accounts sign in here. */
         const val PROVIDER_SIGN_IN_AVAILABLE = "provider-sign-in-available"
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
+        const val ENTITY_AVATARS_AVAILABLE = "entity-avatars-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"

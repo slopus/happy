@@ -35,13 +35,16 @@ public enum MessagingWire {
         /// snapshot said; nil where it said nothing (an older server, or an
         /// event's channel without it), which keeps what was held.
         public var agentsWorking: [AgentWorking]?
+        /// Its own icon (`capabilities.entityAvatars`); nil for none, a DM's always.
+        public var avatar: AgentWire.Avatar?
 
         /// The agents at work, none where nothing was said.
         public var working: [AgentWorking] { agentsWorking ?? [] }
 
         public init(id: String, kind: Kind, name: String?, topic: String = "", visibility: Visibility, dmUserIds: [String]? = nil, createdBy: String,
                     createdAt: Double = 0, updatedAt: Double = 0, archivedAt: Double? = nil, lastSeq: Int = 0, lastMessageAt: Double? = nil,
-                    memberCount: Int = 0, version: String = "", isDefault: Bool = false, defaultNotify: Notify? = nil, agentsWorking: [AgentWorking]? = nil) {
+                    memberCount: Int = 0, version: String = "", isDefault: Bool = false, defaultNotify: Notify? = nil, agentsWorking: [AgentWorking]? = nil,
+                    avatar: AgentWire.Avatar? = nil) {
             self.id = id
             self.kind = kind
             self.name = name
@@ -59,11 +62,12 @@ public enum MessagingWire {
             self.isDefault = isDefault
             self.defaultNotify = defaultNotify
             self.agentsWorking = agentsWorking
+            self.avatar = avatar
         }
 
         enum CodingKeys: String, CodingKey {
             case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version, isDefault, defaultNotify,
-                 agentsWorking
+                 agentsWorking, avatar
         }
 
         public init(from decoder: Decoder) throws {
@@ -85,6 +89,7 @@ public enum MessagingWire {
             isDefault = (try? c.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
             defaultNotify = try? c.decodeIfPresent(Notify.self, forKey: .defaultNotify)
             agentsWorking = (try? c.decodeIfPresent([Lossy<AgentWorking>].self, forKey: .agentsWorking))?.map { $0.compactMap(\.value) }
+            avatar = (try? c.decodeIfPresent(AgentWire.Avatar.self, forKey: .avatar)) ?? nil
         }
     }
 

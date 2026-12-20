@@ -156,9 +156,6 @@
     <string name="artifact_name">Nom</string>
     <string name="artifact_create_failed">No s’ha pogut crear.</string>
     <string name="artifact_rename_failed">No s’ha pogut canviar el nom.</string>
-    <string name="artifact_picture_choose">Tria una imatge…</string>
-    <string name="artifact_picture_change">Canvia la imatge…</string>
-    <string name="artifact_picture_remove">Treu la imatge</string>
     <string name="artifact_picture_failed">No s’ha pogut canviar la imatge.</string>
     <string name="feed_team_view">Equip</string>
     <string name="feed_team_empty_title">Encara res de l’equip</string>

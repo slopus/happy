@@ -5,7 +5,8 @@ import UIKit
 /// What a person does to an artifact beside opening it, from the Artifacts
 /// list's hold menu and from an editor's bar menu: renames it (kept and
 /// sent like any rename, docs/offline-first.md), and, where the computer
-/// keeps pictures (`artifactImages`), chooses or removes its picture. And
+/// keeps pictures (`artifactImages`, `entityAvatars`), changes or removes
+/// its icon, in desktop's words (Change Icon…, Remove Icon). And
 /// the Artifacts list's "New": a todo list or a document, named, then open.
 @MainActor
 final class ArtifactActions {
@@ -29,20 +30,45 @@ final class ArtifactActions {
         }
     }
 
+    /// Only the icon's actions, for a viewer whose artifact isn't renamed
+    /// there: none where the person may not write or the computer keeps no
+    /// pictures.
+    func iconMenu(_ artifactId: String) -> UIMenuElement {
+        UIDeferredMenuElement.uncached { [weak self] completion in
+            guard let self else { return completion([]) }
+            Task { @MainActor in
+                guard self.session.gate.allows(.contentWrite) else { return completion([]) }
+                completion(await self.iconElements(artifactId))
+            }
+        }
+    }
+
+    /// Whether the computer keeps artifacts' pictures.
+    func iconsOffered() async -> Bool {
+        let capabilities = (try? await session.client.health())?.capabilities
+        return capabilities?.artifactImages == true || capabilities?.entityAvatars == true
+    }
+
     private func elements(_ artifactId: String, renamed: ((String) -> Void)?) async -> [UIMenuElement] {
         guard session.gate.allows(.contentWrite) else { return [] }
         let artifact = await session.engine.artifacts.current.items.first { $0.id == artifactId }
-        var elements: [UIMenuElement] = [
+        let rename: [UIMenuElement] = [
             UIAction(title: Strings.Artifacts.rename, image: UIImage(systemName: "pencil")) { [weak self] _ in
                 self?.rename(artifactId, title: artifact?.title ?? "", renamed: renamed)
             },
         ]
-        guard (try? await session.client.health())?.capabilities?.artifactImages == true else { return elements }
-        elements.append(UIAction(title: Strings.Artifacts.choosePicture, image: UIImage(systemName: "photo")) { [weak self] _ in
+        return rename + (await iconElements(artifactId))
+    }
+
+    private func iconElements(_ artifactId: String) async -> [UIMenuElement] {
+        guard await iconsOffered() else { return [] }
+        let artifact = await session.engine.artifacts.current.items.first { $0.id == artifactId }
+        var elements: [UIMenuElement] = []
+        elements.append(UIAction(title: Strings.EntityIcons.change, image: UIImage(systemName: "photo")) { [weak self] _ in
             self?.choosePicture(artifactId)
         })
         if let image = artifact?.image, !image.isEmpty {
-            elements.append(UIAction(title: Strings.Artifacts.removePicture, image: UIImage(systemName: "photo.badge.minus"), attributes: .destructive) { [weak self] _ in
+            elements.append(UIAction(title: Strings.EntityIcons.remove, image: UIImage(systemName: "photo.badge.minus"), attributes: .destructive) { [weak self] _ in
                 self?.removePicture(artifactId)
             })
         }
