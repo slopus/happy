@@ -294,6 +294,15 @@ class AgentHomeLayoutTest {
         swipe(bot)
         assertDp("the bot's title after a swipe", before, title.bounds.left)
         assertEquals(listOf("agent ap1", "task t2", "task t1"), archived)
+
+        // Nor is a subtask, as on iOS: it goes with its task.
+        val subtask = AgentHomeTags.row("agent-as1")
+        list.performScrollToNode(hasTestTag(subtask))
+        val subtaskTitle = rule.onNode(hasTestTag(AgentHomeTags.ROW_TITLE) and hasAnyAncestor(hasTestTag(subtask)), useUnmergedTree = true)
+        val subtaskBefore = subtaskTitle.bounds.left
+        swipe(subtask)
+        assertDp("the subtask's title after a swipe", subtaskBefore, subtaskTitle.bounds.left)
+        assertEquals(listOf("agent ap1", "task t2", "task t1"), archived)
     }
 
     /** A short swipe on [tag]'s row: past half the action, short of filling the row, so it stands open. */

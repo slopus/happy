@@ -254,9 +254,9 @@ enum class ConversationKind { Bot, Task, Project, Subtask }
  * team's task is never archived for everyone by a swipe; one conversation
  * (`agent`, its agent ID: a project's chat or a subtask) or a worktree's
  * workspace (`workspace`, its workspace ID, with its chats) is archived
- * ([AgentSession.archive]). A task's subtasks are archived only where the
- * person may archive the task (`canArchive`), a bot's always, and never a
- * bot itself.
+ * ([AgentSession.archive]). A subtask offers nothing, as on iOS: it is
+ * part of its task, so archiving it would archive it for everyone in the
+ * task. Nor does a bot.
  */
 @Immutable
 data class ArchiveTarget(val kind: String, val id: String) {
@@ -432,8 +432,6 @@ data class AgentFeed(
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
                 archive: ArchiveTarget? = null,
-                /** Its subtasks may be archived: a bot's always, a task's where the task may be. */
-                subtasksArchivable: Boolean = false,
             ): Boolean {
                 if (agentId in removed) return false
                 val agent = catalog.agents[agentId] ?: return false
@@ -479,8 +477,8 @@ data class AgentFeed(
                 } else if (nesting < 2) {
                     for (child in (agent["subtasks"] as? JsonArray).orEmpty()) {
                         val childId = (child as? JsonObject)?.string("id") ?: continue
-                        val childArchive = ArchiveTarget("agent", childId).takeIf { subtasksArchivable }
-                        if (agentRows(childId, null, ConversationKind.Subtask, depth + 1, parentId = agentId, nesting = nesting + 1, muted = muted, archive = childArchive, subtasksArchivable = subtasksArchivable)) delegating = true
+                        // A subtask has no swipe, as on iOS: it is part of its task, which is left as a whole.
+                        if (agentRows(childId, null, ConversationKind.Subtask, depth + 1, parentId = agentId, nesting = nesting + 1, muted = muted)) delegating = true
                     }
                 }
                 val row = rows[at] as AgentFeedRow.Conversation
@@ -528,7 +526,6 @@ data class AgentFeed(
                     agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, icon?.path, icon?.thumbhash, seed = id, happy = happy,
                     muted = DesktopSettings.botMuted(catalog.settingValues, id),
                     botId = id, canRename = botCanRename(bot), icon = icon,
-                    subtasksArchivable = true,
                 )
             }
             /** A task's mentions of the person: its conversations' together (§1.8). */
@@ -539,8 +536,6 @@ data class AgentFeed(
                 val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return
                 val id = task.string("id")
                 if (id != null && id in removed) return
-                // Desktop's `canArchive`: absent on a computer that doesn't say, where the task is the person's own.
-                val archivable = (task["canArchive"] as? JsonPrimitive)?.booleanOrNull != false
                 val draft = (task["draft"] as? JsonPrimitive)?.content == "true"
                 // A task's own icon first (happy-cluster's `avatar`). Without one, in a team a task wears its
                 // author's face (iOS a2597f4d6): the person's own from the profile, another member's as read,
@@ -557,12 +552,10 @@ data class AgentFeed(
                     picture = icon?.path ?: author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = if (icon != null) icon.thumbhash else photo,
                     seed = author ?: id ?: agentId,
                     taskId = id, ownIcon = icon != null, icon = icon,
-                    draft = (task["draft"] as? JsonPrimitive)?.content == "true",
                     draft = draft,
                     mentions = id?.let(taskMentions::get) ?: 0,
                     // Anyone in a task may leave it; a draft is thrown away from its menu instead.
                     archive = id?.takeIf { !draft }?.let { ArchiveTarget("task", it) },
-                    subtasksArchivable = archivable,
                 )
             }
             fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow = channelRow(joined, catalog.userId, users)
@@ -623,7 +616,7 @@ data class AgentFeed(
                             val agentId = (embedded as? JsonObject)?.string("id") ?: return@forEach
                             // A workspace-bound subtask shows under the work that made it.
                             if (catalog.agents[agentId]?.get("subtask")?.toString() == "true") return@forEach
-                            agentRows(agentId, null, ConversationKind.Project, depth, archive = ArchiveTarget("agent", agentId), subtasksArchivable = true)
+                            agentRows(agentId, null, ConversationKind.Project, depth, archive = ArchiveTarget("agent", agentId))
                         }
                     }
                     series(project, 1)
