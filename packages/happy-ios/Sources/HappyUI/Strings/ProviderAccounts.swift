@@ -90,7 +90,7 @@ extension Strings {
         }
 
         static func shortDate(_ date: Date) -> String {
-            date.formatted(.dateTime.month(.abbreviated).day())
+            date.formatted(.dateTime.month(.abbreviated).day().locale(AppLocalization.locale))
         }
 
         // An account's own page.

@@ -171,7 +171,7 @@ final class AccountDevicesViewController: SettingsPageViewController {
         if hours < 24 { return Strings.Devices.hoursAgo(hours) }
         if days < 2 { return Strings.Devices.yesterday }
         if days < 7 { return Strings.Devices.daysAgo(days) }
-        return date.formatted(.dateTime.month(.abbreviated).day())
+        return date.formatted(.dateTime.month(.abbreviated).day().locale(AppLocalization.locale))
     }
 }
 #endif

@@ -374,14 +374,14 @@ extension Strings {
 
     /// `clockTime`: the time, with its weekday when it isn't within the day.
     public static func clock(_ date: Date, now: Date) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
-        return abs(now.timeIntervalSince(date)) < 20 * 3600 ? time : "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(AppLocalization.locale))
+        return abs(now.timeIntervalSince(date)) < 20 * 3600 ? time : "\(date.formatted(.dateTime.weekday(.abbreviated).locale(AppLocalization.locale))) \(time)"
     }
 
     /// `localDayTime`: today's time alone; any other day leads with its weekday.
     public static func dayTime(_ date: Date, now: Date) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
-        return Calendar.current.isDate(date, inSameDayAs: now) ? time : "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(AppLocalization.locale))
+        return Calendar.current.isDate(date, inSameDayAs: now) ? time : "\(date.formatted(.dateTime.weekday(.abbreviated).locale(AppLocalization.locale))) \(time)"
     }
 }
 

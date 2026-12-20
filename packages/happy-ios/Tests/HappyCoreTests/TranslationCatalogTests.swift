@@ -94,10 +94,11 @@ final class TranslationCatalogTests: XCTestCase {
 
     func testRussianCountsBeyondItsRule() {
         let ru = TranslationCatalog.catalog(for: "ru")
-        // `count === 1 ? … : count < 5 ? … : …`, not the plural helper.
+        // The exact counts first, then the language's CLDR forms: 21 is
+        // one, as Russian says it.
         XCTAssertEqual(ru("files.changedFiles", ["count": 1]), "1 изменённый файл")
         XCTAssertEqual(ru("files.changedFiles", ["count": 3]), "3 изменённых файла")
-        XCTAssertEqual(ru("files.changedFiles", ["count": 21]), "21 изменённых файлов")
+        XCTAssertEqual(ru("files.changedFiles", ["count": 21]), "21 изменённый файл")
         XCTAssertEqual(ru("files.changedFiles", ["count": 123_456]), "123456 изменённых файлов")
         // The helper itself.
         XCTAssertEqual(ru("time.minutesAgo", ["count": 21]), "21 минуту назад")

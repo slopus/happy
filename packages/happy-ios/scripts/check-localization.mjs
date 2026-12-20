@@ -8,6 +8,9 @@
 //    catalogs, Localization/*.json) or `Strings`.
 // 2. `Locale(identifier: "en_US")` anywhere in Sources: display code uses
 //    `AppLocalization.locale`; machine formats use `en_US_POSIX`.
+// 3. `.formatted(…)` of a date or number in the screens' sources without
+//    `AppLocalization.locale`: it would follow the device's language, not
+//    the one the screens speak.
 //
 // A line that must keep its literal says why with `// localization: ignore`
 // (a brand, a debug-only screen) or `// localization: machine` (a format
@@ -92,6 +95,10 @@ for (const path of swiftFiles(root)) {
         if (/Locale\(identifier:\s*"en_US"\)/.test(line)) {
             problems.push(`${name}:${index + 1}: en_US formats for American English; use AppLocalization.locale (or en_US_POSIX for a machine format)`);
         }
+        const screen = screens.some(top => name.startsWith(top + '/')) && !/Fixture/.test(name);
+        if (screen && /\.formatted\((?!\s*\.iso8601)/.test(line) && !/locale/i.test(line)) {
+            problems.push(`${name}:${index + 1}: .formatted follows the device's language; add .locale(AppLocalization.locale)`);
+        }
     });
 }
 
@@ -100,4 +107,4 @@ if (problems.length) {
     console.error(`\n${problems.length} localization problem${problems.length === 1 ? '' : 's'}. Mark a line that must keep its literal with // localization: ignore (or: machine).`);
     process.exit(1);
 }
-console.log('Localization check: no untranslated words or en_US formats in the screens.');
+console.log('Localization check: no untranslated words, en_US or device-language formats in the screens.');

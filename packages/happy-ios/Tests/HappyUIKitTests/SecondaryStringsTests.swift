@@ -56,7 +56,7 @@ final class SecondaryStringsTests: XCTestCase {
         XCTAssertEqual(S.quickActions, russian("sessionInfo.quickActions"))
         XCTAssertEqual(S.sessionDeleted, russian("errors.sessionDeleted"))
         XCTAssertEqual(S.justNow, russian("time.justNow"))
-        XCTAssertEqual(S.copyMetadataAndLogs, russian("sessionInfo.copyMetadata") + "\n& Client Logs")
+        XCTAssertEqual(S.copyMetadataAndLogs, russian("sessionInfo.copyMetadata") + russian.text.native_sessionDetail_copyMetadataAndLogs)
         XCTAssertEqual(Strings.MachineDetail.deleteFooter, russian("machine.deleteFooter"))
         XCTAssertEqual(Strings.MachineDetail.sessions, russian("tabs.sessions"))
         XCTAssertEqual(Strings.MachineDetail.rename, russian("common.rename"))
@@ -76,10 +76,11 @@ final class SecondaryStringsTests: XCTestCase {
         XCTAssertNotEqual(Strings.Tablet.newSession, "New session")
         XCTAssertNotEqual(Strings.MachineDetail.stopDaemon, "Stop Daemon")
         // machine/[id].tsx writes its stop and rename alerts in English (56,
-        // 60, 144).
-        XCTAssertEqual(Strings.MachineDetail.stopDaemonCancel, "Cancel")
-        XCTAssertEqual(Strings.MachineDetail.stopDaemonConfirm, "Stop Daemon")
-        XCTAssertEqual(Strings.MachineDetail.renameErrorTitle, "Error")
+        // 60, 144); here they are in the language too.
+        XCTAssertEqual(Strings.MachineDetail.stopDaemonCancel, russian.text.native_machineDetail_stopDaemonCancel)
+        XCTAssertEqual(Strings.MachineDetail.stopDaemonConfirm, russian.text.native_machineDetail_stopDaemonConfirm)
+        XCTAssertEqual(Strings.MachineDetail.renameErrorTitle, russian.text.native_machineDetail_renameErrorTitle)
+        XCTAssertNotEqual(Strings.MachineDetail.stopDaemonConfirm, "Stop Daemon")
     }
 }
 #endif

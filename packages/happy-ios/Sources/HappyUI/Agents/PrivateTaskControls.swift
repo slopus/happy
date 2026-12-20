@@ -67,7 +67,7 @@ enum PrivateTaskControls {
     static func timerValue(_ at: Double?) -> String {
         guard let at else { return Strings.PrivateTasks.off }
         let date = Date(timeIntervalSince1970: at / 1000)
-        return Strings.PrivateTasks.deletesAt(date.formatted(date: .abbreviated, time: .shortened))
+        return Strings.PrivateTasks.deletesAt(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLocalization.locale)))
     }
 
     static func timerRow(taskId: String, at: Double?, session: Session, host: UIViewController) -> SettingsRow {

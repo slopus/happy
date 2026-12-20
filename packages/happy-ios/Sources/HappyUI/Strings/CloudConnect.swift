@@ -104,7 +104,7 @@ extension Strings {
         static func invitedBy(_ name: String) -> String { L.native_cloudConnect_invitedBy(name: name) }
         /// When it says when it ends.
         static func inviteExpires(_ date: Date) -> String {
-            L.native_cloudConnect_inviteExpires(formatted: "\(date.formatted(date: .abbreviated, time: .shortened))")
+            L.native_cloudConnect_inviteExpires(formatted: "\(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLocalization.locale)))")
         }
         /// Leaves the invite as it is, as desktop's does.
         static var inviteNotNow: String { L.native_cloudConnect_inviteNotNow }

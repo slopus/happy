@@ -99,7 +99,7 @@ final class AccountSettingsViewController: SettingsPageViewController {
     }
 
     private static func date(_ milliseconds: Int64) -> String {
-        Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1000).formatted(date: .abbreviated, time: .omitted)
+        Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1000).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(AppLocalization.locale))
     }
 
     private func loadPush(showError: Bool = false) {

@@ -154,7 +154,7 @@ final class MemberViewController: DirectoryPageViewController {
         var cards: [[SettingsRow]] = status.map { [$0] } ?? []
 
         var head = personRow(id: "member-head", userId: member.userId, seed: member.accountId, name: member.name, me: shown.isMe)
-        let joined = ServerInvite.date(member.joinedAt).map { Text.joined($0.formatted(date: .abbreviated, time: .omitted)) }
+        let joined = ServerInvite.date(member.joinedAt).map { Text.joined($0.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(AppLocalization.locale))) }
         head.subtitle = [Text.standing(owner: member.owner, teams: shown.teams), joined ?? (shown.arrived ? nil : Text.notJoined)].compactMap { $0 }.joined(separator: " · ")
         var headCard = [head]
         if let userId = member.userId {

@@ -28,11 +28,11 @@ extension Strings {
     /// "Today, 3:41 AM", "Yesterday, 9:12 PM", "Mon, 9:12 PM", "Oct 3", "Oct 3, 2025".
     public static func started(_ started: DetailFormat.Started) -> String {
         switch started {
-        case .today(let date): L.native_detail_started_today(formatted: "\(date.formatted(date: .omitted, time: .shortened))")
-        case .yesterday(let date): L.native_detail_started_yesterday(formatted: "\(date.formatted(date: .omitted, time: .shortened))")
-        case .weekday(let date): date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
-        case .thisYear(let date): date.formatted(.dateTime.month(.abbreviated).day())
-        case .date(let date): date.formatted(.dateTime.month(.abbreviated).day().year())
+        case .today(let date): L.native_detail_started_today(formatted: "\(date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(AppLocalization.locale)))")
+        case .yesterday(let date): L.native_detail_started_yesterday(formatted: "\(date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(AppLocalization.locale)))")
+        case .weekday(let date): date.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(AppLocalization.locale))
+        case .thisYear(let date): date.formatted(.dateTime.month(.abbreviated).day().locale(AppLocalization.locale))
+        case .date(let date): date.formatted(.dateTime.month(.abbreviated).day().year().locale(AppLocalization.locale))
         }
     }
 
