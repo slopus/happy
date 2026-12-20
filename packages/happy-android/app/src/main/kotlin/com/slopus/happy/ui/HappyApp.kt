@@ -145,13 +145,13 @@ fun HappyApp(
     onWindowBackground: (Color) -> Unit = {},
 ) {
     val theme by graph.theme.resolution.collectAsStateWithLifecycle()
-    val language by graph.language.language.collectAsStateWithLifecycle()
+    val locale by graph.language.locale.collectAsStateWithLifecycle()
     val settings by graph.settings.settings.collectAsStateWithLifecycle()
     val animatedAvatars by graph.liveAvatars.enabled.collectAsStateWithLifecycle()
     val subtasksHighlighted by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
 
     // Avatar.tsx reads the avatar settings everywhere: the chat header and Settings as well as Home.
-    LocalizedContent(language.locale) { HappyTheme(preference = theme.preference, custom = theme.theme) { ProvideAvatarSettings(settings) { CompositionLocalProvider(LocalAnimatedAvatars provides animatedAvatars, com.slopus.happy.ui.connection.LocalSubtasksHighlighted provides subtasksHighlighted) {
+    LocalizedContent(locale) { HappyTheme(preference = theme.preference, custom = theme.theme) { ProvideAvatarSettings(settings) { CompositionLocalProvider(LocalAnimatedAvatars provides animatedAvatars, com.slopus.happy.ui.connection.LocalSubtasksHighlighted provides subtasksHighlighted) {
         val dark = HappyTheme.colors.dark
         val window = HappyTheme.colors.grouped.background
         // In the frame that composes it, before that frame is drawn: the window's colour is the theme's from the first frame.

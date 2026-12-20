@@ -71,7 +71,7 @@
     <string name="home_create_directory_message">El directorio «%1$s» no existe. ¿Quieres crearlo?</string>
     <string name="home_dock_kind_session">Sesión</string>
     <string name="home_dock_bot_kind">Qué crear</string>
-    <string name="home_dock_bot_lede">Los bots son compañeros virtuales ideales para trabajo recurrente como lanzamientos, análisis de la competencia o encargarse de una gran funcionalidad en varios proyectos y worktrees</string>
+    <string name="home_dock_bot_lede">Los bots son colegas virtuales ideales para trabajo recurrente como lanzamientos, análisis de la competencia o encargarse de una gran funcionalidad en varios proyectos y worktrees</string>
     <string name="home_dock_bot_name_placeholder">Ponle nombre a tu bot</string>
     <string name="home_dock_create_bot">Crear bot</string>
     <string name="home_dock_creating_bot">Creando bot…</string>

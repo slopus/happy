@@ -22,11 +22,11 @@
     <string name="inbox_mark_all_read">Oznacz wszystkie jako przeczytane</string>
     <string name="inbox_unread">Nieprzeczytane</string>
     <string name="inbox_an_agent">Agent</string>
-    <string name="inbox_mentioned">%1$s wspomniał(a) o Tobie</string>
-    <string name="inbox_mentioned_in">%1$s wspomniał(a) o Tobie w %2$s</string>
-    <string name="inbox_reacted">%1$s zareagował(a) %2$s na Twoją wiadomość</string>
-    <string name="inbox_reacted_in">%1$s zareagował(a) %2$s na Twoją wiadomość w %3$s</string>
-    <string name="inbox_pinned">%1$s przypiął(ęła) Twoją wiadomość</string>
-    <string name="inbox_pinned_in">%1$s przypiął(ęła) Twoją wiadomość w %2$s</string>
+    <string name="inbox_mentioned">Wzmianka o Tobie od %1$s</string>
+    <string name="inbox_mentioned_in">Wzmianka o Tobie od %1$s w %2$s</string>
+    <string name="inbox_reacted">Reakcja %2$s od %1$s na Twoją wiadomość</string>
+    <string name="inbox_reacted_in">Reakcja %2$s od %1$s na Twoją wiadomość w %3$s</string>
+    <string name="inbox_pinned">Twoja wiadomość przypięta przez %1$s</string>
+    <string name="inbox_pinned_in">Twoja wiadomość przypięta przez %1$s w %2$s</string>
     <string name="inbox_more">Pokaż starsze</string>
 </resources>

@@ -28,8 +28,8 @@
     <string name="agent_search_kind_artifact">Artefatto</string>
     <string name="agent_search_kind_shared">Condiviso</string>
     <string name="agent_search_by_agent">Agente</string>
-    <string name="agent_search_task_not_joined">Attività a cui non ti sei unito</string>
-    <string name="agent_search_not_joined">non ti sei unito</string>
+    <string name="agent_search_task_not_joined">Attività di cui non fai parte</string>
+    <string name="agent_search_not_joined">non ne fai parte</string>
     <string name="agent_settings_edit_name">Cambia nome dell\'agente</string>
     <string name="agent_settings_edit_avatar">Cambia avatar dell\'agente</string>
     <string name="agent_settings_edit_name_prefix">"Cambia il tuo nome in "</string>

@@ -28,7 +28,7 @@
     <string name="agent_voice_sheet_body">Happy és de codi obert. Dona suport convidant-nos a un boba i obtén 2 hores de trucades amb agents</string>
     <string name="agent_voice_sheet_not_yet">Les aportacions encara no estan obertes.</string>
     <string name="agent_voice_sheet_pledge">Aporta %1$s/mes</string>
-    <string name="agent_voice_sheet_subscribed">Estàs subscrit per %1$s/mes.</string>
-    <string name="agent_voice_sheet_subscribed_no_price">Estàs subscrit.</string>
+    <string name="agent_voice_sheet_subscribed">Tens una subscripció de %1$s/mes.</string>
+    <string name="agent_voice_sheet_subscribed_no_price">Tens una subscripció activa.</string>
     <string name="agent_voice_sheet_thanks">Gràcies pel teu suport!</string>
 </resources>

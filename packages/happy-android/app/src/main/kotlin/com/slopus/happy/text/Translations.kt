@@ -1,6 +1,7 @@
 package com.slopus.happy.text
 
 import android.content.res.Resources
+import android.icu.text.ListFormatter
 import androidx.annotation.PluralsRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -24,3 +25,15 @@ fun Resources.plural(@PluralsRes id: Int, count: Int, vararg args: Any): String 
 fun pluralResource(@PluralsRes id: Int, count: Int, vararg args: Any): String {
     return LocalResources.current.plural(id, count, *args)
 }
+
+/**
+ * [items] as a list in this configuration's language: "Ada, Grace and Alan" in
+ * English, "Ada、Grace和Alan" in Chinese ([ListFormatter]). For names and
+ * other words people read; a field's or a machine's comma list stays as it is.
+ */
+fun Resources.list(items: List<String>): String = ListFormatter.getInstance(configuration.locales[0]).format(items)
+
+/** [Resources.list] in composition. */
+@Composable
+@ReadOnlyComposable
+fun listResource(items: List<String>): String = LocalResources.current.list(items)

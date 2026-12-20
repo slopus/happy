@@ -10,7 +10,7 @@
     <string name="cloud_members_reading">Lettura dei membri…</string>
     <string name="cloud_teams_reading">Lettura dei team…</string>
     <string name="cloud_teams_built_in">Predefinito</string>
-    <string name="cloud_teams_everyone">Tutti sul server</string>
+    <string name="cloud_teams_everyone">Tutto il server</string>
     <string name="cloud_teams_new">Nuovo team</string>
     <string name="cloud_teams_name">Nome</string>
     <string name="cloud_teams_create">Crea team</string>
@@ -20,13 +20,13 @@
     <string name="cloud_team_delete">Elimina team</string>
     <string name="cloud_team_delete_title">Eliminare %1$s?</string>
     <string name="cloud_team_delete_message">Le sue persone perdono ciò che dava loro. Esce da ogni team, archivio e segreto che lo elenca.</string>
-    <string name="cloud_team_built_in_note">Proprietari e Membri seguono le persone del server: nessuno viene aggiunto o tolto, e mantengono i loro nomi.</string>
+    <string name="cloud_team_built_in_note">Titolari e Membri seguono le persone del server: non si aggiunge né si toglie nessuno, e mantengono i loro nomi.</string>
     <string name="cloud_team_people">Persone</string>
     <string name="cloud_team_directly">Direttamente</string>
     <string name="cloud_team_through">Tramite %1$s</string>
     <string name="cloud_team_add_people">Aggiungi persone</string>
     <string name="cloud_team_add_count">Aggiungi %1$d</string>
-    <string name="cloud_team_everyone_in">Tutti sul server sono già in questo team.</string>
+    <string name="cloud_team_everyone_in">Tutte le persone del server sono già in questo team.</string>
     <string name="cloud_team_remove">Rimuovi dal team</string>
     <string name="cloud_team_remove_title">Rimuovere %1$s da %2$s?</string>
     <string name="cloud_team_remove_message">Perdono ciò che dà questo team. Restano sul server.</string>
@@ -34,8 +34,8 @@
     <string name="cloud_team_nobody">Nessuno è ancora in questo team.</string>
     <string name="cloud_team_gone">Questo team è stato eliminato.</string>
     <string name="cloud_team_refused_not_held">Puoi dare o togliere solo ciò che hai tu, e questo darebbe o toglierebbe un permesso che non hai.</string>
-    <string name="cloud_team_refused_not_owner">Solo un proprietario dà o toglie il ruolo di proprietario, o invita un proprietario.</string>
-    <string name="cloud_team_refused_built_in">Proprietari e Membri seguono le persone del server: nessuno viene aggiunto o tolto, nessun team va dentro di loro e non si possono eliminare.</string>
+    <string name="cloud_team_refused_not_owner">Solo chi è titolare può dare o togliere il ruolo di titolare, o invitare qualcuno come titolare.</string>
+    <string name="cloud_team_refused_built_in">Titolari e Membri seguono le persone del server: non si aggiunge né si toglie nessuno, nessun team va dentro di loro e non si possono eliminare.</string>
     <string name="cloud_team_refused_taken">Esiste già un team con l\'ID di questo nome. Scegli un altro nome.</string>
     <string name="cloud_team_refused_too_many">Questo server ha già tutti i team che può avere.</string>
     <string name="cloud_team_refused_stale">Questo team è cambiato nel frattempo. Ora mostra l\'ultima versione; riprova.</string>

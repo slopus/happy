@@ -8,7 +8,7 @@
     <string name="cloud_onboarding_update_title">Atualize o Happy para continuar</string>
     <string name="cloud_onboarding_update_body">Este servidor pede uma etapa que esta versão do Happy não consegue mostrar. Instale a versão mais recente do Happy e entre de novo. Você continuará daqui.</string>
     <string name="cloud_onboarding_update_action">Abrir o Google Play</string>
-    <string name="cloud_onboarding_waiting_title">Aguardando seu administrador</string>
+    <string name="cloud_onboarding_waiting_title">Aguardando a administração</string>
     <string name="cloud_onboarding_not_ready_title">Quase pronto</string>
     <string name="cloud_onboarding_not_ready_body">Este servidor ainda não consegue verificar “%1$s”. Não há nada a fazer aqui. Esta página avança sozinha assim que puder.</string>
     <string name="cloud_onboarding_open_web">Abrir na web</string>
@@ -49,9 +49,9 @@
     <string name="cloud_onboarding_open_settings">Abrir configurações</string>
     <string name="cloud_onboarding_notifications_unsupported">Esta versão do Happy não recebe as notificações deste servidor. Baixe o Happy no Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">Não foi possível ativar as notificações. Tente de novo.</string>
-    <string name="cloud_onboarding_waiting_body_owner">Um proprietário deste servidor precisa concluir “%1$s” antes que você possa começar. Avise um proprietário de que você está aqui. Esta página avança sozinha quando estiver pronto.</string>
-    <string name="cloud_onboarding_waiting_body_one">%1$s precisa concluir “%2$s” antes que você possa começar. Avise essa pessoa de que você está aqui. Esta página avança sozinha quando estiver pronto.</string>
-    <string name="cloud_onboarding_waiting_body_owners">%1$s precisa concluir “%2$s” antes que você possa começar. Avise um proprietário de que você está aqui. Esta página avança sozinha quando estiver pronto.</string>
+    <string name="cloud_onboarding_waiting_body_owner">Uma pessoa proprietária deste servidor precisa concluir “%1$s” antes que você possa começar. Avise uma pessoa proprietária de que você está aqui. Esta página avança sozinha quando isso for feito.</string>
+    <string name="cloud_onboarding_waiting_body_one">%1$s precisa concluir “%2$s” antes que você possa começar. Avise essa pessoa de que você está aqui. Esta página avança sozinha quando isso for feito.</string>
+    <string name="cloud_onboarding_waiting_body_owners">%1$s precisa concluir “%2$s” antes que você possa começar. Avise uma pessoa proprietária de que você está aqui. Esta página avança sozinha quando isso for feito.</string>
     <string name="cloud_onboarding_owners_or">%1$s ou %2$s</string>
     <string name="cloud_onboarding_step_computer">Computador</string>
     <string name="cloud_onboarding_connect">Conectar</string>
@@ -71,12 +71,12 @@
     <string name="cloud_setup_wait_body">Abra o Happy Cloud no seu computador, com a mesma conta e o mesmo servidor. O Happy abrirá aqui quando a configuração terminar.</string>
     <string name="cloud_onboarding_card_title">Adicione um cartão</string>
     <string name="cloud_onboarding_add_card">Adicionar cartão</string>
-    <string name="cloud_onboarding_card_body">Guarde um cartão para que adicionar crédito depois seja um só passo. Você não será cobrado agora.</string>
+    <string name="cloud_onboarding_card_body">Guarde um cartão para que adicionar crédito depois seja um só passo. Nada será cobrado agora.</string>
     <string name="cloud_onboarding_card_bonus_title">Ganhe %1$s de crédito grátis</string>
     <plurals name="cloud_onboarding_card_body_bonus">
-        <item quantity="one">Adicione um cartão para resgatar o crédito, válido por %1$d dia. Você não será cobrado agora.</item>
-        <item quantity="many">Adicione um cartão para resgatar o crédito, válido por %1$d dias. Você não será cobrado agora.</item>
-        <item quantity="other">Adicione um cartão para resgatar o crédito, válido por %1$d dias. Você não será cobrado agora.</item>
+        <item quantity="one">Adicione um cartão para resgatar o crédito, válido por %1$d dia. Nada será cobrado agora.</item>
+        <item quantity="many">Adicione um cartão para resgatar o crédito, válido por %1$d dias. Nada será cobrado agora.</item>
+        <item quantity="other">Adicione um cartão para resgatar o crédito, válido por %1$d dias. Nada será cobrado agora.</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">Termine de adicionar o cartão no navegador. Esta página avança sozinha.</string>
     <string name="cloud_onboarding_card_unavailable">Este servidor não pode aceitar cartões agora. Você pode pular esta etapa e adicionar um depois.</string>

@@ -812,6 +812,56 @@ node tools/translations/generate.mjs
 
 `TranslationResourcesTest` fails until you do.
 
+**Every build checks the translations** (app/build.gradle.kts):
+
+- `generate.mjs` refuses catalogs where a language misses or adds a key, a
+  plural uses another language's rule (`plural-ru`, `plural-pl`, else
+  `plural`) or misses one of its CLDR categories, or a template's
+  placeholders differ from English's. It lists every problem and writes
+  nothing.
+- `checkTranslations` runs before `preBuild`. It fails on `Text("…")` or
+  `contentDescription = "…"` with words in the literal (string templates
+  don't count), hand-written plurals (`if (n == 1) "file" else "files"`,
+  `== 1) stringResource(…)`, `else "s"`), and `Locale.US`/`ENGLISH`/`UK` in
+  ui/. It also fails on languages that disagree between
+  `res/xml/locales_config.xml` and the values-* folders, and on strings.xml
+  generated from older catalogs. A line that must keep English (a brand,
+  code, sample input, text for a model or a machine) ends with
+  `// i18n-ignore: <reason>`.
+- `assemble<Variant>` and `bundle<Variant>` depend on `lint<Variant>`. That
+  lint checks only MissingTranslation, ExtraTranslation, MissingQuantity,
+  ImpliedQuantity, PluralsCandidate, StringFormatMatches, StringFormatInvalid,
+  StringFormatCount, SetTextI18n and HardcodedText, as errors (about a minute
+  warm, several minutes cold); `-Phappy.lint=all` runs every check. A count
+  followed by a noun is a `<plurals>`. Where a number isn't a count
+  ("between 1 and 5"), reword the string so no word follows the number;
+  for a shared catalog key, add it to `notPlurals` in generate.mjs.
+- `androidResources.localeFilters` keeps only the ten languages, so
+  dependencies' other translations don't ship.
+
+**The app's language** is Android's per-app language
+(`model/settings/LanguageController.kt`): System, the device's locales
+resolved to one of the ten (`Languages.resolve`), unless the person picks
+one in Settings > Language, which applies at once. On Android 13+ it is the
+platform's `LocaleManager` setting, the same one as App info > Language
+(fed by `locales_config.xml`). Before 13 it is kept in prefs. The activity
+reads it again on create. It belongs to the device, not the account: a
+sign-out keeps it. The account's `preferredLanguage` is still written for
+other clients, but it is never read back. `LanguageController.locale` (the
+language with the device's region where the device speaks it) drives
+`LocalizedContent` and is the process's default locale. Format dates,
+numbers, currency and lists for people in it: `DateFormat.getBestDateTimePattern`,
+`ofLocalizedTime`, `NumberFormat`, `CompactDecimalFormat`, `MeasureFormat`,
+`Resources.list`/`listResource` (text/Translations.kt). Keep `Locale.ROOT`
+for machine formats and comparisons.
+
+**Wording for people is gender-neutral in every language**, for the person
+using the app and for anyone else (teammates, invitees, `%1$s`): no
+participles, past tenses, adjectives or pronouns that agree with a person's
+gender. Rephrase with a noun, an impersonal or passive form, the name
+instead of a pronoun, or (Russian) the polite plural. Never use slash or
+parenthesis forms.
+
 A string happy-app's catalogs don't have (iOS's words, Android's own) first
 reuses a catalog key whose English and meaning match exactly
 (`session_new_chat`, `common_back`, `settings_account_status`…). Otherwise it

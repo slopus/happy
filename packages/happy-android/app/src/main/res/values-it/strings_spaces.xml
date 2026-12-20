@@ -18,8 +18,8 @@
     <string name="spaces_publish">Pubblica bozza</string>
     <string name="spaces_confirm_publish">Chiunque abbia accesso a «%1$s» vedrà questa versione.</string>
     <string name="spaces_confirm_discard">Eliminare la bozza di «%1$s»? L’operazione non può essere annullata.</string>
-    <string name="spaces_everyone">Tutti su questo server</string>
-    <string name="spaces_only_owner">Solo il proprietario può accedere.</string>
+    <string name="spaces_everyone">Tutto questo server</string>
+    <string name="spaces_only_owner">Solo chi ne è titolare può accedere.</string>
     <string name="spaces_memory">Accesso alla memoria</string>
     <string name="spaces_memory_preview">Memoria in anteprima</string>
     <string name="spaces_memory_missing">La memoria non è installata su questo server.</string>

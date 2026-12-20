@@ -114,7 +114,7 @@
     <string name="cloud_account_waitlist_body_email">Забронируйте имя, и я напишу вам на %1$s, когда подойдёт ваша очередь.</string>
     <string name="cloud_account_waitlist_body_no_email">Забронируйте имя, и я придержу его до вашей очереди.</string>
     <string name="cloud_account_waitlist_join">Забронировать и встать в очередь</string>
-    <string name="cloud_account_waitlist_joined_title">Вы в листе ожидания!</string>
+    <string name="cloud_account_waitlist_joined_title">Вы в списке ожидания!</string>
     <string name="cloud_waitlist_admitted_title">Ваш сервер Happy Cloud %1$s готов к работе!</string>
     <string name="cloud_waitlist_admitted_body">Вы больше не в списке ожидания. Нажмите, чтобы завершить настройку.</string>
     <string name="cloud_account_waitlist_pair">Установить Happy на мой компьютер</string>
@@ -122,8 +122,8 @@
     <string name="cloud_account_waitlist_message">Не хотите ждать своей очереди? Просто напишите мне :D</string>
     <string name="cloud_account_waitlist_email">Написать на почту</string>
     <string name="cloud_account_waitlist_email_subject">Впустите меня: %1$s</string>
-    <string name="cloud_account_waitlist_email_body">Привет, Кирилл! Я зарезервировал %1$s и хотел бы попасть пораньше. Вот для чего мне Happy Cloud:\u0020</string>
-    <string name="cloud_account_waitlist_row">Лист ожидания</string>
+    <string name="cloud_account_waitlist_email_body">Привет, Кирилл! У меня зарезервировано %1$s, и очень хочется попасть пораньше. Вот для чего мне Happy Cloud:\u0020</string>
+    <string name="cloud_account_waitlist_row">Список ожидания</string>
     <string name="cloud_account_waitlist_handle_checking">Проверяем %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s свободно</string>
     <string name="cloud_account_waitlist_handle_taken">%1$s уже занято. Попробуйте другое.</string>

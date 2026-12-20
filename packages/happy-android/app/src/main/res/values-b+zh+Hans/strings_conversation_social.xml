@@ -28,7 +28,7 @@
     <string name="receipts_conversation">已读回执</string>
     <string name="receipts_conversation_footer">显示每条消息有谁读过。关闭后，此对话中的所有人都将看不到已读回执。</string>
     <string name="receipts_send">发送已读回执</string>
-    <string name="receipts_send_footer">关闭后，其他人将看不到你何时读过他们的消息。</string>
+    <string name="receipts_send_footer">关闭后，对方将看不到你何时读过其消息。</string>
     <plurals name="receipts_more">
         <item quantity="other">还有 %d 人</item>
     </plurals>

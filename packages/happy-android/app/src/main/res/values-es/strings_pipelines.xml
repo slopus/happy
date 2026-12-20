@@ -25,7 +25,7 @@
     <string name="pipelines_started_from">De %1$s · %2$s</string>
     <string name="pipelines_started_from_node">Del nodo %1$s de una ejecución padre</string>
     <string name="pipelines_started_by_a_parent">Una ejecución padre</string>
-    <string name="pipelines_started_by_unknown">Desconocido</string>
+    <string name="pipelines_started_by_unknown">Origen desconocido</string>
     <string name="pipelines_child_run">Ejecución hija</string>
     <string name="pipelines_archived">Archivado</string>
     <string name="pipelines_duration_seconds">%1$d s</string>
@@ -191,7 +191,7 @@
     <string name="pipelines_version_failed">No se pudo leer esta versión</string>
     <string name="pipelines_version_missing">Este servidor no tiene esa versión.</string>
     <string name="pipelines_version_unreadable">Esta versión está escrita de una forma que esta app aún no sabe leer.</string>
-    <string name="pipelines_author_a_member">Un miembro</string>
+    <string name="pipelines_author_a_member">Alguien del equipo</string>
     <string name="pipelines_author_agent_for">%1$s para %2$s</string>
     <string name="pipelines_node_missing">Esta versión no tiene ese nodo.</string>
     <string name="pipelines_effort">Esfuerzo</string>

@@ -69,7 +69,7 @@
     <string name="reference_unavailable_workspace">un espacio de trabajo no disponible</string>
     <string name="reference_unavailable_project">un proyecto no disponible</string>
     <string name="reference_unavailable_service">un servicio no disponible</string>
-    <string name="reference_unavailable_user">un usuario no disponible</string>
+    <string name="reference_unavailable_user">una cuenta no disponible</string>
     <string name="reference_unavailable_surface">un espacio no disponible</string>
     <string name="reference_unavailable">una referencia no disponible</string>
     <string name="reference_no_access_agent">un agente al que no tienes acceso</string>
@@ -85,7 +85,7 @@
     <string name="artifact_diff_since">Cambios desde la versión %1$s</string>
 
     <string name="artifact_delete_title">¿Eliminar «%1$s»?</string>
-    <string name="artifact_delete_message">Se elimina para todos en este ordenador. Los chats que lo mostraban dirán que se eliminó.</string>
+    <string name="artifact_delete_message">Se elimina para todo el mundo en este ordenador. Los chats que lo mostraban dirán que se eliminó.</string>
     <string name="artifact_delete_failed">No se pudo eliminar este artefacto.</string>
 
     <string name="feed_activity">Actividad</string>

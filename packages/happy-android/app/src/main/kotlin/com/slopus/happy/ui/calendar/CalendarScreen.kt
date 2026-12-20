@@ -82,7 +82,8 @@ internal fun CalendarScreen(state: CalendarFeed.State, name: String, zone: ZoneI
         if (week) value = withContext(Dispatchers.Default) { calendarWeekPlan(items, window, zone, words) }
     }
     val period = remember(window, week, words) {
-        val format = DateTimeFormatter.ofPattern(if (week) "d MMM" else "LLLL yyyy", words.configuration.locales[0])
+        val locale = words.configuration.locales[0]
+        val format = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, if (week) "dMMM" else "yMMMM"), locale)
         if (week) "${window.firstDate.format(format)} – ${window.firstDate.plusDays(6).format(format)}" else chosen.format(format)
     }
     PlaceScaffold(name, onBack, tag = "calendar.screen", actions = {

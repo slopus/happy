@@ -8,7 +8,7 @@
     <string name="cloud_onboarding_update_title">Actualitza Happy per continuar</string>
     <string name="cloud_onboarding_update_body">Aquest servidor demana un pas que aquesta versió de Happy no pot mostrar. Instal·la l’última versió de Happy i torna a iniciar la sessió. Continuaràs just aquí.</string>
     <string name="cloud_onboarding_update_action">Obre Google Play</string>
-    <string name="cloud_onboarding_waiting_title">Esperant el teu administrador</string>
+    <string name="cloud_onboarding_waiting_title">Esperant l\'admin</string>
     <string name="cloud_onboarding_not_ready_title">Gairebé a punt</string>
     <string name="cloud_onboarding_not_ready_body">Aquest servidor encara no pot comprovar «%1$s». Aquí no cal fer res. Aquesta pàgina avançarà sola tan aviat com pugui.</string>
     <string name="cloud_onboarding_open_web">Obre al web</string>
@@ -49,9 +49,9 @@
     <string name="cloud_onboarding_open_settings">Obre la configuració</string>
     <string name="cloud_onboarding_notifications_unsupported">Aquesta versió de Happy no pot rebre les notificacions d’aquest servidor. Baixa Happy de Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">No s’han pogut activar les notificacions. Torna-ho a provar.</string>
-    <string name="cloud_onboarding_waiting_body_owner">Un propietari d’aquest servidor ha d’acabar «%1$s» abans que puguis començar. Avisa un propietari que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
+    <string name="cloud_onboarding_waiting_body_owner">Una persona titular d’aquest servidor ha d’acabar «%1$s» abans que puguis començar. Avisa-la que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
     <string name="cloud_onboarding_waiting_body_one">%1$s ha d’acabar «%2$s» abans que puguis començar. Avisa aquesta persona que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
-    <string name="cloud_onboarding_waiting_body_owners">%1$s ha d’acabar «%2$s» abans que puguis començar. Avisa un propietari que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
+    <string name="cloud_onboarding_waiting_body_owners">%1$s ha d’acabar «%2$s» abans que puguis començar. Avisa una persona titular que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
     <string name="cloud_onboarding_owners_or">%1$s o %2$s</string>
     <string name="cloud_onboarding_step_computer">Ordinador</string>
     <string name="cloud_onboarding_connect">Connecta</string>

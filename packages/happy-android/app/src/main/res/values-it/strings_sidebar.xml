@@ -22,8 +22,8 @@
     <string name="inbox_mark_all_read">Segna tutto come letto</string>
     <string name="inbox_unread">Non letto</string>
     <string name="inbox_an_agent">Un agente</string>
-    <string name="inbox_mentioned">%1$s ti ha menzionato</string>
-    <string name="inbox_mentioned_in">%1$s ti ha menzionato in %2$s</string>
+    <string name="inbox_mentioned">Menzione da %1$s</string>
+    <string name="inbox_mentioned_in">Menzione da %1$s in %2$s</string>
     <string name="inbox_reacted">%1$s ha reagito %2$s al tuo messaggio</string>
     <string name="inbox_reacted_in">%1$s ha reagito %2$s al tuo messaggio in %3$s</string>
     <string name="inbox_pinned">%1$s ha fissato il tuo messaggio</string>

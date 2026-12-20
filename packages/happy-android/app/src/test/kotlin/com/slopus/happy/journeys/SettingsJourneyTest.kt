@@ -49,7 +49,8 @@ import org.robolectric.annotation.GraphicsMode
  * developer mode, each set where Settings puts it and each holding on Home,
  * in the chat and in Settings; the account's settings reach the server.
  * Logout then drops this phone's push token on the server and wipes the
- * account, back to the first screen in the device's language.
+ * account, back to the first screen, still in Russian: the language is the
+ * device's, not the account's.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -65,7 +66,7 @@ class SettingsJourneyTest {
 
     @After
     fun tearDown() {
-        graph.language.apply(null)
+        graph.language.select(null)
         journey.close()
     }
 
@@ -113,11 +114,10 @@ class SettingsJourneyTest {
         rule.waitUntil(10_000) { server.settingsJson()?.get("avatarMonochrome")?.jsonPrimitive?.content == "true" }
         rule.assertActionsLabelled()
 
-        // Language: Russian, confirmed; the screen speaks it at once.
+        // Language: Russian; the screen speaks it at once.
         clickable("Current Language").performScrollTo().performClick()
         rule.waitForText("Русский")
         clickable("Русский").performScrollTo().performClick()
-        dialogButton("OK").performClick()
         rule.waitUntil(10_000) { server.settingsJson()?.get("preferredLanguage")?.jsonPrimitive?.content == "ru" }
         back()
         rule.waitForText("Внешний вид")
@@ -154,8 +154,9 @@ class SettingsJourneyTest {
         openSettingsFromTheDrawer()
         rule.node(com.slopus.happy.ui.settings.SettingsPageTags.REMOVE).performScrollTo().performClick()
         dialogButton("Выйти").performClick()
-        // The language was the account's setting: the first screen is back in the device's, as after happy-app's reload.
+        // The language is this device's (Android's per-app language), so it outlives the account.
         rule.waitFor(StartTags.CONNECT)
+        assertEquals("ru", graph.language.selected.value)
         rule.waitUntil(10_000) { server.requestsTo("/v1/push-tokens/ExponentPushToken%5Bphone%5D").any { it.method == "DELETE" } }
         assertNull(tokens.load())
         assertNull(graph.store.profile())

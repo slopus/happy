@@ -14,7 +14,7 @@
     <string name="genui_secret_description_placeholder">Para qué sirve el secreto</string>
     <string name="genui_secret_description_problem">Indica para qué sirve el secreto.</string>
     <string name="genui_secret_variables">Variables</string>
-    <string name="genui_secret_variable_placeholder">VARIABLE_NAME</string>
+    <string name="genui_secret_variable_placeholder">NOMBRE_VARIABLE</string>
     <string name="genui_secret_value_placeholder">Valor</string>
     <string name="genui_secret_value_keep">Déjalo vacío para conservar el valor guardado</string>
     <string name="genui_secret_no_variables">Añade al menos una variable.</string>

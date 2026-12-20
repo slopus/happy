@@ -19,7 +19,7 @@
     <string name="spaces_confirm_publish">Tothom amb accés a «%1$s» veurà aquesta versió.</string>
     <string name="spaces_confirm_discard">Vols descartar l’esborrany de «%1$s»? Aquesta acció no es pot desfer.</string>
     <string name="spaces_everyone">Tothom d’aquest servidor</string>
-    <string name="spaces_only_owner">Només hi té accés el propietari.</string>
+    <string name="spaces_only_owner">Només hi té accés la persona titular.</string>
     <string name="spaces_memory">Accés a la memòria</string>
     <string name="spaces_memory_preview">Memòria de la previsualització</string>
     <string name="spaces_memory_missing">La memòria no està instal·lada en aquest servidor.</string>

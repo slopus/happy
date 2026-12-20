@@ -19,8 +19,8 @@
     <string name="team_server_try_again">Torna-ho a provar</string>
     <string name="team_server_no_browser">Cap navegador pot obrir la pàgina d\'inici de sessió.</string>
     <string name="team_server_error_invalid_address">L\'adreça d\'aquest servidor no és una adreça https:// vàlida.</string>
-    <string name="team_server_error_no_sign_in">Aquest servidor no ofereix cap inici de sessió que pugui fer servir un telèfon, així que no es pot afegir aquí. Pregunta-ho a l\'administrador.</string>
-    <string name="team_server_error_edge_blocked">L\'equilibrador de càrrega del servidor no ha deixat passar l\'inici de sessió. Demana a l\'administrador que permeti /v0/authentication sense iniciar sessió.</string>
+    <string name="team_server_error_no_sign_in">Aquest servidor no ofereix cap inici de sessió que pugui fer servir un telèfon, així que no es pot afegir aquí. Pregunta-ho a qui administra el servidor.</string>
+    <string name="team_server_error_edge_blocked">L\'equilibrador de càrrega del servidor no ha deixat passar l\'inici de sessió. Demana a qui administra el servidor que permeti /v0/authentication sense iniciar sessió.</string>
     <string name="team_server_error_unreachable">Happy no s’ha pogut connectar. Comprova l’adreça i la connexió.</string>
     <string name="team_server_error_denied">L\'inici de sessió s\'ha cancel·lat o s\'ha rebutjat.</string>
     <string name="team_server_error_expired">Aquest inici de sessió ha caducat. Torna-ho a provar.</string>
@@ -34,7 +34,7 @@
     <string name="team_server_profile_required">Afegeix el teu nom per continuar fent servir aquest servidor.</string>
     <string name="team_server_add_name">Afegeix el teu nom</string>
     <string name="happy_link_unknown_title">No es pot obrir l\'enllaç</string>
-    <string name="happy_link_unknown_server">Aquest enllaç pertany a un servidor de Happy al qual no estàs connectat.</string>
+    <string name="happy_link_unknown_server">Aquest enllaç pertany a un servidor de Happy que no tens connectat.</string>
     <string name="happy_link_unknown_cloud_server">Aquest enllaç és a %1$s, un servidor de Happy Cloud al qual no t\'has unit o on no has iniciat la sessió en aquest telèfon.</string>
     <string name="team_server_code_invalid">No es pot fer servir aquest codi de servidor. Torna a escanejar el codi de Happy a l\'ordinador.</string>
     <string name="team_server_error_wrong_server">Aquest codi no coincideix amb el servidor al qual apunta.</string>

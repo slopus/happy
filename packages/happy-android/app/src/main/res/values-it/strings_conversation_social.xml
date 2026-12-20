@@ -7,9 +7,9 @@
         <item quantity="other">%2$s: %1$d reazioni</item>
     </plurals>
     <plurals name="conversation_reactions_more">
-        <item quantity="one">e %d altro</item>
-        <item quantity="many">e altri %d</item>
-        <item quantity="other">e altri %d</item>
+        <item quantity="one">e %d in più</item>
+        <item quantity="many">e %d in più</item>
+        <item quantity="other">e %d in più</item>
     </plurals>
     <string name="conversation_pinned">Fissato</string>
     <string name="conversation_pinned_of">Fissato · %1$d di %2$d</string>
@@ -32,18 +32,18 @@
     <string name="receipts_off">Le conferme di lettura sono disattivate in questa conversazione</string>
     <string name="receipts_failed">Impossibile caricare chi ha letto questo messaggio</string>
     <string name="receipts_conversation">Conferme di lettura</string>
-    <string name="receipts_conversation_footer">Mostra chi ha letto ogni messaggio. Se le disattivi, le conferme di lettura vengono nascoste per tutti in questa conversazione.</string>
+    <string name="receipts_conversation_footer">Mostra chi ha letto ogni messaggio. Se le disattivi, le conferme di lettura vengono nascoste per tutte le persone in questa conversazione.</string>
     <string name="receipts_send">Invia conferme di lettura</string>
-    <string name="receipts_send_footer">Se disattivato, gli altri non vedranno quando hai letto i loro messaggi.</string>
+    <string name="receipts_send_footer">Se disattivato, le altre persone non vedranno quando hai letto i loro messaggi.</string>
     <plurals name="receipts_more">
-        <item quantity="one">altro %d</item>
-        <item quantity="many">altri %d</item>
-        <item quantity="other">altri %d</item>
+        <item quantity="one">+%d</item>
+        <item quantity="many">+%d</item>
+        <item quantity="other">+%d</item>
     </plurals>
     <string name="server_settings_title">Server</string>
     <string name="server_settings_failed">Impossibile caricare le impostazioni del server.</string>
     <string name="server_settings_save_failed">Impossibile salvare la modifica. Riprova.</string>
-    <string name="server_receipts_footer">Mostra quando i messaggi sono stati letti, dall\'agente o da altri. Se disattivato, ogni messaggio mostra una sola spunta.</string>
+    <string name="server_receipts_footer">Mostra quando i messaggi sono stati letti, dall\'agente o da altre persone. Se disattivato, ogni messaggio mostra una sola spunta.</string>
     <string name="server_read_times">Conserva gli orari di lettura</string>
     <string name="server_read_times_footer">Per quanto tempo viene conservato l\'orario in cui qualcuno ha letto un messaggio. Le letture precedenti contano ancora; si perde solo l\'orario.</string>
     <string name="server_read_times_none">Non conservare</string>

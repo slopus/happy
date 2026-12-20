@@ -22,7 +22,7 @@
     <string name="plugins_set_up">Configuração</string>
     <string name="plugins_continue_with">Continuar com %1$s</string>
     <string name="plugins_save">Salvar</string>
-    <string name="plugins_connected">Conectado</string>
+    <string name="plugins_connected">Sessão iniciada</string>
     <string name="plugins_disconnect">Desconectar</string>
     <string name="plugins_disconnect_title">Desconectar %1$s?</string>
     <string name="plugins_disconnect_body">O login salvo será apagado, e as ferramentas param de funcionar até que seja configurado de novo.</string>

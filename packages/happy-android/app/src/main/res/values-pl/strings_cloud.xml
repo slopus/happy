@@ -30,7 +30,7 @@
     <string name="cloud_leave">Opuść serwer</string>
     <string name="cloud_leave_confirm_title">Opuścić %1$s?</string>
     <string name="cloud_leave_confirm_message">Stracisz jego agentów i zadania na wszystkich urządzeniach. Możesz wrócić z nowym linkiem z zaproszeniem.</string>
-    <string name="cloud_leave_last_owner">Jesteś jego jedynym właścicielem, więc nie możesz go opuścić.</string>
+    <string name="cloud_leave_last_owner">Nie możesz go opuścić, bo nie ma w nim innego właściciela.</string>
     <string name="cloud_test_title">Zaloguj się kontem testowym.</string>
     <string name="cloud_test_login">Login</string>
     <string name="cloud_test_password">Hasło</string>
@@ -47,7 +47,7 @@
     <string name="cloud_slide_permissions_title">Programowalne uprawnienia</string>
     <string name="cloud_slide_permissions_body">Decyduj, co każdy agent może widzieć i robić, i trzymaj każdego w izolacji.</string>
     <string name="cloud_slide_yours_title">Bez uzależnienia</string>
-    <string name="cloud_slide_yours_body">Nigdy nie jesteś skazany na cudzą moc obliczeniową. Używaj naszej lub swojej, a tokeny i RAM bierz skądkolwiek.</string>
+    <string name="cloud_slide_yours_body">Bez uzależnienia od cudzej mocy obliczeniowej. Używaj naszej lub swojej, a tokeny i RAM bierz skądkolwiek.</string>
     <string name="cloud_slide_source_title">Prywatny open source</string>
     <string name="cloud_slide_source_body">Każdą linię Happy Cloud udostępniamy do przeglądu wybranym klientom i firmom zajmującym się bezpieczeństwem.</string>
     <string name="cloud_servers_detail">Otwórz dowolny serwer, na którym jest twoje konto.</string>
@@ -67,7 +67,7 @@
     <string name="cloud_email_verify">Potwierdź</string>
     <string name="cloud_email_resend">Wyślij ponownie</string>
     <string name="cloud_email_resend_in">Wyślij ponownie za %1$s</string>
-    <string name="cloud_email_resent">Wysłaliśmy nowy kod.</string>
+    <string name="cloud_email_resent">Wysłano nowy kod.</string>
     <string name="cloud_email_change">Zmień e-mail</string>
     <string name="cloud_email_invalid">To nie wygląda na adres e-mail.</string>
     <string name="cloud_email_code_wrong">Ten kod jest błędny lub wygasł.</string>
@@ -122,7 +122,7 @@
     <string name="cloud_account_waitlist_message">Nie chcesz czekać na swoją kolej? Po prostu napisz do mnie :D</string>
     <string name="cloud_account_waitlist_email">Napisz e-mail</string>
     <string name="cloud_account_waitlist_email_subject">Wpuść mnie: %1$s</string>
-    <string name="cloud_account_waitlist_email_body">Cześć Kirill, zarezerwowałem %1$s i chętnie dołączę wcześniej. Do czego użyłbym Happy Cloud:\u0020</string>
+    <string name="cloud_account_waitlist_email_body">Cześć Kirill, mam rezerwację %1$s i chętnie dołączę wcześniej. Do tego chcę używać Happy Cloud:\u0020</string>
     <string name="cloud_account_waitlist_row">Lista oczekujących</string>
     <string name="cloud_account_waitlist_handle_checking">Sprawdzam %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s jest dostępna</string>

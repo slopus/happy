@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val built = ready.await()
             seedChat(built)
+            // The system's language or Happy's App info > Language may have changed since the last activity.
+            built.language.refresh()
             graph.value = built
             // Start's shaders and grain, made off the main thread while its first frame is put together.
             if (built.openAccount.value == OpenAccount.None) StartWarmup.warm(this@MainActivity)

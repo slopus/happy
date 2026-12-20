@@ -20,7 +20,7 @@
     <string name="cloud_team_delete">Suprimeix l\'equip</string>
     <string name="cloud_team_delete_title">Vols suprimir %1$s?</string>
     <string name="cloud_team_delete_message">Les seves persones perden el que els donava. Surt de cada equip, cofre i secret que l\'inclou.</string>
-    <string name="cloud_team_built_in_note">Propietaris i Membres segueixen les persones del servidor: ningú no s\'hi afegeix ni se\'n treu, i mantenen els seus noms.</string>
+    <string name="cloud_team_built_in_note">Titulars i Membres segueixen les persones del servidor: ningú no s\'hi afegeix ni se\'n treu, i mantenen els seus noms.</string>
     <string name="cloud_team_people">Persones</string>
     <string name="cloud_team_directly">Directament</string>
     <string name="cloud_team_through">A través de %1$s</string>
@@ -34,8 +34,8 @@
     <string name="cloud_team_nobody">Encara no hi ha ningú en aquest equip.</string>
     <string name="cloud_team_gone">Aquest equip s\'ha suprimit.</string>
     <string name="cloud_team_refused_not_held">Només pots donar o treure el que tens, i això donaria o trauria un permís que no tens.</string>
-    <string name="cloud_team_refused_not_owner">Només un propietari dona o treu la marca de propietari, o convida un propietari.</string>
-    <string name="cloud_team_refused_built_in">Propietaris i Membres segueixen les persones del servidor: ningú no s\'hi afegeix ni se\'n treu, cap equip no hi va a dins i no es poden suprimir.</string>
+    <string name="cloud_team_refused_not_owner">Només una persona titular pot donar o treure la marca de titular, o convidar algú com a titular.</string>
+    <string name="cloud_team_refused_built_in">Titulars i Membres segueixen les persones del servidor: ningú no s\'hi afegeix ni se\'n treu, cap equip no hi va a dins i no es poden suprimir.</string>
     <string name="cloud_team_refused_taken">Ja existeix un equip amb l\'ID d\'aquest nom. Tria un altre nom.</string>
     <string name="cloud_team_refused_too_many">Aquest servidor ja té tots els equips que pot tenir.</string>
     <string name="cloud_team_refused_stale">Aquest equip ha canviat mentrestant. Ara mostra el més recent; torna-ho a provar.</string>

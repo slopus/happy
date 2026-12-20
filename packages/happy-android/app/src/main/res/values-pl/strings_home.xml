@@ -13,7 +13,7 @@
     <string name="machine_not_found">Nie znaleziono maszyny</string>
     <string name="machine_unknown">nieznana maszyna</string>
     <string name="machine_stop_daemon_confirm_title">Zatrzymać demona?</string>
-    <string name="machine_stop_daemon_confirm_message">Nie będziesz mógł uruchamiać nowych sesji na tej maszynie, dopóki ponownie nie uruchomisz demona na komputerze. Bieżące sesje będą działać dalej.</string>
+    <string name="machine_stop_daemon_confirm_message">Uruchamianie nowych sesji na tej maszynie nie będzie możliwe, dopóki ponownie nie uruchomisz demona na komputerze. Bieżące sesje będą działać dalej.</string>
     <string name="machine_daemon_stopped">Demon zatrzymany</string>
     <string name="machine_stop_daemon_failed">Nie udało się zatrzymać demona. Może nie być uruchomiony.</string>
     <string name="machine_rename_title">Zmień nazwę maszyny</string>
