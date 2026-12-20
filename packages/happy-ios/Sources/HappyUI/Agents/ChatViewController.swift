@@ -1174,6 +1174,30 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
     }
 
+    /// Where there is room for either card (an iPad, an iPhone Duo), the
+    /// person picks the one-row card or the full one (the card's collapse
+    /// button, and the options menu's way back), remembered across chats.
+    /// A phone keeps the card the room decides (`compacts`), and so does
+    /// any screen while the room decides it.
+    private var offersRowToggle: Bool {
+        traitCollection.userInterfaceIdiom == .pad || hasVerticalBar
+    }
+
+    private static let oneRowKey = "happy.composer.oneRow"
+    private var prefersOneRow: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.oneRowKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.oneRowKey) }
+    }
+
+    /// iOS 27.1 stands the status bar up the window's side on a device
+    /// that has one (an iPhone Duo, folded or open).
+    private var hasVerticalBar: Bool {
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) { return traitCollection.verticalBarEdge != .unspecified }
+        #endif
+        return false
+    }
+
     /// Steve's OK, in the conversation of 2026-10-30 (AGENTS.md rule 9):
     /// a phone held sideways with the keyboard up and the card compact
     /// hides the navigation bar, which gives the transcript its room back.
@@ -1946,7 +1970,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The transcript's width: the screen less the safe area's sides
     /// (`ChatScreenLayout.list`), which its rows are planned at.
     private var transcriptWidth: CGFloat {
-        LayoutInsets(view.safeAreaInsets).sides(of: view.bounds.size).width
+        ChatScreenLayout.transcript(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)).width
     }
 
     private var planKey: ChatPlanner.Key {
@@ -2587,7 +2611,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         header.maxWidth = ChatTitleLayout.maxWidth(barWidth: transcriptWidth)
         // From where the keyboard rests, not the finger dragging it: the
         // card keeps its shape through a drag and changes once it settles.
-        let compact = compacts
+        let short = compacts
+        let toggles = offersRowToggle && !short
+        let compact = short || toggles && prefersOneRow
+        card.configuration.offersRowToggle = toggles
         card.configuration.compact = compact
         let guideTop = keyboardTracker.frame.minY
         ultraKeyboard?.prepareLayout(guideTop: guideTop)
@@ -3576,6 +3603,11 @@ extension ChatViewController: AgentInputCardDelegate {
         }
         self.editor = editor
         present(editor, animated: true)
+    }
+
+    func agentInputCardDidToggleRow(_ card: AgentInputCardView) {
+        prefersOneRow.toggle()
+        UIView.animate(withDuration: 0.2) { self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
     }
 
     func agentInputCardDidInvalidateHeight(_ card: AgentInputCardView) {

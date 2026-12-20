@@ -3306,6 +3306,14 @@
     "t": "Options",
     "note": "card shows, and the one that puts the text back in the card. The compact card's button for the chips (iOS only, for a phone held sideways with the keyboard up)."
   },
+  "native.composer.oneRow": {
+    "t": "One row",
+    "note": "The switch between the full card and the one-row card, where the person picks (iOS only, an iPad or an iPhone Duo): the full card's button, and the options menu's row back."
+  },
+  "native.composer.fullComposer": {
+    "t": "Show all controls",
+    "note": "The switch between the full card and the one-row card, where the person picks (iOS only, an iPad or an iPhone Duo): the full card's button, and the options menu's row back."
+  },
   "native.composer.addPhoto": {
     "t": "Add photo",
     "note": "AgentInput.tsx `accessibilityLabel={t('settings.title')}`: the wide composer's gear. AgentInput.tsx `accessibilityLabel=\"Add photo\"`, a literal."

@@ -1481,6 +1481,8 @@
   "native.composer.expandEditor": "펼치기",
   "native.composer.collapseEditor": "접기",
   "native.composer.options": "옵션",
+  "native.composer.oneRow": "한 줄로",
+  "native.composer.fullComposer": "모든 컨트롤 보기",
   "native.composer.addPhoto": "사진 추가",
   "native.composer.stop": "중단",
   "native.composer.send": "보내기",

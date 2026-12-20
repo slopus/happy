@@ -21,6 +21,11 @@ extension Strings {
         /// The compact card's button for the chips (iOS only, for a phone
         /// held sideways with the keyboard up).
         public static var options: String { L.native_composer_options }
+        /// The switch between the full card and the one-row card, where the
+        /// person picks (iOS only, an iPad or an iPhone Duo): the full
+        /// card's button, and the options menu's row back.
+        public static var oneRow: String { L.native_composer_oneRow }
+        public static var fullComposer: String { L.native_composer_fullComposer }
 
         /// AgentInput.tsx `t('agentInput.permissionMode.title')`: the chip's
         /// label and its menu's heading.

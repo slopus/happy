@@ -2984,6 +2984,8 @@ extension RussianText {
     public var native_composer_expandEditor: String { "Развернуть" }
     public var native_composer_collapseEditor: String { "Свернуть" }
     public var native_composer_options: String { "Параметры" }
+    public var native_composer_oneRow: String { "В одну строку" }
+    public var native_composer_fullComposer: String { "Показать все элементы" }
     public var native_composer_addPhoto: String { "Добавить фото" }
     public var native_composer_stop: String { "Остановить" }
     public var native_composer_send: String { "Отправить" }

@@ -2984,6 +2984,8 @@ extension TraditionalChineseText {
     public var native_composer_expandEditor: String { "展開" }
     public var native_composer_collapseEditor: String { "收合" }
     public var native_composer_options: String { "選項" }
+    public var native_composer_oneRow: String { "單行" }
+    public var native_composer_fullComposer: String { "顯示全部控制項" }
     public var native_composer_addPhoto: String { "新增相片" }
     public var native_composer_stop: String { "停止" }
     public var native_composer_send: String { "傳送" }

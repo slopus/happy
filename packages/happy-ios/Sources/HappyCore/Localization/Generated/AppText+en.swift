@@ -2984,6 +2984,8 @@ extension EnglishText {
     public var native_composer_expandEditor: String { "Expand" }
     public var native_composer_collapseEditor: String { "Collapse" }
     public var native_composer_options: String { "Options" }
+    public var native_composer_oneRow: String { "One row" }
+    public var native_composer_fullComposer: String { "Show all controls" }
     public var native_composer_addPhoto: String { "Add photo" }
     public var native_composer_stop: String { "Stop" }
     public var native_composer_send: String { "Send" }

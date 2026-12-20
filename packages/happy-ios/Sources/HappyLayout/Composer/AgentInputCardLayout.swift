@@ -26,6 +26,13 @@ import CoreGraphics
 /// lets the text grow further before it scrolls (the "+" sheet's caption
 /// shows five, as the full card does).
 ///
+/// `offersRowToggle` lets the person pick between the two where there is
+/// room for either (an iPad, an iPhone Duo): the full card has a collapse
+/// button before send, and the compact card's options button is always
+/// there, its menu holding the way back.
+///
+///     │    [+42] 2 [ permission ··· model · effort ] 2 [⌄42] 8 [42]  │
+///
 /// Frames are in the card's bounds. `middleContent` is in `middle`'s.
 public struct AgentInputCardLayout: Equatable, Sendable {
     public enum Metrics {
@@ -128,14 +135,18 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public var compact: Bool
         /// The lines the compact row shows before its text scrolls.
         public var compactLines: Int
+        /// The person may switch between the full card and the compact
+        /// one: `collapse` on the full card, `options` always on the compact.
+        public var offersRowToggle: Bool
         /// Dictation is writing into the text while the recording circle
         /// (`RecordMotion.Metrics.innerDiameter`) stands centred on send:
         /// the text wraps clear of the circle, so the newest words show.
         public var recording: Bool
 
-        /// The compact card's options button: there whenever a chip is.
+        /// The compact card's options button: there whenever a chip is, or
+        /// the way back to the full card.
         public var showsOptions: Bool {
-            !zenMode && (permission != nil || model != nil || effort != nil)
+            offersRowToggle || !zenMode && (permission != nil || model != nil || effort != nil)
         }
 
         public init(
@@ -158,6 +169,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             offersExpand: Bool = false,
             compact: Bool = false,
             compactLines: Int = 2,
+            offersRowToggle: Bool = false,
             recording: Bool = false
         ) {
             self.width = width
@@ -179,6 +191,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             self.offersExpand = offersExpand
             self.compact = compact
             self.compactLines = compactLines
+            self.offersRowToggle = offersRowToggle
             self.recording = recording
         }
     }
@@ -235,6 +248,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     public var primary: CGRect
     /// The compact card's options button; nil on the full card.
     public var options: CGRect?
+    /// The full card's button that makes it compact (`offersRowToggle`),
+    /// before send; nil otherwise.
+    public var collapse: CGRect?
 
     public init(_ input: Input) {
         typealias M = Metrics
@@ -320,6 +336,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             primary = button(columns.primary, metrics.primaryActionSize)
             middle = CGRect(x: inputContainer.maxX, y: y, width: 0, height: containerHeight)
             middleContent = MiddleContent()
+            collapse = nil
             y += containerHeight + metrics.shellPaddingBottom + border
             size = CGSize(width: width, height: y)
             return
@@ -365,7 +382,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         }
         y += containerHeight
 
-        // [+] [middle, flex 1] [send, 8 margin], 2 apart.
+        // [+] [middle, flex 1] [collapse] [send, 8 margin], 2 apart.
         actionRow = CGRect(x: contentX, y: y, width: contentWidth, height: metrics.actionRowHeight)
         let gap = metrics.actionRowGeometry.gap ?? 0
         var middleX = actionRow.minX
@@ -386,10 +403,23 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             width: metrics.primaryActionSize,
             height: metrics.primaryActionSize
         )
+        var middleMaxX = primary.minX - metrics.primaryActionMarginLeft - gap
+        if input.offersRowToggle {
+            let collapse = CGRect(
+                x: primary.minX - metrics.primaryActionMarginLeft - metrics.actionSize,
+                y: actionRow.minY + (metrics.actionRowHeight - metrics.actionSize) / 2,
+                width: metrics.actionSize,
+                height: metrics.actionSize
+            )
+            self.collapse = collapse
+            middleMaxX = collapse.minX - gap
+        } else {
+            collapse = nil
+        }
         middle = CGRect(
             x: middleX,
             y: actionRow.minY,
-            width: max(0, primary.minX - metrics.primaryActionMarginLeft - gap - middleX),
+            width: max(0, middleMaxX - middleX),
             height: metrics.actionRowHeight
         )
         middleContent = input.zenMode ? MiddleContent() : Self.middle(input, width: middle.width)

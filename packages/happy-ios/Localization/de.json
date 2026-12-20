@@ -1499,6 +1499,8 @@
   "native.composer.expandEditor": "Erweitern",
   "native.composer.collapseEditor": "Einklappen",
   "native.composer.options": "Optionen",
+  "native.composer.oneRow": "Eine Zeile",
+  "native.composer.fullComposer": "Alle Steuerelemente zeigen",
   "native.composer.addPhoto": "Foto hinzufügen",
   "native.composer.stop": "Stoppen",
   "native.composer.send": "Senden",

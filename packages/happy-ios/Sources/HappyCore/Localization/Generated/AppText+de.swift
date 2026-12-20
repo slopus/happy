@@ -2984,6 +2984,8 @@ extension GermanText {
     public var native_composer_expandEditor: String { "Erweitern" }
     public var native_composer_collapseEditor: String { "Einklappen" }
     public var native_composer_options: String { "Optionen" }
+    public var native_composer_oneRow: String { "Eine Zeile" }
+    public var native_composer_fullComposer: String { "Alle Steuerelemente zeigen" }
     public var native_composer_addPhoto: String { "Foto hinzufügen" }
     public var native_composer_stop: String { "Stoppen" }
     public var native_composer_send: String { "Senden" }

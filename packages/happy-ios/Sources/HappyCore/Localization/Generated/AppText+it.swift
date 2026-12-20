@@ -2984,6 +2984,8 @@ extension ItalianText {
     public var native_composer_expandEditor: String { "Espandi" }
     public var native_composer_collapseEditor: String { "Comprimi" }
     public var native_composer_options: String { "Opzioni" }
+    public var native_composer_oneRow: String { "Una riga" }
+    public var native_composer_fullComposer: String { "Mostra tutti i controlli" }
     public var native_composer_addPhoto: String { "Aggiungi foto" }
     public var native_composer_stop: String { "Interrompi" }
     public var native_composer_send: String { "Invia" }

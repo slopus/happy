@@ -2984,6 +2984,8 @@ extension KoreanText {
     public var native_composer_expandEditor: String { "펼치기" }
     public var native_composer_collapseEditor: String { "접기" }
     public var native_composer_options: String { "옵션" }
+    public var native_composer_oneRow: String { "한 줄로" }
+    public var native_composer_fullComposer: String { "모든 컨트롤 보기" }
     public var native_composer_addPhoto: String { "사진 추가" }
     public var native_composer_stop: String { "중단" }
     public var native_composer_send: String { "보내기" }

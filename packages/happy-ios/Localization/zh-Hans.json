@@ -1482,6 +1482,8 @@
   "native.composer.expandEditor": "展开",
   "native.composer.collapseEditor": "收起",
   "native.composer.options": "选项",
+  "native.composer.oneRow": "单行",
+  "native.composer.fullComposer": "显示全部控件",
   "native.composer.addPhoto": "添加照片",
   "native.composer.stop": "停止",
   "native.composer.send": "发送",

@@ -1482,6 +1482,8 @@
   "native.composer.expandEditor": "展開",
   "native.composer.collapseEditor": "折りたたむ",
   "native.composer.options": "オプション",
+  "native.composer.oneRow": "1行表示",
+  "native.composer.fullComposer": "すべてのコントロールを表示",
   "native.composer.addPhoto": "写真を追加",
   "native.composer.stop": "停止",
   "native.composer.send": "送信",

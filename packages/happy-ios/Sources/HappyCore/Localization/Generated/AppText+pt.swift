@@ -2984,6 +2984,8 @@ extension PortugueseText {
     public var native_composer_expandEditor: String { "Expandir" }
     public var native_composer_collapseEditor: String { "Recolher" }
     public var native_composer_options: String { "Opções" }
+    public var native_composer_oneRow: String { "Uma linha" }
+    public var native_composer_fullComposer: String { "Mostrar todos os controlos" }
     public var native_composer_addPhoto: String { "Adicionar foto" }
     public var native_composer_stop: String { "Parar" }
     public var native_composer_send: String { "Enviar" }

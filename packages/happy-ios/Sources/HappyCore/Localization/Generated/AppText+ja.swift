@@ -2984,6 +2984,8 @@ extension JapaneseText {
     public var native_composer_expandEditor: String { "展開" }
     public var native_composer_collapseEditor: String { "折りたたむ" }
     public var native_composer_options: String { "オプション" }
+    public var native_composer_oneRow: String { "1行表示" }
+    public var native_composer_fullComposer: String { "すべてのコントロールを表示" }
     public var native_composer_addPhoto: String { "写真を追加" }
     public var native_composer_stop: String { "停止" }
     public var native_composer_send: String { "送信" }

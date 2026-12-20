@@ -2984,6 +2984,8 @@ extension PolishText {
     public var native_composer_expandEditor: String { "Rozwiń" }
     public var native_composer_collapseEditor: String { "Zwiń" }
     public var native_composer_options: String { "Opcje" }
+    public var native_composer_oneRow: String { "Jeden wiersz" }
+    public var native_composer_fullComposer: String { "Pokaż wszystkie elementy sterujące" }
     public var native_composer_addPhoto: String { "Dodaj zdjęcie" }
     public var native_composer_stop: String { "Zatrzymaj" }
     public var native_composer_send: String { "Wyślij" }

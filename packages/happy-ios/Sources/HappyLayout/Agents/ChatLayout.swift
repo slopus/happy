@@ -49,6 +49,9 @@ public struct ChatScreenLayout: Equatable, Sendable {
     public var headerScrim: CGRect
     /// The transcript: the screen top to bottom, less the sides' safe
     /// area, so a phone held sideways keeps its messages off the camera.
+    /// Both sides give up the deeper one's inset (`LayoutInsets.evenSides`),
+    /// so the transcript and the card stay centred on the screen beside an
+    /// iPhone Duo's vertical bar.
     public var list: CGRect
     /// The transcript's insets inside the whole screen.
     public var listTop: CGFloat
@@ -73,8 +76,8 @@ public struct ChatScreenLayout: Equatable, Sendable {
     /// keyboard, up, covers it and the card rides the keyboard as before.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, tabBar: CGFloat = 0, cardHeight: (CGFloat) -> CGFloat) {
         typealias M = Metrics
-        list = safeArea.sides(of: size)
-        let column = ChatColumn(rowWidth: size.width, maxContentWidth: maxContentWidth, sides: safeArea)
+        list = Self.transcript(size: size, safeArea: safeArea)
+        let column = ChatColumn(rowWidth: size.width, maxContentWidth: maxContentWidth, sides: safeArea.evenSides)
         let width = max(0, column.width - 2 * M.paddingH)
         let height = cardHeight(width)
         let foot = min(keyboardTop, size.height - max(safeArea.bottom, tabBar))
@@ -90,6 +93,12 @@ public struct ChatScreenLayout: Equatable, Sendable {
         listTop = safeArea.top
         listBottom = max(0, size.height - card.minY + M.listGap)
         viewport = max(0, size.height - listTop - listBottom)
+    }
+
+    /// Where the transcript stands in a screen `size` with `safeArea`
+    /// (`list`): what its rows are planned at.
+    public static func transcript(size: CGSize, safeArea: LayoutInsets) -> CGRect {
+        safeArea.evenSides.sides(of: size)
     }
 
     /// The least transcript the full card may leave; under it the card is

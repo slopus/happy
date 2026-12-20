@@ -1518,6 +1518,8 @@
   "native.composer.expandEditor": "Desplega",
   "native.composer.collapseEditor": "Replega",
   "native.composer.options": "Opcions",
+  "native.composer.oneRow": "Una fila",
+  "native.composer.fullComposer": "Mostra tots els controls",
   "native.composer.addPhoto": "Afegeix una foto",
   "native.composer.stop": "Atura",
   "native.composer.send": "Envia",

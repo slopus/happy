@@ -2984,6 +2984,8 @@ extension SpanishText {
     public var native_composer_expandEditor: String { "Expandir" }
     public var native_composer_collapseEditor: String { "Contraer" }
     public var native_composer_options: String { "Opciones" }
+    public var native_composer_oneRow: String { "Una fila" }
+    public var native_composer_fullComposer: String { "Mostrar todos los controles" }
     public var native_composer_addPhoto: String { "Añadir foto" }
     public var native_composer_stop: String { "Detener" }
     public var native_composer_send: String { "Enviar" }

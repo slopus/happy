@@ -2984,6 +2984,8 @@ extension SimplifiedChineseText {
     public var native_composer_expandEditor: String { "展开" }
     public var native_composer_collapseEditor: String { "收起" }
     public var native_composer_options: String { "选项" }
+    public var native_composer_oneRow: String { "单行" }
+    public var native_composer_fullComposer: String { "显示全部控件" }
     public var native_composer_addPhoto: String { "添加照片" }
     public var native_composer_stop: String { "停止" }
     public var native_composer_send: String { "发送" }

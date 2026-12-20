@@ -1518,6 +1518,8 @@
   "native.composer.expandEditor": "Expandir",
   "native.composer.collapseEditor": "Recolher",
   "native.composer.options": "Opções",
+  "native.composer.oneRow": "Uma linha",
+  "native.composer.fullComposer": "Mostrar todos os controlos",
   "native.composer.addPhoto": "Adicionar foto",
   "native.composer.stop": "Parar",
   "native.composer.send": "Enviar",

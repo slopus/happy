@@ -2984,6 +2984,8 @@ extension FrenchText {
     public var native_composer_expandEditor: String { "Agrandir" }
     public var native_composer_collapseEditor: String { "Réduire" }
     public var native_composer_options: String { "Options" }
+    public var native_composer_oneRow: String { "Une ligne" }
+    public var native_composer_fullComposer: String { "Afficher toutes les commandes" }
     public var native_composer_addPhoto: String { "Ajouter une photo" }
     public var native_composer_stop: String { "Arrêter" }
     public var native_composer_send: String { "Envoyer" }

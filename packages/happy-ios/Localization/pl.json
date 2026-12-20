@@ -1537,6 +1537,8 @@
   "native.composer.expandEditor": "Rozwiń",
   "native.composer.collapseEditor": "Zwiń",
   "native.composer.options": "Opcje",
+  "native.composer.oneRow": "Jeden wiersz",
+  "native.composer.fullComposer": "Pokaż wszystkie elementy sterujące",
   "native.composer.addPhoto": "Dodaj zdjęcie",
   "native.composer.stop": "Zatrzymaj",
   "native.composer.send": "Wyślij",

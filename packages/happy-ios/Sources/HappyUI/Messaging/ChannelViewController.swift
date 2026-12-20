@@ -523,7 +523,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     // MARK: Transcript
 
     private var transcriptWidth: CGFloat {
-        LayoutInsets(view.safeAreaInsets).sides(of: view.bounds.size).width
+        ChatScreenLayout.transcript(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)).width
     }
 
     private var planKey: ChatPlanner.Key {

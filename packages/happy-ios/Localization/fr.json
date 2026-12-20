@@ -1528,6 +1528,8 @@
   "native.composer.expandEditor": "Agrandir",
   "native.composer.collapseEditor": "Réduire",
   "native.composer.options": "Options",
+  "native.composer.oneRow": "Une ligne",
+  "native.composer.fullComposer": "Afficher toutes les commandes",
   "native.composer.addPhoto": "Ajouter une photo",
   "native.composer.stop": "Arrêter",
   "native.composer.send": "Envoyer",

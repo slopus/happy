@@ -2984,6 +2984,8 @@ extension CatalanText {
     public var native_composer_expandEditor: String { "Desplega" }
     public var native_composer_collapseEditor: String { "Replega" }
     public var native_composer_options: String { "Opcions" }
+    public var native_composer_oneRow: String { "Una fila" }
+    public var native_composer_fullComposer: String { "Mostra tots els controls" }
     public var native_composer_addPhoto: String { "Afegeix una foto" }
     public var native_composer_stop: String { "Atura" }
     public var native_composer_send: String { "Envia" }

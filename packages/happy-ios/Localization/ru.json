@@ -1544,6 +1544,8 @@
   "native.composer.expandEditor": "Развернуть",
   "native.composer.collapseEditor": "Свернуть",
   "native.composer.options": "Параметры",
+  "native.composer.oneRow": "В одну строку",
+  "native.composer.fullComposer": "Показать все элементы",
   "native.composer.addPhoto": "Добавить фото",
   "native.composer.stop": "Остановить",
   "native.composer.send": "Отправить",
