@@ -41,8 +41,9 @@ internal fun TodoView(message: ChatMessage.ToolCallMessage) {
         Column(verticalArrangement = Arrangement.spacedBy(ToolSpec.todoGap)) {
             for (todo in todos) {
                 val completed = todo.status == "completed"
+                val box = if (completed) "☑" else "☐"
                 Text(
-                    text = "${if (completed) "☑" else "☐"} ${todo.content}",
+                    text = "$box ${todo.content}",
                     style = ToolSpec.todoText.copy(textDecoration = if (completed) TextDecoration.LineThrough else null),
                     color = when (todo.status) {
                         "completed" -> ToolSpec.todoCompleted

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalConfiguration
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -413,7 +414,7 @@ private fun ElapsedView(from: Long, modifier: Modifier = Modifier) {
         }
     }
     Text(
-        stringResource(R.string.tool_elapsed_seconds, "%.1f".format(seconds.toDouble())),
+        stringResource(R.string.tool_elapsed_seconds, String.format(LocalConfiguration.current.locales[0], "%.1f", seconds.toDouble())),
         style = ToolSpec.elapsed,
         color = HappyTheme.colors.textSecondary,
         maxLines = 1,
