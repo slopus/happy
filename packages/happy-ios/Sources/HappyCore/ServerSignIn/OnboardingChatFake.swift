@@ -26,6 +26,27 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         /// The first answer is committed but answered 503, as a server
         /// whose reply was lost: the next read shows the item.
         case commitFails = "commitfails"
+        /// v2: options ticked several at a time, with words beside them.
+        case multi
+        /// v2: a picture, a recording and a link under the agent's words.
+        case attachments
+        /// v2: the Chief of Staff's face to pick, as pictures on tiles.
+        case avatar
+        /// v2: done, the terms of use over Complete.
+        case terms
+
+        var v2: Bool { [.multi, .attachments, .avatar, .terms].contains(self) }
+    }
+
+    /// The pictures the v2 scenes show by digest, and what each is, for
+    /// the harness to draw (`media`).
+    public static let pictures: [String: String] = [
+        String(repeating: "a1", count: 32): "calm", String(repeating: "b2", count: 32): "bold",
+        String(repeating: "c3", count: 32): "warm", String(repeating: "d4", count: 32): "tour",
+    ]
+    private static func picture(_ name: String) -> OnboardingChatImage {
+        let digest = pictures.first { $0.value == name }?.key ?? ""
+        return OnboardingChatImage(.media(digest), mime: "image/png", width: name == "tour" ? 1600 : 1024, height: name == "tour" ? 1000 : 1024)
     }
 
     public let scene: Scene
@@ -43,9 +64,13 @@ public actor OnboardingChatFake: OnboardingChatAPI {
     /// Wakes a long-poll when something changes.
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    public init(scene: Scene, named: String = "acme") {
+    /// The chat's media by digest, as the harness draws it (HappyCore draws no pictures).
+    private let media: @Sendable (String) async -> Data?
+
+    public init(scene: Scene, named: String = "acme", media: @escaping @Sendable (String) async -> Data? = { _ in nil }) {
         self.scene = scene
         self.named = named
+        self.media = media
     }
 
     public func createOnboardingChat() async throws -> CloudServer {
@@ -103,19 +128,21 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         return CloudServer(id: temporary.id, name: named, url: "", role: .owner, displayName: named.capitalized)
     }
 
-    /// No media in these scenes.
     public func onboardingChatMedia(_ server: String, digest: String) async throws -> Data {
-        throw CloudAccountError.refused(status: 404, code: nil, message: nil)
+        guard let data = await media(digest) else { throw CloudAccountError.refused(status: 404, code: nil, message: nil) }
+        return data
     }
 
     private func read(after: Int, answer: OnboardingChatAnswer? = nil) -> OnboardingChatRead {
         OnboardingChatRead(status: status, items: Array(items.dropFirst(after)), input: status == .waiting ? input : .none,
-                           awaiting: status == .waiting ? awaiting : nil, server: temporary, cursor: String(items.count), answer: answer)
+                           awaiting: status == .waiting ? awaiting : nil, server: temporary, cursor: String(items.count), answer: answer,
+                           textOpen: scene.v2 ? scene == .multi || scene == .avatar : nil, avatar: scene.v2 ? .happy : nil)
     }
 
     @discardableResult
-    private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil, options: [String]? = nil, replyTo: String? = nil) -> OnboardingChatItem {
-        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option, optionIds: options, replyTo: replyTo)
+    private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil, options: [String]? = nil, replyTo: String? = nil,
+                     attachments: [OnboardingChatAttachment] = []) -> OnboardingChatItem {
+        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option, optionIds: options, replyTo: replyTo, attachments: attachments)
         items.append(item)
         return item
     }
@@ -156,6 +183,34 @@ public actor OnboardingChatFake: OnboardingChatAPI {
             say(.user, "Acme")
             say(.agent, "Thanks. Approve the request on your desktop to go on; I’ll wait here.")
             set(.waiting, .none)
+        case .multi:
+            say(.user, "Acme")
+            say(.agent, "Nice to meet *Acme*. What will your team use Happy for? Pick all that fit.")
+            set(.waiting, .options([
+                .init(id: "code", label: "Writing code"), .init(id: "research", label: "Research"), .init(id: "support", label: "Customer support"),
+                .init(id: "ops", label: "Ops and on-call"), .init(id: "writing", label: "Docs and writing"),
+            ], placeholder: "Or tell me in your words", multiple: true))
+        case .attachments:
+            say(.user, "What can it do?")
+            say(.agent, "Here’s your Chief of Staff at work: it keeps the team’s threads moving, even with your laptop closed. The tour shows a day with it.",
+                attachments: [.image(Self.picture("tour")), .video(URL(string: Self.tour)!, title: "A day with Happy"),
+                              .link(URL(string: "https://happy.engineering/docs")!, title: "How Happy works")])
+            set(.waiting, .options([.init(id: "next", label: "Got it")]))
+        case .avatar:
+            say(.user, "Acme")
+            say(.agent, "What should we call your Chief of Staff?")
+            say(.user, "Juno", replyTo: "m2")
+            say(.agent, "Here are three faces for **Juno**. Pick one, or ask me for more.")
+            set(.waiting, .options([
+                .init(id: "calm", label: "Calm", image: Self.picture("calm")), .init(id: "bold", label: "Bold", image: Self.picture("bold")),
+                .init(id: "warm", label: "Warm", image: Self.picture("warm")), .init(id: "again", label: "Try again"),
+            ], placeholder: "Or describe one"))
+        case .terms:
+            say(.user, "Acme")
+            say(.agent, "Nice to meet *Acme*. How many people will use it?")
+            say(.user, "2–10 people", option: "small")
+            say(.agent, Self.done(named), attachments: Self.terms)
+            set(.completable)
         case .completable:
             say(.user, "Acme")
             say(.agent, "Nice to meet *Acme*. How many people will use it?")
@@ -164,6 +219,10 @@ public actor OnboardingChatFake: OnboardingChatAPI {
             set(.completable)
         }
     }
+
+    /// A recording on the web, for the tour (any https address will do).
+    private static let tour = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4"
+    private static let terms: [OnboardingChatAttachment] = [.link(URL(string: "https://happy.engineering/terms")!, title: "Terms of use")]
 
     private static func done(_ name: String) -> String {
         "All set. Your server is **@\(name)**, with:\n\n- a shared feed for your team\n- agents that keep working with your laptop closed\n\nRead more in the [guide](https://happy.engineering/docs). Tap Complete to open it."
@@ -176,7 +235,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
             say(.agent, "Nice to meet *\(text)*. How many people will use it?")
             set(.waiting, Self.sizes)
         case .option, .options:
-            say(.agent, Self.done(named))
+            say(.agent, Self.done(named), attachments: scene.v2 ? Self.terms : [])
             set(.completable)
         }
     }

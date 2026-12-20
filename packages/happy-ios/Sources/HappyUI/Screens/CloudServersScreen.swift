@@ -2482,6 +2482,15 @@ final class CloudField: UIView {
 /// network stood in for (`CloudFlowDriver.loads`, `creates`, `asks`) and
 /// walked there by the taps a person would make.
 public enum CloudScreensPreview {
+    /// The v2 scenes' pictures by digest (`OnboardingChatFake.pictures`):
+    /// faces from the avatar placeholders' shaders, and a photo for the tour.
+    @Sendable static func chatPicture(_ digest: String) async -> Data? {
+        guard let name = OnboardingChatFake.pictures[digest] else { return nil }
+        let image: UIImage? = if name == "tour" { UIImage.happy("onboarding_tools_ship.jpg") }
+            else { await AvatarPlaceholderImages.image(seed: name + "-juno", side: 256, scale: 2) }
+        return image?.pngData()
+    }
+
     @MainActor
     public static func make(context: AppContext, token: String, screen: String, name: String?,
                             http: any HTTPTransport = NoRedirectURLSessionTransport(), send: Bool = false, code: String? = nil) -> UINavigationController {
@@ -2523,9 +2532,10 @@ public enum CloudScreensPreview {
             driver.loads = { (.home(.init(waitlist: false, servers: [CloudFlowServer(server), temporary], chat: true, chats: [temporary], account: me)), nil) }
             navigation.setViewControllers([welcome, driver.begin()], animated: false)
             listed(.serverTapped(temporary))
-        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails":
+        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails",
+             "chatMulti", "chatAttachments", "chatAvatar", "chatTerms":
             let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
-            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme")
+            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme", media: CloudScreensPreview.chatPicture)
             driver.chatPending = .memory()
             driver.limit = nil
             driver.asks = { _ in
