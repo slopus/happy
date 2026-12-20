@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharing_tasks">Rejoindre les tâches des autres</string>
+    <string name="sharing_surfaces">Rejoindre les documents, listes et calendriers des autres</string>
+    <string name="sharing_footer">Sauf ceux que vous avez quittés. Désactiver cette option conserve ceux que vous avez rejoints.</string>
+    <string name="sharing_update">Mettez à jour le Happy Agent de cette connexion pour modifier cette préférence.</string>
+    <string name="sharing_unsupported">Cette connexion ne fournit pas de paramètres utilisateur.</string>
+</resources>

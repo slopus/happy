@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_context_used">%1$s tokens de contexte utilisés sur %2$s</string>
+    <string name="conversation_context_used_approximate">%1$s tokens de contexte utilisés sur %2$s (approximatif)</string>
+    <string name="conversation_context_pending">En attente de la première mesure du contexte (fenêtre de %1$s tokens)</string>
+    <string name="conversation_context_compacts_at">compactage à %1$s</string>
+    <string name="conversation_context_compact_soon">le compactage approche ; compactez maintenant pour choisir le moment</string>
+    <string name="conversation_context_compact_next">le prochain tour compactera la conversation</string>
+    <string name="conversation_usage_week_limit">Limite hebdomadaire</string>
+    <string name="conversation_usage_session_limit">Limite de session</string>
+    <string name="conversation_usage_left">%1$s · %2$d %% restant</string>
+    <string name="conversation_usage_reached">%1$s atteinte</string>
+</resources>

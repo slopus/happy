@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="team_server_title">Se connecter à un serveur</string>
+    <string name="team_server_checking">Vérification de %1$s…</string>
+    <string name="team_server_continue_with">Continuer avec %1$s</string>
+    <string name="team_server_browser_host">Vous vous connecterez sur %1$s dans votre navigateur.</string>
+    <string name="team_server_waiting">Terminez la connexion dans votre navigateur.</string>
+    <string name="team_server_reopen">Rouvrir le navigateur</string>
+    <string name="team_server_finishing">Connexion…</string>
+    <string name="team_server_name_title">Quel est votre nom ?</string>
+    <string name="team_server_name_detail">Les personnes sur %1$s voient ce nom.</string>
+    <string name="team_server_name_placeholder">Votre nom</string>
+    <string name="team_server_name_failed">Impossible d’enregistrer votre nom. Réessayez.</string>
+    <string name="team_server_failed">Connexion impossible</string>
+    <string name="team_server_try_again">Réessayer</string>
+    <string name="team_server_no_browser">Aucun navigateur ne peut ouvrir la page de connexion.</string>
+    <string name="team_server_error_invalid_address">L’adresse de ce serveur n’est pas une adresse https:// valide.</string>
+    <string name="team_server_error_no_sign_in">Ce serveur ne propose aucune connexion utilisable depuis un téléphone : il ne peut donc pas être ajouté ici. Contactez l’administration de votre serveur.</string>
+    <string name="team_server_error_edge_blocked">Le répartiteur de charge du serveur a bloqué la connexion. Demandez à l’administration de votre serveur d’autoriser /v0/authentication sans connexion.</string>
+    <string name="team_server_error_unreachable">Happy n’a pas pu se connecter. Vérifiez l’adresse et votre connexion.</string>
+    <string name="team_server_error_denied">La connexion a été annulée ou refusée.</string>
+    <string name="team_server_error_expired">Cette connexion a expiré. Réessayez.</string>
+    <string name="team_server_error_invalid_token">Le service de connexion n’a pas renvoyé de jeton utilisable.</string>
+    <string name="team_server_error_rejected">Le serveur n’a pas accepté cette connexion.</string>
+    <string name="team_server_error_sign_in_required">Votre connexion à ce serveur a expiré. Reconnectez-vous.</string>
+    <string name="team_server_sign_in_again">Se reconnecter</string>
+    <string name="team_server_status_signed_out">déconnexion effectuée</string>
+    <string name="team_server_settings_signed_out">Déconnexion effectuée</string>
+    <string name="browser_tunnels_blocked">Le réseau de ce serveur n’autorise pas les aperçus.</string>
+    <string name="team_server_profile_required">Ajoutez votre nom pour continuer à utiliser ce serveur.</string>
+    <string name="team_server_add_name">Ajouter votre nom</string>
+    <string name="happy_link_unknown_title">Impossible d’ouvrir ce lien</string>
+    <string name="happy_link_unknown_server">Ce lien appartient à un serveur Happy auquel vous n’avez pas de connexion active.</string>
+    <string name="happy_link_unknown_cloud_server">Ce lien se trouve sur %1$s, un serveur Happy Cloud non rejoint ou sans connexion active sur ce téléphone.</string>
+    <string name="team_server_code_invalid">Ce code de serveur est inutilisable. Scannez à nouveau le code depuis Happy sur votre ordinateur.</string>
+    <string name="team_server_error_wrong_server">Ce code ne correspond pas au serveur vers lequel il pointe.</string>
+    <string name="team_server_code_path">Ce serveur est configuré sous un chemin d’adresse web, auquel Happy sur Android ne peut pas encore se connecter.</string>
+    <string name="team_server_code_scan_only">Un code de serveur ne fonctionne que scanné. Scannez le code depuis Happy sur votre ordinateur.</string>
+    <string name="team_server_error_cross_origin">Les paramètres de connexion de ce serveur enverraient votre connexion vers un autre site : ils ne peuvent donc pas être utilisés.</string>
+    <string name="team_server_error_wrong_audience">Cette connexion est destinée à un autre serveur.</string>
+    <string name="share_link_copy_task">Copier le lien de la tâche</string>
+    <string name="share_link_copy_bot">Copier le lien du bot</string>
+    <string name="share_link_copy_subtask">Copier le lien de la sous-tâche</string>
+    <string name="share_link_copy_subagent">Copier le lien du sous-agent</string>
+    <string name="share_link_copy_session">Copier le lien de la conversation</string>
+    <string name="share_link_copy_artifact">Copier le lien de l’artefact</string>
+</resources>
