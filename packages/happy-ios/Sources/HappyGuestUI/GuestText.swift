@@ -597,7 +597,7 @@ struct GuestKoreanText: GuestText {
 struct GuestFrenchText: GuestText {
     var intro: String { "Ouvrez l’invitation d’un bot pour commencer à discuter." }
     var message: String { "Message" }
-    func messageAs(name: String) -> String { "Message en tant que \(name)" }
+    func messageAs(name: String) -> String { "Écrire en tant que \(name)" }
     var yourName: String { "Votre nom" }
     var join: String { "Rejoindre" }
     var joinNotice: String { "Toute personne qui rejoint ce lien peut voir cette discussion, y compris les messages précédents.\nLes noms sont choisis par les membres et ne sont pas vérifiés." }
@@ -628,7 +628,7 @@ struct GuestFrenchText: GuestText {
     var expired: String { "Cette invitation a expiré. Demandez un nouveau lien à la personne propriétaire." }
     var revoked: String { "Cette invitation n’est plus disponible." }
     var alreadyUsed: String { "Cette invitation a déjà été utilisée sur un autre appareil." }
-    var offline: String { "Connexion impossible. Vérifiez votre connexion internet. Reconnexion…" }
+    var offline: String { "Connexion impossible. Vérifiez votre connexion Internet. Reconnexion…" }
     var removeFailed: String { "Accès terminé. Impossible de supprimer la session d’invitation enregistrée." }
     var reportSent: String { "Signalement envoyé à la personne propriétaire du bot." }
     var reportFailed: String { "Impossible d’envoyer le signalement. Réessayez." }
