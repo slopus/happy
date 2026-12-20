@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_profile_title">프로필 만들기</string>
+    <string name="cloud_profile_detail">%1$s에서 팀원들에게 보이는 모습입니다.</string>
+    <string name="cloud_profile_change_later">나중에 언제든지 변경할 수 있습니다.</string>
+    <string name="cloud_profile_add_photo">사진 추가</string>
+    <string name="cloud_profile_change_photo">사진 변경</string>
+    <string name="cloud_profile_name_failed">이름을 저장할 수 없습니다. 연결 상태를 확인하고 다시 시도하세요.</string>
+    <string name="cloud_profile_photo_failed">사진을 업로드하지 못했습니다. 나중에 설정 › 프로필에서 추가할 수 있습니다.</string>
+</resources>

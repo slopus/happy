@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_send_failed">메시지를 보내지 못했습니다.</string>
+    <string name="chat_no_messages">아직 메시지가 없습니다</string>
+    <string name="chat_created">%1$s에 생성됨</string>
+    <string name="chat_permissions_in_terminal">권한 요청은 터미널에만 표시됩니다. 앱에서 제어하려면 초기화하거나 메시지를 보내세요.</string>
+    <string name="chat_stop">중지</string>
+    <string name="chat_send">보내기</string>
+    <string name="chat_markdown_image">Markdown 이미지</string>
+    <string name="chat_remove_image">%1$s 제거</string>
+    <string name="chat_add_photo">사진 추가</string>
+    <string name="diff_badge_new">새 파일</string>
+    <string name="diff_badge_deleted">삭제됨</string>
+    <string name="diff_badge_renamed">이름 변경됨</string>
+    <string name="files_no_session_path">세션 경로 없음</string>
+    <string name="files_outside_root">파일이 세션 루트 밖에 있습니다.</string>
+    <string name="files_decode_failed">파일을 디코딩하지 못했습니다</string>
+    <string name="files_diff_failed">diff를 가져오지 못했습니다</string>
+    <string name="files_load_failed">파일을 불러오지 못했습니다</string>
+    <string name="files_contents_match">파일 내용이 비교 기준과 같습니다.</string>
+    <string name="files_truncated">변경된 파일 %2$s개 중 %1$s개를 표시합니다. 전체 목록을 보려면 컴퓨터에서 작업 공간을 여세요.</string>
+    <string name="files_counts_approximate">이 작업 공간의 변경 수는 근사치입니다.</string>
+    <string name="files_conflicted">이 작업 공간에 해결되지 않은 병합 충돌이 있습니다.</string>
+    <string name="files_changes_failed">Happy Agent에서 변경 사항을 불러올 수 없습니다.</string>
+    <string name="files_file_failed">이 파일을 불러올 수 없습니다. 다시 시도하려면 변경 사항을 새로고침하세요.</string>
+    <string name="files_update_agent">이 세션의 변경 사항을 보려면 컴퓨터에서 Happy Agent를 업데이트하세요.</string>
+    <string name="files_no_comparison">이 작업 공간에서는 origin/main과 비교할 수 없습니다.</string>
+    <string name="files_no_details">이 비교에 대한 파일 세부 정보가 없습니다.</string>
+    <string name="link_status_updating">업데이트 중…</string>
+    <string name="link_status_connecting">연결 중…</string>
+    <string name="link_status_waiting_for_network">네트워크 대기 중…</string>
+    <string name="link_status_restarting">에이전트 다시 시작 중…</string>
+    <string name="message_select">선택</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="viewers_title">참여 중인 사람</string>
+    <string name="viewers_show">참여 중인 사람 보기</string>
+    <string name="viewers_here_now">지금 접속 중</string>
+    <string name="viewers_minutes_short">%1$d분</string>
+    <string name="viewers_editing">편집 중</string>
+    <string name="viewers_someone">누군가</string>
+</resources>
