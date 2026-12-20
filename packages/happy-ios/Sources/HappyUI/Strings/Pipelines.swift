@@ -81,6 +81,7 @@ extension Strings {
             if minutes < 24 * 60 { return L.native_pipelines_ago_2(minutes: minutes / 60) }
             let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: now)).day ?? 0
             let formatter = DateFormatter()
+            formatter.locale = AppLocalization.locale
             formatter.calendar = calendar
             formatter.timeZone = calendar.timeZone
             formatter.setLocalizedDateFormatFromTemplate(days < 7 ? "EEE" : "dM")
@@ -257,6 +258,7 @@ extension Strings {
         /// When, exactly: the time today, else the day and time.
         nonisolated static func moment(_ at: Date, now: Date, calendar: Calendar) -> String {
             let formatter = DateFormatter()
+            formatter.locale = AppLocalization.locale
             formatter.calendar = calendar
             formatter.timeZone = calendar.timeZone
             formatter.setLocalizedDateFormatFromTemplate(calendar.isDate(at, inSameDayAs: now) ? "jms" : "MMMdjm")

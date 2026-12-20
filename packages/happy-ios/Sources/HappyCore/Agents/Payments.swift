@@ -193,12 +193,12 @@ public enum Payments {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currency.uppercased()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: "en_US")  // localization: machine (digits only)
         return formatter.maximumFractionDigits
     }
 
     /// An amount as money is read, for example "$25.00", or "$25" `whole`.
-    public static func text(_ money: Money, whole: Bool = false, locale: Locale = .current) -> String {
+    public static func text(_ money: Money, whole: Bool = false, locale: Locale = AppLocalization.locale) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = locale
@@ -211,7 +211,7 @@ public enum Payments {
     }
 
     /// "+$25.00" or "−$1.20".
-    public static func signed(_ money: Money, locale: Locale = .current) -> String {
+    public static func signed(_ money: Money, locale: Locale = AppLocalization.locale) -> String {
         let text = text(Money(minor: abs(money.minor), currency: money.currency), locale: locale)
         return money.minor < 0 ? "−" + text : "+" + text
     }

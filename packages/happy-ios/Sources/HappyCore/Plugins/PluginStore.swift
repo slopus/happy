@@ -542,11 +542,11 @@ extension PluginCatalog {
 
     /// The words shelves are titled with.
     public struct ShelfWords: Sendable {
-        public var installed = "Installed"
-        public var team = "Made by your team"
-        public var results = "Results"
-        public var more = "More plugins"
-        public var all = "All plugins"
+        public var installed = L.native_pluginStore_installed
+        public var team = L.native_pluginStore_madeByYourTeam
+        public var results = L.native_pluginStore_results
+        public var more = L.native_pluginStore_morePlugins
+        public var all = L.native_pluginStore_allPlugins
         public init() {}
     }
 
@@ -556,17 +556,17 @@ extension PluginCatalog {
         public var status = "STATUS"
         public var setup = "SETUP"
         public var pricing = "PRICING"
-        public var madeBy = "MADE BY"
-        public var ready = "Ready"
-        public var readyDetail = "working now"
-        public var needsSetup = "Needs setup"
-        public var needsSetupDetail = "not connected yet"
-        public var setupNone = "None"
-        public var setupNoneDetail = "works right away"
-        public var setupSignIn = "Sign in"
-        public var setupSignInDetail = "connect an account"
-        public var builtIn = "built in"
-        public var yourTeam = "your team"
+        public var madeBy = L.native_pluginStore_madeBy
+        public var ready = L.native_pluginStore_ready
+        public var readyDetail = L.native_pluginStore_workingNow
+        public var needsSetup = L.native_pluginStore_needsSetup
+        public var needsSetupDetail = L.native_pluginStore_notConnectedYet
+        public var setupNone = L.native_pluginStore_none
+        public var setupNoneDetail = L.native_pluginStore_worksRightAway
+        public var setupSignIn = L.native_pluginStore_signIn
+        public var setupSignInDetail = L.native_pluginStore_connectAnAccount
+        public var builtIn = L.native_pluginStore_builtIn
+        public var yourTeam = L.native_pluginStore_yourTeam
         public init() {}
 
         public func abilitiesDetail(_ groups: Int, _ actions: Int) -> String {
@@ -575,17 +575,17 @@ extension PluginCatalog {
 
         public func pricing(_ kind: PluginPricing.Kind) -> String {
             switch kind {
-            case .free: "Free"
-            case .payPerUse: "Pay per use"
-            case .ownAccount: "Your plan"
+            case .free: L.native_pluginStore_free
+            case .payPerUse: L.native_pluginStore_payPerUse
+            case .ownAccount: L.native_pluginStore_yourPlan
             }
         }
 
         public func pricingDetail(_ kind: PluginPricing.Kind) -> String {
             switch kind {
-            case .free: "nothing to pay"
-            case .payPerUse: "from your Happy credits"
-            case .ownAccount: "uses your own account"
+            case .free: L.native_pluginStore_nothingToPay
+            case .payPerUse: L.native_pluginStore_fromYourHappyCredits
+            case .ownAccount: L.native_pluginStore_usesYourOwnAccount
             }
         }
     }

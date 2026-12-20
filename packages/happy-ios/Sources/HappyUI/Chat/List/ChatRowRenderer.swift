@@ -317,6 +317,7 @@ enum ChatRowRenderer {
         case .message(let text): label = text
         case .limitReached(let endsAt):
             let formatter = DateFormatter()
+            formatter.locale = AppLocalization.locale
             formatter.timeStyle = .short
             formatter.dateStyle = .none
             label = words.usageLimitUntil(formatter.string(from: Date(timeIntervalSince1970: TimeInterval(endsAt))))
@@ -666,7 +667,7 @@ struct MarkdownPiece {
                         let pictureFrame = picture.offsetBy(dx: shifted.minX, dy: shifted.minY)
                         var items: [ChatDrawItem] = [.box(ChatBox(frame: pictureFrame, fill: Palette.surfaceHighest, radius: MarkdownLayout.Metrics.imageRadius))]
                         // `accessibilityLabel={alt || 'Markdown image'}`.
-                        if let source { items.append(.webImage(source, frame: pictureFrame, label: alt.isEmpty ? "Markdown image" : alt)) }
+                        if let source { items.append(.webImage(source, frame: pictureFrame, label: alt.isEmpty ? L.native_chat_imageLabel : alt)) }
                         if let caption, let captionFrame {
                             items.append(.text(caption.layout(for: captionFrame), captionFrame.offsetBy(dx: shifted.minX, dy: shifted.minY)))
                         }

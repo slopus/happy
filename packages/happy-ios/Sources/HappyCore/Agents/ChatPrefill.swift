@@ -14,12 +14,12 @@ public struct ChatPrefill: Equatable, Sendable {
         self.prefix = prefix
     }
 
-    public static let agentName = ChatPrefill(prefix: "Change your name to ")
-    public static let agentAvatar = ChatPrefill(prefix: "Change your avatar to ")
+    public static var agentName: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_changeYourNameTo) }
+    public static var agentAvatar: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_changeYourAvatarTo) }
     /// Bots' "+": the team's admin bot makes bots, so the ask goes to it.
-    public static let newBot = ChatPrefill(prefix: "Create a bot that ")
+    public static var newBot: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_createABotThat) }
     /// The empty Automations screen's ask: the Chief of Staff sets one up.
-    public static let newAutomation = ChatPrefill(prefix: "Create an automation that ")
+    public static var newAutomation: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_createAnAutomationThat) }
 
     /// What the composer shows, given the draft the conversation already
     /// had. The draft is kept, two lines under the ask, never dropped and

@@ -2541,7 +2541,7 @@ public enum CloudScreensPreview {
                         try? await Task.sleep(for: .milliseconds(100))
                         guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, chat.text.superview?.alpha == 1 else { continue }
                         try? await Task.sleep(for: .milliseconds(600))
-                        chat.text.text = scene == .invalid ? "Acme!!" : "Acme"
+                        chat.text.text = scene == .invalid ? "Acme!!" : "Acme"  // localization: ignore (preview harness)
                         _ = chat.textFieldShouldReturn(chat.text)
                         return
                     }

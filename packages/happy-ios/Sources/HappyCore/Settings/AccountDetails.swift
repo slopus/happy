@@ -58,13 +58,13 @@ public enum PushTokenText {
             lines.append(current.deviceLabel)
             if let app = current.appLabel { lines.append(app) }
         } else {
-            lines.append("Other device or stale registration")
+            lines.append(L.native_accountDetails_otherDeviceOrStale)
         }
         lines += [
-            "Registered: \(format(token.createdAt))",
-            "Last seen: \(format(token.updatedAt))",
-            "Server ID: \(token.id)",
-            "Token: \(fingerprint(token.token))",
+            L.native_accountDetails_registered(date: format(token.createdAt)),
+            L.native_accountDetails_lastSeen(date: format(token.updatedAt)),
+            L.native_accountDetails_serverId(id: token.id),
+            L.native_accountDetails_token(fingerprint: fingerprint(token.token)),
         ]
         return lines.joined(separator: "\n")
     }
@@ -133,7 +133,7 @@ public struct UsageTotals: Equatable, Sendable {
     }
 
     /// `formatTokens`: 1.23M, 4.5K, or the count.
-    public static func formatTokens(_ tokens: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    public static func formatTokens(_ tokens: Double, locale: Locale = AppLocalization.locale) -> String {
         if tokens >= 1_000_000 { return String(format: "%.2fM", tokens / 1_000_000) }
         if tokens >= 1_000 { return String(format: "%.1fK", tokens / 1_000) }
         let formatter = NumberFormatter()

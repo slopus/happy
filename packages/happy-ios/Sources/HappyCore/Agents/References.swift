@@ -64,7 +64,7 @@ public struct References: Equatable, Sendable {
 
     /// What an agent private to the reader reads as, running words like
     /// the placeholders (desktop's `AGENT_PRIVATE`).
-    public static let privateAgent = "an agent you don't have access to"
+    public static var privateAgent: String { L.native_references_anAgentYouDont }
 
     public enum View: Equatable, Sendable {
         /// Opens: a name to tap. `reading` while an artifact's title is on its way.
@@ -329,7 +329,7 @@ public struct References: Equatable, Sendable {
                 return title.isEmpty ? inert : .text(title)
             case .active(let title, _, _):
                 let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                return .link(title.isEmpty ? "Untitled artifact" : title)
+                return .link(title.isEmpty ? L.native_references_untitledArtifact : title)
             }
         case "agent", "workspace":
             guard let entity = entity(reference) else {
@@ -337,7 +337,7 @@ public struct References: Equatable, Sendable {
                 // desktop's `messageReferencesCreate`: a subagent is named, as "Subagent" untitled.
                 if let title = subagents[reference.id] {
                     let label = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return .text(label.isEmpty ? "Subagent" : label)
+                    return .text(label.isEmpty ? L.native_references_subagent : label)
                 }
                 // Private to the reader, a link whose tap says so (`isPrivate`);
                 // unread, or read as not there, it is what it was.

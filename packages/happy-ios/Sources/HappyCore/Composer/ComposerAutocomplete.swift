@@ -235,27 +235,27 @@ public enum ComposerCommands {
         "hooks", "export", "logout", "login",
     ]
 
-    public static let defaults: [Command] = [
-        Command("compact", "Compact the conversation history"),
-        Command("clear", "Clear the conversation"),
-        Command("goal", "Set a session goal"),
-        Command("mcp", "Show connected MCP servers"),
-        Command("skills", "Show available skills"),
-    ]
+    public static var defaults: [Command] { [
+        Command("compact", L.native_composerAutocomplete_compactTheConversationHistory),
+        Command("clear", L.native_composerAutocomplete_clearTheConversation),
+        Command("goal", L.native_composerAutocomplete_setASessionGoal),
+        Command("mcp", L.native_composerAutocomplete_showConnectedMcpServers),
+        Command("skills", L.native_composerAutocomplete_showAvailableSkills),
+    ] }
 
-    static let descriptions: [String: String] = [
-        "compact": "Compact the conversation history",
-        "goal": "Set a session goal",
-        "help": "Show available commands",
-        "clear": "Clear the conversation",
-        "reset": "Reset the session",
-        "export": "Export conversation",
-        "debug": "Show debug information",
-        "status": "Show connection status",
-        "stop": "Stop current operation",
-        "abort": "Abort current operation",
-        "cancel": "Cancel current operation",
-    ]
+    static var descriptions: [String: String] { [
+        "compact": L.native_composerAutocomplete_compactTheConversationHistory,
+        "goal": L.native_composerAutocomplete_setASessionGoal,
+        "help": L.native_composerAutocomplete_showAvailableCommands,
+        "clear": L.native_composerAutocomplete_clearTheConversation,
+        "reset": L.native_composerAutocomplete_resetTheSession,
+        "export": L.native_composerAutocomplete_exportConversation,
+        "debug": L.native_composerAutocomplete_showDebugInformation,
+        "status": L.native_composerAutocomplete_showConnectionStatus,
+        "stop": L.native_composerAutocomplete_stopCurrentOperation,
+        "abort": L.native_composerAutocomplete_abortCurrentOperation,
+        "cancel": L.native_composerAutocomplete_cancelCurrentOperation,
+    ] }
 
     /// `getCommandsFromSession`: the defaults, then the metadata's
     /// slashCommands and skills, minus the ignored and the repeated.

@@ -50,18 +50,18 @@ public struct ConfigurationChange: Equatable, Sendable {
     public func text(catalog: ModelCatalog?) -> String {
         switch field {
         case .model:
-            return "Model \(Self.modelName(before, catalog)) → \(Self.modelName(after, catalog))"
+            return L.native_configurationChanges_model(from: Self.modelName(before, catalog), to: Self.modelName(after, catalog))
         case .account:
-            guard let from = before.account?.label, let to = after.account?.label else { return "Account changed" }
-            return "Account \(from) → \(to)"
+            guard let from = before.account?.label, let to = after.account?.label else { return L.native_configurationChanges_accountChanged }
+            return L.native_configurationChanges_account(from: from, to: to)
         case .provider:
-            return "Provider selection changed: \(Self.providerName(before.providerId, catalog)) → \(Self.providerName(after.providerId, catalog))"
+            return L.native_configurationChanges_providerChanged(from: Self.providerName(before.providerId, catalog), to: Self.providerName(after.providerId, catalog))
         case .effort:
-            return "Effort \(Self.effortName(before.effort)) → \(Self.effortName(after.effort))"
+            return L.native_configurationChanges_effort(from: Self.effortName(before.effort), to: Self.effortName(after.effort))
         case .permissions:
-            return "Permissions \(Self.permissionName(before.permissionMode)) → \(Self.permissionName(after.permissionMode))"
+            return L.native_configurationChanges_permissions(from: Self.permissionName(before.permissionMode), to: Self.permissionName(after.permissionMode))
         case .speed:
-            return "Speed \(Self.speedName(before, catalog)) → \(Self.speedName(after, catalog))"
+            return L.native_configurationChanges_speed(from: Self.speedName(before, catalog), to: Self.speedName(after, catalog))
         }
     }
 
@@ -79,29 +79,29 @@ public struct ConfigurationChange: Equatable, Sendable {
 
     static func effortName(_ effort: String?) -> String {
         switch effort {
-        case nil, "none": "None"
-        case "minimal": "Minimal"
-        case "low": "Low"
-        case "medium": "Medium"
-        case "high": "High"
-        case "xhigh": "Extra high"
-        case "max": "Maximum"
-        case "ultra": "Ultra"
-        case "persistent": "Persistent"
+        case nil, "none": L.native_configurationChanges_none
+        case "minimal": L.native_configurationChanges_minimal
+        case "low": L.native_configurationChanges_low
+        case "medium": L.native_configurationChanges_medium
+        case "high": L.native_configurationChanges_high
+        case "xhigh": L.native_configurationChanges_extraHigh
+        case "max": L.native_configurationChanges_maximum
+        case "ultra": L.native_configurationChanges_ultra
+        case "persistent": L.native_configurationChanges_persistent
         case let other?: other
         }
     }
 
     static func permissionName(_ mode: String?) -> String {
-        fullAccess(mode) ? "Full access" : "Auto"
+        fullAccess(mode) ? L.native_configurationChanges_fullAccess : L.native_configurationChanges_auto
     }
 
     /// The model's own name for the tier when the catalog has one.
     static func speedName(_ setup: Setup, _ catalog: ModelCatalog?) -> String {
         if let speed = model(setup, catalog)?.speeds.first(where: { $0.id == setup.serviceTier }) { return speed.label }
         switch setup.serviceTier {
-        case nil: return "Default"
-        case "fast": return "Fast"
+        case nil: return L.native_configurationChanges_default
+        case "fast": return L.native_configurationChanges_fast
         case let tier?: return tier
         }
     }

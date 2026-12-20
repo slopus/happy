@@ -190,15 +190,15 @@ public struct SessionDetailActions: Sendable {
     // MARK: Copy
 
     /// Hard-coded in useSessionQuickActions.ts / info.tsx, not in en.ts.
-    public static let botArchiveMessage = "Connect to the bot’s machine to archive it."
-    public static let botDeleteMessage = "Archive the bot instead of deleting its conversation."
+    public static var botArchiveMessage: String { L.native_sessionDetailActions_connectToTheBots }
+    public static var botDeleteMessage: String { L.native_sessionDetailActions_archiveTheBotInstead }
     /// happy-app has no tasks: the bot's words, for a task.
-    public static let taskArchiveMessage = "Connect to the task’s machine to archive it."
-    public static let taskLeaveMessage = "Connect to the task’s machine to leave it."
-    public static let taskDeleteMessage = "A task’s conversation can’t be deleted. Leave the task instead."
-    static let failedToLeaveTask = "Failed to leave task"
-    static let failedToArchiveSession = "Failed to archive session"
-    public static let failedToDeleteSession = "Failed to delete session"
+    public static var taskArchiveMessage: String { L.native_sessionDetailActions_connectToTheTasks }
+    public static var taskLeaveMessage: String { L.native_sessionDetailActions_connectToTheTasks_2 }
+    public static var taskDeleteMessage: String { L.native_sessionDetailActions_aTasksConversationCant }
+    static var failedToLeaveTask: String { L.native_sessionDetailActions_failedToLeaveTask }
+    static var failedToArchiveSession: String { L.native_sessionDetailActions_failedToArchiveSession }
+    public static var failedToDeleteSession: String { L.native_sessionDetailActions_failedToDeleteSession }
 
     static func message(_ error: SessionActionError) -> String? {
         if case .failed(let message) = error, !message.isEmpty { return message }

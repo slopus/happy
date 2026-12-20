@@ -39,7 +39,7 @@ extension Strings {
             case .day(let date):
                 let formatter = DateFormatter()
                 formatter.calendar = calendar
-                formatter.locale = Locale(identifier: "en_US")
+                formatter.locale = AppLocalization.locale
                 formatter.setLocalizedDateFormatFromTemplate(calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd")
                 return formatter.string(from: date)
             }

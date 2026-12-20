@@ -22,7 +22,7 @@ final class BrowseChannelsViewController: SettingsPageViewController {
         super.viewDidLoad()
         view.accessibilityIdentifier = "browse-channels"
         let reload = UIBarButtonItem(image: Glyphs.image("refresh", size: 20), style: .plain, target: self, action: #selector(read))
-        reload.accessibilityLabel = "Reload"
+        reload.accessibilityLabel = L.native_messaging_reload
         navigationItem.rightBarButtonItem = reload
         read()
     }

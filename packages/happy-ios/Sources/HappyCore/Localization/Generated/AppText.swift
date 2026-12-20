@@ -10309,6 +10309,1096 @@ public protocol AppText: Sendable {
     var native_invites_revokeLinkMessage: String { get }
     /// native.teams.peopleCount: ${count} people
     func native_teams_peopleCount(count: Int) -> String
+    /// native.todoLibrary.theComputerRefusedIt: The computer refused it.
+    var native_todoLibrary_theComputerRefusedIt: String { get }
+    /// native.modelLook.original: Original
+    var native_modelLook_original: String { get }
+    /// native.modelLook.clay: Clay
+    var native_modelLook_clay: String { get }
+    /// native.modelLook.wireframe: Wireframe
+    var native_modelLook_wireframe: String { get }
+    /// native.modelLook.normals: Normals
+    var native_modelLook_normals: String { get }
+    /// native.modelLook.studio: Studio
+    var native_modelLook_studio: String { get }
+    /// native.modelLook.soft: Soft
+    var native_modelLook_soft: String { get }
+    /// native.modelLook.dramatic: Dramatic
+    var native_modelLook_dramatic: String { get }
+    /// native.modelLook.rim: Rim
+    var native_modelLook_rim: String { get }
+    /// native.modelLook.headlight: Headlight
+    var native_modelLook_headlight: String { get }
+    /// native.modelLook.none: None
+    var native_modelLook_none: String { get }
+    /// native.modelLook.sky: Sky
+    var native_modelLook_sky: String { get }
+    /// native.modelLook.sunset: Sunset
+    var native_modelLook_sunset: String { get }
+    /// native.modelLook.dusk: Dusk
+    var native_modelLook_dusk: String { get }
+    /// native.modelLook.paper: Paper
+    var native_modelLook_paper: String { get }
+    /// native.messagingRules.you: You
+    var native_messagingRules_you: String { get }
+    /// native.messagingRules.someone: Someone
+    var native_messagingRules_someone: String { get }
+    /// native.messagingRules.joinedTheServer:  joined the server.
+    var native_messagingRules_joinedTheServer: String { get }
+    /// native.messagingRules.leftTheServer:  left the server.
+    var native_messagingRules_leftTheServer: String { get }
+    /// native.messagingRows.channels: Channels
+    var native_messagingRows_channels: String { get }
+    /// native.messagingRows.directMessages: Direct messages
+    var native_messagingRows_directMessages: String { get }
+    /// native.searchShown.todoList: Todo list
+    var native_searchShown_todoList: String { get }
+    /// native.searchShown.document: Document
+    var native_searchShown_document: String { get }
+    /// native.searchShown.calendar: Calendar
+    var native_searchShown_calendar: String { get }
+    /// native.searchShown.vault: Vault
+    var native_searchShown_vault: String { get }
+    /// native.searchShown.systemMonitor: System Monitor
+    var native_searchShown_systemMonitor: String { get }
+    /// native.searchShown.chat: Chat
+    var native_searchShown_chat: String { get }
+    /// native.searchShown.artifact: Artifact
+    var native_searchShown_artifact: String { get }
+    /// native.searchShown.bot: Bot
+    var native_searchShown_bot: String { get }
+    /// native.searchShown.task: Task
+    var native_searchShown_task: String { get }
+    /// native.searchShown.shared: Shared
+    var native_searchShown_shared: String { get }
+    /// native.searchShown.markdown: Markdown
+    var native_searchShown_markdown: String { get }
+    /// native.searchShown.webPage: Web page
+    var native_searchShown_webPage: String { get }
+    /// native.searchShown.image: Image
+    var native_searchShown_image: String { get }
+    /// native.searchShown.imageSeries: Image series
+    var native_searchShown_imageSeries: String { get }
+    /// native.searchShown.video: Video
+    var native_searchShown_video: String { get }
+    /// native.searchShown.file: File
+    var native_searchShown_file: String { get }
+    /// native.searchShown.genUi: Gen UI
+    var native_searchShown_genUi: String { get }
+    /// native.searchShown.subtask: Subtask
+    var native_searchShown_subtask: String { get }
+    /// native.searchShown.automaton: Automaton
+    var native_searchShown_automaton: String { get }
+    /// native.searchShown.done: Done
+    var native_searchShown_done: String { get }
+    /// native.searchShown.agent: Agent
+    var native_searchShown_agent: String { get }
+    /// native.searchShown.spaceJoined: Space · Joined
+    var native_searchShown_spaceJoined: String { get }
+    /// native.searchShown.space: Space
+    var native_searchShown_space: String { get }
+    /// native.searchShown.archived: Archived
+    var native_searchShown_archived: String { get }
+    /// native.searchShown.draft: Draft
+    var native_searchShown_draft: String { get }
+    /// native.searchShown.notJoined: Not joined
+    var native_searchShown_notJoined: String { get }
+    /// native.searchShown.directMessage: Direct message
+    var native_searchShown_directMessage: String { get }
+    /// native.searchShown.channel: Channel
+    var native_searchShown_channel: String { get }
+    /// native.chatPrefill.changeYourNameTo: Change your name to 
+    var native_chatPrefill_changeYourNameTo: String { get }
+    /// native.chatPrefill.changeYourAvatarTo: Change your avatar to 
+    var native_chatPrefill_changeYourAvatarTo: String { get }
+    /// native.chatPrefill.createABotThat: Create a bot that 
+    var native_chatPrefill_createABotThat: String { get }
+    /// native.chatPrefill.createAnAutomationThat: Create an automation that 
+    var native_chatPrefill_createAnAutomationThat: String { get }
+    /// native.failure.somethingWentWrong: Something went wrong.
+    var native_failure_somethingWentWrong: String { get }
+    /// native.references.anAgentYouDont: an agent you don't have access to
+    var native_references_anAgentYouDont: String { get }
+    /// native.references.untitledArtifact: Untitled artifact
+    var native_references_untitledArtifact: String { get }
+    /// native.references.subagent: Subagent
+    var native_references_subagent: String { get }
+    /// native.toolFields.command: Command
+    var native_toolFields_command: String { get }
+    /// native.toolFields.file: File
+    var native_toolFields_file: String { get }
+    /// native.toolFields.folder: Folder
+    var native_toolFields_folder: String { get }
+    /// native.toolFields.path: Path
+    var native_toolFields_path: String { get }
+    /// native.toolFields.workingDirectory: Working directory
+    var native_toolFields_workingDirectory: String { get }
+    /// native.toolFields.url: URL
+    var native_toolFields_url: String { get }
+    /// native.toolFields.linesAfter: Lines after
+    var native_toolFields_linesAfter: String { get }
+    /// native.toolFields.linesBefore: Lines before
+    var native_toolFields_linesBefore: String { get }
+    /// native.toolFields.contextLines: Context lines
+    var native_toolFields_contextLines: String { get }
+    /// native.toolFields.ignoreCase: Ignore case
+    var native_toolFields_ignoreCase: String { get }
+    /// native.toolFields.lineNumbers: Line numbers
+    var native_toolFields_lineNumbers: String { get }
+    /// native.toolFields.timeoutMs: Timeout (ms)
+    var native_toolFields_timeoutMs: String { get }
+    /// native.toolFields.timeout: Timeout
+    var native_toolFields_timeout: String { get }
+    /// native.toolFields.agent: Agent
+    var native_toolFields_agent: String { get }
+    /// native.toolFields.task: Task
+    var native_toolFields_task: String { get }
+    /// native.toolFields.subagentType: Subagent type
+    var native_toolFields_subagentType: String { get }
+    /// native.toolFields.effort: Effort
+    var native_toolFields_effort: String { get }
+    /// native.toolFields.inBackground: In background
+    var native_toolFields_inBackground: String { get }
+    /// native.toolFields.replaceAll: Replace all
+    var native_toolFields_replaceAll: String { get }
+    /// native.toolFields.output: Output
+    var native_toolFields_output: String { get }
+    /// native.toolFields.limit: Limit
+    var native_toolFields_limit: String { get }
+    /// native.toolFields.terminal: Terminal
+    var native_toolFields_terminal: String { get }
+    /// native.toolFields.query: Query
+    var native_toolFields_query: String { get }
+    /// native.toolFields.searched: Searched
+    var native_toolFields_searched: String { get }
+    /// native.toolFields.web: Web
+    var native_toolFields_web: String { get }
+    /// native.toolFields.model: Model
+    var native_toolFields_model: String { get }
+    /// native.toolFields.before: Before
+    var native_toolFields_before: String { get }
+    /// native.toolFields.after: After
+    var native_toolFields_after: String { get }
+    /// native.toolFields.files: Files
+    var native_toolFields_files: String { get }
+    /// native.toolFields.title: Title
+    var native_toolFields_title: String { get }
+    /// native.toolFields.type: Type
+    var native_toolFields_type: String { get }
+    /// native.toolFields.version: Version
+    var native_toolFields_version: String { get }
+    /// native.toolFields.summary: Summary
+    var native_toolFields_summary: String { get }
+    /// native.models.regular: Regular
+    var native_models_regular: String { get }
+    /// native.models.fast: Fast
+    var native_models_fast: String { get }
+    /// native.models.ultrafast: Ultrafast
+    var native_models_ultrafast: String { get }
+    /// native.models.off: Off
+    var native_models_off: String { get }
+    /// native.models.minimal: Minimal
+    var native_models_minimal: String { get }
+    /// native.models.low: Low
+    var native_models_low: String { get }
+    /// native.models.medium: Medium
+    var native_models_medium: String { get }
+    /// native.models.high: High
+    var native_models_high: String { get }
+    /// native.models.extraHigh: Extra High
+    var native_models_extraHigh: String { get }
+    /// native.models.maximum: Maximum
+    var native_models_maximum: String { get }
+    /// native.models.ultra: Ultra
+    var native_models_ultra: String { get }
+    /// native.configurationChanges.accountChanged: Account changed
+    var native_configurationChanges_accountChanged: String { get }
+    /// native.configurationChanges.none: None
+    var native_configurationChanges_none: String { get }
+    /// native.configurationChanges.minimal: Minimal
+    var native_configurationChanges_minimal: String { get }
+    /// native.configurationChanges.low: Low
+    var native_configurationChanges_low: String { get }
+    /// native.configurationChanges.medium: Medium
+    var native_configurationChanges_medium: String { get }
+    /// native.configurationChanges.high: High
+    var native_configurationChanges_high: String { get }
+    /// native.configurationChanges.extraHigh: Extra high
+    var native_configurationChanges_extraHigh: String { get }
+    /// native.configurationChanges.maximum: Maximum
+    var native_configurationChanges_maximum: String { get }
+    /// native.configurationChanges.ultra: Ultra
+    var native_configurationChanges_ultra: String { get }
+    /// native.configurationChanges.persistent: Persistent
+    var native_configurationChanges_persistent: String { get }
+    /// native.configurationChanges.fullAccess: Full access
+    var native_configurationChanges_fullAccess: String { get }
+    /// native.configurationChanges.auto: Auto
+    var native_configurationChanges_auto: String { get }
+    /// native.configurationChanges.default: Default
+    var native_configurationChanges_default: String { get }
+    /// native.configurationChanges.fast: Fast
+    var native_configurationChanges_fast: String { get }
+    /// native.cloudProviders.openaiApiKey: OpenAI API key
+    var native_cloudProviders_openaiApiKey: String { get }
+    /// native.cloudProviders.anthropicApiKey: Anthropic API key
+    var native_cloudProviders_anthropicApiKey: String { get }
+    /// native.cloudProviders.credential: Credential
+    var native_cloudProviders_credential: String { get }
+    /// native.cloudProviders.theSignInCode: The sign-in code expired. Start again.
+    var native_cloudProviders_theSignInCode: String { get }
+    /// native.cloudProviders.theSignInWas: The sign-in was declined on the vendor’s page.
+    var native_cloudProviders_theSignInWas: String { get }
+    /// native.cloudProviders.youNoLongerHave: You no longer have permission to add this provider.
+    var native_cloudProviders_youNoLongerHave: String { get }
+    /// native.cloudProviders.theServerRestartedDuring: The server restarted during the sign-in. Start again.
+    var native_cloudProviders_theServerRestartedDuring: String { get }
+    /// native.cloudProviders.theSignInIs: The sign-in is for a different connection. Finish or cancel it before choosing another connection.
+    var native_cloudProviders_theSignInIs: String { get }
+    /// native.happyReferences.anUnavailableReference: an unavailable reference
+    var native_happyReferences_anUnavailableReference: String { get }
+    /// native.happyReferences.settings: Settings
+    var native_happyReferences_settings: String { get }
+    /// native.happyReferences.spacePreview: Space preview
+    var native_happyReferences_spacePreview: String { get }
+    /// native.happyReferences.space: Space
+    var native_happyReferences_space: String { get }
+    /// native.conversation.newerMessages: Newer messages
+    var native_conversation_newerMessages: String { get }
+    /// native.conversation.couldNotOpenThis: Could not open this conversation on this device.
+    var native_conversation_couldNotOpenThis: String { get }
+    /// native.conversation.couldNotSaveThis: Could not save this message on this device. Retry when storage is available.
+    var native_conversation_couldNotSaveThis: String { get }
+    /// native.conversation.couldNotSaveThis_2: Could not save this message on this device.
+    var native_conversation_couldNotSaveThis_2: String { get }
+    /// native.conversation.couldNotSaveThis_3: Could not save this conversation on this device.
+    var native_conversation_couldNotSaveThis_3: String { get }
+    /// native.search.space: Space
+    var native_search_space: String { get }
+    /// native.search.taskYouHaveNot: Task you have not joined
+    var native_search_taskYouHaveNot: String { get }
+    /// native.search.spaceJoined: Space · Joined
+    var native_search_spaceJoined: String { get }
+    /// native.machineChoice.unknownMachine: Unknown machine
+    var native_machineChoice_unknownMachine: String { get }
+    /// native.newSessionChoices.project: Project
+    var native_newSessionChoices_project: String { get }
+    /// native.newSessionChoices.noWorktree: No worktree
+    var native_newSessionChoices_noWorktree: String { get }
+    /// native.newSessionChoices.createNewWorkspace: Create New Workspace
+    var native_newSessionChoices_createNewWorkspace: String { get }
+    /// native.newSessionChoices.createNewWorktree: Create New Worktree
+    var native_newSessionChoices_createNewWorktree: String { get }
+    /// native.newSessionChoices.main: Main
+    var native_newSessionChoices_main: String { get }
+    /// native.newSessionChoices.nameYourBot: Name your bot
+    var native_newSessionChoices_nameYourBot: String { get }
+    /// native.newSessionChoices.askClaudeCode: Ask Claude Code
+    var native_newSessionChoices_askClaudeCode: String { get }
+    /// native.newSessionChoices.askCodex: Ask Codex
+    var native_newSessionChoices_askCodex: String { get }
+    /// native.newSessionChoices.pleaseSelectAMachine: Please select a machine
+    var native_newSessionChoices_pleaseSelectAMachine: String { get }
+    /// native.newSessionChoices.thisSessionsComputerIs: This session’s computer is not registered with this account, so nothing can start a session on it. Check that Happy is running there and signed in to this accou
+    var native_newSessionChoices_thisSessionsComputerIs: String { get }
+    /// native.newSessionChoices.happyAgentIsNot: Happy Agent is not running on this computer
+    var native_newSessionChoices_happyAgentIsNot: String { get }
+    /// native.newSessionChoices.happyCliIsNot: Happy CLI is not available on your computer. Run `happy daemon start` on your computer, then try again.
+    var native_newSessionChoices_happyCliIsNot: String { get }
+    /// native.newSessionChoices.machineIsOffline: Machine is offline
+    var native_newSessionChoices_machineIsOffline: String { get }
+    /// native.newSessionChoices.happyCliIsOffline: Happy CLI is offline on your computer. Run `happy daemon start` on your computer, then try again.
+    var native_newSessionChoices_happyCliIsOffline: String { get }
+    /// native.newSessionChoices.thisMachineCannotStart: This machine cannot start Happy agent sessions
+    var native_newSessionChoices_thisMachineCannotStart: String { get }
+    /// native.newSessionChoices.happyAgentOnThis: Happy Agent on this computer cannot create bots yet. Update it and try again.
+    var native_newSessionChoices_happyAgentOnThis: String { get }
+    /// native.newSessionChoices.happyAgentOnThis_2: Happy Agent on this computer cannot create tasks yet. Update it and try again.
+    var native_newSessionChoices_happyAgentOnThis_2: String { get }
+    /// native.newSessionChoices.theSelectedAgentConfiguration: The selected agent configuration is unavailable
+    var native_newSessionChoices_theSelectedAgentConfiguration: String { get }
+    /// native.newSessionChoices.onlyHappyAgentKnows: Only Happy Agent knows where this project is, so no other harness can open it. Switch the harness back to Happy Agent, or pick the project’s folder.
+    var native_newSessionChoices_onlyHappyAgentKnows: String { get }
+    /// native.newSessionChoices.theSelectedWorkspaceIs: The selected workspace is unavailable
+    var native_newSessionChoices_theSelectedWorkspaceIs: String { get }
+    /// native.sessionStarter.failedToCreateWorktree: Failed to create worktree
+    var native_sessionStarter_failedToCreateWorktree: String { get }
+    /// native.sessionStarter.theSessionWasCreated: The session was created, but it is still syncing. It should appear shortly.
+    var native_sessionStarter_theSessionWasCreated: String { get }
+    /// native.sessionStarter.failedToStartSession: Failed to start session
+    var native_sessionStarter_failedToStartSession: String { get }
+    /// native.rigSessionCreation.thisMachineIsNot: This machine is not available for Rig session creation.
+    var native_rigSessionCreation_thisMachineIsNot: String { get }
+    /// native.rigSessionCreation.aRigSessionDirectory: A Rig session directory is required.
+    var native_rigSessionCreation_aRigSessionDirectory: String { get }
+    /// native.rigSessionCreation.aRigClientRequest: A Rig client request ID is required.
+    var native_rigSessionCreation_aRigClientRequest: String { get }
+    /// native.rigSessionCreation.theSelectedRigModel: The selected Rig model is unavailable.
+    var native_rigSessionCreation_theSelectedRigModel: String { get }
+    /// native.rigSessionCreation.theSelectedRigPermission: The selected Rig permission mode is unavailable.
+    var native_rigSessionCreation_theSelectedRigPermission: String { get }
+    /// native.rigSessionCreation.theSelectedRigReasoning: The selected Rig reasoning level is unavailable for this model.
+    var native_rigSessionCreation_theSelectedRigReasoning: String { get }
+    /// native.rigSessionCreation.theSelectedHappyAgent: The selected Happy Agent workspace is no longer available.
+    var native_rigSessionCreation_theSelectedHappyAgent: String { get }
+    /// native.worktrees.notAGitRepository: Not a Git repository
+    var native_worktrees_notAGitRepository: String { get }
+    /// native.worktrees.failedToConnectTo: Failed to connect to machine
+    var native_worktrees_failedToConnectTo: String { get }
+    /// native.worktrees.failedToCreateWorktree: Failed to create worktree
+    var native_worktrees_failedToCreateWorktree: String { get }
+    /// native.newSessionScreenModel.selectMachine: Select machine
+    var native_newSessionScreenModel_selectMachine: String { get }
+    /// native.newSessionScreenModel.project: Project
+    var native_newSessionScreenModel_project: String { get }
+    /// native.newSessionScreenModel.createNew: Create New
+    var native_newSessionScreenModel_createNew: String { get }
+    /// native.newSessionScreenModel.newWorktree: new worktree
+    var native_newSessionScreenModel_newWorktree: String { get }
+    /// native.newSessionScreenModel.main: Main
+    var native_newSessionScreenModel_main: String { get }
+    /// native.newSessionScreenModel.noWorktree: no worktree
+    var native_newSessionScreenModel_noWorktree: String { get }
+    /// native.newSessionScreenModel.askCodex: Ask Codex
+    var native_newSessionScreenModel_askCodex: String { get }
+    /// native.newSessionDraft.giveTheBotA: Give the bot a name
+    var native_newSessionDraft_giveTheBotA: String { get }
+    /// native.newSessionDraft.aBotsNameCannot: A bot's name cannot contain line breaks or control characters
+    var native_newSessionDraft_aBotsNameCannot: String { get }
+    /// native.sessionActions.happyAgentOnThis: Happy Agent on this computer cannot leave tasks yet. Update it and try again.
+    var native_sessionActions_happyAgentOnThis: String { get }
+    /// native.sessionReadiness.theMessageWasNot: The message was not sent: this session has not finished syncing. Please try again.
+    var native_sessionReadiness_theMessageWasNot: String { get }
+    /// native.accountDetails.otherDeviceOrStale: Other device or stale registration
+    var native_accountDetails_otherDeviceOrStale: String { get }
+    /// native.agentDefaults.auto: Auto
+    var native_agentDefaults_auto: String { get }
+    /// native.agentDefaults.asksWhenUnsure: asks when unsure
+    var native_agentDefaults_asksWhenUnsure: String { get }
+    /// native.agentDefaults.edits: Edits
+    var native_agentDefaults_edits: String { get }
+    /// native.agentDefaults.editsNoAsking: edits, no asking
+    var native_agentDefaults_editsNoAsking: String { get }
+    /// native.agentDefaults.plan: Plan
+    var native_agentDefaults_plan: String { get }
+    /// native.agentDefaults.planFirst: plan first
+    var native_agentDefaults_planFirst: String { get }
+    /// native.agentDefaults.neverAsks: never asks
+    var native_agentDefaults_neverAsks: String { get }
+    /// native.agentDefaults.default: Default
+    var native_agentDefaults_default: String { get }
+    /// native.agentDefaults.harnessSetting: harness setting
+    var native_agentDefaults_harnessSetting: String { get }
+    /// native.agentDefaults.workspace: Workspace
+    var native_agentDefaults_workspace: String { get }
+    /// native.agentDefaults.sandboxedCanEscalate: sandboxed, can escalate
+    var native_agentDefaults_sandboxedCanEscalate: String { get }
+    /// native.agentDefaults.read: Read
+    var native_agentDefaults_read: String { get }
+    /// native.agentDefaults.noWrites: no writes
+    var native_agentDefaults_noWrites: String { get }
+    /// native.agentDefaults.fullAccess: full access
+    var native_agentDefaults_fullAccess: String { get }
+    /// native.agentDefaults.codexSetting: codex setting
+    var native_agentDefaults_codexSetting: String { get }
+    /// native.agentDefaults.notApplied: not applied
+    var native_agentDefaults_notApplied: String { get }
+    /// native.agentDefaults.agySandbox: agy sandbox
+    var native_agentDefaults_agySandbox: String { get }
+    /// native.agentDefaults.mostCapable: most capable
+    var native_agentDefaults_mostCapable: String { get }
+    /// native.agentDefaults.latestMostCapable: latest & most capable
+    var native_agentDefaults_latestMostCapable: String { get }
+    /// native.agentDefaults.defaultModel: Default model
+    var native_agentDefaults_defaultModel: String { get }
+    /// native.agentDefaults.customModel: custom model
+    var native_agentDefaults_customModel: String { get }
+    /// native.agentDefaults.savedModel: saved model
+    var native_agentDefaults_savedModel: String { get }
+    /// native.settingsPages.loading: Loading
+    var native_settingsPages_loading: String { get }
+    /// native.settingsPages.unavailable: Unavailable
+    var native_settingsPages_unavailable: String { get }
+    /// native.settingsPages.allowed: Allowed
+    var native_settingsPages_allowed: String { get }
+    /// native.settingsPages.denied: Denied
+    var native_settingsPages_denied: String { get }
+    /// native.settingsPages.notRequested: Not requested
+    var native_settingsPages_notRequested: String { get }
+    /// native.settingsPages.checkingPushNotificationPermissions: Checking push notification permissions for this device.
+    var native_settingsPages_checkingPushNotificationPermissions: String { get }
+    /// native.settingsPages.pushNotificationPermissionsAre: Push notification permissions are only managed on mobile devices.
+    var native_settingsPages_pushNotificationPermissionsAre: String { get }
+    /// native.settingsPages.thisDeviceCanReceive: This device can receive push notifications.
+    var native_settingsPages_thisDeviceCanReceive: String { get }
+    /// native.settingsPages.theSystemPromptCan: The system prompt can still be shown again from the app.
+    var native_settingsPages_theSystemPromptCan: String { get }
+    /// native.settingsPages.iosHasStoppedPrompting: iOS has stopped prompting. Open system settings to enable notifications again.
+    var native_settingsPages_iosHasStoppedPrompting: String { get }
+    /// native.settingsPages.pushNotificationPermissionsAre_2: Push notification permissions are only available on iPhone and Android.
+    var native_settingsPages_pushNotificationPermissionsAre_2: String { get }
+    /// native.settingsPages.showsTheSystemPrompt: Shows the system prompt again if iOS still allows it.
+    var native_settingsPages_showsTheSystemPrompt: String { get }
+    /// native.settingsPages.opensSystemSettingsWhen: Opens system settings when iOS will not prompt again.
+    var native_settingsPages_opensSystemSettingsWhen: String { get }
+    /// native.settingsPages.fetchesTheCurrentExpo: Fetches the current Expo token and registers it again.
+    var native_settingsPages_fetchesTheCurrentExpo: String { get }
+    /// native.sidebarArrangementRows.pinnedIcons: Pinned icons
+    var native_sidebarArrangementRows_pinnedIcons: String { get }
+    /// native.sidebarArrangementRows.pinnedList: Pinned list
+    var native_sidebarArrangementRows_pinnedList: String { get }
+    /// native.sidebarRows.untitled: Untitled
+    var native_sidebarRows_untitled: String { get }
+    /// native.sidebarRows.inbox: Inbox
+    var native_sidebarRows_inbox: String { get }
+    /// native.sidebarRows.activity: Activity
+    var native_sidebarRows_activity: String { get }
+    /// native.sidebarRows.artifacts: Artifacts
+    var native_sidebarRows_artifacts: String { get }
+    /// native.sidebarRows.automations: Automations
+    var native_sidebarRows_automations: String { get }
+    /// native.sidebarRows.plugins: Plugins
+    var native_sidebarRows_plugins: String { get }
+    /// native.sidebarRows.pipelines: Pipelines
+    var native_sidebarRows_pipelines: String { get }
+    /// native.sidebarRows.bots: Bots
+    var native_sidebarRows_bots: String { get }
+    /// native.sidebarRows.tasks: Tasks
+    var native_sidebarRows_tasks: String { get }
+    /// native.sidebarRows.recent: Recent
+    var native_sidebarRows_recent: String { get }
+    /// native.sidebarRows.projects: Projects
+    var native_sidebarRows_projects: String { get }
+    /// native.sidebarRows.space: Space
+    var native_sidebarRows_space: String { get }
+    /// native.sidebarRows.automaton: Automaton
+    var native_sidebarRows_automaton: String { get }
+    /// native.syncEngine.couldNotOpenThis: Could not open this connection on this device.
+    var native_syncEngine_couldNotOpenThis: String { get }
+    /// native.syncEngine.yourSignInTo: Your sign-in to this server has ended. Sign in again.
+    var native_syncEngine_yourSignInTo: String { get }
+    /// native.syncEngine.thisDeviceWasDisconnected: This device was disconnected. Pair it again.
+    var native_syncEngine_thisDeviceWasDisconnected: String { get }
+    /// native.syncEngine.thisConnectionBelongsTo: This connection belongs to a different person. Pair it again.
+    var native_syncEngine_thisConnectionBelongsTo: String { get }
+    /// native.sidebarArrangementStore.aSidebarKeepsAt: A sidebar keeps at least one space.
+    var native_sidebarArrangementStore_aSidebarKeepsAt: String { get }
+    /// native.sidebarArrangementStore.theSidebarCouldNot: The sidebar could not be changed.
+    var native_sidebarArrangementStore_theSidebarCouldNot: String { get }
+    /// native.agentConnectionStorage.connecting: Connecting
+    var native_agentConnectionStorage_connecting: String { get }
+    /// native.agentConnectionStorage.connected: Connected
+    var native_agentConnectionStorage_connected: String { get }
+    /// native.agentConnectionStorage.reconnecting: Reconnecting
+    var native_agentConnectionStorage_reconnecting: String { get }
+    /// native.agentConnectionStorage.paused: Paused
+    var native_agentConnectionStorage_paused: String { get }
+    /// native.agentConnectionStorage.pairAgain: Pair again
+    var native_agentConnectionStorage_pairAgain: String { get }
+    /// native.modelModeOptions.default: Default
+    var native_modelModeOptions_default: String { get }
+    /// native.modelModeOptions.claudesDefault: Claude's default
+    var native_modelModeOptions_claudesDefault: String { get }
+    /// native.modelModeOptions.customModel: custom model
+    var native_modelModeOptions_customModel: String { get }
+    /// native.modelModeOptions.savedModel: saved model
+    var native_modelModeOptions_savedModel: String { get }
+    /// native.modelModeOptions.defaultModel: default model
+    var native_modelModeOptions_defaultModel: String { get }
+    /// native.modelModeOptions.unavailableInTheCurrent: Unavailable in the current Happy mode catalog
+    var native_modelModeOptions_unavailableInTheCurrent: String { get }
+    /// native.composerAutocomplete.compactTheConversationHistory: Compact the conversation history
+    var native_composerAutocomplete_compactTheConversationHistory: String { get }
+    /// native.composerAutocomplete.clearTheConversation: Clear the conversation
+    var native_composerAutocomplete_clearTheConversation: String { get }
+    /// native.composerAutocomplete.setASessionGoal: Set a session goal
+    var native_composerAutocomplete_setASessionGoal: String { get }
+    /// native.composerAutocomplete.showConnectedMcpServers: Show connected MCP servers
+    var native_composerAutocomplete_showConnectedMcpServers: String { get }
+    /// native.composerAutocomplete.showAvailableSkills: Show available skills
+    var native_composerAutocomplete_showAvailableSkills: String { get }
+    /// native.composerAutocomplete.showAvailableCommands: Show available commands
+    var native_composerAutocomplete_showAvailableCommands: String { get }
+    /// native.composerAutocomplete.resetTheSession: Reset the session
+    var native_composerAutocomplete_resetTheSession: String { get }
+    /// native.composerAutocomplete.exportConversation: Export conversation
+    var native_composerAutocomplete_exportConversation: String { get }
+    /// native.composerAutocomplete.showDebugInformation: Show debug information
+    var native_composerAutocomplete_showDebugInformation: String { get }
+    /// native.composerAutocomplete.showConnectionStatus: Show connection status
+    var native_composerAutocomplete_showConnectionStatus: String { get }
+    /// native.composerAutocomplete.stopCurrentOperation: Stop current operation
+    var native_composerAutocomplete_stopCurrentOperation: String { get }
+    /// native.composerAutocomplete.abortCurrentOperation: Abort current operation
+    var native_composerAutocomplete_abortCurrentOperation: String { get }
+    /// native.composerAutocomplete.cancelCurrentOperation: Cancel current operation
+    var native_composerAutocomplete_cancelCurrentOperation: String { get }
+    /// native.chatHistory.couldNotLoadMessages: Could not load messages. Try again.
+    var native_chatHistory_couldNotLoadMessages: String { get }
+    /// native.conversationPresentation.you: You
+    var native_conversationPresentation_you: String { get }
+    /// native.conversationPresentation.thinking: Thinking
+    var native_conversationPresentation_thinking: String { get }
+    /// native.conversationPresentation.agent: Agent
+    var native_conversationPresentation_agent: String { get }
+    /// native.conversationPresentation.usageLimitReached: Usage limit reached
+    var native_conversationPresentation_usageLimitReached: String { get }
+    /// native.conversationPresentation.unsupportedMessage: Unsupported message
+    var native_conversationPresentation_unsupportedMessage: String { get }
+    /// native.happyCallsStore.thisCallHasEnded: This call has ended.
+    var native_happyCallsStore_thisCallHasEnded: String { get }
+    /// native.happyCallsStore.youreNoLongerIn: You're no longer in this call.
+    var native_happyCallsStore_youreNoLongerIn: String { get }
+    /// native.happyCallsStore.thisServerDoesntOffer: This server doesn't offer calls.
+    var native_happyCallsStore_thisServerDoesntOffer: String { get }
+    /// native.happyCallsStore.thisChannelIsArchived: This channel is archived, so it can't have calls.
+    var native_happyCallsStore_thisChannelIsArchived: String { get }
+    /// native.happyCallsStore.theCallCouldntBe: The call couldn't be connected. Try again.
+    var native_happyCallsStore_theCallCouldntBe: String { get }
+    /// native.happyCallsStore.voiceCallsAreTurned: Voice calls are turned off on this server.
+    var native_happyCallsStore_voiceCallsAreTurned: String { get }
+    /// native.happyCallsStore.thisCallIsntHere: This call isn't here any more.
+    var native_happyCallsStore_thisCallIsntHere: String { get }
+    /// native.pendingChatLaunch.thisChatIsNo: This chat is no longer waiting to start
+    var native_pendingChatLaunch_thisChatIsNo: String { get }
+    /// native.newSessionSupport.creatingWorkspace: Creating workspace…
+    var native_newSessionSupport_creatingWorkspace: String { get }
+    /// native.newSessionSupport.creatingWorktree: Creating worktree…
+    var native_newSessionSupport_creatingWorktree: String { get }
+    /// native.newSessionSupport.creatingBot: Creating bot…
+    var native_newSessionSupport_creatingBot: String { get }
+    /// native.newSessionSupport.creatingTask: Creating task…
+    var native_newSessionSupport_creatingTask: String { get }
+    /// native.newSessionSupport.openingBot: Opening bot…
+    var native_newSessionSupport_openingBot: String { get }
+    /// native.newSessionSupport.openingTask: Opening task…
+    var native_newSessionSupport_openingTask: String { get }
+    /// native.newSessionSupport.openingSession: Opening session…
+    var native_newSessionSupport_openingSession: String { get }
+    /// native.machineActions.failedToSpawnSession: Failed to spawn session
+    var native_machineActions_failedToSpawnSession: String { get }
+    /// native.machineActions.theMachineAnsweredWith: The machine answered with something Happy could not read.
+    var native_machineActions_theMachineAnsweredWith: String { get }
+    /// native.machineActions.failedToListRewind: Failed to list rewind points
+    var native_machineActions_failedToListRewind: String { get }
+    /// native.machineActions.failedToListCodex: Failed to list Codex rewind points
+    var native_machineActions_failedToListCodex: String { get }
+    /// native.machineActions.failedToForkSession: Failed to fork session
+    var native_machineActions_failedToForkSession: String { get }
+    /// native.machineActions.failedToForkCodex: Failed to fork Codex thread
+    var native_machineActions_failedToForkCodex: String { get }
+    /// native.gitPreview.happyAgentReturnedAn: Happy Agent returned an invalid Git state.
+    var native_gitPreview_happyAgentReturnedAn: String { get }
+    /// native.gitPreview.happyAgentReturnedAn_2: Happy Agent returned an invalid file response.
+    var native_gitPreview_happyAgentReturnedAn_2: String { get }
+    /// native.gitPreview.thisFileHasUnresolved: This file has unresolved conflicts and cannot be previewed.
+    var native_gitPreview_thisFileHasUnresolved: String { get }
+    /// native.gitPreview.submoduleChangesCannotBe: Submodule changes cannot be previewed.
+    var native_gitPreview_submoduleChangesCannotBe: String { get }
+    /// native.gitPreview.thisFileChangedType: This file changed type and cannot be previewed.
+    var native_gitPreview_thisFileChangedType: String { get }
+    /// native.gitPreview.thisFileHasNo: This file has no readable comparison side.
+    var native_gitPreview_thisFileHasNo: String { get }
+    /// native.gitPreview.binaryFileChangesCannot: Binary file changes cannot be previewed.
+    var native_gitPreview_binaryFileChangesCannot: String { get }
+    /// native.gitPreview.imageContentIsEmpty: Image content is empty.
+    var native_gitPreview_imageContentIsEmpty: String { get }
+    /// native.gitPreview.thisFileIsNot: This file is not valid UTF-8 text.
+    var native_gitPreview_thisFileIsNot: String { get }
+    /// native.gitPreview.thisFileContainsBinary: This file contains binary data and cannot be shown as text.
+    var native_gitPreview_thisFileContainsBinary: String { get }
+    /// native.gitPreview.thisFileHasToo: This file has too many lines to preview here.
+    var native_gitPreview_thisFileHasToo: String { get }
+    /// native.workspaceChanges.thisFileIsToo: This file is too large to preview on the phone.
+    var native_workspaceChanges_thisFileIsToo: String { get }
+    /// native.pluginStore.installed: Installed
+    var native_pluginStore_installed: String { get }
+    /// native.pluginStore.madeByYourTeam: Made by your team
+    var native_pluginStore_madeByYourTeam: String { get }
+    /// native.pluginStore.results: Results
+    var native_pluginStore_results: String { get }
+    /// native.pluginStore.morePlugins: More plugins
+    var native_pluginStore_morePlugins: String { get }
+    /// native.pluginStore.allPlugins: All plugins
+    var native_pluginStore_allPlugins: String { get }
+    /// native.pluginStore.madeBy: MADE BY
+    var native_pluginStore_madeBy: String { get }
+    /// native.pluginStore.ready: Ready
+    var native_pluginStore_ready: String { get }
+    /// native.pluginStore.workingNow: working now
+    var native_pluginStore_workingNow: String { get }
+    /// native.pluginStore.needsSetup: Needs setup
+    var native_pluginStore_needsSetup: String { get }
+    /// native.pluginStore.notConnectedYet: not connected yet
+    var native_pluginStore_notConnectedYet: String { get }
+    /// native.pluginStore.none: None
+    var native_pluginStore_none: String { get }
+    /// native.pluginStore.worksRightAway: works right away
+    var native_pluginStore_worksRightAway: String { get }
+    /// native.pluginStore.signIn: Sign in
+    var native_pluginStore_signIn: String { get }
+    /// native.pluginStore.connectAnAccount: connect an account
+    var native_pluginStore_connectAnAccount: String { get }
+    /// native.pluginStore.builtIn: built in
+    var native_pluginStore_builtIn: String { get }
+    /// native.pluginStore.yourTeam: your team
+    var native_pluginStore_yourTeam: String { get }
+    /// native.pluginStore.free: Free
+    var native_pluginStore_free: String { get }
+    /// native.pluginStore.payPerUse: Pay per use
+    var native_pluginStore_payPerUse: String { get }
+    /// native.pluginStore.yourPlan: Your plan
+    var native_pluginStore_yourPlan: String { get }
+    /// native.pluginStore.nothingToPay: nothing to pay
+    var native_pluginStore_nothingToPay: String { get }
+    /// native.pluginStore.fromYourHappyCredits: from your Happy credits
+    var native_pluginStore_fromYourHappyCredits: String { get }
+    /// native.pluginStore.usesYourOwnAccount: uses your own account
+    var native_pluginStore_usesYourOwnAccount: String { get }
+    /// native.networkPath.noNetwork: No network
+    var native_networkPath_noNetwork: String { get }
+    /// native.networkPath.lowDataMode: Low Data Mode
+    var native_networkPath_lowDataMode: String { get }
+    /// native.formPresentation.actionBlockedJoinA: Action blocked: join a private computer
+    var native_formPresentation_actionBlockedJoinA: String { get }
+    /// native.formPresentation.actionBlockedNeedsUnlock: Action blocked: needs unlock
+    var native_formPresentation_actionBlockedNeedsUnlock: String { get }
+    /// native.formPresentation.actionBlockedTheAgent: Action blocked: the agent waits for the review
+    var native_formPresentation_actionBlockedTheAgent: String { get }
+    /// native.formPresentation.actionBlockedTheAgent_2: Action blocked: the agent waits for the secret
+    var native_formPresentation_actionBlockedTheAgent_2: String { get }
+    /// native.formPresentation.theAgentIsWaiting: The agent is waiting for your answer
+    var native_formPresentation_theAgentIsWaiting: String { get }
+    /// native.formPresentation.actionBlockedUntilYou: Action blocked until you answer
+    var native_formPresentation_actionBlockedUntilYou: String { get }
+    /// native.formPresentation.expiring: Expiring…
+    var native_formPresentation_expiring: String { get }
+    /// native.formPresentation.deniedWhenTimeRuns: Denied when time runs out
+    var native_formPresentation_deniedWhenTimeRuns: String { get }
+    /// native.formPresentation.defaultAnswerWhenTime: Default answer when time runs out
+    var native_formPresentation_defaultAnswerWhenTime: String { get }
+    /// native.formPresentation.canceledWhenTimeRuns: Canceled when time runs out
+    var native_formPresentation_canceledWhenTimeRuns: String { get }
+    /// native.formPresentation.expiredDeniedAutomatically: Expired — denied automatically
+    var native_formPresentation_expiredDeniedAutomatically: String { get }
+    /// native.formPresentation.expiredDefaultAnswerUsed: Expired — default answer used
+    var native_formPresentation_expiredDefaultAnswerUsed: String { get }
+    /// native.formPresentation.expired: Expired
+    var native_formPresentation_expired: String { get }
+    /// native.formPresentation.canceled: Canceled
+    var native_formPresentation_canceled: String { get }
+    /// native.formPresentation.replacedByANewer: Replaced by a newer request
+    var native_formPresentation_replacedByANewer: String { get }
+    /// native.formPresentation.answered: Answered
+    var native_formPresentation_answered: String { get }
+    /// native.formPresentation.approved: Approved
+    var native_formPresentation_approved: String { get }
+    /// native.formPresentation.denied: Denied
+    var native_formPresentation_denied: String { get }
+    /// native.formPresentation.applied: Applied
+    var native_formPresentation_applied: String { get }
+    /// native.formPresentation.dismissed: Dismissed
+    var native_formPresentation_dismissed: String { get }
+    /// native.formPresentation.rejected: Rejected
+    var native_formPresentation_rejected: String { get }
+    /// native.formPresentation.saved: Saved
+    var native_formPresentation_saved: String { get }
+    /// native.formPresentation.desktop: Desktop
+    var native_formPresentation_desktop: String { get }
+    /// native.formPresentation.web: Web
+    var native_formPresentation_web: String { get }
+    /// native.formPresentation.anotherDevice: another device
+    var native_formPresentation_anotherDevice: String { get }
+    /// native.legacyChanges.noSessionPath: No session path
+    var native_legacyChanges_noSessionPath: String { get }
+    /// native.legacyChanges.fileIsOutsideThe: File is outside the session root.
+    var native_legacyChanges_fileIsOutsideThe: String { get }
+    /// native.legacyChanges.failedToReadFile: Failed to read file
+    var native_legacyChanges_failedToReadFile: String { get }
+    /// native.legacyChanges.failedToDecodeFile: Failed to decode file
+    var native_legacyChanges_failedToDecodeFile: String { get }
+    /// native.legacyChanges.failedToFetchDiff: Failed to fetch diff
+    var native_legacyChanges_failedToFetchDiff: String { get }
+    /// native.happyAgentChanges.changeCountsAreApproximate: Change counts are approximate for this workspace.
+    var native_happyAgentChanges_changeCountsAreApproximate: String { get }
+    /// native.happyAgentChanges.thisWorkspaceHasUnresolved: This workspace has unresolved merge conflicts.
+    var native_happyAgentChanges_thisWorkspaceHasUnresolved: String { get }
+    /// native.sessionDetailActions.connectToTheBots: Connect to the bot’s machine to archive it.
+    var native_sessionDetailActions_connectToTheBots: String { get }
+    /// native.sessionDetailActions.archiveTheBotInstead: Archive the bot instead of deleting its conversation.
+    var native_sessionDetailActions_archiveTheBotInstead: String { get }
+    /// native.sessionDetailActions.connectToTheTasks: Connect to the task’s machine to archive it.
+    var native_sessionDetailActions_connectToTheTasks: String { get }
+    /// native.sessionDetailActions.connectToTheTasks_2: Connect to the task’s machine to leave it.
+    var native_sessionDetailActions_connectToTheTasks_2: String { get }
+    /// native.sessionDetailActions.aTasksConversationCant: A task’s conversation can’t be deleted. Leave the task instead.
+    var native_sessionDetailActions_aTasksConversationCant: String { get }
+    /// native.sessionDetailActions.failedToLeaveTask: Failed to leave task
+    var native_sessionDetailActions_failedToLeaveTask: String { get }
+    /// native.sessionDetailActions.failedToArchiveSession: Failed to archive session
+    var native_sessionDetailActions_failedToArchiveSession: String { get }
+    /// native.sessionDetailActions.failedToDeleteSession: Failed to delete session
+    var native_sessionDetailActions_failedToDeleteSession: String { get }
+    /// native.sessionInfoModel.thinking: Thinking
+    var native_sessionInfoModel_thinking: String { get }
+    /// native.sessionInfoModel.unknownMachine: unknown machine
+    var native_sessionInfoModel_unknownMachine: String { get }
+    /// native.sessionDetails.disabled: Disabled
+    var native_sessionDetails_disabled: String { get }
+    /// native.sessionDetails.enabled: Enabled
+    var native_sessionDetails_enabled: String { get }
+    /// native.sessionDetails.unknown: Unknown
+    var native_sessionDetails_unknown: String { get }
+    /// native.sessionDetails.provider: Provider
+    var native_sessionDetails_provider: String { get }
+    /// native.nativeSessionModel.selectASignedIn: Select a signed-in session before sending a message.
+    var native_nativeSessionModel_selectASignedIn: String { get }
+    /// native.toolPresentation.changeTitle: Change Title
+    var native_toolPresentation_changeTitle: String { get }
+    /// native.toolTitle.sendShellInput: Send shell input
+    var native_toolTitle_sendShellInput: String { get }
+    /// native.toolTitle.readShellOutput: Read shell output
+    var native_toolTitle_readShellOutput: String { get }
+    /// native.toolTitle.stopShell: Stop shell
+    var native_toolTitle_stopShell: String { get }
+    /// native.toolTitle.shellSession: Shell session
+    var native_toolTitle_shellSession: String { get }
+    /// native.toolTitle.startCollaborator: Start collaborator
+    var native_toolTitle_startCollaborator: String { get }
+    /// native.toolTitle.sendAgentMessage: Send agent message
+    var native_toolTitle_sendAgentMessage: String { get }
+    /// native.toolTitle.interruptAgent: Interrupt agent
+    var native_toolTitle_interruptAgent: String { get }
+    /// native.toolTitle.createTask: Create task
+    var native_toolTitle_createTask: String { get }
+    /// native.toolTitle.listTasks: List tasks
+    var native_toolTitle_listTasks: String { get }
+    /// native.toolTitle.readTask: Read task
+    var native_toolTitle_readTask: String { get }
+    /// native.toolTitle.updateTask: Update task
+    var native_toolTitle_updateTask: String { get }
+    /// native.toolTitle.completeTask: Complete task
+    var native_toolTitle_completeTask: String { get }
+    /// native.toolTitle.removeTask: Remove task
+    var native_toolTitle_removeTask: String { get }
+    /// native.toolTitle.createGoal: Create goal
+    var native_toolTitle_createGoal: String { get }
+    /// native.toolTitle.readGoal: Read goal
+    var native_toolTitle_readGoal: String { get }
+    /// native.toolTitle.updateGoal: Update goal
+    var native_toolTitle_updateGoal: String { get }
+    /// native.toolTitle.clearGoal: Clear goal
+    var native_toolTitle_clearGoal: String { get }
+    /// native.toolTitle.createWorkspace: Create workspace
+    var native_toolTitle_createWorkspace: String { get }
+    /// native.toolTitle.listWorkspaces: List workspaces
+    var native_toolTitle_listWorkspaces: String { get }
+    /// native.toolTitle.readWorkspace: Read workspace
+    var native_toolTitle_readWorkspace: String { get }
+    /// native.toolTitle.renameWorkspace: Rename workspace
+    var native_toolTitle_renameWorkspace: String { get }
+    /// native.toolTitle.archiveWorkspace: Archive workspace
+    var native_toolTitle_archiveWorkspace: String { get }
+    /// native.toolTitle.readBranchMetadata: Read branch metadata
+    var native_toolTitle_readBranchMetadata: String { get }
+    /// native.toolTitle.listProjects: List projects
+    var native_toolTitle_listProjects: String { get }
+    /// native.toolTitle.setProjectAvatar: Set project avatar
+    var native_toolTitle_setProjectAvatar: String { get }
+    /// native.toolTitle.runWorkflow: Run workflow
+    var native_toolTitle_runWorkflow: String { get }
+    /// native.toolTitle.listWorkflows: List workflows
+    var native_toolTitle_listWorkflows: String { get }
+    /// native.toolTitle.checkWorkflow: Check workflow
+    var native_toolTitle_checkWorkflow: String { get }
+    /// native.toolTitle.readWorkflowLogs: Read workflow logs
+    var native_toolTitle_readWorkflowLogs: String { get }
+    /// native.toolTitle.waitForWorkflow: Wait for workflow
+    var native_toolTitle_waitForWorkflow: String { get }
+    /// native.toolTitle.cancelWorkflow: Cancel workflow
+    var native_toolTitle_cancelWorkflow: String { get }
+    /// native.toolTitle.resumeWorkflow: Resume workflow
+    var native_toolTitle_resumeWorkflow: String { get }
+    /// native.toolTitle.wait: Wait
+    var native_toolTitle_wait: String { get }
+    /// native.toolTitle.waitUntil: Wait until
+    var native_toolTitle_waitUntil: String { get }
+    /// native.toolTitle.scheduleMessage: Schedule message
+    var native_toolTitle_scheduleMessage: String { get }
+    /// native.toolTitle.listScheduledMessages: List scheduled messages
+    var native_toolTitle_listScheduledMessages: String { get }
+    /// native.toolTitle.cancelScheduledMessage: Cancel scheduled message
+    var native_toolTitle_cancelScheduledMessage: String { get }
+    /// native.toolTitle.readAnswer: Read answer
+    var native_toolTitle_readAnswer: String { get }
+    /// native.toolTitle.cancelQuestion: Cancel question
+    var native_toolTitle_cancelQuestion: String { get }
+    /// native.toolTitle.checkPresence: Check presence
+    var native_toolTitle_checkPresence: String { get }
+    /// native.toolTitle.listPresenceStates: List presence states
+    var native_toolTitle_listPresenceStates: String { get }
+    /// native.toolTitle.setPresence: Set presence
+    var native_toolTitle_setPresence: String { get }
+    /// native.toolTitle.listSecretReferences: List secret references
+    var native_toolTitle_listSecretReferences: String { get }
+    /// native.toolTitle.readSecretReference: Read secret reference
+    var native_toolTitle_readSecretReference: String { get }
+    /// native.toolTitle.createSecret: Create secret
+    var native_toolTitle_createSecret: String { get }
+    /// native.toolTitle.updateSecret: Update secret
+    var native_toolTitle_updateSecret: String { get }
+    /// native.toolTitle.attachSecret: Attach secret
+    var native_toolTitle_attachSecret: String { get }
+    /// native.toolTitle.detachSecret: Detach secret
+    var native_toolTitle_detachSecret: String { get }
+    /// native.toolTitle.listMcpServers: List MCP servers
+    var native_toolTitle_listMcpServers: String { get }
+    /// native.toolTitle.listMcpTools: List MCP tools
+    var native_toolTitle_listMcpTools: String { get }
+    /// native.toolTitle.listMcpResources: List MCP resources
+    var native_toolTitle_listMcpResources: String { get }
+    /// native.toolTitle.listMcpResourceTemplates: List MCP resource templates
+    var native_toolTitle_listMcpResourceTemplates: String { get }
+    /// native.toolTitle.listMcpPrompts: List MCP prompts
+    var native_toolTitle_listMcpPrompts: String { get }
+    /// native.toolTitle.readMcpResource: Read MCP resource
+    var native_toolTitle_readMcpResource: String { get }
+    /// native.toolTitle.readMcpPrompt: Read MCP prompt
+    var native_toolTitle_readMcpPrompt: String { get }
+    /// native.toolTitle.callMcpTool: Call MCP tool
+    var native_toolTitle_callMcpTool: String { get }
+    /// native.toolTitle.configureMcpServer: Configure MCP server
+    var native_toolTitle_configureMcpServer: String { get }
+    /// native.toolTitle.reloadMcpServers: Reload MCP servers
+    var native_toolTitle_reloadMcpServers: String { get }
+    /// native.toolTitle.listSkills: List skills
+    var native_toolTitle_listSkills: String { get }
+    /// native.toolTitle.readSkill: Read skill
+    var native_toolTitle_readSkill: String { get }
+    /// native.toolTitle.readTokenUsage: Read token usage
+    var native_toolTitle_readTokenUsage: String { get }
+    /// native.toolTitle.readAgentTreeUsage: Read agent-tree usage
+    var native_toolTitle_readAgentTreeUsage: String { get }
+    /// native.toolTitle.readAgentHistory: Read agent history
+    var native_toolTitle_readAgentHistory: String { get }
+    /// native.toolTitle.createBot: Create bot
+    var native_toolTitle_createBot: String { get }
+    /// native.toolTitle.listBots: List bots
+    var native_toolTitle_listBots: String { get }
+    /// native.toolTitle.sendBotMessage: Send bot message
+    var native_toolTitle_sendBotMessage: String { get }
+    /// native.toolTitle.setBotAvatar: Set bot avatar
+    var native_toolTitle_setBotAvatar: String { get }
+    /// native.toolTitle.generateImage: Generate image
+    var native_toolTitle_generateImage: String { get }
+    /// native.toolTitle.generateMusic: Generate music
+    var native_toolTitle_generateMusic: String { get }
+    /// native.toolTitle.analyzeMedia: Analyze media
+    var native_toolTitle_analyzeMedia: String { get }
+    /// native.toolTitle.runJavascript: Run JavaScript
+    var native_toolTitle_runJavascript: String { get }
+    /// native.toolTitle.runPython: Run Python
+    var native_toolTitle_runPython: String { get }
+    /// native.toolTitle.writeFile: Write file
+    var native_toolTitle_writeFile: String { get }
+    /// native.toolTitle.fetchUrl: Fetch URL
+    var native_toolTitle_fetchUrl: String { get }
+    /// native.toolTitle.searchTheWeb: Search the web
+    var native_toolTitle_searchTheWeb: String { get }
+    /// native.failure.signedOut: ${product} isn't signed in. Run `${command}`, then retry.
+    func native_failure_signedOut(product: String, command: String) -> String
+    /// native.failure.authFailed: ${label} couldn't authenticate. Check its sign-in settings, then retry.
+    func native_failure_authFailed(label: String) -> String
+    /// native.failure.usageLimit: ${vendor} usage limit reached.
+    func native_failure_usageLimit(vendor: String) -> String
+    /// native.failure.usageLimitUntil: ${vendor} usage limit reached until ${until}.
+    func native_failure_usageLimitUntil(vendor: String, until: String) -> String
+    /// native.failure.poolOut: Every account in “${pool}” is out of usage.
+    func native_failure_poolOut(pool: String) -> String
+    /// native.failure.poolOutUntil: Every account in “${pool}” is out of usage until ${until}.
+    func native_failure_poolOutUntil(pool: String, until: String) -> String
+    /// native.failure.rateLimited: ${vendor} is rate-limited. Try again in a minute.
+    func native_failure_rateLimited(vendor: String) -> String
+    /// native.failure.overloaded: ${vendor} is overloaded right now. Try again in a moment.
+    func native_failure_overloaded(vendor: String) -> String
+    /// native.failure.unreachable: Couldn't reach ${vendor}. Check your connection, then retry.
+    func native_failure_unreachable(vendor: String) -> String
+    /// native.failure.tooLong: This conversation is too long for ${model}, even after a reset.
+    func native_failure_tooLong(model: String) -> String
+    /// native.failure.turnedOff: ${label} is turned off. Turn it on in Settings, then retry.
+    func native_failure_turnedOff(label: String) -> String
+    /// native.failure.internal: Something went wrong: ${detail}
+    func native_failure_internal(detail: String) -> String
+    /// native.failure.tomorrowAt: tomorrow at ${time}
+    func native_failure_tomorrowAt(time: String) -> String
+    /// native.failure.dayAt: ${day} at ${time}
+    /// - Note: day is a weekday name or a short date
+    func native_failure_dayAt(day: String, time: String) -> String
+    /// native.configurationChanges.providerChanged: Provider selection changed: ${from} → ${to}
+    func native_configurationChanges_providerChanged(from: String, to: String) -> String
+    /// native.cloudProviders.unreachable: ${vendor} couldn’t be reached. Try again.
+    func native_cloudProviders_unreachable(vendor: String) -> String
+    /// native.cloudProviders.refused: ${vendor} didn’t accept the sign-in. Try again.
+    func native_cloudProviders_refused(vendor: String) -> String
+    /// native.happyReferences.unavailableKind: an unavailable ${kind}
+    /// - Note: kind is a raw kind word such as artifact or vault
+    func native_happyReferences_unavailableKind(kind: String) -> String
+    /// native.search.notJoined: ${kind} · not joined
+    func native_search_notJoined(kind: String) -> String
+    /// native.newSessionChoices.notSupportedBy: Not supported by ${agent}
+    func native_newSessionChoices_notSupportedBy(agent: String) -> String
+    /// native.newSessionScreenModel.ask: Ask ${agent}
+    func native_newSessionScreenModel_ask(agent: String) -> String
+    /// native.newSessionDraft.nameTooLong: A bot's name is at most ${max} characters
+    func native_newSessionDraft_nameTooLong(max: Int) -> String
+    /// native.accountDetails.lastSeen: Last seen: ${date}
+    func native_accountDetails_lastSeen(date: String) -> String
+    /// native.accountDetails.serverId: Server ID: ${id}
+    func native_accountDetails_serverId(id: String) -> String
+    /// native.settingsPages.currentToken: Current token ${fingerprint}
+    func native_settingsPages_currentToken(fingerprint: String) -> String
+    /// native.sidebarArrangementStore.tooManySpaces: A sidebar holds at most ${max} spaces.
+    func native_sidebarArrangementStore_tooManySpaces(max: Int) -> String
+    /// native.sidebarArrangementStore.tooManyWidgets: A space holds at most ${max} pinned groups.
+    func native_sidebarArrangementStore_tooManyWidgets(max: Int) -> String
+    /// native.sidebarArrangementStore.tooManyPinned: A pinned group holds at most ${max} items.
+    func native_sidebarArrangementStore_tooManyPinned(max: Int) -> String
+    /// native.newSessionSupport.starting: Starting ${agent}…
+    func native_newSessionSupport_starting(agent: String) -> String
+    /// native.formPresentation.joinComputer: Action blocked: join private computer “${name}”
+    func native_formPresentation_joinComputer(name: String) -> String
+    /// native.formPresentation.needsUnlock: Action blocked: ${what} needs unlock
+    func native_formPresentation_needsUnlock(what: String) -> String
+    /// native.formPresentation.byHappy: ${verb} by Happy
+    /// - Note: verb is Approved, Denied, Answered…
+    func native_formPresentation_byHappy(verb: String) -> String
+    /// native.formPresentation.canceledBecause: Canceled — ${reason}
+    func native_formPresentation_canceledBecause(reason: String) -> String
+    /// native.happyAgentChanges.showing: Showing ${shown} of ${total} changed files. Open the workspace on your computer to see the full list.
+    func native_happyAgentChanges_showing(shown: Int, total: Int) -> String
+    /// native.sessionDetails.tasks: ${running} in progress · ${pending} pending
+    func native_sessionDetails_tasks(running: Int, pending: Int) -> String
+    /// native.toolTitle.stoppingShell: Stopping shell
+    var native_toolTitle_stoppingShell: String { get }
+    /// native.toolTitle.stoppingShellNamed: Stopping shell (${target})
+    func native_toolTitle_stoppingShellNamed(target: String) -> String
+    /// native.toolTitle.readingShell: Reading shell output
+    var native_toolTitle_readingShell: String { get }
+    /// native.toolTitle.readingShellNamed: Reading shell output (${target})
+    func native_toolTitle_readingShellNamed(target: String) -> String
+    /// native.toolTitle.sendingShell: Sending input to shell
+    var native_toolTitle_sendingShell: String { get }
+    /// native.toolTitle.sendingShellNamed: Sending input to shell (${target})
+    func native_toolTitle_sendingShellNamed(target: String) -> String
+    /// native.toolTitle.waitingShell: Waiting for shell output
+    var native_toolTitle_waitingShell: String { get }
+    /// native.toolTitle.waitingShellNamed: Waiting for shell output (${target})
+    func native_toolTitle_waitingShellNamed(target: String) -> String
+    /// native.configurationChanges.model: Model ${from} → ${to}
+    func native_configurationChanges_model(from: String, to: String) -> String
+    /// native.configurationChanges.account: Account ${from} → ${to}
+    func native_configurationChanges_account(from: String, to: String) -> String
+    /// native.configurationChanges.effort: Effort ${from} → ${to}
+    func native_configurationChanges_effort(from: String, to: String) -> String
+    /// native.configurationChanges.permissions: Permissions ${from} → ${to}
+    func native_configurationChanges_permissions(from: String, to: String) -> String
+    /// native.configurationChanges.speed: Speed ${from} → ${to}
+    func native_configurationChanges_speed(from: String, to: String) -> String
+    /// native.accountDetails.registered: Registered: ${date}
+    func native_accountDetails_registered(date: String) -> String
+    /// native.accountDetails.token: Token: ${fingerprint}
+    func native_accountDetails_token(fingerprint: String) -> String
+    /// native.formPresentation.byPerson: ${verb} by ${name}
+    /// - Note: verb is Approved, Denied, Answered…
+    func native_formPresentation_byPerson(verb: String, name: String) -> String
+    /// native.sessionDetails.subagents: ${running} running · ${queued} queued
+    func native_sessionDetails_subagents(running: Int, queued: Int) -> String
+    /// native.sessionDetails.running: ${count} running
+    func native_sessionDetails_running(count: Int) -> String
+    /// native.turns.kindExplore: Explore
+    /// - Note: A kind of tool step, counted in a summary: 'Explore 3 · Read 2'
+    var native_turns_kindExplore: String { get }
+    /// native.turns.kindType: Type
+    /// - Note: A kind of tool step (typing text), counted in a summary
+    var native_turns_kindType: String { get }
+    /// native.turns.kindWait: Wait
+    /// - Note: A kind of tool step, counted in a summary
+    var native_turns_kindWait: String { get }
+    /// native.turns.kindCreate: Create
+    /// - Note: A kind of tool step, counted in a summary
+    var native_turns_kindCreate: String { get }
+    /// native.turns.kindUpdate: Update
+    /// - Note: A kind of tool step, counted in a summary
+    var native_turns_kindUpdate: String { get }
+    /// native.turns.kindsMore: +${count} more
+    func native_turns_kindsMore(count: Int) -> String
+    /// native.library.add: Add
+    /// - Note: Photo picker button, followed by a count: 'Add 2'
+    var native_library_add: String { get }
+    /// native.messaging.reload: Reload
+    var native_messaging_reload: String { get }
+    /// native.chat.saveFailed: The message could not be saved. Your text and attachments are still here.
+    var native_chat_saveFailed: String { get }
+    /// native.settings.hideProjects: Hide projects
+    var native_settings_hideProjects: String { get }
+    /// native.chat.scrollToBottom: Scroll to bottom
+    var native_chat_scrollToBottom: String { get }
+    /// native.chat.imageLabel: Image
+    /// - Note: VoiceOver label of a picture in a message with no description
+    var native_chat_imageLabel: String { get }
+    /// native.pipelineRun.nodeOf: Node ${node} of ${run}
+    /// - Note: Who started a pipeline run: a node of another run
+    func native_pipelineRun_nodeOf(node: String, run: String) -> String
+    /// native.pipelineRun.nodeOfParent: Node ${node} of its parent run
+    func native_pipelineRun_nodeOfParent(node: String) -> String
+    /// native.happyCalls.micOff: Microphone access is off. Turn it on in Settings.
+    var native_happyCalls_micOff: String { get }
+    /// native.happyCalls.micUnavailable: Microphone unavailable. Try again.
+    var native_happyCalls_micUnavailable: String { get }
+    /// native.pairing.title: Link your computer
+    var native_pairing_title: String { get }
+    /// native.pairing.question: Does your computer show the same four emoji, in this order?
+    var native_pairing_question: String { get }
+    /// native.pairing.waiting: Waiting for your computer…
+    var native_pairing_waiting: String { get }
+    /// native.pairing.waitingShort: Waiting
+    var native_pairing_waitingShort: String { get }
+    /// native.pairing.dontMatch: Don’t match
+    var native_pairing_dontMatch: String { get }
+    /// native.pairing.emojiMatch: Emoji match
+    var native_pairing_emojiMatch: String { get }
+    /// native.pairing.connecting: Connecting to your computer…
+    var native_pairing_connecting: String { get }
+    /// native.pairing.onlyIfMatch: Only pair if all four match.
+    var native_pairing_onlyIfMatch: String { get }
+    /// native.pairing.emojiLabel: Verification emoji: ${emoji}
+    /// - Note: VoiceOver label; emoji is a comma-separated list of emoji names
+    func native_pairing_emojiLabel(emoji: String) -> String
+    /// native.pairing.couldNotPair: Could not pair
+    var native_pairing_couldNotPair: String { get }
+    /// native.language.system: System
+    /// - Note: Settings › Language: follow the device's language
+    var native_language_system: String { get }
+    /// native.language.systemFooter: Follows your device’s language: ${language}.
+    /// - Note: language is a language's own name, such as Deutsch or 日本語
+    func native_language_systemFooter(language: String) -> String
+    /// native.language.description: Choose the language Happy uses on this phone. Your choice is also saved to your account, so Happy on your other devices can follow it.
+    var native_language_description: String { get }
+    /// native.modelLook.triangles: ${count} triangles
+    func native_modelLook_triangles(count: Int) -> String
+    /// native.modelLook.points: ${count} points
+    func native_modelLook_points(count: Int) -> String
+    /// native.modelLook.segments: ${count} segments
+    func native_modelLook_segments(count: Int) -> String
+    /// native.monitor.uptimeDays: ${days}d ${hours}h
+    /// - Note: Compact uptime: days and hours
+    func native_monitor_uptimeDays(days: Int, hours: Int) -> String
+    /// native.monitor.uptimeHours: ${hours}h ${minutes}m
+    /// - Note: Compact uptime: hours and minutes
+    func native_monitor_uptimeHours(hours: Int, minutes: Int) -> String
+    /// native.models3d.label: 3D model ${name}
+    /// - Note: VoiceOver label of a 3D model viewer; name is the file name
+    func native_models3d_label(name: String) -> String
 }
 
 extension AppText where Self == EnglishText {
@@ -10336,7 +11426,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(4479)
+        index.reserveCapacity(5015)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -10360,6 +11450,9 @@ extension TranslationCatalog {
         fill20(&index)
         fill21(&index)
         fill22(&index)
+        fill23(&index)
+        fill24(&index)
+        fill25(&index)
         return index
     }()
 
@@ -15500,5 +16593,592 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_teams_peopleCount(count: count)
         }
+        index["native.todoLibrary.theComputerRefusedIt"] = { text, _ in text.native_todoLibrary_theComputerRefusedIt }
+        index["native.modelLook.original"] = { text, _ in text.native_modelLook_original }
+        index["native.modelLook.clay"] = { text, _ in text.native_modelLook_clay }
+        index["native.modelLook.wireframe"] = { text, _ in text.native_modelLook_wireframe }
+        index["native.modelLook.normals"] = { text, _ in text.native_modelLook_normals }
+        index["native.modelLook.studio"] = { text, _ in text.native_modelLook_studio }
+        index["native.modelLook.soft"] = { text, _ in text.native_modelLook_soft }
+        index["native.modelLook.dramatic"] = { text, _ in text.native_modelLook_dramatic }
+        index["native.modelLook.rim"] = { text, _ in text.native_modelLook_rim }
+        index["native.modelLook.headlight"] = { text, _ in text.native_modelLook_headlight }
+        index["native.modelLook.none"] = { text, _ in text.native_modelLook_none }
+        index["native.modelLook.sky"] = { text, _ in text.native_modelLook_sky }
+        index["native.modelLook.sunset"] = { text, _ in text.native_modelLook_sunset }
+        index["native.modelLook.dusk"] = { text, _ in text.native_modelLook_dusk }
+        index["native.modelLook.paper"] = { text, _ in text.native_modelLook_paper }
+        index["native.messagingRules.you"] = { text, _ in text.native_messagingRules_you }
+        index["native.messagingRules.someone"] = { text, _ in text.native_messagingRules_someone }
+        index["native.messagingRules.joinedTheServer"] = { text, _ in text.native_messagingRules_joinedTheServer }
+        index["native.messagingRules.leftTheServer"] = { text, _ in text.native_messagingRules_leftTheServer }
+        index["native.messagingRows.channels"] = { text, _ in text.native_messagingRows_channels }
+        index["native.messagingRows.directMessages"] = { text, _ in text.native_messagingRows_directMessages }
+        index["native.searchShown.todoList"] = { text, _ in text.native_searchShown_todoList }
+        index["native.searchShown.document"] = { text, _ in text.native_searchShown_document }
+        index["native.searchShown.calendar"] = { text, _ in text.native_searchShown_calendar }
+        index["native.searchShown.vault"] = { text, _ in text.native_searchShown_vault }
+        index["native.searchShown.systemMonitor"] = { text, _ in text.native_searchShown_systemMonitor }
+        index["native.searchShown.chat"] = { text, _ in text.native_searchShown_chat }
+        index["native.searchShown.artifact"] = { text, _ in text.native_searchShown_artifact }
+        index["native.searchShown.bot"] = { text, _ in text.native_searchShown_bot }
+        index["native.searchShown.task"] = { text, _ in text.native_searchShown_task }
+        index["native.searchShown.shared"] = { text, _ in text.native_searchShown_shared }
+        index["native.searchShown.markdown"] = { text, _ in text.native_searchShown_markdown }
+        index["native.searchShown.webPage"] = { text, _ in text.native_searchShown_webPage }
+        index["native.searchShown.image"] = { text, _ in text.native_searchShown_image }
+        index["native.searchShown.imageSeries"] = { text, _ in text.native_searchShown_imageSeries }
+        index["native.searchShown.video"] = { text, _ in text.native_searchShown_video }
+        index["native.searchShown.file"] = { text, _ in text.native_searchShown_file }
+        index["native.searchShown.genUi"] = { text, _ in text.native_searchShown_genUi }
+        index["native.searchShown.subtask"] = { text, _ in text.native_searchShown_subtask }
+        index["native.searchShown.automaton"] = { text, _ in text.native_searchShown_automaton }
+        index["native.searchShown.done"] = { text, _ in text.native_searchShown_done }
+        index["native.searchShown.agent"] = { text, _ in text.native_searchShown_agent }
+        index["native.searchShown.spaceJoined"] = { text, _ in text.native_searchShown_spaceJoined }
+        index["native.searchShown.space"] = { text, _ in text.native_searchShown_space }
+        index["native.searchShown.archived"] = { text, _ in text.native_searchShown_archived }
+        index["native.searchShown.draft"] = { text, _ in text.native_searchShown_draft }
+        index["native.searchShown.notJoined"] = { text, _ in text.native_searchShown_notJoined }
+        index["native.searchShown.directMessage"] = { text, _ in text.native_searchShown_directMessage }
+        index["native.searchShown.channel"] = { text, _ in text.native_searchShown_channel }
+        index["native.chatPrefill.changeYourNameTo"] = { text, _ in text.native_chatPrefill_changeYourNameTo }
+        index["native.chatPrefill.changeYourAvatarTo"] = { text, _ in text.native_chatPrefill_changeYourAvatarTo }
+        index["native.chatPrefill.createABotThat"] = { text, _ in text.native_chatPrefill_createABotThat }
+        index["native.chatPrefill.createAnAutomationThat"] = { text, _ in text.native_chatPrefill_createAnAutomationThat }
+        index["native.failure.somethingWentWrong"] = { text, _ in text.native_failure_somethingWentWrong }
+        index["native.references.anAgentYouDont"] = { text, _ in text.native_references_anAgentYouDont }
+        index["native.references.untitledArtifact"] = { text, _ in text.native_references_untitledArtifact }
+        index["native.references.subagent"] = { text, _ in text.native_references_subagent }
+        index["native.toolFields.command"] = { text, _ in text.native_toolFields_command }
+        index["native.toolFields.file"] = { text, _ in text.native_toolFields_file }
+        index["native.toolFields.folder"] = { text, _ in text.native_toolFields_folder }
+        index["native.toolFields.path"] = { text, _ in text.native_toolFields_path }
+        index["native.toolFields.workingDirectory"] = { text, _ in text.native_toolFields_workingDirectory }
+        index["native.toolFields.url"] = { text, _ in text.native_toolFields_url }
+        index["native.toolFields.linesAfter"] = { text, _ in text.native_toolFields_linesAfter }
+        index["native.toolFields.linesBefore"] = { text, _ in text.native_toolFields_linesBefore }
+        index["native.toolFields.contextLines"] = { text, _ in text.native_toolFields_contextLines }
+        index["native.toolFields.ignoreCase"] = { text, _ in text.native_toolFields_ignoreCase }
+        index["native.toolFields.lineNumbers"] = { text, _ in text.native_toolFields_lineNumbers }
+        index["native.toolFields.timeoutMs"] = { text, _ in text.native_toolFields_timeoutMs }
+        index["native.toolFields.timeout"] = { text, _ in text.native_toolFields_timeout }
+        index["native.toolFields.agent"] = { text, _ in text.native_toolFields_agent }
+        index["native.toolFields.task"] = { text, _ in text.native_toolFields_task }
+        index["native.toolFields.subagentType"] = { text, _ in text.native_toolFields_subagentType }
+        index["native.toolFields.effort"] = { text, _ in text.native_toolFields_effort }
+        index["native.toolFields.inBackground"] = { text, _ in text.native_toolFields_inBackground }
+        index["native.toolFields.replaceAll"] = { text, _ in text.native_toolFields_replaceAll }
+        index["native.toolFields.output"] = { text, _ in text.native_toolFields_output }
+        index["native.toolFields.limit"] = { text, _ in text.native_toolFields_limit }
+        index["native.toolFields.terminal"] = { text, _ in text.native_toolFields_terminal }
+        index["native.toolFields.query"] = { text, _ in text.native_toolFields_query }
+        index["native.toolFields.searched"] = { text, _ in text.native_toolFields_searched }
+        index["native.toolFields.web"] = { text, _ in text.native_toolFields_web }
+        index["native.toolFields.model"] = { text, _ in text.native_toolFields_model }
+        index["native.toolFields.before"] = { text, _ in text.native_toolFields_before }
+        index["native.toolFields.after"] = { text, _ in text.native_toolFields_after }
+        index["native.toolFields.files"] = { text, _ in text.native_toolFields_files }
+        index["native.toolFields.title"] = { text, _ in text.native_toolFields_title }
+        index["native.toolFields.type"] = { text, _ in text.native_toolFields_type }
+        index["native.toolFields.version"] = { text, _ in text.native_toolFields_version }
+        index["native.toolFields.summary"] = { text, _ in text.native_toolFields_summary }
+        index["native.models.regular"] = { text, _ in text.native_models_regular }
+        index["native.models.fast"] = { text, _ in text.native_models_fast }
+        index["native.models.ultrafast"] = { text, _ in text.native_models_ultrafast }
+        index["native.models.off"] = { text, _ in text.native_models_off }
+        index["native.models.minimal"] = { text, _ in text.native_models_minimal }
+        index["native.models.low"] = { text, _ in text.native_models_low }
+        index["native.models.medium"] = { text, _ in text.native_models_medium }
+        index["native.models.high"] = { text, _ in text.native_models_high }
+        index["native.models.extraHigh"] = { text, _ in text.native_models_extraHigh }
+        index["native.models.maximum"] = { text, _ in text.native_models_maximum }
+        index["native.models.ultra"] = { text, _ in text.native_models_ultra }
+        index["native.configurationChanges.accountChanged"] = { text, _ in text.native_configurationChanges_accountChanged }
+        index["native.configurationChanges.none"] = { text, _ in text.native_configurationChanges_none }
+        index["native.configurationChanges.minimal"] = { text, _ in text.native_configurationChanges_minimal }
+        index["native.configurationChanges.low"] = { text, _ in text.native_configurationChanges_low }
+        index["native.configurationChanges.medium"] = { text, _ in text.native_configurationChanges_medium }
+        index["native.configurationChanges.high"] = { text, _ in text.native_configurationChanges_high }
+        index["native.configurationChanges.extraHigh"] = { text, _ in text.native_configurationChanges_extraHigh }
+        index["native.configurationChanges.maximum"] = { text, _ in text.native_configurationChanges_maximum }
+        index["native.configurationChanges.ultra"] = { text, _ in text.native_configurationChanges_ultra }
+        index["native.configurationChanges.persistent"] = { text, _ in text.native_configurationChanges_persistent }
+        index["native.configurationChanges.fullAccess"] = { text, _ in text.native_configurationChanges_fullAccess }
+        index["native.configurationChanges.auto"] = { text, _ in text.native_configurationChanges_auto }
+        index["native.configurationChanges.default"] = { text, _ in text.native_configurationChanges_default }
+        index["native.configurationChanges.fast"] = { text, _ in text.native_configurationChanges_fast }
+        index["native.cloudProviders.openaiApiKey"] = { text, _ in text.native_cloudProviders_openaiApiKey }
+        index["native.cloudProviders.anthropicApiKey"] = { text, _ in text.native_cloudProviders_anthropicApiKey }
+        index["native.cloudProviders.credential"] = { text, _ in text.native_cloudProviders_credential }
+        index["native.cloudProviders.theSignInCode"] = { text, _ in text.native_cloudProviders_theSignInCode }
+        index["native.cloudProviders.theSignInWas"] = { text, _ in text.native_cloudProviders_theSignInWas }
+        index["native.cloudProviders.youNoLongerHave"] = { text, _ in text.native_cloudProviders_youNoLongerHave }
+    }
+
+    private static func fill23(_ index: inout [String: Lookup]) {
+        index["native.cloudProviders.theServerRestartedDuring"] = { text, _ in text.native_cloudProviders_theServerRestartedDuring }
+        index["native.cloudProviders.theSignInIs"] = { text, _ in text.native_cloudProviders_theSignInIs }
+        index["native.happyReferences.anUnavailableReference"] = { text, _ in text.native_happyReferences_anUnavailableReference }
+        index["native.happyReferences.settings"] = { text, _ in text.native_happyReferences_settings }
+        index["native.happyReferences.spacePreview"] = { text, _ in text.native_happyReferences_spacePreview }
+        index["native.happyReferences.space"] = { text, _ in text.native_happyReferences_space }
+        index["native.conversation.newerMessages"] = { text, _ in text.native_conversation_newerMessages }
+        index["native.conversation.couldNotOpenThis"] = { text, _ in text.native_conversation_couldNotOpenThis }
+        index["native.conversation.couldNotSaveThis"] = { text, _ in text.native_conversation_couldNotSaveThis }
+        index["native.conversation.couldNotSaveThis_2"] = { text, _ in text.native_conversation_couldNotSaveThis_2 }
+        index["native.conversation.couldNotSaveThis_3"] = { text, _ in text.native_conversation_couldNotSaveThis_3 }
+        index["native.search.space"] = { text, _ in text.native_search_space }
+        index["native.search.taskYouHaveNot"] = { text, _ in text.native_search_taskYouHaveNot }
+        index["native.search.spaceJoined"] = { text, _ in text.native_search_spaceJoined }
+        index["native.machineChoice.unknownMachine"] = { text, _ in text.native_machineChoice_unknownMachine }
+        index["native.newSessionChoices.project"] = { text, _ in text.native_newSessionChoices_project }
+        index["native.newSessionChoices.noWorktree"] = { text, _ in text.native_newSessionChoices_noWorktree }
+        index["native.newSessionChoices.createNewWorkspace"] = { text, _ in text.native_newSessionChoices_createNewWorkspace }
+        index["native.newSessionChoices.createNewWorktree"] = { text, _ in text.native_newSessionChoices_createNewWorktree }
+        index["native.newSessionChoices.main"] = { text, _ in text.native_newSessionChoices_main }
+        index["native.newSessionChoices.nameYourBot"] = { text, _ in text.native_newSessionChoices_nameYourBot }
+        index["native.newSessionChoices.askClaudeCode"] = { text, _ in text.native_newSessionChoices_askClaudeCode }
+        index["native.newSessionChoices.askCodex"] = { text, _ in text.native_newSessionChoices_askCodex }
+        index["native.newSessionChoices.pleaseSelectAMachine"] = { text, _ in text.native_newSessionChoices_pleaseSelectAMachine }
+        index["native.newSessionChoices.thisSessionsComputerIs"] = { text, _ in text.native_newSessionChoices_thisSessionsComputerIs }
+        index["native.newSessionChoices.happyAgentIsNot"] = { text, _ in text.native_newSessionChoices_happyAgentIsNot }
+        index["native.newSessionChoices.happyCliIsNot"] = { text, _ in text.native_newSessionChoices_happyCliIsNot }
+        index["native.newSessionChoices.machineIsOffline"] = { text, _ in text.native_newSessionChoices_machineIsOffline }
+        index["native.newSessionChoices.happyCliIsOffline"] = { text, _ in text.native_newSessionChoices_happyCliIsOffline }
+        index["native.newSessionChoices.thisMachineCannotStart"] = { text, _ in text.native_newSessionChoices_thisMachineCannotStart }
+        index["native.newSessionChoices.happyAgentOnThis"] = { text, _ in text.native_newSessionChoices_happyAgentOnThis }
+        index["native.newSessionChoices.happyAgentOnThis_2"] = { text, _ in text.native_newSessionChoices_happyAgentOnThis_2 }
+        index["native.newSessionChoices.theSelectedAgentConfiguration"] = { text, _ in text.native_newSessionChoices_theSelectedAgentConfiguration }
+        index["native.newSessionChoices.onlyHappyAgentKnows"] = { text, _ in text.native_newSessionChoices_onlyHappyAgentKnows }
+        index["native.newSessionChoices.theSelectedWorkspaceIs"] = { text, _ in text.native_newSessionChoices_theSelectedWorkspaceIs }
+        index["native.sessionStarter.failedToCreateWorktree"] = { text, _ in text.native_sessionStarter_failedToCreateWorktree }
+        index["native.sessionStarter.theSessionWasCreated"] = { text, _ in text.native_sessionStarter_theSessionWasCreated }
+        index["native.sessionStarter.failedToStartSession"] = { text, _ in text.native_sessionStarter_failedToStartSession }
+        index["native.rigSessionCreation.thisMachineIsNot"] = { text, _ in text.native_rigSessionCreation_thisMachineIsNot }
+        index["native.rigSessionCreation.aRigSessionDirectory"] = { text, _ in text.native_rigSessionCreation_aRigSessionDirectory }
+        index["native.rigSessionCreation.aRigClientRequest"] = { text, _ in text.native_rigSessionCreation_aRigClientRequest }
+        index["native.rigSessionCreation.theSelectedRigModel"] = { text, _ in text.native_rigSessionCreation_theSelectedRigModel }
+        index["native.rigSessionCreation.theSelectedRigPermission"] = { text, _ in text.native_rigSessionCreation_theSelectedRigPermission }
+        index["native.rigSessionCreation.theSelectedRigReasoning"] = { text, _ in text.native_rigSessionCreation_theSelectedRigReasoning }
+        index["native.rigSessionCreation.theSelectedHappyAgent"] = { text, _ in text.native_rigSessionCreation_theSelectedHappyAgent }
+        index["native.worktrees.notAGitRepository"] = { text, _ in text.native_worktrees_notAGitRepository }
+        index["native.worktrees.failedToConnectTo"] = { text, _ in text.native_worktrees_failedToConnectTo }
+        index["native.worktrees.failedToCreateWorktree"] = { text, _ in text.native_worktrees_failedToCreateWorktree }
+        index["native.newSessionScreenModel.selectMachine"] = { text, _ in text.native_newSessionScreenModel_selectMachine }
+        index["native.newSessionScreenModel.project"] = { text, _ in text.native_newSessionScreenModel_project }
+        index["native.newSessionScreenModel.createNew"] = { text, _ in text.native_newSessionScreenModel_createNew }
+        index["native.newSessionScreenModel.newWorktree"] = { text, _ in text.native_newSessionScreenModel_newWorktree }
+        index["native.newSessionScreenModel.main"] = { text, _ in text.native_newSessionScreenModel_main }
+        index["native.newSessionScreenModel.noWorktree"] = { text, _ in text.native_newSessionScreenModel_noWorktree }
+        index["native.newSessionScreenModel.askCodex"] = { text, _ in text.native_newSessionScreenModel_askCodex }
+        index["native.newSessionDraft.giveTheBotA"] = { text, _ in text.native_newSessionDraft_giveTheBotA }
+        index["native.newSessionDraft.aBotsNameCannot"] = { text, _ in text.native_newSessionDraft_aBotsNameCannot }
+        index["native.sessionActions.happyAgentOnThis"] = { text, _ in text.native_sessionActions_happyAgentOnThis }
+        index["native.sessionReadiness.theMessageWasNot"] = { text, _ in text.native_sessionReadiness_theMessageWasNot }
+        index["native.accountDetails.otherDeviceOrStale"] = { text, _ in text.native_accountDetails_otherDeviceOrStale }
+        index["native.agentDefaults.auto"] = { text, _ in text.native_agentDefaults_auto }
+        index["native.agentDefaults.asksWhenUnsure"] = { text, _ in text.native_agentDefaults_asksWhenUnsure }
+        index["native.agentDefaults.edits"] = { text, _ in text.native_agentDefaults_edits }
+        index["native.agentDefaults.editsNoAsking"] = { text, _ in text.native_agentDefaults_editsNoAsking }
+        index["native.agentDefaults.plan"] = { text, _ in text.native_agentDefaults_plan }
+        index["native.agentDefaults.planFirst"] = { text, _ in text.native_agentDefaults_planFirst }
+        index["native.agentDefaults.neverAsks"] = { text, _ in text.native_agentDefaults_neverAsks }
+        index["native.agentDefaults.default"] = { text, _ in text.native_agentDefaults_default }
+        index["native.agentDefaults.harnessSetting"] = { text, _ in text.native_agentDefaults_harnessSetting }
+        index["native.agentDefaults.workspace"] = { text, _ in text.native_agentDefaults_workspace }
+        index["native.agentDefaults.sandboxedCanEscalate"] = { text, _ in text.native_agentDefaults_sandboxedCanEscalate }
+        index["native.agentDefaults.read"] = { text, _ in text.native_agentDefaults_read }
+        index["native.agentDefaults.noWrites"] = { text, _ in text.native_agentDefaults_noWrites }
+        index["native.agentDefaults.fullAccess"] = { text, _ in text.native_agentDefaults_fullAccess }
+        index["native.agentDefaults.codexSetting"] = { text, _ in text.native_agentDefaults_codexSetting }
+        index["native.agentDefaults.notApplied"] = { text, _ in text.native_agentDefaults_notApplied }
+        index["native.agentDefaults.agySandbox"] = { text, _ in text.native_agentDefaults_agySandbox }
+        index["native.agentDefaults.mostCapable"] = { text, _ in text.native_agentDefaults_mostCapable }
+        index["native.agentDefaults.latestMostCapable"] = { text, _ in text.native_agentDefaults_latestMostCapable }
+        index["native.agentDefaults.defaultModel"] = { text, _ in text.native_agentDefaults_defaultModel }
+        index["native.agentDefaults.customModel"] = { text, _ in text.native_agentDefaults_customModel }
+        index["native.agentDefaults.savedModel"] = { text, _ in text.native_agentDefaults_savedModel }
+        index["native.settingsPages.loading"] = { text, _ in text.native_settingsPages_loading }
+        index["native.settingsPages.unavailable"] = { text, _ in text.native_settingsPages_unavailable }
+        index["native.settingsPages.allowed"] = { text, _ in text.native_settingsPages_allowed }
+        index["native.settingsPages.denied"] = { text, _ in text.native_settingsPages_denied }
+        index["native.settingsPages.notRequested"] = { text, _ in text.native_settingsPages_notRequested }
+        index["native.settingsPages.checkingPushNotificationPermissions"] = { text, _ in text.native_settingsPages_checkingPushNotificationPermissions }
+        index["native.settingsPages.pushNotificationPermissionsAre"] = { text, _ in text.native_settingsPages_pushNotificationPermissionsAre }
+        index["native.settingsPages.thisDeviceCanReceive"] = { text, _ in text.native_settingsPages_thisDeviceCanReceive }
+        index["native.settingsPages.theSystemPromptCan"] = { text, _ in text.native_settingsPages_theSystemPromptCan }
+        index["native.settingsPages.iosHasStoppedPrompting"] = { text, _ in text.native_settingsPages_iosHasStoppedPrompting }
+        index["native.settingsPages.pushNotificationPermissionsAre_2"] = { text, _ in text.native_settingsPages_pushNotificationPermissionsAre_2 }
+        index["native.settingsPages.showsTheSystemPrompt"] = { text, _ in text.native_settingsPages_showsTheSystemPrompt }
+        index["native.settingsPages.opensSystemSettingsWhen"] = { text, _ in text.native_settingsPages_opensSystemSettingsWhen }
+        index["native.settingsPages.fetchesTheCurrentExpo"] = { text, _ in text.native_settingsPages_fetchesTheCurrentExpo }
+        index["native.sidebarArrangementRows.pinnedIcons"] = { text, _ in text.native_sidebarArrangementRows_pinnedIcons }
+        index["native.sidebarArrangementRows.pinnedList"] = { text, _ in text.native_sidebarArrangementRows_pinnedList }
+        index["native.sidebarRows.untitled"] = { text, _ in text.native_sidebarRows_untitled }
+        index["native.sidebarRows.inbox"] = { text, _ in text.native_sidebarRows_inbox }
+        index["native.sidebarRows.activity"] = { text, _ in text.native_sidebarRows_activity }
+        index["native.sidebarRows.artifacts"] = { text, _ in text.native_sidebarRows_artifacts }
+        index["native.sidebarRows.automations"] = { text, _ in text.native_sidebarRows_automations }
+        index["native.sidebarRows.plugins"] = { text, _ in text.native_sidebarRows_plugins }
+        index["native.sidebarRows.pipelines"] = { text, _ in text.native_sidebarRows_pipelines }
+        index["native.sidebarRows.bots"] = { text, _ in text.native_sidebarRows_bots }
+        index["native.sidebarRows.tasks"] = { text, _ in text.native_sidebarRows_tasks }
+        index["native.sidebarRows.recent"] = { text, _ in text.native_sidebarRows_recent }
+        index["native.sidebarRows.projects"] = { text, _ in text.native_sidebarRows_projects }
+        index["native.sidebarRows.space"] = { text, _ in text.native_sidebarRows_space }
+        index["native.sidebarRows.automaton"] = { text, _ in text.native_sidebarRows_automaton }
+        index["native.syncEngine.couldNotOpenThis"] = { text, _ in text.native_syncEngine_couldNotOpenThis }
+        index["native.syncEngine.yourSignInTo"] = { text, _ in text.native_syncEngine_yourSignInTo }
+        index["native.syncEngine.thisDeviceWasDisconnected"] = { text, _ in text.native_syncEngine_thisDeviceWasDisconnected }
+        index["native.syncEngine.thisConnectionBelongsTo"] = { text, _ in text.native_syncEngine_thisConnectionBelongsTo }
+        index["native.sidebarArrangementStore.aSidebarKeepsAt"] = { text, _ in text.native_sidebarArrangementStore_aSidebarKeepsAt }
+        index["native.sidebarArrangementStore.theSidebarCouldNot"] = { text, _ in text.native_sidebarArrangementStore_theSidebarCouldNot }
+        index["native.agentConnectionStorage.connecting"] = { text, _ in text.native_agentConnectionStorage_connecting }
+        index["native.agentConnectionStorage.connected"] = { text, _ in text.native_agentConnectionStorage_connected }
+        index["native.agentConnectionStorage.reconnecting"] = { text, _ in text.native_agentConnectionStorage_reconnecting }
+        index["native.agentConnectionStorage.paused"] = { text, _ in text.native_agentConnectionStorage_paused }
+        index["native.agentConnectionStorage.pairAgain"] = { text, _ in text.native_agentConnectionStorage_pairAgain }
+        index["native.modelModeOptions.default"] = { text, _ in text.native_modelModeOptions_default }
+        index["native.modelModeOptions.claudesDefault"] = { text, _ in text.native_modelModeOptions_claudesDefault }
+        index["native.modelModeOptions.customModel"] = { text, _ in text.native_modelModeOptions_customModel }
+        index["native.modelModeOptions.savedModel"] = { text, _ in text.native_modelModeOptions_savedModel }
+        index["native.modelModeOptions.defaultModel"] = { text, _ in text.native_modelModeOptions_defaultModel }
+        index["native.modelModeOptions.unavailableInTheCurrent"] = { text, _ in text.native_modelModeOptions_unavailableInTheCurrent }
+        index["native.composerAutocomplete.compactTheConversationHistory"] = { text, _ in text.native_composerAutocomplete_compactTheConversationHistory }
+        index["native.composerAutocomplete.clearTheConversation"] = { text, _ in text.native_composerAutocomplete_clearTheConversation }
+        index["native.composerAutocomplete.setASessionGoal"] = { text, _ in text.native_composerAutocomplete_setASessionGoal }
+        index["native.composerAutocomplete.showConnectedMcpServers"] = { text, _ in text.native_composerAutocomplete_showConnectedMcpServers }
+        index["native.composerAutocomplete.showAvailableSkills"] = { text, _ in text.native_composerAutocomplete_showAvailableSkills }
+        index["native.composerAutocomplete.showAvailableCommands"] = { text, _ in text.native_composerAutocomplete_showAvailableCommands }
+        index["native.composerAutocomplete.resetTheSession"] = { text, _ in text.native_composerAutocomplete_resetTheSession }
+        index["native.composerAutocomplete.exportConversation"] = { text, _ in text.native_composerAutocomplete_exportConversation }
+        index["native.composerAutocomplete.showDebugInformation"] = { text, _ in text.native_composerAutocomplete_showDebugInformation }
+        index["native.composerAutocomplete.showConnectionStatus"] = { text, _ in text.native_composerAutocomplete_showConnectionStatus }
+        index["native.composerAutocomplete.stopCurrentOperation"] = { text, _ in text.native_composerAutocomplete_stopCurrentOperation }
+        index["native.composerAutocomplete.abortCurrentOperation"] = { text, _ in text.native_composerAutocomplete_abortCurrentOperation }
+        index["native.composerAutocomplete.cancelCurrentOperation"] = { text, _ in text.native_composerAutocomplete_cancelCurrentOperation }
+        index["native.chatHistory.couldNotLoadMessages"] = { text, _ in text.native_chatHistory_couldNotLoadMessages }
+        index["native.conversationPresentation.you"] = { text, _ in text.native_conversationPresentation_you }
+        index["native.conversationPresentation.thinking"] = { text, _ in text.native_conversationPresentation_thinking }
+        index["native.conversationPresentation.agent"] = { text, _ in text.native_conversationPresentation_agent }
+        index["native.conversationPresentation.usageLimitReached"] = { text, _ in text.native_conversationPresentation_usageLimitReached }
+        index["native.conversationPresentation.unsupportedMessage"] = { text, _ in text.native_conversationPresentation_unsupportedMessage }
+        index["native.happyCallsStore.thisCallHasEnded"] = { text, _ in text.native_happyCallsStore_thisCallHasEnded }
+        index["native.happyCallsStore.youreNoLongerIn"] = { text, _ in text.native_happyCallsStore_youreNoLongerIn }
+        index["native.happyCallsStore.thisServerDoesntOffer"] = { text, _ in text.native_happyCallsStore_thisServerDoesntOffer }
+        index["native.happyCallsStore.thisChannelIsArchived"] = { text, _ in text.native_happyCallsStore_thisChannelIsArchived }
+        index["native.happyCallsStore.theCallCouldntBe"] = { text, _ in text.native_happyCallsStore_theCallCouldntBe }
+        index["native.happyCallsStore.voiceCallsAreTurned"] = { text, _ in text.native_happyCallsStore_voiceCallsAreTurned }
+        index["native.happyCallsStore.thisCallIsntHere"] = { text, _ in text.native_happyCallsStore_thisCallIsntHere }
+        index["native.pendingChatLaunch.thisChatIsNo"] = { text, _ in text.native_pendingChatLaunch_thisChatIsNo }
+        index["native.newSessionSupport.creatingWorkspace"] = { text, _ in text.native_newSessionSupport_creatingWorkspace }
+        index["native.newSessionSupport.creatingWorktree"] = { text, _ in text.native_newSessionSupport_creatingWorktree }
+        index["native.newSessionSupport.creatingBot"] = { text, _ in text.native_newSessionSupport_creatingBot }
+        index["native.newSessionSupport.creatingTask"] = { text, _ in text.native_newSessionSupport_creatingTask }
+        index["native.newSessionSupport.openingBot"] = { text, _ in text.native_newSessionSupport_openingBot }
+        index["native.newSessionSupport.openingTask"] = { text, _ in text.native_newSessionSupport_openingTask }
+        index["native.newSessionSupport.openingSession"] = { text, _ in text.native_newSessionSupport_openingSession }
+        index["native.machineActions.failedToSpawnSession"] = { text, _ in text.native_machineActions_failedToSpawnSession }
+        index["native.machineActions.theMachineAnsweredWith"] = { text, _ in text.native_machineActions_theMachineAnsweredWith }
+        index["native.machineActions.failedToListRewind"] = { text, _ in text.native_machineActions_failedToListRewind }
+        index["native.machineActions.failedToListCodex"] = { text, _ in text.native_machineActions_failedToListCodex }
+        index["native.machineActions.failedToForkSession"] = { text, _ in text.native_machineActions_failedToForkSession }
+        index["native.machineActions.failedToForkCodex"] = { text, _ in text.native_machineActions_failedToForkCodex }
+        index["native.gitPreview.happyAgentReturnedAn"] = { text, _ in text.native_gitPreview_happyAgentReturnedAn }
+        index["native.gitPreview.happyAgentReturnedAn_2"] = { text, _ in text.native_gitPreview_happyAgentReturnedAn_2 }
+        index["native.gitPreview.thisFileHasUnresolved"] = { text, _ in text.native_gitPreview_thisFileHasUnresolved }
+        index["native.gitPreview.submoduleChangesCannotBe"] = { text, _ in text.native_gitPreview_submoduleChangesCannotBe }
+        index["native.gitPreview.thisFileChangedType"] = { text, _ in text.native_gitPreview_thisFileChangedType }
+        index["native.gitPreview.thisFileHasNo"] = { text, _ in text.native_gitPreview_thisFileHasNo }
+        index["native.gitPreview.binaryFileChangesCannot"] = { text, _ in text.native_gitPreview_binaryFileChangesCannot }
+        index["native.gitPreview.imageContentIsEmpty"] = { text, _ in text.native_gitPreview_imageContentIsEmpty }
+        index["native.gitPreview.thisFileIsNot"] = { text, _ in text.native_gitPreview_thisFileIsNot }
+        index["native.gitPreview.thisFileContainsBinary"] = { text, _ in text.native_gitPreview_thisFileContainsBinary }
+        index["native.gitPreview.thisFileHasToo"] = { text, _ in text.native_gitPreview_thisFileHasToo }
+        index["native.workspaceChanges.thisFileIsToo"] = { text, _ in text.native_workspaceChanges_thisFileIsToo }
+        index["native.pluginStore.installed"] = { text, _ in text.native_pluginStore_installed }
+        index["native.pluginStore.madeByYourTeam"] = { text, _ in text.native_pluginStore_madeByYourTeam }
+        index["native.pluginStore.results"] = { text, _ in text.native_pluginStore_results }
+        index["native.pluginStore.morePlugins"] = { text, _ in text.native_pluginStore_morePlugins }
+        index["native.pluginStore.allPlugins"] = { text, _ in text.native_pluginStore_allPlugins }
+        index["native.pluginStore.madeBy"] = { text, _ in text.native_pluginStore_madeBy }
+        index["native.pluginStore.ready"] = { text, _ in text.native_pluginStore_ready }
+        index["native.pluginStore.workingNow"] = { text, _ in text.native_pluginStore_workingNow }
+        index["native.pluginStore.needsSetup"] = { text, _ in text.native_pluginStore_needsSetup }
+        index["native.pluginStore.notConnectedYet"] = { text, _ in text.native_pluginStore_notConnectedYet }
+        index["native.pluginStore.none"] = { text, _ in text.native_pluginStore_none }
+        index["native.pluginStore.worksRightAway"] = { text, _ in text.native_pluginStore_worksRightAway }
+        index["native.pluginStore.signIn"] = { text, _ in text.native_pluginStore_signIn }
+        index["native.pluginStore.connectAnAccount"] = { text, _ in text.native_pluginStore_connectAnAccount }
+        index["native.pluginStore.builtIn"] = { text, _ in text.native_pluginStore_builtIn }
+        index["native.pluginStore.yourTeam"] = { text, _ in text.native_pluginStore_yourTeam }
+        index["native.pluginStore.free"] = { text, _ in text.native_pluginStore_free }
+        index["native.pluginStore.payPerUse"] = { text, _ in text.native_pluginStore_payPerUse }
+        index["native.pluginStore.yourPlan"] = { text, _ in text.native_pluginStore_yourPlan }
+        index["native.pluginStore.nothingToPay"] = { text, _ in text.native_pluginStore_nothingToPay }
+    }
+
+    private static func fill24(_ index: inout [String: Lookup]) {
+        index["native.pluginStore.fromYourHappyCredits"] = { text, _ in text.native_pluginStore_fromYourHappyCredits }
+        index["native.pluginStore.usesYourOwnAccount"] = { text, _ in text.native_pluginStore_usesYourOwnAccount }
+        index["native.networkPath.noNetwork"] = { text, _ in text.native_networkPath_noNetwork }
+        index["native.networkPath.lowDataMode"] = { text, _ in text.native_networkPath_lowDataMode }
+        index["native.formPresentation.actionBlockedJoinA"] = { text, _ in text.native_formPresentation_actionBlockedJoinA }
+        index["native.formPresentation.actionBlockedNeedsUnlock"] = { text, _ in text.native_formPresentation_actionBlockedNeedsUnlock }
+        index["native.formPresentation.actionBlockedTheAgent"] = { text, _ in text.native_formPresentation_actionBlockedTheAgent }
+        index["native.formPresentation.actionBlockedTheAgent_2"] = { text, _ in text.native_formPresentation_actionBlockedTheAgent_2 }
+        index["native.formPresentation.theAgentIsWaiting"] = { text, _ in text.native_formPresentation_theAgentIsWaiting }
+        index["native.formPresentation.actionBlockedUntilYou"] = { text, _ in text.native_formPresentation_actionBlockedUntilYou }
+        index["native.formPresentation.expiring"] = { text, _ in text.native_formPresentation_expiring }
+        index["native.formPresentation.deniedWhenTimeRuns"] = { text, _ in text.native_formPresentation_deniedWhenTimeRuns }
+        index["native.formPresentation.defaultAnswerWhenTime"] = { text, _ in text.native_formPresentation_defaultAnswerWhenTime }
+        index["native.formPresentation.canceledWhenTimeRuns"] = { text, _ in text.native_formPresentation_canceledWhenTimeRuns }
+        index["native.formPresentation.expiredDeniedAutomatically"] = { text, _ in text.native_formPresentation_expiredDeniedAutomatically }
+        index["native.formPresentation.expiredDefaultAnswerUsed"] = { text, _ in text.native_formPresentation_expiredDefaultAnswerUsed }
+        index["native.formPresentation.expired"] = { text, _ in text.native_formPresentation_expired }
+        index["native.formPresentation.canceled"] = { text, _ in text.native_formPresentation_canceled }
+        index["native.formPresentation.replacedByANewer"] = { text, _ in text.native_formPresentation_replacedByANewer }
+        index["native.formPresentation.answered"] = { text, _ in text.native_formPresentation_answered }
+        index["native.formPresentation.approved"] = { text, _ in text.native_formPresentation_approved }
+        index["native.formPresentation.denied"] = { text, _ in text.native_formPresentation_denied }
+        index["native.formPresentation.applied"] = { text, _ in text.native_formPresentation_applied }
+        index["native.formPresentation.dismissed"] = { text, _ in text.native_formPresentation_dismissed }
+        index["native.formPresentation.rejected"] = { text, _ in text.native_formPresentation_rejected }
+        index["native.formPresentation.saved"] = { text, _ in text.native_formPresentation_saved }
+        index["native.formPresentation.desktop"] = { text, _ in text.native_formPresentation_desktop }
+        index["native.formPresentation.web"] = { text, _ in text.native_formPresentation_web }
+        index["native.formPresentation.anotherDevice"] = { text, _ in text.native_formPresentation_anotherDevice }
+        index["native.legacyChanges.noSessionPath"] = { text, _ in text.native_legacyChanges_noSessionPath }
+        index["native.legacyChanges.fileIsOutsideThe"] = { text, _ in text.native_legacyChanges_fileIsOutsideThe }
+        index["native.legacyChanges.failedToReadFile"] = { text, _ in text.native_legacyChanges_failedToReadFile }
+        index["native.legacyChanges.failedToDecodeFile"] = { text, _ in text.native_legacyChanges_failedToDecodeFile }
+        index["native.legacyChanges.failedToFetchDiff"] = { text, _ in text.native_legacyChanges_failedToFetchDiff }
+        index["native.happyAgentChanges.changeCountsAreApproximate"] = { text, _ in text.native_happyAgentChanges_changeCountsAreApproximate }
+        index["native.happyAgentChanges.thisWorkspaceHasUnresolved"] = { text, _ in text.native_happyAgentChanges_thisWorkspaceHasUnresolved }
+        index["native.sessionDetailActions.connectToTheBots"] = { text, _ in text.native_sessionDetailActions_connectToTheBots }
+        index["native.sessionDetailActions.archiveTheBotInstead"] = { text, _ in text.native_sessionDetailActions_archiveTheBotInstead }
+        index["native.sessionDetailActions.connectToTheTasks"] = { text, _ in text.native_sessionDetailActions_connectToTheTasks }
+        index["native.sessionDetailActions.connectToTheTasks_2"] = { text, _ in text.native_sessionDetailActions_connectToTheTasks_2 }
+        index["native.sessionDetailActions.aTasksConversationCant"] = { text, _ in text.native_sessionDetailActions_aTasksConversationCant }
+        index["native.sessionDetailActions.failedToLeaveTask"] = { text, _ in text.native_sessionDetailActions_failedToLeaveTask }
+        index["native.sessionDetailActions.failedToArchiveSession"] = { text, _ in text.native_sessionDetailActions_failedToArchiveSession }
+        index["native.sessionDetailActions.failedToDeleteSession"] = { text, _ in text.native_sessionDetailActions_failedToDeleteSession }
+        index["native.sessionInfoModel.thinking"] = { text, _ in text.native_sessionInfoModel_thinking }
+        index["native.sessionInfoModel.unknownMachine"] = { text, _ in text.native_sessionInfoModel_unknownMachine }
+        index["native.sessionDetails.disabled"] = { text, _ in text.native_sessionDetails_disabled }
+        index["native.sessionDetails.enabled"] = { text, _ in text.native_sessionDetails_enabled }
+        index["native.sessionDetails.unknown"] = { text, _ in text.native_sessionDetails_unknown }
+        index["native.sessionDetails.provider"] = { text, _ in text.native_sessionDetails_provider }
+        index["native.nativeSessionModel.selectASignedIn"] = { text, _ in text.native_nativeSessionModel_selectASignedIn }
+        index["native.toolPresentation.changeTitle"] = { text, _ in text.native_toolPresentation_changeTitle }
+        index["native.toolTitle.sendShellInput"] = { text, _ in text.native_toolTitle_sendShellInput }
+        index["native.toolTitle.readShellOutput"] = { text, _ in text.native_toolTitle_readShellOutput }
+        index["native.toolTitle.stopShell"] = { text, _ in text.native_toolTitle_stopShell }
+        index["native.toolTitle.shellSession"] = { text, _ in text.native_toolTitle_shellSession }
+        index["native.toolTitle.startCollaborator"] = { text, _ in text.native_toolTitle_startCollaborator }
+        index["native.toolTitle.sendAgentMessage"] = { text, _ in text.native_toolTitle_sendAgentMessage }
+        index["native.toolTitle.interruptAgent"] = { text, _ in text.native_toolTitle_interruptAgent }
+        index["native.toolTitle.createTask"] = { text, _ in text.native_toolTitle_createTask }
+        index["native.toolTitle.listTasks"] = { text, _ in text.native_toolTitle_listTasks }
+        index["native.toolTitle.readTask"] = { text, _ in text.native_toolTitle_readTask }
+        index["native.toolTitle.updateTask"] = { text, _ in text.native_toolTitle_updateTask }
+        index["native.toolTitle.completeTask"] = { text, _ in text.native_toolTitle_completeTask }
+        index["native.toolTitle.removeTask"] = { text, _ in text.native_toolTitle_removeTask }
+        index["native.toolTitle.createGoal"] = { text, _ in text.native_toolTitle_createGoal }
+        index["native.toolTitle.readGoal"] = { text, _ in text.native_toolTitle_readGoal }
+        index["native.toolTitle.updateGoal"] = { text, _ in text.native_toolTitle_updateGoal }
+        index["native.toolTitle.clearGoal"] = { text, _ in text.native_toolTitle_clearGoal }
+        index["native.toolTitle.createWorkspace"] = { text, _ in text.native_toolTitle_createWorkspace }
+        index["native.toolTitle.listWorkspaces"] = { text, _ in text.native_toolTitle_listWorkspaces }
+        index["native.toolTitle.readWorkspace"] = { text, _ in text.native_toolTitle_readWorkspace }
+        index["native.toolTitle.renameWorkspace"] = { text, _ in text.native_toolTitle_renameWorkspace }
+        index["native.toolTitle.archiveWorkspace"] = { text, _ in text.native_toolTitle_archiveWorkspace }
+        index["native.toolTitle.readBranchMetadata"] = { text, _ in text.native_toolTitle_readBranchMetadata }
+        index["native.toolTitle.listProjects"] = { text, _ in text.native_toolTitle_listProjects }
+        index["native.toolTitle.setProjectAvatar"] = { text, _ in text.native_toolTitle_setProjectAvatar }
+        index["native.toolTitle.runWorkflow"] = { text, _ in text.native_toolTitle_runWorkflow }
+        index["native.toolTitle.listWorkflows"] = { text, _ in text.native_toolTitle_listWorkflows }
+        index["native.toolTitle.checkWorkflow"] = { text, _ in text.native_toolTitle_checkWorkflow }
+        index["native.toolTitle.readWorkflowLogs"] = { text, _ in text.native_toolTitle_readWorkflowLogs }
+        index["native.toolTitle.waitForWorkflow"] = { text, _ in text.native_toolTitle_waitForWorkflow }
+        index["native.toolTitle.cancelWorkflow"] = { text, _ in text.native_toolTitle_cancelWorkflow }
+        index["native.toolTitle.resumeWorkflow"] = { text, _ in text.native_toolTitle_resumeWorkflow }
+        index["native.toolTitle.wait"] = { text, _ in text.native_toolTitle_wait }
+        index["native.toolTitle.waitUntil"] = { text, _ in text.native_toolTitle_waitUntil }
+        index["native.toolTitle.scheduleMessage"] = { text, _ in text.native_toolTitle_scheduleMessage }
+        index["native.toolTitle.listScheduledMessages"] = { text, _ in text.native_toolTitle_listScheduledMessages }
+        index["native.toolTitle.cancelScheduledMessage"] = { text, _ in text.native_toolTitle_cancelScheduledMessage }
+        index["native.toolTitle.readAnswer"] = { text, _ in text.native_toolTitle_readAnswer }
+        index["native.toolTitle.cancelQuestion"] = { text, _ in text.native_toolTitle_cancelQuestion }
+        index["native.toolTitle.checkPresence"] = { text, _ in text.native_toolTitle_checkPresence }
+        index["native.toolTitle.listPresenceStates"] = { text, _ in text.native_toolTitle_listPresenceStates }
+        index["native.toolTitle.setPresence"] = { text, _ in text.native_toolTitle_setPresence }
+        index["native.toolTitle.listSecretReferences"] = { text, _ in text.native_toolTitle_listSecretReferences }
+        index["native.toolTitle.readSecretReference"] = { text, _ in text.native_toolTitle_readSecretReference }
+        index["native.toolTitle.createSecret"] = { text, _ in text.native_toolTitle_createSecret }
+        index["native.toolTitle.updateSecret"] = { text, _ in text.native_toolTitle_updateSecret }
+        index["native.toolTitle.attachSecret"] = { text, _ in text.native_toolTitle_attachSecret }
+        index["native.toolTitle.detachSecret"] = { text, _ in text.native_toolTitle_detachSecret }
+        index["native.toolTitle.listMcpServers"] = { text, _ in text.native_toolTitle_listMcpServers }
+        index["native.toolTitle.listMcpTools"] = { text, _ in text.native_toolTitle_listMcpTools }
+        index["native.toolTitle.listMcpResources"] = { text, _ in text.native_toolTitle_listMcpResources }
+        index["native.toolTitle.listMcpResourceTemplates"] = { text, _ in text.native_toolTitle_listMcpResourceTemplates }
+        index["native.toolTitle.listMcpPrompts"] = { text, _ in text.native_toolTitle_listMcpPrompts }
+        index["native.toolTitle.readMcpResource"] = { text, _ in text.native_toolTitle_readMcpResource }
+        index["native.toolTitle.readMcpPrompt"] = { text, _ in text.native_toolTitle_readMcpPrompt }
+        index["native.toolTitle.callMcpTool"] = { text, _ in text.native_toolTitle_callMcpTool }
+        index["native.toolTitle.configureMcpServer"] = { text, _ in text.native_toolTitle_configureMcpServer }
+        index["native.toolTitle.reloadMcpServers"] = { text, _ in text.native_toolTitle_reloadMcpServers }
+        index["native.toolTitle.listSkills"] = { text, _ in text.native_toolTitle_listSkills }
+        index["native.toolTitle.readSkill"] = { text, _ in text.native_toolTitle_readSkill }
+        index["native.toolTitle.readTokenUsage"] = { text, _ in text.native_toolTitle_readTokenUsage }
+        index["native.toolTitle.readAgentTreeUsage"] = { text, _ in text.native_toolTitle_readAgentTreeUsage }
+        index["native.toolTitle.readAgentHistory"] = { text, _ in text.native_toolTitle_readAgentHistory }
+        index["native.toolTitle.createBot"] = { text, _ in text.native_toolTitle_createBot }
+        index["native.toolTitle.listBots"] = { text, _ in text.native_toolTitle_listBots }
+        index["native.toolTitle.sendBotMessage"] = { text, _ in text.native_toolTitle_sendBotMessage }
+        index["native.toolTitle.setBotAvatar"] = { text, _ in text.native_toolTitle_setBotAvatar }
+        index["native.toolTitle.generateImage"] = { text, _ in text.native_toolTitle_generateImage }
+        index["native.toolTitle.generateMusic"] = { text, _ in text.native_toolTitle_generateMusic }
+        index["native.toolTitle.analyzeMedia"] = { text, _ in text.native_toolTitle_analyzeMedia }
+        index["native.toolTitle.runJavascript"] = { text, _ in text.native_toolTitle_runJavascript }
+        index["native.toolTitle.runPython"] = { text, _ in text.native_toolTitle_runPython }
+        index["native.toolTitle.writeFile"] = { text, _ in text.native_toolTitle_writeFile }
+        index["native.toolTitle.fetchUrl"] = { text, _ in text.native_toolTitle_fetchUrl }
+        index["native.toolTitle.searchTheWeb"] = { text, _ in text.native_toolTitle_searchTheWeb }
+        index["native.failure.signedOut"] = { text, values in text.native_failure_signedOut(product: values.text("product"), command: values.text("command")) }
+        index["native.failure.authFailed"] = { text, values in text.native_failure_authFailed(label: values.text("label")) }
+        index["native.failure.usageLimit"] = { text, values in text.native_failure_usageLimit(vendor: values.text("vendor")) }
+        index["native.failure.usageLimitUntil"] = { text, values in text.native_failure_usageLimitUntil(vendor: values.text("vendor"), until: values.text("until")) }
+        index["native.failure.poolOut"] = { text, values in text.native_failure_poolOut(pool: values.text("pool")) }
+        index["native.failure.poolOutUntil"] = { text, values in text.native_failure_poolOutUntil(pool: values.text("pool"), until: values.text("until")) }
+        index["native.failure.rateLimited"] = { text, values in text.native_failure_rateLimited(vendor: values.text("vendor")) }
+        index["native.failure.overloaded"] = { text, values in text.native_failure_overloaded(vendor: values.text("vendor")) }
+        index["native.failure.unreachable"] = { text, values in text.native_failure_unreachable(vendor: values.text("vendor")) }
+        index["native.failure.tooLong"] = { text, values in text.native_failure_tooLong(model: values.text("model")) }
+        index["native.failure.turnedOff"] = { text, values in text.native_failure_turnedOff(label: values.text("label")) }
+        index["native.failure.internal"] = { text, values in text.native_failure_internal(detail: values.text("detail")) }
+        index["native.failure.tomorrowAt"] = { text, values in text.native_failure_tomorrowAt(time: values.text("time")) }
+        index["native.failure.dayAt"] = { text, values in text.native_failure_dayAt(day: values.text("day"), time: values.text("time")) }
+        index["native.configurationChanges.providerChanged"] = { text, values in text.native_configurationChanges_providerChanged(from: values.text("from"), to: values.text("to")) }
+        index["native.cloudProviders.unreachable"] = { text, values in text.native_cloudProviders_unreachable(vendor: values.text("vendor")) }
+        index["native.cloudProviders.refused"] = { text, values in text.native_cloudProviders_refused(vendor: values.text("vendor")) }
+        index["native.happyReferences.unavailableKind"] = { text, values in text.native_happyReferences_unavailableKind(kind: values.text("kind")) }
+        index["native.search.notJoined"] = { text, values in text.native_search_notJoined(kind: values.text("kind")) }
+        index["native.newSessionChoices.notSupportedBy"] = { text, values in text.native_newSessionChoices_notSupportedBy(agent: values.text("agent")) }
+        index["native.newSessionScreenModel.ask"] = { text, values in text.native_newSessionScreenModel_ask(agent: values.text("agent")) }
+        index["native.newSessionDraft.nameTooLong"] = { text, values in
+            guard let max = values.number("max") else { return nil }
+            return text.native_newSessionDraft_nameTooLong(max: max)
+        }
+        index["native.accountDetails.lastSeen"] = { text, values in text.native_accountDetails_lastSeen(date: values.text("date")) }
+        index["native.accountDetails.serverId"] = { text, values in text.native_accountDetails_serverId(id: values.text("id")) }
+        index["native.settingsPages.currentToken"] = { text, values in text.native_settingsPages_currentToken(fingerprint: values.text("fingerprint")) }
+        index["native.sidebarArrangementStore.tooManySpaces"] = { text, values in
+            guard let max = values.number("max") else { return nil }
+            return text.native_sidebarArrangementStore_tooManySpaces(max: max)
+        }
+        index["native.sidebarArrangementStore.tooManyWidgets"] = { text, values in
+            guard let max = values.number("max") else { return nil }
+            return text.native_sidebarArrangementStore_tooManyWidgets(max: max)
+        }
+        index["native.sidebarArrangementStore.tooManyPinned"] = { text, values in
+            guard let max = values.number("max") else { return nil }
+            return text.native_sidebarArrangementStore_tooManyPinned(max: max)
+        }
+        index["native.newSessionSupport.starting"] = { text, values in text.native_newSessionSupport_starting(agent: values.text("agent")) }
+        index["native.formPresentation.joinComputer"] = { text, values in text.native_formPresentation_joinComputer(name: values.text("name")) }
+        index["native.formPresentation.needsUnlock"] = { text, values in text.native_formPresentation_needsUnlock(what: values.text("what")) }
+        index["native.formPresentation.byHappy"] = { text, values in text.native_formPresentation_byHappy(verb: values.text("verb")) }
+        index["native.formPresentation.canceledBecause"] = { text, values in text.native_formPresentation_canceledBecause(reason: values.text("reason")) }
+        index["native.happyAgentChanges.showing"] = { text, values in
+            guard let shown = values.number("shown"), let total = values.number("total") else { return nil }
+            return text.native_happyAgentChanges_showing(shown: shown, total: total)
+        }
+        index["native.sessionDetails.tasks"] = { text, values in
+            guard let running = values.number("running"), let pending = values.number("pending") else { return nil }
+            return text.native_sessionDetails_tasks(running: running, pending: pending)
+        }
+        index["native.toolTitle.stoppingShell"] = { text, _ in text.native_toolTitle_stoppingShell }
+        index["native.toolTitle.stoppingShellNamed"] = { text, values in text.native_toolTitle_stoppingShellNamed(target: values.text("target")) }
+        index["native.toolTitle.readingShell"] = { text, _ in text.native_toolTitle_readingShell }
+        index["native.toolTitle.readingShellNamed"] = { text, values in text.native_toolTitle_readingShellNamed(target: values.text("target")) }
+        index["native.toolTitle.sendingShell"] = { text, _ in text.native_toolTitle_sendingShell }
+        index["native.toolTitle.sendingShellNamed"] = { text, values in text.native_toolTitle_sendingShellNamed(target: values.text("target")) }
+        index["native.toolTitle.waitingShell"] = { text, _ in text.native_toolTitle_waitingShell }
+        index["native.toolTitle.waitingShellNamed"] = { text, values in text.native_toolTitle_waitingShellNamed(target: values.text("target")) }
+        index["native.configurationChanges.model"] = { text, values in text.native_configurationChanges_model(from: values.text("from"), to: values.text("to")) }
+        index["native.configurationChanges.account"] = { text, values in text.native_configurationChanges_account(from: values.text("from"), to: values.text("to")) }
+        index["native.configurationChanges.effort"] = { text, values in text.native_configurationChanges_effort(from: values.text("from"), to: values.text("to")) }
+        index["native.configurationChanges.permissions"] = { text, values in text.native_configurationChanges_permissions(from: values.text("from"), to: values.text("to")) }
+        index["native.configurationChanges.speed"] = { text, values in text.native_configurationChanges_speed(from: values.text("from"), to: values.text("to")) }
+        index["native.accountDetails.registered"] = { text, values in text.native_accountDetails_registered(date: values.text("date")) }
+        index["native.accountDetails.token"] = { text, values in text.native_accountDetails_token(fingerprint: values.text("fingerprint")) }
+        index["native.formPresentation.byPerson"] = { text, values in text.native_formPresentation_byPerson(verb: values.text("verb"), name: values.text("name")) }
+        index["native.sessionDetails.subagents"] = { text, values in
+            guard let running = values.number("running"), let queued = values.number("queued") else { return nil }
+            return text.native_sessionDetails_subagents(running: running, queued: queued)
+        }
+        index["native.sessionDetails.running"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_sessionDetails_running(count: count)
+        }
+        index["native.turns.kindExplore"] = { text, _ in text.native_turns_kindExplore }
+        index["native.turns.kindType"] = { text, _ in text.native_turns_kindType }
+        index["native.turns.kindWait"] = { text, _ in text.native_turns_kindWait }
+        index["native.turns.kindCreate"] = { text, _ in text.native_turns_kindCreate }
+        index["native.turns.kindUpdate"] = { text, _ in text.native_turns_kindUpdate }
+        index["native.turns.kindsMore"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_turns_kindsMore(count: count)
+        }
+        index["native.library.add"] = { text, _ in text.native_library_add }
+        index["native.messaging.reload"] = { text, _ in text.native_messaging_reload }
+        index["native.chat.saveFailed"] = { text, _ in text.native_chat_saveFailed }
+        index["native.settings.hideProjects"] = { text, _ in text.native_settings_hideProjects }
+        index["native.chat.scrollToBottom"] = { text, _ in text.native_chat_scrollToBottom }
+        index["native.chat.imageLabel"] = { text, _ in text.native_chat_imageLabel }
+        index["native.pipelineRun.nodeOf"] = { text, values in text.native_pipelineRun_nodeOf(node: values.text("node"), run: values.text("run")) }
+        index["native.pipelineRun.nodeOfParent"] = { text, values in text.native_pipelineRun_nodeOfParent(node: values.text("node")) }
+        index["native.happyCalls.micOff"] = { text, _ in text.native_happyCalls_micOff }
+        index["native.happyCalls.micUnavailable"] = { text, _ in text.native_happyCalls_micUnavailable }
+        index["native.pairing.title"] = { text, _ in text.native_pairing_title }
+        index["native.pairing.question"] = { text, _ in text.native_pairing_question }
+        index["native.pairing.waiting"] = { text, _ in text.native_pairing_waiting }
+        index["native.pairing.waitingShort"] = { text, _ in text.native_pairing_waitingShort }
+    }
+
+    private static func fill25(_ index: inout [String: Lookup]) {
+        index["native.pairing.dontMatch"] = { text, _ in text.native_pairing_dontMatch }
+        index["native.pairing.emojiMatch"] = { text, _ in text.native_pairing_emojiMatch }
+        index["native.pairing.connecting"] = { text, _ in text.native_pairing_connecting }
+        index["native.pairing.onlyIfMatch"] = { text, _ in text.native_pairing_onlyIfMatch }
+        index["native.pairing.emojiLabel"] = { text, values in text.native_pairing_emojiLabel(emoji: values.text("emoji")) }
+        index["native.pairing.couldNotPair"] = { text, _ in text.native_pairing_couldNotPair }
+        index["native.language.system"] = { text, _ in text.native_language_system }
+        index["native.language.systemFooter"] = { text, values in text.native_language_systemFooter(language: values.text("language")) }
+        index["native.language.description"] = { text, _ in text.native_language_description }
+        index["native.modelLook.triangles"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_modelLook_triangles(count: count)
+        }
+        index["native.modelLook.points"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_modelLook_points(count: count)
+        }
+        index["native.modelLook.segments"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_modelLook_segments(count: count)
+        }
+        index["native.monitor.uptimeDays"] = { text, values in
+            guard let days = values.number("days"), let hours = values.number("hours") else { return nil }
+            return text.native_monitor_uptimeDays(days: days, hours: hours)
+        }
+        index["native.monitor.uptimeHours"] = { text, values in
+            guard let hours = values.number("hours"), let minutes = values.number("minutes") else { return nil }
+            return text.native_monitor_uptimeHours(hours: hours, minutes: minutes)
+        }
+        index["native.models3d.label"] = { text, values in text.native_models3d_label(name: values.text("name")) }
     }
 }

@@ -2993,7 +2993,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 try? await Task.sleep(for: .seconds(5))
                 staged.discard(handed.map(\.thumbnail))
             } else {
-                let message = "The message could not be saved. Your text and attachments are still here."
+                let message = L.native_chat_saveFailed
                 let alert = UIAlertController(title: Strings.Common.error, message: message, preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
                 present(alert, animated: true)
@@ -3683,7 +3683,7 @@ extension ChatViewController {
         @MainActor func report() {
             guard let screen else { return }
             let list = screen.ultra.list
-            list.accessibilityValue = "\(screen.timing) top=\(Int(list.contentInsets.top)) bottom=\(CGFloat(list.contentInsets.bottom)) keyboardFrames=\(keyboardFrames) keyboardGap=\(keyboardGap) guide=\(screen.keyboardTracker.frame.minY) cardBottom=\(screen.card.frame.maxY) popEdge=\(edgeSamples) popContent=\(contentSamples) popEdgeX=\(edgeTranslation) popContentX=\(contentTranslation)\(horizontalScrollers())"
+            list.accessibilityValue = "\(screen.timing) top=\(Int(list.contentInsets.top)) bottom=\(CGFloat(list.contentInsets.bottom)) keyboardFrames=\(keyboardFrames) keyboardGap=\(keyboardGap) guide=\(screen.keyboardTracker.frame.minY) cardBottom=\(screen.card.frame.maxY) popEdge=\(edgeSamples) popContent=\(contentSamples) popEdgeX=\(edgeTranslation) popContentX=\(contentTranslation)\(horizontalScrollers())"  // localization: ignore (test probe)
         }
 
         @MainActor private func horizontalScrollers() -> String {

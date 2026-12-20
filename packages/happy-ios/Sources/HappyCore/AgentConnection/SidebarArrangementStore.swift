@@ -312,14 +312,14 @@ public actor SidebarArrangementStore {
     static func message(_ error: AgentClientError) -> String {
         if case .status(_, let code, let message) = error {
             switch code {
-            case "last_space": return "A sidebar keeps at least one space."
-            case "too_many_spaces": return "A sidebar holds at most \(SidebarArrangement.Limits.spaces) spaces."
-            case "too_many_widgets": return "A space holds at most \(SidebarArrangement.Limits.widgets) pinned groups."
-            case "too_many_pinned": return "A pinned group holds at most \(SidebarArrangement.Limits.pinned) items."
+            case "last_space": return L.native_sidebarArrangementStore_aSidebarKeepsAt
+            case "too_many_spaces": return L.native_sidebarArrangementStore_tooManySpaces(max: SidebarArrangement.Limits.spaces)
+            case "too_many_widgets": return L.native_sidebarArrangementStore_tooManyWidgets(max: SidebarArrangement.Limits.widgets)
+            case "too_many_pinned": return L.native_sidebarArrangementStore_tooManyPinned(max: SidebarArrangement.Limits.pinned)
             default: if let message, !message.isEmpty { return message }
             }
         }
-        return "The sidebar could not be changed."
+        return L.native_sidebarArrangementStore_theSidebarCouldNot
     }
 
     /// Says `failure` for a few seconds.

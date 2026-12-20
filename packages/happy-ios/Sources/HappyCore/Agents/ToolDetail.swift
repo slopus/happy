@@ -183,13 +183,13 @@ public struct ToolDetail: Equatable, Sendable {
         return humanize(key)
     }
 
-    static let labels: [String: String] = [
-        "cmd": "Command", "file_path": "File", "target_file": "File", "target_directory": "Folder", "path": "Path",
-        "workdir": "Working directory", "cwd": "Working directory", "url": "URL", "-A": "Lines after", "-B": "Lines before",
-        "-C": "Context lines", "-i": "Ignore case", "-n": "Line numbers", "timeout_ms": "Timeout (ms)", "timeout": "Timeout",
-        "agentId": "Agent", "agent_id": "Agent", "task_name": "Task", "subagent_type": "Subagent type", "reasoning_effort": "Effort",
-        "run_in_background": "In background", "replace_all": "Replace all", "output_mode": "Output", "head_limit": "Limit",
-    ]
+    static var labels: [String: String] { [
+        "cmd": L.native_toolFields_command, "file_path": L.native_toolFields_file, "target_file": L.native_toolFields_file, "target_directory": L.native_toolFields_folder, "path": L.native_toolFields_path,
+        "workdir": L.native_toolFields_workingDirectory, "cwd": L.native_toolFields_workingDirectory, "url": L.native_toolFields_url, "-A": L.native_toolFields_linesAfter, "-B": L.native_toolFields_linesBefore,
+        "-C": L.native_toolFields_contextLines, "-i": L.native_toolFields_ignoreCase, "-n": L.native_toolFields_lineNumbers, "timeout_ms": L.native_toolFields_timeoutMs, "timeout": L.native_toolFields_timeout,
+        "agentId": L.native_toolFields_agent, "agent_id": L.native_toolFields_agent, "task_name": L.native_toolFields_task, "subagent_type": L.native_toolFields_subagentType, "reasoning_effort": L.native_toolFields_effort,
+        "run_in_background": L.native_toolFields_inBackground, "replace_all": L.native_toolFields_replaceAll, "output_mode": L.native_toolFields_output, "head_limit": L.native_toolFields_limit,
+    ] }
 
     /// Keys that say most about a call come first; the rest follow by name.
     static let order = [
@@ -380,7 +380,7 @@ public struct ToolDetail: Equatable, Sendable {
                 return .terminal
             case "background_terminal_interaction":
                 sections.append(.terminal(command: presentation.input ?? "", output: nil, prompt: false))
-                if let command = presentation.command, !command.isEmpty { sections.append(.fields(nil, [Field("Terminal", .mono(command))])) }
+                if let command = presentation.command, !command.isEmpty { sections.append(.fields(nil, [Field(L.native_toolFields_terminal, .mono(command))])) }
                 outcome()
                 return .terminal
             case "file_diff":
@@ -395,31 +395,31 @@ public struct ToolDetail: Equatable, Sendable {
                 if status == .failed { outcome() } else if let output = Self.output(result) { sections.append(.code(read == nil ? .result : .content, output, path: read)) }
                 return .exploration
             case "search":
-                var fields = [Field("Query", .text(presentation.query ?? ""))]
-                if let target = presentation.target { fields.append(Field("Searched", .text(target == "x" ? "X" : "Web"))) }
+                var fields = [Field(L.native_toolFields_query, .text(presentation.query ?? ""))]
+                if let target = presentation.target { fields.append(Field(L.native_toolFields_searched, .text(target == "x" ? "X" : L.native_toolFields_web))) }
                 sections.append(.fields(nil, fields))
                 if let sources = presentation.sources, !sources.isEmpty { sections.append(.links(sources.map { Link(title: $0.title, url: $0.url) })) }
                 outcome()
                 return .search
             case "agent_spawn":
-                if let model = presentation.model { sections.append(.fields(nil, [Field("Model", .text(model.name))])) }
+                if let model = presentation.model { sections.append(.fields(nil, [Field(L.native_toolFields_model, .text(model.name))])) }
                 _ = fromArguments()
                 return .subagent
             case "compaction":
                 var fields: [Field] = []
-                if let before = presentation.tokensBefore { fields.append(Field("Before", .scalar(ToolDetail.tokens(before)))) }
-                if let after = presentation.tokensAfter { fields.append(Field("After", .scalar(ToolDetail.tokens(after)))) }
+                if let before = presentation.tokensBefore { fields.append(Field(L.native_toolFields_before, .scalar(ToolDetail.tokens(before)))) }
+                if let after = presentation.tokensAfter { fields.append(Field(L.native_toolFields_after, .scalar(ToolDetail.tokens(after)))) }
                 if !fields.isEmpty { sections.append(.fields(nil, fields)) }
                 return .compaction
             case "media":
                 let names = (presentation.items ?? []).map { Value.mono($0.source?.path ?? $0.name) }
-                if !names.isEmpty { sections.append(.fields(nil, [Field("Files", .list(names))])) }
+                if !names.isEmpty { sections.append(.fields(nil, [Field(L.native_toolFields_files, .list(names))])) }
                 return .media
             case "artifact":
                 var fields: [Field] = []
-                if let title = presentation.title { fields.append(Field("Title", .text(title))) }
-                if let type = presentation.artifactType { fields.append(Field("Type", .text(type))) }
-                if let version = presentation.version { fields.append(Field("Version", .scalar(String(version)))) }
+                if let title = presentation.title { fields.append(Field(L.native_toolFields_title, .text(title))) }
+                if let type = presentation.artifactType { fields.append(Field(L.native_toolFields_type, .text(type))) }
+                if let version = presentation.version { fields.append(Field(L.native_toolFields_version, .scalar(String(version)))) }
                 if !fields.isEmpty { sections.append(.fields(nil, fields)) }
                 return .media
             default:
@@ -535,8 +535,8 @@ public struct ToolDetail: Equatable, Sendable {
                 return .plan
             case "Agent", "spawn_agent", "spawn_subagent", "create_agent", "create_subtask":
                 var fields: [Field] = []
-                if let title = take("title", "task_name", "description") { fields.append(Field("Task", .text(title))) }
-                if let model = take("model") { fields.append(Field("Model", .mono(model))) }
+                if let title = take("title", "task_name", "description") { fields.append(Field(L.native_toolFields_task, .text(title))) }
+                if let model = take("model") { fields.append(Field(L.native_toolFields_model, .mono(model))) }
                 if !fields.isEmpty { sections.append(.fields(nil, fields)) }
                 if let prompt = take("prompt", "message", "initialMessage", "instructions") { sections.append(.text(.prompt, prompt)) }
                 rest()
@@ -545,7 +545,7 @@ public struct ToolDetail: Equatable, Sendable {
             case "send_agent_message", "SendMessage", "send_message", "followup_task", "send_bot_message":
                 var fields: [Field] = []
                 if let to = take("to", "target", "agentId", "agent_id", "botId") { fields.append(Field("To", .mono(to))) }
-                if let summary = take("summary") { fields.append(Field("Summary", .text(summary))) }
+                if let summary = take("summary") { fields.append(Field(L.native_toolFields_summary, .text(summary))) }
                 if !fields.isEmpty { sections.append(.fields(nil, fields)) }
                 if let message = take("message", "text") { sections.append(.text(.message, message)) }
                 rest()
@@ -558,7 +558,7 @@ public struct ToolDetail: Equatable, Sendable {
                 outcome()
                 return .web
             case "WebSearch", "web_search", "x_search":
-                if let query = take("query") { sections.append(.fields(nil, [Field("Query", .text(query))])) }
+                if let query = take("query") { sections.append(.fields(nil, [Field(L.native_toolFields_query, .text(query))])) }
                 rest()
                 outcome()
                 return .search
@@ -574,7 +574,7 @@ public struct ToolDetail: Equatable, Sendable {
                 return .question
             default:
                 if lower.contains("search") && arguments["query"] != nil {
-                    if let query = take("query") { sections.append(.fields(nil, [Field("Query", .text(query))])) }
+                    if let query = take("query") { sections.append(.fields(nil, [Field(L.native_toolFields_query, .text(query))])) }
                     rest()
                     outcome()
                     return .search

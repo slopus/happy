@@ -171,14 +171,14 @@ struct ToolWords: Equatable {
     /// read is still a read. What a tool section's summary counts.
     static func kind(_ tool: ChatItem.Tool) -> String {
         let verb = switch verb(tool.name, status: "completed", presentation: tool.presentation) {
-        case W.exploring, W.explored: "Explore"
-        case W.typing, W.typed: "Type"
+        case W.exploring, W.explored: L.native_turns_kindExplore
+        case W.typing, W.typed: L.native_turns_kindType
         case W.reading: W.read
         case W.editing, W.edited: W.edit
-        case W.waiting, W.waited: "Wait"
+        case W.waiting, W.waited: L.native_turns_kindWait
         case W.used, W.tool: W.tool
-        case W.created: "Create"
-        case W.updated: "Update"
+        case W.created: L.native_turns_kindCreate
+        case W.updated: L.native_turns_kindUpdate
         case let other: other
         }
         return verb == W.tool ? humanize(tool.name) : verb

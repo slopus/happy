@@ -52,7 +52,7 @@ public struct PendingChatComposerStorage: ComposerStorage {
 public struct PendingChatSender: ChatSending {
     public struct Refused: Error, Equatable, LocalizedError {
         public init() {}
-        public var errorDescription: String? { "This chat is no longer waiting to start" }
+        public var errorDescription: String? { L.native_pendingChatLaunch_thisChatIsNo }
     }
 
     private let chats: PendingChats

@@ -224,7 +224,7 @@ public actor ChatHistory {
             entries[sessionId]?.failure = nil
         } catch {
             guard !stopped, operations[sessionId]?.id == id else { return .init(advanced: false, hasMore: false) }
-            entries[sessionId]?.failure = ChatHistoryFailure(operation: kind, message: "Could not load messages. Try again.")
+            entries[sessionId]?.failure = ChatHistoryFailure(operation: kind, message: L.native_chatHistory_couldNotLoadMessages)
             failureOperation = kind
         }
         guard !stopped, operations[sessionId]?.id == id else { return .init(advanced: false, hasMore: false) }

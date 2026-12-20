@@ -20,7 +20,7 @@ public enum MessagingRows {
         public var channels: String
         public var directMessages: String
 
-        public init(channels: String = "Channels", directMessages: String = "Direct messages") {
+        public init(channels: String = AppLocalization.text.native_messagingRows_channels, directMessages: String = AppLocalization.text.native_messagingRows_directMessages) {
             self.channels = channels
             self.directMessages = directMessages
         }

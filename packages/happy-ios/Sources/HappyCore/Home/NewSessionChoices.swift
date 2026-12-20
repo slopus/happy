@@ -219,7 +219,7 @@ public struct NewSessionChoices: Equatable, Sendable {
         // The draft's own project keeps its row after its last chat is
         // archived, named from the catalog.
         if let draftProjectId, draftProjectPlace == nil {
-            projects.append(Option(key: SessionPlaces.projectKey(draftProjectId), name: inputs.projectNames[draftProjectId] ?? "Project"))
+            projects.append(Option(key: SessionPlaces.projectKey(draftProjectId), name: inputs.projectNames[draftProjectId] ?? L.native_newSessionChoices_project))
         }
         projectOptions = projects
         let selectedProjectId = draftProjectId ?? places.first { $0.path == selectedPath }?.projectId
@@ -250,14 +250,14 @@ public struct NewSessionChoices: Equatable, Sendable {
         let canCreateWorktree = createsNativeWorkspace || (agent != .rig && creationMachine != nil)
         self.canCreateWorktree = canCreateWorktree
         if !supportsWorktree && !picksWorkspaces {
-            worktreeOptions = [Option(key: NewSessionDraft.noWorktreeKey, name: "No worktree", description: "Not supported by \(agent.name)")]
+            worktreeOptions = [Option(key: NewSessionDraft.noWorktreeKey, name: L.native_newSessionChoices_noWorktree, description: L.native_newSessionChoices_notSupportedBy(agent: agent.name))]
         } else {
             var options: [Option] = []
             if canCreateWorktree {
-                options.append(Option(key: NewSessionDraft.newWorktreeKey, name: picksWorkspaces ? "Create New Workspace" : "Create New Worktree"))
+                options.append(Option(key: NewSessionDraft.newWorktreeKey, name: picksWorkspaces ? L.native_newSessionChoices_createNewWorkspace : L.native_newSessionChoices_createNewWorktree))
             }
             // No workspace is the project's own checkout: a place with a name.
-            options.append(Option(key: NewSessionDraft.noWorktreeKey, name: picksWorkspaces ? "Main" : "No worktree"))
+            options.append(Option(key: NewSessionDraft.noWorktreeKey, name: picksWorkspaces ? L.native_newSessionChoices_main : L.native_newSessionChoices_noWorktree))
             options += existing
             if let key = draft.worktreeKey, !options.contains(where: { $0.key == key }) {
                 options.append(Option(key: key, name: key))
@@ -446,13 +446,13 @@ public struct NewSessionChoices: Equatable, Sendable {
     }
 
     /// What a bot's name field asks before anything is typed.
-    public static let botNamePlaceholder = "Name your bot"
+    public static var botNamePlaceholder: String { L.native_newSessionChoices_nameYourBot }
 
     /// `resolveHomeDockPromptPlaceholder`.
     public static func promptPlaceholder(agentKey: String, agentName: String) -> String {
         switch agentKey {
-        case "claude": "Ask Claude Code"
-        case "codex": "Ask Codex"
+        case "claude": L.native_newSessionChoices_askClaudeCode
+        case "codex": L.native_newSessionChoices_askCodex
         default: "Ask \(agentName)"
         }
     }
@@ -499,19 +499,19 @@ extension NewSessionLaunch {
 
         public var errorDescription: String? {
             switch self {
-            case .selectMachine: "Please select a machine"
-            case .machineNotRegistered: "This session’s computer is not registered with this account, so nothing can start a session on it. Check that Happy is running there and signed in to this account."
+            case .selectMachine: L.native_newSessionChoices_pleaseSelectAMachine
+            case .machineNotRegistered: L.native_newSessionChoices_thisSessionsComputerIs
             case .botName(let problem): problem
-            case .happyAgentNotRunning: "Happy Agent is not running on this computer"
-            case .happyCLIUnavailable: "Happy CLI is not available on your computer. Run `happy daemon start` on your computer, then try again."
-            case .machineOffline: "Machine is offline"
-            case .happyCLIOffline: "Happy CLI is offline on your computer. Run `happy daemon start` on your computer, then try again."
-            case .cannotStartHappyAgent: "This machine cannot start Happy agent sessions"
-            case .cannotCreateBots: "Happy Agent on this computer cannot create bots yet. Update it and try again."
+            case .happyAgentNotRunning: L.native_newSessionChoices_happyAgentIsNot
+            case .happyCLIUnavailable: L.native_newSessionChoices_happyCliIsNot
+            case .machineOffline: L.native_newSessionChoices_machineIsOffline
+            case .happyCLIOffline: L.native_newSessionChoices_happyCliIsOffline
+            case .cannotStartHappyAgent: L.native_newSessionChoices_thisMachineCannotStart
+            case .cannotCreateBots: L.native_newSessionChoices_happyAgentOnThis
             // The bot's words, for a task (happy-app has none).
-            case .cannotCreateTasks: "Happy Agent on this computer cannot create tasks yet. Update it and try again."
-            case .configurationUnavailable: "The selected agent configuration is unavailable"
-            case .projectNeedsHappyAgent: "Only Happy Agent knows where this project is, so no other harness can open it. Switch the harness back to Happy Agent, or pick the project’s folder."
+            case .cannotCreateTasks: L.native_newSessionChoices_happyAgentOnThis_2
+            case .configurationUnavailable: L.native_newSessionChoices_theSelectedAgentConfiguration
+            case .projectNeedsHappyAgent: L.native_newSessionChoices_onlyHappyAgentKnows
             case .workspace(let message): message
             }
         }
@@ -601,7 +601,7 @@ extension NewSessionLaunch {
                         workspaces: workspaces.map { (id: $0.id, path: $0.path) }
                     )
                 } catch {
-                    return .failure(.workspace((error as? LocalizedError)?.errorDescription ?? "The selected workspace is unavailable"))
+                    return .failure(.workspace((error as? LocalizedError)?.errorDescription ?? L.native_newSessionChoices_theSelectedWorkspaceIs))
                 }
             }
         } else {

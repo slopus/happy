@@ -9,7 +9,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// The divider under a window read around one message, over the newer
     /// messages still to read (desktop's words).
     public static let newerDividerId = "window:newer"
-    public static let newerMessages = "Newer messages"
+    public static var newerMessages: String { L.native_conversation_newerMessages }
 
     public enum Role: Equatable, Sendable {
         case user, agent
@@ -769,7 +769,7 @@ public actor Conversation {
         catch {
             checkpointClaims.removeValue(forKey: "conversation:\(agentId)")
             letHomeAsk()
-            snapshot.error = "Could not open this conversation on this device."; publish(); return
+            snapshot.error = L.native_conversation_couldNotOpenThis; publish(); return
         }
         if let creation {
             // A new task has nothing to read yet: it is shown at once, with
@@ -863,7 +863,7 @@ public actor Conversation {
         creation = nil
         agentId = id
         do { try await checkpointClaim(for: "conversation:\(id)").value }
-        catch { snapshot.error = "Could not open this conversation on this device."; publish(); return }
+        catch { snapshot.error = L.native_conversation_couldNotOpenThis; publish(); return }
         // Typed while the daemon made it: newer than the draft it was made
         // with, which would otherwise take its place on the first read.
         if !draft.synced {
@@ -1750,13 +1750,13 @@ public actor Conversation {
                 outgoingTimes[id] = nil
                 outgoingTools[id] = nil
                 attachmentCleanup.insert(id)
-                snapshot.error = "Could not save this message on this device. Retry when storage is available."
+                snapshot.error = L.native_conversation_couldNotSaveThis
                 publish()
                 return false
             }
         } else if !(await saveConversationNow()) {
             held[id] = nil
-            failed(id, "Could not save this message on this device. Retry when storage is available.")
+            failed(id, L.native_conversation_couldNotSaveThis)
             return false
         }
         // Written here: this chat's notifications are read.
@@ -1785,7 +1785,7 @@ public actor Conversation {
                 try await checkpointClaim(for: "conversation:\(agentId)").value
                 try await persistence.enqueueMessage(queuedMessage(id: id, text: text, pictures: inline))
             }
-            catch { failed(id, "Could not save this message on this device."); return false }
+            catch { failed(id, L.native_conversation_couldNotSaveThis_2); return false }
             publish()
         } else {
             publish()
@@ -1878,7 +1878,7 @@ public actor Conversation {
             let mode = outgoingModes[id]
             Task {
                 do { try await persistence.retryMessage(id, mode: mode) }
-                catch { failed(id, "Could not save this message on this device.") }
+                catch { failed(id, L.native_conversation_couldNotSaveThis_2) }
             }
             return
         }
@@ -1890,13 +1890,13 @@ public actor Conversation {
         if let persistence {
             let send = outgoing[index]
             Task {
-                guard await saveConversationNow() else { failed(id, "Could not save this message on this device."); return }
+                guard await saveConversationNow() else { failed(id, L.native_conversation_couldNotSaveThis_2); return }
                 guard await checkSkill(id) else { return }
                 let payload = queuedMessage(id: id, text: send.text, pictures: send.pictures)
                 do {
                     try await persistence.enqueueMessage(payload)
                     try await persistence.retryMessage(id, mode: payload.mode)
-                } catch { failed(id, "Could not save this message on this device.") }
+                } catch { failed(id, L.native_conversation_couldNotSaveThis_2) }
             }
             return
         }
@@ -1959,7 +1959,7 @@ public actor Conversation {
             defer { delivering.removeValue(forKey: id) }
             do {
                 if let persistence, !(await persistence.deliveryAllowed) { return }
-                guard await saveConversationNow() else { failed(id, "Could not save this message on this device."); return }
+                guard await saveConversationNow() else { failed(id, L.native_conversation_couldNotSaveThis_2); return }
                 // A new task: its conversation exists once the computer has
                 // made it, under the ID the computer gave it. Refused (after
                 // its own retries), the message shows failed, to retry.
@@ -1973,7 +1973,7 @@ public actor Conversation {
                     // starts on, on every device (`ModelPreferences`).
                     if outgoingModes[id] == nil {
                         outgoingModes[id] = try await sendingMode()
-                        guard await saveConversationNow() else { failed(id, "Could not save this message on this device."); return }
+                        guard await saveConversationNow() else { failed(id, L.native_conversation_couldNotSaveThis_2); return }
                     }
                     if !startRecorded, let started = outgoingModes[id] {
                         startRecorded = true
@@ -1993,7 +1993,7 @@ public actor Conversation {
                 if let selected = outgoingModes[id] { mode = selected }
                 else {
                     mode = try await sendingMode(); outgoingModes[id] = mode
-                    guard await saveConversationNow() else { failed(id, "Could not save this message on this device."); return }
+                    guard await saveConversationNow() else { failed(id, L.native_conversation_couldNotSaveThis_2); return }
                 }
                 // The same ID again is the same message: a retry never doubles it.
                 var attempt = 0
@@ -2157,7 +2157,7 @@ public actor Conversation {
             return true
         } catch {
             checkpointClaims.removeValue(forKey: key)
-            snapshot.error = "Could not save this conversation on this device."; return false
+            snapshot.error = L.native_conversation_couldNotSaveThis_3; return false
         }
     }
 
@@ -2207,7 +2207,7 @@ public actor Conversation {
         guard let commands, !commands.contains(where: { $0.name == name && $0.isSkill }) else { return true }
         outgoingTools[id] = nil
         guard await saveConversationNow() else {
-            failed(id, "Could not save this message on this device.")
+            failed(id, L.native_conversation_couldNotSaveThis_2)
             return false
         }
         return true

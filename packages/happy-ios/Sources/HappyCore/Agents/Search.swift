@@ -192,7 +192,7 @@ public enum Search {
             case "task", "bot", "agent", "automaton":
                 candidate.detail = agentKindLabel(row.targetKind == "agent" ? "chat" : row.targetKind)
             case "space", "openSpace":
-                candidate.detail = "Space"
+                candidate.detail = L.native_search_space
             default:
                 if row.kind == .session {
                     // A project's conversation is one of its tabs on desktop, after what the sidebar lists.
@@ -206,15 +206,15 @@ public enum Search {
         }
         for row in unjoined {
             guard let agentId = row.agentId else { continue }
-            candidates.append(Candidate(key: "agent:\(agentId)", found: .row(row), tier: 1, updatedAt: row.activityTime ?? 0, detail: "Task you have not joined"))
+            candidates.append(Candidate(key: "agent:\(agentId)", found: .row(row), tier: 1, updatedAt: row.activityTime ?? 0, detail: L.native_search_taskYouHaveNot))
         }
         for surface in surfaces where !joined.contains(surface.id) && surfaceKinds.contains(surface.type) {
             candidates.append(Candidate(key: key(surface), found: .surface(surface), secondary: [surfaceTypeLabel(surface.type)], tier: 1,
-                                        updatedAt: surface.updatedAt ?? 0, detail: "\(surfaceTypeLabel(surface.type)) · not joined"))
+                                        updatedAt: surface.updatedAt ?? 0, detail: L.native_search_notJoined(kind: surfaceTypeLabel(surface.type))))
         }
         for space in spaces where space.valid && (space.publishedVersion != nil || space.draftVersion != nil) {
             candidates.append(Candidate(key: "space:\(space.id)", found: .space(id: space.id, title: space.title, preview: space.publishedVersion == nil),
-                                        secondary: ["Space"], tier: 1, detail: space.joined == true ? "Space · Joined" : "Space"))
+                                        secondary: [L.native_search_space], tier: 1, detail: space.joined == true ? L.native_search_spaceJoined : L.native_search_space))
         }
         for automaton in automata where automaton.archivedAt == nil {
             guard let agentId = automaton.agentId else { continue }

@@ -206,7 +206,7 @@ final class ComposeTrace: NSObject {
         if let panel = screen.tracePanel, !panel.isHidden, panel.alpha > 0 {
             offset = String(format: "%.2f", panel.frame.midY - (top + composerTop) / 2)
         }
-        element.accessibilityValue = "\(openingReport) appearKeyboard=\(appearKeyboard) pushFrames=\(pushFrames) pushKeyboardFrames=\(pushKeyboardFrames) swipeFrames=\(swipeFrames) swipeDrops=\(swipeDrops) responder=\(screen.traceResponder) panelOffset=\(offset) barBottom=\(Int(top)) composerTop=\(Int(composerTop))"
+        element.accessibilityValue = "\(openingReport) appearKeyboard=\(appearKeyboard) pushFrames=\(pushFrames) pushKeyboardFrames=\(pushKeyboardFrames) swipeFrames=\(swipeFrames) swipeDrops=\(swipeDrops) responder=\(screen.traceResponder) panelOffset=\(offset) barBottom=\(Int(top)) composerTop=\(Int(composerTop))"  // localization: ignore (test probe)
     }
 }
 #endif

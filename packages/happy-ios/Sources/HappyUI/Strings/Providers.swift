@@ -90,7 +90,7 @@ extension Strings {
         static var loadingModels: String { L.native_providers_loadingModels }
         static var customModelsFooter: String { L.native_providers_customModelsFooter }
         static var noModels: String { L.native_providers_noModels }
-        static func contextWindow(_ tokens: Int) -> String { L.native_providers_contextWindow(formatted: "\(tokens.formatted(.number.locale(Locale(identifier: "en_US"))))") }
+        static func contextWindow(_ tokens: Int) -> String { L.native_providers_contextWindow(formatted: "\(tokens.formatted(.number.locale(AppLocalization.locale)))") }
         static var customFooter: String { L.native_providers_customFooter }
         static var customFailed: String { L.native_providers_customFailed }
         static var addAction: String { L.native_providers_addAction }

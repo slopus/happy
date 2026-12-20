@@ -126,7 +126,7 @@ final class LegacyCallTargets: LiveCallTargets {
             self.mode = mode
         }
 
-        var title: String { name.isEmpty ? (kind == .bot ? "New Bot" : "New Task") : name }
+        var title: String { name.isEmpty ? (kind == .bot ? L.native_sectionAdd_label_bot : L.native_sectionAdd_label_task) : name }
     }
     var onChange: ((CallTargetState) -> Void)?
     private var closed = false

@@ -67,7 +67,7 @@ public enum HappyReferences {
 
     /// Words for a reference nobody can resolve, such as "an unavailable artifact".
     public static func placeholder(_ reference: Reference) -> String {
-        knownKinds.contains(reference.kind) ? "an unavailable \(reference.kind)" : "an unavailable reference"
+        knownKinds.contains(reference.kind) ? L.native_happyReferences_unavailableKind(kind: reference.kind) : L.native_happyReferences_anUnavailableReference
     }
 
     /// Streaming text without a trailing tag still arriving, held back
@@ -207,17 +207,17 @@ public enum HappyReferences {
         let written = label(match.label)
         if keepingLabels, !written.trimmingCharacters(in: .whitespaces).isEmpty { return written }
         // A malformed one names nothing, whatever its words (desktop's rule).
-        guard let link = match.link else { return "an unavailable reference" }
+        guard let link = match.link else { return L.native_happyReferences_anUnavailableReference }
         switch link.target {
         case .file(let file): return written.isEmpty ? file.path : written
-        case .settings: return written.isEmpty ? "Settings" : written
+        case .settings: return written.isEmpty ? L.native_happyReferences_settings : written
         case .message: return written.isEmpty ? "a message" : written
         case .reference(let named):
             let reference = Reference(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId)
             // Another installation's isn't looked up here.
             if let other = link.instanceId, other != instanceId { return placeholder(reference) }
             if let other = link.server, other != server { return placeholder(reference) }
-            if named.kind == .space { return written.isEmpty ? (named.preview ? "Space preview" : "Space") : written }
+            if named.kind == .space { return written.isEmpty ? (named.preview ? L.native_happyReferences_spacePreview : L.native_happyReferences_space) : written }
             let name = view(reference).label.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? placeholder(reference) : name
         }

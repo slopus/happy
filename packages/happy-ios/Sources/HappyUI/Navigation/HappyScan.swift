@@ -398,7 +398,7 @@ enum HappyScan {
         case .invalidTerminal, .invalidAccount:
             Alerts.show(Strings.Common.error, Strings.Modals.invalidAuthUrl, on: controller)
         case .agentConnection(let error):
-            Alerts.show("Could not pair", error.localizedDescription, on: controller)
+            Alerts.show(L.native_pairing_couldNotPair, error.localizedDescription, on: controller)
         case .invalidServer:
             Alerts.show(Strings.ServerSignIn.invalidCodeTitle, Strings.ServerSignIn.invalidCode, on: controller)
         case .deviceNeedsAccount:

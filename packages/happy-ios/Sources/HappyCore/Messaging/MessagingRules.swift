@@ -54,7 +54,7 @@ public enum MessagingRules {
             return "# " + (channel.name ?? "")
         case .dm:
             let others = (channel.dmUserIds ?? []).filter { $0 != me }
-            guard !others.isEmpty else { return "You" }
+            guard !others.isEmpty else { return L.native_messagingRules_you }
             return others.map { name(of: $0, in: names) }.joined(separator: ", ")
         }
     }
@@ -62,7 +62,7 @@ public enum MessagingRules {
     /// A person's name as last read, else a short stand-in for their ID.
     public static func name(of userId: String, in names: [String: String]) -> String {
         if let name = names[userId], !name.isEmpty { return name }
-        return "Someone"
+        return L.native_messagingRules_someone
     }
 
     /// The other people a DM is with, in its sorted order.
@@ -378,8 +378,8 @@ public enum MessagingRules {
     private static func known(_ message: MessagingWire.Message, names: [String: String]) -> (userId: String, name: String, rest: String)? {
         guard let service = message.service, let userId = service.userId, let name = names[userId], !name.isEmpty else { return nil }
         switch service.type {
-        case "member.joined": return (userId, name, " joined the server.")
-        case "member.left": return (userId, name, " left the server.")
+        case "member.joined": return (userId, name, L.native_messagingRules_joinedTheServer)
+        case "member.left": return (userId, name, L.native_messagingRules_leftTheServer)
         default: return nil
         }
     }

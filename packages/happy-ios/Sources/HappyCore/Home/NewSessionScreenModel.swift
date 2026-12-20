@@ -122,7 +122,7 @@ public struct NewSessionScreenModel: Equatable, Sendable {
         let agent = choices.resolvedAgent.rawValue
         let agentMachine = choice?.machine(forAgent: agent)
 
-        machineName = choice?.name ?? "Select machine"
+        machineName = choice?.name ?? L.native_newSessionScreenModel_selectMachine
         // Online first, each group in the catalog's order.
         let sorted = machineChoices.enumerated().sorted { lhs, rhs in
             lhs.element.online != rhs.element.online ? lhs.element.online : lhs.offset < rhs.offset
@@ -164,7 +164,7 @@ public struct NewSessionScreenModel: Equatable, Sendable {
             let names = Dictionary(snapshot.projects.compactMap { project in
                 project.metadata?["name"]?.stringValue.map { (project.id, $0) }
             }, uniquingKeysWith: { first, _ in first })
-            pathItems.append(Item(key: SessionPlaces.projectKey(draftProjectId), label: names[draftProjectId] ?? "Project", projectId: draftProjectId))
+            pathItems.append(Item(key: SessionPlaces.projectKey(draftProjectId), label: names[draftProjectId] ?? L.native_newSessionScreenModel_project, projectId: draftProjectId))
         }
         self.pathItems = pathItems
         let selectedProjectKey = draftProjectId.map { draftProjectPlace?.key ?? SessionPlaces.projectKey($0) }
@@ -172,7 +172,7 @@ public struct NewSessionScreenModel: Equatable, Sendable {
         selectedProjectName = selectedProjectKey.flatMap { key in pathItems.first { $0.key == key }?.label }
         let trimmedPath = (selectedPath ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if let draftProjectId {
-            pathName = pathItems.first { $0.projectId == draftProjectId }?.label ?? "Project"
+            pathName = pathItems.first { $0.projectId == draftProjectId }?.label ?? L.native_newSessionScreenModel_project
         } else {
             pathName = trimmedPath.isEmpty ? "~" : NewSessionChoices.relativeToHome(trimmedPath, homeDir: homeDir)
         }
@@ -188,9 +188,9 @@ public struct NewSessionScreenModel: Equatable, Sendable {
         worktreeKey = draft.worktreeSelection
         var fixed: [Item] = []
         if choices.canCreateWorktree {
-            fixed.append(Item(key: NewSessionDraft.newWorktreeKey, label: picksWorkspaces ? "Create New" : "new worktree"))
+            fixed.append(Item(key: NewSessionDraft.newWorktreeKey, label: picksWorkspaces ? L.native_newSessionScreenModel_createNew : L.native_newSessionScreenModel_newWorktree))
         }
-        fixed.append(Item(key: NewSessionDraft.noWorktreeKey, label: picksWorkspaces ? "Main" : "no worktree"))
+        fixed.append(Item(key: NewSessionDraft.noWorktreeKey, label: picksWorkspaces ? L.native_newSessionScreenModel_main : L.native_newSessionScreenModel_noWorktree))
         worktreeFixedItems = fixed
         if picksWorkspaces {
             // A project named only by the catalog has no directory to list
@@ -202,8 +202,8 @@ public struct NewSessionScreenModel: Equatable, Sendable {
         }
         let worktreeKey = draft.worktreeSelection
         switch worktreeKey {
-        case NewSessionDraft.noWorktreeKey: worktreeLabel = picksWorkspaces ? "Main" : "no worktree"
-        case NewSessionDraft.newWorktreeKey: worktreeLabel = picksWorkspaces ? "Create New" : "new worktree"
+        case NewSessionDraft.noWorktreeKey: worktreeLabel = picksWorkspaces ? L.native_newSessionScreenModel_main : L.native_newSessionScreenModel_noWorktree
+        case NewSessionDraft.newWorktreeKey: worktreeLabel = picksWorkspaces ? L.native_newSessionScreenModel_createNew : L.native_newSessionScreenModel_newWorktree
         default: worktreeLabel = worktreeItems.first { $0.key == worktreeKey }?.label ?? worktreeKey
         }
 
@@ -212,7 +212,7 @@ public struct NewSessionScreenModel: Equatable, Sendable {
         agentKey = shown
         agentLabel = Self.agentLabels[shown] ?? shown
         isCodex = agent == "codex"
-        placeholder = agent == "codex" ? "Ask Codex" : "Ask \(agentLabel)"
+        placeholder = agent == "codex" ? L.native_newSessionScreenModel_askCodex : L.native_newSessionScreenModel_ask(agent: agentLabel)
 
         var settings: [Setting] = []
         let permissions = choices.permissionOptions.filter { !$0.isDisabled }

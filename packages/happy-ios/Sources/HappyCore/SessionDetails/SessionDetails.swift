@@ -112,17 +112,17 @@ public enum SessionDetails {
 
     /// info.tsx `formatSandboxMetadata`.
     public static func sandbox(_ sandbox: JSONValue?, homeDir: String?) -> String {
-        guard let sandbox, sandbox != .null else { return "Disabled" }
+        guard let sandbox, sandbox != .null else { return L.native_sessionDetails_disabled }
         switch sandbox {
         case .string(let value): return value
         case .bool(let value): return value ? "true" : "false"
         case .number(let value): return jsNumber(value)
-        case .null: return "Disabled"
+        case .null: return L.native_sessionDetails_disabled
         // An array is an object to JavaScript, with no fields set.
-        case .array: return "Enabled"
+        case .array: return L.native_sessionDetails_enabled
         case .object(let value):
-            if value["enabled"] == .bool(false) { return "Disabled" }
-            var parts = ["Enabled"]
+            if value["enabled"] == .bool(false) { return L.native_sessionDetails_disabled }
+            var parts = [L.native_sessionDetails_enabled]
             if let isolation = value["sessionIsolation"]?.stringValue { parts.append("isolation=\(isolation)") }
             if let network = value["networkMode"]?.stringValue { parts.append("network=\(network)") }
             if let root = value["workspaceRoot"]?.stringValue {
@@ -134,10 +134,10 @@ public enum SessionDetails {
 
     /// info.tsx `formatDangerouslySkipPermissionsMetadata`.
     public static func dangerouslySkipPermissions(_ value: JSONValue?, flavor: String?, permissionMode: String?, sandbox: JSONValue?) -> String {
-        if case .bool(let enabled)? = value { return enabled ? "Enabled" : "Disabled" }
-        if permissionMode == "bypassPermissions" || permissionMode == "yolo" { return "Enabled" }
-        if flavor == "claude", case .object(let object)? = sandbox, object["enabled"] == .bool(true) { return "Enabled" }
-        return "Unknown"
+        if case .bool(let enabled)? = value { return enabled ? L.native_sessionDetails_enabled : L.native_sessionDetails_disabled }
+        if permissionMode == "bypassPermissions" || permissionMode == "yolo" { return L.native_sessionDetails_enabled }
+        if flavor == "claude", case .object(let object)? = sandbox, object["enabled"] == .bool(true) { return L.native_sessionDetails_enabled }
+        return L.native_sessionDetails_unknown
     }
 
     /// info.tsx's AI Provider row: Happy Agent's provider, else the flavor.
@@ -167,10 +167,10 @@ public enum SessionDetails {
         let tasksPending = count("tasks", "pending")
         let tasksInProgress = count("tasks", "inProgress")
         return Activity(
-            subagents: subagentsRunning + subagentsQueued > 0 ? "\(subagentsRunning) running · \(subagentsQueued) queued" : nil,
-            workflows: workflows > 0 ? "\(workflows) running" : nil,
-            processes: processes > 0 ? "\(processes) running" : nil,
-            tasks: tasksPending + tasksInProgress > 0 ? "\(tasksInProgress) in progress · \(tasksPending) pending" : nil
+            subagents: subagentsRunning + subagentsQueued > 0 ? L.native_sessionDetails_subagents(running: subagentsRunning, queued: subagentsQueued) : nil,
+            workflows: workflows > 0 ? L.native_sessionDetails_running(count: workflows) : nil,
+            processes: processes > 0 ? L.native_sessionDetails_running(count: processes) : nil,
+            tasks: tasksPending + tasksInProgress > 0 ? L.native_sessionDetails_tasks(running: tasksInProgress, pending: tasksPending) : nil
         )
     }
 
@@ -349,7 +349,7 @@ public struct RigIdentity: Equatable, Sendable {
         providerName = nonEmpty(metadata["provider"]?["name"])
             ?? current?.providerName
             ?? nonEmpty(metadata["flavor"])
-            ?? "Provider"
+            ?? L.native_sessionDetails_provider
         // `metadata.provider.kind ?? currentModel.providerKind`: only a
         // missing kind falls through, not an empty one.
         providerKind = ProviderIconKind(metadata["provider"]?["kind"]?.stringValue ?? current?.providerKind)

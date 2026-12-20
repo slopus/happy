@@ -5680,4 +5680,660 @@ extension CatalanText {
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) persona", many: "\(TextNumber.format(count, "ca")) persones", other: "\(TextNumber.format(count, "ca")) persones")
     }
+    public var native_todoLibrary_theComputerRefusedIt: String { "L’ordinador l’ha rebutjat." }
+    public var native_modelLook_original: String { "Original" }
+    public var native_modelLook_clay: String { "Fang" }
+    public var native_modelLook_wireframe: String { "Estructura de filferro" }
+    public var native_modelLook_normals: String { "Normals" }
+    public var native_modelLook_studio: String { "Estudi" }
+    public var native_modelLook_soft: String { "Suau" }
+    public var native_modelLook_dramatic: String { "Dramàtic" }
+    public var native_modelLook_rim: String { "Contrallum" }
+    public var native_modelLook_headlight: String { "Llum frontal" }
+    public var native_modelLook_none: String { "Cap" }
+    public var native_modelLook_sky: String { "Cel" }
+    public var native_modelLook_sunset: String { "Posta de sol" }
+    public var native_modelLook_dusk: String { "Capvespre" }
+    public var native_modelLook_paper: String { "Paper" }
+    public var native_messagingRules_you: String { "Tu" }
+    public var native_messagingRules_someone: String { "Algú" }
+    public var native_messagingRules_joinedTheServer: String { " ha entrat al servidor." }
+    public var native_messagingRules_leftTheServer: String { " ha sortit del servidor." }
+    public var native_messagingRows_channels: String { "Canals" }
+    public var native_messagingRows_directMessages: String { "Missatges directes" }
+    public var native_searchShown_todoList: String { "Llista de tasques" }
+    public var native_searchShown_document: String { "Document" }
+    public var native_searchShown_calendar: String { "Calendari" }
+    public var native_searchShown_vault: String { "Caixa forta" }
+    public var native_searchShown_systemMonitor: String { "Monitor del sistema" }
+    public var native_searchShown_chat: String { "Xat" }
+    public var native_searchShown_artifact: String { "Artefacte" }
+    public var native_searchShown_bot: String { "Bot" }
+    public var native_searchShown_task: String { "Tasca" }
+    public var native_searchShown_shared: String { "Compartit" }
+    public var native_searchShown_markdown: String { "Markdown" }
+    public var native_searchShown_webPage: String { "Pàgina web" }
+    public var native_searchShown_image: String { "Imatge" }
+    public var native_searchShown_imageSeries: String { "Sèrie d’imatges" }
+    public var native_searchShown_video: String { "Vídeo" }
+    public var native_searchShown_file: String { "Fitxer" }
+    public var native_searchShown_genUi: String { "Gen UI" }
+    public var native_searchShown_subtask: String { "Subtasca" }
+    public var native_searchShown_automaton: String { "Autòmat" }
+    public var native_searchShown_done: String { "Fet" }
+    public var native_searchShown_agent: String { "Agent" }
+    public var native_searchShown_spaceJoined: String { "Espai · Unit" }
+    public var native_searchShown_space: String { "Espai" }
+    public var native_searchShown_archived: String { "Arxivat" }
+    public var native_searchShown_draft: String { "Esborrany" }
+    public var native_searchShown_notJoined: String { "Sense unir-s’hi" }
+    public var native_searchShown_directMessage: String { "Missatge directe" }
+    public var native_searchShown_channel: String { "Canal" }
+    public var native_chatPrefill_changeYourNameTo: String { "Canvia el teu nom a " }
+    public var native_chatPrefill_changeYourAvatarTo: String { "Canvia el teu avatar a " }
+    public var native_chatPrefill_createABotThat: String { "Crea un bot que " }
+    public var native_chatPrefill_createAnAutomationThat: String { "Crea una automatització que " }
+    public var native_failure_somethingWentWrong: String { "Alguna cosa ha anat malament." }
+    public var native_references_anAgentYouDont: String { "un agent al qual no tens accés" }
+    public var native_references_untitledArtifact: String { "Artefacte sense títol" }
+    public var native_references_subagent: String { "Subagent" }
+    public var native_toolFields_command: String { "Ordre" }
+    public var native_toolFields_file: String { "Fitxer" }
+    public var native_toolFields_folder: String { "Carpeta" }
+    public var native_toolFields_path: String { "Camí" }
+    public var native_toolFields_workingDirectory: String { "Directori de treball" }
+    public var native_toolFields_url: String { "URL" }
+    public var native_toolFields_linesAfter: String { "Línies després" }
+    public var native_toolFields_linesBefore: String { "Línies abans" }
+    public var native_toolFields_contextLines: String { "Línies de context" }
+    public var native_toolFields_ignoreCase: String { "Ignora majúscules i minúscules" }
+    public var native_toolFields_lineNumbers: String { "Números de línia" }
+    public var native_toolFields_timeoutMs: String { "Temps d’espera (ms)" }
+    public var native_toolFields_timeout: String { "Temps d’espera" }
+    public var native_toolFields_agent: String { "Agent" }
+    public var native_toolFields_task: String { "Tasca" }
+    public var native_toolFields_subagentType: String { "Tipus de subagent" }
+    public var native_toolFields_effort: String { "Esforç" }
+    public var native_toolFields_inBackground: String { "En segon pla" }
+    public var native_toolFields_replaceAll: String { "Substitueix-ho tot" }
+    public var native_toolFields_output: String { "Sortida" }
+    public var native_toolFields_limit: String { "Límit" }
+    public var native_toolFields_terminal: String { "Terminal" }
+    public var native_toolFields_query: String { "Consulta" }
+    public var native_toolFields_searched: String { "Cercat" }
+    public var native_toolFields_web: String { "Web" }
+    public var native_toolFields_model: String { "Model" }
+    public var native_toolFields_before: String { "Abans" }
+    public var native_toolFields_after: String { "Després" }
+    public var native_toolFields_files: String { "Fitxers" }
+    public var native_toolFields_title: String { "Títol" }
+    public var native_toolFields_type: String { "Tipus" }
+    public var native_toolFields_version: String { "Versió" }
+    public var native_toolFields_summary: String { "Resum" }
+    public var native_models_regular: String { "Normal" }
+    public var native_models_fast: String { "Ràpid" }
+    public var native_models_ultrafast: String { "Ultraràpid" }
+    public var native_models_off: String { "Desactivat" }
+    public var native_models_minimal: String { "Mínim" }
+    public var native_models_low: String { "Baix" }
+    public var native_models_medium: String { "Mitjà" }
+    public var native_models_high: String { "Alt" }
+    public var native_models_extraHigh: String { "Molt alt" }
+    public var native_models_maximum: String { "Màxim" }
+    public var native_models_ultra: String { "Ultra" }
+    public var native_configurationChanges_accountChanged: String { "Compte canviat" }
+    public var native_configurationChanges_none: String { "Cap" }
+    public var native_configurationChanges_minimal: String { "Mínim" }
+    public var native_configurationChanges_low: String { "Baix" }
+    public var native_configurationChanges_medium: String { "Mitjà" }
+    public var native_configurationChanges_high: String { "Alt" }
+    public var native_configurationChanges_extraHigh: String { "Molt alt" }
+    public var native_configurationChanges_maximum: String { "Màxim" }
+    public var native_configurationChanges_ultra: String { "Ultra" }
+    public var native_configurationChanges_persistent: String { "Persistent" }
+    public var native_configurationChanges_fullAccess: String { "Accés complet" }
+    public var native_configurationChanges_auto: String { "Automàtic" }
+    public var native_configurationChanges_default: String { "Per defecte" }
+    public var native_configurationChanges_fast: String { "Ràpid" }
+    public var native_cloudProviders_openaiApiKey: String { "Clau d’API d’OpenAI" }
+    public var native_cloudProviders_anthropicApiKey: String { "Clau d’API d’Anthropic" }
+    public var native_cloudProviders_credential: String { "Credencial" }
+    public var native_cloudProviders_theSignInCode: String { "El codi d’inici de sessió ha caducat. Torna a començar." }
+    public var native_cloudProviders_theSignInWas: String { "L’inici de sessió s’ha rebutjat a la pàgina del proveïdor." }
+    public var native_cloudProviders_youNoLongerHave: String { "Ja no tens permís per afegir aquest proveïdor." }
+    public var native_cloudProviders_theServerRestartedDuring: String { "El servidor s’ha reiniciat durant l’inici de sessió. Torna a començar." }
+    public var native_cloudProviders_theSignInIs: String { "L’inici de sessió correspon a una altra connexió. Acaba’l o cancel·la’l abans de triar-ne una altra." }
+    public var native_happyReferences_anUnavailableReference: String { "una referència no disponible" }
+    public var native_happyReferences_settings: String { "Configuració" }
+    public var native_happyReferences_spacePreview: String { "Previsualització de l’espai" }
+    public var native_happyReferences_space: String { "Espai" }
+    public var native_conversation_newerMessages: String { "Missatges més recents" }
+    public var native_conversation_couldNotOpenThis: String { "No s’ha pogut obrir aquesta conversa en aquest dispositiu." }
+    public var native_conversation_couldNotSaveThis: String { "No s’ha pogut desar aquest missatge en aquest dispositiu. Torna-ho a provar quan hi hagi espai d’emmagatzematge." }
+    public var native_conversation_couldNotSaveThis_2: String { "No s’ha pogut desar aquest missatge en aquest dispositiu." }
+    public var native_conversation_couldNotSaveThis_3: String { "No s’ha pogut desar aquesta conversa en aquest dispositiu." }
+    public var native_search_space: String { "Espai" }
+    public var native_search_taskYouHaveNot: String { "Tasca a la qual no t’has unit" }
+    public var native_search_spaceJoined: String { "Espai · Unit" }
+    public var native_machineChoice_unknownMachine: String { "Màquina desconeguda" }
+    public var native_newSessionChoices_project: String { "Projecte" }
+    public var native_newSessionChoices_noWorktree: String { "Sense worktree" }
+    public var native_newSessionChoices_createNewWorkspace: String { "Crea un espai de treball nou" }
+    public var native_newSessionChoices_createNewWorktree: String { "Crea un worktree nou" }
+    public var native_newSessionChoices_main: String { "Principal" }
+    public var native_newSessionChoices_nameYourBot: String { "Posa nom al bot" }
+    public var native_newSessionChoices_askClaudeCode: String { "Pregunta a Claude Code" }
+    public var native_newSessionChoices_askCodex: String { "Pregunta a Codex" }
+    public var native_newSessionChoices_pleaseSelectAMachine: String { "Selecciona una màquina" }
+    public var native_newSessionChoices_thisSessionsComputerIs: String { "L’ordinador d’aquesta sessió no està registrat amb aquest compte, així que no s’hi pot iniciar cap sessió. Comprova que Happy s’hi estigui executant i que hi hagi iniciat sessió amb aquest compte." }
+    public var native_newSessionChoices_happyAgentIsNot: String { "Happy Agent no s’està executant en aquest ordinador" }
+    public var native_newSessionChoices_happyCliIsNot: String { "Happy CLI no està disponible al teu ordinador. Executa `happy daemon start` al teu ordinador i torna-ho a provar." }
+    public var native_newSessionChoices_machineIsOffline: String { "La màquina està fora de línia" }
+    public var native_newSessionChoices_happyCliIsOffline: String { "Happy CLI està fora de línia al teu ordinador. Executa `happy daemon start` al teu ordinador i torna-ho a provar." }
+    public var native_newSessionChoices_thisMachineCannotStart: String { "Aquesta màquina no pot iniciar sessions de Happy Agent" }
+    public var native_newSessionChoices_happyAgentOnThis: String { "Happy Agent d’aquest ordinador encara no pot crear bots. Actualitza’l i torna-ho a provar." }
+    public var native_newSessionChoices_happyAgentOnThis_2: String { "Happy Agent d’aquest ordinador encara no pot crear tasques. Actualitza’l i torna-ho a provar." }
+    public var native_newSessionChoices_theSelectedAgentConfiguration: String { "La configuració d’agent seleccionada no està disponible" }
+    public var native_newSessionChoices_onlyHappyAgentKnows: String { "Només Happy Agent sap on és aquest projecte, així que cap altre entorn l’hi pot obrir. Torna a seleccionar Happy Agent com a entorn o tria la carpeta del projecte." }
+    public var native_newSessionChoices_theSelectedWorkspaceIs: String { "L’espai de treball seleccionat no està disponible" }
+    public var native_sessionStarter_failedToCreateWorktree: String { "No s’ha pogut crear el worktree" }
+    public var native_sessionStarter_theSessionWasCreated: String { "La sessió s’ha creat, però encara s’està sincronitzant. Hauria d’aparèixer aviat." }
+    public var native_sessionStarter_failedToStartSession: String { "No s’ha pogut iniciar la sessió" }
+    public var native_rigSessionCreation_thisMachineIsNot: String { "Aquesta màquina no està disponible per crear sessions de Rig." }
+    public var native_rigSessionCreation_aRigSessionDirectory: String { "Cal un directori per a la sessió de Rig." }
+    public var native_rigSessionCreation_aRigClientRequest: String { "Cal un ID de sol·licitud del client de Rig." }
+    public var native_rigSessionCreation_theSelectedRigModel: String { "El model de Rig seleccionat no està disponible." }
+    public var native_rigSessionCreation_theSelectedRigPermission: String { "El mode de permisos de Rig seleccionat no està disponible." }
+    public var native_rigSessionCreation_theSelectedRigReasoning: String { "El nivell de raonament de Rig seleccionat no està disponible per a aquest model." }
+    public var native_rigSessionCreation_theSelectedHappyAgent: String { "L’espai de treball de Happy Agent seleccionat ja no està disponible." }
+    public var native_worktrees_notAGitRepository: String { "No és un repositori Git" }
+    public var native_worktrees_failedToConnectTo: String { "No s’ha pogut connectar a la màquina" }
+    public var native_worktrees_failedToCreateWorktree: String { "No s’ha pogut crear el worktree" }
+    public var native_newSessionScreenModel_selectMachine: String { "Selecciona una màquina" }
+    public var native_newSessionScreenModel_project: String { "Projecte" }
+    public var native_newSessionScreenModel_createNew: String { "Crea’n un de nou" }
+    public var native_newSessionScreenModel_newWorktree: String { "worktree nou" }
+    public var native_newSessionScreenModel_main: String { "Principal" }
+    public var native_newSessionScreenModel_noWorktree: String { "sense worktree" }
+    public var native_newSessionScreenModel_askCodex: String { "Pregunta a Codex" }
+    public var native_newSessionDraft_giveTheBotA: String { "Posa nom al bot" }
+    public var native_newSessionDraft_aBotsNameCannot: String { "El nom d’un bot no pot contenir salts de línia ni caràcters de control" }
+    public var native_sessionActions_happyAgentOnThis: String { "Happy Agent d’aquest ordinador encara no pot deixar tasques. Actualitza’l i torna-ho a provar." }
+    public var native_sessionReadiness_theMessageWasNot: String { "El missatge no s’ha enviat: aquesta sessió encara no ha acabat de sincronitzar-se. Torna-ho a provar." }
+    public var native_accountDetails_otherDeviceOrStale: String { "Un altre dispositiu o un registre obsolet" }
+    public var native_agentDefaults_auto: String { "Automàtic" }
+    public var native_agentDefaults_asksWhenUnsure: String { "pregunta si té dubtes" }
+    public var native_agentDefaults_edits: String { "Edicions" }
+    public var native_agentDefaults_editsNoAsking: String { "edita sense preguntar" }
+    public var native_agentDefaults_plan: String { "Pla" }
+    public var native_agentDefaults_planFirst: String { "primer planifica" }
+    public var native_agentDefaults_neverAsks: String { "no pregunta mai" }
+    public var native_agentDefaults_default: String { "Per defecte" }
+    public var native_agentDefaults_harnessSetting: String { "configuració de l’entorn" }
+    public var native_agentDefaults_workspace: String { "Espai de treball" }
+    public var native_agentDefaults_sandboxedCanEscalate: String { "aïllat, pot escalar permisos" }
+    public var native_agentDefaults_read: String { "Lectura" }
+    public var native_agentDefaults_noWrites: String { "sense escriptura" }
+    public var native_agentDefaults_fullAccess: String { "accés complet" }
+    public var native_agentDefaults_codexSetting: String { "configuració de codex" }
+    public var native_agentDefaults_notApplied: String { "no s’aplica" }
+    public var native_agentDefaults_agySandbox: String { "sandbox d’agy" }
+    public var native_agentDefaults_mostCapable: String { "el més capaç" }
+    public var native_agentDefaults_latestMostCapable: String { "el més recent i capaç" }
+    public var native_agentDefaults_defaultModel: String { "Model per defecte" }
+    public var native_agentDefaults_customModel: String { "model personalitzat" }
+    public var native_agentDefaults_savedModel: String { "model desat" }
+    public var native_settingsPages_loading: String { "S’està carregant" }
+    public var native_settingsPages_unavailable: String { "No disponible" }
+    public var native_settingsPages_allowed: String { "Permès" }
+    public var native_settingsPages_denied: String { "Denegat" }
+    public var native_settingsPages_notRequested: String { "No sol·licitat" }
+    public var native_settingsPages_checkingPushNotificationPermissions: String { "S’estan comprovant els permisos de notificacions push d’aquest dispositiu." }
+    public var native_settingsPages_pushNotificationPermissionsAre: String { "Els permisos de notificacions push només es gestionen en dispositius mòbils." }
+    public var native_settingsPages_thisDeviceCanReceive: String { "Aquest dispositiu pot rebre notificacions push." }
+    public var native_settingsPages_theSystemPromptCan: String { "L’avís del sistema es pot tornar a mostrar des de l’app." }
+    public var native_settingsPages_iosHasStoppedPrompting: String { "iOS ha deixat de demanar-ho. Obre la configuració del sistema per tornar a activar les notificacions." }
+    public var native_settingsPages_pushNotificationPermissionsAre_2: String { "Els permisos de notificacions push només estan disponibles a iPhone i Android." }
+    public var native_settingsPages_showsTheSystemPrompt: String { "Torna a mostrar l’avís del sistema si iOS ho permet." }
+    public var native_settingsPages_opensSystemSettingsWhen: String { "Obre la configuració del sistema quan iOS no ho torni a demanar." }
+    public var native_settingsPages_fetchesTheCurrentExpo: String { "Obté el testimoni d’Expo actual i el torna a registrar." }
+    public var native_sidebarArrangementRows_pinnedIcons: String { "Icones fixades" }
+    public var native_sidebarArrangementRows_pinnedList: String { "Llista fixada" }
+    public var native_sidebarRows_untitled: String { "Sense títol" }
+    public var native_sidebarRows_inbox: String { "Safata d’entrada" }
+    public var native_sidebarRows_activity: String { "Activitat" }
+    public var native_sidebarRows_artifacts: String { "Artefactes" }
+    public var native_sidebarRows_automations: String { "Automatitzacions" }
+    public var native_sidebarRows_plugins: String { "Connectors" }
+    public var native_sidebarRows_pipelines: String { "Pipelines" }
+    public var native_sidebarRows_bots: String { "Bots" }
+    public var native_sidebarRows_tasks: String { "Tasques" }
+    public var native_sidebarRows_recent: String { "Recents" }
+    public var native_sidebarRows_projects: String { "Projectes" }
+    public var native_sidebarRows_space: String { "Espai" }
+    public var native_sidebarRows_automaton: String { "Autòmat" }
+    public var native_syncEngine_couldNotOpenThis: String { "No s’ha pogut obrir aquesta connexió en aquest dispositiu." }
+    public var native_syncEngine_yourSignInTo: String { "La teva sessió en aquest servidor ha acabat. Torna a iniciar sessió." }
+    public var native_syncEngine_thisDeviceWasDisconnected: String { "Aquest dispositiu s’ha desconnectat. Torna’l a vincular." }
+    public var native_syncEngine_thisConnectionBelongsTo: String { "Aquesta connexió pertany a una altra persona. Torna-la a vincular." }
+    public var native_sidebarArrangementStore_aSidebarKeepsAt: String { "Una barra lateral conserva almenys un espai." }
+    public var native_sidebarArrangementStore_theSidebarCouldNot: String { "No s’ha pogut canviar la barra lateral." }
+    public var native_agentConnectionStorage_connecting: String { "Connectant" }
+    public var native_agentConnectionStorage_connected: String { "Connectat" }
+    public var native_agentConnectionStorage_reconnecting: String { "Tornant a connectar" }
+    public var native_agentConnectionStorage_paused: String { "En pausa" }
+    public var native_agentConnectionStorage_pairAgain: String { "Torna a vincular" }
+    public var native_modelModeOptions_default: String { "Per defecte" }
+    public var native_modelModeOptions_claudesDefault: String { "Valor per defecte de Claude" }
+    public var native_modelModeOptions_customModel: String { "model personalitzat" }
+    public var native_modelModeOptions_savedModel: String { "model desat" }
+    public var native_modelModeOptions_defaultModel: String { "model per defecte" }
+    public var native_modelModeOptions_unavailableInTheCurrent: String { "No disponible al catàleg de modes actual de Happy" }
+    public var native_composerAutocomplete_compactTheConversationHistory: String { "Compacta l’historial de la conversa" }
+    public var native_composerAutocomplete_clearTheConversation: String { "Esborra la conversa" }
+    public var native_composerAutocomplete_setASessionGoal: String { "Defineix un objectiu per a la sessió" }
+    public var native_composerAutocomplete_showConnectedMcpServers: String { "Mostra els servidors MCP connectats" }
+    public var native_composerAutocomplete_showAvailableSkills: String { "Mostra les habilitats disponibles" }
+    public var native_composerAutocomplete_showAvailableCommands: String { "Mostra les ordres disponibles" }
+    public var native_composerAutocomplete_resetTheSession: String { "Reinicia la sessió" }
+    public var native_composerAutocomplete_exportConversation: String { "Exporta la conversa" }
+    public var native_composerAutocomplete_showDebugInformation: String { "Mostra la informació de depuració" }
+    public var native_composerAutocomplete_showConnectionStatus: String { "Mostra l’estat de la connexió" }
+    public var native_composerAutocomplete_stopCurrentOperation: String { "Atura l’operació actual" }
+    public var native_composerAutocomplete_abortCurrentOperation: String { "Avorta l’operació actual" }
+    public var native_composerAutocomplete_cancelCurrentOperation: String { "Cancel·la l’operació actual" }
+    public var native_chatHistory_couldNotLoadMessages: String { "No s’han pogut carregar els missatges. Torna-ho a provar." }
+    public var native_conversationPresentation_you: String { "Tu" }
+    public var native_conversationPresentation_thinking: String { "Pensant" }
+    public var native_conversationPresentation_agent: String { "Agent" }
+    public var native_conversationPresentation_usageLimitReached: String { "S’ha assolit el límit d’ús" }
+    public var native_conversationPresentation_unsupportedMessage: String { "Missatge no compatible" }
+    public var native_happyCallsStore_thisCallHasEnded: String { "Aquesta trucada ha acabat." }
+    public var native_happyCallsStore_youreNoLongerIn: String { "Ja no participes en aquesta trucada." }
+    public var native_happyCallsStore_thisServerDoesntOffer: String { "Aquest servidor no ofereix trucades." }
+    public var native_happyCallsStore_thisChannelIsArchived: String { "Aquest canal està arxivat, per tant no pot tenir trucades." }
+    public var native_happyCallsStore_theCallCouldntBe: String { "No s’ha pogut connectar la trucada. Torna-ho a provar." }
+    public var native_happyCallsStore_voiceCallsAreTurned: String { "Les trucades de veu estan desactivades en aquest servidor." }
+    public var native_happyCallsStore_thisCallIsntHere: String { "Aquesta trucada ja no hi és." }
+    public var native_pendingChatLaunch_thisChatIsNo: String { "Aquest xat ja no està esperant per iniciar-se" }
+    public var native_newSessionSupport_creatingWorkspace: String { "S’està creant l’espai de treball…" }
+    public var native_newSessionSupport_creatingWorktree: String { "S’està creant el worktree…" }
+    public var native_newSessionSupport_creatingBot: String { "S’està creant el bot…" }
+    public var native_newSessionSupport_creatingTask: String { "S’està creant la tasca…" }
+    public var native_newSessionSupport_openingBot: String { "S’està obrint el bot…" }
+    public var native_newSessionSupport_openingTask: String { "S’està obrint la tasca…" }
+    public var native_newSessionSupport_openingSession: String { "S’està obrint la sessió…" }
+    public var native_machineActions_failedToSpawnSession: String { "No s’ha pogut engegar la sessió" }
+    public var native_machineActions_theMachineAnsweredWith: String { "La màquina ha respost amb alguna cosa que Happy no ha pogut llegir." }
+    public var native_machineActions_failedToListRewind: String { "No s’han pogut llistar els punts de rebobinatge" }
+    public var native_machineActions_failedToListCodex: String { "No s’han pogut llistar els punts de rebobinatge de Codex" }
+    public var native_machineActions_failedToForkSession: String { "No s’ha pogut bifurcar la sessió" }
+    public var native_machineActions_failedToForkCodex: String { "No s’ha pogut bifurcar el fil de Codex" }
+    public var native_gitPreview_happyAgentReturnedAn: String { "Happy Agent ha retornat un estat de Git no vàlid." }
+    public var native_gitPreview_happyAgentReturnedAn_2: String { "Happy Agent ha retornat una resposta de fitxer no vàlida." }
+    public var native_gitPreview_thisFileHasUnresolved: String { "Aquest fitxer té conflictes sense resoldre i no es pot previsualitzar." }
+    public var native_gitPreview_submoduleChangesCannotBe: String { "Els canvis dels submòduls no es poden previsualitzar." }
+    public var native_gitPreview_thisFileChangedType: String { "Aquest fitxer ha canviat de tipus i no es pot previsualitzar." }
+    public var native_gitPreview_thisFileHasNo: String { "Aquest fitxer no té cap costat comparable que es pugui llegir." }
+    public var native_gitPreview_binaryFileChangesCannot: String { "Els canvis dels fitxers binaris no es poden previsualitzar." }
+    public var native_gitPreview_imageContentIsEmpty: String { "El contingut de la imatge és buit." }
+    public var native_gitPreview_thisFileIsNot: String { "Aquest fitxer no és text UTF-8 vàlid." }
+    public var native_gitPreview_thisFileContainsBinary: String { "Aquest fitxer conté dades binàries i no es pot mostrar com a text." }
+    public var native_gitPreview_thisFileHasToo: String { "Aquest fitxer té massa línies per previsualitzar-lo aquí." }
+    public var native_workspaceChanges_thisFileIsToo: String { "Aquest fitxer és massa gran per previsualitzar-lo al telèfon." }
+    public var native_pluginStore_installed: String { "Instal·lat" }
+    public var native_pluginStore_madeByYourTeam: String { "Fet pel teu equip" }
+    public var native_pluginStore_results: String { "Resultats" }
+    public var native_pluginStore_morePlugins: String { "Més connectors" }
+    public var native_pluginStore_allPlugins: String { "Tots els connectors" }
+    public var native_pluginStore_madeBy: String { "FET PER" }
+    public var native_pluginStore_ready: String { "Llest" }
+    public var native_pluginStore_workingNow: String { "funcionant ara" }
+    public var native_pluginStore_needsSetup: String { "Cal configurar-lo" }
+    public var native_pluginStore_notConnectedYet: String { "encara no connectat" }
+    public var native_pluginStore_none: String { "Cap" }
+    public var native_pluginStore_worksRightAway: String { "funciona de seguida" }
+    public var native_pluginStore_signIn: String { "Inicia la sessió" }
+    public var native_pluginStore_connectAnAccount: String { "connecta un compte" }
+    public var native_pluginStore_builtIn: String { "integrat" }
+    public var native_pluginStore_yourTeam: String { "el teu equip" }
+    public var native_pluginStore_free: String { "Gratuït" }
+    public var native_pluginStore_payPerUse: String { "Pagament per ús" }
+    public var native_pluginStore_yourPlan: String { "El teu pla" }
+    public var native_pluginStore_nothingToPay: String { "res a pagar" }
+    public var native_pluginStore_fromYourHappyCredits: String { "dels teus crèdits de Happy" }
+    public var native_pluginStore_usesYourOwnAccount: String { "fa servir el teu propi compte" }
+    public var native_networkPath_noNetwork: String { "Sense xarxa" }
+    public var native_networkPath_lowDataMode: String { "Mode de dades baixes" }
+    public var native_formPresentation_actionBlockedJoinA: String { "Acció bloquejada: uneix-te a un ordinador privat" }
+    public var native_formPresentation_actionBlockedNeedsUnlock: String { "Acció bloquejada: cal desbloquejar" }
+    public var native_formPresentation_actionBlockedTheAgent: String { "Acció bloquejada: l’agent espera la revisió" }
+    public var native_formPresentation_actionBlockedTheAgent_2: String { "Acció bloquejada: l’agent espera el secret" }
+    public var native_formPresentation_theAgentIsWaiting: String { "L’agent està esperant la teva resposta" }
+    public var native_formPresentation_actionBlockedUntilYou: String { "Acció bloquejada fins que responguis" }
+    public var native_formPresentation_expiring: String { "Caducant…" }
+    public var native_formPresentation_deniedWhenTimeRuns: String { "Es denega quan s’acabi el temps" }
+    public var native_formPresentation_defaultAnswerWhenTime: String { "Resposta per defecte quan s’acabi el temps" }
+    public var native_formPresentation_canceledWhenTimeRuns: String { "Es cancel·la quan s’acabi el temps" }
+    public var native_formPresentation_expiredDeniedAutomatically: String { "Caducat — denegat automàticament" }
+    public var native_formPresentation_expiredDefaultAnswerUsed: String { "Caducat — s’ha usat la resposta per defecte" }
+    public var native_formPresentation_expired: String { "Caducat" }
+    public var native_formPresentation_canceled: String { "Cancel·lat" }
+    public var native_formPresentation_replacedByANewer: String { "Substituït per una sol·licitud més recent" }
+    public var native_formPresentation_answered: String { "Respost" }
+    public var native_formPresentation_approved: String { "Aprovat" }
+    public var native_formPresentation_denied: String { "Denegat" }
+    public var native_formPresentation_applied: String { "Aplicat" }
+    public var native_formPresentation_dismissed: String { "Descartat" }
+    public var native_formPresentation_rejected: String { "Rebutjat" }
+    public var native_formPresentation_saved: String { "Desat" }
+    public var native_formPresentation_desktop: String { "Escriptori" }
+    public var native_formPresentation_web: String { "Web" }
+    public var native_formPresentation_anotherDevice: String { "un altre dispositiu" }
+    public var native_legacyChanges_noSessionPath: String { "Sense camí de sessió" }
+    public var native_legacyChanges_fileIsOutsideThe: String { "El fitxer és fora de l’arrel de la sessió." }
+    public var native_legacyChanges_failedToReadFile: String { "No s’ha pogut llegir el fitxer" }
+    public var native_legacyChanges_failedToDecodeFile: String { "No s’ha pogut descodificar el fitxer" }
+    public var native_legacyChanges_failedToFetchDiff: String { "No s’han pogut obtenir les diferències" }
+    public var native_happyAgentChanges_changeCountsAreApproximate: String { "El recompte de canvis és aproximat en aquest espai de treball." }
+    public var native_happyAgentChanges_thisWorkspaceHasUnresolved: String { "Aquest espai de treball té conflictes de fusió sense resoldre." }
+    public var native_sessionDetailActions_connectToTheBots: String { "Connecta’t a la màquina del bot per arxivar-lo." }
+    public var native_sessionDetailActions_archiveTheBotInstead: String { "Arxiva el bot en lloc d’eliminar-ne la conversa." }
+    public var native_sessionDetailActions_connectToTheTasks: String { "Connecta’t a la màquina de la tasca per arxivar-la." }
+    public var native_sessionDetailActions_connectToTheTasks_2: String { "Connecta’t a la màquina de la tasca per deixar-la." }
+    public var native_sessionDetailActions_aTasksConversationCant: String { "La conversa d’una tasca no es pot eliminar. Deixa la tasca." }
+    public var native_sessionDetailActions_failedToLeaveTask: String { "No s’ha pogut deixar la tasca" }
+    public var native_sessionDetailActions_failedToArchiveSession: String { "No s’ha pogut arxivar la sessió" }
+    public var native_sessionDetailActions_failedToDeleteSession: String { "No s’ha pogut eliminar la sessió" }
+    public var native_sessionInfoModel_thinking: String { "Pensant" }
+    public var native_sessionInfoModel_unknownMachine: String { "màquina desconeguda" }
+    public var native_sessionDetails_disabled: String { "Desactivat" }
+    public var native_sessionDetails_enabled: String { "Activat" }
+    public var native_sessionDetails_unknown: String { "Desconegut" }
+    public var native_sessionDetails_provider: String { "Proveïdor" }
+    public var native_nativeSessionModel_selectASignedIn: String { "Selecciona una sessió amb l’inici de sessió fet abans d’enviar un missatge." }
+    public var native_toolPresentation_changeTitle: String { "Canvia el títol" }
+    public var native_toolTitle_sendShellInput: String { "Envia entrada al shell" }
+    public var native_toolTitle_readShellOutput: String { "Llegeix la sortida del shell" }
+    public var native_toolTitle_stopShell: String { "Atura el shell" }
+    public var native_toolTitle_shellSession: String { "Sessió de shell" }
+    public var native_toolTitle_startCollaborator: String { "Inicia un col·laborador" }
+    public var native_toolTitle_sendAgentMessage: String { "Envia un missatge a l’agent" }
+    public var native_toolTitle_interruptAgent: String { "Interromp l’agent" }
+    public var native_toolTitle_createTask: String { "Crea una tasca" }
+    public var native_toolTitle_listTasks: String { "Llista les tasques" }
+    public var native_toolTitle_readTask: String { "Llegeix la tasca" }
+    public var native_toolTitle_updateTask: String { "Actualitza la tasca" }
+    public var native_toolTitle_completeTask: String { "Completa la tasca" }
+    public var native_toolTitle_removeTask: String { "Treu la tasca" }
+    public var native_toolTitle_createGoal: String { "Crea un objectiu" }
+    public var native_toolTitle_readGoal: String { "Llegeix l’objectiu" }
+    public var native_toolTitle_updateGoal: String { "Actualitza l’objectiu" }
+    public var native_toolTitle_clearGoal: String { "Esborra l’objectiu" }
+    public var native_toolTitle_createWorkspace: String { "Crea un espai de treball" }
+    public var native_toolTitle_listWorkspaces: String { "Llista els espais de treball" }
+    public var native_toolTitle_readWorkspace: String { "Llegeix l’espai de treball" }
+    public var native_toolTitle_renameWorkspace: String { "Canvia el nom de l’espai de treball" }
+    public var native_toolTitle_archiveWorkspace: String { "Arxiva l’espai de treball" }
+    public var native_toolTitle_readBranchMetadata: String { "Llegeix les metadades de la branca" }
+    public var native_toolTitle_listProjects: String { "Llista els projectes" }
+    public var native_toolTitle_setProjectAvatar: String { "Defineix l’avatar del projecte" }
+    public var native_toolTitle_runWorkflow: String { "Executa el flux de treball" }
+    public var native_toolTitle_listWorkflows: String { "Llista els fluxos de treball" }
+    public var native_toolTitle_checkWorkflow: String { "Comprova el flux de treball" }
+    public var native_toolTitle_readWorkflowLogs: String { "Llegeix els registres del flux de treball" }
+    public var native_toolTitle_waitForWorkflow: String { "Espera el flux de treball" }
+    public var native_toolTitle_cancelWorkflow: String { "Cancel·la el flux de treball" }
+    public var native_toolTitle_resumeWorkflow: String { "Represa el flux de treball" }
+    public var native_toolTitle_wait: String { "Espera" }
+    public var native_toolTitle_waitUntil: String { "Espera fins a" }
+    public var native_toolTitle_scheduleMessage: String { "Programa un missatge" }
+    public var native_toolTitle_listScheduledMessages: String { "Llista els missatges programats" }
+    public var native_toolTitle_cancelScheduledMessage: String { "Cancel·la el missatge programat" }
+    public var native_toolTitle_readAnswer: String { "Llegeix la resposta" }
+    public var native_toolTitle_cancelQuestion: String { "Cancel·la la pregunta" }
+    public var native_toolTitle_checkPresence: String { "Comprova la presència" }
+    public var native_toolTitle_listPresenceStates: String { "Llista els estats de presència" }
+    public var native_toolTitle_setPresence: String { "Defineix la presència" }
+    public var native_toolTitle_listSecretReferences: String { "Llista les referències de secrets" }
+    public var native_toolTitle_readSecretReference: String { "Llegeix la referència de secret" }
+    public var native_toolTitle_createSecret: String { "Crea un secret" }
+    public var native_toolTitle_updateSecret: String { "Actualitza el secret" }
+    public var native_toolTitle_attachSecret: String { "Adjunta el secret" }
+    public var native_toolTitle_detachSecret: String { "Desvincula el secret" }
+    public var native_toolTitle_listMcpServers: String { "Llista els servidors MCP" }
+    public var native_toolTitle_listMcpTools: String { "Llista les eines MCP" }
+    public var native_toolTitle_listMcpResources: String { "Llista els recursos MCP" }
+    public var native_toolTitle_listMcpResourceTemplates: String { "Llista les plantilles de recursos MCP" }
+    public var native_toolTitle_listMcpPrompts: String { "Llista els prompts MCP" }
+    public var native_toolTitle_readMcpResource: String { "Llegeix el recurs MCP" }
+    public var native_toolTitle_readMcpPrompt: String { "Llegeix el prompt MCP" }
+    public var native_toolTitle_callMcpTool: String { "Crida l’eina MCP" }
+    public var native_toolTitle_configureMcpServer: String { "Configura el servidor MCP" }
+    public var native_toolTitle_reloadMcpServers: String { "Recarrega els servidors MCP" }
+    public var native_toolTitle_listSkills: String { "Llista les habilitats" }
+    public var native_toolTitle_readSkill: String { "Llegeix l’habilitat" }
+    public var native_toolTitle_readTokenUsage: String { "Llegeix l’ús de tokens" }
+    public var native_toolTitle_readAgentTreeUsage: String { "Llegeix l’ús de l’arbre d’agents" }
+    public var native_toolTitle_readAgentHistory: String { "Llegeix l’historial de l’agent" }
+    public var native_toolTitle_createBot: String { "Crea un bot" }
+    public var native_toolTitle_listBots: String { "Llista els bots" }
+    public var native_toolTitle_sendBotMessage: String { "Envia un missatge al bot" }
+    public var native_toolTitle_setBotAvatar: String { "Defineix l’avatar del bot" }
+    public var native_toolTitle_generateImage: String { "Genera una imatge" }
+    public var native_toolTitle_generateMusic: String { "Genera música" }
+    public var native_toolTitle_analyzeMedia: String { "Analitza el contingut multimèdia" }
+    public var native_toolTitle_runJavascript: String { "Executa JavaScript" }
+    public var native_toolTitle_runPython: String { "Executa Python" }
+    public var native_toolTitle_writeFile: String { "Escriu el fitxer" }
+    public var native_toolTitle_fetchUrl: String { "Obtén l’URL" }
+    public var native_toolTitle_searchTheWeb: String { "Cerca al web" }
+    public func native_failure_signedOut(product: String, command: String) -> String {
+        "No s’ha iniciat sessió a \(product). Executa `\(command)` i torna-ho a provar."
+    }
+    public func native_failure_authFailed(label: String) -> String {
+        "\(label) no s’ha pogut autenticar. Revisa’n la configuració d’inici de sessió i torna-ho a provar."
+    }
+    public func native_failure_usageLimit(vendor: String) -> String {
+        "S’ha assolit el límit d’ús de \(vendor)."
+    }
+    public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
+        "S’ha assolit el límit d’ús de \(vendor) fins \(until)."
+    }
+    public func native_failure_poolOut(pool: String) -> String {
+        "S’ha esgotat l’ús de tots els comptes de «\(pool)»."
+    }
+    public func native_failure_poolOutUntil(pool: String, until: String) -> String {
+        "S’ha esgotat l’ús de tots els comptes de «\(pool)» fins \(until)."
+    }
+    public func native_failure_rateLimited(vendor: String) -> String {
+        "\(vendor) ha limitat la freqüència de peticions. Torna-ho a provar d’aquí a un minut."
+    }
+    public func native_failure_overloaded(vendor: String) -> String {
+        "\(vendor) està sobrecarregat ara mateix. Torna-ho a provar d’aquí a una estona."
+    }
+    public func native_failure_unreachable(vendor: String) -> String {
+        "No s’ha pogut contactar amb \(vendor). Comprova la connexió i torna-ho a provar."
+    }
+    public func native_failure_tooLong(model: String) -> String {
+        "Aquesta conversa és massa llarga per a \(model), fins i tot després de reiniciar-la."
+    }
+    public func native_failure_turnedOff(label: String) -> String {
+        "S’ha desactivat \(label). Activa-ho a Configuració i torna-ho a provar."
+    }
+    public func native_failure_internal(detail: String) -> String {
+        "Alguna cosa ha anat malament: \(detail)"
+    }
+    public func native_failure_tomorrowAt(time: String) -> String {
+        "demà a les \(time)"
+    }
+    public func native_failure_dayAt(day: String, time: String) -> String {
+        "\(day) a les \(time)"
+    }
+    public func native_configurationChanges_providerChanged(from: String, to: String) -> String {
+        "S’ha canviat la selecció de proveïdor: \(from) → \(to)"
+    }
+    public func native_cloudProviders_unreachable(vendor: String) -> String {
+        "No s’ha pogut contactar amb \(vendor). Torna-ho a provar."
+    }
+    public func native_cloudProviders_refused(vendor: String) -> String {
+        "\(vendor) no ha acceptat l’inici de sessió. Torna-ho a provar."
+    }
+    public func native_happyReferences_unavailableKind(kind: String) -> String {
+        "\(kind) no disponible"
+    }
+    public func native_search_notJoined(kind: String) -> String {
+        "\(kind) · sense unir-s’hi"
+    }
+    public func native_newSessionChoices_notSupportedBy(agent: String) -> String {
+        "No és compatible amb \(agent)"
+    }
+    public func native_newSessionScreenModel_ask(agent: String) -> String {
+        "Pregunta a \(agent)"
+    }
+    public func native_newSessionDraft_nameTooLong(max: Int) -> String {
+        Plural.catalan(max, one: "El nom d’un bot té com a màxim \(TextNumber.format(max, "ca")) caràcter", many: "El nom d’un bot té com a màxim \(TextNumber.format(max, "ca")) de caràcters", other: "El nom d’un bot té com a màxim \(TextNumber.format(max, "ca")) caràcters")
+    }
+    public func native_accountDetails_lastSeen(date: String) -> String {
+        "Última connexió: \(date)"
+    }
+    public func native_accountDetails_serverId(id: String) -> String {
+        "ID del servidor: \(id)"
+    }
+    public func native_settingsPages_currentToken(fingerprint: String) -> String {
+        "Testimoni actual \(fingerprint)"
+    }
+    public func native_sidebarArrangementStore_tooManySpaces(max: Int) -> String {
+        Plural.catalan(max, one: "Una barra lateral conté com a màxim \(TextNumber.format(max, "ca")) espai.", many: "Una barra lateral conté com a màxim \(TextNumber.format(max, "ca")) d’espais.", other: "Una barra lateral conté com a màxim \(TextNumber.format(max, "ca")) espais.")
+    }
+    public func native_sidebarArrangementStore_tooManyWidgets(max: Int) -> String {
+        Plural.catalan(max, one: "Un espai conté com a màxim \(TextNumber.format(max, "ca")) grup fixat.", many: "Un espai conté com a màxim \(TextNumber.format(max, "ca")) de grups fixats.", other: "Un espai conté com a màxim \(TextNumber.format(max, "ca")) grups fixats.")
+    }
+    public func native_sidebarArrangementStore_tooManyPinned(max: Int) -> String {
+        Plural.catalan(max, one: "Un grup fixat conté com a màxim \(TextNumber.format(max, "ca")) element.", many: "Un grup fixat conté com a màxim \(TextNumber.format(max, "ca")) d’elements.", other: "Un grup fixat conté com a màxim \(TextNumber.format(max, "ca")) elements.")
+    }
+    public func native_newSessionSupport_starting(agent: String) -> String {
+        "S’està iniciant \(agent)…"
+    }
+    public func native_formPresentation_joinComputer(name: String) -> String {
+        "Acció bloquejada: uneix-te a l’ordinador privat «\(name)»"
+    }
+    public func native_formPresentation_needsUnlock(what: String) -> String {
+        "Acció bloquejada: \(what) necessita desbloqueig"
+    }
+    public func native_formPresentation_byHappy(verb: String) -> String {
+        "\(verb) per Happy"
+    }
+    public func native_formPresentation_canceledBecause(reason: String) -> String {
+        "Cancel·lat — \(reason)"
+    }
+    public func native_happyAgentChanges_showing(shown: Int, total: Int) -> String {
+        Plural.catalan(total, one: "Es mostra \(TextNumber.format(shown, "ca")) de \(TextNumber.format(total, "ca")) fitxer modificat. Obre l’espai de treball a l’ordinador per veure la llista completa.", many: "Es mostren \(TextNumber.format(shown, "ca")) de \(TextNumber.format(total, "ca")) de fitxers modificats. Obre l’espai de treball a l’ordinador per veure la llista completa.", other: "Es mostren \(TextNumber.format(shown, "ca")) de \(TextNumber.format(total, "ca")) fitxers modificats. Obre l’espai de treball a l’ordinador per veure la llista completa.")
+    }
+    public func native_sessionDetails_tasks(running: Int, pending: Int) -> String {
+        "\(TextNumber.format(running, "ca")) en curs · \(TextNumber.format(pending, "ca")) pendents"
+    }
+    public var native_toolTitle_stoppingShell: String { "Aturant el shell" }
+    public func native_toolTitle_stoppingShellNamed(target: String) -> String {
+        "Aturant el shell (\(target))"
+    }
+    public var native_toolTitle_readingShell: String { "Llegint la sortida del shell" }
+    public func native_toolTitle_readingShellNamed(target: String) -> String {
+        "Llegint la sortida del shell (\(target))"
+    }
+    public var native_toolTitle_sendingShell: String { "Enviant entrada al shell" }
+    public func native_toolTitle_sendingShellNamed(target: String) -> String {
+        "Enviant entrada al shell (\(target))"
+    }
+    public var native_toolTitle_waitingShell: String { "Esperant la sortida del shell" }
+    public func native_toolTitle_waitingShellNamed(target: String) -> String {
+        "Esperant la sortida del shell (\(target))"
+    }
+    public func native_configurationChanges_model(from: String, to: String) -> String {
+        "Model \(from) → \(to)"
+    }
+    public func native_configurationChanges_account(from: String, to: String) -> String {
+        "Compte \(from) → \(to)"
+    }
+    public func native_configurationChanges_effort(from: String, to: String) -> String {
+        "Esforç \(from) → \(to)"
+    }
+    public func native_configurationChanges_permissions(from: String, to: String) -> String {
+        "Permisos \(from) → \(to)"
+    }
+    public func native_configurationChanges_speed(from: String, to: String) -> String {
+        "Velocitat \(from) → \(to)"
+    }
+    public func native_accountDetails_registered(date: String) -> String {
+        "Registrat: \(date)"
+    }
+    public func native_accountDetails_token(fingerprint: String) -> String {
+        "Testimoni: \(fingerprint)"
+    }
+    public func native_formPresentation_byPerson(verb: String, name: String) -> String {
+        "\(verb) per \(name)"
+    }
+    public func native_sessionDetails_subagents(running: Int, queued: Int) -> String {
+        "\(TextNumber.format(running, "ca")) en execució · \(TextNumber.format(queued, "ca")) en cua"
+    }
+    public func native_sessionDetails_running(count: Int) -> String {
+        "\(TextNumber.format(count, "ca")) en execució"
+    }
+    public var native_turns_kindExplore: String { "Explora" }
+    public var native_turns_kindType: String { "Escriu" }
+    public var native_turns_kindWait: String { "Espera" }
+    public var native_turns_kindCreate: String { "Crea" }
+    public var native_turns_kindUpdate: String { "Actualitza" }
+    public func native_turns_kindsMore(count: Int) -> String {
+        Plural.catalan(count, one: "+\(TextNumber.format(count, "ca")) més", many: "+\(TextNumber.format(count, "ca")) més", other: "+\(TextNumber.format(count, "ca")) més")
+    }
+    public var native_library_add: String { "Afegeix" }
+    public var native_messaging_reload: String { "Recarrega" }
+    public var native_chat_saveFailed: String { "No s’ha pogut desar el missatge. El text i els fitxers adjunts continuen aquí." }
+    public var native_settings_hideProjects: String { "Amaga els projectes" }
+    public var native_chat_scrollToBottom: String { "Desplaça’t al final" }
+    public var native_chat_imageLabel: String { "Imatge" }
+    public func native_pipelineRun_nodeOf(node: String, run: String) -> String {
+        "Node \(node) de \(run)"
+    }
+    public func native_pipelineRun_nodeOfParent(node: String) -> String {
+        "Node \(node) de la seva execució mare"
+    }
+    public var native_happyCalls_micOff: String { "L’accés al micròfon està desactivat. Activa’l a Configuració." }
+    public var native_happyCalls_micUnavailable: String { "Micròfon no disponible. Torna-ho a provar." }
+    public var native_pairing_title: String { "Vincula el teu ordinador" }
+    public var native_pairing_question: String { "El teu ordinador mostra els mateixos quatre emojis, en aquest ordre?" }
+    public var native_pairing_waiting: String { "Esperant el teu ordinador…" }
+    public var native_pairing_waitingShort: String { "Esperant" }
+    public var native_pairing_dontMatch: String { "No coincideixen" }
+    public var native_pairing_emojiMatch: String { "Els emojis coincideixen" }
+    public var native_pairing_connecting: String { "Connectant amb el teu ordinador…" }
+    public var native_pairing_onlyIfMatch: String { "Vincula’l només si coincideixen tots quatre." }
+    public func native_pairing_emojiLabel(emoji: String) -> String {
+        "Emojis de verificació: \(emoji)"
+    }
+    public var native_pairing_couldNotPair: String { "No s’ha pogut vincular" }
+    public var native_language_system: String { "Sistema" }
+    public func native_language_systemFooter(language: String) -> String {
+        "Segueix l’idioma del dispositiu: \(language)."
+    }
+    public var native_language_description: String { "Tria l’idioma que Happy fa servir en aquest telèfon. La teva elecció també es desa al teu compte, de manera que Happy als altres dispositius la pot seguir." }
+    public func native_modelLook_triangles(count: Int) -> String {
+        Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) triangle", many: "\(TextNumber.format(count, "ca")) de triangles", other: "\(TextNumber.format(count, "ca")) triangles")
+    }
+    public func native_modelLook_points(count: Int) -> String {
+        Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) punt", many: "\(TextNumber.format(count, "ca")) de punts", other: "\(TextNumber.format(count, "ca")) punts")
+    }
+    public func native_modelLook_segments(count: Int) -> String {
+        Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) segment", many: "\(TextNumber.format(count, "ca")) de segments", other: "\(TextNumber.format(count, "ca")) segments")
+    }
+    public func native_monitor_uptimeDays(days: Int, hours: Int) -> String {
+        "\(TextNumber.format(days, "ca")) d \(TextNumber.format(hours, "ca")) h"
+    }
+    public func native_monitor_uptimeHours(hours: Int, minutes: Int) -> String {
+        "\(TextNumber.format(hours, "ca")) h \(TextNumber.format(minutes, "ca")) min"
+    }
+    public func native_models3d_label(name: String) -> String {
+        "Model 3D \(name)"
+    }
 }

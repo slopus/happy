@@ -74,7 +74,7 @@ final class ChatWordsTests: XCTestCase {
     }
 
     func testEnglishIsWrittenAsDefaultTsHasIt() {
-        let read = ChatWords(reading: .english)
+        let read = ChatWords(language: "en")
         for word in Self.words {
             XCTAssertEqual(word.ask(.english), word.ask(read), word.key)
             XCTAssertEqual(word.ask(.english), TranslationCatalog.english(word.key, word.values), word.key)

@@ -22,7 +22,7 @@ public enum SidebarArrangementRows {
     /// An empty widget's place: a carried row can land in it, and its menu
     /// takes the widget away. Its `targetId` is the widget's kind.
     static func empty(_ widgetId: String, kind: SidebarArrangement.WidgetKind) -> Row {
-        var row = Row(id: emptyId(widgetId), nodeId: emptyId(widgetId), kind: .space, label: kind == .icons ? "Pinned icons" : "Pinned list", mark: .glyph("pin"), targetKind: emptyKind)
+        var row = Row(id: emptyId(widgetId), nodeId: emptyId(widgetId), kind: .space, label: kind == .icons ? L.native_sidebarArrangementRows_pinnedIcons : L.native_sidebarArrangementRows_pinnedList, mark: .glyph("pin"), targetKind: emptyKind)
         row.targetId = kind.rawValue
         row.arranged = Row.Arranged(item: nil, widgetId: widgetId, placed: true)
         row.muted = true

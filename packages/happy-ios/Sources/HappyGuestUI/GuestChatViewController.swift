@@ -7,6 +7,9 @@ import HappyGuest
 import HappyLayout
 #endif
 
+/// The guest chat's words in its language (`GuestLanguage`).
+@MainActor private var W: any GuestText { GuestLanguage.words }
+
 @MainActor private enum GuestServices {
     static let vault = GuestSessionVault(storage: GuestKeychainStorage())
 }
@@ -45,9 +48,9 @@ import HappyLayout
     public override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        titleLabel.text = "Happy"
+        titleLabel.text = "Happy"  // localization: ignore (brand)
         titleLabel.font = .systemFont(ofSize: 28, weight: .bold)
-        statusLabel.text = "Open a bot invitation to start chatting."
+        statusLabel.text = W.intro
         statusLabel.font = .systemFont(ofSize: 15)
         statusLabel.textColor = .secondaryLabel
         statusLabel.numberOfLines = 2
@@ -55,33 +58,33 @@ import HappyLayout
         transcript.dataDetectorTypes = []
         transcript.backgroundColor = .secondarySystemBackground
         transcript.layer.cornerRadius = 16
-        input.placeholder = "Message"
+        input.placeholder = W.message
         input.borderStyle = .roundedRect
         input.accessibilityIdentifier = "guest.message"
-        nameInput.placeholder = "Your name"
+        nameInput.placeholder = W.yourName
         nameInput.borderStyle = .roundedRect
         nameInput.textContentType = .name
         nameInput.autocapitalizationType = .words
         nameInput.autocorrectionType = .no
         nameInput.accessibilityIdentifier = "guest.name"
-        joinButton.setTitle("Join", for: .normal)
+        joinButton.setTitle(W.join, for: .normal)
         joinButton.accessibilityIdentifier = "guest.join"
         joinButton.addTarget(self, action: #selector(join), for: .touchUpInside)
-        joinNotice.text = "Everyone who joins this link can see this chat, including earlier messages.\nNames are chosen by members and aren’t verified."
+        joinNotice.text = W.joinNotice
         joinNotice.font = .systemFont(ofSize: 13)
         joinNotice.textColor = .secondaryLabel
         joinNotice.numberOfLines = 4
-        sendButton.setTitle("Send", for: .normal)
+        sendButton.setTitle(W.send, for: .normal)
         sendButton.accessibilityIdentifier = "guest.send"
         sendButton.addTarget(self, action: #selector(send), for: .touchUpInside)
-        retryButton.setTitle("Reconnect", for: .normal)
+        retryButton.setTitle(W.reconnect, for: .normal)
         retryButton.addTarget(self, action: #selector(reconnect), for: .touchUpInside)
         retryButton.isHidden = true
-        moreButton.setTitle("More", for: .normal)
+        moreButton.setTitle(W.more, for: .normal)
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.menu = UIMenu(children: [
-            UIAction(title: "Report conversation") { [weak self] _ in self?.report() },
-            UIAction(title: "Leave conversation", attributes: .destructive) { [weak self] _ in self?.leave() },
+            UIAction(title: W.report) { [weak self] _ in self?.report() },
+            UIAction(title: W.leave, attributes: .destructive) { [weak self] _ in self?.leave() },
         ])
         for child in [titleLabel, statusLabel, transcript, input, sendButton, retryButton, moreButton, nameInput, joinButton, joinNotice] { view.addSubview(child) }
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged),
@@ -110,14 +113,14 @@ import HappyLayout
         guard let invitation = GuestInvitation(url: url) else {
             reset()
             terminal = true
-            statusLabel.text = "This invitation link is invalid."
+            statusLabel.text = W.invalidLink
             updateComposer()
             return
         }
         if invitationID == invitation.identifier, !terminal { setActive(true); return }
         reset()
         invitationID = invitation.identifier
-        statusLabel.text = "Opening invitation…"
+        statusLabel.text = W.opening
         let generation = self.generation
         let origin = Self.apiOrigin(for: invitation.origin)
         let vault = self.vault
@@ -138,14 +141,14 @@ import HappyLayout
                     guard self?.generation == generation else { return }
                     self?.opening = nil
                     self?.onboardingInvitation = invitation
-                    self?.titleLabel.text = "Join a Happy bot"
-                    self?.statusLabel.text = "Enter your name to start chatting."
+                    self?.titleLabel.text = W.joinTitle
+                    self?.statusLabel.text = W.enterName
                     self?.updateComposer()
                 }
             } catch {
                 guard self?.generation == generation else { return }
                 self?.opening = nil
-                self?.statusLabel.text = "Couldn't open the secure guest session. Try again."
+                self?.statusLabel.text = W.openFailed
                 self?.retryButton.isHidden = false
             }
         }
@@ -154,7 +157,7 @@ import HappyLayout
     @objc private func join() {
         guard opening == nil, let invitation = onboardingInvitation else { return }
         guard let name = GuestDisplayName.normalized(nameInput.text ?? "") else {
-            statusLabel.text = "Use 1–40 letters or numbers. Spaces and . ' - _ are allowed."
+            statusLabel.text = W.nameRule
             return
         }
         nameInput.text = name
@@ -167,7 +170,7 @@ import HappyLayout
         let origin = Self.apiOrigin(for: invitation.origin)
         let vault = self.vault
         redemptionName = displayName
-        statusLabel.text = "Joining…"
+        statusLabel.text = W.joining
         opening = Task { [weak self] in
             var backoff: Double = 1
             while !Task.isCancelled {
@@ -210,7 +213,7 @@ import HappyLayout
                     guard self?.generation == generation else { return }
                     guard Self.allowedStoredOrigin(stored.origin) else {
                         self?.opening = nil
-                        self?.statusLabel.text = "Open an invitation for this server."
+                        self?.statusLabel.text = W.otherServer
                         return
                     }
                     self?.opening = nil
@@ -220,7 +223,7 @@ import HappyLayout
                     guard self?.generation == generation else { return }
                     guard Self.allowedStoredOrigin(pending.origin) else {
                         self?.opening = nil
-                        self?.statusLabel.text = "Open an invitation for this server."
+                        self?.statusLabel.text = W.otherServer
                         return
                     }
                     self?.opening = nil
@@ -229,7 +232,7 @@ import HappyLayout
             } catch {
                 if self?.generation == generation {
                     self?.opening = nil
-                    self?.statusLabel.text = "Couldn't restore the secure guest session."
+                    self?.statusLabel.text = W.restoreFailed
                 }
             }
         }
@@ -256,9 +259,9 @@ import HappyLayout
         onboardingInvitation = nil
         client = GuestClient(origin: stored.origin)
         titleLabel.text = stored.session.botName
-        input.placeholder = stored.displayName.map { "Message as \($0)" } ?? "Message"
+        input.placeholder = stored.displayName.map { W.messageAs(name: $0) } ?? W.message
         input.text = stored.pending?.text
-        statusLabel.text = isReadOnly ? "Read only · You can view this conversation." : "Connecting…"
+        statusLabel.text = isReadOnly ? W.readOnly : W.connecting
         updateComposer()
         connect()
     }
@@ -291,9 +294,9 @@ import HappyLayout
                     if !addition.isEmpty { self?.appendMessages(addition) }
                     if Task.isCancelled { return }
                     if self?.noticeUntil.map({ $0 > Date() }) != true {
-                        self?.statusLabel.text = self?.isReadOnly == true ? "Read only · You can view this conversation." :
-                            self?.record?.pending != nil ? "Message not confirmed. Reconnect to retry." :
-                            page.status == .offline ? "Bot is offline. Reconnecting…" : "Guest conversation · Invitation access only"
+                        self?.statusLabel.text = self?.isReadOnly == true ? W.readOnly :
+                            self?.record?.pending != nil ? W.notConfirmed :
+                            page.status == .offline ? W.botOffline : W.guestNote
                     }
                     self?.retryButton.isHidden = self?.record?.pending == nil
                     self?.updateComposer()
@@ -325,7 +328,7 @@ import HappyLayout
         guard sending == nil, active, !terminal, !isReadOnly, let client, var stored = record else { return }
         let text = input.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard stored.pending != nil || !text.isEmpty else { return }
-        guard text.utf16.count <= 4_000 else { showNotice("Use 4,000 characters or fewer."); return }
+        guard text.utf16.count <= 4_000 else { showNotice(W.tooLong); return }
         if stored.pending == nil { stored.pending = GuestPendingMessage(localId: UUID().uuidString, text: text) }
         guard let pending = stored.pending else { return }
         record = stored
@@ -353,12 +356,12 @@ import HappyLayout
                     try? await vault.save(stored, select: false)
                     guard self?.generation == generation else { return }
                     self?.record = stored
-                    if case .limitReached = rejection { self?.showNotice("Message limit reached. You can still read this conversation.") }
-                    else { self?.showNotice("Message rejected. Edit it and send again (4,000 characters maximum).") }
+                    if case .limitReached = rejection { self?.showNotice(W.limitReached) }
+                    else { self?.showNotice(W.rejected) }
                 } else { _ = await self?.handle(error) }
             }
         }
-        statusLabel.text = "Sending…"
+        statusLabel.text = W.sending
         updateComposer()
     }
 
@@ -399,25 +402,25 @@ import HappyLayout
         }
         #endif
         switch error as? GuestError {
-        case .inviteFull: await terminate("This invite is full. There are no free seats."); return true
+        case .inviteFull: await terminate(W.inviteFull); return true
         case .invalidName:
-            statusLabel.text = "Use 1–40 letters or numbers. Spaces and . ' - _ are allowed."
+            statusLabel.text = W.nameRule
             opening = nil
             updateComposer()
             return true
-        case .expired: await terminate("This invitation has expired. Ask the owner for a new link."); return true
-        case .revoked: await terminate("This invitation is no longer available."); return true
-        case .alreadyRedeemed: await terminate("This invitation was already used on another device."); return true
+        case .expired: await terminate(W.expired); return true
+        case .revoked: await terminate(W.revoked); return true
+        case .alreadyRedeemed: await terminate(W.alreadyUsed); return true
         case .readOnly:
             forcedReadOnly = true
             record?.pending = nil
             record?.readOnlyOverride = true
             if let record { try? await vault.save(record, select: false) }
             guard self.generation == generation else { return true }
-            statusLabel.text = "Read only · You can view this conversation."
+            statusLabel.text = W.readOnly
             updateComposer()
         default:
-            statusLabel.text = record?.pending == nil ? "Can’t connect. Check your internet connection. Reconnecting…" : "Message not confirmed. Reconnect to retry."
+            statusLabel.text = record?.pending == nil ? W.offline : W.notConfirmed
             retryButton.isHidden = false
         }
         return false
@@ -433,7 +436,7 @@ import HappyLayout
         if let id {
             do { try await vault.remove(invitationID: id) }
             catch {
-                if self.generation == generation { statusLabel.text = "Access ended. Couldn't remove the saved guest session." }
+                if self.generation == generation { statusLabel.text = W.removeFailed }
             }
         }
     }
@@ -448,7 +451,7 @@ import HappyLayout
         redemptionName = nil
         terminal = false; forcedReadOnly = false
         noticeUntil = nil
-        transcript.text = ""; input.text = ""; nameInput.text = ""; titleLabel.text = "Happy"
+        transcript.text = ""; input.text = ""; nameInput.text = ""; titleLabel.text = "Happy"  // localization: ignore (brand)
         retryButton.isHidden = true
     }
 
@@ -458,8 +461,8 @@ import HappyLayout
         Task { [weak self] in
             do {
                 try await client.report(session: session)
-                if self?.generation == generation { self?.showNotice("Report sent to the bot owner.") }
-            } catch { if self?.generation == generation { self?.statusLabel.text = "Couldn't send the report. Try again." } }
+                if self?.generation == generation { self?.showNotice(W.reportSent) }
+            } catch { if self?.generation == generation { self?.statusLabel.text = W.reportFailed } }
         }
     }
 
@@ -469,7 +472,7 @@ import HappyLayout
         Task { [weak self] in
             do {
                 try await client.block(session: session)
-                if self?.generation == generation { await self?.terminate("You left this conversation.") }
+                if self?.generation == generation { await self?.terminate(W.left) }
             } catch { if self?.generation == generation { _ = await self?.handle(error) } }
         }
     }

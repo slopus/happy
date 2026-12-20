@@ -181,11 +181,11 @@ enum PipelineRunItems {
 
     nonisolated static func startedBy(_ run: PipelineRun, _ input: PipelineRunInput) -> String {
         switch run.trigger {
-        case .agent(let agentId): return agentId.flatMap { input.agents[$0] }.flatMap { $0.isEmpty ? nil : $0 } ?? "An agent"
+        case .agent(let agentId): return agentId.flatMap { input.agents[$0] }.flatMap { $0.isEmpty ? nil : $0 } ?? L.native_compute_anAgent
         case .pipeline(let runId, let nodeId):
             let parent = input.state.relatives[runId].flatMap { input.state.names[$0.pipelineId] }
-            return parent.map { "Node \(nodeId) of \($0)" } ?? "Node \(nodeId) of its parent run"
-        case nil: return "Unknown"
+            return parent.map { L.native_pipelineRun_nodeOf(node: nodeId, run: $0) } ?? L.native_pipelineRun_nodeOfParent(node: nodeId)
+        case nil: return L.native_compute_unknown
         }
     }
 

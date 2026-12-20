@@ -307,7 +307,7 @@ public struct SessionActions: Sendable {
         }
     }
 
-    static let cannotLeaveTasks = "Happy Agent on this computer cannot leave tasks yet. Update it and try again."
+    static var cannotLeaveTasks: String { L.native_sessionActions_happyAgentOnThis }
 
     /// A session RPC: params and result are sealed with the session's key.
     func call(sessionId: String, method: String, params: JSONValue) async throws -> JSONValue? {

@@ -130,12 +130,9 @@ final class TranslationCatalogTests: XCTestCase {
         XCTAssertEqual(en("status.lastSeen", [:]), "last seen undefined", "as JavaScript interpolates a missing parameter")
     }
 
-    /// text/index.ts answers a key its language lacks with the key, not
-    /// with English's words.
+    /// A key no catalog has answers itself. (A language can't lack a key
+    /// another has: each is a struct the compiler holds to `AppText`.)
     func testAMissingKeyIsTheKey() {
-        let partial = TranslationCatalog(language: "ja", json: #"{"common.ok":"OK"}"#)
-        XCTAssertEqual(partial("common.ok"), "OK")
-        XCTAssertEqual(partial("common.cancel"), "common.cancel")
         XCTAssertEqual(TranslationCatalog.english("no.such.key"), "no.such.key")
         XCTAssertEqual(TranslationCatalog.catalog(for: "ja")("no.such.key"), "no.such.key")
         XCTAssertEqual(TranslationCatalog.english("sessionHistory.daysAgo"), "sessionHistory.daysAgo", "a choosing parameter missing")
@@ -149,7 +146,8 @@ final class TranslationCatalogTests: XCTestCase {
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["fr-FR", "pt-BR", "en-US"]), "pt")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-Hant-TW"]), "zh-Hant")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-Hans-CN"]), "zh-Hans")
-        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-TW"]), "zh-Hans", "no script subtag falls back to Simplified")
+        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-TW"]), "zh-Hant", "no script subtag: Taiwan writes Traditional")
+        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-CN"]), "zh-Hans")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["fr-FR", "zh-Hant-HK", "ru"]), "zh-Hant", "Chinese ends the search")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["fr-FR", "de"]), "en")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: []), "en")
@@ -170,85 +168,6 @@ final class TranslationCatalogTests: XCTestCase {
         XCTAssertTrue(AppLocalization.use(english), "English catalog: back to the screens' own words")
         XCTAssertNil(AppLocalization.screens)
         XCTAssertFalse(AppLocalization.use(nil))
-    }
-
-    /// The screens' strings that read the catalog name a key whose English
-    /// is the string they keep beside it, so English stays exactly what it
-    /// was. Read from HappyUI's sources, which don't build here. Every
-    /// Strings file is checked; the counts pin the files Home converted,
-    /// and another area's file gets a line here when it wants one.
-    func testEveryLocalizedStringKeepsItsKeysEnglish() throws {
-        let ui = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/HappyUI")
-        let files = [ui.appendingPathComponent("Strings.swift")]
-            + (try FileManager.default.contentsOfDirectory(at: ui.appendingPathComponent("Strings"), includingPropertiesForKeys: nil))
-        let call = try NSRegularExpression(pattern: #"localized\("([A-Za-z0-9_.]+)""#)
-        let plain = try NSRegularExpression(pattern: #"localized\("([A-Za-z0-9_.]+)", "((?:[^"\\]|\\.)*)"\)"#)
-        // A key that isn't a literal can't be checked.
-        let unnamed = try NSRegularExpression(pattern: #"localized\((?!")"#)
-        // A string's English is a literal on the call's line, or it can't
-        // be checked; a function's values come second, as a dictionary.
-        let english = try NSRegularExpression(pattern: #"localized\("[A-Za-z0-9_.]+",\s*""#)
-        let valued = try NSRegularExpression(pattern: #"localized\("[A-Za-z0-9_.]+",\s*\["#)
-        var counts: [String: (strings: Int, functions: Int)] = [:]
-        for file in files where file.pathExtension == "swift" && file.lastPathComponent != "Localized.swift" {
-            let source = try String(contentsOf: file, encoding: .utf8)
-            let range = NSRange(source.startIndex..., in: source)
-            XCTAssertEqual(unnamed.numberOfMatches(in: source, range: range), 0, file.lastPathComponent)
-            var strings = 0
-            for match in plain.matches(in: source, range: range) {
-                let key = String(source[Range(match.range(at: 1), in: source)!])
-                let literal = String(source[Range(match.range(at: 2), in: source)!])
-                XCTAssertEqual(TranslationCatalog.english(key), Self.unescaped(literal), key)
-                strings += 1
-            }
-            var calls = 0
-            for match in call.matches(in: source, range: range) {
-                let key = String(source[Range(match.range(at: 1), in: source)!])
-                XCTAssertTrue(TranslationCatalog.english.contains(key), key)
-                calls += 1
-            }
-            let name = file.lastPathComponent
-            XCTAssertEqual(english.numberOfMatches(in: source, range: range), strings, "\(name): an English literal that isn't checked")
-            XCTAssertEqual(valued.numberOfMatches(in: source, range: range), calls - strings, "\(name): a call that is neither a string nor a function")
-            counts[name] = (strings, calls - strings)
-        }
-        // Home's: Strings.swift, Strings/Home.swift, Strings/SettingsPages.swift.
-        XCTAssertEqual(counts["Strings.swift"]?.strings, 208)
-        XCTAssertEqual(counts["Strings.swift"]?.functions, 6)
-        XCTAssertEqual(counts["Home.swift"]?.strings, 36)
-        XCTAssertEqual(counts["Home.swift"]?.functions, 1)
-        XCTAssertEqual(counts["SettingsPages.swift"]?.strings, 1)
-        XCTAssertEqual(counts["SettingsPages.swift"]?.functions, 0)
-        // The secondary screens': Strings/SecondaryStrings.swift, Strings/Tablet.swift.
-        XCTAssertEqual(counts["SecondaryStrings.swift"]?.strings, 115)
-        XCTAssertEqual(counts["SecondaryStrings.swift"]?.functions, 8)
-        XCTAssertEqual(counts["Tablet.swift"]?.strings, 1)
-        XCTAssertEqual(counts["Tablet.swift"]?.functions, 0)
-    }
-
-    /// A Swift string literal's text.
-    private static func unescaped(_ literal: String) -> String {
-        var text = ""
-        var characters = literal[...]
-        while let character = characters.popFirst() {
-            guard character == "\\", let next = characters.popFirst() else {
-                text.append(character)
-                continue
-            }
-            switch next {
-            case "n": text.append("\n")
-            case "t": text.append("\t")
-            case "u":
-                guard characters.first == "{", let close = characters.firstIndex(of: "}"),
-                      let scalar = UInt32(characters[characters.index(after: characters.startIndex)..<close], radix: 16).flatMap(Unicode.Scalar.init) else { continue }
-                text.unicodeScalars.append(scalar)
-                characters = characters[characters.index(after: close)...]
-            default: text.append(next)
-            }
-        }
-        return text
     }
 
     func testCatalogsAreReadFromAnyThread() async {

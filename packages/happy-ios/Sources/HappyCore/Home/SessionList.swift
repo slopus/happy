@@ -127,7 +127,7 @@ public struct SessionList: Equatable, Sendable {
         public var calendar: Calendar
         public var locale: Locale
 
-        public init(now: Date = Date(), calendar: Calendar = .autoupdatingCurrent, locale: Locale = .autoupdatingCurrent) {
+        public init(now: Date = Date(), calendar: Calendar = .autoupdatingCurrent, locale: Locale = AppLocalization.locale) {
             self.now = now
             self.calendar = calendar
             self.locale = locale

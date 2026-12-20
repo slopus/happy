@@ -64,13 +64,13 @@ public struct MachineChoice: Equatable, Sendable {
     public static func machineName(_ machine: MachineRecord) -> String {
         nonEmpty(machine.metadata?["displayName"]?.stringValue)
             ?? nonEmpty(machine.metadata?["host"]?.stringValue)
-            ?? "Unknown machine"
+            ?? L.native_machineChoice_unknownMachine
     }
 
     /// Happy Agent's display name carries a suffix that only tells it apart
     /// from its sibling, so a computer with only Happy Agent goes by host.
     static func computerName(happy: MachineRecord?, rig: MachineRecord?) -> String {
-        guard let named = happy ?? rig else { return "Unknown machine" }
+        guard let named = happy ?? rig else { return L.native_machineChoice_unknownMachine }
         if happy == nil, let host = nonEmpty(named.metadata?["host"]?.stringValue) {
             return host
         }

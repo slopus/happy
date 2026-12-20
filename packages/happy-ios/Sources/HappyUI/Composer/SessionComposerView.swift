@@ -1165,7 +1165,8 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
     private static func resetTime(_ ms: Double) -> String {
         let date = Date(timeIntervalSince1970: ms / 1000)
         let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate(ms - Double(now) < 22 * 3_600_000 ? "hhmm" : "MMMd")
+        formatter.locale = AppLocalization.locale
+        formatter.setLocalizedDateFormatFromTemplate(ms - Double(now) < 22 * 3_600_000 ? "jmm" : "MMMd")
         return formatter.string(from: date)
     }
 
@@ -1197,6 +1198,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         case .date(let ms):
             let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
             let formatter = DateFormatter()
+            formatter.locale = AppLocalization.locale
             let sameYear = Calendar.current.component(.year, from: date) == Calendar.current.component(.year, from: Date())
             formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "yMMMd")
             return formatter.string(from: date)

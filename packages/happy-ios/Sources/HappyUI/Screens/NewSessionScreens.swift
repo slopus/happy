@@ -722,6 +722,7 @@ final class NewSessionViewController: UIViewController {
             case .date(let ms):
                 let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
                 let formatter = DateFormatter()
+                formatter.locale = AppLocalization.locale
                 let sameYear = Calendar.current.component(.year, from: date) == Calendar.current.component(.year, from: Date())
                 formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "yMMMd")
                 time = formatter.string(from: date)

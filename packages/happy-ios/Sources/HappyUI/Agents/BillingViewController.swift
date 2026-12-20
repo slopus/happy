@@ -234,6 +234,7 @@ final class BillingViewController: SettingsPageViewController {
 
     private static let when: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = AppLocalization.locale
         formatter.setLocalizedDateFormatFromTemplate("MMMd jj:mm")
         return formatter
     }()
