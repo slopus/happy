@@ -7,6 +7,8 @@ import HappyGuest
 import HappyGuestUI
 import UIKit
 
+// Build farm proof: dummy change 1 (not for main).
+
 /// The app's entry point. It lives in a library target because xtool builds
 /// the app from the `HappyApp` product; the XcodeGen app target compiles
 /// this same directory.

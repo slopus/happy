@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
 
+// Build farm proof: dummy change 1 (not for main).
 class MainActivity : ComponentActivity() {
     /** Null until the graph is built off the main thread ([HappyApplication.graphReady]). */
     private val graph = MutableStateFlow<AppGraph?>(null)
