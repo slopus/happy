@@ -1069,12 +1069,7 @@
     "imageUpload.permissionMessage": "メッセージに画像を添付するには、フォトライブラリへのアクセスを許可してください。",
     "imageUpload.limitTitle": "画像の上限に達しました",
     "imageUpload.limitMessage": {
-      "p": "max",
-      "k": "plural",
-      "c": {
-        "other": "1メッセージに添付できる画像は最大${max}枚です。",
-        "one": "${max}メッセージに添付できる画像は最大${max}枚です。"
-      }
+      "t": "1件のメッセージに添付できる画像は最大${max}枚です。"
     },
     "imageUpload.fileTooLargeTitle": "ファイルが大きすぎます",
     "imageUpload.fileTooLargeMessage": {

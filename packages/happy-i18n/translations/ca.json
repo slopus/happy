@@ -542,7 +542,12 @@
     "sidebar.projects": "Projectes",
     "sidebar.bots": "Bots",
     "sidebar.showAllWorkspaces": {
-      "t": "Mostra els ${count} espais de treball"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "Mostra els ${count} espais de treball",
+        "one": "Mostra ${count} espai de treball"
+      }
     },
     "sidebar.showFewerWorkspaces": "Mostra’n menys",
     "zen.toggle": "Mode zen",
@@ -657,7 +662,7 @@
     "files.searchPlaceholder": "Cerca fitxers...",
     "files.detachedHead": "HEAD separat",
     "files.summary": {
-      "t": "${staged} preparats • ${unstaged} sense preparar"
+      "t": "Preparats: ${staged} • Sense preparar: ${unstaged}"
     },
     "files.notRepo": "No és un repositori git",
     "files.notUnderGit": "Aquest directori no està sota control de versions git",
@@ -716,7 +721,12 @@
     "diff.imageBefore": "Abans",
     "diff.imageAfter": "Després",
     "diff.unchangedLines": {
-      "t": "${count} sense canvis"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "${count} línies sense canvis",
+        "one": "${count} línia sense canvis"
+      }
     },
     "diff.noChanges": "Sense canvis",
     "diff.binaryFile": "Fitxer binari no mostrat",
@@ -1124,7 +1134,12 @@
     "imageUpload.permissionMessage": "Permet l'accés a la teva biblioteca de fotos per adjuntar imatges als missatges.",
     "imageUpload.limitTitle": "Límit d'imatges assolit",
     "imageUpload.limitMessage": {
-      "t": "Pots adjuntar fins a ${max} imatges per missatge."
+      "p": "max",
+      "k": "plural",
+      "c": {
+        "other": "Pots adjuntar fins a ${max} imatges per missatge.",
+        "one": "Pots adjuntar fins a ${max} imatge per missatge."
+      }
     },
     "imageUpload.fileTooLargeTitle": "Fitxer massa gran",
     "imageUpload.fileTooLargeMessage": {

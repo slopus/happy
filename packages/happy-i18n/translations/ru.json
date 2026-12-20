@@ -688,7 +688,7 @@
     "files.searchPlaceholder": "Поиск файлов...",
     "files.detachedHead": "отделённый HEAD",
     "files.summary": {
-      "t": "${staged} подготовлено • ${unstaged} не подготовлено"
+      "t": "Подготовлено: ${staged} • Не подготовлено: ${unstaged}"
     },
     "files.notRepo": "Не является git-репозиторием",
     "files.notUnderGit": "Эта папка не находится под управлением git",
@@ -767,7 +767,13 @@
     "diff.imageBefore": "Было",
     "diff.imageAfter": "Стало",
     "diff.unchangedLines": {
-      "t": "${count} без изменений"
+      "p": "count",
+      "k": "plural-ru",
+      "c": {
+        "one": "${count} строка без изменений",
+        "few": "${count} строки без изменений",
+        "many": "${count} строк без изменений"
+      }
     },
     "diff.noChanges": "Нет изменений",
     "diff.binaryFile": "Бинарный файл не показан",
@@ -1182,7 +1188,13 @@
     "imageUpload.permissionMessage": "Разрешите доступ к вашей библиотеке фото, чтобы прикреплять изображения к сообщениям.",
     "imageUpload.limitTitle": "Достигнут лимит изображений",
     "imageUpload.limitMessage": {
-      "t": "Можно прикрепить не более ${max} изображений на сообщение."
+      "p": "max",
+      "k": "plural-ru",
+      "c": {
+        "one": "Можно прикрепить не более ${max} изображения на сообщение.",
+        "few": "Можно прикрепить не более ${max} изображений на сообщение.",
+        "many": "Можно прикрепить не более ${max} изображений на сообщение."
+      }
     },
     "imageUpload.fileTooLargeTitle": "Файл слишком большой",
     "imageUpload.fileTooLargeMessage": {

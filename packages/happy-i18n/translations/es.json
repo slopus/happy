@@ -542,7 +542,12 @@
     "sidebar.projects": "Proyectos",
     "sidebar.bots": "Bots",
     "sidebar.showAllWorkspaces": {
-      "t": "Mostrar los ${count} espacios de trabajo"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "Mostrar los ${count} espacios de trabajo",
+        "one": "Mostrar ${count} espacio de trabajo"
+      }
     },
     "sidebar.showFewerWorkspaces": "Mostrar menos",
     "zen.toggle": "Modo zen",
@@ -657,7 +662,7 @@
     "files.searchPlaceholder": "Buscar archivos...",
     "files.detachedHead": "HEAD separado",
     "files.summary": {
-      "t": "${staged} preparados • ${unstaged} sin preparar"
+      "t": "Preparados: ${staged} • Sin preparar: ${unstaged}"
     },
     "files.notRepo": "No es un repositorio git",
     "files.notUnderGit": "Este directorio no está bajo control de versiones git",
@@ -716,7 +721,12 @@
     "diff.imageBefore": "Antes",
     "diff.imageAfter": "Después",
     "diff.unchangedLines": {
-      "t": "${count} sin cambios"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "${count} líneas sin cambios",
+        "one": "${count} línea sin cambios"
+      }
     },
     "diff.noChanges": "Sin cambios",
     "diff.binaryFile": "Archivo binario no mostrado",
@@ -1124,7 +1134,12 @@
     "imageUpload.permissionMessage": "Permite el acceso a tu biblioteca de fotos para adjuntar imágenes a los mensajes.",
     "imageUpload.limitTitle": "Límite de imágenes alcanzado",
     "imageUpload.limitMessage": {
-      "t": "Puedes adjuntar hasta ${max} imágenes por mensaje."
+      "p": "max",
+      "k": "plural",
+      "c": {
+        "other": "Puedes adjuntar hasta ${max} imágenes por mensaje.",
+        "one": "Puedes adjuntar hasta ${max} imagen por mensaje."
+      }
     },
     "imageUpload.fileTooLargeTitle": "Archivo demasiado grande",
     "imageUpload.fileTooLargeMessage": {

@@ -685,7 +685,7 @@
     "files.searchPlaceholder": "Wyszukaj pliki...",
     "files.detachedHead": "odłączony HEAD",
     "files.summary": {
-      "t": "${staged} przygotowanych • ${unstaged} nieprzygotowanych"
+      "t": "Przygotowane: ${staged} • Nieprzygotowane: ${unstaged}"
     },
     "files.notRepo": "To nie jest repozytorium git",
     "files.notUnderGit": "Ten katalog nie jest pod kontrolą wersji git",
@@ -745,7 +745,13 @@
     "diff.imageBefore": "Przed",
     "diff.imageAfter": "Po",
     "diff.unchangedLines": {
-      "t": "${count} bez zmian"
+      "p": "count",
+      "k": "plural-pl",
+      "c": {
+        "one": "${count} linia bez zmian",
+        "few": "${count} linie bez zmian",
+        "many": "${count} linii bez zmian"
+      }
     },
     "diff.noChanges": "Brak zmian",
     "diff.binaryFile": "Plik binarny nie jest wyświetlany",
@@ -1160,7 +1166,13 @@
     "imageUpload.permissionMessage": "Zezwól na dostęp do biblioteki zdjęć, aby załączać obrazy do wiadomości.",
     "imageUpload.limitTitle": "Osiągnięto limit obrazów",
     "imageUpload.limitMessage": {
-      "t": "Możesz dołączyć maksymalnie ${max} obrazów na wiadomość."
+      "p": "max",
+      "k": "plural-pl",
+      "c": {
+        "one": "Możesz dołączyć maksymalnie ${max} obraz na wiadomość.",
+        "few": "Możesz dołączyć maksymalnie ${max} obrazy na wiadomość.",
+        "many": "Możesz dołączyć maksymalnie ${max} obrazów na wiadomość."
+      }
     },
     "imageUpload.fileTooLargeTitle": "Plik zbyt duży",
     "imageUpload.fileTooLargeMessage": {

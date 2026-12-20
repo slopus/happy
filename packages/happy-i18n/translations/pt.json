@@ -542,7 +542,12 @@
     "sidebar.projects": "Projetos",
     "sidebar.bots": "Bots",
     "sidebar.showAllWorkspaces": {
-      "t": "Mostrar todos os ${count} espaços de trabalho"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "Mostrar todos os ${count} espaços de trabalho",
+        "one": "Mostrar ${count} espaço de trabalho"
+      }
     },
     "sidebar.showFewerWorkspaces": "Mostrar menos",
     "zen.toggle": "Modo zen",
@@ -657,7 +662,7 @@
     "files.searchPlaceholder": "Buscar arquivos...",
     "files.detachedHead": "HEAD desanexado",
     "files.summary": {
-      "t": "${staged} preparados • ${unstaged} não preparados"
+      "t": "Preparados: ${staged} • Não preparados: ${unstaged}"
     },
     "files.notRepo": "Não é um repositório git",
     "files.notUnderGit": "Este diretório não está sob controle de versão git",
@@ -716,7 +721,12 @@
     "diff.imageBefore": "Antes",
     "diff.imageAfter": "Depois",
     "diff.unchangedLines": {
-      "t": "${count} sem alterações"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "${count} linhas sem alterações",
+        "one": "${count} linha sem alterações"
+      }
     },
     "diff.noChanges": "Nenhuma alteração",
     "diff.binaryFile": "Arquivo binário não exibido",
@@ -1124,7 +1134,12 @@
     "imageUpload.permissionMessage": "Permita o acesso à sua biblioteca de fotos para anexar imagens às mensagens.",
     "imageUpload.limitTitle": "Limite de imagens atingido",
     "imageUpload.limitMessage": {
-      "t": "Você pode anexar até ${max} imagens por mensagem."
+      "p": "max",
+      "k": "plural",
+      "c": {
+        "other": "Você pode anexar até ${max} imagens por mensagem.",
+        "one": "Você pode anexar até ${max} imagem por mensagem."
+      }
     },
     "imageUpload.fileTooLargeTitle": "Arquivo muito grande",
     "imageUpload.fileTooLargeMessage": {
@@ -1141,8 +1156,8 @@
       "p": "count",
       "k": "plural",
       "c": {
-        "other": "Não foi possível enviar ${count} imagens e não foram enviadas.",
-        "one": "Não foi possível enviar uma imagem e não foi enviada."
+        "other": "Não foi possível carregar ${count} imagens, e elas não foram enviadas.",
+        "one": "Não foi possível carregar ${count} imagem, e ela não foi enviada."
       }
     },
     "imageUpload.notSupportedTitle": "Imagens não suportadas",
