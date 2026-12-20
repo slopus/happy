@@ -350,6 +350,10 @@ class AndroidVerificationTests(unittest.TestCase):
         self.assertEqual(release.check_jarsigner(JARSIGNER), [])
         self.assertIn('not signed by', release.check_jarsigner(JARSIGNER.replace('Happy Android Upload', 'Android Debug'))[0])
         self.assertTrue(release.check_jarsigner('jar is unsigned.\n'))
+        # JDK 21 prints the DN most significant part first.
+        reversed_dn = JARSIGNER.replace('CN=Happy Android Upload, O=Happy, C=US', 'C=US, O=Happy, CN=Happy Android Upload')
+        self.assertEqual(release.check_jarsigner(reversed_dn), [])
+        self.assertTrue(release.check_jarsigner(reversed_dn.replace('O=Happy', 'O=Android')))
 
     def test_verify_android_bundle(self):
         out = scratch(self)

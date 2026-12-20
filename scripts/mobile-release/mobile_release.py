@@ -365,14 +365,18 @@ def manifest_attributes(data, names=('versionCode', 'versionName', 'package'), d
     return found
 
 
+def distinguished_name(text):
+    return frozenset(part.strip() for part in text.split(','))
+
+
 def check_jarsigner(text):
+    """jarsigner -verify -verbose -certs output; it prints a DN's parts in either order."""
     problems = []
     if 'jar verified.' not in text:
         problems.append('jarsigner did not verify the bundle')
-    if ANDROID_SIGNER not in text:
+    signers = {distinguished_name(line.split('X.509,', 1)[1]) for line in text.splitlines() if 'X.509,' in line}
+    if distinguished_name(ANDROID_SIGNER) not in signers:
         problems.append(f'not signed by {ANDROID_SIGNER}')
-    if 'unsigned' in text and 'jar verified.' not in text:
-        problems.append('the bundle is unsigned')
     return problems
 
 
