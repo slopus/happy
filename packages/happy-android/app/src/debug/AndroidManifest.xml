@@ -34,6 +34,11 @@
             android:name=".ui.connection.SidebarFixturesActivity"
             android:exported="true"
             android:launchMode="singleTop" />
+        <!-- The New Tab page over in-memory channels, DMs and people (ui/conversation/NewTabFixturesActivity). -->
+        <activity
+            android:name=".ui.conversation.NewTabFixturesActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <!-- The header's viewers over an in-memory computer (ui/viewers/ViewersFixturesActivity). -->
         <activity
             android:name=".ui.viewers.ViewersFixturesActivity"

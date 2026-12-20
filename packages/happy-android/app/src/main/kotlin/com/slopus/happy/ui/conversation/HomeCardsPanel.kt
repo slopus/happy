@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -137,7 +138,17 @@ class HomeCardsShown(
  * clear of it), and its ✕ closes it again.
  */
 @Composable
-fun HomeCardsRoom(shown: HomeCardsShown, bottomPadding: Dp, modifier: Modifier = Modifier, collapsedModifier: Modifier = Modifier) {
+fun HomeCardsRoom(
+    shown: HomeCardsShown,
+    bottomPadding: Dp,
+    modifier: Modifier = Modifier,
+    collapsedModifier: Modifier = Modifier,
+    /** The New Tab's cards, [footerGap] under the stack and centred with it, while collapsed. */
+    footer: (@Composable () -> Unit)? = null,
+    footerGap: Dp = 0.dp,
+    /** False keeps the greeting's and the stack's room, unseen and untouchable, so the footer stays put. */
+    blockShown: Boolean = true,
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
     Crossfade(
@@ -151,9 +162,15 @@ fun HomeCardsRoom(shown: HomeCardsShown, bottomPadding: Dp, modifier: Modifier =
         } else {
             CenteredBlock(collapsedModifier) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    HomeCardsGreeting()
-                    Spacer(Modifier.height(HomeCardsSpec.greetingToCards))
-                    HomeCardsStack(shown.cards, onExpand = { expanded = true })
+                    Column(if (blockShown) Modifier else Modifier.inert(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        HomeCardsGreeting()
+                        Spacer(Modifier.height(HomeCardsSpec.greetingToCards))
+                        HomeCardsStack(shown.cards, onExpand = { expanded = true })
+                    }
+                    if (footer != null) {
+                        Spacer(Modifier.height(footerGap))
+                        Box(Modifier.widthIn(max = com.slopus.happy.ui.chat.NewWorkSpec.maxWidth).fillMaxWidth()) { footer() }
+                    }
                 }
             }
         }

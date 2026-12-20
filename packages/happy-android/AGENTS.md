@@ -173,7 +173,7 @@ Preserve credential and push compatibility on upgrades.
    itself under `LocalSidebarHome`, which gives it the sidebar's chrome: the
    bar holds the account and its name alone, agent home's search is a 36
    field at the top of the list with Cancel while open, and the foot has a
-   48 settings circle and a 48 "New thread" / "New session" pill
+   48 settings circle and a 48 "New Tab" / "New session" pill
    (`SidebarFootBar`; settings alone with nothing to start). The sidebar
    never pushes: home opens through a `MainPanelOpener`, and the sidebar's
    (`MainPanel.opener`) makes what it opens the main panel's new root at
@@ -4132,7 +4132,7 @@ all but the places card). A title (`HomeSectionSpec`: 15 semibold, 36 high)
 has a 28 + at its end where it has
 one (`HomeSectionAdds`): Bots asks the Chief of Staff for a new bot (desktop's
 Cloud `botCreate` words in its composer, wherever a Chief of Staff is listed
-and the person has `bots.manage`), Recent is New thread, Channels makes or
+and the person has `bots.manage`), Recent is New Tab, Channels makes or
 browses channels (a search glyph named Browse where the person may only
 join), Direct messages starts one. Projects and Spaces have none. Channels
 and Direct messages are listed empty too, so a home with nothing else is
@@ -4144,6 +4144,27 @@ saying why, and a picked picture goes to the bot it was picked for
 (`rememberPhotoPickerFor` keeps the target across recreation). Bot Settings
 takes its name and picture from `canRename` and its instructions from
 `editable`.
+
+### New Tab
+
+Steve's New Tab (the same on desktop and iOS): every "New thread" entry is
+"New Tab" (`agent_search_new_task`), and the page is new work as it was
+(`ConversationRoute` with no agent) with two groups of cards under its block
+(`ui/conversation/NewTab.kt`, `NewTabRoutes.kt`): Start's Thread, Channel and
+DM, one picked and remembered on this phone (`NewTabStartSetting`, Thread
+when none), and under them one fixed-height slot: Go to's Spaces, Plugins
+and Automations under Thread, a channel's finder under Channel ("+ New
+channel", Recent, "Create #name"), a person's, bot's or DM's under DM ("+ New
+group DM", Recent). Channel and DM add the In: / To: row over the composer,
+whose room is kept with Thread too: switching moves nothing and nothing
+animates but the cards' pictures: the app's own state animations, untinted
+(`NewTabAnimation`: robot, mirror ball, open hands, magic wand, sparkles,
+owl, as on desktop and iOS), through `SceneAnimation` in a fixed 32 box,
+once as the page shows and again on a tap, a still with animations off.
+Each card is a fixed 112 high: picture, name, two lines of what it is. Wherever the page leads, it is replaced (popUpTo
+inclusive). A channel's or DM's words go to `ChannelRoute(send)`, which
+sends them once as its own composer would; pictures wait in its composer.
+A bot's go in its own conversation.
 
 ### Hide subtasks
 

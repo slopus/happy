@@ -706,6 +706,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             privateTask = session.catalog.value.isPrivate(taskJson),
             homeCards = if (route.agentId == null || state.newWork != null) HomeCardsShown(homeCards, startingCard, startCard) else null,
             formTray = { if (formsAgent != null) com.slopus.happy.ui.forms.FormTray(formsPending, formTray) },
+            newTab = if (route.agentId == null) rememberNewTab(graph, nav, session, entry, route.connectionId, typesetter) else null,
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,
