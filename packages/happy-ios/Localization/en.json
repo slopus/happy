@@ -1653,8 +1653,6 @@
   "native.artifacts.notMade": "It couldn’t be made. ${reason}",
   "native.artifacts.rename": "Rename",
   "native.artifacts.renameTitle": "Rename",
-  "native.artifacts.choosePicture": "Choose Picture",
-  "native.artifacts.removePicture": "Remove Picture",
   "native.artifacts.pictureFailedTitle": "Picture not changed",
   "native.artifacts.pictureFailed": "The picture couldn’t be changed. ${reason}",
   "native.artifacts.calendarElsewhere": {
@@ -9382,5 +9380,9 @@
   "native.pipelines.startedByAgent": {
     "t": "by an agent",
     "note": "Who started a pipeline run, when the agent's name isn't known. Pairs with “by ${name}”."
-  }
+  },
+  "native.entityIcons.change": "Change Icon…",
+  "native.entityIcons.remove": "Remove Icon",
+  "native.entityIcons.failed": "Could not change the icon of “${name}”.",
+  "native.entityIcons.failedUnnamed": "Could not change the icon."
 }

@@ -897,8 +897,6 @@
   "native.artifacts.notMade": "無法建立。${reason}",
   "native.artifacts.rename": "重新命名",
   "native.artifacts.renameTitle": "重新命名",
-  "native.artifacts.choosePicture": "選擇圖片",
-  "native.artifacts.removePicture": "移除圖片",
   "native.artifacts.pictureFailedTitle": "圖片未變更",
   "native.artifacts.pictureFailed": "無法變更圖片。${reason}",
   "native.artifacts.calendarElsewhere": "請在電腦上開啟此日曆。",
@@ -4335,5 +4333,9 @@
   },
   "native.pipelines.readWrite": "讀寫",
   "native.pipelines.readOnly": "唯讀",
-  "native.pipelines.startedByAgent": "由代理"
+  "native.pipelines.startedByAgent": "由代理",
+  "native.entityIcons.change": "更換圖示…",
+  "native.entityIcons.remove": "移除圖示",
+  "native.entityIcons.failed": "無法變更「${name}」的圖示。",
+  "native.entityIcons.failedUnnamed": "無法變更圖示。"
 }

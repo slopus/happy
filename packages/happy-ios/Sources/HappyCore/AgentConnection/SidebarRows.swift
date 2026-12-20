@@ -92,6 +92,7 @@ public enum SidebarRows {
                     row.label = L.native_agents_newWork
                     row.isPlaceholder = true
                 }
+                row.ownIcon = owner?.avatar?.kind == "image"
                 row.isPrivate = owner?.isPrivate == true
                 row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
             }
@@ -335,12 +336,13 @@ public enum SidebarRows {
     }
 
     /// A bot's or task's face, as its home row wears it: a bot's picture, a
-    /// team task's author, the Chief of Staff's own picture where its
-    /// computer serves none, else the placeholder its ID picks.
+    /// task's own icon, else a team task's author, the Chief of Staff's own
+    /// picture where its computer serves none, else the placeholder its ID picks.
     static func ownerMark(kind: String, _ owner: DesktopSnapshot.Owner, profile: DesktopSnapshot.Profile?, users: [String: TeamUser]) -> Row.Mark {
         if kind == "bot", let avatar = owner.avatar {
             return .image(path: "/v0/bots/\(AgentClient.escape(owner.id))/avatar", thumbhash: avatar.thumbhash)
         }
+        if kind == "task", let icon = AgentWire.Avatar.icon(owner.avatar, path: EntityIconTarget.task(owner.id).path) { return icon }
         if kind == "task", let author = authorMark(owner, profile: profile, users: users) { return author }
         return owner.systemKey == "chief_of_staff" ? .happy : .placeholder(seed: owner.id)
     }

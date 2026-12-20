@@ -144,6 +144,26 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             failed = true
         } finally { loading = false }
     }
+    // A Space's own icon, where the server keeps them: the list is read again once the server has it, as `spaces.changed` reads it.
+    val icons by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+    var iconFailure by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconFailure?>(null) }
+    val iconNames = remember { HashMap<String, String>() }
+    fun setIcon(space: String, jpeg: ByteArray?) {
+        scope.launch {
+            try {
+                client.setAvatar(space, jpeg)
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                iconFailure = com.slopus.happy.ui.connection.entityIconFailure(iconNames[space].orEmpty(), e)
+            }
+        }
+    }
+    val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
+        onPicked = { id, jpeg -> setIcon(id, jpeg) },
+        onFailed = { iconFailure = com.slopus.happy.ui.connection.EntityIconFailure("", null) },
+    )
     fun run(action: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -155,7 +175,7 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             } finally { busy = false }
         }
     }
-    SpacesScreen(
+    CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures) { SpacesScreen(
         list, query, people,
         onOpen = { nav.openSpace(SpaceRoute(connectionId, it.id, it.previewOnly)) },
         onJoin = { space, join -> run { client.join(space.id, join); refresh() } },
@@ -178,7 +198,10 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             if (joined) joinedDepth++ else discoverDepth++
         } },
         onRetry = refresh, failed = failed, busy = busy, loading = loading,
-    )
+        onChangeIcon = if (icons) { space -> iconNames[space.id] = space.title; pickIcon(space.id) } else null,
+        onRemoveIcon = if (icons) { space -> iconNames[space.id] = space.title; setIcon(space.id, null) } else null,
+    ) }
+    iconFailure?.let { com.slopus.happy.ui.connection.EntityIconFailureAlert(it) { iconFailure = null } }
     memory?.let { target ->
         SpaceMemoryDialog(target, read = { client.memoryAccess(target) }, dismiss = { memory = null },
             change = { allow -> run { client.setMemoryWrite(target, allow) } })

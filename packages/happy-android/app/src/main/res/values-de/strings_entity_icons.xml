@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entity_icon_change">Symbol ändern…</string>
+    <string name="entity_icon_remove">Symbol entfernen</string>
+    <string name="entity_icon_failed">Das Symbol von „%1$s“ konnte nicht geändert werden.</string>
+    <string name="entity_icon_failed_unnamed">Das Symbol konnte nicht geändert werden.</string>
+</resources>

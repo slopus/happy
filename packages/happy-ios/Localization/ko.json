@@ -897,8 +897,6 @@
   "native.artifacts.notMade": "만들지 못했습니다. ${reason}",
   "native.artifacts.rename": "이름 변경",
   "native.artifacts.renameTitle": "이름 변경",
-  "native.artifacts.choosePicture": "사진 선택",
-  "native.artifacts.removePicture": "사진 제거",
   "native.artifacts.pictureFailedTitle": "사진이 변경되지 않음",
   "native.artifacts.pictureFailed": "사진을 변경하지 못했습니다. ${reason}",
   "native.artifacts.calendarElsewhere": "이 캘린더는 컴퓨터에서 여십시오.",
@@ -4333,5 +4331,9 @@
   },
   "native.pipelines.readWrite": "읽기 및 쓰기",
   "native.pipelines.readOnly": "읽기 전용",
-  "native.pipelines.startedByAgent": "에이전트가 시작"
+  "native.pipelines.startedByAgent": "에이전트가 시작",
+  "native.entityIcons.change": "아이콘 변경…",
+  "native.entityIcons.remove": "아이콘 삭제",
+  "native.entityIcons.failed": "‘${name}’의 아이콘을 바꾸지 못했어요.",
+  "native.entityIcons.failedUnnamed": "아이콘을 바꾸지 못했어요."
 }

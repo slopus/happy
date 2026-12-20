@@ -299,12 +299,14 @@ object FeedRows {
     }
 
     /**
-     * A bot's or task's mark, as home's rows wear it: in a team, a task its
-     * author's face (iOS `SidebarRows.ownerMark`), the person's own from
+     * A bot's or task's mark, as home's rows wear it: a task its own icon,
+     * else in a team its author's face (iOS `SidebarRows.ownerMark`), the person's own from
      * [photo], another member's from [users], else that member's placeholder.
      */
     internal fun mark(kind: String, owner: JsonObject, catalog: AgentCatalog, photo: String?, users: Map<String, TeamUser>): FeedFace.Mark {
-        val author = owner.string("ownerUserId")?.takeIf { kind == "task" && catalog.userId != null } ?: return mark(kind, owner)
+        // A task's own icon first, over its author's face.
+        val author = owner.string("ownerUserId")?.takeIf { kind == "task" && catalog.userId != null && com.slopus.happy.agent.EntityIcon.task(owner) == null }
+            ?: return mark(kind, owner)
         val face = if (author == catalog.userId) photo else users[author]?.photo
         return FeedFace.Mark(author, round = false, picture = face?.let { TeamUser.photoPath(author) }, thumbhash = face)
     }
@@ -313,11 +315,12 @@ object FeedRows {
     internal fun mark(kind: String, owner: JsonObject): FeedFace.Mark {
         val id = owner.string("id").orEmpty()
         val avatar = owner["avatar"] as? JsonObject
+        val icon = if (kind == "task") com.slopus.happy.agent.EntityIcon.task(owner) else null
         return FeedFace.Mark(
             seed = id,
             round = false,
-            picture = if (kind == "bot" && avatar != null) "/v0/bots/${AgentClient.escape(id)}/avatar" else null,
-            thumbhash = avatar?.string("thumbhash"),
+            picture = icon?.path ?: if (kind == "bot" && avatar != null) "/v0/bots/${AgentClient.escape(id)}/avatar" else null,
+            thumbhash = if (kind == "task") icon?.thumbhash else avatar?.string("thumbhash"),
             happy = kind == "bot" && owner.string("systemKey") == "chief_of_staff",
         )
     }

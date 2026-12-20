@@ -82,6 +82,11 @@ interface MessagingBackend {
     suspend fun unread(channelId: String, seq: Long?): ReadState
     /** The reader's own @happy agent in [channelId] (`GET …/agent`); null until they first summon it, or where the server has none. */
     suspend fun ownAgent(channelId: String): String? = null
+    /**
+     * Puts [jpeg] on a channel as its own icon, or takes it away with null (`PUT`/`DELETE …/avatar`,
+     * `capabilities.entityAvatars`; a DM has none): the channel as it now stands.
+     */
+    suspend fun setAvatar(channelId: String, jpeg: ByteArray?): Channel = throw MessagingException(MessagingRefusal.Failed)
 
     companion object {
         const val PAGE = 50
@@ -147,6 +152,12 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
             put("mutationId", mutationId)
         }
         Channel.parse(client.decode<JsonObject>("PATCH", channelPath(channelId), body, ifMatch(version))["channel"]) ?: throw MessagingException(MessagingRefusal.Failed)
+    }
+
+    override suspend fun setAvatar(channelId: String, jpeg: ByteArray?): Channel = refusals {
+        val path = "${channelPath(channelId)}/avatar"
+        val answer = if (jpeg == null) client.send("DELETE", path) else client.sendBytes("PUT", path, jpeg, mapOf("Content-Type" to "image/jpeg"))
+        Channel.parse((AgentClient.json.parseToJsonElement(answer.text) as? JsonObject)?.get("channel")) ?: throw MessagingException(MessagingRefusal.Failed)
     }
 
     override suspend fun members(channelId: String): List<ChannelMember> = refusals {

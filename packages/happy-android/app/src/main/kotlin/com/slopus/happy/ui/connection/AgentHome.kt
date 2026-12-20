@@ -214,7 +214,7 @@ class AgentHomeActions(
     val onDiscardDraft: ((taskId: String) -> Unit)? = null,
     /** Bots' +: asks the Chief of Staff for a new bot; null where the person may not make bots there. */
     val onNewBot: (() -> Unit)? = null,
-    /** A held row's items beyond Discard draft ([com.slopus.happy.ui.bots.BotRowActions]: a bot's rename and picture). */
+    /** A held row's items beyond Discard draft ([com.slopus.happy.ui.bots.BotRowActions]: a bot's rename and picture; [TaskIconActions]: a task's icon). */
     val holdActions: (AgentFeedRow.Conversation) -> List<HoldAction> = { emptyList() },
     /** Opens a conversation or channel on one of its messages, lit (`searchV2` with `messageWindow`); null opens the conversation. */
     val onOpenMessage: ((place: com.slopus.happy.agent.HappyLink.MessagePlace, messageId: String) -> Unit)? = null,
@@ -1131,6 +1131,8 @@ private fun SignedInAgentHome(
         com.slopus.happy.ui.bots.rememberBotAsks(home.chiefOfStaffName()),
         onAskChief?.takeIf { com.slopus.happy.ui.bots.BotAsks.allowed(permissions, hasChief) },
     )
+    // A task's own icon, where the server keeps them.
+    val taskIcons = rememberTaskIconActions(session, session.entityAvatarsAvailable.collectAsStateWithLifecycle().value)
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
     val billingAvailable by session.billingAvailable.collectAsStateWithLifecycle()
     val billing = billingAvailable && permissions.allows(com.slopus.happy.agent.Permission.PAYMENTS_MANAGE)
@@ -1179,7 +1181,7 @@ private fun SignedInAgentHome(
     // Opening what stands nowhere in the space shown, or was taken out of it, brings it to the top of its recents.
     val opening = remember { { key: String? -> key?.let { currentLayout?.opened(it) }; Unit } }
     val messaging = remember(messagingRows) { messagingRows?.withOpen { channelId -> opening(com.slopus.happy.sidebar.SidebarItem.channel(channelId)) } }
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets) {
         AgentHomeActions(
             onOpenConversation = { agentId -> opening(currentLayout?.keyOfConversation(agentId)); onOpenConversation(agentId) },
             onCompose = onCompose,
@@ -1225,7 +1227,7 @@ private fun SignedInAgentHome(
             messaging = messaging,
             onDiscardDraft = { taskId -> scope.launch { session.archive("task", taskId) } },
             onNewBot = onAskChief?.takeIf { canAskChief && hasChief }?.let { ask -> { ask(newBotAsk) } },
-            holdActions = botActions::actions,
+            holdActions = { row -> botActions.actions(row) + taskIcons.actions(row) },
         )
     }
     val sharesAvailable by session.sharesAvailable.collectAsStateWithLifecycle()

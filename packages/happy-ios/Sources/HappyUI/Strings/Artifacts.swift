@@ -28,8 +28,6 @@ extension Strings {
         static func notMade(_ reason: String) -> String { L.native_artifacts_notMade(reason: reason) }
         static var rename: String { L.native_artifacts_rename }
         static var renameTitle: String { L.native_artifacts_renameTitle }
-        static var choosePicture: String { L.native_artifacts_choosePicture }
-        static var removePicture: String { L.native_artifacts_removePicture }
         static var pictureFailedTitle: String { L.native_artifacts_pictureFailedTitle }
         static func pictureFailed(_ reason: String) -> String { L.native_artifacts_pictureFailed(reason: reason) }
         /// A calendar opens on the computer: the phone has no calendar.

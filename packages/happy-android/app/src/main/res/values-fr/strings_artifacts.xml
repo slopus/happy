@@ -149,9 +149,6 @@
     <string name="artifact_name">Nom</string>
     <string name="artifact_create_failed">Impossible de le créer.</string>
     <string name="artifact_rename_failed">Impossible de le renommer.</string>
-    <string name="artifact_picture_choose">Choisir une image…</string>
-    <string name="artifact_picture_change">Changer l’image…</string>
-    <string name="artifact_picture_remove">Supprimer l’image</string>
     <string name="artifact_picture_failed">Impossible de changer l’image.</string>
     <string name="feed_team_view">Équipe</string>
     <string name="feed_team_empty_title">Rien de l’équipe pour l’instant</string>

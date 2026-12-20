@@ -897,8 +897,6 @@
   "native.artifacts.notMade": "无法创建。${reason}",
   "native.artifacts.rename": "重命名",
   "native.artifacts.renameTitle": "重命名",
-  "native.artifacts.choosePicture": "选择图片",
-  "native.artifacts.removePicture": "移除图片",
   "native.artifacts.pictureFailedTitle": "图片未更改",
   "native.artifacts.pictureFailed": "无法更改图片。${reason}",
   "native.artifacts.calendarElsewhere": "请在电脑上打开此日历。",
@@ -4335,5 +4333,9 @@
   },
   "native.pipelines.readWrite": "读写",
   "native.pipelines.readOnly": "只读",
-  "native.pipelines.startedByAgent": "由智能体启动"
+  "native.pipelines.startedByAgent": "由智能体启动",
+  "native.entityIcons.change": "更改图标…",
+  "native.entityIcons.remove": "移除图标",
+  "native.entityIcons.failed": "无法更改“${name}”的图标。",
+  "native.entityIcons.failedUnnamed": "无法更改图标。"
 }

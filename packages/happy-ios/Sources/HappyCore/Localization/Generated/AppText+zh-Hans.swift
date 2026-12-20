@@ -2234,8 +2234,6 @@ extension SimplifiedChineseText {
     }
     public var native_artifacts_rename: String { "重命名" }
     public var native_artifacts_renameTitle: String { "重命名" }
-    public var native_artifacts_choosePicture: String { "选择图片" }
-    public var native_artifacts_removePicture: String { "移除图片" }
     public var native_artifacts_pictureFailedTitle: String { "图片未更改" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "无法更改图片。\(reason)"
@@ -6428,4 +6426,10 @@ extension SimplifiedChineseText {
     public var native_pipelines_readWrite: String { "读写" }
     public var native_pipelines_readOnly: String { "只读" }
     public var native_pipelines_startedByAgent: String { "由智能体启动" }
+    public var native_entityIcons_change: String { "更改图标…" }
+    public var native_entityIcons_remove: String { "移除图标" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "无法更改“\(name)”的图标。"
+    }
+    public var native_entityIcons_failedUnnamed: String { "无法更改图标。" }
 }

@@ -71,6 +71,8 @@ data class Channel(
     val defaultNotify: NotifyLevel? = null,
     /** The members' @happy agents working here now (docs/channel-agents.md §3); null where the snapshot didn't say. */
     val agentsWorking: List<AgentWorking>? = null,
+    /** Its own icon (`capabilities.entityAvatars`); null for none, a DM's always. */
+    val icon: com.slopus.happy.agent.EntityIcon? = null,
 ) {
     val isDm: Boolean get() = kind == ChannelKind.Dm
     val isPrivate: Boolean get() = visibility == ChannelVisibility.Private
@@ -103,6 +105,7 @@ data class Channel(
                 isDefault = o["isDefault"].bool ?: false,
                 defaultNotify = NotifyLevel.of(o["defaultNotify"].str),
                 agentsWorking = o["agentsWorking"].arr?.mapNotNull(AgentWorking::parse),
+                icon = com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.agent.EntityIcon.channelPath(id), o["avatar"]),
             )
         }
     }

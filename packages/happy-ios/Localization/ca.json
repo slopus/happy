@@ -924,8 +924,6 @@
   "native.artifacts.notMade": "No s’ha pogut crear. ${reason}",
   "native.artifacts.rename": "Reanomena",
   "native.artifacts.renameTitle": "Reanomena",
-  "native.artifacts.choosePicture": "Tria una imatge",
-  "native.artifacts.removePicture": "Treu la imatge",
   "native.artifacts.pictureFailedTitle": "La imatge no ha canviat",
   "native.artifacts.pictureFailed": "No s’ha pogut canviar la imatge. ${reason}",
   "native.artifacts.calendarElsewhere": "Obre aquest calendari a l’ordinador.",
@@ -4470,5 +4468,9 @@
   },
   "native.pipelines.readWrite": "de lectura i escriptura",
   "native.pipelines.readOnly": "només de lectura",
-  "native.pipelines.startedByAgent": "per un agent"
+  "native.pipelines.startedByAgent": "per un agent",
+  "native.entityIcons.change": "Canvia la icona…",
+  "native.entityIcons.remove": "Elimina la icona",
+  "native.entityIcons.failed": "No s'ha pogut canviar la icona de «${name}».",
+  "native.entityIcons.failedUnnamed": "No s'ha pogut canviar la icona."
 }

@@ -57,6 +57,12 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
     /// The person may share it with people (`POST /v0/shares`): its owner
     /// or a manager. Missing, from an older server, is no.
     public let canShare: Bool?
+    /// Its own icon (`capabilities.entityAvatars`); nil for none, and from
+    /// an older server.
+    public var avatar: AgentWire.Avatar? = nil
+
+    /// What it wears in place of the Spaces glyph: its own picture.
+    public var icon: Row.Mark? { AgentWire.Avatar.icon(avatar, path: EntityIconTarget.space(id).path) }
 
     var valid: Bool {
         HappyLink.isInstanceID(id) && type == "html" && UUID(uuidString: version) != nil &&
@@ -122,10 +128,12 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
         public let id: String
         public let title: String
         public let preview: Bool
+        /// The Space's own icon, as its last read said.
+        public var icon: Row.Mark? = nil
 
         var row: Row {
             let key = "open-space:" + id
-            var row = Row(id: key, nodeId: key, kind: .space, label: title, mark: .glyph("layers"), targetKind: "openSpace")
+            var row = Row(id: key, nodeId: key, kind: .space, label: title, mark: icon ?? .glyph("layers"), targetKind: "openSpace")
             row.openSpace = self
             row.targetId = id
             return row
@@ -184,7 +192,7 @@ struct OpenedSpaces: Equatable, Sendable {
             else { slots.remove(at: index) }
             return
         }
-        slots[index].item = .init(id: item.id, title: space.title, preview: preview)
+        slots[index].item = .init(id: item.id, title: space.title, preview: preview, icon: space.icon)
     }
 }
 

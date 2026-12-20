@@ -423,6 +423,9 @@ class MessagingSource(
         return updated
     }
 
+    /** Puts [jpeg] on a channel as its own icon, or takes its icon away with null; the answer stands here at once. */
+    suspend fun setIcon(channelId: String, jpeg: ByteArray?): Channel = backend.setAvatar(channelId, jpeg).also(::putChannel)
+
     suspend fun addMembers(channelId: String, userIds: List<String>, mutationId: String = AgentClient.newId()): List<ChannelMember> =
         backend.addMembers(channelId, userIds, mutationId)
 
@@ -472,6 +475,7 @@ class MessagingSource(
                 put("isDefault", c.isDefault)
                 c.defaultNotify?.let { put("defaultNotify", it.wire) }
                 c.version?.let { put("version", it) }
+                c.icon?.let { icon -> put("avatar", buildJsonObject { put("kind", "image"); icon.thumbhash?.let { put("thumbhash", it) } }) }
             })
             put("membership", buildJsonObject {
                 put("role", joined.membership.role.wire)

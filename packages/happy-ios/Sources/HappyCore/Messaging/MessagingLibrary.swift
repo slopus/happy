@@ -523,6 +523,14 @@ public actor MessagingLibrary {
     public func update(_ channelId: String, _ change: AgentClient.ChannelChange) async throws -> MessagingWire.Channel {
         guard let held = state.joined(channelId) else { throw AgentClientError.invalidResponse }
         let channel = try await routes.updateChannel(channelId, change, version: held.channel.version, mutationId: ClientID.make())
+        changed(channel)
+        return channel
+    }
+
+    /// A channel as the server answered a change to it (its icon's, for
+    /// one): held at once, before its `messaging.channel.updated` comes.
+    public func changed(_ channel: MessagingWire.Channel) {
+        let channelId = channel.id
         if channel.archivedAt != nil {
             state.channels.removeAll { $0.id == channelId }
             save()
@@ -534,7 +542,6 @@ public actor MessagingLibrary {
             save()
             publish()
         }
-        return channel
     }
 
     /// Whether the server takes `@channel` (`capabilities.channelMentions`);

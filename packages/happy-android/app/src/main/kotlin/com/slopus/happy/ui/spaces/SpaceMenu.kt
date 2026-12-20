@@ -39,6 +39,9 @@ internal fun SpaceMenu(
     shareWith: (() -> Unit)? = null,
     /** Its link to the Android sharesheet; null where it has none. */
     shareLink: (() -> Unit)? = null,
+    /** Change icon… and Remove icon (desktop's Space menu); null where neither is offered. */
+    changeIcon: (() -> Unit)? = null,
+    removeIcon: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -60,6 +63,8 @@ internal fun SpaceMenu(
                 HappyMenuItem(stringResource(R.string.spaces_fork) + " · " + spaceVersion(true, requireNotNull(space.draftVersion)),
                     { menu = false; fork(SpaceTarget(space, true)) })
             }
+            if (changeIcon != null) HappyMenuItem(stringResource(R.string.entity_icon_change), { menu = false; changeIcon() })
+            if (removeIcon != null) HappyMenuItem(stringResource(R.string.entity_icon_remove), { menu = false; removeIcon() })
             if (space.managed) {
                 HappyMenuItem(stringResource(R.string.spaces_sharing), { menu = false; sharing = true })
                 if (hasDraft) {

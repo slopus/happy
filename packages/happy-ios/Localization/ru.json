@@ -939,8 +939,6 @@
   "native.artifacts.notMade": "Не удалось создать. ${reason}",
   "native.artifacts.rename": "Переименовать",
   "native.artifacts.renameTitle": "Переименовать",
-  "native.artifacts.choosePicture": "Выбрать картинку",
-  "native.artifacts.removePicture": "Удалить картинку",
   "native.artifacts.pictureFailedTitle": "Картинка не изменена",
   "native.artifacts.pictureFailed": "Не удалось изменить картинку. ${reason}",
   "native.artifacts.calendarElsewhere": "Откройте этот календарь на компьютере.",
@@ -4551,5 +4549,9 @@
   },
   "native.pipelines.readWrite": "чтение и запись",
   "native.pipelines.readOnly": "только чтение",
-  "native.pipelines.startedByAgent": "агентом"
+  "native.pipelines.startedByAgent": "агентом",
+  "native.entityIcons.change": "Изменить значок…",
+  "native.entityIcons.remove": "Удалить значок",
+  "native.entityIcons.failed": "Не удалось изменить значок «${name}».",
+  "native.entityIcons.failedUnnamed": "Не удалось изменить значок."
 }

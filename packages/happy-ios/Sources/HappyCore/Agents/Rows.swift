@@ -156,6 +156,14 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A bot the person may rename and whose picture they may change or
     /// remove (its `canRename`), even where its instructions are not theirs.
     public var canRename = false
+    /// A task's or channel's mark is an icon of its own
+    /// (`capabilities.entityAvatars`), which Remove Icon takes away.
+    public var ownIcon = false
+    /// A channel's row, not a DM's, whether it wears the hash, the lock or
+    /// an icon of its own.
+    public var isChannel = false
+    /// A channel the person is an admin of, who may change its icon.
+    public var channelAdmin = false
     /// A count at the row's end, as iOS's lists show one (the Feed's unread
     /// entries); nil for none.
     public var count: Int?

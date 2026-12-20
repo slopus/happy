@@ -2234,8 +2234,6 @@ extension CatalanText {
     }
     public var native_artifacts_rename: String { "Reanomena" }
     public var native_artifacts_renameTitle: String { "Reanomena" }
-    public var native_artifacts_choosePicture: String { "Tria una imatge" }
-    public var native_artifacts_removePicture: String { "Treu la imatge" }
     public var native_artifacts_pictureFailedTitle: String { "La imatge no ha canviat" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "No s’ha pogut canviar la imatge. \(reason)"
@@ -6428,4 +6426,10 @@ extension CatalanText {
     public var native_pipelines_readWrite: String { "de lectura i escriptura" }
     public var native_pipelines_readOnly: String { "només de lectura" }
     public var native_pipelines_startedByAgent: String { "per un agent" }
+    public var native_entityIcons_change: String { "Canvia la icona…" }
+    public var native_entityIcons_remove: String { "Elimina la icona" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "No s'ha pogut canviar la icona de «\(name)»."
+    }
+    public var native_entityIcons_failedUnnamed: String { "No s'ha pogut canviar la icona." }
 }

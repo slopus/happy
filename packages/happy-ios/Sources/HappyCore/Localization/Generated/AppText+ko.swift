@@ -2234,8 +2234,6 @@ extension KoreanText {
     }
     public var native_artifacts_rename: String { "이름 변경" }
     public var native_artifacts_renameTitle: String { "이름 변경" }
-    public var native_artifacts_choosePicture: String { "사진 선택" }
-    public var native_artifacts_removePicture: String { "사진 제거" }
     public var native_artifacts_pictureFailedTitle: String { "사진이 변경되지 않음" }
     public func native_artifacts_pictureFailed(reason: String) -> String {
         "사진을 변경하지 못했습니다. \(reason)"
@@ -6428,4 +6426,10 @@ extension KoreanText {
     public var native_pipelines_readWrite: String { "읽기 및 쓰기" }
     public var native_pipelines_readOnly: String { "읽기 전용" }
     public var native_pipelines_startedByAgent: String { "에이전트가 시작" }
+    public var native_entityIcons_change: String { "아이콘 변경…" }
+    public var native_entityIcons_remove: String { "아이콘 삭제" }
+    public func native_entityIcons_failed(name: String) -> String {
+        "‘\(name)’의 아이콘을 바꾸지 못했어요."
+    }
+    public var native_entityIcons_failedUnnamed: String { "아이콘을 바꾸지 못했어요." }
 }

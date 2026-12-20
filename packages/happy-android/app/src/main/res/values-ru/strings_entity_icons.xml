@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entity_icon_change">Изменить значок…</string>
+    <string name="entity_icon_remove">Удалить значок</string>
+    <string name="entity_icon_failed">Не удалось изменить значок «%1$s».</string>
+    <string name="entity_icon_failed_unnamed">Не удалось изменить значок.</string>
+</resources>

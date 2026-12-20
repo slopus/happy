@@ -56,7 +56,7 @@ public enum MessagingRows {
     /// its channel: "# name" for a channel, whose row draws the hash as its
     /// mark, and the people of a DM as the row names them.
     public static func screenTitle(_ row: Row) -> String {
-        if case .glyph = row.mark { return "# " + row.label }
+        if row.isChannel { return "# " + row.label }
         return row.label
     }
 
@@ -68,9 +68,11 @@ public enum MessagingRows {
         let label: String
         switch channel.kind {
         case .channel:
-            // "# name", the lock in the hash's place for a private one.
+            // "# name", the lock in the hash's place for a private one, and
+            // its own icon in place of either.
             label = channel.name ?? ""
-            mark = .glyph(channel.visibility == .private ? "lock-closed-outline" : "hash")
+            mark = AgentWire.Avatar.icon(channel.avatar, path: EntityIconTarget.channel(channel.id).path)
+                ?? .glyph(channel.visibility == .private ? "lock-closed-outline" : "hash")
         case .dm:
             label = MessagingRules.title(channel, me: me, names: names)
             let face = MessagingRules.others(channel, me: me).first ?? me ?? channel.id
@@ -79,6 +81,9 @@ public enum MessagingRows {
         }
         var row = Row(id: id, nodeId: id, kind: .space, label: label, mark: mark, unread: badge != .none, targetKind: channelKind)
         row.targetId = channel.id
+        row.isChannel = channel.kind == .channel
+        row.ownIcon = row.isChannel && channel.avatar?.kind == "image"
+        row.channelAdmin = joined.membership.role == .admin
         row.badge = badge
         if joined.read.mentions > 0, let message = joined.read.firstMentionId { row.mentionAt = Row.MentionAt(agentId: nil, messageId: message) }
         row.mentions = joined.read.mentions

@@ -924,8 +924,6 @@
   "native.artifacts.notMade": "Não foi possível criar. ${reason}",
   "native.artifacts.rename": "Renomear",
   "native.artifacts.renameTitle": "Renomear",
-  "native.artifacts.choosePicture": "Escolher imagem",
-  "native.artifacts.removePicture": "Remover imagem",
   "native.artifacts.pictureFailedTitle": "Imagem não alterada",
   "native.artifacts.pictureFailed": "Não foi possível alterar a imagem. ${reason}",
   "native.artifacts.calendarElsewhere": "Abra este calendário no seu computador.",
@@ -4480,5 +4478,9 @@
   },
   "native.pipelines.readWrite": "leitura e escrita",
   "native.pipelines.readOnly": "somente leitura",
-  "native.pipelines.startedByAgent": "por um agente"
+  "native.pipelines.startedByAgent": "por um agente",
+  "native.entityIcons.change": "Mudar ícone…",
+  "native.entityIcons.remove": "Remover ícone",
+  "native.entityIcons.failed": "Não foi possível mudar o ícone de “${name}”.",
+  "native.entityIcons.failedUnnamed": "Não foi possível mudar o ícone."
 }

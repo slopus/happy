@@ -3460,6 +3460,26 @@ home's project folders read the wire's `avatar`: `kind: "image"` is
 anything else the placeholder (happy-ios still looks for a `url` the wire
 doesn't carry).
 
+Tasks, Happy Spaces and channels may wear an icon of their own (happy-cluster
+API.md "Pictures of tasks, Spaces and channels", health's
+`capabilities.entityAvatars`, `AgentSession.entityAvatarsAvailable`): the
+wire's `avatar`, `{kind: "image", thumbhash, source}` or null, read from
+`/v0/tasks|spaces|messaging/channels/:id/avatar` through `AgentPicture` over
+its ThumbHash (`EntityIcon`). A task's replaces its owner's face on home and
+in Activity; a Space's its layers tile in Artifacts' Spaces and on its opened
+row; a channel's its # or lock on home. Without one they look as before.
+Change icon… and Remove icon (`strings_entity_icons.xml`, desktop's words in
+every language; the system photo picker's square JPEG) sit in a task's held
+row (`TaskIconActions`, not a draft's), a Space's ⋮ for its managers
+(`SpaceMenu`) and a channel's held row for its admins and the server's owners
+(`ChannelMenu`); an artifact's ⋮ says Change icon… and Remove icon too. Nothing
+changes before the server answers: a task's `{task, membership}` and a
+channel's `{channel}` go to their stores at once, a Space's list is read
+again (`spaces.changed` says nothing more), and `task.updated`'s
+`changes.avatar` merges as any other change. A refusal says the server's
+reason (an alert naming the task or Space; home's messaging notice for a
+channel).
+
 ### Gen UI
 
 A `gen_ui` artifact is drawn natively from its version's
@@ -4118,8 +4138,8 @@ repeats it equal to `artifactId` (desktop's stores do the same). The title
 is the catalog's (`ArtifactCatalogFeed`). The bar holds the viewers
 (`ViewerTarget.artifact`) and `ArtifactMenu`: the editor's own items
 (Deleted Todos, History), Rename (`PATCH /v0/artifacts/:id` `{title}`, a
-new minor version), Choose/Change picture and Remove picture where health
-says `capabilities.artifactImages` (`PUT`/`DELETE .../image`, the profile
+new minor version), Change icon… and Remove icon where health says
+`capabilities.artifactImages` or `entityAvatars` (`PUT`/`DELETE .../image`, the profile
 picker's square JPEG as base64), Copy link to artifact, and Delete. Every
 change names the version read (`If-Match`), once more over a `409`'s
 `currentVersion`, and the answer goes to the catalog at once

@@ -145,6 +145,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         if opened == nil, vault == nil {
             let target = HappyLink.Target.reference(.init(kind: .artifact, id: artifact.id, version: artifact.pinned ? artifact.version : nil))
             navigationItem.rightBarButtonItem = CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link")
+            offerIcon()
         }
         loading = Task { [weak self] in await self?.load() }
     }
@@ -359,6 +360,24 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         export.accessibilityIdentifier = "artifact-export"
         navigationItem.rightBarButtonItems = [export] + (navigationItem.rightBarButtonItems ?? []).filter { $0.accessibilityIdentifier != "artifact-export" }
     }
+
+    /// Change Icon… and Remove Icon in the bar, desktop's viewer menu's,
+    /// where the person may write and the computer keeps pictures.
+    private func offerIcon() {
+        guard session.gate.allows(.contentWrite) else { return }
+        let actions = ArtifactActions(session: session, controller: self)
+        iconActions = actions
+        let artifactId = artifact.id
+        Task { [weak self] in
+            guard await actions.iconsOffered(), let self else { return }
+            let icon = UIBarButtonItem(image: .icon(.ionicons("image-outline"), size: 22), menu: UIMenu(children: [actions.iconMenu(artifactId)]))
+            icon.accessibilityLabel = Strings.EntityIcons.change
+            icon.accessibilityIdentifier = "artifact-icon"
+            navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [icon]
+        }
+    }
+
+    private var iconActions: ArtifactActions?
 
     /// What the files menu holds now.
     private var filesMenu: (() -> [UIMenuElement])?

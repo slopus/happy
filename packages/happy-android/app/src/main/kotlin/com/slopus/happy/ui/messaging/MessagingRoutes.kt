@@ -121,7 +121,27 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
         }
     }
     val canCreate = permissions.mayCreateChannels()
-    val actions = remember(source, navigation, canCreate) {
+    // A channel's own icon, where the server keeps them; a refusal is said in home's notice, naming the channel.
+    val icons = session.entityAvatarsAvailable.collectAsStateWithLifecycle().value
+    val iconNames = remember(source) { HashMap<String, String>() }
+    fun setIcon(channelId: String, jpeg: ByteArray?) {
+        val source = source ?: return
+        scope.launch {
+            try {
+                source.setIcon(channelId, jpeg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: MessagingException) {
+                notice = context.getString(R.string.entity_icon_failed, "#" + iconNames[channelId].orEmpty()) + " " + context.messagingRefusalText(e.refusal)
+            }
+        }
+    }
+    val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
+        onPicked = { channelId, jpeg -> setIcon(channelId, jpeg) },
+        onFailed = { notice = context.getString(R.string.entity_icon_failed_unnamed) },
+    )
+    val owner = permissions.owner
+    val actions = remember(source, navigation, canCreate, icons, owner) {
         if (source == null || navigation == null) return@remember null
         fun run(block: suspend MessagingSource.() -> Unit) {
             scope.launch {
@@ -145,6 +165,9 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             onNotify = { id, level -> run { setNotify(id, level) } },
             canCreate = canCreate,
             onHide = { id -> run { setHidden(id, true) } },
+            onChangeIcon = if (icons) { id, name -> iconNames[id] = name; pickIcon(id) } else null,
+            onRemoveIcon = if (icons) { id, name -> iconNames[id] = name; setIcon(id, null) } else null,
+            owner = owner,
         )
     }
     return actions to notice
