@@ -314,6 +314,10 @@ class HomeListTest {
             ResumeAvailability.blocked(ResumeBlock.MissingBackendId),
             resumeAvailability(session("s", metadata = metadata { put("machineId", "m1") }, active = false), resumeMachine),
         )
+        assertEquals(
+            ResumeAvailability(true, true, null),
+            resumeAvailability(session("s", metadata = metadata { put("machineId", "m1"); put("flavor", "agy"); put("acpSessionId", "acp-1") }, active = false), resumeMachine),
+        )
         assertEquals(ResumeAvailability.blocked(ResumeBlock.MissingMachine), resumeAvailability(session("s", active = false), resumeMachine))
         assertEquals(ResumeAvailability.Hidden, resumeAvailability(session("s", metadata = rigMetadata(), active = false), resumeMachine))
     }

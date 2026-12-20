@@ -34,6 +34,9 @@ const mocks = vi.hoisted(() => {
     setModelCalls: [] as string[],
     startSessionMessages: [] as any[],
     sendPromptError: null as Error | null,
+    // When set, sendPrompt stays open until its resolver (by prompt order) is called.
+    holdPrompts: false,
+    promptResolvers: [] as Array<() => void>,
     startSessionCalls: 0,
     cancelCalls: [] as string[],
     disposeCalls: 0,
@@ -148,6 +151,10 @@ vi.mock('./AcpBackend', () => ({
       if (mocks.backendState.sendPromptError) {
         throw mocks.backendState.sendPromptError;
       }
+      if (mocks.backendState.holdPrompts) {
+        await new Promise<void>((resolve) => mocks.backendState.promptResolvers.push(resolve));
+        return;
+      }
       for (const listener of mocks.backendState.listeners) {
         listener({ type: 'status', status: 'running' });
         listener({ type: 'model-output', textDelta: 'hello' });
@@ -206,6 +213,8 @@ describe('runAcp', () => {
     mocks.backendState.setModelCalls = [];
     mocks.backendState.startSessionMessages = [];
     mocks.backendState.sendPromptError = null;
+    mocks.backendState.holdPrompts = false;
+    mocks.backendState.promptResolvers = [];
     mocks.backendState.startSessionCalls = 0;
     mocks.backendState.cancelCalls = [];
     mocks.backendState.disposeCalls = 0;
@@ -291,6 +300,62 @@ describe('runAcp', () => {
     await vi.waitFor(() => {
       expect(mocks.backendState.cancelCalls).toEqual(['acp-session-1']);
     });
+
+    // The cancel's 'stopped' status ends the turn, not the session: the next
+    // message is still prompted and the backend is not disposed.
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'after stop' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts.map((p) => p.prompt)).toEqual(['after stop']);
+    });
+    expect(mocks.backendState.disposeCalls).toBe(0);
+
+    await mocks.getKillHandler()!();
+    await runPromise;
+  });
+
+  it('agy: publishes model display names as codes', async () => {
+    mocks.backendState.startSessionMessages = [
+      {
+        type: 'event',
+        name: 'config_options_update',
+        payload: {
+          configOptions: [
+            {
+              type: 'select',
+              id: 'model',
+              name: 'Model',
+              category: 'model',
+              currentValue: 'gemini-4-carbon',
+              options: [
+                { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+                { value: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+
+    const runPromise = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'agy',
+      command: 'agy',
+      args: ['acp'],
+      flavor: 'agy',
+    });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.startSessionCalls).toBe(1);
+    });
+
+    let metadata: any = {};
+    for (const [handler] of mocks.mockSession.updateMetadata.mock.calls) {
+      metadata = (handler as (m: any) => any)(metadata);
+    }
+    expect(metadata.models).toEqual([
+      { code: 'Gemini 4 Neon', value: 'Gemini 4 Neon' },
+      { code: 'Gemini 4 Carbon', value: 'Gemini 4 Carbon' },
+    ]);
+    expect(metadata.currentModelCode).toBe('Gemini 4 Carbon');
 
     await mocks.getKillHandler()!();
     await runPromise;
@@ -626,6 +691,82 @@ describe('runAcp', () => {
     expect(mocks.backendState.setModelCalls).toEqual([]);
   });
 
+  it('agy: applies the spawn model and effort through the model and thought level options', async () => {
+    mocks.backendState.startSessionMessages = [
+      {
+        type: 'event',
+        name: 'config_options_update',
+        payload: {
+          configOptions: [
+            {
+              type: 'select',
+              id: 'model',
+              name: 'Model',
+              category: 'model',
+              currentValue: 'gemini-4-neon',
+              options: [
+                { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+                { value: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+              ],
+            },
+            {
+              type: 'select',
+              id: 'thought_level',
+              name: 'Thinking Level',
+              category: 'thought_level',
+              currentValue: 'high',
+              options: [
+                { value: 'medium', name: 'Medium' },
+                { value: 'high', name: 'High' },
+                { value: 'xhigh', name: 'Extra' },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+
+    const runPromise = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'agy',
+      command: 'agy',
+      args: ['acp'],
+      flavor: 'agy',
+      initialModel: 'Gemini 4 Carbon',
+      initialEffort: 'xhigh',
+    });
+
+    await vi.waitFor(() => {
+      expect(mocks.getUserMessageHandler()).toBeTypeOf('function');
+    });
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      content: { type: 'text', text: 'first turn' },
+    });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts).toHaveLength(1);
+    });
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      content: { type: 'text', text: 'second turn' },
+      meta: { effort: 'medium' },
+    });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts).toHaveLength(2);
+    });
+
+    await mocks.getKillHandler()!();
+    await runPromise;
+
+    expect(mocks.backendState.setConfigOptionCalls).toEqual([
+      { configId: 'model', value: 'gemini-4-carbon' },
+      { configId: 'thought_level', value: 'xhigh' },
+      { configId: 'thought_level', value: 'medium' },
+    ]);
+  });
+
   it('ignores ACP model and permission mode requests when values do not match advertised options', async () => {
     mocks.backendState.startSessionMessages = [
       {
@@ -690,5 +831,44 @@ describe('runAcp', () => {
     expect(mocks.backendState.setConfigOptionCalls).toEqual([]);
     expect(mocks.backendState.setModeCalls).toEqual([]);
     expect(mocks.backendState.setModelCalls).toEqual([]);
+  });
+  it('steers: a mid-turn message is sent at once and the turn ends with the latest prompt', async () => {
+    mocks.backendState.holdPrompts = true;
+    const runPromise = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'agy',
+      command: 'agy',
+      args: ['acp'],
+      flavor: 'agy',
+      steerOnMessage: true,
+    });
+    await vi.waitFor(() => {
+      expect(mocks.getUserMessageHandler()).toBeTypeOf('function');
+    });
+    const envelopeTypes = () => mocks.mockSession.sendSessionProtocolMessage.mock.calls.map(([envelope]) => envelope.ev.t);
+
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'start the lanes' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts).toHaveLength(1);
+    });
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'also push rust' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts.map((p) => p.prompt)).toEqual(['start the lanes', 'also push rust']);
+    });
+    expect(mocks.backendState.cancelCalls).toEqual([]);
+
+    // The first prompt resolves (agy ends it when the steering prompt arrives): the turn goes on.
+    mocks.backendState.promptResolvers[0]();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(envelopeTypes()).toEqual(['turn-start']);
+
+    // The latest prompt resolves: the turn ends.
+    mocks.backendState.promptResolvers[1]();
+    await vi.waitFor(() => {
+      expect(envelopeTypes()).toEqual(['turn-start', 'turn-end']);
+    });
+
+    await mocks.getKillHandler()!();
+    await runPromise;
   });
 });

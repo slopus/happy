@@ -865,6 +865,33 @@ describe('ApiSessionClient v3 messages API migration', () => {
         expect((client as any).lastReceivedSeq).toBe(1);
     });
 
+    it('skipExistingMessages resolves only after the cursor passes the existing log, then routes new messages', async () => {
+        const client = new ApiSessionClient('fake-token', session);
+        const onUserMessage = vi.fn();
+        client.onUserMessage(onUserMessage);
+        const message = (seq: number, text: string) => ({
+            id: `msg-${seq}`,
+            seq,
+            content: { t: 'encrypted', c: encryptContent(session, { role: 'user', content: { type: 'text', text } }) },
+            localId: null,
+            createdAt: 1000,
+            updatedAt: 1000,
+        });
+
+        mockAxiosGet.mockResolvedValueOnce({ data: { messages: [message(1, 'old'), message(2, 'old too')], hasMore: false } });
+        await client.skipExistingMessages();
+
+        expect((client as any).lastReceivedSeq).toBe(2);
+        expect(onUserMessage).not.toHaveBeenCalled();
+
+        mockAxiosGet.mockResolvedValueOnce({ data: { messages: [message(3, 'sent after resume')], hasMore: false } });
+        await (client as any).fetchMessages();
+
+        expect(mockAxiosGet.mock.calls[1][1].params).toEqual({ after_seq: 2, limit: 100 });
+        expect(onUserMessage).toHaveBeenCalledTimes(1);
+        expect(onUserMessage).toHaveBeenCalledWith({ role: 'user', content: { type: 'text', text: 'sent after resume' } });
+    });
+
     it('fetchMessages uses incremental cursor and paginates while hasMore is true', async () => {
         const client = new ApiSessionClient('fake-token', session);
         const onUserMessage = vi.fn();
