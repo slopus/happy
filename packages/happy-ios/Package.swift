@@ -56,7 +56,7 @@ let package = Package(
         .package(url: "https://github.com/elevenlabs/elevenlabs-swift-sdk.git", exact: "3.4.0"),
         // Native Home and chat's optional renderer. Pin the pre-1.0 API used by
         // NodeRow and the custom keyframe scroller.
-        .package(url: "https://github.com/slopus/ultraview.git", revision: "f8ddf59370296aa764100049073eecdd67909ab5"),
+        .package(url: "https://github.com/slopus/ultraview.git", revision: "ef2c300584ed770a8d1a47a0f56c087f746762c4"),
         .package(url: "https://github.com/slopus/tailcat-swift.git", revision: "98ab07701e7d420b9ee3e0bc452100b830dfb0ae"),
         // The state pictures (`StateSceneView`), desktop's Lottie scenes.
         // lottie-spm is Lottie's prebuilt xcframework, so it adds no source
