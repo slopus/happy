@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_android.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <plurals name="conversation_attached_picture_count">
+        <item quantity="other">첨부 이미지 %1$d개</item>
+    </plurals>
+    <string name="server_url_empty">서버 URL을 입력하세요</string>
+    <string name="server_url_protocol">서버 URL은 HTTP 또는 HTTPS 프로토콜을 사용해야 합니다</string>
+    <string name="server_url_invalid">URL 형식이 올바르지 않습니다</string>
+
+    <string name="settings_agents">에이전트</string>
+    <string name="happy_action_unknown_error">알 수 없는 오류</string>
+
+    <string name="live_avatars_title">움직이는 아바타</string>
+    <string name="live_avatars_description">사진이 없는 아바타가 움직입니다. 배터리를 더 많이 사용합니다.</string>
+    <string name="settings_appearance_file_diffs_sidebar">파일 변경 사항 사이드바</string>
+    <string name="settings_appearance_file_diffs_sidebar_description">데스크톱에서 채팅 옆에 git 변경 사항을 표시합니다</string>
+    <string name="chat_scroll_to_bottom">맨 아래로 스크롤</string>
+
+    <string name="scan_unavailable">이 기기에서는 QR 스캐너를 사용할 수 없습니다. 대신 링크를 붙여넣으세요.</string>
+    <string name="scan_no_camera">이 기기에는 카메라가 없습니다. 대신 링크를 붙여넣으세요.</string>
+    <string name="scan_camera_failed">카메라를 시작하지 못했습니다. 다시 시도하거나 대신 링크를 붙여넣으세요.</string>
+    <string name="scan_not_happy_code">Happy QR 코드가 아닙니다.</string>
+    <string name="scan_terminal_code_elsewhere">터미널을 연결하는 코드입니다. 인증하려면 설정 › QR 코드 스캔에서 스캔하세요.</string>
+    <string name="scan_account_code_elsewhere">새 기기를 연결하는 코드입니다. 설정 › 백업 및 복원 › 새 기기 연결에서 스캔하세요.</string>
+    <string name="scan_pairing_unavailable">Happy Agent를 연결하는 코드입니다. 홈의 계정 메뉴에서 추가를 사용하세요.</string>
+
+    <string name="scan_close">닫기</string>
+    <string name="toast_close">닫기</string>
+    <string name="scan_hint">카메라를 QR 코드에 맞추세요</string>
+    <string name="scan_hold_steady">움직이지 마세요</string>
+    <string name="scan_h_failed">H를 확인하지 못했습니다. 새 코드를 사용하거나 QR 코드를 스캔하세요.</string>
+    <string name="scan_open_settings">설정 열기</string>
+    <string name="scan_torch_on">손전등 켜기</string>
+    <string name="scan_torch_off">손전등 끄기</string>
+
+    <string name="state_animation_replay">다시 재생</string>
+    <string name="scan_explanation">컴퓨터에서 Local Happy를 설정할 때, 또는 나중에 설정 › 모바일 액세스에서 이 휴대폰을 페어링하세요.</string>
+    <string name="review_enjoying_happy">Happy, 마음에 드시나요?</string>
+    <string name="review_yeah">네!</string>
+</resources>

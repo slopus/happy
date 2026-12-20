@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_photo_edit.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="photo_edit_crop">자르기</string>
+    <string name="photo_edit_draw">그리기</string>
+    <string name="photo_edit_cancel">취소</string>
+    <string name="photo_edit_done">완료</string>
+    <string name="photo_edit_reset">초기화</string>
+    <string name="photo_edit_rotate">회전</string>
+    <string name="photo_edit_straighten">수평 맞추기</string>
+    <string name="photo_edit_mirror">좌우 반전</string>
+    <string name="photo_edit_aspect">화면 비율</string>
+    <string name="photo_edit_original">원본</string>
+    <string name="photo_edit_square">정사각형</string>
+    <string name="photo_edit_undo">실행 취소</string>
+    <string name="photo_edit_clear">모두 지우기</string>
+    <string name="photo_edit_clear_title">그림을 지울까요?</string>
+    <string name="photo_edit_clear_confirm">지우기</string>
+    <string name="photo_edit_size">크기</string>
+    <string name="photo_edit_color">색상</string>
+    <string name="photo_edit_colors">색상</string>
+    <string name="photo_edit_grid">그리드</string>
+    <string name="photo_edit_spectrum">스펙트럼</string>
+    <string name="photo_edit_opacity">불투명도</string>
+    <string name="photo_edit_eyedropper">사진에서 색상 선택</string>
+    <string name="photo_edit_pen">펜</string>
+    <string name="photo_edit_arrow">화살표</string>
+    <string name="photo_edit_marker">마커</string>
+    <string name="photo_edit_neon">네온</string>
+    <string name="photo_edit_blur">흐림</string>
+    <string name="photo_edit_eraser">지우개</string>
+    <string name="photo_edit_edited">편집됨</string>
+    <plurals name="camera_shots">
+        <item quantity="other">사진 %1$d장</item>
+    </plurals>
+</resources>

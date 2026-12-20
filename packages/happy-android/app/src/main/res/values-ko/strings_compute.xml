@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_compute.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="compute_title">컴퓨팅</string>
+    <string name="compute_permission">컴퓨팅을 사용하려면 compute.use 권한이 필요합니다.</string>
+    <string name="compute_action_failed">처리되지 않았습니다</string>
+    <string name="compute_requests_title">참여 요청</string>
+    <string name="compute_requests_footer">에이전트가 내 개인 컴퓨터에 참여하겠다고 요청하고 있습니다. 승인된 에이전트는 나갈 때까지 컴퓨터를 사용할 수 있습니다.</string>
+    <string name="compute_request_agent">에이전트</string>
+    <string name="compute_request_line">%1$s 참여 요청 · %2$s</string>
+    <string name="compute_request_line_unnamed">내 컴퓨터 참여 요청 · %1$s</string>
+    <string name="compute_approve">승인</string>
+    <string name="compute_deny">거부</string>
+    <string name="compute_empty_title">아직 컴퓨팅이 없습니다</string>
+    <string name="compute_empty_manage">에이전트가 실행될 수 있도록 컴퓨터를 추가하세요.</string>
+    <string name="compute_empty_use">아직 이 서버에 참여한 컴퓨터가 없습니다. 내 개인 컴퓨터를 추가할 수 있습니다.</string>
+    <string name="compute_computers_title">컴퓨터</string>
+    <string name="compute_computers_footer_manage">에이전트는 컴퓨터를 선택해 참여합니다. 공유 컴퓨터는 모든 멤버의 에이전트가 사용할 수 있고, 개인 컴퓨터는 소유자의 에이전트만 사용할 수 있습니다.</string>
+    <string name="compute_computers_footer_use">에이전트는 컴퓨터를 선택해 참여합니다. 내 개인 컴퓨터를 추가할 수 있습니다.</string>
+    <string name="compute_no_computers">아직 참여한 컴퓨터가 없습니다.</string>
+    <string name="compute_add">컴퓨터 추가</string>
+    <string name="compute_status_online">온라인</string>
+    <string name="compute_status_full">가득 참</string>
+    <string name="compute_status_offline">오프라인</string>
+    <string name="compute_status_draining">작업 정리 중</string>
+    <string name="compute_status_joining">참여 중</string>
+    <string name="compute_access_title">사용 가능한 사람</string>
+    <string name="compute_access_shared">공유</string>
+    <string name="compute_access_private">개인</string>
+    <string name="compute_access_shared_about">서버 전체용입니다. 모든 멤버의 에이전트가 작업할 수 있습니다.</string>
+    <string name="compute_access_private_about">나만 사용합니다. 내 에이전트만 참여할 수 있으며, 각 에이전트를 직접 승인합니다.</string>
+    <string name="compute_access_member_footer">공유 컴퓨터를 추가하려면 컴퓨터 관리 권한이 필요합니다. 내 개인 컴퓨터는 추가할 수 있습니다.</string>
+    <string name="compute_yours">내 컴퓨터</string>
+    <string name="compute_owner_named">%1$s 님의 컴퓨터</string>
+    <string name="compute_owner_member">멤버의 컴퓨터</string>
+    <plurals name="compute_agents_count">
+        <item quantity="other">에이전트 %1$d/%2$d개</item>
+    </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="other">에이전트 %1$d개</item>
+    </plurals>
+    <string name="compute_no_agents">여기서 작업 중인 에이전트가 없습니다.</string>
+    <string name="compute_remove">제거</string>
+    <string name="compute_remove_confirm">%1$s을(를) 제거할까요?</string>
+    <string name="compute_remove_message">에이전트가 이 컴퓨터에서의 작업을 멈추고, 자리가 비워집니다.</string>
+    <string name="compute_boundary_title">이 컴퓨터에서는 제한된 명령을 실행할 수 없습니다</string>
+    <string name="compute_boundary_footer">이 컴퓨터에서는 전체 액세스 명령만 실행됩니다.</string>
+    <string name="compute_concurrency_title">동시 에이전트 수</string>
+    <string name="compute_concurrency_footer">이 컴퓨터에서 동시에 작업할 수 있는 에이전트 수(1~%1$d)입니다.</string>
+    <string name="compute_concurrency_unlimited">무제한</string>
+    <string name="compute_concurrency_unlimited_footer">이 컴퓨터는 에이전트 수에 제한 없이 동시에 작업할 수 있습니다.</string>
+    <string name="compute_concurrency_fewer">에이전트 줄이기</string>
+    <string name="compute_concurrency_more">에이전트 늘리기</string>
+    <string name="compute_gone">이 컴퓨터는 더 이상 목록에 없습니다.</string>
+    <string name="compute_add_title">컴퓨터 추가</string>
+    <string name="compute_create_failed">설치 명령 없음</string>
+    <string name="compute_no_command">Happy Cloud에서 설치 명령을 보내지 않았습니다.</string>
+    <string name="compute_create">설치 명령 만들기</string>
+    <string name="compute_install_shared">서버의 에이전트가 사용할 컴퓨터에서 관리자 권한으로 실행하세요. 시스템 전체에 Happy 감독 프로세스를 설치하고 이 컴퓨터를 공유 컴퓨터로 참여시킵니다.</string>
+    <string name="compute_install_private">내 컴퓨터에서 내 계정으로 로그인한 상태로 실행하세요. Happy 감독 프로세스를 설치하고 이 컴퓨터를 내 컴퓨터로 참여시킵니다.</string>
+    <string name="compute_command_note">이 명령은 한 번만 작동하며 시크릿이 포함되어 있으니 다른 사람과 공유하지 마세요.</string>
+    <string name="compute_expires">%1$s에 만료</string>
+    <string name="compute_expired">명령이 %1$s에 만료되었습니다</string>
+    <string name="compute_command_unix">macOS 및 Linux</string>
+    <string name="compute_server">서버</string>
+    <string name="compute_join_token">참여 토큰</string>
+    <string name="compute_done">완료</string>
+</resources>

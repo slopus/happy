@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_accounts.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_accounts_team">팀</string>
+    <string name="cloud_accounts_personal">개인</string>
+    <string name="cloud_accounts_team_meta">팀의 모든 에이전트가 사용합니다</string>
+    <string name="cloud_accounts_personal_meta">내 에이전트만 사용합니다</string>
+    <string name="cloud_accounts_team_empty">아직 팀 계정이 없습니다</string>
+    <string name="cloud_accounts_personal_empty">설정된 개인 전용 계정이 없습니다</string>
+    <string name="cloud_accounts_hidden">서버의 제공자를 관리하는 사람만 계정을 볼 수 있습니다.</string>
+    <string name="cloud_accounts_unlabeled">이름 없음</string>
+    <string name="cloud_accounts_api_key">API 키</string>
+    <string name="cloud_accounts_aws_keys">AWS 키</string>
+    <string name="cloud_accounts_sign_in">로그인</string>
+    <string name="cloud_accounts_paused">일시 중지됨</string>
+    <string name="cloud_accounts_window_weekly">주간</string>
+    <string name="cloud_accounts_window_session">세션</string>
+    <string name="cloud_accounts_window_fable">주간 Fable</string>
+    <string name="cloud_accounts_window_monthly">월간</string>
+    <string name="cloud_accounts_resetting">초기화 중</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="other">계정 %1$d개</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="other">계정 %1$d개 평균</item>
+    </plurals>
+    <plurals name="cloud_accounts_signed_out_count">
+        <item quantity="other">%1$d개 로그아웃됨</item>
+    </plurals>
+    <plurals name="cloud_accounts_paused_count">
+        <item quantity="other">%1$d개 일시 중지됨</item>
+    </plurals>
+</resources>

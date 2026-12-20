@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_usage.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="usage_title">사용량</string>
+    <string name="usage_activity">활동</string>
+    <string name="usage_tokens_year">지난 1년간 토큰 %1$s</string>
+    <string name="usage_tokens_since">%2$s 이후 토큰 %1$s</string>
+    <string name="usage_tokens_count">토큰 %1$s</string>
+    <string name="usage_one_token">토큰 1개</string>
+    <string name="usage_no_usage">사용량 없음</string>
+    <string name="usage_left">%1$d%% 남음</string>
+    <string name="usage_window_day">1일 %1$s</string>
+    <string name="usage_window_week">1주 %1$s</string>
+    <string name="usage_window_month">1개월 %1$s</string>
+    <string name="usage_empty_title">아직 사용량이 없습니다</string>
+    <string name="usage_empty_detail">계정이 요금제를 보고하거나 토큰을 사용하면 여기에 표시됩니다.</string>
+    <string name="usage_grid_label">일별 토큰 사용량</string>
+    <string name="usage_strip_label">%1$s의 일별 토큰 사용량</string>
+</resources>
