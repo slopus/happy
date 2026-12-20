@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automations_title">자동화</string>
+    <string name="automations_loading">자동화 불러오는 중…</string>
+    <string name="automations_empty">아직 자동화가 없습니다</string>
+    <string name="automations_empty_body">자동화는 사용자를 대신해 어떤 일을 계속 처리하는 에이전트입니다. Chief of Staff에게 설정을 요청하면 여기에 표시됩니다.</string>
+    <string name="automations_ask_chief">Chief of Staff에게 요청</string>
+    <string name="automations_ask_chief_draft">"다음 일을 하는 자동화를 설정해 줘: "</string>
+    <string name="automations_restricted">일부 사람만 볼 수 있습니다</string>
+    <string name="automations_state_ongoing">진행 중</string>
+    <string name="automations_state_blocked">차단됨</string>
+    <string name="automations_state_paused">일시 중지됨</string>
+    <string name="automations_state_completed">완료됨</string>
+    <string name="automations_outcome_success">성공</string>
+    <string name="automations_outcome_failure">실패</string>
+    <string name="automations_outcome_canceled">취소됨</string>
+    <string name="automations_updated">%1$s 전에 업데이트됨</string>
+    <string name="automations_updated_now">방금 업데이트됨</string>
+</resources>

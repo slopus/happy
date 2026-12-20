@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_settings_title">봇 설정</string>
+    <string name="bot_settings_instructions">지침</string>
+    <string name="bot_settings_instructions_placeholder">이 봇의 용도와 작동 방식</string>
+    <string name="bot_settings_instructions_footer">저장한 변경 사항은 다음 턴부터 이 봇과 나누는 모든 사람의 대화에 적용됩니다.</string>
+    <string name="bot_settings_name_blank">봇에는 이름이 필요합니다.</string>
+    <string name="bot_settings_name_control">이름에는 제어 문자를 사용할 수 없습니다.</string>
+    <string name="bot_settings_could_not_save">봇을 저장하지 못했습니다</string>
+    <plurals name="bot_settings_name_too_long">
+        <item quantity="other">이름은 최대 %1$d자까지 가능합니다.</item>
+    </plurals>
+</resources>

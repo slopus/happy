@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_custom_add">자체 엔드포인트 추가</string>
+    <string name="cloud_custom_name">이름</string>
+    <string name="cloud_custom_id">ID</string>
+    <string name="cloud_custom_id_help">Happy 안에서만 이 공급자를 가리킵니다. 엔드포인트로는 전송되지 않습니다.</string>
+    <string name="cloud_custom_base_url">기본 URL</string>
+    <string name="cloud_custom_models">모델 이름(입력한 그대로 전송됨)</string>
+    <string name="cloud_custom_models_help">여러 개는 쉼표로 구분하거나 엔드포인트 목록에서 선택하세요.</string>
+    <string name="cloud_custom_footer">엔드포인트는 OpenAI Responses API를 지원해야 합니다. 키는 서버에 보관되며 다시 표시되지 않습니다.</string>
+    <string name="cloud_custom_name_error">80자 이내로 이름을 입력하세요.</string>
+    <string name="cloud_custom_id_error">a–z, 0–9, -로 2~32자를 입력하고 문자로 시작하세요.</string>
+    <string name="cloud_custom_base_url_error">https://로 시작하는 주소를 입력하세요.</string>
+    <string name="cloud_custom_models_error">모델 이름을 하나 이상 추가하세요.</string>
+    <string name="cloud_custom_key_error">엔드포인트의 API 키를 입력하세요.</string>
+    <string name="cloud_custom_done">엔드포인트를 추가했습니다</string>
+    <string name="cloud_custom_failed">엔드포인트를 추가하지 못했습니다</string>
+    <string name="cloud_custom_exists">이 ID를 쓰는 공급자가 이미 있습니다. 다른 ID를 선택하세요.</string>
+    <string name="cloud_custom_load_models">모델 불러오기</string>
+    <string name="cloud_custom_loading_models">모델 불러오는 중…</string>
+    <string name="cloud_custom_endpoint_models">엔드포인트의 모델</string>
+    <string name="cloud_custom_pick_help">하나 이상 선택하세요. 각 모델은 여기 표시된 그대로 엔드포인트에 전송됩니다.</string>
+    <string name="cloud_custom_no_models">엔드포인트에 표시된 모델이 없습니다. 위에 모델 이름을 입력하세요.</string>
+    <string name="cloud_custom_context">컨텍스트 %1$s 토큰</string>
+</resources>

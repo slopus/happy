@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">비공개</string>
+    <string name="private_task_title">비공개 스레드 만들기</string>
+    <string name="private_task_lede">나만 읽을 수 있습니다. 메모리에 저장되지 않으며 자동으로 삭제되도록 설정할 수 있습니다.</string>
+    <string name="private_task_self_destruct">자동 삭제</string>
+    <string name="private_task_off">끔</string>
+    <string name="private_task_hour">1시간</string>
+    <string name="private_task_day">1일</string>
+    <string name="private_task_week">7일</string>
+    <string name="private_task_month">30일</string>
+    <string name="private_task_deletes_at">%1$s 삭제 예정</string>
+    <string name="private_task_delete">삭제</string>
+    <string name="private_task_delete_title">이 스레드를 삭제할까요?</string>
+    <string name="private_task_delete_message">스레드와 그 안의 모든 내용이 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.</string>
+    <string name="private_task_delete_failed">이 스레드를 삭제하지 못했습니다</string>
+    <string name="private_task_change_failed">이 스레드를 변경하지 못했습니다</string>
+    <string name="private_task_shared">공유됨</string>
+</resources>
