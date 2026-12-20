@@ -1713,8 +1713,8 @@ extension KoreanText {
     public var native_agents_create: String { "생성" }
     public var native_agents_quickActions: String { "빠른 동작" }
     public var native_agents_settingsResults: String { "설정" }
-    public var native_agents_newWork: String { "새 스레드" }
-    public var native_agents_newWorkWithPicture: String { "사진으로 새 스레드" }
+    public var native_agents_newWork: String { "새 탭" }
+    public var native_agents_newWorkWithPicture: String { "사진과 함께 새 탭" }
     public var native_agents_openSettingsAction: String { "설정 열기" }
     public var native_agents_untitled: String { "새 항목" }
     public var native_agents_untitledSession: String { "제목 없음" }
@@ -1729,7 +1729,7 @@ extension KoreanText {
     public func native_agents_filesNotSent(count: Int, name: String) -> String {
         count == 1 ? "\(name)을(를) 첨부하지 못했습니다" : Plural.korean(count, other: "파일 \(TextNumber.format(count, "ko"))개를 첨부하지 못했습니다")
     }
-    public var native_agents_closeNewWork: String { "새 스레드 닫기" }
+    public var native_agents_closeNewWork: String { "새 탭 닫기" }
     public var native_agents_leaveTask: String { "작업 나가기" }
     public var native_agents_leaveSurface: String { "나가기" }
     public var native_agents_archiveTask: String { "작업 보관" }
@@ -6336,4 +6336,89 @@ extension KoreanText {
     public func native_models3d_label(name: String) -> String {
         "3D 모델 \(name)"
     }
+    public var native_sidebarArrangementRows_largeAvatars: String { "큰 봇 아바타" }
+    public func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String {
+        Plural.korean(max, other: "큰 봇 아바타에는 봇을 최대 \(TextNumber.format(max, "ko"))개까지 넣을 수 있습니다.")
+    }
+    public var native_sidebarArrangementStore_notABot: String { "봇만 큰 아바타로 고정할 수 있습니다." }
+    public func native_chatPrefill_botPicture(bot: String) -> String {
+        "봇 \(bot)의 사진을 다음으로 바꿔 줘: "
+    }
+    public func native_chatPrefill_botRename(bot: String) -> String {
+        "봇 \(bot)의 이름을 다음으로 바꿔 줘: "
+    }
+    public var native_messaging_yourAgent: String { "내 에이전트" }
+    public var native_messaging_openMyHappy: String { "내 Happy 대화 열기" }
+    public var native_messaging_noHappyYet: String { "아직 Happy 대화가 없어요" }
+    public var native_messaging_noHappyYetBody: String { "여기에서 @happy를 멘션해 내 Happy에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요." }
+    public var native_messaging_originalMessage: String { "원본 메시지" }
+    public var native_messaging_forYou: String { "본인" }
+    public var native_messaging_space: String { "스페이스" }
+    public func native_messaging_happyFor(name: String) -> String {
+        "\(name)용"
+    }
+    public func native_messaging_thinking(names: String) -> String {
+        "Happy(\(names)용) 생각 중…"
+    }
+    public var native_sidebarArrangement_pinAsAvatar: String { "큰 아바타로 고정" }
+    public var native_sidebarArrangement_addAvatars: String { "큰 봇 아바타 추가" }
+    public var native_newTab_start: String { "시작" }
+    public var native_newTab_thread: String { "스레드" }
+    public var native_newTab_channel: String { "채널" }
+    public var native_newTab_dm: String { "DM" }
+    public var native_newTab_goTo: String { "이동" }
+    public var native_newTab_spaces: String { "스페이스" }
+    public var native_newTab_plugins: String { "플러그인" }
+    public var native_newTab_automations: String { "자동화" }
+    public var native_newTab_threadDetail: String { "에이전트와 대화" }
+    public var native_newTab_channelDetail: String { "팀에 게시" }
+    public var native_newTab_dmDetail: String { "사람이나 봇에게 메시지" }
+    public var native_newTab_spacesDetail: String { "앱 만들기 및 열기" }
+    public var native_newTab_pluginsDetail: String { "도구와 스킬 추가" }
+    public var native_newTab_automationsDetail: String { "일정에 따라 실행" }
+    public var native_newTab_findChannel: String { "채널을 찾거나 새 이름 입력…" }
+    public var native_newTab_newChannel: String { "+ 새 채널" }
+    public func native_newTab_createChannel(name: String) -> String {
+        "#\(name) 만들기"
+    }
+    public var native_newTab_findPerson: String { "사람, 봇 또는 에이전트 찾기…" }
+    public var native_newTab_newGroupDM: String { "+ 새 그룹 DM" }
+    public var native_newTab_recent: String { "최근" }
+    public var native_newTab_people: String { "사람" }
+    public var native_newTab_inLabel: String { "위치:" }
+    public var native_newTab_toLabel: String { "받는 사람:" }
+    public var native_newTab_createAndSend: String { "만들고 보내기" }
+    public var native_newTab_send: String { "보내기" }
+    public var native_newTab_pickChannel: String { "채널 선택" }
+    public var native_newTab_pickPeople: String { "상대 선택" }
+    public var native_newTab_notAvailable: String { "이 서버에서는 사용할 수 없어요" }
+    public var native_newTab_picturesInThreads: String { "사진은 지금은 스레드에서만 보낼 수 있어요. 사진을 제거하고 여기서 보내거나 스레드를 선택하세요." }
+    public var native_newTab_sendFailed: String { "보내지 못했어요" }
+    public var native_botAsks_picture: String { "Chief of Staff에게 새 사진 요청" }
+    public var native_botAsks_rename: String { "Chief of Staff에게 이름 변경 요청" }
+    public var native_widgets_title: String { "위젯" }
+    public var native_widgets_create: String { "위젯 만들기" }
+    public var native_widgets_createDetail: String { "Chief of Staff에게 위젯을 만들어 달라고 요청하세요. 계속 확인하고 싶은 모든 것을 보여 주는 실시간 카드예요" }
+    public var native_widgets_addToSidebar: String { "사이드바에 추가" }
+    public var native_widgets_removeFromSidebar: String { "사이드바에서 제거" }
+    public var native_widgets_delete: String { "삭제" }
+    public var native_widgets_deleteWidget: String { "위젯 삭제" }
+    public func native_widgets_deleteConfirm(name: String) -> String {
+        "“\(name)”을(를) 삭제할까요?"
+    }
+    public var native_widgets_deleteBody: String { "서버의 모든 멤버에게서, 모든 사이드바에서도 삭제돼요." }
+    public var native_widgets_deleteFailed: String { "위젯을 삭제하지 못했어요" }
+    public var native_widgets_loading: String { "위젯 불러오는 중…" }
+    public var native_widgets_removed: String { "위젯이 삭제됨" }
+    public func native_widgets_removedNamed(name: String) -> String {
+        "위젯이 삭제됨: \(name)"
+    }
+    public var native_widgets_open: String { "위젯에서 열기" }
+    public var native_widgets_ask: String { "다음을 보여 주는 위젯 만들기: " }
+    public func native_chat_queued(count: Int) -> String {
+        Plural.korean(count, other: "+\(TextNumber.format(count, "ko"))개 대기 중")
+    }
+    public var native_pipelines_readWrite: String { "읽기 및 쓰기" }
+    public var native_pipelines_readOnly: String { "읽기 전용" }
+    public var native_pipelines_startedByAgent: String { "에이전트가 시작" }
 }

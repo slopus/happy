@@ -145,32 +145,38 @@ extension Strings {
 
         static func leaveConfirm(_ name: String) -> String { L.native_messaging_leaveConfirm(name: name) }
 
-        static let leaveBody = "You can join again from Browse channels if it is public."
+        static var leaveBody: String { L.native_messaging_leaveBody }
 
         // A member's @happy agent in a channel.
 
         /// The agent's name, on its messages and in the `@` picker.
-        static let happy = "Happy"
+        static let happy = "Happy" // localization: ignore (the agent's name)
         /// Under Happy's name in the `@` picker.
-        static let yourAgent = "Your agent"
-        static let openMyHappy = "Open my Happy conversation"
-        static let noHappyYet = "No Happy conversation yet"
-        static let noHappyYetBody = "Mention @happy here to ask your Happy. Its conversation opens from here once it has started."
+        static var yourAgent: String { L.native_messaging_yourAgent }
+        static var openMyHappy: String { L.native_messaging_openMyHappy }
+        static var noHappyYet: String { L.native_messaging_noHappyYet }
+        static var noHappyYetBody: String { L.native_messaging_noHappyYetBody }
         /// A reply's quote when the message it answers isn't here.
-        static let originalMessage = "Original message"
+        static var originalMessage: String { L.native_messaging_originalMessage }
         /// Whom the reader's own agent's message is for.
-        static let forYou = "you"
+        static var forYou: String { L.native_messaging_forYou }
         /// A Space's card on Happy's message.
-        static let space = "Space"
+        static var space: String { L.native_messaging_space }
 
         /// Beside Happy's name on its message: the member it acts for.
-        nonisolated static func happyFor(_ name: String) -> String { "for \(name)" }
+        nonisolated static func happyFor(_ name: String) -> String { L.native_messaging_happyFor(name: name) }
 
         /// The header's line while members' agents work: "Happy (for Olga)
         /// is thinking…", the reader's own "for you".
         nonisolated static func thinking(_ owners: [String]) -> String {
-            let names = owners.count <= 2 ? owners.joined(separator: " and ") : owners.dropLast().joined(separator: ", ") + " and " + (owners.last ?? "")
-            return "Happy (for \(names)) is thinking…"
+            #if canImport(Darwin)
+            let list = ListFormatter()
+            list.locale = AppLocalization.locale
+            let names = list.string(from: owners) ?? owners.joined(separator: ", ")
+            #else
+            let names = owners.joined(separator: ", ")
+            #endif
+            return L.native_messaging_thinking(names: names)
         }
 
         /// A reply's quote: who wrote what it answers, Happy's as Happy's.

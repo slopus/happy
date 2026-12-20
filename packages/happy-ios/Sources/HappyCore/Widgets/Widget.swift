@@ -48,7 +48,7 @@ public struct Widget: Equatable, Sendable, Identifiable {
     /// The sidebar's item for the Widgets page.
     public static let navItem = "nav:widgets"
     /// What "Create a widget" types in the Chief of Staff's composer, unsent.
-    public static let ask = ChatPrefill(prefix: "Create a widget that shows ")
+    public static var ask: ChatPrefill { ChatPrefill(prefix: L.native_widgets_ask) }
 
     /// One widget as the server sends it, as far as it can be read: nil
     /// without its ID, name or version. Its card's pictures must be its own.

@@ -14,7 +14,7 @@ public enum WidgetRows {
     public static let glyph = "widgets"
 
     /// The Widgets page's row among the places.
-    public static func place(label: String = "Widgets") -> Row {
+    public static func place(label: String = AppLocalization.text.native_widgets_title) -> Row {
         Row(id: "direct:widgets", nodeId: "direct:widgets", kind: .space, label: label, mark: .glyph(glyph), targetKind: placeKind)
     }
 

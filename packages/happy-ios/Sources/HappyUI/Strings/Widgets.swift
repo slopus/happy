@@ -3,18 +3,18 @@ import Foundation
 extension Strings {
     /// Widgets: their page, their cards in the sidebar and in a chat.
     enum Widgets {
-        static let title = "Widgets"
-        static let create = "Create a widget"
-        static let createDetail = "Ask your Chief of Staff to make a widget: a live card for anything you want to keep an eye on"
-        static let addToSidebar = "Add to sidebar"
-        static let removeFromSidebar = "Remove from sidebar"
-        static let delete = "Delete"
-        static let deleteWidget = "Delete widget"
-        static func deleteConfirm(_ name: String) -> String { "Delete \u{201C}\(name)\u{201D}?" }
-        static let deleteBody = "It goes for everyone on the server, from every sidebar too."
-        static let deleteFailed = "Couldn't delete the widget"
-        static let loading = "Loading widget…"
-        static func removed(_ name: String) -> String { name.isEmpty ? "Widget removed" : "Widget removed: \(name)" }
-        static let open = "Open in Widgets"
+        static var title: String { L.native_widgets_title }
+        static var create: String { L.native_widgets_create }
+        static var createDetail: String { L.native_widgets_createDetail }
+        static var addToSidebar: String { L.native_widgets_addToSidebar }
+        static var removeFromSidebar: String { L.native_widgets_removeFromSidebar }
+        static var delete: String { L.native_widgets_delete }
+        static var deleteWidget: String { L.native_widgets_deleteWidget }
+        static func deleteConfirm(_ name: String) -> String { L.native_widgets_deleteConfirm(name: name) }
+        static var deleteBody: String { L.native_widgets_deleteBody }
+        static var deleteFailed: String { L.native_widgets_deleteFailed }
+        static var loading: String { L.native_widgets_loading }
+        static func removed(_ name: String) -> String { name.isEmpty ? L.native_widgets_removed : L.native_widgets_removedNamed(name: name) }
+        static var open: String { L.native_widgets_open }
     }
 }

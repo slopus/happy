@@ -4,23 +4,23 @@ import Foundation
 // `SidebarSpaceBar`).
 extension Strings {
     enum SidebarArrangement {
-        static let pin = "Pin"
-        static let pinAsIcon = "Pin as icon"
-        static let pinAsAvatar = "Pin as large avatar"
-        static let unpin = "Unpin"
-        static let remove = "Remove from sidebar"
-        static let removeList = "Remove pinned list"
-        static let removeIcons = "Remove pinned icons"
-        static let spaces = "Spaces"
-        static let newSpace = "New space"
-        static let rename = "Rename space"
-        static let addList = "Add pinned list"
-        static let addIcons = "Add pinned icons"
-        static let addAvatars = "Add large bot avatars"
-        static let delete = "Delete space"
-        static let name = "Name"
-        static let save = "Save"
-        static func deleteConfirm(_ name: String) -> String { "Delete \u{201C}\(name)\u{201D}?" }
-        static let deleteBody = "Its pins go. Nothing in it is deleted, and tasks stay as they are."
+        static var pin: String { L.native_sidebarArrangement_pin }
+        static var pinAsIcon: String { L.native_sidebarArrangement_pinAsIcon }
+        static var pinAsAvatar: String { L.native_sidebarArrangement_pinAsAvatar }
+        static var unpin: String { L.native_sidebarArrangement_unpin }
+        static var remove: String { L.native_sidebarArrangement_remove }
+        static var removeList: String { L.native_sidebarArrangement_removeList }
+        static var removeIcons: String { L.native_sidebarArrangement_removeIcons }
+        static var spaces: String { L.native_sidebarArrangement_spaces }
+        static var newSpace: String { L.native_sidebarArrangement_newSpace }
+        static var rename: String { L.native_sidebarArrangement_rename }
+        static var addList: String { L.native_sidebarArrangement_addList }
+        static var addIcons: String { L.native_sidebarArrangement_addIcons }
+        static var addAvatars: String { L.native_sidebarArrangement_addAvatars }
+        static var delete: String { L.native_sidebarArrangement_delete }
+        static var name: String { L.native_sidebarArrangement_name }
+        static var save: String { L.native_sidebarArrangement_save }
+        static func deleteConfirm(_ name: String) -> String { L.native_sidebarArrangement_deleteConfirm(name: name) }
+        static var deleteBody: String { L.native_sidebarArrangement_deleteBody }
     }
 }

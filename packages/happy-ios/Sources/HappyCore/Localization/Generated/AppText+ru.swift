@@ -1713,8 +1713,8 @@ extension RussianText {
     public var native_agents_create: String { "Создать" }
     public var native_agents_quickActions: String { "Быстрые действия" }
     public var native_agents_settingsResults: String { "Настройки" }
-    public var native_agents_newWork: String { "Новая ветка" }
-    public var native_agents_newWorkWithPicture: String { "Новая ветка с картинкой" }
+    public var native_agents_newWork: String { "Новая вкладка" }
+    public var native_agents_newWorkWithPicture: String { "Новая вкладка с картинкой" }
     public var native_agents_openSettingsAction: String { "Открыть настройки" }
     public var native_agents_untitled: String { "Новая" }
     public var native_agents_untitledSession: String { "Без названия" }
@@ -1729,7 +1729,7 @@ extension RussianText {
     public func native_agents_filesNotSent(count: Int, name: String) -> String {
         count == 1 ? "Файл \(name) не прикреплён" : Plural.russian(count, one: "\(TextNumber.format(count, "ru")) файл не прикреплён", few: "\(TextNumber.format(count, "ru")) файла не прикреплено", many: "\(TextNumber.format(count, "ru")) файлов не прикреплено", other: "\(TextNumber.format(count, "ru")) файла не прикреплено")
     }
-    public var native_agents_closeNewWork: String { "Закрыть новую ветку" }
+    public var native_agents_closeNewWork: String { "Закрыть новую вкладку" }
     public var native_agents_leaveTask: String { "Выйти из задачи" }
     public var native_agents_leaveSurface: String { "Выйти" }
     public var native_agents_archiveTask: String { "Архивировать задачу" }
@@ -6336,4 +6336,89 @@ extension RussianText {
     public func native_models3d_label(name: String) -> String {
         "3D-модель \(name)"
     }
+    public var native_sidebarArrangementRows_largeAvatars: String { "Крупные аватары ботов" }
+    public func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String {
+        Plural.russian(max, one: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) бота.", few: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) ботов.", many: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) ботов.", other: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) бота.")
+    }
+    public var native_sidebarArrangementStore_notABot: String { "Закрепить крупным аватаром можно только бота." }
+    public func native_chatPrefill_botPicture(bot: String) -> String {
+        "Смени картинку бота \(bot) на "
+    }
+    public func native_chatPrefill_botRename(bot: String) -> String {
+        "Переименуй бота \(bot) в "
+    }
+    public var native_messaging_yourAgent: String { "Ваш агент" }
+    public var native_messaging_openMyHappy: String { "Открыть мой разговор с Happy" }
+    public var native_messaging_noHappyYet: String { "Разговора с Happy пока нет" }
+    public var native_messaging_noHappyYetBody: String { "Упомяните @happy здесь, чтобы спросить своего Happy. Его разговор откроется отсюда, когда он начнётся." }
+    public var native_messaging_originalMessage: String { "Исходное сообщение" }
+    public var native_messaging_forYou: String { "вы" }
+    public var native_messaging_space: String { "Space" }
+    public func native_messaging_happyFor(name: String) -> String {
+        "участник: \(name)"
+    }
+    public func native_messaging_thinking(names: String) -> String {
+        "Happy (\(names)) думает…"
+    }
+    public var native_sidebarArrangement_pinAsAvatar: String { "Закрепить как большой аватар" }
+    public var native_sidebarArrangement_addAvatars: String { "Добавить большие аватары ботов" }
+    public var native_newTab_start: String { "Начать" }
+    public var native_newTab_thread: String { "Ветка" }
+    public var native_newTab_channel: String { "Канал" }
+    public var native_newTab_dm: String { "ЛС" }
+    public var native_newTab_goTo: String { "Перейти" }
+    public var native_newTab_spaces: String { "Spaces" }
+    public var native_newTab_plugins: String { "Плагины" }
+    public var native_newTab_automations: String { "Automations" }
+    public var native_newTab_threadDetail: String { "Поговорить с агентом" }
+    public var native_newTab_channelDetail: String { "Написать команде" }
+    public var native_newTab_dmDetail: String { "Написать человеку или боту" }
+    public var native_newTab_spacesDetail: String { "Создавайте и открывайте приложения" }
+    public var native_newTab_pluginsDetail: String { "Добавьте инструменты и навыки" }
+    public var native_newTab_automationsDetail: String { "Запуск по расписанию" }
+    public var native_newTab_findChannel: String { "Найдите канал или введите новое название…" }
+    public var native_newTab_newChannel: String { "+ Новый канал" }
+    public func native_newTab_createChannel(name: String) -> String {
+        "Создать #\(name)"
+    }
+    public var native_newTab_findPerson: String { "Найдите человека, бота или агента…" }
+    public var native_newTab_newGroupDM: String { "+ Новый групповой чат" }
+    public var native_newTab_recent: String { "Недавние" }
+    public var native_newTab_people: String { "Люди" }
+    public var native_newTab_inLabel: String { "В:" }
+    public var native_newTab_toLabel: String { "Кому:" }
+    public var native_newTab_createAndSend: String { "Создать и отправить" }
+    public var native_newTab_send: String { "Отправить" }
+    public var native_newTab_pickChannel: String { "Выберите канал" }
+    public var native_newTab_pickPeople: String { "Выберите, кому" }
+    public var native_newTab_notAvailable: String { "Недоступно на этом сервере" }
+    public var native_newTab_picturesInThreads: String { "Картинки пока можно отправлять только в ветке. Удалите их, чтобы отправить сюда, или выберите «Ветка»." }
+    public var native_newTab_sendFailed: String { "Не удалось отправить" }
+    public var native_botAsks_picture: String { "Попросить Chief of Staff сменить картинку" }
+    public var native_botAsks_rename: String { "Попросить Chief of Staff переименовать" }
+    public var native_widgets_title: String { "Виджеты" }
+    public var native_widgets_create: String { "Создать виджет" }
+    public var native_widgets_createDetail: String { "Попросите своего Chief of Staff сделать виджет: живую карточку для всего, за чем вы хотите следить" }
+    public var native_widgets_addToSidebar: String { "Добавить на боковую панель" }
+    public var native_widgets_removeFromSidebar: String { "Убрать с боковой панели" }
+    public var native_widgets_delete: String { "Удалить" }
+    public var native_widgets_deleteWidget: String { "Удалить виджет" }
+    public func native_widgets_deleteConfirm(name: String) -> String {
+        "Удалить «\(name)»?"
+    }
+    public var native_widgets_deleteBody: String { "Он исчезнет у всех на сервере, в том числе со всех боковых панелей." }
+    public var native_widgets_deleteFailed: String { "Не удалось удалить виджет" }
+    public var native_widgets_loading: String { "Загрузка виджета…" }
+    public var native_widgets_removed: String { "Виджет удалён" }
+    public func native_widgets_removedNamed(name: String) -> String {
+        "Виджет удалён: \(name)"
+    }
+    public var native_widgets_open: String { "Открыть в разделе «Виджеты»" }
+    public var native_widgets_ask: String { "Создай виджет, который показывает " }
+    public func native_chat_queued(count: Int) -> String {
+        Plural.russian(count, one: "+\(TextNumber.format(count, "ru")) в очереди", few: "+\(TextNumber.format(count, "ru")) в очереди", many: "+\(TextNumber.format(count, "ru")) в очереди", other: "+\(TextNumber.format(count, "ru")) в очереди")
+    }
+    public var native_pipelines_readWrite: String { "чтение и запись" }
+    public var native_pipelines_readOnly: String { "только чтение" }
+    public var native_pipelines_startedByAgent: String { "агентом" }
 }

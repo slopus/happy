@@ -1,48 +1,47 @@
 import Foundation
 import HappyCore
 
-// The New Tab page (`NewTabView`), as desktop and Android say it. English
-// only, as the rest of V2 is.
+// The New Tab page (`NewTabView`), as desktop and Android say it.
 extension Strings {
     enum NewTab {
-        static let start = "Start"
-        static let thread = "Thread"
-        static let channel = "Channel"
-        static let dm = "DM"
-        static let goTo = "Go to"
-        static let spaces = "Spaces"
-        static let plugins = "Plugins"
-        static let automations = "Automations"
+        static var start: String { L.native_newTab_start }
+        static var thread: String { L.native_newTab_thread }
+        static var channel: String { L.native_newTab_channel }
+        static var dm: String { L.native_newTab_dm }
+        static var goTo: String { L.native_newTab_goTo }
+        static var spaces: String { L.native_newTab_spaces }
+        static var plugins: String { L.native_newTab_plugins }
+        static var automations: String { L.native_newTab_automations }
         /// What each card does, under its name.
-        static let threadDetail = "Talk to an agent"
-        static let channelDetail = "Post to your team"
-        static let dmDetail = "Message a person or bot"
-        static let spacesDetail = "Build and open apps"
-        static let pluginsDetail = "Add tools and skills"
-        static let automationsDetail = "Run on a schedule"
+        static var threadDetail: String { L.native_newTab_threadDetail }
+        static var channelDetail: String { L.native_newTab_channelDetail }
+        static var dmDetail: String { L.native_newTab_dmDetail }
+        static var spacesDetail: String { L.native_newTab_spacesDetail }
+        static var pluginsDetail: String { L.native_newTab_pluginsDetail }
+        static var automationsDetail: String { L.native_newTab_automationsDetail }
         /// A Go to card's name, with its arrow.
         static func goTo(_ name: String) -> String { name + " →" }
 
-        static let findChannel = "Find a channel or type a new name…"
-        static let newChannel = "+ New channel"
-        static func createChannel(_ name: String) -> String { "Create #\(name)" }
-        static let findPerson = "Find a person, bot or agent…"
-        static let newGroupDM = "+ New group DM"
-        static let recent = "Recent"
-        static let people = "People"
+        static var findChannel: String { L.native_newTab_findChannel }
+        static var newChannel: String { L.native_newTab_newChannel }
+        static func createChannel(_ name: String) -> String { L.native_newTab_createChannel(name: name) }
+        static var findPerson: String { L.native_newTab_findPerson }
+        static var newGroupDM: String { L.native_newTab_newGroupDM }
+        static var recent: String { L.native_newTab_recent }
+        static var people: String { L.native_newTab_people }
 
         /// The composer's row, before the channel or the people.
-        static let inLabel = "In:"
-        static let toLabel = "To:"
-        static let createAndSend = "Create & send"
-        static let send = "Send"
+        static var inLabel: String { L.native_newTab_inLabel }
+        static var toLabel: String { L.native_newTab_toLabel }
+        static var createAndSend: String { L.native_newTab_createAndSend }
+        static var send: String { L.native_newTab_send }
         /// The row with nothing picked yet.
-        static let pickChannel = "Pick a channel"
-        static let pickPeople = "Pick someone"
+        static var pickChannel: String { L.native_newTab_pickChannel }
+        static var pickPeople: String { L.native_newTab_pickPeople }
         static func channelName(_ name: String) -> String { "#" + name }
 
-        static let notAvailable = "Not available on this server"
-        static let picturesInThreads = "Pictures go in a thread for now. Remove them to send here, or pick Thread."
-        static let sendFailed = "Couldn’t send"
+        static var notAvailable: String { L.native_newTab_notAvailable }
+        static var picturesInThreads: String { L.native_newTab_picturesInThreads }
+        static var sendFailed: String { L.native_newTab_sendFailed }
     }
 }

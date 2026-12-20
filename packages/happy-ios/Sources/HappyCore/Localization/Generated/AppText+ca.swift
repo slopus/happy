@@ -1713,8 +1713,8 @@ extension CatalanText {
     public var native_agents_create: String { "Crea" }
     public var native_agents_quickActions: String { "Accions ràpides" }
     public var native_agents_settingsResults: String { "Configuració" }
-    public var native_agents_newWork: String { "Fil nou" }
-    public var native_agents_newWorkWithPicture: String { "Fil nou amb una imatge" }
+    public var native_agents_newWork: String { "Pestanya nova" }
+    public var native_agents_newWorkWithPicture: String { "Pestanya nova amb una imatge" }
     public var native_agents_openSettingsAction: String { "Obre la configuració" }
     public var native_agents_untitled: String { "Nou" }
     public var native_agents_untitledSession: String { "Sense títol" }
@@ -1729,7 +1729,7 @@ extension CatalanText {
     public func native_agents_filesNotSent(count: Int, name: String) -> String {
         Plural.catalan(count, one: "\(name) no s’ha adjuntat", many: "\(TextNumber.format(count, "ca")) fitxers no s’han adjuntat", other: "\(TextNumber.format(count, "ca")) fitxers no s’han adjuntat")
     }
-    public var native_agents_closeNewWork: String { "Tanca el fil nou" }
+    public var native_agents_closeNewWork: String { "Tanca la pestanya nova" }
     public var native_agents_leaveTask: String { "Surt de la tasca" }
     public var native_agents_leaveSurface: String { "Surt" }
     public var native_agents_archiveTask: String { "Arxiva la tasca" }
@@ -6336,4 +6336,89 @@ extension CatalanText {
     public func native_models3d_label(name: String) -> String {
         "Model 3D \(name)"
     }
+    public var native_sidebarArrangementRows_largeAvatars: String { "Avatars grans de bots" }
+    public func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String {
+        Plural.catalan(max, one: "Els avatars grans de bots admeten com a màxim \(TextNumber.format(max, "ca")) bot.", many: "Els avatars grans de bots admeten com a màxim \(TextNumber.format(max, "ca")) de bots.", other: "Els avatars grans de bots admeten com a màxim \(TextNumber.format(max, "ca")) bots.")
+    }
+    public var native_sidebarArrangementStore_notABot: String { "Només els bots es poden fixar com a avatars grans." }
+    public func native_chatPrefill_botPicture(bot: String) -> String {
+        "Canvia la imatge del bot \(bot) per "
+    }
+    public func native_chatPrefill_botRename(bot: String) -> String {
+        "Canvia el nom del bot \(bot) a "
+    }
+    public var native_messaging_yourAgent: String { "El teu agent" }
+    public var native_messaging_openMyHappy: String { "Obre la meva conversa amb Happy" }
+    public var native_messaging_noHappyYet: String { "Encara no hi ha cap conversa amb Happy" }
+    public var native_messaging_noHappyYetBody: String { "Menciona @happy aquí per preguntar al teu Happy. La seva conversa s’obrirà des d’aquí quan hagi començat." }
+    public var native_messaging_originalMessage: String { "Missatge original" }
+    public var native_messaging_forYou: String { "tu" }
+    public var native_messaging_space: String { "Espai" }
+    public func native_messaging_happyFor(name: String) -> String {
+        "per a \(name)"
+    }
+    public func native_messaging_thinking(names: String) -> String {
+        "Happy (per a \(names)) està pensant…"
+    }
+    public var native_sidebarArrangement_pinAsAvatar: String { "Fixa com a avatar gran" }
+    public var native_sidebarArrangement_addAvatars: String { "Afegeix avatars grans de bots" }
+    public var native_newTab_start: String { "Comença" }
+    public var native_newTab_thread: String { "Fil" }
+    public var native_newTab_channel: String { "Canal" }
+    public var native_newTab_dm: String { "MD" }
+    public var native_newTab_goTo: String { "Ves a" }
+    public var native_newTab_spaces: String { "Espais" }
+    public var native_newTab_plugins: String { "Plugins" }
+    public var native_newTab_automations: String { "Automatitzacions" }
+    public var native_newTab_threadDetail: String { "Parla amb un agent" }
+    public var native_newTab_channelDetail: String { "Publica per al teu equip" }
+    public var native_newTab_dmDetail: String { "Escriu a una persona o un bot" }
+    public var native_newTab_spacesDetail: String { "Crea i obre apps" }
+    public var native_newTab_pluginsDetail: String { "Afegeix eines i habilitats" }
+    public var native_newTab_automationsDetail: String { "Executa segons una programació" }
+    public var native_newTab_findChannel: String { "Cerca un canal o escriu un nom nou…" }
+    public var native_newTab_newChannel: String { "+ Canal nou" }
+    public func native_newTab_createChannel(name: String) -> String {
+        "Crea #\(name)"
+    }
+    public var native_newTab_findPerson: String { "Cerca una persona, un bot o un agent…" }
+    public var native_newTab_newGroupDM: String { "+ MD de grup nou" }
+    public var native_newTab_recent: String { "Recents" }
+    public var native_newTab_people: String { "Persones" }
+    public var native_newTab_inLabel: String { "A:" }
+    public var native_newTab_toLabel: String { "Per a:" }
+    public var native_newTab_createAndSend: String { "Crea i envia" }
+    public var native_newTab_send: String { "Envia" }
+    public var native_newTab_pickChannel: String { "Tria un canal" }
+    public var native_newTab_pickPeople: String { "Tria algú" }
+    public var native_newTab_notAvailable: String { "No disponible en aquest servidor" }
+    public var native_newTab_picturesInThreads: String { "De moment, les imatges van en un fil. Treu-les per enviar aquí o tria Fil." }
+    public var native_newTab_sendFailed: String { "No s’ha pogut enviar" }
+    public var native_botAsks_picture: String { "Demana al Chief of Staff una imatge nova" }
+    public var native_botAsks_rename: String { "Demana al Chief of Staff que el reanomeni" }
+    public var native_widgets_title: String { "Ginys" }
+    public var native_widgets_create: String { "Crea un giny" }
+    public var native_widgets_createDetail: String { "Demana al teu Chief of Staff que faci un giny: una targeta en directe per a tot allò que vulguis tenir controlat" }
+    public var native_widgets_addToSidebar: String { "Afegeix a la barra lateral" }
+    public var native_widgets_removeFromSidebar: String { "Treu de la barra lateral" }
+    public var native_widgets_delete: String { "Esborra" }
+    public var native_widgets_deleteWidget: String { "Esborra el giny" }
+    public func native_widgets_deleteConfirm(name: String) -> String {
+        "Vols esborrar «\(name)»?"
+    }
+    public var native_widgets_deleteBody: String { "S’elimina per a tothom en aquest servidor, també de totes les barres laterals." }
+    public var native_widgets_deleteFailed: String { "No s’ha pogut esborrar el giny" }
+    public var native_widgets_loading: String { "S’està carregant el giny…" }
+    public var native_widgets_removed: String { "Giny eliminat" }
+    public func native_widgets_removedNamed(name: String) -> String {
+        "Giny eliminat: \(name)"
+    }
+    public var native_widgets_open: String { "Obre a Ginys" }
+    public var native_widgets_ask: String { "Crea un giny que mostri " }
+    public func native_chat_queued(count: Int) -> String {
+        Plural.catalan(count, one: "+\(TextNumber.format(count, "ca")) en cua", many: "+\(TextNumber.format(count, "ca")) en cua", other: "+\(TextNumber.format(count, "ca")) en cua")
+    }
+    public var native_pipelines_readWrite: String { "de lectura i escriptura" }
+    public var native_pipelines_readOnly: String { "només de lectura" }
+    public var native_pipelines_startedByAgent: String { "per un agent" }
 }

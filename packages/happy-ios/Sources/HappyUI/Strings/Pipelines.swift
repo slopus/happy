@@ -56,7 +56,7 @@ extension Strings {
                 return L.native_pipelines_startedBy(nodeId: "\(nodeId)")
             case .agent(let agentId):
                 if run.parentRunId != nil { return L.native_pipelines_startedBy_2 }
-                return L.native_pipelines_startedBy_3(flatMap: "\(agentId.flatMap(agent) ?? "an agent")")
+                return agentId.flatMap(agent).map { L.native_pipelines_startedBy_3(flatMap: $0) } ?? L.native_pipelines_startedByAgent
             case nil:
                 return run.parentRunId == nil ? L.native_pipelines_startedBy_4 : L.native_pipelines_startedBy_5
             }
@@ -402,7 +402,7 @@ extension Strings {
         nonisolated static func grants(_ permissions: PipelinePermissions, name: (String, String) -> String) -> [(title: String, detail: String)] {
             func list(_ kind: String, _ ids: [String]) -> String { ids.map { name(kind, $0) }.joined(separator: ", ") }
             func grants(_ kind: String, _ grants: [PipelinePermissions.Grant]) -> String {
-                grants.map { "\(name(kind, $0.id)) (\($0.access == "write" ? "read and write" : "read only"))" }.joined(separator: ", ")
+                grants.map { "\(name(kind, $0.id)) (\($0.access == "write" ? L.native_pipelines_readWrite : L.native_pipelines_readOnly))" }.joined(separator: ", ")
             }
             var lines: [(String, String)] = []
             if !permissions.vaults.isEmpty { lines.append((L.native_pipelines_grants, grants(L.native_pipelines_grants_2, permissions.vaults))) }

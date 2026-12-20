@@ -1713,8 +1713,8 @@ extension SpanishText {
     public var native_agents_create: String { "Crear" }
     public var native_agents_quickActions: String { "Acciones rápidas" }
     public var native_agents_settingsResults: String { "Configuración" }
-    public var native_agents_newWork: String { "Hilo nuevo" }
-    public var native_agents_newWorkWithPicture: String { "Hilo nuevo con una imagen" }
+    public var native_agents_newWork: String { "Nueva pestaña" }
+    public var native_agents_newWorkWithPicture: String { "Nueva pestaña con una imagen" }
     public var native_agents_openSettingsAction: String { "Abrir configuración" }
     public var native_agents_untitled: String { "Nuevo" }
     public var native_agents_untitledSession: String { "Sin título" }
@@ -1729,7 +1729,7 @@ extension SpanishText {
     public func native_agents_filesNotSent(count: Int, name: String) -> String {
         Plural.spanish(count, one: "\(name) no se adjuntó", many: "\(TextNumber.format(count, "es")) archivos no se adjuntaron", other: "\(TextNumber.format(count, "es")) archivos no se adjuntaron")
     }
-    public var native_agents_closeNewWork: String { "Cerrar hilo nuevo" }
+    public var native_agents_closeNewWork: String { "Cerrar nueva pestaña" }
     public var native_agents_leaveTask: String { "Salir de la tarea" }
     public var native_agents_leaveSurface: String { "Salir" }
     public var native_agents_archiveTask: String { "Archivar tarea" }
@@ -6336,4 +6336,89 @@ extension SpanishText {
     public func native_models3d_label(name: String) -> String {
         "Modelo 3D \(name)"
     }
+    public var native_sidebarArrangementRows_largeAvatars: String { "Avatares grandes de bots" }
+    public func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String {
+        Plural.spanish(max, one: "Los avatares grandes de bots admiten como máximo \(TextNumber.format(max, "es")) bot.", many: "Los avatares grandes de bots admiten como máximo \(TextNumber.format(max, "es")) de bots.", other: "Los avatares grandes de bots admiten como máximo \(TextNumber.format(max, "es")) bots.")
+    }
+    public var native_sidebarArrangementStore_notABot: String { "Solo los bots se pueden fijar como avatares grandes." }
+    public func native_chatPrefill_botPicture(bot: String) -> String {
+        "Cambia la imagen del bot \(bot) por "
+    }
+    public func native_chatPrefill_botRename(bot: String) -> String {
+        "Cambia el nombre del bot \(bot) a "
+    }
+    public var native_messaging_yourAgent: String { "Tu agente" }
+    public var native_messaging_openMyHappy: String { "Abrir mi conversación con Happy" }
+    public var native_messaging_noHappyYet: String { "Aún no hay conversación con Happy" }
+    public var native_messaging_noHappyYetBody: String { "Menciona a @happy aquí para preguntarle a tu Happy. Su conversación se abrirá desde aquí en cuanto empiece." }
+    public var native_messaging_originalMessage: String { "Mensaje original" }
+    public var native_messaging_forYou: String { "ti" }
+    public var native_messaging_space: String { "Space" }
+    public func native_messaging_happyFor(name: String) -> String {
+        "para \(name)"
+    }
+    public func native_messaging_thinking(names: String) -> String {
+        "Happy (para \(names)) está pensando…"
+    }
+    public var native_sidebarArrangement_pinAsAvatar: String { "Fijar como avatar grande" }
+    public var native_sidebarArrangement_addAvatars: String { "Añadir avatares grandes de bots" }
+    public var native_newTab_start: String { "Empezar" }
+    public var native_newTab_thread: String { "Hilo" }
+    public var native_newTab_channel: String { "Canal" }
+    public var native_newTab_dm: String { "MD" }
+    public var native_newTab_goTo: String { "Ir a" }
+    public var native_newTab_spaces: String { "Spaces" }
+    public var native_newTab_plugins: String { "Plugins" }
+    public var native_newTab_automations: String { "Automations" }
+    public var native_newTab_threadDetail: String { "Habla con un agente" }
+    public var native_newTab_channelDetail: String { "Publica para tu equipo" }
+    public var native_newTab_dmDetail: String { "Escribe a una persona o un bot" }
+    public var native_newTab_spacesDetail: String { "Crea y abre apps" }
+    public var native_newTab_pluginsDetail: String { "Añade herramientas y habilidades" }
+    public var native_newTab_automationsDetail: String { "Ejecuta según una programación" }
+    public var native_newTab_findChannel: String { "Busca un canal o escribe un nombre nuevo…" }
+    public var native_newTab_newChannel: String { "+ Canal nuevo" }
+    public func native_newTab_createChannel(name: String) -> String {
+        "Crear #\(name)"
+    }
+    public var native_newTab_findPerson: String { "Busca una persona, un bot o un agente…" }
+    public var native_newTab_newGroupDM: String { "+ MD de grupo nuevo" }
+    public var native_newTab_recent: String { "Recientes" }
+    public var native_newTab_people: String { "Personas" }
+    public var native_newTab_inLabel: String { "En:" }
+    public var native_newTab_toLabel: String { "Para:" }
+    public var native_newTab_createAndSend: String { "Crear y enviar" }
+    public var native_newTab_send: String { "Enviar" }
+    public var native_newTab_pickChannel: String { "Elige un canal" }
+    public var native_newTab_pickPeople: String { "Elige a alguien" }
+    public var native_newTab_notAvailable: String { "No disponible en este servidor" }
+    public var native_newTab_picturesInThreads: String { "Por ahora, las imágenes van en un hilo. Quítalas para enviar aquí o elige Hilo." }
+    public var native_newTab_sendFailed: String { "No se pudo enviar" }
+    public var native_botAsks_picture: String { "Pedir al Chief of Staff una imagen nueva" }
+    public var native_botAsks_rename: String { "Pedir al Chief of Staff que le cambie el nombre" }
+    public var native_widgets_title: String { "Widgets" }
+    public var native_widgets_create: String { "Crear un widget" }
+    public var native_widgets_createDetail: String { "Pide a tu Chief of Staff que haga un widget: una tarjeta en tiempo real para lo que quieras tener controlado" }
+    public var native_widgets_addToSidebar: String { "Añadir a la barra lateral" }
+    public var native_widgets_removeFromSidebar: String { "Quitar de la barra lateral" }
+    public var native_widgets_delete: String { "Eliminar" }
+    public var native_widgets_deleteWidget: String { "Eliminar widget" }
+    public func native_widgets_deleteConfirm(name: String) -> String {
+        "¿Eliminar «\(name)»?"
+    }
+    public var native_widgets_deleteBody: String { "Se elimina para todos los miembros del servidor, también de todas las barras laterales." }
+    public var native_widgets_deleteFailed: String { "No se pudo eliminar el widget" }
+    public var native_widgets_loading: String { "Cargando widget…" }
+    public var native_widgets_removed: String { "Widget eliminado" }
+    public func native_widgets_removedNamed(name: String) -> String {
+        "Widget eliminado: \(name)"
+    }
+    public var native_widgets_open: String { "Abrir en Widgets" }
+    public var native_widgets_ask: String { "Crea un widget que muestre " }
+    public func native_chat_queued(count: Int) -> String {
+        Plural.spanish(count, one: "+\(TextNumber.format(count, "es")) en cola", many: "+\(TextNumber.format(count, "es")) en cola", other: "+\(TextNumber.format(count, "es")) en cola")
+    }
+    public var native_pipelines_readWrite: String { "lectura y escritura" }
+    public var native_pipelines_readOnly: String { "solo lectura" }
+    public var native_pipelines_startedByAgent: String { "por un agente" }
 }

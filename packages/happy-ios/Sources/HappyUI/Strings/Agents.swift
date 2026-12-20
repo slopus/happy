@@ -13,11 +13,11 @@ extension Strings {
     // Search in home's header: what it finds below the sidebar's rows,
     // and the quick actions, as desktop's ⌘K palette names its own
     // (commandPaletteResults.ts `actionRows`).
-    public static let quickActions = "Quick actions"
-    public static let settingsResults = "Settings"
-    public static let newWork = "New Tab"
-    public static let newWorkWithPicture = "New Tab with a picture"
-    public static let openSettingsAction = "Open settings"
+    public static var quickActions: String { L.native_agents_quickActions }
+    public static var settingsResults: String { L.native_agents_settingsResults }
+    public static var newWork: String { L.native_agents_newWork }
+    public static var newWorkWithPicture: String { L.native_agents_newWorkWithPicture }
+    public static var openSettingsAction: String { L.native_agents_openSettingsAction }
     /// `happyAgentSpaceLabel`: work is "New" until it has a name.
     public static var untitled: String { L.native_agents_untitled }
     public static var untitledSession: String { L.native_agents_untitledSession }
@@ -38,8 +38,8 @@ extension Strings {
     public static func filesNotSent(_ names: [String]) -> String {
         L.native_agents_filesNotSent(count: names.count, name: names[0])
     }
-    public static let closeNewWork = "Close New Tab"
-    public static let leaveTask = "Leave task"
+    public static var closeNewWork: String { L.native_agents_closeNewWork }
+    public static var leaveTask: String { L.native_agents_leaveTask }
     /// A Surface's, as desktop's menu says it.
     public static var leaveSurface: String { L.native_agents_leaveSurface }
     public static var archiveTask: String { L.native_agents_archiveTask }

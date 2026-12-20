@@ -2792,9 +2792,11 @@ public protocol AppText: Sendable {
     var native_agents_quickActions: String { get }
     /// native.agents.settingsResults: Settings
     var native_agents_settingsResults: String { get }
-    /// native.agents.newWork: New thread
+    /// native.agents.newWork: New Tab
+    /// - Note: Search's quick action and the New Tab page's name, as desktop and Android name it (a new page to start a thread, channel or DM from).
     var native_agents_newWork: String { get }
-    /// native.agents.newWorkWithPicture: New thread with a picture
+    /// native.agents.newWorkWithPicture: New Tab with a picture
+    /// - Note: Search's quick action: open New Tab with a picture attached.
     var native_agents_newWorkWithPicture: String { get }
     /// native.agents.openSettingsAction: Open settings
     var native_agents_openSettingsAction: String { get }
@@ -2831,8 +2833,8 @@ public protocol AppText: Sendable {
     /// native.agents.filesNotSent: ${count} files weren’t attached
     /// - Note: A file picked for a message, which carries text and pictures alone.
     func native_agents_filesNotSent(count: Int, name: String) -> String
-    /// native.agents.closeNewWork: Close new thread
-    /// - Note: The conversation's name in its bar, for VoiceOver. A file picked for a message, which carries text and pictures alone.
+    /// native.agents.closeNewWork: Close New Tab
+    /// - Note: Button that closes the New Tab page.
     var native_agents_closeNewWork: String { get }
     /// native.agents.leaveTask: Leave task
     /// - Note: The conversation's name in its bar, for VoiceOver. A file picked for a message, which carries text and pictures alone.
@@ -11399,6 +11401,204 @@ public protocol AppText: Sendable {
     /// native.models3d.label: 3D model ${name}
     /// - Note: VoiceOver label of a 3D model viewer; name is the file name
     func native_models3d_label(name: String) -> String
+    /// native.sidebarArrangementRows.largeAvatars: Large bot avatars
+    var native_sidebarArrangementRows_largeAvatars: String { get }
+    /// native.sidebarArrangementStore.tooManyAvatars: Large bot avatars hold at most ${max} bots.
+    func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String
+    /// native.sidebarArrangementStore.notABot: Only bots can be pinned as large avatars.
+    var native_sidebarArrangementStore_notABot: String { get }
+    /// native.chatPrefill.botPicture: Change the picture of the bot ${bot} to 
+    /// - Note: Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space.
+    func native_chatPrefill_botPicture(bot: String) -> String
+    /// native.chatPrefill.botRename: Rename the bot ${bot} to 
+    /// - Note: Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space.
+    func native_chatPrefill_botRename(bot: String) -> String
+    /// native.messaging.yourAgent: Your agent
+    /// - Note: Under Happy's name in the @ mention picker in a channel: Happy is the person's own agent.
+    var native_messaging_yourAgent: String { get }
+    /// native.messaging.openMyHappy: Open my Happy conversation
+    /// - Note: Menu item and settings row in a channel: open the person's own conversation with their Happy agent. Happy is the product/agent name; keep it.
+    var native_messaging_openMyHappy: String { get }
+    /// native.messaging.noHappyYet: No Happy conversation yet
+    /// - Note: Happy is the agent's name; keep it.
+    var native_messaging_noHappyYet: String { get }
+    /// native.messaging.noHappyYetBody: Mention @happy here to ask your Happy. Its conversation opens from here once it has started.
+    /// - Note: Keep @happy exactly as written (what the person types). Happy is the agent's name.
+    var native_messaging_noHappyYetBody: String { get }
+    /// native.messaging.originalMessage: Original message
+    /// - Note: A reply's quote when the message it answers isn't loaded.
+    var native_messaging_originalMessage: String { get }
+    /// native.messaging.forYou: you
+    /// - Note: Lower case. Stands in for the reader's own name in “for ${name}” and in “Happy (for ${names}) is thinking…”: whom a Happy agent works for.
+    var native_messaging_forYou: String { get }
+    /// native.messaging.space: Space
+    /// - Note: Card label on an agent's message for a Space (a Happy app the agent built).
+    var native_messaging_space: String { get }
+    /// native.messaging.happyFor: for ${name}
+    /// - Note: Beside the agent name Happy on its message in a channel: the member it acts for. name is a person's name, or the word for “you”. Names can't be inflected; choos
+    func native_messaging_happyFor(name: String) -> String
+    /// native.messaging.thinking: Happy (for ${names}) is thinking…
+    /// - Note: Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a
+    func native_messaging_thinking(names: String) -> String
+    /// native.sidebarArrangement.pinAsAvatar: Pin as large avatar
+    /// - Note: Menu item: pin a bot to the sidebar's row of large bot avatars.
+    var native_sidebarArrangement_pinAsAvatar: String { get }
+    /// native.sidebarArrangement.addAvatars: Add large bot avatars
+    /// - Note: Menu item: add a row of large bot avatars to a sidebar space.
+    var native_sidebarArrangement_addAvatars: String { get }
+    /// native.newTab.start: Start
+    /// - Note: Section heading on the New Tab page: what to start (a thread, channel or DM).
+    var native_newTab_start: String { get }
+    /// native.newTab.thread: Thread
+    /// - Note: Card on the New Tab page: start a conversation with an agent.
+    var native_newTab_thread: String { get }
+    /// native.newTab.channel: Channel
+    /// - Note: Card on the New Tab page: post in a team channel.
+    var native_newTab_channel: String { get }
+    /// native.newTab.dm: DM
+    /// - Note: Card on the New Tab page: a direct message. Use the usual short form for direct message in the language.
+    var native_newTab_dm: String { get }
+    /// native.newTab.goTo: Go to
+    /// - Note: Section heading on the New Tab page: places to go to (Spaces, Plugins, Automations).
+    var native_newTab_goTo: String { get }
+    /// native.newTab.spaces: Spaces
+    /// - Note: Card on the New Tab page: the Spaces page (Happy apps).
+    var native_newTab_spaces: String { get }
+    /// native.newTab.plugins: Plugins
+    /// - Note: Card on the New Tab page: the Plugins page.
+    var native_newTab_plugins: String { get }
+    /// native.newTab.automations: Automations
+    /// - Note: Card on the New Tab page: the Automations page.
+    var native_newTab_automations: String { get }
+    /// native.newTab.threadDetail: Talk to an agent
+    /// - Note: Under the Thread card.
+    var native_newTab_threadDetail: String { get }
+    /// native.newTab.channelDetail: Post to your team
+    /// - Note: Under the Channel card.
+    var native_newTab_channelDetail: String { get }
+    /// native.newTab.dmDetail: Message a person or bot
+    /// - Note: Under the DM card.
+    var native_newTab_dmDetail: String { get }
+    /// native.newTab.spacesDetail: Build and open apps
+    /// - Note: Under the Spaces card.
+    var native_newTab_spacesDetail: String { get }
+    /// native.newTab.pluginsDetail: Add tools and skills
+    /// - Note: Under the Plugins card.
+    var native_newTab_pluginsDetail: String { get }
+    /// native.newTab.automationsDetail: Run on a schedule
+    /// - Note: Under the Automations card.
+    var native_newTab_automationsDetail: String { get }
+    /// native.newTab.findChannel: Find a channel or type a new name…
+    /// - Note: Search field placeholder.
+    var native_newTab_findChannel: String { get }
+    /// native.newTab.newChannel: + New channel
+    /// - Note: List row; keep the leading “+ ”.
+    var native_newTab_newChannel: String { get }
+    /// native.newTab.createChannel: Create #${name}
+    /// - Note: List row: create a channel with the typed name; keep # right before the name.
+    func native_newTab_createChannel(name: String) -> String
+    /// native.newTab.findPerson: Find a person, bot or agent…
+    /// - Note: Search field placeholder.
+    var native_newTab_findPerson: String { get }
+    /// native.newTab.newGroupDM: + New group DM
+    /// - Note: List row; keep the leading “+ ”. DM: direct message, the same short form as the DM card.
+    var native_newTab_newGroupDM: String { get }
+    /// native.newTab.recent: Recent
+    /// - Note: List section heading: recent channels or conversations.
+    var native_newTab_recent: String { get }
+    /// native.newTab.people: People
+    /// - Note: List section heading.
+    var native_newTab_people: String { get }
+    /// native.newTab.inLabel: In:
+    /// - Note: Short label before the chosen channel, above the composer.
+    var native_newTab_inLabel: String { get }
+    /// native.newTab.toLabel: To:
+    /// - Note: Short label before the chosen people, above the composer.
+    var native_newTab_toLabel: String { get }
+    /// native.newTab.createAndSend: Create & send
+    /// - Note: Button: create the new channel and send the message.
+    var native_newTab_createAndSend: String { get }
+    /// native.newTab.send: Send
+    /// - Note: Button.
+    var native_newTab_send: String { get }
+    /// native.newTab.pickChannel: Pick a channel
+    /// - Note: Placeholder after “In:” when no channel is chosen yet.
+    var native_newTab_pickChannel: String { get }
+    /// native.newTab.pickPeople: Pick someone
+    /// - Note: Placeholder after “To:” when nobody is chosen yet.
+    var native_newTab_pickPeople: String { get }
+    /// native.newTab.notAvailable: Not available on this server
+    /// - Note: Under a card the server doesn't offer.
+    var native_newTab_notAvailable: String { get }
+    /// native.newTab.picturesInThreads: Pictures go in a thread for now. Remove them to send here, or pick Thread.
+    /// - Note: Thread is the card's name; use the same word as for the Thread card.
+    var native_newTab_picturesInThreads: String { get }
+    /// native.newTab.sendFailed: Couldn’t send
+    /// - Note: Error notice.
+    var native_newTab_sendFailed: String { get }
+    /// native.botAsks.picture: Ask Chief of Staff for a new picture
+    /// - Note: Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. Chief of Staff is an agent's name.
+    var native_botAsks_picture: String { get }
+    /// native.botAsks.rename: Ask Chief of Staff to rename
+    /// - Note: Menu item on a bot: ask the Chief of Staff agent to rename the bot. Chief of Staff is an agent's name.
+    var native_botAsks_rename: String { get }
+    /// native.widgets.title: Widgets
+    /// - Note: Page and sidebar item name. A widget is a live card an agent makes and keeps up to date.
+    var native_widgets_title: String { get }
+    /// native.widgets.create: Create a widget
+    /// - Note: Button.
+    var native_widgets_create: String { get }
+    /// native.widgets.createDetail: Ask your Chief of Staff to make a widget: a live card for anything you want to keep an eye on
+    /// - Note: Under “Create a widget”. Chief of Staff is an agent's name.
+    var native_widgets_createDetail: String { get }
+    /// native.widgets.addToSidebar: Add to sidebar
+    /// - Note: Menu item on a widget.
+    var native_widgets_addToSidebar: String { get }
+    /// native.widgets.removeFromSidebar: Remove from sidebar
+    /// - Note: Menu item on a widget.
+    var native_widgets_removeFromSidebar: String { get }
+    /// native.widgets.delete: Delete
+    /// - Note: Confirmation button.
+    var native_widgets_delete: String { get }
+    /// native.widgets.deleteWidget: Delete widget
+    /// - Note: Menu item.
+    var native_widgets_deleteWidget: String { get }
+    /// native.widgets.deleteConfirm: Delete “${name}”?
+    /// - Note: Confirmation title; name is the widget's name. Use the language's quotation marks.
+    func native_widgets_deleteConfirm(name: String) -> String
+    /// native.widgets.deleteBody: It goes for everyone on the server, from every sidebar too.
+    /// - Note: Confirmation body: deleting a widget removes it for every member.
+    var native_widgets_deleteBody: String { get }
+    /// native.widgets.deleteFailed: Couldn't delete the widget
+    /// - Note: Error notice.
+    var native_widgets_deleteFailed: String { get }
+    /// native.widgets.loading: Loading widget…
+    /// - Note: Placeholder while a widget loads.
+    var native_widgets_loading: String { get }
+    /// native.widgets.removed: Widget removed
+    /// - Note: A widget card in a chat or sidebar whose widget was deleted.
+    var native_widgets_removed: String { get }
+    /// native.widgets.removedNamed: Widget removed: ${name}
+    /// - Note: A widget card whose widget was deleted; name is the widget's name.
+    func native_widgets_removedNamed(name: String) -> String
+    /// native.widgets.open: Open in Widgets
+    /// - Note: Button on a widget card in a chat: open it on the Widgets page.
+    var native_widgets_open: String { get }
+    /// native.widgets.ask: Create a widget that shows 
+    /// - Note: Composer prefix for the person to finish (what the widget should show). Keep the trailing space.
+    var native_widgets_ask: String { get }
+    /// native.chat.queued: +${count} queued
+    /// - Note: After a count of running subagents/workflows in the chat's status line: how many more wait in the queue. Short.
+    func native_chat_queued(count: Int) -> String
+    /// native.pipelines.readWrite: read and write
+    /// - Note: Lower case, in parentheses after a vault or repository name: the pipeline's access to it.
+    var native_pipelines_readWrite: String { get }
+    /// native.pipelines.readOnly: read only
+    /// - Note: Lower case, in parentheses after a vault or repository name: the pipeline's access to it.
+    var native_pipelines_readOnly: String { get }
+    /// native.pipelines.startedByAgent: by an agent
+    /// - Note: Who started a pipeline run, when the agent's name isn't known. Pairs with “by ${name}”.
+    var native_pipelines_startedByAgent: String { get }
 }
 
 extension AppText where Self == EnglishText {
@@ -11429,7 +11629,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5015)
+        index.reserveCapacity(5082)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17183,5 +17383,78 @@ extension TranslationCatalog {
             return text.native_monitor_uptimeHours(hours: hours, minutes: minutes)
         }
         index["native.models3d.label"] = { text, values in text.native_models3d_label(name: values.text("name")) }
+        index["native.sidebarArrangementRows.largeAvatars"] = { text, _ in text.native_sidebarArrangementRows_largeAvatars }
+        index["native.sidebarArrangementStore.tooManyAvatars"] = { text, values in
+            guard let max = values.number("max") else { return nil }
+            return text.native_sidebarArrangementStore_tooManyAvatars(max: max)
+        }
+        index["native.sidebarArrangementStore.notABot"] = { text, _ in text.native_sidebarArrangementStore_notABot }
+        index["native.chatPrefill.botPicture"] = { text, values in text.native_chatPrefill_botPicture(bot: values.text("bot")) }
+        index["native.chatPrefill.botRename"] = { text, values in text.native_chatPrefill_botRename(bot: values.text("bot")) }
+        index["native.messaging.yourAgent"] = { text, _ in text.native_messaging_yourAgent }
+        index["native.messaging.openMyHappy"] = { text, _ in text.native_messaging_openMyHappy }
+        index["native.messaging.noHappyYet"] = { text, _ in text.native_messaging_noHappyYet }
+        index["native.messaging.noHappyYetBody"] = { text, _ in text.native_messaging_noHappyYetBody }
+        index["native.messaging.originalMessage"] = { text, _ in text.native_messaging_originalMessage }
+        index["native.messaging.forYou"] = { text, _ in text.native_messaging_forYou }
+        index["native.messaging.space"] = { text, _ in text.native_messaging_space }
+        index["native.messaging.happyFor"] = { text, values in text.native_messaging_happyFor(name: values.text("name")) }
+        index["native.messaging.thinking"] = { text, values in text.native_messaging_thinking(names: values.text("names")) }
+        index["native.sidebarArrangement.pinAsAvatar"] = { text, _ in text.native_sidebarArrangement_pinAsAvatar }
+        index["native.sidebarArrangement.addAvatars"] = { text, _ in text.native_sidebarArrangement_addAvatars }
+        index["native.newTab.start"] = { text, _ in text.native_newTab_start }
+        index["native.newTab.thread"] = { text, _ in text.native_newTab_thread }
+        index["native.newTab.channel"] = { text, _ in text.native_newTab_channel }
+        index["native.newTab.dm"] = { text, _ in text.native_newTab_dm }
+        index["native.newTab.goTo"] = { text, _ in text.native_newTab_goTo }
+        index["native.newTab.spaces"] = { text, _ in text.native_newTab_spaces }
+        index["native.newTab.plugins"] = { text, _ in text.native_newTab_plugins }
+        index["native.newTab.automations"] = { text, _ in text.native_newTab_automations }
+        index["native.newTab.threadDetail"] = { text, _ in text.native_newTab_threadDetail }
+        index["native.newTab.channelDetail"] = { text, _ in text.native_newTab_channelDetail }
+        index["native.newTab.dmDetail"] = { text, _ in text.native_newTab_dmDetail }
+        index["native.newTab.spacesDetail"] = { text, _ in text.native_newTab_spacesDetail }
+        index["native.newTab.pluginsDetail"] = { text, _ in text.native_newTab_pluginsDetail }
+        index["native.newTab.automationsDetail"] = { text, _ in text.native_newTab_automationsDetail }
+        index["native.newTab.findChannel"] = { text, _ in text.native_newTab_findChannel }
+        index["native.newTab.newChannel"] = { text, _ in text.native_newTab_newChannel }
+        index["native.newTab.createChannel"] = { text, values in text.native_newTab_createChannel(name: values.text("name")) }
+        index["native.newTab.findPerson"] = { text, _ in text.native_newTab_findPerson }
+        index["native.newTab.newGroupDM"] = { text, _ in text.native_newTab_newGroupDM }
+        index["native.newTab.recent"] = { text, _ in text.native_newTab_recent }
+        index["native.newTab.people"] = { text, _ in text.native_newTab_people }
+        index["native.newTab.inLabel"] = { text, _ in text.native_newTab_inLabel }
+        index["native.newTab.toLabel"] = { text, _ in text.native_newTab_toLabel }
+        index["native.newTab.createAndSend"] = { text, _ in text.native_newTab_createAndSend }
+        index["native.newTab.send"] = { text, _ in text.native_newTab_send }
+        index["native.newTab.pickChannel"] = { text, _ in text.native_newTab_pickChannel }
+        index["native.newTab.pickPeople"] = { text, _ in text.native_newTab_pickPeople }
+        index["native.newTab.notAvailable"] = { text, _ in text.native_newTab_notAvailable }
+        index["native.newTab.picturesInThreads"] = { text, _ in text.native_newTab_picturesInThreads }
+        index["native.newTab.sendFailed"] = { text, _ in text.native_newTab_sendFailed }
+        index["native.botAsks.picture"] = { text, _ in text.native_botAsks_picture }
+        index["native.botAsks.rename"] = { text, _ in text.native_botAsks_rename }
+        index["native.widgets.title"] = { text, _ in text.native_widgets_title }
+        index["native.widgets.create"] = { text, _ in text.native_widgets_create }
+        index["native.widgets.createDetail"] = { text, _ in text.native_widgets_createDetail }
+        index["native.widgets.addToSidebar"] = { text, _ in text.native_widgets_addToSidebar }
+        index["native.widgets.removeFromSidebar"] = { text, _ in text.native_widgets_removeFromSidebar }
+        index["native.widgets.delete"] = { text, _ in text.native_widgets_delete }
+        index["native.widgets.deleteWidget"] = { text, _ in text.native_widgets_deleteWidget }
+        index["native.widgets.deleteConfirm"] = { text, values in text.native_widgets_deleteConfirm(name: values.text("name")) }
+        index["native.widgets.deleteBody"] = { text, _ in text.native_widgets_deleteBody }
+        index["native.widgets.deleteFailed"] = { text, _ in text.native_widgets_deleteFailed }
+        index["native.widgets.loading"] = { text, _ in text.native_widgets_loading }
+        index["native.widgets.removed"] = { text, _ in text.native_widgets_removed }
+        index["native.widgets.removedNamed"] = { text, values in text.native_widgets_removedNamed(name: values.text("name")) }
+        index["native.widgets.open"] = { text, _ in text.native_widgets_open }
+        index["native.widgets.ask"] = { text, _ in text.native_widgets_ask }
+        index["native.chat.queued"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_chat_queued(count: count)
+        }
+        index["native.pipelines.readWrite"] = { text, _ in text.native_pipelines_readWrite }
+        index["native.pipelines.readOnly"] = { text, _ in text.native_pipelines_readOnly }
+        index["native.pipelines.startedByAgent"] = { text, _ in text.native_pipelines_startedByAgent }
     }
 }

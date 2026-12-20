@@ -93,7 +93,7 @@ extension Strings {
             case .processes: L.native_chat_label_processes
             case .tasks: L.native_chat_label_tasks
             }
-            return "\(indicator.count)\(indicator.queued > 0 ? " +\(indicator.queued) queued" : "") \(label)"
+            return "\(indicator.count)\(indicator.queued > 0 ? " " + L.native_chat_queued(count: indicator.queued) : "") \(label)"
         }
         /// EmptyMessages.tsx `formatRelativeTime`: time.justNow,
         /// time.minutesAgo, time.hoursAgo, sessionHistory.daysAgo.

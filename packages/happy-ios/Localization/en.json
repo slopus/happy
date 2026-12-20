@@ -581,8 +581,14 @@
   "native.agents.create": "Create",
   "native.agents.quickActions": "Quick actions",
   "native.agents.settingsResults": "Settings",
-  "native.agents.newWork": "New thread",
-  "native.agents.newWorkWithPicture": "New thread with a picture",
+  "native.agents.newWork": {
+    "t": "New Tab",
+    "note": "Search's quick action and the New Tab page's name, as desktop and Android name it (a new page to start a thread, channel or DM from)."
+  },
+  "native.agents.newWorkWithPicture": {
+    "t": "New Tab with a picture",
+    "note": "Search's quick action: open New Tab with a picture attached."
+  },
   "native.agents.openSettingsAction": "Open settings",
   "native.agents.untitled": {
     "t": "New",
@@ -635,8 +641,8 @@
     "note": "A file picked for a message, which carries text and pictures alone."
   },
   "native.agents.closeNewWork": {
-    "t": "Close new thread",
-    "note": "The conversation's name in its bar, for VoiceOver. A file picked for a message, which carries text and pictures alone."
+    "t": "Close New Tab",
+    "note": "Button that closes the New Tab page."
   },
   "native.agents.leaveTask": {
     "t": "Leave task",
@@ -9077,5 +9083,276 @@
   "native.models3d.label": {
     "t": "3D model ${name}",
     "note": "VoiceOver label of a 3D model viewer; name is the file name"
+  },
+  "native.sidebarArrangementRows.largeAvatars": "Large bot avatars",
+  "native.sidebarArrangementStore.tooManyAvatars": {
+    "params": {
+      "max": "Int"
+    },
+    "plural": "max",
+    "one": "Large bot avatars hold at most ${max} bot.",
+    "other": "Large bot avatars hold at most ${max} bots."
+  },
+  "native.sidebarArrangementStore.notABot": "Only bots can be pinned as large avatars.",
+  "native.chatPrefill.botPicture": {
+    "t": "Change the picture of the bot ${bot} to ",
+    "note": "Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space."
+  },
+  "native.chatPrefill.botRename": {
+    "t": "Rename the bot ${bot} to ",
+    "note": "Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space."
+  },
+  "native.messaging.yourAgent": {
+    "t": "Your agent",
+    "note": "Under Happy's name in the @ mention picker in a channel: Happy is the person's own agent."
+  },
+  "native.messaging.openMyHappy": {
+    "t": "Open my Happy conversation",
+    "note": "Menu item and settings row in a channel: open the person's own conversation with their Happy agent. Happy is the product/agent name; keep it."
+  },
+  "native.messaging.noHappyYet": {
+    "t": "No Happy conversation yet",
+    "note": "Happy is the agent's name; keep it."
+  },
+  "native.messaging.noHappyYetBody": {
+    "t": "Mention @happy here to ask your Happy. Its conversation opens from here once it has started.",
+    "note": "Keep @happy exactly as written (what the person types). Happy is the agent's name."
+  },
+  "native.messaging.originalMessage": {
+    "t": "Original message",
+    "note": "A reply's quote when the message it answers isn't loaded."
+  },
+  "native.messaging.forYou": {
+    "t": "you",
+    "note": "Lower case. Stands in for the reader's own name in “for ${name}” and in “Happy (for ${names}) is thinking…”: whom a Happy agent works for."
+  },
+  "native.messaging.space": {
+    "t": "Space",
+    "note": "Card label on an agent's message for a Space (a Happy app the agent built)."
+  },
+  "native.messaging.happyFor": {
+    "t": "for ${name}",
+    "note": "Beside the agent name Happy on its message in a channel: the member it acts for. name is a person's name, or the word for “you”. Names can't be inflected; choose a wording that works with any name in its base form."
+  },
+  "native.messaging.thinking": {
+    "t": "Happy (for ${names}) is thinking…",
+    "note": "Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a wording that works with them in their base form. Keep Happy."
+  },
+  "native.sidebarArrangement.pinAsAvatar": {
+    "t": "Pin as large avatar",
+    "note": "Menu item: pin a bot to the sidebar's row of large bot avatars."
+  },
+  "native.sidebarArrangement.addAvatars": {
+    "t": "Add large bot avatars",
+    "note": "Menu item: add a row of large bot avatars to a sidebar space."
+  },
+  "native.newTab.start": {
+    "t": "Start",
+    "note": "Section heading on the New Tab page: what to start (a thread, channel or DM)."
+  },
+  "native.newTab.thread": {
+    "t": "Thread",
+    "note": "Card on the New Tab page: start a conversation with an agent."
+  },
+  "native.newTab.channel": {
+    "t": "Channel",
+    "note": "Card on the New Tab page: post in a team channel."
+  },
+  "native.newTab.dm": {
+    "t": "DM",
+    "note": "Card on the New Tab page: a direct message. Use the usual short form for direct message in the language."
+  },
+  "native.newTab.goTo": {
+    "t": "Go to",
+    "note": "Section heading on the New Tab page: places to go to (Spaces, Plugins, Automations)."
+  },
+  "native.newTab.spaces": {
+    "t": "Spaces",
+    "note": "Card on the New Tab page: the Spaces page (Happy apps)."
+  },
+  "native.newTab.plugins": {
+    "t": "Plugins",
+    "note": "Card on the New Tab page: the Plugins page."
+  },
+  "native.newTab.automations": {
+    "t": "Automations",
+    "note": "Card on the New Tab page: the Automations page."
+  },
+  "native.newTab.threadDetail": {
+    "t": "Talk to an agent",
+    "note": "Under the Thread card."
+  },
+  "native.newTab.channelDetail": {
+    "t": "Post to your team",
+    "note": "Under the Channel card."
+  },
+  "native.newTab.dmDetail": {
+    "t": "Message a person or bot",
+    "note": "Under the DM card."
+  },
+  "native.newTab.spacesDetail": {
+    "t": "Build and open apps",
+    "note": "Under the Spaces card."
+  },
+  "native.newTab.pluginsDetail": {
+    "t": "Add tools and skills",
+    "note": "Under the Plugins card."
+  },
+  "native.newTab.automationsDetail": {
+    "t": "Run on a schedule",
+    "note": "Under the Automations card."
+  },
+  "native.newTab.findChannel": {
+    "t": "Find a channel or type a new name…",
+    "note": "Search field placeholder."
+  },
+  "native.newTab.newChannel": {
+    "t": "+ New channel",
+    "note": "List row; keep the leading “+ ”."
+  },
+  "native.newTab.createChannel": {
+    "t": "Create #${name}",
+    "note": "List row: create a channel with the typed name; keep # right before the name."
+  },
+  "native.newTab.findPerson": {
+    "t": "Find a person, bot or agent…",
+    "note": "Search field placeholder."
+  },
+  "native.newTab.newGroupDM": {
+    "t": "+ New group DM",
+    "note": "List row; keep the leading “+ ”. DM: direct message, the same short form as the DM card."
+  },
+  "native.newTab.recent": {
+    "t": "Recent",
+    "note": "List section heading: recent channels or conversations."
+  },
+  "native.newTab.people": {
+    "t": "People",
+    "note": "List section heading."
+  },
+  "native.newTab.inLabel": {
+    "t": "In:",
+    "note": "Short label before the chosen channel, above the composer."
+  },
+  "native.newTab.toLabel": {
+    "t": "To:",
+    "note": "Short label before the chosen people, above the composer."
+  },
+  "native.newTab.createAndSend": {
+    "t": "Create & send",
+    "note": "Button: create the new channel and send the message."
+  },
+  "native.newTab.send": {
+    "t": "Send",
+    "note": "Button."
+  },
+  "native.newTab.pickChannel": {
+    "t": "Pick a channel",
+    "note": "Placeholder after “In:” when no channel is chosen yet."
+  },
+  "native.newTab.pickPeople": {
+    "t": "Pick someone",
+    "note": "Placeholder after “To:” when nobody is chosen yet."
+  },
+  "native.newTab.notAvailable": {
+    "t": "Not available on this server",
+    "note": "Under a card the server doesn't offer."
+  },
+  "native.newTab.picturesInThreads": {
+    "t": "Pictures go in a thread for now. Remove them to send here, or pick Thread.",
+    "note": "Thread is the card's name; use the same word as for the Thread card."
+  },
+  "native.newTab.sendFailed": {
+    "t": "Couldn’t send",
+    "note": "Error notice."
+  },
+  "native.botAsks.picture": {
+    "t": "Ask Chief of Staff for a new picture",
+    "note": "Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. Chief of Staff is an agent's name."
+  },
+  "native.botAsks.rename": {
+    "t": "Ask Chief of Staff to rename",
+    "note": "Menu item on a bot: ask the Chief of Staff agent to rename the bot. Chief of Staff is an agent's name."
+  },
+  "native.widgets.title": {
+    "t": "Widgets",
+    "note": "Page and sidebar item name. A widget is a live card an agent makes and keeps up to date."
+  },
+  "native.widgets.create": {
+    "t": "Create a widget",
+    "note": "Button."
+  },
+  "native.widgets.createDetail": {
+    "t": "Ask your Chief of Staff to make a widget: a live card for anything you want to keep an eye on",
+    "note": "Under “Create a widget”. Chief of Staff is an agent's name."
+  },
+  "native.widgets.addToSidebar": {
+    "t": "Add to sidebar",
+    "note": "Menu item on a widget."
+  },
+  "native.widgets.removeFromSidebar": {
+    "t": "Remove from sidebar",
+    "note": "Menu item on a widget."
+  },
+  "native.widgets.delete": {
+    "t": "Delete",
+    "note": "Confirmation button."
+  },
+  "native.widgets.deleteWidget": {
+    "t": "Delete widget",
+    "note": "Menu item."
+  },
+  "native.widgets.deleteConfirm": {
+    "t": "Delete “${name}”?",
+    "note": "Confirmation title; name is the widget's name. Use the language's quotation marks."
+  },
+  "native.widgets.deleteBody": {
+    "t": "It goes for everyone on the server, from every sidebar too.",
+    "note": "Confirmation body: deleting a widget removes it for every member."
+  },
+  "native.widgets.deleteFailed": {
+    "t": "Couldn't delete the widget",
+    "note": "Error notice."
+  },
+  "native.widgets.loading": {
+    "t": "Loading widget…",
+    "note": "Placeholder while a widget loads."
+  },
+  "native.widgets.removed": {
+    "t": "Widget removed",
+    "note": "A widget card in a chat or sidebar whose widget was deleted."
+  },
+  "native.widgets.removedNamed": {
+    "t": "Widget removed: ${name}",
+    "note": "A widget card whose widget was deleted; name is the widget's name."
+  },
+  "native.widgets.open": {
+    "t": "Open in Widgets",
+    "note": "Button on a widget card in a chat: open it on the Widgets page."
+  },
+  "native.widgets.ask": {
+    "t": "Create a widget that shows ",
+    "note": "Composer prefix for the person to finish (what the widget should show). Keep the trailing space."
+  },
+  "native.chat.queued": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "+${count} queued",
+    "other": "+${count} queued",
+    "note": "After a count of running subagents/workflows in the chat's status line: how many more wait in the queue. Short."
+  },
+  "native.pipelines.readWrite": {
+    "t": "read and write",
+    "note": "Lower case, in parentheses after a vault or repository name: the pipeline's access to it."
+  },
+  "native.pipelines.readOnly": {
+    "t": "read only",
+    "note": "Lower case, in parentheses after a vault or repository name: the pipeline's access to it."
+  },
+  "native.pipelines.startedByAgent": {
+    "t": "by an agent",
+    "note": "Who started a pipeline run, when the agent's name isn't known. Pairs with “by ${name}”."
   }
 }

@@ -1713,8 +1713,8 @@ extension TraditionalChineseText {
     public var native_agents_create: String { "建立" }
     public var native_agents_quickActions: String { "快速操作" }
     public var native_agents_settingsResults: String { "設定" }
-    public var native_agents_newWork: String { "新對話" }
-    public var native_agents_newWorkWithPicture: String { "附圖的新對話" }
+    public var native_agents_newWork: String { "新分頁" }
+    public var native_agents_newWorkWithPicture: String { "帶圖片的新分頁" }
     public var native_agents_openSettingsAction: String { "開啟設定" }
     public var native_agents_untitled: String { "新增" }
     public var native_agents_untitledSession: String { "未命名" }
@@ -1729,7 +1729,7 @@ extension TraditionalChineseText {
     public func native_agents_filesNotSent(count: Int, name: String) -> String {
         count == 1 ? "未附加「\(name)」" : Plural.chinese(count, other: "有 \(TextNumber.format(count, "zh-Hant")) 個檔案未附加")
     }
-    public var native_agents_closeNewWork: String { "關閉新對話" }
+    public var native_agents_closeNewWork: String { "關閉新分頁" }
     public var native_agents_leaveTask: String { "離開任務" }
     public var native_agents_leaveSurface: String { "離開" }
     public var native_agents_archiveTask: String { "封存任務" }
@@ -6336,4 +6336,89 @@ extension TraditionalChineseText {
     public func native_models3d_label(name: String) -> String {
         "3D 模型 \(name)"
     }
+    public var native_sidebarArrangementRows_largeAvatars: String { "機器人大頭像" }
+    public func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String {
+        Plural.chinese(max, other: "機器人大頭像最多容納 \(TextNumber.format(max, "zh-Hant")) 個機器人。")
+    }
+    public var native_sidebarArrangementStore_notABot: String { "只有機器人可以釘選為大頭像。" }
+    public func native_chatPrefill_botPicture(bot: String) -> String {
+        "把機器人 \(bot) 的圖片換成："
+    }
+    public func native_chatPrefill_botRename(bot: String) -> String {
+        "把機器人 \(bot) 重新命名為："
+    }
+    public var native_messaging_yourAgent: String { "你的代理" }
+    public var native_messaging_openMyHappy: String { "開啟我的 Happy 對話" }
+    public var native_messaging_noHappyYet: String { "還沒有 Happy 對話" }
+    public var native_messaging_noHappyYetBody: String { "在這裡提及 @happy 即可詢問你的 Happy。它開始後，可從這裡開啟其對話。" }
+    public var native_messaging_originalMessage: String { "原始訊息" }
+    public var native_messaging_forYou: String { "你" }
+    public var native_messaging_space: String { "Space" }
+    public func native_messaging_happyFor(name: String) -> String {
+        "為 \(name) 工作"
+    }
+    public func native_messaging_thinking(names: String) -> String {
+        "Happy（為 \(names) 工作）正在思考…"
+    }
+    public var native_sidebarArrangement_pinAsAvatar: String { "釘選為大頭像" }
+    public var native_sidebarArrangement_addAvatars: String { "新增機器人大頭像" }
+    public var native_newTab_start: String { "開始" }
+    public var native_newTab_thread: String { "對話" }
+    public var native_newTab_channel: String { "頻道" }
+    public var native_newTab_dm: String { "私訊" }
+    public var native_newTab_goTo: String { "前往" }
+    public var native_newTab_spaces: String { "Spaces" }
+    public var native_newTab_plugins: String { "Plugins" }
+    public var native_newTab_automations: String { "Automations" }
+    public var native_newTab_threadDetail: String { "與代理對話" }
+    public var native_newTab_channelDetail: String { "發佈給團隊" }
+    public var native_newTab_dmDetail: String { "傳訊息給人員或機器人" }
+    public var native_newTab_spacesDetail: String { "建置並開啟應用程式" }
+    public var native_newTab_pluginsDetail: String { "新增工具和技能" }
+    public var native_newTab_automationsDetail: String { "依排程執行" }
+    public var native_newTab_findChannel: String { "尋找頻道或輸入新名稱…" }
+    public var native_newTab_newChannel: String { "+ 新增頻道" }
+    public func native_newTab_createChannel(name: String) -> String {
+        "建立 #\(name)"
+    }
+    public var native_newTab_findPerson: String { "尋找人員、機器人或代理…" }
+    public var native_newTab_newGroupDM: String { "+ 新增群組私訊" }
+    public var native_newTab_recent: String { "最近" }
+    public var native_newTab_people: String { "成員" }
+    public var native_newTab_inLabel: String { "位置：" }
+    public var native_newTab_toLabel: String { "傳給：" }
+    public var native_newTab_createAndSend: String { "建立並傳送" }
+    public var native_newTab_send: String { "傳送" }
+    public var native_newTab_pickChannel: String { "選擇頻道" }
+    public var native_newTab_pickPeople: String { "選擇對象" }
+    public var native_newTab_notAvailable: String { "此伺服器不提供" }
+    public var native_newTab_picturesInThreads: String { "圖片目前只能在對話中傳送。請移除圖片後再傳送到這裡，或選擇「對話」。" }
+    public var native_newTab_sendFailed: String { "無法傳送" }
+    public var native_botAsks_picture: String { "請 Chief of Staff 換一張新圖片" }
+    public var native_botAsks_rename: String { "請 Chief of Staff 重新命名" }
+    public var native_widgets_title: String { "Widgets" }
+    public var native_widgets_create: String { "建立 Widget" }
+    public var native_widgets_createDetail: String { "請你的 Chief of Staff 製作 Widget：一張可即時查看任何你想關注內容的卡片" }
+    public var native_widgets_addToSidebar: String { "加入側邊欄" }
+    public var native_widgets_removeFromSidebar: String { "從側邊欄移除" }
+    public var native_widgets_delete: String { "刪除" }
+    public var native_widgets_deleteWidget: String { "刪除 Widget" }
+    public func native_widgets_deleteConfirm(name: String) -> String {
+        "刪除「\(name)」？"
+    }
+    public var native_widgets_deleteBody: String { "它會對伺服器上的所有人刪除，每個側邊欄中的也會一併移除。" }
+    public var native_widgets_deleteFailed: String { "無法刪除 Widget" }
+    public var native_widgets_loading: String { "正在載入 Widget…" }
+    public var native_widgets_removed: String { "Widget 已移除" }
+    public func native_widgets_removedNamed(name: String) -> String {
+        "Widget 已移除：\(name)"
+    }
+    public var native_widgets_open: String { "在 Widgets 中開啟" }
+    public var native_widgets_ask: String { "建立一個 Widget，顯示" }
+    public func native_chat_queued(count: Int) -> String {
+        Plural.chinese(count, other: "+\(TextNumber.format(count, "zh-Hant")) 個排隊中")
+    }
+    public var native_pipelines_readWrite: String { "讀寫" }
+    public var native_pipelines_readOnly: String { "唯讀" }
+    public var native_pipelines_startedByAgent: String { "由代理" }
 }

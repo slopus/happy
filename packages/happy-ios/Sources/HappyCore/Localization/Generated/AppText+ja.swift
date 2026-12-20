@@ -1713,8 +1713,8 @@ extension JapaneseText {
     public var native_agents_create: String { "作成" }
     public var native_agents_quickActions: String { "クイックアクション" }
     public var native_agents_settingsResults: String { "設定" }
-    public var native_agents_newWork: String { "新しいスレッド" }
-    public var native_agents_newWorkWithPicture: String { "画像付きの新しいスレッド" }
+    public var native_agents_newWork: String { "新しいタブ" }
+    public var native_agents_newWorkWithPicture: String { "画像付きの新しいタブ" }
     public var native_agents_openSettingsAction: String { "設定を開く" }
     public var native_agents_untitled: String { "新規" }
     public var native_agents_untitledSession: String { "無題" }
@@ -1729,7 +1729,7 @@ extension JapaneseText {
     public func native_agents_filesNotSent(count: Int, name: String) -> String {
         count == 1 ? "\(name) は添付されませんでした" : Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件のファイルが添付されませんでした")
     }
-    public var native_agents_closeNewWork: String { "新しいスレッドを閉じる" }
+    public var native_agents_closeNewWork: String { "新しいタブを閉じる" }
     public var native_agents_leaveTask: String { "タスクから退出" }
     public var native_agents_leaveSurface: String { "退出" }
     public var native_agents_archiveTask: String { "タスクをアーカイブ" }
@@ -6336,4 +6336,89 @@ extension JapaneseText {
     public func native_models3d_label(name: String) -> String {
         "3D モデル \(name)"
     }
+    public var native_sidebarArrangementRows_largeAvatars: String { "ボットの大きなアバター" }
+    public func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String {
+        Plural.japanese(max, other: "ボットの大きなアバターに入れられるのは最大 \(TextNumber.format(max, "ja")) 個までです。")
+    }
+    public var native_sidebarArrangementStore_notABot: String { "大きなアバターとしてピン留めできるのはボットだけです。" }
+    public func native_chatPrefill_botPicture(bot: String) -> String {
+        "ボット \(bot) の画像を次に変更して: "
+    }
+    public func native_chatPrefill_botRename(bot: String) -> String {
+        "ボット \(bot) の名前を次に変更して: "
+    }
+    public var native_messaging_yourAgent: String { "あなたのエージェント" }
+    public var native_messaging_openMyHappy: String { "自分の Happy との会話を開く" }
+    public var native_messaging_noHappyYet: String { "Happy との会話はまだありません" }
+    public var native_messaging_noHappyYetBody: String { "ここで @happy にメンションすると、あなたの Happy に頼めます。会話が始まると、ここから開けます。" }
+    public var native_messaging_originalMessage: String { "元のメッセージ" }
+    public var native_messaging_forYou: String { "あなた" }
+    public var native_messaging_space: String { "Space" }
+    public func native_messaging_happyFor(name: String) -> String {
+        "\(name) 用"
+    }
+    public func native_messaging_thinking(names: String) -> String {
+        "Happy（\(names) 用）が考え中…"
+    }
+    public var native_sidebarArrangement_pinAsAvatar: String { "大きいアバターとしてピン留め" }
+    public var native_sidebarArrangement_addAvatars: String { "大きいボットアバターを追加" }
+    public var native_newTab_start: String { "開始" }
+    public var native_newTab_thread: String { "スレッド" }
+    public var native_newTab_channel: String { "チャンネル" }
+    public var native_newTab_dm: String { "DM" }
+    public var native_newTab_goTo: String { "移動" }
+    public var native_newTab_spaces: String { "Spaces" }
+    public var native_newTab_plugins: String { "Plugins" }
+    public var native_newTab_automations: String { "Automations" }
+    public var native_newTab_threadDetail: String { "エージェントと話す" }
+    public var native_newTab_channelDetail: String { "チームに投稿" }
+    public var native_newTab_dmDetail: String { "人やボットにメッセージ" }
+    public var native_newTab_spacesDetail: String { "アプリを作って開く" }
+    public var native_newTab_pluginsDetail: String { "ツールとスキルを追加" }
+    public var native_newTab_automationsDetail: String { "スケジュールで実行" }
+    public var native_newTab_findChannel: String { "チャンネルを検索、または新しい名前を入力…" }
+    public var native_newTab_newChannel: String { "+ 新しいチャンネル" }
+    public func native_newTab_createChannel(name: String) -> String {
+        "#\(name) を作成"
+    }
+    public var native_newTab_findPerson: String { "人、ボット、エージェントを検索…" }
+    public var native_newTab_newGroupDM: String { "+ 新しいグループDM" }
+    public var native_newTab_recent: String { "最近" }
+    public var native_newTab_people: String { "メンバー" }
+    public var native_newTab_inLabel: String { "場所:" }
+    public var native_newTab_toLabel: String { "宛先:" }
+    public var native_newTab_createAndSend: String { "作成して送信" }
+    public var native_newTab_send: String { "送信" }
+    public var native_newTab_pickChannel: String { "チャンネルを選択" }
+    public var native_newTab_pickPeople: String { "相手を選択" }
+    public var native_newTab_notAvailable: String { "このサーバーでは利用できません" }
+    public var native_newTab_picturesInThreads: String { "画像は今のところスレッドで送れます。ここで送るには画像を外すか、スレッドを選んでください。" }
+    public var native_newTab_sendFailed: String { "送信できませんでした" }
+    public var native_botAsks_picture: String { "Chief of Staff に新しい画像を頼む" }
+    public var native_botAsks_rename: String { "Chief of Staff に名前の変更を頼む" }
+    public var native_widgets_title: String { "Widgets" }
+    public var native_widgets_create: String { "Widget を作成" }
+    public var native_widgets_createDetail: String { "Chief of Staff に Widget を作ってもらいましょう。気になることを見守れるライブカードです" }
+    public var native_widgets_addToSidebar: String { "サイドバーに追加" }
+    public var native_widgets_removeFromSidebar: String { "サイドバーから外す" }
+    public var native_widgets_delete: String { "削除" }
+    public var native_widgets_deleteWidget: String { "Widget を削除" }
+    public func native_widgets_deleteConfirm(name: String) -> String {
+        "「\(name)」を削除しますか？"
+    }
+    public var native_widgets_deleteBody: String { "サーバーのメンバー全員から、すべてのサイドバーからも削除されます。" }
+    public var native_widgets_deleteFailed: String { "Widget を削除できませんでした" }
+    public var native_widgets_loading: String { "Widget を読み込み中…" }
+    public var native_widgets_removed: String { "Widget は削除されました" }
+    public func native_widgets_removedNamed(name: String) -> String {
+        "Widget は削除されました: \(name)"
+    }
+    public var native_widgets_open: String { "Widgets で開く" }
+    public var native_widgets_ask: String { "次の内容を表示する Widget を作成: " }
+    public func native_chat_queued(count: Int) -> String {
+        Plural.japanese(count, other: "+\(TextNumber.format(count, "ja")) 件待機中")
+    }
+    public var native_pipelines_readWrite: String { "読み書き" }
+    public var native_pipelines_readOnly: String { "読み取り専用" }
+    public var native_pipelines_startedByAgent: String { "エージェントによる" }
 }
