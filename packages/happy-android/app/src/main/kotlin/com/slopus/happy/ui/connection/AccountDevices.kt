@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.text.list
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -151,7 +152,7 @@ fun AccountDevice.title(resources: Resources): String = name ?: model ?: kind?.l
 /** "Mac16,1 · macOS 15.2 · Happy 1.4.0 · acme, beta": what of it there is. */
 fun AccountDevice.subtitle(resources: Resources): String? {
     val system = listOfNotNull(platform?.let { AccountDevice.platformName(it) ?: it }, osVersion).joinToString(" ").ifEmpty { null }
-    val where = servers.joinToString(", ").ifEmpty { if (account) resources.getString(R.string.devices_account) else null }
+    val where = resources.list(servers).ifEmpty { if (account) resources.getString(R.string.devices_account) else null }
     return listOfNotNull(
         model?.takeIf { name != null && it != name },
         system,

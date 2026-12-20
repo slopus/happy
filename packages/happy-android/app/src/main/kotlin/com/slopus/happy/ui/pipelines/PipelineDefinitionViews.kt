@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.pipelines
 
+import com.slopus.happy.text.listResource
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -211,8 +212,8 @@ internal fun leadsTo(definition: PipelineDefinition, id: String): List<String> {
     val success = definition.next(id, onSuccess = true)
     val failure = definition.next(id, onSuccess = false)
     return listOfNotNull(
-        if (success.isEmpty()) stringResource(R.string.pipelines_ends_run) else stringResource(R.string.pipelines_on_success, success.joinToString(", ")),
-        failure.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.pipelines_on_failure, it.joinToString(", ")) },
+        if (success.isEmpty()) stringResource(R.string.pipelines_ends_run) else stringResource(R.string.pipelines_on_success, listResource(success)),
+        failure.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.pipelines_on_failure, listResource(it)) },
     )
 }
 

@@ -54,7 +54,7 @@ object MediaSizeText {
         Unit.KB -> "${(bytes / 1024.0).roundToLong()}"
         else -> {
             val tenths = (bytes / 1024.0.pow(unit.ordinal) * 10).roundToLong()
-            if (tenths % 10 == 0L) "${tenths / 10}" else String.format(Locale.US, "%.1f", tenths / 10.0)
+            if (tenths % 10 == 0L) "${tenths / 10}" else String.format(Locale.getDefault(), "%.1f", tenths / 10.0)
         }
     }
 }

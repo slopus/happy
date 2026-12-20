@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.home
 
+import com.slopus.happy.text.pluralResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -372,7 +373,7 @@ private fun CheckoutChatRow(session: SessionRowData, callbacks: HomeListCallback
 private fun WorktreeToggleRow(toggle: WorktreeToggle, callbacks: HomeListCallbacks) {
     val colors = HappyTheme.colors
     val label = if (toggle.expanded) stringResource(R.string.sidebar_show_fewer_workspaces)
-    else stringResource(R.string.sidebar_show_all_workspaces, toggle.worktreeCount)
+    else pluralResource(R.plurals.sidebar_show_all_workspaces, toggle.worktreeCount, toggle.worktreeCount)
     val haptics = LocalHapticFeedback.current
     // ProjectHomeList.tsx's toggle: a light tick, then the list changes.
     val flip = {

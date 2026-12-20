@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import android.icu.text.CompactDecimalFormat
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -192,24 +193,15 @@ fun usageVendors(accounts: List<UsageAccount>, history: DailyUsage?): List<Usage
 }
 
 /**
- * Tokens as desktop's compact numbers read them: 950, 1.2K, 736.2M, 1.4B,
- * one decimal at most and none when it is .0, in the locale's separator.
+ * Tokens as desktop's compact numbers read them, in [locale]'s compact
+ * notation: 950, 1.2K, 736.2M, 1.4B in English (1,2 тыс. in Russian, 1.2万
+ * in Japanese), one decimal at most and none when it is .0.
  */
-fun usageTokens(count: Long, locale: Locale = Locale.getDefault()): String {
-    val n = count.coerceAtLeast(0)
-    if (n < 1_000) return n.toString()
-    val units = listOf("K" to 1_000L, "M" to 1_000_000L, "B" to 1_000_000_000L, "T" to 1_000_000_000_000L)
-    var at = units.indexOfLast { n >= it.second }
-    var tenths = (n * 10.0 / units[at].second).roundToLong()
-    // 999.96K is 1M, not 1000K.
-    if (tenths >= 10_000 && at < units.lastIndex) {
-        at += 1
-        tenths = (n * 10.0 / units[at].second).roundToLong()
-    }
-    val whole = tenths / 10
-    val decimal = if (tenths % 10 == 0L) "" else "${DecimalFormatSymbols.getInstance(locale).decimalSeparator}${tenths % 10}"
-    return "$whole$decimal${units[at].first}"
-}
+fun usageTokens(count: Long, locale: Locale = Locale.getDefault()): String =
+    CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).apply {
+        maximumFractionDigits = 1
+        minimumFractionDigits = 0
+    }.format(count.coerceAtLeast(0))
 
 /**
  * Agent connection [connectionId]'s Usage: on a Happy Cloud server whose
