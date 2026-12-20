@@ -31,7 +31,7 @@
     <string name="effort_low">低</string>
     <string name="effort_medium">中</string>
     <string name="effort_high">高</string>
-    <string name="effort_xhigh">最高</string>
+    <string name="effort_xhigh">超高</string>
     <string name="effort_max">最大</string>
     <string name="effort_ultra">ウルトラ</string>
     <string name="effort_persistent">持続</string>
@@ -56,5 +56,5 @@
     <string name="mode_name_plan">プラン</string>
     <string name="mode_name_default">デフォルト</string>
     <string name="mode_name_workspace">ワークスペース</string>
-    <string name="mode_name_read">読み取り</string>
+    <string name="mode_name_read">読み取り専用</string>
 </resources>

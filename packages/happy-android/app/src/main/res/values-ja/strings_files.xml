@@ -25,7 +25,7 @@
     <string name="files_git_unavailable">このセッションでは Git の変更を利用できません。</string>
     <string name="files_git_too_large">このファイルは大きすぎてスマートフォンでプレビューできません。</string>
     <string name="files_git_binary">バイナリファイルの変更はプレビューできません。</string>
-    <string name="files_git_no_side">このファイルには比較できる版がありません。</string>
+    <string name="files_git_no_side">このファイルには比較対象がありません。</string>
     <string name="files_git_image_empty">画像が空です。</string>
     <string name="files_git_too_many_lines">このファイルは行数が多すぎてここではプレビューできません。</string>
     <string name="files_git_not_utf8">このファイルは有効な UTF-8 テキストではありません。</string>

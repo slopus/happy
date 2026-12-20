@@ -33,9 +33,9 @@
     <string name="todo_history_moved">已移动</string>
     <string name="todo_history_changed_and">已更改并%1$s</string>
     <plurals name="todo_show_completed">
-        <item quantity="other">显示 %1$d 项已完成事项</item>
+        <item quantity="other">显示已完成的 %1$d 项</item>
     </plurals>
     <plurals name="todo_hide_completed">
-        <item quantity="other">隐藏 %1$d 项已完成事项</item>
+        <item quantity="other">隐藏已完成的 %1$d 项</item>
     </plurals>
 </resources>
