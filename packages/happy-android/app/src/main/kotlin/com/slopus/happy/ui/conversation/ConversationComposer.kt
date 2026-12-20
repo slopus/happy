@@ -250,6 +250,8 @@ internal fun ConversationComposer(
     extraContent: Boolean = false,
     showAttach: Boolean = true,
     savingEdit: Boolean = false,
+    /** Told whether the composer is open (focused, or holding words or pictures), as it changes. */
+    onOpenChange: ((Boolean) -> Unit)? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_COMPOSER)
     val colors = HappyTheme.colors
@@ -371,6 +373,8 @@ internal fun ConversationComposer(
     var attachedFocus by remember { mutableStateOf(false) }
 
     val open = focused || text.isNotEmpty() || attached.isNotEmpty()
+    val latestOpenChange by rememberUpdatedState(onOpenChange)
+    LaunchedEffect(open) { latestOpenChange?.invoke(open) }
     val corner by animateDpAsState(
         if (open) ConversationComposerSpec.openCorner else ConversationComposerSpec.restCorner,
         if (reduceMotion) snap() else spring(stiffness = 700f),

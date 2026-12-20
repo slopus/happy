@@ -787,7 +787,7 @@ private fun rememberSearchEntries(actions: AgentHomeActions, endSearch: () -> Un
         // scanner here: Android's one Add scanner takes a computer's, a terminal's or an agent's code.
         listOfNotNull(
             // New work takes the screen, so the search gives it back first.
-            AgentSearchEntry("new-work", newTask, Ionicon.CreateOutline) { end(); actions.onCompose() }.takeIf { actions.canCompose },
+            AgentSearchEntry("new-work", newTask, Ionicon.Add) { end(); actions.onCompose() }.takeIf { actions.canCompose },
             AgentSearchEntry("new-work-picture", newTaskPicture, Ionicon.ImageOutline) { end(); actions.onComposeWithPicture() }.takeIf { actions.canCompose },
             AgentSearchEntry("connect-agent", connect, Ionicon.LaptopOutline, actions.onAdd),
             AgentSearchEntry("scan", scan, Ionicon.QrCodeOutline, actions.onAdd),
@@ -825,7 +825,7 @@ internal fun BoxScope.ComposeFab(onClick: () -> Unit, tag: String, label: String
             val shape = FloatingActionButtonDefaults.shape
             FloatingActionButton(onClick = onClick, modifier = Modifier.testTag(tag), shape = shape, interactionSource = voice) {
                 Box(Modifier.size(56.dp).voiceTouch(CallControl.Compose, shape, voice), contentAlignment = Alignment.Center) {
-                    Icon(Ionicon.CreateOutline, 24.dp, LocalContentColor.current, contentDescription = label)
+                    Icon(Ionicon.Add, 24.dp, LocalContentColor.current, contentDescription = label)
                 }
             }
         }

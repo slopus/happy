@@ -392,7 +392,12 @@ class MessagingLayoutTest {
         val status = rule.node(ConversationScreenTags.STATUS).bounds
         assertEquals("the status line's top", channelStatus.top, status.top)
         assertEquals("the status line's height", channelStatus.height, status.height)
-        assertEquals("the action's box is compose's", rule.node(ConversationScreenTags.COMPOSE).bounds, channelAction)
+        // The agent chat has no action (compose is home's alone); the channel's mirrors Back across the bar.
+        val bar = channel[0]
+        val back = channel[1]
+        assertEquals("the action is Back's size", back.width, channelAction.width)
+        assertEquals("the action stands where Back does", back.top, channelAction.top)
+        assertEquals("the action is as far in from the end as Back is from the start", back.left - bar.left, bar.right - channelAction.right)
     }
 
     @Test

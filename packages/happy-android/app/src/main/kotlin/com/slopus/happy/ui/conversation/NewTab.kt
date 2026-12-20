@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -138,6 +139,15 @@ object NewTabSpec {
     fun shown(clear: Int, most: Int, fade: Float): Float =
         if (most <= 0) 0f else (clear / minOf(fade, most.toFloat())).coerceIn(0f, 1f)
     const val DISABLED_ALPHA = 0.4f
+    /**
+     * Go to's cards stepping back while the composer is open: a critically damped spring (settled in
+     * about 0.25 s, and turned from where it is by a change midway), shrinking to [GO_TO_SCALE] from
+     * their top and sinking [goToDrift] as they fade. With animations off, a plain fade of [GO_TO_FADE_MILLIS].
+     */
+    const val GO_TO_STIFFNESS = 400f
+    const val GO_TO_SCALE = 0.96f
+    val goToDrift = 8.dp
+    const val GO_TO_FADE_MILLIS = 150
     val name = happyTextStyle(fontSize = 13, lineHeight = 16, weight = FontWeight.SemiBold)
     val description = happyTextStyle(fontSize = 12, lineHeight = 15)
     val nameToDescription = 2.dp
@@ -281,6 +291,8 @@ private fun press(change: androidx.compose.ui.input.pointer.PointerInputChange) 
  * before it would reach the header. A drag scrolls the cards first; what is
  * left of one down past the top takes the keyboard down.
  * [visible] false fades it out over 0.2 s, as new work's block does.
+ * While [composing], Go to's cards fade back and come again as the composer
+ * closes, keeping their room ([NewTabSlot]).
  */
 @Composable
 fun NewTabRoom(
@@ -290,6 +302,8 @@ fun NewTabRoom(
     visible: Boolean = true,
     aboveFillsBlock: Boolean = true,
     headerBottom: () -> Int = { 0 },
+    /** The composer is open (focused, or holding words or pictures): Go to's cards step back ([NewTabSlot]). */
+    composing: Boolean = false,
     above: @Composable () -> Unit,
 ) {
     val reduceMotion = com.slopus.happy.ui.components.rememberReduceMotion()
@@ -337,7 +351,7 @@ fun NewTabRoom(
                     Spacer(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { (headerBottom() - rootTop).coerceAtLeast(0).toDp() }))
                     NewTabStartRow(shown)
                     Spacer(Modifier.height(NewTabSpec.groupGap))
-                    NewTabSlot(shown)
+                    NewTabSlot(shown, composing = composing)
                 }
             },
             // Start and Go to's cards, only measured: where the cards stand whichever is picked.
@@ -429,17 +443,54 @@ fun NewTabStartRow(shown: NewTabShown, modifier: Modifier = Modifier, still: Boo
 /**
  * Group 2's slot: Go to's cards, or a finder. The cards stand where Go to's
  * would whichever is picked ([NewTabRoom]), so switching moves nothing; a
- * finder longer than Go to's cards scrolls on with the page.
+ * finder longer than Go to's cards scrolls on with the page. While
+ * [composing] Go to's cards step back ([NewTabGoToFade]).
  */
 @Composable
-fun NewTabSlot(shown: NewTabShown, modifier: Modifier = Modifier) {
+fun NewTabSlot(shown: NewTabShown, modifier: Modifier = Modifier, composing: Boolean = false) {
     Box(modifier.fillMaxWidth().testTag(NewTabTags.SLOT)) {
         when (shown.start) {
-            NewTabStart.Thread -> NewTabGoToGrid(shown.goTo)
+            NewTabStart.Thread -> NewTabGoToFade(hidden = composing) { NewTabGoToGrid(shown.goTo) }
             NewTabStart.Channel -> NewTabFinderView(shown.channels, shown.target, shown.onTarget, key = "channel")
             NewTabStart.Dm -> NewTabFinderView(shown.dms, shown.target, shown.onTarget, key = "dm")
         }
     }
+}
+
+/**
+ * Go to's cards while the composer is open (Steve): they fade out, shrinking
+ * a little from their top and sinking a little, and come back the same way
+ * as it closes and empties. It is drawn, never laid out: their room stays, so
+ * Start, the block and the composer don't move. One spring
+ * ([NewTabSpec.GO_TO_STIFFNESS]) carries it both ways, so a tap away midway
+ * turns it back from where it is. [hidden] they are neither touched nor read
+ * out at once. With animations off, only a short fade.
+ */
+@Composable
+private fun NewTabGoToFade(hidden: Boolean, content: @Composable () -> Unit) {
+    val reduceMotion = com.slopus.happy.ui.components.rememberReduceMotion()
+    val shown = androidx.compose.animation.core.animateFloatAsState(
+        if (hidden) 0f else 1f,
+        if (reduceMotion) androidx.compose.animation.core.tween(NewTabSpec.GO_TO_FADE_MILLIS)
+        else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = NewTabSpec.GO_TO_STIFFNESS),
+        label = "go to",
+    )
+    val drift = with(androidx.compose.ui.platform.LocalDensity.current) { NewTabSpec.goToDrift.toPx() }
+    Box(
+        Modifier
+            .graphicsLayer {
+                val t = shown.value
+                alpha = t
+                if (!reduceMotion) {
+                    val scale = NewTabSpec.GO_TO_SCALE + (1f - NewTabSpec.GO_TO_SCALE) * t
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = drift * (1f - t)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                }
+            }
+            .then(if (hidden) Modifier.untouched() else Modifier),
+    ) { content() }
 }
 
 /** Go to's cards in rows of three, each row as tall as its tallest card. [still] only measures them. */

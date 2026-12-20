@@ -265,7 +265,8 @@ win:
   and swapped with a 6 slide and fade over 250 ms; offline keeps the
   name, since home's list says why. No logo, filter menu
   (grouping is in Appearance) or "Sessions" title. Compose is a FAB at the
-  bottom right of both homes (`ComposeFab`); home has no text input. One account is open at a
+  bottom right of both homes (`ComposeFab`, a plus, as the tablet foot's
+  pill is), and nowhere else: no chat or channel bar has one (Steve); home has no text input. One account is open at a
   time: a Happy account or an agent connection (`openAgentId`); each has
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
@@ -4275,7 +4276,14 @@ animates but the cards' pictures: the app's own state animations, untinted
 owl, tickets, cloud, llama, as on desktop and iOS), through `SceneAnimation` in a fixed 32 box,
 once as the page shows and again on a tap, a still with animations off.
 Each card is at least 112 high: picture, name, two lines of what it is. Wherever the page leads, it is replaced (popUpTo
-inclusive). A channel's or DM's words go to `ChannelRoute(send)`, which
+inclusive). The page opens with the keyboard down (Steve): nothing asks the
+composer for focus as new work starts, here or in a Happy CLI empty chat.
+While the composer is open (focused, or holding words or pictures; its
+`onOpenChange`), Go to's cards step back (`NewTabGoToFade`): drawn only, their
+room kept so nothing else moves, they fade while shrinking to 0.96 from their
+top and sinking 8, on one critically damped spring (`GO_TO_STIFFNESS`, about
+0.25 s) that a change midway turns from where it is; hidden they take no
+touch and aren't read out. With animations off, a 150 ms fade. A channel's or DM's words go to `ChannelRoute(send)`, which
 sends them once as its own composer would; pictures wait in its composer.
 
 The cards rest between the header's foot and the In: / To: row; scrolled,
@@ -4778,7 +4786,7 @@ way.
   bar both pages call, on the same glass (`GlassBarLayout`). The title is
   "# name" (a DM: its people's names) and it and the status line are one
   button that opens the details (people, topic, settings); the one action, a
-  people glyph where the agent chat has compose, opens them too. The status
+  people glyph at the bar's end, opens them too. The status
   line is the channel's topic, else its member count; a group DM's member
   count; a DM with one person their role, else "Direct message". No faces in
   the bar, no divider.

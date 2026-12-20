@@ -150,7 +150,7 @@ fun BoxScope.SidebarFootBar(composeTitle: String?, onSettings: () -> Unit, onCom
                 horizontalArrangement = Arrangement.spacedBy(SidebarSpec.composeIconGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Ionicon.CreateOutline, SidebarSpec.composeIcon, text)
+                Icon(Ionicon.Add, SidebarSpec.composeIcon, text)
                 Text(composeTitle, style = SidebarSpec.composeText, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
