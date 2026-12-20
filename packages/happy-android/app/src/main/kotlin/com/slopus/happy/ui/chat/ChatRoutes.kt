@@ -114,8 +114,6 @@ fun NavGraphBuilder.chatRoutes(
             graph, shown ?: route.id, actions,
             onBack = { nav.popBackStack() },
             onInfo = onInfo,
-            // An empty chat in this one's place, so Back still leads home.
-            onCompose = { nav.composeChat(inPlace = true) },
             onToolPress = { sessionId, message -> nav.navigate(toolPressRoute(sessionId, message)) },
             onToolFilePress = { sessionId, message, file -> nav.navigate(MessageDetailRoute(sessionId, message.id, file = file)) },
             // A resume that comes back as another session, or another tab of the checkout, replaces this chat in place:
@@ -133,7 +131,6 @@ private fun ChatRoute(
     actions: ChatActions,
     onBack: () -> Unit,
     onInfo: (sessionId: String) -> Unit,
-    onCompose: () -> Unit,
     onToolPress: (sessionId: String, ChatMessage.ToolCallMessage) -> Unit,
     onToolFilePress: (sessionId: String, ChatMessage.ToolCallMessage, String) -> Unit,
     onOpenSession: (shown: String, sessionId: String) -> Unit,
@@ -246,13 +243,10 @@ private fun ChatRoute(
         failure = resources.errorText(e)?.takeIf { it.isNotBlank() } ?: notSent
     }
 
-    val latestCompose by rememberUpdatedState(onCompose)
     val screenActions = remember(sessionId, actions, feed, draft, resources, route, compose) {
         ChatScreenActions(
             onBack = onBack,
             onInfo = { onInfo(sessionId) },
-            // An empty chat already here stays.
-            onCompose = { if (compose?.composing != true) latestCompose() },
             onToolPress = { message -> onToolPress(sessionId, message) },
             onToolFilePress = { message, file -> onToolFilePress(sessionId, message, file) },
             onDraftChange = draft::set,
@@ -361,7 +355,6 @@ private fun ChatRoute(
                 headerSubtitle = compose.progress(),
                 pending = ChatPendingSlot(
                     compose.session,
-                    focusComposer = true,
                     composerPlaceholder = if (kind == ComposeKind.Task) stringResource(R.string.compose_task_placeholder) else null,
                     headerShown = !compose.composing || compose.starting,
                 ) { ComposeTarget(compose) },

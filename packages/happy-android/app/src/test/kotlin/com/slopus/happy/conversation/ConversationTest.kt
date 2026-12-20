@@ -867,9 +867,9 @@ class ConversationTest {
         advanceUntilIdle()
         assertFalse(chat.state.value.created)
         assertTrue(chat.state.value.loaded)
-        // A task unless a bot is picked, unnamed, and the keyboard up in the composer.
+        // A task unless a bot is picked, unnamed, and the keyboard down: nothing asks the composer for focus.
         assertEquals(NewWork(WorkChoice(WorkKind.Task, "")), chat.state.value.newWork)
-        assertEquals(ComposerFocus(1, 0), chat.state.value.composerFocus)
+        assertNull(chat.state.value.composerFocus)
         // Only the picker's models and the computer's skills are read.
         assertEquals(setOf("/v0/config", "/v0/skills"), agent.paths("GET").toSet())
         assertTrue(agent.paths("POST").isEmpty())

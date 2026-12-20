@@ -135,8 +135,6 @@ object ConversationScreenTags {
     const val MENU_PIN = "conversation.menu.pin"
     const val OLDER_FAILED = "conversation.older.failed"
     const val OLDER_RETRY = "conversation.older.retry"
-    const val COMPOSE = "conversation.header.compose"
-    const val COMPOSE_ICON = "conversation.header.compose.icon"
     /** The fade behind the dock. */
     const val FADE = "conversation.fade"
 
@@ -153,8 +151,6 @@ object ConversationScreenTags {
 
 class ConversationScreenActions(
     val onBack: () -> Unit = {},
-    /** A new empty chat in place of this one. */
-    val onCompose: () -> Unit = {},
     /** The chat's details; only once the chat exists. */
     val onDetails: () -> Unit = {},
     val onDraftChange: (String) -> Unit = {},
@@ -261,8 +257,6 @@ fun ConversationScreen(
     opensAttach: Boolean = false,
     /** The person's role on the team lets them write here; false puts a line saying so in the composer's place. */
     roleCanSend: Boolean = true,
-    /** The person's role starts new work: the header's compose shows. */
-    roleCanCompose: Boolean = true,
     /** Where the reader left this conversation, to open there again; null keeps nothing. */
     place: TranscriptPlace? = null,
     /** Who else is on the chat, at the head of the bar's actions ([com.slopus.happy.ui.viewers.ViewersSlot]). */
@@ -440,6 +434,8 @@ fun ConversationScreen(
     val dockHeight = with(LocalDensity.current) { dock.toDp() }
     // Return in new work's name: on to the composer.
     var nameReturns by remember { mutableIntStateOf(0) }
+    // The composer open (focused, or holding words or pictures): the New Tab's Go to cards step back.
+    var composerOpen by remember { mutableStateOf(false) }
     val phase = when {
         !state.loaded -> TranscriptPhase.Loading
         state.error != null && state.rows.isEmpty() -> TranscriptPhase.Failed
@@ -526,7 +522,6 @@ fun ConversationScreen(
                         state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task && tab?.sendsElsewhere != true }?.let { work ->
                             TaskModeSwitch(work.choice.private, enabled = !work.locked) { private -> actions.onChoiceChange(work.choice.copy(private = private)) }
                         }
-                        ConversationHeaderActions(state, actions, composes = roleCanCompose)
                     }
                     Box(Modifier.liftBackdrop(lift, blur)) { pinned() }
                     }
@@ -589,11 +584,11 @@ fun ConversationScreen(
                             bottomPadding = dockHeight,
                             modifier = (if (newTab != null) Modifier else Modifier.riding(keyboard, 0.5f)).padding(top = barFoot).keyboardPadding(keyboard),
                             collapsedModifier = Modifier.padding(bottom = dockHeight),
-                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp)), aboveFillsBlock = false, headerBottom = headerFoot, above = above) } },
+                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp)), aboveFillsBlock = false, headerBottom = headerFoot, composing = composerOpen, above = above) } },
                         )
                     } else if (!cardsShowing[0]) (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
                         if (newTab != null) {
-                            NewTabRoom(newTab, keyboard, tabRoom, visible = state.newWork != null, headerBottom = headerFoot) {
+                            NewTabRoom(newTab, keyboard, tabRoom, visible = state.newWork != null, headerBottom = headerFoot, composing = composerOpen) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     com.slopus.happy.ui.chat.NewWorkArt(shown.choice.art)
                                     Spacer(Modifier.height(com.slopus.happy.ui.chat.NewWorkSpec.artToKind))
@@ -757,6 +752,7 @@ fun ConversationScreen(
                                 barFoot = barFoot,
                                 workspace = workspace,
                                 pictures = composerPictures,
+                                onOpenChange = { composerOpen = it },
                             )
                         }
                     }

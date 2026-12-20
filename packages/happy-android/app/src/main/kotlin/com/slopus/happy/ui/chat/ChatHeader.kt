@@ -6,21 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.slopus.happy.R
 import com.slopus.happy.chat.ChatSessionInfo
 import com.slopus.happy.chat.resolveChatHeaderGit
 import com.slopus.happy.connection.LinkState
@@ -29,7 +24,6 @@ import com.slopus.happy.model.compactCount
 import com.slopus.happy.ui.components.HeaderSpec
 import com.slopus.happy.ui.components.HeaderTags
 import com.slopus.happy.ui.components.Icon
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.ShimmerSpec
 import com.slopus.happy.ui.components.ShimmerText
 import com.slopus.happy.ui.theme.HappyTheme
@@ -98,18 +92,5 @@ internal fun ChatHeaderTitle(
                 }
             }
         }
-    }
-}
-
-/**
- * The header's one action, compose, 48 dp. The More menu is gone, as iOS
- * da5fda505 took it: the details open from the name, and the permission
- * mode is their first row ([com.slopus.happy.ui.session.SessionInfoScreen]).
- */
-@Composable
-internal fun ChatHeaderActions(actions: ChatScreenActions) {
-    val compose = stringResource(R.string.session_new_chat)
-    IconButton(onClick = actions.onCompose, modifier = Modifier.testTag(ChatScreenTags.COMPOSE).size(48.dp).semantics { contentDescription = compose }) {
-        Icon(Ionicon.CreateOutline, 24.dp, HappyTheme.colors.header.tint)
     }
 }

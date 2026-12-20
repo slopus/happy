@@ -148,7 +148,6 @@ class ConversationLayoutTest {
         rule.node(ConversationScreenTags.BACK).assertIsDisplayed()
         rule.node(com.slopus.happy.ui.chat.NewWorkTags.PANEL).assertIsDisplayed()
         rule.node(ConversationScreenTags.EMPTY).assertDoesNotExist()
-        rule.node(ConversationScreenTags.COMPOSE).assertDoesNotExist()
         rule.onNode(hasContentDescription("More") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR))).assertDoesNotExist()
         // The composer runs edge to edge, 8 in, above the navigation bar.
         val composer = rule.node(ConversationComposerTags.COMPOSER).bounds
@@ -157,7 +156,7 @@ class ConversationLayoutTest {
         shot("new-chat")
     }
 
-    @Test fun `the name, status and compose fade in with the first send`() {
+    @Test fun `the name and status fade in with the first send`() {
         var created by androidx.compose.runtime.mutableStateOf(false)
         rule.setHappyContent {
             ConversationScreen(
@@ -187,7 +186,8 @@ class ConversationLayoutTest {
         // Ease-out: more than half shown at half the time, and black once over.
         assertTrue("half way: $half, then $whole", half in 0x10 until 0x80 && whole < 0x10)
         rule.node(ConversationScreenTags.TITLE).assertTextEquals("Fix it")
-        rule.node(ConversationScreenTags.COMPOSE).assertIsDisplayed()
+        // Compose is home's alone (Steve): the bar has no action of its own.
+        rule.onNode(hasContentDescription("New chat") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR))).assertDoesNotExist()
     }
 
     @Test fun `history renders text, tools, media and a failure, with the status line in the header`() {
@@ -195,8 +195,8 @@ class ConversationLayoutTest {
         rule.onNodeWithText("Fix the login redirect").assertIsDisplayed()
         rule.node(ConversationScreenTags.SUBTITLE).assertIsDisplayed()
         rule.onNodeWithText("online").assertIsDisplayed()
-        // Compose alone: the details open from the name, the permission mode is on them (iOS da5fda505).
-        rule.node(ConversationScreenTags.COMPOSE).assertIsDisplayed()
+        // No compose (Steve: home's alone) and no More: the details open from the name, the permission mode is on them (iOS da5fda505).
+        rule.onNode(hasContentDescription("New chat") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR))).assertDoesNotExist()
         rule.onNode(hasContentDescription("More") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR))).assertDoesNotExist()
         rule.node(ConversationRowTags.FAILURE).assertIsDisplayed()
         // The header is the standard 64 bar.

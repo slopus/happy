@@ -45,6 +45,13 @@ import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.tablet.BackOrSidebarToggle
 import com.slopus.happy.ui.theme.HappyTheme
 
+/** The header of a chat that doesn't exist yet (iOS 323fb2e9f, ConversationHeader). */
+object ConversationHeaderSpec {
+    /** Its name and status fade in with the first send, ease-out, mostly over early. */
+    const val FADE_MILLIS = 250
+    val easing = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f)
+}
+
 /** The bar's status line: its words, dot, whether the dot pulses and whether the words shimmer. */
 internal data class BarStatus(val text: String, val dot: Color?, val pulsing: Boolean = false, val shimmer: Boolean = false, val spins: Boolean = false)
 

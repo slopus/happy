@@ -315,8 +315,7 @@ class Conversation(
             draft = initialDraft,
             knownTitle = knownTitle,
             newWork = newTask?.let { NewWork(initialChoice.takeIf { makesBots || it.kind != WorkKind.Bot } ?: WorkChoice(), bots = makesBots, privateTasks = privateTasks()) },
-            // New work opens with the keyboard up, in its composer (iOS's focus with the push).
-            composerFocus = newTask?.let { ComposerFocus(1, initialDraft.length) },
+            // New work opens with the keyboard down (Steve): the composer takes focus only when tapped.
         ),
     )
     val state: StateFlow<ConversationState> = _state.asStateFlow()

@@ -710,7 +710,6 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             state = shownState,
             opensAttach = route.attach,
             roleCanSend = roleCanSend,
-            roleCanCompose = permissions.canWrite,
             // Opened at a message, it opens there and not where the reader left it.
             place = remember(conversation) { if (route.messageId == null) TranscriptPlace(session.scrollPlaces, conversation.agentId) else null },
             viewers = {
@@ -736,7 +735,6 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                 val typed: (String) -> Unit = if (features.typing) typing::typed else { _ -> }
                 ConversationScreenActions(
                     onBack = { nav.popBackStack() },
-                    onCompose = { nav.composeConversation(route.connectionId) },
                     onDetails = { nav.navigate(ConversationDetailsRoute(route.connectionId, conversation.agentId)) },
                     onDraftChange = { words ->
                         conversation.setDraft(words)

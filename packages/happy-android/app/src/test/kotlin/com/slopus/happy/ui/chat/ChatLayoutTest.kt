@@ -282,11 +282,8 @@ class ChatLayoutTest {
         }
         rule.onNodeWithText("Fix the login").assertExists()
         rule.onNodeWithText("online").assertExists()
-        val bar = rule.node(HeaderTags.BAR).bounds
-        val compose = rule.node(ChatScreenTags.COMPOSE).bounds
-        assertDp("compose touch target", 48, compose.right - compose.left)
-        assertDp("compose centred in the bar", (bar.top + bar.bottom) / 2, (compose.top + compose.bottom) / 2)
-        // Compose alone, as iOS da5fda505 left it: the details open from the name.
+        // No compose (Steve: home's alone) and no More, as iOS da5fda505 left it: the details open from the name.
+        rule.onNode(hasContentDescription("New chat") and hasAnyAncestor(hasTestTag(HeaderTags.BAR))).assertDoesNotExist()
         rule.onNode(hasContentDescription("More") and hasAnyAncestor(hasTestTag(HeaderTags.BAR))).assertDoesNotExist()
         // Inverted: the newest row sits lowest, 8 above the composer.
         val agent = rule.node(MessageTags.AGENT).bounds
@@ -366,7 +363,6 @@ class ChatLayoutTest {
             )
         }
         rule.onNode(hasContentDescription("Back") and hasRole(Role.Button)).assertExists()
-        rule.node(ChatScreenTags.COMPOSE).assert(hasContentDescription("New chat") and hasRole(Role.Button))
         rule.onNode(hasContentDescription("Send") and hasRole(Role.Button)).assertExists()
         rule.onNode(hasSetTextAction()).assert(hasText("Draft"))
         rule.assertActionsLabelled()
