@@ -158,7 +158,7 @@ fun NewWorkArt(art: StateArt, modifier: Modifier = Modifier, size: Dp = NewWorkS
             val shown = each == art
             key(each) {
                 Box(if (shown) Modifier.testTag(NewWorkTags.art(each)) else Modifier.reserved()) {
-                    StateAnimation(each, size = size, autoplay = false, immediate = true)
+                    NewWorkPicture(each, size, autoplay = false)
                 }
             }
         }
@@ -166,11 +166,18 @@ fun NewWorkArt(art: StateArt, modifier: Modifier = Modifier, size: Dp = NewWorkS
         if (art == StateArt.Private) {
             key(StateArt.Private) {
                 Box(Modifier.testTag(NewWorkTags.art(StateArt.Private))) {
-                    StateAnimation(StateArt.Private, size = size, autoplay = true, immediate = true)
+                    NewWorkPicture(StateArt.Private, size, autoplay = true)
                 }
             }
         }
     }
+}
+
+/** [art] as [StateAnimation] has it, from its rendered WebP ([com.slopus.happy.ui.components.AnimatedArtImage]). */
+@Composable
+private fun NewWorkPicture(art: StateArt, size: Dp, autoplay: Boolean) {
+    var requested by androidx.compose.runtime.saveable.rememberSaveable(art) { androidx.compose.runtime.mutableIntStateOf(if (autoplay) 1 else 0) }
+    com.slopus.happy.ui.components.AnimatedArtImage(art.raw, requested, { requested = it + 1 }, size = size, restsOnFirstFrame = art.restsOnFirstFrame)
 }
 
 /**

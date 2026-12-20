@@ -6,7 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import com.slopus.happy.R
-import com.slopus.happy.ui.components.SceneAnimation
+import com.slopus.happy.ui.components.AnimatedArtImage
 
 /**
  * The New Tab cards' pictures: the app's own state animations, full colour
@@ -33,15 +33,15 @@ object NewTabAnimationTags {
 }
 
 /**
- * [animation] in the card's fixed [size] box, played as [SceneAnimation]
- * plays a state picture: once each time [requested] passes the plays it
+ * [animation] in the card's fixed [size] box, from its rendered WebP
+ * ([AnimatedArtImage]), played as a state picture plays: once each time [requested] passes the plays it
  * has finished (the card asks once as the page shows and once per tap),
  * else its still frame, and only that with animations off. The card takes
  * the tap; the box never changes size.
  */
 @Composable
 fun NewTabAnimated(animation: NewTabAnimation, requested: Int, size: Dp) {
-    SceneAnimation(
+    AnimatedArtImage(
         animation.raw, requested, onReplay = null,
         modifier = Modifier.testTag(NewTabAnimationTags.of(animation)),
         size = size, restsOnFirstFrame = animation.restsOnFirstFrame,
