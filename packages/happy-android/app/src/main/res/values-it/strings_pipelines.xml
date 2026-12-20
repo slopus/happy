@@ -109,7 +109,6 @@
     <string name="pipelines_log_skipped">Questo nodo è stato saltato; non ha fatto nulla.</string>
     <string name="pipelines_log_pending">Questo nodo non è ancora partito.</string>
     <string name="pipelines_log_not_run">Questo nodo non è stato eseguito.</string>
-    <string name="pipelines_log_dropped">Il server ha eliminato le %1$d voci più vecchie.</string>
     <string name="pipelines_log_out_of_date">Il log potrebbe non essere aggiornato: l\'ultima lettura non è riuscita.</string>
     <string name="pipelines_log_exit">Uscita %1$d</string>
     <string name="pipelines_log_exit_unknown">Uscita ?</string>
@@ -218,4 +217,9 @@
     <string name="pipelines_instructions_none">Nessuna istruzione.</string>
     <string name="pipelines_child_pipeline">Pipeline figlia</string>
     <string name="pipelines_child_pipeline_words">Esegue la versione attuale di %1$s come esecuzione figlia.</string>
+    <plurals name="pipelines_log_dropped">
+        <item quantity="one">Il server ha eliminato la voce più vecchia (%1$d).</item>
+        <item quantity="many">Il server ha eliminato le %1$d voci più vecchie.</item>
+        <item quantity="other">Il server ha eliminato le %1$d voci più vecchie.</item>
+    </plurals>
 </resources>

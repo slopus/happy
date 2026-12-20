@@ -12,7 +12,7 @@
     <string name="vaults_activity_restored">Restaurat de la paperera a %1$s</string>
     <string name="vaults_activity_unpinned">Versió %1$d desfixada</string>
     <string name="vaults_activity_version">Versió %1$d creada</string>
-    <string name="vaults_activity_version_restored">Versió %1$d creada a partir de la versió %2$d</string>
+    <string name="vaults_activity_version_restored">Versió %1$d creada (a partir de la versió %2$d)</string>
     <string name="vaults_actor_via">%1$s mitjançant %2$s</string>
     <string name="vaults_add">Afegeix</string>
     <string name="vaults_add_tier">Afegeix un pas</string>

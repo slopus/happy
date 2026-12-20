@@ -4,6 +4,7 @@ import com.slopus.happy.crypto.PayloadCipher
 import com.slopus.happy.data.HappyStore
 import com.slopus.happy.net.SocketIoClient
 import com.slopus.happy.net.SocketIoException
+import com.slopus.happy.text.Words
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,8 +19,12 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import java.io.IOException
 
-/** An RPC that could not be completed: not sent, not answered, refused, or answered with something unreadable. */
-class RpcException(message: String) : IOException(message)
+/**
+ * An RPC that could not be completed: not sent, not answered, refused, or
+ * answered with something unreadable. [words] say it to the person where the
+ * app decided why; null where [message] is the other side's.
+ */
+class RpcException(message: String, val words: Words? = null) : IOException(message)
 
 /**
  * The transport underneath [SessionOps] and [MachineOps] (apiSocket.ts

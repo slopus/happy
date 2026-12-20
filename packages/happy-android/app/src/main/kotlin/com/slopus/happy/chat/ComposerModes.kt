@@ -93,7 +93,7 @@ object ComposerModeResolver {
             listOf(sessionModel, if (rig) rigModelKey else unpickedModel, if (rig) null else metadata?.currentModelCode),
         )
         val modelKey = model?.key ?: "default"
-        val efforts = ModeOptions.effortLevelsForModel(flavor, modelKey, metadata)
+        val efforts = ModeOptions.effortLevelsForModel(flavor, modelKey, metadata, translate)
         val effort = ModeOptions.resolveCurrentOption(
             efforts,
             listOf(mirror.effortLevel, if (rig) rigReasoningSelection(metadata, modelKey, efforts) else defaults.effortLevel),
@@ -128,7 +128,7 @@ object ComposerModeResolver {
     fun patch(field: AgentModeField, option: ModeOption, metadata: SessionMetadata?, mirror: ComposerMirror): Map<AgentModeField, String?> {
         if (field != AgentModeField.MODEL_MODE) return mapOf(field to option.key)
         val effort = mirror.effortLevel ?: return mapOf(field to option.key)
-        val levels = ModeOptions.effortLevelsForModel(metadata?.flavor, option.key, metadata)
+        val levels = ModeOptions.effortLevelsForModel(metadata?.flavor, option.key, metadata) { "" }
         if (levels.any { it.key == effort }) return mapOf(field to option.key)
         return mapOf(field to option.key, AgentModeField.EFFORT_LEVEL to option.defaultThinkingLevel)
     }

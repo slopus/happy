@@ -25,4 +25,18 @@
         <item quantity="one">Show %1$d unchanged block</item>
         <item quantity="other">Show %1$d unchanged blocks</item>
     </plurals>
+    <string name="files_git_unreadable">Happy Agent sent an answer Happy couldn’t read.</string>
+    <string name="files_git_unavailable">Git changes aren’t available for this session.</string>
+    <string name="files_git_too_large">This file is too large to preview on the phone.</string>
+    <string name="files_git_binary">Binary file changes can’t be previewed.</string>
+    <string name="files_git_no_side">This file has no side to compare.</string>
+    <string name="files_git_image_empty">The image is empty.</string>
+    <string name="files_git_too_many_lines">This file has too many lines to preview here.</string>
+    <string name="files_git_not_utf8">This file isn’t valid UTF-8 text.</string>
+    <string name="files_git_binary_data">This file contains binary data and can’t be shown as text.</string>
+    <string name="files_git_conflicted">This file has unresolved conflicts and can’t be previewed.</string>
+    <string name="files_git_submodule">Submodule changes can’t be previewed.</string>
+    <string name="files_git_type_changed">This file changed type and can’t be previewed.</string>
+    <!-- A file's diff that ran out of its time or size budget. -->
+    <string name="diff_too_large">This diff is too large to show on this device.</string>
 </resources>

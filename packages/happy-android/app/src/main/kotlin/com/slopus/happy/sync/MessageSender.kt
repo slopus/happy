@@ -84,7 +84,7 @@ data class SendOptions(
     val onAccepted: () -> Unit = {},
 )
 
-/** A message that was not queued; the message is for the user. */
+/** A message that was not queued; the message is the server's words for the user, empty when it gave none. */
 class SendException(message: String) : IllegalStateException(message)
 
 sealed interface SendResult {
@@ -152,7 +152,7 @@ class MessageSender internal constructor(
     suspend fun send(sessionId: String, text: String, meta: JsonObject?, attachments: List<JsonObject> = emptyList()): String =
         when (val result = send(sessionId, text, SendOptions(extraMeta = meta, attachments = attachments))) {
             is SendResult.Accepted -> result.localId
-            is SendResult.NotSent -> throw SendException(result.message ?: "The message was not sent.")
+            is SendResult.NotSent -> throw SendException(result.message.orEmpty())
         }
 
     /** sync.ts `sendMessage`. */
@@ -439,7 +439,8 @@ class MessageSender internal constructor(
         const val SENT_FROM = "android"
         const val BACKGROUND_SEND_TIMEOUT_MS = 30_000L
         const val BACKGROUND_FAILURE = "Message failed to send in background after 30s. Please retry."
-        const val NOT_SYNCED = "The message was not sent: this session has not finished syncing. Please try again."
+        /** Not sent, in no words of the server's: the screen says the message didn't go in its own. */
+        const val NOT_SYNCED = ""
         /**
          * The newest rows searched for a send still waiting on its receipt: a
          * chat's first page, as much as happy-app has loaded when it asks.

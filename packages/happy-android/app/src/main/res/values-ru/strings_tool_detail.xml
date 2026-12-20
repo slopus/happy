@@ -2,7 +2,6 @@
 <resources>
     <string name="tool_open">Открыть подробности</string>
     <string name="tool_open_file">Открыть файл</string>
-    <string name="tool_plan_progress">план · выполнено %1$d из %2$d</string>
     <string name="tool_unavailable">Этого вызова инструмента больше нет в разговоре.</string>
     <string name="tool_reading_whole">Загружаем вызов целиком…</string>
     <string name="tool_whole_failed">Не удалось загрузить вызов целиком. Показано то, что было в чате.</string>
@@ -59,5 +58,11 @@
         <item quantity="few">Ещё %1$d файла не показаны</item>
         <item quantity="many">Ещё %1$d файлов не показано</item>
         <item quantity="other">Ещё %1$d файла не показаны</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="one">план · выполнено %1$d из %2$d</item>
+        <item quantity="few">план · выполнено %1$d из %2$d</item>
+        <item quantity="many">план · выполнено %1$d из %2$d</item>
+        <item quantity="other">план · выполнено %1$d из %2$d</item>
     </plurals>
 </resources>

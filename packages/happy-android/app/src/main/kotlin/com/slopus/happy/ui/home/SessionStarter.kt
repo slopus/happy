@@ -340,7 +340,7 @@ class SessionStarter(
     ): StartResult {
         val sessionId = createdSessions[prepared.signature] ?: when (val spawned = create(prepared, confirmDirectory)) {
             is SpawnSessionResult.Success -> spawned.sessionId
-            is SpawnSessionResult.Error -> return StartResult.Failed(Words.Said(spawned.errorMessage))
+            is SpawnSessionResult.Error -> return StartResult.Failed(Words.said(spawned.errorMessage, R.string.home_start_failed))
             is SpawnSessionResult.Pending -> return StartResult.Failed(Words.ours(R.string.home_start_still_syncing))
             is SpawnSessionResult.RequestToApproveDirectoryCreation -> return StartResult.Abandoned
         }

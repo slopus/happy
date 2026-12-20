@@ -12,7 +12,7 @@
     <string name="vaults_activity_restored">Ripristinato dal cestino in %1$s</string>
     <string name="vaults_activity_unpinned">Versione %1$d sbloccata</string>
     <string name="vaults_activity_version">Creata la versione %1$d</string>
-    <string name="vaults_activity_version_restored">Creata la versione %1$d dalla versione %2$d</string>
+    <string name="vaults_activity_version_restored">Creata la versione %1$d (dalla versione %2$d)</string>
     <string name="vaults_actor_via">%1$s tramite %2$s</string>
     <string name="vaults_add">Aggiungi</string>
     <string name="vaults_add_tier">Aggiungi un passaggio</string>

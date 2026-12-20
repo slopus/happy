@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.files
 
+import com.slopus.happy.sync.RpcException
 import com.slopus.happy.text.Words
 import com.slopus.happy.R
 import com.slopus.happy.diff.DiffBudget
@@ -313,7 +314,7 @@ class AgentChanges(
                     error = result?.error,
                     image = (content as? GitFileContent.Image)?.let { DiffImages(it.before, it.after) },
                     message = when {
-                        content is GitFileContent.Message -> Words.Said(content.message)
+                        content is GitFileContent.Message -> content.words
                         content is GitFileContent.Text && content.oldText == content.newText ->
                             Words.ours(if (content.newText.isEmpty()) R.string.files_file_empty else R.string.files_contents_match)
                         else -> null
@@ -370,7 +371,7 @@ class AgentChanges(
             } catch (_: com.slopus.happy.agent.WorkspaceNotRepository) {
                 Load.Error(Words.ours(R.string.files_not_repo))
             } catch (e: Exception) {
-                Load.Error(Words.said(e.message, R.string.files_changes_failed))
+                Load.Error((e as? RpcException)?.words ?: Words.said(e.message, R.string.files_changes_failed))
             }
             if (request == revision) mutable.update { it.copy(load = load) }
         }
@@ -435,7 +436,7 @@ class AgentChanges(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    FileResult(null, Words.said(e.message, R.string.files_file_failed))
+                    FileResult(null, (e as? RpcException)?.words ?: Words.said(e.message, R.string.files_file_failed))
                 }
                 if (ready.revision != revision) return@launch
                 inFlight -= path

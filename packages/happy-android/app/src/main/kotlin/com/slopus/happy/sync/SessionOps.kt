@@ -116,7 +116,7 @@ class SessionOps internal constructor(
     }
 
     /** ops.ts `sessionKill`: end the session's process now. */
-    suspend fun kill(sessionId: String): OpResult = attempt({ OpResult(false, it ?: "Unknown error") }) {
+    suspend fun kill(sessionId: String): OpResult = attempt({ OpResult(false, it) }) {
         decode(OpResult.serializer(), rpc.sessionRpc(sessionId, "killSession", JsonObject(emptyMap())))
     }
 
@@ -126,16 +126,17 @@ class SessionOps internal constructor(
      * from its machine.
      */
     suspend fun archive(sessionId: String): OpResult {
-        if (metadata(sessionId)?.bot != null) return OpResult(false, "Connect to the bot’s machine to archive it.")
+        // No message: the screen says to connect to the bot’s machine (home_bot_archive_offline).
+        if (metadata(sessionId)?.bot != null) return OpResult(false)
         return try {
             api.archiveSession(sessionId)
             OpResult(true)
         } catch (e: HttpStatusException) {
-            OpResult(false, "Server error: ${e.status}")
+            OpResult(false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            OpResult(false, e.message ?: "Unknown error")
+            OpResult(false, e.message)
         }
     }
 
@@ -161,26 +162,23 @@ class SessionOps internal constructor(
     /** ops.ts `sessionDelete`: the session and everything in it, for good. */
     suspend fun delete(sessionId: String): OpResult {
         val metadata = metadata(sessionId)
-        if (metadata?.bot != null) {
-            return OpResult(false, "A bot keeps one continuous conversation. Archive the bot instead.")
-        }
-        // happy-ios SessionDetailActions.taskDeleteMessage.
-        if (metadata?.task != null) return OpResult(false, "A task’s conversation can’t be deleted. Leave the task instead.")
+        // A bot or a task keeps one conversation for life: the screens never offer to delete it.
+        if (metadata?.bot != null || metadata?.task != null) return OpResult(false)
         return try {
             api.deleteSession(sessionId)
             OpResult(true)
         } catch (e: HttpStatusException) {
-            OpResult(false, e.body.ifEmpty { "Failed to delete session" })
+            OpResult(false, e.body.ifEmpty { null })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            OpResult(false, e.message ?: "Unknown error")
+            OpResult(false, e.message)
         }
     }
 
     /** ops.ts `sessionBash`. */
     suspend fun bash(sessionId: String, command: String, cwd: String? = null, timeoutMs: Long? = null): BashResult =
-        attempt({ BashResult(success = false, stdout = "", stderr = it ?: "Unknown error", exitCode = -1, error = it ?: "Unknown error") }) {
+        attempt({ BashResult(success = false, stdout = "", stderr = it.orEmpty(), exitCode = -1, error = it) }) {
             if (!metadata(sessionId).rigCanUseShell()) throw RpcException("Shell access is not available for this session")
             decode(BashResult.serializer(), rpc.sessionRpc(sessionId, "bash", buildJsonObject {
                 put("command", command)
@@ -191,14 +189,14 @@ class SessionOps internal constructor(
 
     /** ops.ts `sessionReadFile`: the content comes back base64. */
     suspend fun readFile(sessionId: String, path: String): ReadFileResult =
-        attempt({ ReadFileResult(false, error = it ?: "Unknown error") }) {
+        attempt({ ReadFileResult(false, error = it) }) {
             if (!metadata(sessionId).rigCanReadFiles()) throw RpcException("File reading is not available for this session")
             decode(ReadFileResult.serializer(), rpc.sessionRpc(sessionId, "readFile", buildJsonObject { put("path", path) }))
         }
 
     /** ops.ts `sessionWriteFile`: [content] base64; [expectedHash] guards against overwriting someone else's edit. */
     suspend fun writeFile(sessionId: String, path: String, content: String, expectedHash: String?): WriteFileResult =
-        attempt({ WriteFileResult(false, error = it ?: "Unknown error") }) {
+        attempt({ WriteFileResult(false, error = it) }) {
             if (!metadata(sessionId).rigCanWriteFiles()) throw RpcException("File writing is not available for this session")
             decode(WriteFileResult.serializer(), rpc.sessionRpc(sessionId, "writeFile", buildJsonObject {
                 put("path", path)
@@ -209,7 +207,7 @@ class SessionOps internal constructor(
 
     /** ops.ts `sessionListDirectory`. */
     suspend fun listDirectory(sessionId: String, path: String): ListDirectoryResult =
-        attempt({ ListDirectoryResult(false, error = it ?: "Unknown error") }) {
+        attempt({ ListDirectoryResult(false, error = it) }) {
             val metadata = metadata(sessionId)
             if (metadata.isRig() && !metadata.rigHasRpcMethod("listDirectory")) {
                 throw RpcException("Directory listing is not advertised by this Rig session")
@@ -219,7 +217,7 @@ class SessionOps internal constructor(
 
     /** ops.ts `sessionGetDirectoryTree`. */
     suspend fun directoryTree(sessionId: String, path: String, maxDepth: Int): DirectoryTreeResult =
-        attempt({ DirectoryTreeResult(false, error = it ?: "Unknown error") }) {
+        attempt({ DirectoryTreeResult(false, error = it) }) {
             val metadata = metadata(sessionId)
             if (metadata.isRig() && !metadata.rigHasRpcMethod("getDirectoryTree")) {
                 throw RpcException("Directory tree is not advertised by this Rig session")
@@ -232,7 +230,7 @@ class SessionOps internal constructor(
 
     /** ops.ts `sessionRipgrep`. */
     suspend fun ripgrep(sessionId: String, args: List<String>, cwd: String? = null): RipgrepResult =
-        attempt({ RipgrepResult(false, error = it ?: "Unknown error") }) {
+        attempt({ RipgrepResult(false, error = it) }) {
             if (!metadata(sessionId).rigCanSearchFiles()) throw RpcException("File search is not available for this session")
             decode(RipgrepResult.serializer(), rpc.sessionRpc(sessionId, "ripgrep", buildJsonObject {
                 put("args", JsonArray(args.map(::JsonPrimitive)))

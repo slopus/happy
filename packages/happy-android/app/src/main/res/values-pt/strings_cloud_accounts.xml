@@ -8,8 +8,6 @@
     <string name="cloud_accounts_team_empty">Nenhuma conta da equipe ainda</string>
     <string name="cloud_accounts_personal_empty">Você não tem contas pessoais configuradas</string>
     <string name="cloud_accounts_hidden">Só quem gerencia os provedores do servidor vê as contas.</string>
-    <string name="cloud_accounts_signed_out_count">%1$d desconectadas</string>
-    <string name="cloud_accounts_paused_count">%1$d pausadas</string>
     <string name="cloud_accounts_unlabeled">Sem nome</string>
     <string name="cloud_accounts_api_key">Chave de API</string>
     <string name="cloud_accounts_aws_keys">Chaves da AWS</string>
@@ -29,5 +27,15 @@
         <item quantity="one">Média de %1$d conta</item>
         <item quantity="many">Média de %1$d contas</item>
         <item quantity="other">Média de %1$d contas</item>
+    </plurals>
+    <plurals name="cloud_accounts_signed_out_count">
+        <item quantity="one">%1$d desconectada</item>
+        <item quantity="many">%1$d desconectadas</item>
+        <item quantity="other">%1$d desconectadas</item>
+    </plurals>
+    <plurals name="cloud_accounts_paused_count">
+        <item quantity="one">%1$d pausada</item>
+        <item quantity="many">%1$d pausadas</item>
+        <item quantity="other">%1$d pausadas</item>
     </plurals>
 </resources>

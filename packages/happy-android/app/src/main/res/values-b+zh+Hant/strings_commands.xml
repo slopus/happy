@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What a slash command the composer offers does (suggestionCommands.ts).
+-->
+<resources>
+    <string name="command_desc_compact">壓縮對話記錄</string>
+    <string name="command_desc_clear">清除對話</string>
+    <string name="command_desc_goal">設定工作階段目標</string>
+    <string name="command_desc_mcp">顯示已連線的 MCP 伺服器</string>
+    <string name="command_desc_skills">顯示可用技能</string>
+    <string name="command_desc_help">顯示可用指令</string>
+    <string name="command_desc_reset">重設工作階段</string>
+    <string name="command_desc_export">匯出對話</string>
+    <string name="command_desc_debug">顯示偵錯資訊</string>
+    <string name="command_desc_status">顯示連線狀態</string>
+    <string name="command_desc_stop">停止目前操作</string>
+    <string name="command_desc_abort">中止目前操作</string>
+    <string name="command_desc_cancel">取消目前操作</string>
+</resources>

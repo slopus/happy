@@ -158,11 +158,13 @@ private fun rememberMachineChoices(graph: AppGraph): State<List<MachineChoice>> 
     val account by graph.account.collectAsStateWithLifecycle()
     val presenceFlow = remember(account) { account?.presence?.machines ?: MutableStateFlow(emptyMap()) }
     val presence by presenceFlow.collectAsStateWithLifecycle()
-    return produceState(emptyList(), changes, presence) {
+    val unknown = stringResource(R.string.machine_unknown_name)
+    return produceState(emptyList(), changes, presence, unknown) {
         val machines = withContext(Dispatchers.IO) { graph.store.machines().map(Machine::from) }
         value = sortAgentMachines(
             collectMachineChoices(
                 machines.map { machine -> presence[machine.id]?.let { machine.copy(active = it.active, activeAt = it.activeAt) } ?: machine },
+                unknown,
             ),
         )
     }

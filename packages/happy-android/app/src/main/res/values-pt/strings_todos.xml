@@ -2,8 +2,6 @@
     <string name="todo_empty">Ainda não há nada aqui. O que precisa de ser feito?</string>
     <string name="todo_loading">A carregar tarefas…</string>
     <string name="todo_missing">Esta lista de tarefas não está aqui. Pode pertencer a um Happy Agent ao qual este não consegue aceder.</string>
-    <string name="todo_show_completed">Mostrar concluídas: %1$d</string>
-    <string name="todo_hide_completed">Ocultar concluídas: %1$d</string>
     <string name="todo_completed">Tarefas concluídas</string>
     <string name="todo_deleted_todos">Tarefas eliminadas</string>
     <string name="todo_deleted_empty">Não há tarefas eliminadas.</string>
@@ -34,4 +32,14 @@
     <string name="todo_history_restored">Restaurado</string>
     <string name="todo_history_moved">Movido</string>
     <string name="todo_history_changed_and">Alterado e %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="one">Mostrar concluídas: %1$d</item>
+        <item quantity="many">Mostrar concluídas: %1$d</item>
+        <item quantity="other">Mostrar concluídas: %1$d</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="one">Ocultar concluídas: %1$d</item>
+        <item quantity="many">Ocultar concluídas: %1$d</item>
+        <item quantity="other">Ocultar concluídas: %1$d</item>
+    </plurals>
 </resources>

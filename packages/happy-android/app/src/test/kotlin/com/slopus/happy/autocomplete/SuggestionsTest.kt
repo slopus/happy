@@ -1,5 +1,6 @@
 package com.slopus.happy.autocomplete
 
+import com.slopus.happy.R
 import com.slopus.happy.model.SessionMetadata
 import com.slopus.happy.sync.RipgrepResult
 import kotlinx.coroutines.runBlocking
@@ -13,10 +14,21 @@ class SuggestionsTest {
         """{"path": "/repo", "host": "mac", "slashCommands": ["compact", "review", "context", "help", "add-memory"], "skills": ["release", "context"]}""",
     )
 
+    private val describe: (Int) -> String = { id ->
+        mapOf(
+            R.string.command_desc_compact to "Compact the conversation history",
+            R.string.command_desc_clear to "Clear the conversation",
+            R.string.command_desc_goal to "Set a session goal",
+            R.string.command_desc_mcp to "Show connected MCP servers",
+            R.string.command_desc_skills to "Show available skills",
+        )[id] ?: "description $id"
+    }
+
     @Test
     fun commandsAreTheDefaultsThenTheSessionsMinusIgnored() {
-        assertEquals(DEFAULT_COMMANDS, sessionCommands(null))
-        val commands = sessionCommands(metadata)
+        assertEquals(DEFAULT_COMMANDS.map { it.first }, sessionCommands(null, describe).map { it.command })
+        assertEquals("Compact the conversation history", sessionCommands(null, describe).first().description)
+        val commands = sessionCommands(metadata, describe)
         assertEquals(
             listOf("compact", "clear", "goal", "mcp", "skills", "context", "add-memory", "release"),
             commands.map { it.command },
@@ -26,15 +38,15 @@ class SuggestionsTest {
 
     @Test
     fun aBlankCommandQueryListsEverythingUpToTheLimit() {
-        assertEquals(8, searchCommands(metadata, "").size)
-        assertEquals(listOf("compact", "clear"), searchCommands(metadata, " ", limit = 2).map { it.command })
-        assertEquals(listOf("compact", "context"), searchCommands(metadata, "co").map { it.command }.take(2))
+        assertEquals(8, searchCommands(metadata, "", describe).size)
+        assertEquals(listOf("compact", "clear"), searchCommands(metadata, " ", describe, limit = 2).map { it.command })
+        assertEquals(listOf("compact", "context"), searchCommands(metadata, "co", describe).map { it.command }.take(2))
     }
 
     @Test
     fun slashSearchesCommandsAndAtSearchesFiles() = runBlocking {
         val files = FileSearchCache(ripgrep = { _, _ -> RipgrepResult(true, stdout = "src/main.kt\nREADME.md\n") })
-        val source = SessionSuggestions("s1", { metadata }, files)
+        val source = SessionSuggestions("s1", { metadata }, files, describe)
 
         val commands = source.suggestions("/rel")
         assertEquals(listOf(Suggestion.Command("release", null)), commands)
@@ -53,7 +65,7 @@ class SuggestionsTest {
     @Test
     fun aFailingLookupGivesNoSuggestions() = runBlocking {
         val files = FileSearchCache(ripgrep = { _, _ -> error("socket closed") })
-        assertEquals(emptyList<Suggestion>(), SessionSuggestions("s1", { metadata }, files).suggestions("@x"))
+        assertEquals(emptyList<Suggestion>(), SessionSuggestions("s1", { metadata }, files, describe).suggestions("@x"))
     }
 
     @Test

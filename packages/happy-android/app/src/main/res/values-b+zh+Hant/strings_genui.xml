@@ -111,8 +111,6 @@
     <string name="genui_form_clear">清除</string>
     <string name="genui_form_required">必填</string>
     <string name="genui_form_required_on">開啟後才能繼續</string>
-    <string name="genui_form_too_short">至少 %1$d 個字元</string>
-    <string name="genui_form_too_long">最多 %1$d 個字元</string>
     <string name="genui_form_email">請輸入電子郵件地址</string>
     <string name="genui_form_url">請輸入以 https:// 開頭的網址</string>
     <string name="genui_form_number">請輸入數字</string>
@@ -122,4 +120,10 @@
     <string name="genui_form_too_few">至少選擇 %1$d 項</string>
     <string name="genui_form_too_many">最多選擇 %1$d 項</string>
     <string name="genui_form_other_empty">請輸入你的回答</string>
+    <plurals name="genui_form_too_short">
+        <item quantity="other">至少 %1$d 個字元</item>
+    </plurals>
+    <plurals name="genui_form_too_long">
+        <item quantity="other">最多 %1$d 個字元</item>
+    </plurals>
 </resources>

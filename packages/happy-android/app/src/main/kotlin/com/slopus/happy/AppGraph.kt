@@ -1154,7 +1154,7 @@ class AppGraph(
                     val metadata = chat.session?.metadata
                     val mirror = chat.session?.id?.let { sync.composer.mirrors.value[it] } ?: ComposerMirror()
                     val composer = ComposerModeResolver.resolve(metadata, mirror, settings.settings.value.agentDefaultOverrides, resources::getString)
-                    return LegacyCallTargets.modes(composer) { key -> ModeOptions.effortLevelsForModel(metadata?.flavor, key, metadata) }
+                    return LegacyCallTargets.modes(composer) { key -> ModeOptions.effortLevelsForModel(metadata?.flavor, key, metadata, resources::getString) }
                 }
                 override suspend fun setModes(sessionId: String, model: String?, effort: String?) {
                     val patch = buildMap {

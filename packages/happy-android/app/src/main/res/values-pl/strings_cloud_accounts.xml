@@ -8,8 +8,6 @@
     <string name="cloud_accounts_team_empty">Brak kont zespołu</string>
     <string name="cloud_accounts_personal_empty">Nie masz żadnych kont osobistych</string>
     <string name="cloud_accounts_hidden">Konta widzą tylko osoby zarządzające dostawcami serwera.</string>
-    <string name="cloud_accounts_signed_out_count">wylogowane: %1$d</string>
-    <string name="cloud_accounts_paused_count">wstrzymane: %1$d</string>
     <string name="cloud_accounts_unlabeled">Bez nazwy</string>
     <string name="cloud_accounts_api_key">Klucz API</string>
     <string name="cloud_accounts_aws_keys">Klucze AWS</string>
@@ -31,5 +29,17 @@
         <item quantity="few">Średnia z %1$d kont</item>
         <item quantity="many">Średnia z %1$d kont</item>
         <item quantity="other">Średnia z %1$d konta</item>
+    </plurals>
+    <plurals name="cloud_accounts_signed_out_count">
+        <item quantity="one">wylogowane: %1$d</item>
+        <item quantity="few">wylogowane: %1$d</item>
+        <item quantity="many">wylogowane: %1$d</item>
+        <item quantity="other">wylogowane: %1$d</item>
+    </plurals>
+    <plurals name="cloud_accounts_paused_count">
+        <item quantity="one">wstrzymane: %1$d</item>
+        <item quantity="few">wstrzymane: %1$d</item>
+        <item quantity="many">wstrzymane: %1$d</item>
+        <item quantity="other">wstrzymane: %1$d</item>
     </plurals>
 </resources>

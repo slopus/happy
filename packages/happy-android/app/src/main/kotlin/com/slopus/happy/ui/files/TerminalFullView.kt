@@ -25,7 +25,7 @@ import com.slopus.happy.chat.ToolState
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.tools.resultText
-import com.slopus.happy.chat.tools.shellControl
+import com.slopus.happy.chat.tools.isShellControl
 import com.slopus.happy.chat.tools.terminalToolCommand
 import com.slopus.happy.chat.tools.toolActivityLabel
 import com.slopus.happy.ui.chat.ChatTheme
@@ -59,7 +59,7 @@ internal fun BashFullView(tool: ToolCall) {
     val command = terminalToolCommand(tool.name, tool.input)
     val result = terminalResult(tool)
     val chars = remember(tool) {
-        if (shellControl(tool.name, tool.input) == null) null
+        if (!isShellControl(tool.name)) null
         else (if (tool.name == "write_stdin") tool.input.obj?.get("chars") else tool.input.obj?.get("input")).str?.ifEmpty { null }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {

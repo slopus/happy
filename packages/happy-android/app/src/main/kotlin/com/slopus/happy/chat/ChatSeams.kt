@@ -129,7 +129,7 @@ interface ChatActions {
      * send with; null leaves the agent's own.
      */
     suspend fun resume(sessionId: String, machineId: String, model: String?, permissionMode: String?): SpawnSessionResult =
-        SpawnSessionResult.Error("Not signed in")
+        SpawnSessionResult.Error("")
 
     /** sync.refreshSessions: the account's sessions fetched again, as after a resume. */
     suspend fun refreshSessions() = Unit
@@ -202,7 +202,7 @@ class SyncChatActions(private val account: () -> AccountSync?) : ChatActions {
     override suspend fun send(sessionId: String, text: String, meta: JsonObject?, attachments: List<JsonObject>, awaitDelivery: Boolean) {
         val options = SendOptions(extraMeta = meta, attachments = attachments, awaitDelivery = awaitDelivery)
         val result = account().sender.send(sessionId, text, options)
-        if (result is SendResult.NotSent) throw SendException(result.message ?: "The message was not sent.")
+        if (result is SendResult.NotSent) throw SendException(result.message.orEmpty())
     }
 
     override suspend fun retry(sessionId: String, localId: String) = account().sender.retry(sessionId, localId)

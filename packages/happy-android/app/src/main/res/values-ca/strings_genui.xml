@@ -111,8 +111,6 @@
     <string name="genui_form_clear">Esborra</string>
     <string name="genui_form_required">Obligatori</string>
     <string name="genui_form_required_on">Activa-ho per continuar</string>
-    <string name="genui_form_too_short">Almenys %1$d caràcters</string>
-    <string name="genui_form_too_long">Com a màxim %1$d caràcters</string>
     <string name="genui_form_email">Escriu una adreça electrònica</string>
     <string name="genui_form_url">Escriu una adreça web que comenci per https://</string>
     <string name="genui_form_number">Escriu un nombre</string>
@@ -122,4 +120,14 @@
     <string name="genui_form_too_few">Tria\'n almenys %1$d</string>
     <string name="genui_form_too_many">Tria\'n com a màxim %1$d</string>
     <string name="genui_form_other_empty">Escriu la teva resposta</string>
+    <plurals name="genui_form_too_short">
+        <item quantity="one">Almenys %1$d caràcter</item>
+        <item quantity="many">Almenys %1$d caràcters</item>
+        <item quantity="other">Almenys %1$d caràcters</item>
+    </plurals>
+    <plurals name="genui_form_too_long">
+        <item quantity="one">Com a màxim %1$d caràcter</item>
+        <item quantity="many">Com a màxim %1$d caràcters</item>
+        <item quantity="other">Com a màxim %1$d caràcters</item>
+    </plurals>
 </resources>

@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -224,7 +225,7 @@ internal data class ChipLabels(val model: String, val effort: String? = null, va
 @Composable
 internal fun modelChipLabels(menus: ModelMenus?): ChipLabels {
     if (menus == null || menus.isEmpty) return ChipLabels(stringResource(R.string.conversation_models_not_configured))
-    val effort = menus.current?.takeIf { it.efforts.isNotEmpty() }?.let { menus.effort?.let(ModeOptions::effortDisplayName) }
+    val effort = menus.current?.takeIf { it.efforts.isNotEmpty() }?.let { menus.effort?.let { ModeOptions.effortDisplayName(it, LocalResources.current::getString) } }
     val speed = menus.speed?.takeIf { menus.offersSpeed }
     return ChipLabels(menus.current?.name ?: menus.selection.modelId, effort, speed?.label, tiered = speed?.id != null)
 }
@@ -324,7 +325,7 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
 internal fun effortLines(menus: ModelMenus): List<PickerLine> {
     val lines = ArrayList<PickerLine>()
     menus.current?.efforts.orEmpty().mapTo(lines) { level ->
-        PickerLine.Option(PickerKeys.effort(level), ModeOptions.effortDisplayName(level), checked = level == menus.effort, disabled = false)
+        PickerLine.Option(PickerKeys.effort(level), ModeOptions.effortDisplayName(level, LocalResources.current::getString), checked = level == menus.effort, disabled = false)
     }
     if (menus.offersSpeed) {
         if (lines.isNotEmpty()) lines += PickerLine.Separator

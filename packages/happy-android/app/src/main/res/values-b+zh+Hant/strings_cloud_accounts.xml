@@ -8,8 +8,6 @@
     <string name="cloud_accounts_team_empty">還沒有團隊帳戶</string>
     <string name="cloud_accounts_personal_empty">你還沒有設定個人帳戶</string>
     <string name="cloud_accounts_hidden">只有管理伺服器供應商的人才能看到這些帳戶。</string>
-    <string name="cloud_accounts_signed_out_count">%1$d 個已登出</string>
-    <string name="cloud_accounts_paused_count">%1$d 個已暫停</string>
     <string name="cloud_accounts_unlabeled">未命名</string>
     <string name="cloud_accounts_api_key">API 金鑰</string>
     <string name="cloud_accounts_aws_keys">AWS 金鑰</string>
@@ -25,5 +23,11 @@
     </plurals>
     <plurals name="cloud_accounts_average">
         <item quantity="other">%1$d 個帳戶的平均值</item>
+    </plurals>
+    <plurals name="cloud_accounts_signed_out_count">
+        <item quantity="other">%1$d 個已登出</item>
+    </plurals>
+    <plurals name="cloud_accounts_paused_count">
+        <item quantity="other">%1$d 個已暫停</item>
     </plurals>
 </resources>

@@ -109,7 +109,6 @@
     <string name="pipelines_log_skipped">此节点被跳过，没有执行任何操作。</string>
     <string name="pipelines_log_pending">此节点尚未开始。</string>
     <string name="pipelines_log_not_run">此节点没有运行。</string>
-    <string name="pipelines_log_dropped">服务器丢弃了最早的 %1$d 条记录。</string>
     <string name="pipelines_log_out_of_date">日志可能不是最新：上次读取失败。</string>
     <string name="pipelines_log_exit">退出码 %1$d</string>
     <string name="pipelines_log_exit_unknown">退出码 ?</string>
@@ -218,4 +217,7 @@
     <string name="pipelines_instructions_none">没有指令。</string>
     <string name="pipelines_child_pipeline">子流水线</string>
     <string name="pipelines_child_pipeline_words">将 %1$s 的当前版本作为子运行来运行。</string>
+    <plurals name="pipelines_log_dropped">
+        <item quantity="other">服务器丢弃了最早的 %1$d 条记录。</item>
+    </plurals>
 </resources>

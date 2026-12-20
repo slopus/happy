@@ -84,18 +84,14 @@ class LiveSessionContinuations(
         resumer.resume(resumeOps(), sessionId, machineId, metadata, texts)
 
     override suspend fun fork(source: ForkSource, options: ForkOptions): SpawnSessionResult =
-        ops()?.forkAndSpawn(source, options) ?: SpawnSessionResult.Error(SIGNED_OUT)
+        ops()?.forkAndSpawn(source, options) ?: SpawnSessionResult.Error("")
 
     override suspend fun rewindPoints(source: ForkSource): RewindPointsResult {
-        val ops = ops() ?: return RewindPointsResult.Error(SIGNED_OUT)
+        val ops = ops() ?: return RewindPointsResult.Error("")
         return when (source) {
             is ForkSource.Claude -> ops.claudeRewindPoints(source.machineId, source.directory, source.claudeSessionId)
             is ForkSource.Codex -> ops.codexRewindPoints(source.machineId, source.directory, source.codexThreadId)
         }
-    }
-
-    private companion object {
-        const val SIGNED_OUT = "Not signed in"
     }
 }
 
@@ -173,7 +169,7 @@ fun DuplicateSheet(
             }
             is RewindPointsResult.Error -> {
                 points = emptyList()
-                pointsError = result.errorMessage
+                pointsError = result.errorMessage.ifEmpty { genericError }
             }
         }
         if (points?.none { it.id == selectedId } == true) selectedId = null
@@ -196,7 +192,7 @@ fun DuplicateSheet(
                         onDismiss()
                         onDuplicated(result.sessionId)
                     }
-                    is SpawnSessionResult.Error -> alert = Alert(errorTitle, result.errorMessage, listOf(AlertButton(ok)))
+                    is SpawnSessionResult.Error -> alert = Alert(errorTitle, result.errorMessage.ifEmpty { genericError }, listOf(AlertButton(ok)))
                     else -> alert = Alert(errorTitle, genericError, listOf(AlertButton(ok)))
                 }
             } finally {

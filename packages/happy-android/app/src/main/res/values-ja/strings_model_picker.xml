@@ -26,4 +26,27 @@
     <string name="conversation_speed_chip">速度: %1$s</string>
     <string name="conversation_speed">速度</string>
     <string name="conversation_model_sent_as">送信名: %1$s</string>
+    <string name="effort_none">なし</string>
+    <string name="effort_minimal">最小</string>
+    <string name="effort_low">低</string>
+    <string name="effort_medium">中</string>
+    <string name="effort_high">高</string>
+    <string name="effort_xhigh">最高</string>
+    <string name="effort_max">最大</string>
+    <string name="effort_ultra">ウルトラ</string>
+    <string name="effort_persistent">持続</string>
+    <string name="model_desc_latest_most_capable">最新・最高性能</string>
+    <string name="model_desc_latest_fast">最新・高速</string>
+    <string name="model_desc_latest_fastest">最新・最速</string>
+    <string name="model_desc_most_capable">最高性能</string>
+    <string name="model_desc_fast_efficient">高速・高効率</string>
+    <string name="model_desc_fastest">最速</string>
+    <string name="model_default_model">デフォルトのモデル</string>
+    <string name="model_default">デフォルト</string>
+    <string name="model_desc_claude_default">Claude のデフォルト</string>
+    <string name="model_desc_custom">カスタムモデル</string>
+    <string name="model_desc_saved">保存済みのモデル</string>
+    <string name="model_desc_unavailable">%1$s · 利用不可</string>
+    <string name="mode_unavailable_in_catalog">現在の Happy モードカタログでは利用できません</string>
+    <string name="model_desc_1m_context">1M コンテキスト</string>
 </resources>

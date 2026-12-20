@@ -27,7 +27,6 @@
     <string name="attach_files_recent">Arquivos recentes</string>
     <string name="attach_caption_hint">Adicione uma legenda…</string>
     <string name="attach_send">Enviar</string>
-    <string name="attach_limit_message">Você pode enviar até %1$d itens de uma vez.</string>
     <string name="attach_unsupported_title">Não é possível enviar o arquivo</string>
     <string name="attach_unsupported_message">Este chat não aceita arquivos como \"%1$s\".</string>
     <string name="attach_unreadable_message">Não foi possível ler \"%1$s\", e ele não foi enviado.</string>
@@ -35,5 +34,10 @@
         <item quantity="one">%1$d selecionado</item>
         <item quantity="many">%1$d selecionados</item>
         <item quantity="other">%1$d selecionados</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="one">Você pode enviar até %1$d item de uma vez.</item>
+        <item quantity="many">Você pode enviar até %1$d itens de uma vez.</item>
+        <item quantity="other">Você pode enviar até %1$d itens de uma vez.</item>
     </plurals>
 </resources>

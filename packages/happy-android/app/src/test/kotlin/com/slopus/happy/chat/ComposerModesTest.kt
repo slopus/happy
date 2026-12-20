@@ -143,7 +143,7 @@ class ComposerModesTest {
         assertEquals("claude-fable-5-2", keys(null).first())
         // A saved pick keeps its own row on an older CLI.
         val saved = ModeOptions.availableModels("claude", plain("claude") { put("version", "1.2.6") }, translate, "claude-fable-5-2")
-        assertEquals(ModeOptions.modelModes("claude"), saved)
+        assertEquals(ModeOptions.modelModes("claude", translate), saved)
     }
 
     @Test

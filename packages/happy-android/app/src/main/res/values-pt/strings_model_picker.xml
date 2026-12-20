@@ -26,4 +26,27 @@
     <string name="conversation_speed_chip">Velocidade: %1$s</string>
     <string name="conversation_speed">Velocidade</string>
     <string name="conversation_model_sent_as">Enviado como %1$s</string>
+    <string name="effort_none">Nenhum</string>
+    <string name="effort_minimal">Mínimo</string>
+    <string name="effort_low">Baixo</string>
+    <string name="effort_medium">Médio</string>
+    <string name="effort_high">Alto</string>
+    <string name="effort_xhigh">Muito alto</string>
+    <string name="effort_max">Máximo</string>
+    <string name="effort_ultra">Ultra</string>
+    <string name="effort_persistent">Persistente</string>
+    <string name="model_desc_latest_most_capable">o mais recente e capaz</string>
+    <string name="model_desc_latest_fast">o mais recente e rápido</string>
+    <string name="model_desc_latest_fastest">o mais recente e o mais rápido</string>
+    <string name="model_desc_most_capable">o mais capaz</string>
+    <string name="model_desc_fast_efficient">rápido e eficiente</string>
+    <string name="model_desc_fastest">o mais rápido</string>
+    <string name="model_default_model">Modelo padrão</string>
+    <string name="model_default">Padrão</string>
+    <string name="model_desc_claude_default">Padrão do Claude</string>
+    <string name="model_desc_custom">modelo personalizado</string>
+    <string name="model_desc_saved">modelo salvo</string>
+    <string name="model_desc_unavailable">%1$s · indisponível</string>
+    <string name="mode_unavailable_in_catalog">Indisponível no catálogo de modos atual do Happy</string>
+    <string name="model_desc_1m_context">Contexto de 1M</string>
 </resources>
