@@ -31,10 +31,10 @@ public enum HappyAgentChanges {
     public static func notices(_ state: HappyAgentGitState) -> [String] {
         var notices: [String] = []
         if state.filesTruncated {
-            notices.append("Showing \(state.files.count) of \(state.changedFiles) changed files. Open the workspace on your computer to see the full list.")
+            notices.append(L.native_happyAgentChanges_showing(shown: state.files.count, total: state.changedFiles))
         }
-        if !state.countsExact { notices.append("Change counts are approximate for this workspace.") }
-        if state.conflicted { notices.append("This workspace has unresolved merge conflicts.") }
+        if !state.countsExact { notices.append(L.native_happyAgentChanges_changeCountsAreApproximate) }
+        if state.conflicted { notices.append(L.native_happyAgentChanges_thisWorkspaceHasUnresolved) }
         return notices
     }
 

@@ -91,7 +91,7 @@ final class AccountKindNamingTests: XCTestCase {
         var checked = 0
         // ThemeTokens.swift names tokens as the code spells them, for the
         // theme preview harness's map; nothing there is shown.
-        for case let file as URL in walk where file.pathExtension == "swift" && file.lastPathComponent != "TranslationCatalogs.swift" && file.lastPathComponent != "ThemeTokens.swift" {
+        for case let file as URL in walk where file.pathExtension == "swift" && !file.path.contains("/Localization/Generated/") && file.lastPathComponent != "ThemeTokens.swift" {
             let source = try String(contentsOf: file, encoding: .utf8)
             for (offset, line) in source.components(separatedBy: "\n").enumerated() {
                 for literal in Self.literals(in: line) {

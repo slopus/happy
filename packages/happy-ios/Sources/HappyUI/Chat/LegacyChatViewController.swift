@@ -2510,7 +2510,7 @@ final class ChatScrollButton: UIControl {
         icon.tintColor = UIColor(Palette.text)
         icon.contentMode = .center
         addSubview(icon)
-        accessibilityLabel = "Scroll to bottom"
+        accessibilityLabel = L.native_chat_scrollToBottom
         accessibilityTraits = .button
         updateColors()
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in

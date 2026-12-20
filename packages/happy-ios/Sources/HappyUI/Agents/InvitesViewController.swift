@@ -205,6 +205,7 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
     static func detail(_ invite: ServerInvite, teams: [String], now: Date = Date()) -> String {
         typealias Text = Strings.Invites
         let relative = RelativeDateTimeFormatter()
+        relative.locale = AppLocalization.locale
         relative.dateTimeStyle = .named
         func when(_ text: String?) -> String? { ServerInvite.date(text).map { relative.localizedString(for: $0, relativeTo: now) } }
         var parts = [Strings.Members.standing(owner: invite.owner, teams: teams)]

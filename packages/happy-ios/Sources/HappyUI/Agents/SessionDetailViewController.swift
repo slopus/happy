@@ -636,7 +636,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             let end = max(first, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
             let atTop = y < (first + end) / 2
             if atTop ? y > last + 0.5 : y < last - 0.5 { backwards += 1 }
-            scroll.accessibilityValue = "stretched=\(stretchedFrames) backwards=\(backwards)"
+            scroll.accessibilityValue = "stretched=\(stretchedFrames) backwards=\(backwards)"  // localization: ignore (test probe)
         }
     }
 
@@ -644,7 +644,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
 
     private func startProbe(relayout: Bool) {
         scroll.accessibilityIdentifier = "detail-scroll"
-        scroll.accessibilityValue = "stretched=0 backwards=0"
+        scroll.accessibilityValue = "stretched=0 backwards=0"  // localization: ignore (test probe)
         probe = Probe(self, relayout: relayout)
     }
     #endif

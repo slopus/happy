@@ -14,21 +14,21 @@ public struct ChatPrefill: Equatable, Sendable {
         self.prefix = prefix
     }
 
-    public static let agentName = ChatPrefill(prefix: "Change your name to ")
-    public static let agentAvatar = ChatPrefill(prefix: "Change your avatar to ")
+    public static var agentName: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_changeYourNameTo) }
+    public static var agentAvatar: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_changeYourAvatarTo) }
     /// Bots' "+": the team's admin bot makes bots, so the ask goes to it.
-    public static let newBot = ChatPrefill(prefix: "Create a bot that ")
+    public static var newBot: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_createABotThat) }
     /// The empty Automations screen's ask: the Chief of Staff sets one up.
-    public static let newAutomation = ChatPrefill(prefix: "Create an automation that ")
+    public static var newAutomation: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_createAnAutomationThat) }
     /// A bot's "Ask Chief of Staff for a new picture": the Chief of Staff
     /// changes the bot linked here, by its conversation.
     public static func botPicture(agentId: String, name: String) -> ChatPrefill {
-        ChatPrefill(prefix: "Change the picture of the bot \(botLink(agentId: agentId, name: name)) to ")
+        ChatPrefill(prefix: L.native_chatPrefill_botPicture(bot: botLink(agentId: agentId, name: name)))
     }
 
     /// A bot's "Ask Chief of Staff to rename".
     public static func botRename(agentId: String, name: String) -> ChatPrefill {
-        ChatPrefill(prefix: "Rename the bot \(botLink(agentId: agentId, name: name)) to ")
+        ChatPrefill(prefix: L.native_chatPrefill_botRename(bot: botLink(agentId: agentId, name: name)))
     }
 
     /// The bot as a link its conversation opens from, its name on one

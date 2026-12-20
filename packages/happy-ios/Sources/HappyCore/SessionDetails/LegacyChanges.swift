@@ -53,11 +53,11 @@ public enum LegacyChanges {
         transport: Transport
     ) async -> Result {
         guard let sessionPath else {
-            return Result(file: file, content: nil, error: "No session path")
+            return Result(file: file, content: nil, error: L.native_legacyChanges_noSessionPath)
         }
         guard let resolved = SessionFileLink.resolve(file.fullPath, sessionRoot: sessionPath),
               resolved.withinSessionRoot, let gitPath = resolved.relativePath else {
-            return Result(file: file, content: nil, error: "File is outside the session root.")
+            return Result(file: file, content: nil, error: L.native_legacyChanges_fileIsOutsideThe)
         }
 
         // Images diff as pictures: read both sides instead of asking git
@@ -81,10 +81,10 @@ public enum LegacyChanges {
                 // readFile rather than `cat`, which PowerShell aliases away.
                 let response = try await transport.readFile(resolved.absolutePath)
                 guard response.success, let content = response.content, !content.isEmpty else {
-                    return Result(file: file, content: nil, error: nonEmpty(response.error) ?? "Failed to read file")
+                    return Result(file: file, content: nil, error: nonEmpty(response.error) ?? L.native_legacyChanges_failedToReadFile)
                 }
                 guard let text = decodeText(content) else {
-                    return Result(file: file, content: nil, error: "Failed to decode file")
+                    return Result(file: file, content: nil, error: L.native_legacyChanges_failedToDecodeFile)
                 }
                 return Result(file: file, content: .newFile(text), error: nil)
             }
@@ -92,7 +92,7 @@ public enum LegacyChanges {
             let command = GitDiffCommand.diff(gitPath, contextLines: expanded ? GitDiffCommand.fullFileContext : nil, ignoreWhitespace: ignoreWhitespace)
             let response = try await transport.bash(SessionBashRequest(command: command, cwd: sessionPath, timeout: 5000))
             guard response.success else {
-                return Result(file: file, content: nil, error: nonEmpty(response.error) ?? "Failed to fetch diff")
+                return Result(file: file, content: nil, error: nonEmpty(response.error) ?? L.native_legacyChanges_failedToFetchDiff)
             }
             return Result(file: file, content: .patch(response.stdout), error: nil)
         } catch {

@@ -5680,4 +5680,660 @@ extension PolishText {
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.polish(count, one: "\(TextNumber.format(count, "pl")) osoba", few: "\(TextNumber.format(count, "pl")) osoby", many: "\(TextNumber.format(count, "pl")) osób", other: "\(TextNumber.format(count, "pl")) osoby")
     }
+    public var native_todoLibrary_theComputerRefusedIt: String { "Komputer odrzucił to żądanie." }
+    public var native_modelLook_original: String { "Oryginał" }
+    public var native_modelLook_clay: String { "Glina" }
+    public var native_modelLook_wireframe: String { "Siatka" }
+    public var native_modelLook_normals: String { "Normalne" }
+    public var native_modelLook_studio: String { "Studio" }
+    public var native_modelLook_soft: String { "Miękkie" }
+    public var native_modelLook_dramatic: String { "Dramatyczne" }
+    public var native_modelLook_rim: String { "Światło konturowe" }
+    public var native_modelLook_headlight: String { "Reflektor" }
+    public var native_modelLook_none: String { "Brak" }
+    public var native_modelLook_sky: String { "Niebo" }
+    public var native_modelLook_sunset: String { "Zachód słońca" }
+    public var native_modelLook_dusk: String { "Zmierzch" }
+    public var native_modelLook_paper: String { "Papier" }
+    public var native_messagingRules_you: String { "Ty" }
+    public var native_messagingRules_someone: String { "Ktoś" }
+    public var native_messagingRules_joinedTheServer: String { " dołącza do serwera." }
+    public var native_messagingRules_leftTheServer: String { " opuszcza serwer." }
+    public var native_messagingRows_channels: String { "Kanały" }
+    public var native_messagingRows_directMessages: String { "Wiadomości bezpośrednie" }
+    public var native_searchShown_todoList: String { "Lista zadań" }
+    public var native_searchShown_document: String { "Dokument" }
+    public var native_searchShown_calendar: String { "Kalendarz" }
+    public var native_searchShown_vault: String { "Skarbiec" }
+    public var native_searchShown_systemMonitor: String { "Monitor systemu" }
+    public var native_searchShown_chat: String { "Czat" }
+    public var native_searchShown_artifact: String { "Artefakt" }
+    public var native_searchShown_bot: String { "Bot" }
+    public var native_searchShown_task: String { "Zadanie" }
+    public var native_searchShown_shared: String { "Udostępnione" }
+    public var native_searchShown_markdown: String { "Markdown" }
+    public var native_searchShown_webPage: String { "Strona internetowa" }
+    public var native_searchShown_image: String { "Obraz" }
+    public var native_searchShown_imageSeries: String { "Seria obrazów" }
+    public var native_searchShown_video: String { "Wideo" }
+    public var native_searchShown_file: String { "Plik" }
+    public var native_searchShown_genUi: String { "Gen UI" }
+    public var native_searchShown_subtask: String { "Podzadanie" }
+    public var native_searchShown_automaton: String { "Automat" }
+    public var native_searchShown_done: String { "Gotowe" }
+    public var native_searchShown_agent: String { "Agent" }
+    public var native_searchShown_spaceJoined: String { "Space · Dołączono" }
+    public var native_searchShown_space: String { "Space" }
+    public var native_searchShown_archived: String { "Zarchiwizowane" }
+    public var native_searchShown_draft: String { "Wersja robocza" }
+    public var native_searchShown_notJoined: String { "Nie dołączono" }
+    public var native_searchShown_directMessage: String { "Wiadomość bezpośrednia" }
+    public var native_searchShown_channel: String { "Kanał" }
+    public var native_chatPrefill_changeYourNameTo: String { "Zmień swoją nazwę na " }
+    public var native_chatPrefill_changeYourAvatarTo: String { "Zmień swój awatar na " }
+    public var native_chatPrefill_createABotThat: String { "Utwórz bota, który " }
+    public var native_chatPrefill_createAnAutomationThat: String { "Utwórz automatyzację, która " }
+    public var native_failure_somethingWentWrong: String { "Coś poszło nie tak." }
+    public var native_references_anAgentYouDont: String { "agent, do którego nie masz dostępu" }
+    public var native_references_untitledArtifact: String { "Artefakt bez tytułu" }
+    public var native_references_subagent: String { "Subagent" }
+    public var native_toolFields_command: String { "Polecenie" }
+    public var native_toolFields_file: String { "Plik" }
+    public var native_toolFields_folder: String { "Folder" }
+    public var native_toolFields_path: String { "Ścieżka" }
+    public var native_toolFields_workingDirectory: String { "Katalog roboczy" }
+    public var native_toolFields_url: String { "URL" }
+    public var native_toolFields_linesAfter: String { "Wiersze po" }
+    public var native_toolFields_linesBefore: String { "Wiersze przed" }
+    public var native_toolFields_contextLines: String { "Wiersze kontekstu" }
+    public var native_toolFields_ignoreCase: String { "Ignoruj wielkość liter" }
+    public var native_toolFields_lineNumbers: String { "Numery wierszy" }
+    public var native_toolFields_timeoutMs: String { "Limit czasu (ms)" }
+    public var native_toolFields_timeout: String { "Limit czasu" }
+    public var native_toolFields_agent: String { "Agent" }
+    public var native_toolFields_task: String { "Zadanie" }
+    public var native_toolFields_subagentType: String { "Typ subagenta" }
+    public var native_toolFields_effort: String { "Wysiłek" }
+    public var native_toolFields_inBackground: String { "W tle" }
+    public var native_toolFields_replaceAll: String { "Zamień wszystkie" }
+    public var native_toolFields_output: String { "Wynik" }
+    public var native_toolFields_limit: String { "Limit" }
+    public var native_toolFields_terminal: String { "Terminal" }
+    public var native_toolFields_query: String { "Zapytanie" }
+    public var native_toolFields_searched: String { "Wyszukano" }
+    public var native_toolFields_web: String { "Sieć" }
+    public var native_toolFields_model: String { "Model" }
+    public var native_toolFields_before: String { "Przed" }
+    public var native_toolFields_after: String { "Po" }
+    public var native_toolFields_files: String { "Pliki" }
+    public var native_toolFields_title: String { "Tytuł" }
+    public var native_toolFields_type: String { "Typ" }
+    public var native_toolFields_version: String { "Wersja" }
+    public var native_toolFields_summary: String { "Podsumowanie" }
+    public var native_models_regular: String { "Zwykły" }
+    public var native_models_fast: String { "Szybki" }
+    public var native_models_ultrafast: String { "Ultraszybki" }
+    public var native_models_off: String { "Wyłączone" }
+    public var native_models_minimal: String { "Minimalny" }
+    public var native_models_low: String { "Niski" }
+    public var native_models_medium: String { "Średni" }
+    public var native_models_high: String { "Wysoki" }
+    public var native_models_extraHigh: String { "Bardzo wysoki" }
+    public var native_models_maximum: String { "Maksymalny" }
+    public var native_models_ultra: String { "Ultra" }
+    public var native_configurationChanges_accountChanged: String { "Zmieniono konto" }
+    public var native_configurationChanges_none: String { "Brak" }
+    public var native_configurationChanges_minimal: String { "Minimalny" }
+    public var native_configurationChanges_low: String { "Niski" }
+    public var native_configurationChanges_medium: String { "Średni" }
+    public var native_configurationChanges_high: String { "Wysoki" }
+    public var native_configurationChanges_extraHigh: String { "Bardzo wysoki" }
+    public var native_configurationChanges_maximum: String { "Maksymalny" }
+    public var native_configurationChanges_ultra: String { "Ultra" }
+    public var native_configurationChanges_persistent: String { "Trwały" }
+    public var native_configurationChanges_fullAccess: String { "Pełny dostęp" }
+    public var native_configurationChanges_auto: String { "Auto" }
+    public var native_configurationChanges_default: String { "Domyślny" }
+    public var native_configurationChanges_fast: String { "Szybki" }
+    public var native_cloudProviders_openaiApiKey: String { "Klucz API OpenAI" }
+    public var native_cloudProviders_anthropicApiKey: String { "Klucz API Anthropic" }
+    public var native_cloudProviders_credential: String { "Dane uwierzytelniające" }
+    public var native_cloudProviders_theSignInCode: String { "Kod logowania wygasł. Zacznij od nowa." }
+    public var native_cloudProviders_theSignInWas: String { "Logowanie zostało odrzucone na stronie dostawcy." }
+    public var native_cloudProviders_youNoLongerHave: String { "Nie masz już uprawnień do dodania tego dostawcy." }
+    public var native_cloudProviders_theServerRestartedDuring: String { "Serwer został uruchomiony ponownie w trakcie logowania. Zacznij od nowa." }
+    public var native_cloudProviders_theSignInIs: String { "To logowanie dotyczy innego połączenia. Zakończ je lub anuluj, zanim wybierzesz inne połączenie." }
+    public var native_happyReferences_anUnavailableReference: String { "niedostępne odwołanie" }
+    public var native_happyReferences_settings: String { "Ustawienia" }
+    public var native_happyReferences_spacePreview: String { "Podgląd Space" }
+    public var native_happyReferences_space: String { "Space" }
+    public var native_conversation_newerMessages: String { "Nowsze wiadomości" }
+    public var native_conversation_couldNotOpenThis: String { "Nie udało się otworzyć tej rozmowy na tym urządzeniu." }
+    public var native_conversation_couldNotSaveThis: String { "Nie udało się zapisać tej wiadomości na tym urządzeniu. Spróbuj ponownie, gdy będzie dostępna pamięć." }
+    public var native_conversation_couldNotSaveThis_2: String { "Nie udało się zapisać tej wiadomości na tym urządzeniu." }
+    public var native_conversation_couldNotSaveThis_3: String { "Nie udało się zapisać tej rozmowy na tym urządzeniu." }
+    public var native_search_space: String { "Space" }
+    public var native_search_taskYouHaveNot: String { "Zadanie, do którego nie dołączono" }
+    public var native_search_spaceJoined: String { "Space · Dołączono" }
+    public var native_machineChoice_unknownMachine: String { "Nieznana maszyna" }
+    public var native_newSessionChoices_project: String { "Projekt" }
+    public var native_newSessionChoices_noWorktree: String { "Bez worktree" }
+    public var native_newSessionChoices_createNewWorkspace: String { "Utwórz nowy obszar roboczy" }
+    public var native_newSessionChoices_createNewWorktree: String { "Utwórz nowy worktree" }
+    public var native_newSessionChoices_main: String { "Główny" }
+    public var native_newSessionChoices_nameYourBot: String { "Nazwij bota" }
+    public var native_newSessionChoices_askClaudeCode: String { "Zapytaj Claude Code" }
+    public var native_newSessionChoices_askCodex: String { "Zapytaj Codex" }
+    public var native_newSessionChoices_pleaseSelectAMachine: String { "Wybierz maszynę" }
+    public var native_newSessionChoices_thisSessionsComputerIs: String { "Komputer tej sesji nie jest zarejestrowany na tym koncie, więc nic nie może na nim rozpocząć sesji. Sprawdź, czy Happy działa tam i jest zalogowane na to konto." }
+    public var native_newSessionChoices_happyAgentIsNot: String { "Happy Agent nie działa na tym komputerze" }
+    public var native_newSessionChoices_happyCliIsNot: String { "Happy CLI jest niedostępne na Twoim komputerze. Uruchom `happy daemon start` na komputerze i spróbuj ponownie." }
+    public var native_newSessionChoices_machineIsOffline: String { "Maszyna jest offline" }
+    public var native_newSessionChoices_happyCliIsOffline: String { "Happy CLI jest offline na Twoim komputerze. Uruchom `happy daemon start` na komputerze i spróbuj ponownie." }
+    public var native_newSessionChoices_thisMachineCannotStart: String { "Ta maszyna nie może rozpoczynać sesji agentów Happy" }
+    public var native_newSessionChoices_happyAgentOnThis: String { "Happy Agent na tym komputerze nie umie jeszcze tworzyć botów. Zaktualizuj go i spróbuj ponownie." }
+    public var native_newSessionChoices_happyAgentOnThis_2: String { "Happy Agent na tym komputerze nie umie jeszcze tworzyć zadań. Zaktualizuj go i spróbuj ponownie." }
+    public var native_newSessionChoices_theSelectedAgentConfiguration: String { "Wybrana konfiguracja agenta jest niedostępna" }
+    public var native_newSessionChoices_onlyHappyAgentKnows: String { "Tylko Happy Agent wie, gdzie jest ten projekt, więc inne środowiska nie mogą go otworzyć. Przełącz środowisko z powrotem na Happy Agent albo wybierz folder projektu." }
+    public var native_newSessionChoices_theSelectedWorkspaceIs: String { "Wybrany obszar roboczy jest niedostępny" }
+    public var native_sessionStarter_failedToCreateWorktree: String { "Nie udało się utworzyć worktree" }
+    public var native_sessionStarter_theSessionWasCreated: String { "Sesja została utworzona, ale wciąż się synchronizuje. Powinna wkrótce się pojawić." }
+    public var native_sessionStarter_failedToStartSession: String { "Nie udało się rozpocząć sesji" }
+    public var native_rigSessionCreation_thisMachineIsNot: String { "Ta maszyna nie jest dostępna do tworzenia sesji Rig." }
+    public var native_rigSessionCreation_aRigSessionDirectory: String { "Wymagany jest katalog sesji Rig." }
+    public var native_rigSessionCreation_aRigClientRequest: String { "Wymagany jest identyfikator żądania klienta Rig." }
+    public var native_rigSessionCreation_theSelectedRigModel: String { "Wybrany model Rig jest niedostępny." }
+    public var native_rigSessionCreation_theSelectedRigPermission: String { "Wybrany tryb uprawnień Rig jest niedostępny." }
+    public var native_rigSessionCreation_theSelectedRigReasoning: String { "Wybrany poziom rozumowania Rig jest niedostępny dla tego modelu." }
+    public var native_rigSessionCreation_theSelectedHappyAgent: String { "Wybrany obszar roboczy Happy Agent nie jest już dostępny." }
+    public var native_worktrees_notAGitRepository: String { "To nie jest repozytorium Git" }
+    public var native_worktrees_failedToConnectTo: String { "Nie udało się połączyć z maszyną" }
+    public var native_worktrees_failedToCreateWorktree: String { "Nie udało się utworzyć worktree" }
+    public var native_newSessionScreenModel_selectMachine: String { "Wybierz maszynę" }
+    public var native_newSessionScreenModel_project: String { "Projekt" }
+    public var native_newSessionScreenModel_createNew: String { "Utwórz nowy" }
+    public var native_newSessionScreenModel_newWorktree: String { "nowy worktree" }
+    public var native_newSessionScreenModel_main: String { "Główny" }
+    public var native_newSessionScreenModel_noWorktree: String { "bez worktree" }
+    public var native_newSessionScreenModel_askCodex: String { "Zapytaj Codex" }
+    public var native_newSessionDraft_giveTheBotA: String { "Nadaj botowi nazwę" }
+    public var native_newSessionDraft_aBotsNameCannot: String { "Nazwa bota nie może zawierać podziałów wierszy ani znaków sterujących" }
+    public var native_sessionActions_happyAgentOnThis: String { "Happy Agent na tym komputerze nie umie jeszcze opuszczać zadań. Zaktualizuj go i spróbuj ponownie." }
+    public var native_sessionReadiness_theMessageWasNot: String { "Wiadomość nie została wysłana: ta sesja nie zakończyła synchronizacji. Spróbuj ponownie." }
+    public var native_accountDetails_otherDeviceOrStale: String { "Inne urządzenie lub nieaktualna rejestracja" }
+    public var native_agentDefaults_auto: String { "Auto" }
+    public var native_agentDefaults_asksWhenUnsure: String { "pyta, gdy nie ma pewności" }
+    public var native_agentDefaults_edits: String { "Edycje" }
+    public var native_agentDefaults_editsNoAsking: String { "Akceptuj edycje" }
+    public var native_agentDefaults_plan: String { "Planowanie" }
+    public var native_agentDefaults_planFirst: String { "najpierw plan" }
+    public var native_agentDefaults_neverAsks: String { "nigdy nie pyta" }
+    public var native_agentDefaults_default: String { "Domyślny" }
+    public var native_agentDefaults_harnessSetting: String { "ustawienie środowiska" }
+    public var native_agentDefaults_workspace: String { "Obszar roboczy" }
+    public var native_agentDefaults_sandboxedCanEscalate: String { "w piaskownicy, może poprosić o więcej" }
+    public var native_agentDefaults_read: String { "Odczyt" }
+    public var native_agentDefaults_noWrites: String { "bez zapisu" }
+    public var native_agentDefaults_fullAccess: String { "pełny dostęp" }
+    public var native_agentDefaults_codexSetting: String { "ustawienie Codex" }
+    public var native_agentDefaults_notApplied: String { "nie zastosowano" }
+    public var native_agentDefaults_agySandbox: String { "piaskownica agy" }
+    public var native_agentDefaults_mostCapable: String { "najbardziej zaawansowany" }
+    public var native_agentDefaults_latestMostCapable: String { "najnowszy i najbardziej zaawansowany" }
+    public var native_agentDefaults_defaultModel: String { "Model domyślny" }
+    public var native_agentDefaults_customModel: String { "model niestandardowy" }
+    public var native_agentDefaults_savedModel: String { "zapisany model" }
+    public var native_settingsPages_loading: String { "Wczytywanie" }
+    public var native_settingsPages_unavailable: String { "Niedostępne" }
+    public var native_settingsPages_allowed: String { "Dozwolone" }
+    public var native_settingsPages_denied: String { "Odmowa" }
+    public var native_settingsPages_notRequested: String { "Nie poproszono" }
+    public var native_settingsPages_checkingPushNotificationPermissions: String { "Sprawdzanie uprawnień do powiadomień push dla tego urządzenia." }
+    public var native_settingsPages_pushNotificationPermissionsAre: String { "Uprawnienia do powiadomień push są zarządzane tylko na urządzeniach mobilnych." }
+    public var native_settingsPages_thisDeviceCanReceive: String { "To urządzenie może odbierać powiadomienia push." }
+    public var native_settingsPages_theSystemPromptCan: String { "Systemowy monit można nadal wyświetlić ponownie z aplikacji." }
+    public var native_settingsPages_iosHasStoppedPrompting: String { "iOS przestał wyświetlać monit. Otwórz ustawienia systemu, aby ponownie włączyć powiadomienia." }
+    public var native_settingsPages_pushNotificationPermissionsAre_2: String { "Uprawnienia do powiadomień push są dostępne tylko na iPhonie i w systemie Android." }
+    public var native_settingsPages_showsTheSystemPrompt: String { "Ponownie wyświetla monit systemowy, jeśli iOS jeszcze na to pozwala." }
+    public var native_settingsPages_opensSystemSettingsWhen: String { "Otwiera ustawienia systemu, gdy iOS nie wyświetli już monitu." }
+    public var native_settingsPages_fetchesTheCurrentExpo: String { "Pobiera bieżący token Expo i rejestruje go ponownie." }
+    public var native_sidebarArrangementRows_pinnedIcons: String { "Przypięte ikony" }
+    public var native_sidebarArrangementRows_pinnedList: String { "Przypięta lista" }
+    public var native_sidebarRows_untitled: String { "Bez tytułu" }
+    public var native_sidebarRows_inbox: String { "Skrzynka odbiorcza" }
+    public var native_sidebarRows_activity: String { "Aktywność" }
+    public var native_sidebarRows_artifacts: String { "Artefakty" }
+    public var native_sidebarRows_automations: String { "Automatyzacje" }
+    public var native_sidebarRows_plugins: String { "Wtyczki" }
+    public var native_sidebarRows_pipelines: String { "Potoki" }
+    public var native_sidebarRows_bots: String { "Boty" }
+    public var native_sidebarRows_tasks: String { "Zadania" }
+    public var native_sidebarRows_recent: String { "Ostatnie" }
+    public var native_sidebarRows_projects: String { "Projekty" }
+    public var native_sidebarRows_space: String { "Space" }
+    public var native_sidebarRows_automaton: String { "Automat" }
+    public var native_syncEngine_couldNotOpenThis: String { "Nie udało się otworzyć tego połączenia na tym urządzeniu." }
+    public var native_syncEngine_yourSignInTo: String { "Logowanie do tego serwera wygasło. Zaloguj się ponownie." }
+    public var native_syncEngine_thisDeviceWasDisconnected: String { "To urządzenie zostało odłączone. Sparuj je ponownie." }
+    public var native_syncEngine_thisConnectionBelongsTo: String { "To połączenie należy do innej osoby. Sparuj je ponownie." }
+    public var native_sidebarArrangementStore_aSidebarKeepsAt: String { "Pasek boczny musi zawierać co najmniej jeden Space." }
+    public var native_sidebarArrangementStore_theSidebarCouldNot: String { "Nie udało się zmienić paska bocznego." }
+    public var native_agentConnectionStorage_connecting: String { "Łączenie" }
+    public var native_agentConnectionStorage_connected: String { "Połączono" }
+    public var native_agentConnectionStorage_reconnecting: String { "Ponowne łączenie" }
+    public var native_agentConnectionStorage_paused: String { "Wstrzymano" }
+    public var native_agentConnectionStorage_pairAgain: String { "Sparuj ponownie" }
+    public var native_modelModeOptions_default: String { "Domyślny" }
+    public var native_modelModeOptions_claudesDefault: String { "Domyślny model Claude" }
+    public var native_modelModeOptions_customModel: String { "model niestandardowy" }
+    public var native_modelModeOptions_savedModel: String { "zapisany model" }
+    public var native_modelModeOptions_defaultModel: String { "model domyślny" }
+    public var native_modelModeOptions_unavailableInTheCurrent: String { "Niedostępny w bieżącym katalogu trybów Happy" }
+    public var native_composerAutocomplete_compactTheConversationHistory: String { "Skompresuj historię rozmowy" }
+    public var native_composerAutocomplete_clearTheConversation: String { "Wyczyść rozmowę" }
+    public var native_composerAutocomplete_setASessionGoal: String { "Ustaw cel sesji" }
+    public var native_composerAutocomplete_showConnectedMcpServers: String { "Pokaż połączone serwery MCP" }
+    public var native_composerAutocomplete_showAvailableSkills: String { "Pokaż dostępne umiejętności" }
+    public var native_composerAutocomplete_showAvailableCommands: String { "Pokaż dostępne polecenia" }
+    public var native_composerAutocomplete_resetTheSession: String { "Zresetuj sesję" }
+    public var native_composerAutocomplete_exportConversation: String { "Eksportuj rozmowę" }
+    public var native_composerAutocomplete_showDebugInformation: String { "Pokaż informacje debugowania" }
+    public var native_composerAutocomplete_showConnectionStatus: String { "Pokaż stan połączenia" }
+    public var native_composerAutocomplete_stopCurrentOperation: String { "Zatrzymaj bieżącą operację" }
+    public var native_composerAutocomplete_abortCurrentOperation: String { "Przerwij bieżącą operację" }
+    public var native_composerAutocomplete_cancelCurrentOperation: String { "Anuluj bieżącą operację" }
+    public var native_chatHistory_couldNotLoadMessages: String { "Nie udało się wczytać wiadomości. Spróbuj ponownie." }
+    public var native_conversationPresentation_you: String { "Ty" }
+    public var native_conversationPresentation_thinking: String { "Myśli" }
+    public var native_conversationPresentation_agent: String { "Agent" }
+    public var native_conversationPresentation_usageLimitReached: String { "Osiągnięto limit użycia" }
+    public var native_conversationPresentation_unsupportedMessage: String { "Nieobsługiwana wiadomość" }
+    public var native_happyCallsStore_thisCallHasEnded: String { "To połączenie zostało zakończone." }
+    public var native_happyCallsStore_youreNoLongerIn: String { "Nie uczestniczysz już w tym połączeniu." }
+    public var native_happyCallsStore_thisServerDoesntOffer: String { "Ten serwer nie oferuje połączeń." }
+    public var native_happyCallsStore_thisChannelIsArchived: String { "Ten kanał jest zarchiwizowany, więc nie można w nim prowadzić połączeń." }
+    public var native_happyCallsStore_theCallCouldntBe: String { "Nie udało się nawiązać połączenia. Spróbuj ponownie." }
+    public var native_happyCallsStore_voiceCallsAreTurned: String { "Połączenia głosowe są wyłączone na tym serwerze." }
+    public var native_happyCallsStore_thisCallIsntHere: String { "Tego połączenia już tu nie ma." }
+    public var native_pendingChatLaunch_thisChatIsNo: String { "Ten czat nie oczekuje już na rozpoczęcie" }
+    public var native_newSessionSupport_creatingWorkspace: String { "Tworzenie obszaru roboczego…" }
+    public var native_newSessionSupport_creatingWorktree: String { "Tworzenie worktree…" }
+    public var native_newSessionSupport_creatingBot: String { "Tworzenie bota…" }
+    public var native_newSessionSupport_creatingTask: String { "Tworzenie zadania…" }
+    public var native_newSessionSupport_openingBot: String { "Otwieranie bota…" }
+    public var native_newSessionSupport_openingTask: String { "Otwieranie zadania…" }
+    public var native_newSessionSupport_openingSession: String { "Otwieranie sesji…" }
+    public var native_machineActions_failedToSpawnSession: String { "Nie udało się uruchomić sesji" }
+    public var native_machineActions_theMachineAnsweredWith: String { "Maszyna odpowiedziała w sposób, którego Happy nie potrafi odczytać." }
+    public var native_machineActions_failedToListRewind: String { "Nie udało się wyświetlić punktów cofania" }
+    public var native_machineActions_failedToListCodex: String { "Nie udało się wyświetlić punktów cofania Codex" }
+    public var native_machineActions_failedToForkSession: String { "Nie udało się rozwidlić sesji" }
+    public var native_machineActions_failedToForkCodex: String { "Nie udało się rozwidlić wątku Codex" }
+    public var native_gitPreview_happyAgentReturnedAn: String { "Happy Agent zwrócił nieprawidłowy stan Git." }
+    public var native_gitPreview_happyAgentReturnedAn_2: String { "Happy Agent zwrócił nieprawidłową odpowiedź dotyczącą pliku." }
+    public var native_gitPreview_thisFileHasUnresolved: String { "Ten plik ma nierozwiązane konflikty i nie można go wyświetlić w podglądzie." }
+    public var native_gitPreview_submoduleChangesCannotBe: String { "Zmian w submodułach nie można wyświetlić w podglądzie." }
+    public var native_gitPreview_thisFileChangedType: String { "Ten plik zmienił typ i nie można go wyświetlić w podglądzie." }
+    public var native_gitPreview_thisFileHasNo: String { "Ten plik nie ma czytelnej strony porównania." }
+    public var native_gitPreview_binaryFileChangesCannot: String { "Zmian w plikach binarnych nie można wyświetlić w podglądzie." }
+    public var native_gitPreview_imageContentIsEmpty: String { "Zawartość obrazu jest pusta." }
+    public var native_gitPreview_thisFileIsNot: String { "Ten plik nie jest prawidłowym tekstem UTF-8." }
+    public var native_gitPreview_thisFileContainsBinary: String { "Ten plik zawiera dane binarne i nie można go wyświetlić jako tekstu." }
+    public var native_gitPreview_thisFileHasToo: String { "Ten plik ma zbyt wiele wierszy, aby wyświetlić go w podglądzie." }
+    public var native_workspaceChanges_thisFileIsToo: String { "Ten plik jest zbyt duży, aby wyświetlić go w podglądzie na telefonie." }
+    public var native_pluginStore_installed: String { "Zainstalowane" }
+    public var native_pluginStore_madeByYourTeam: String { "Stworzone przez Twój zespół" }
+    public var native_pluginStore_results: String { "Wyniki" }
+    public var native_pluginStore_morePlugins: String { "Więcej wtyczek" }
+    public var native_pluginStore_allPlugins: String { "Wszystkie wtyczki" }
+    public var native_pluginStore_madeBy: String { "AUTOR" }
+    public var native_pluginStore_ready: String { "Gotowe" }
+    public var native_pluginStore_workingNow: String { "działa" }
+    public var native_pluginStore_needsSetup: String { "Wymaga konfiguracji" }
+    public var native_pluginStore_notConnectedYet: String { "jeszcze nie połączono" }
+    public var native_pluginStore_none: String { "Brak" }
+    public var native_pluginStore_worksRightAway: String { "działa od razu" }
+    public var native_pluginStore_signIn: String { "Zaloguj się" }
+    public var native_pluginStore_connectAnAccount: String { "połącz konto" }
+    public var native_pluginStore_builtIn: String { "wbudowane" }
+    public var native_pluginStore_yourTeam: String { "Twój zespół" }
+    public var native_pluginStore_free: String { "Bezpłatne" }
+    public var native_pluginStore_payPerUse: String { "Płatność za użycie" }
+    public var native_pluginStore_yourPlan: String { "Twój plan" }
+    public var native_pluginStore_nothingToPay: String { "nic do zapłaty" }
+    public var native_pluginStore_fromYourHappyCredits: String { "z Twoich środków Happy" }
+    public var native_pluginStore_usesYourOwnAccount: String { "używa Twojego własnego konta" }
+    public var native_networkPath_noNetwork: String { "Brak sieci" }
+    public var native_networkPath_lowDataMode: String { "Tryb niskiego transferu danych" }
+    public var native_formPresentation_actionBlockedJoinA: String { "Działanie zablokowane: dołącz do prywatnego komputera" }
+    public var native_formPresentation_actionBlockedNeedsUnlock: String { "Działanie zablokowane: wymaga odblokowania" }
+    public var native_formPresentation_actionBlockedTheAgent: String { "Działanie zablokowane: agent czeka na przegląd" }
+    public var native_formPresentation_actionBlockedTheAgent_2: String { "Działanie zablokowane: agent czeka na sekret" }
+    public var native_formPresentation_theAgentIsWaiting: String { "Agent czeka na Twoją odpowiedź" }
+    public var native_formPresentation_actionBlockedUntilYou: String { "Działanie zablokowane do czasu odpowiedzi" }
+    public var native_formPresentation_expiring: String { "Wygasa…" }
+    public var native_formPresentation_deniedWhenTimeRuns: String { "Odmowa po upływie czasu" }
+    public var native_formPresentation_defaultAnswerWhenTime: String { "Odpowiedź domyślna po upływie czasu" }
+    public var native_formPresentation_canceledWhenTimeRuns: String { "Anulowanie po upływie czasu" }
+    public var native_formPresentation_expiredDeniedAutomatically: String { "Wygasło — automatycznie odrzucono" }
+    public var native_formPresentation_expiredDefaultAnswerUsed: String { "Wygasło — użyto odpowiedzi domyślnej" }
+    public var native_formPresentation_expired: String { "Wygasło" }
+    public var native_formPresentation_canceled: String { "Anulowano" }
+    public var native_formPresentation_replacedByANewer: String { "Zastąpiono nowszą prośbą" }
+    public var native_formPresentation_answered: String { "Odpowiedziano" }
+    public var native_formPresentation_approved: String { "Zatwierdzono" }
+    public var native_formPresentation_denied: String { "Odrzucono" }
+    public var native_formPresentation_applied: String { "Zastosowano" }
+    public var native_formPresentation_dismissed: String { "Odrzucono" }
+    public var native_formPresentation_rejected: String { "Odrzucono" }
+    public var native_formPresentation_saved: String { "Zapisano" }
+    public var native_formPresentation_desktop: String { "Komputer" }
+    public var native_formPresentation_web: String { "Przeglądarka" }
+    public var native_formPresentation_anotherDevice: String { "inne urządzenie" }
+    public var native_legacyChanges_noSessionPath: String { "Brak ścieżki sesji" }
+    public var native_legacyChanges_fileIsOutsideThe: String { "Plik znajduje się poza katalogiem głównym sesji." }
+    public var native_legacyChanges_failedToReadFile: String { "Nie udało się odczytać pliku" }
+    public var native_legacyChanges_failedToDecodeFile: String { "Nie udało się zdekodować pliku" }
+    public var native_legacyChanges_failedToFetchDiff: String { "Nie udało się pobrać różnic" }
+    public var native_happyAgentChanges_changeCountsAreApproximate: String { "Liczby zmian w tym obszarze roboczym są przybliżone." }
+    public var native_happyAgentChanges_thisWorkspaceHasUnresolved: String { "Ten obszar roboczy ma nierozwiązane konflikty scalania." }
+    public var native_sessionDetailActions_connectToTheBots: String { "Połącz się z maszyną bota, aby go zarchiwizować." }
+    public var native_sessionDetailActions_archiveTheBotInstead: String { "Zarchiwizuj bota zamiast usuwać jego rozmowę." }
+    public var native_sessionDetailActions_connectToTheTasks: String { "Połącz się z maszyną zadania, aby je zarchiwizować." }
+    public var native_sessionDetailActions_connectToTheTasks_2: String { "Połącz się z maszyną zadania, aby je opuścić." }
+    public var native_sessionDetailActions_aTasksConversationCant: String { "Rozmowy zadania nie można usunąć. Opuść zadanie." }
+    public var native_sessionDetailActions_failedToLeaveTask: String { "Nie udało się opuścić zadania" }
+    public var native_sessionDetailActions_failedToArchiveSession: String { "Nie udało się zarchiwizować sesji" }
+    public var native_sessionDetailActions_failedToDeleteSession: String { "Nie udało się usunąć sesji" }
+    public var native_sessionInfoModel_thinking: String { "Myśli" }
+    public var native_sessionInfoModel_unknownMachine: String { "nieznana maszyna" }
+    public var native_sessionDetails_disabled: String { "Wyłączone" }
+    public var native_sessionDetails_enabled: String { "Włączone" }
+    public var native_sessionDetails_unknown: String { "Nieznane" }
+    public var native_sessionDetails_provider: String { "Dostawca" }
+    public var native_nativeSessionModel_selectASignedIn: String { "Wybierz zalogowaną sesję, zanim wyślesz wiadomość." }
+    public var native_toolPresentation_changeTitle: String { "Zmień tytuł" }
+    public var native_toolTitle_sendShellInput: String { "Wyślij dane do powłoki" }
+    public var native_toolTitle_readShellOutput: String { "Odczytaj wynik powłoki" }
+    public var native_toolTitle_stopShell: String { "Zatrzymaj powłokę" }
+    public var native_toolTitle_shellSession: String { "Sesja powłoki" }
+    public var native_toolTitle_startCollaborator: String { "Uruchom współpracownika" }
+    public var native_toolTitle_sendAgentMessage: String { "Wyślij wiadomość do agenta" }
+    public var native_toolTitle_interruptAgent: String { "Przerwij agenta" }
+    public var native_toolTitle_createTask: String { "Utwórz zadanie" }
+    public var native_toolTitle_listTasks: String { "Wyświetl zadania" }
+    public var native_toolTitle_readTask: String { "Odczytaj zadanie" }
+    public var native_toolTitle_updateTask: String { "Zaktualizuj zadanie" }
+    public var native_toolTitle_completeTask: String { "Zakończ zadanie" }
+    public var native_toolTitle_removeTask: String { "Usuń zadanie" }
+    public var native_toolTitle_createGoal: String { "Utwórz cel" }
+    public var native_toolTitle_readGoal: String { "Odczytaj cel" }
+    public var native_toolTitle_updateGoal: String { "Zaktualizuj cel" }
+    public var native_toolTitle_clearGoal: String { "Wyczyść cel" }
+    public var native_toolTitle_createWorkspace: String { "Utwórz obszar roboczy" }
+    public var native_toolTitle_listWorkspaces: String { "Wyświetl obszary robocze" }
+    public var native_toolTitle_readWorkspace: String { "Odczytaj obszar roboczy" }
+    public var native_toolTitle_renameWorkspace: String { "Zmień nazwę obszaru roboczego" }
+    public var native_toolTitle_archiveWorkspace: String { "Zarchiwizuj obszar roboczy" }
+    public var native_toolTitle_readBranchMetadata: String { "Odczytaj metadane gałęzi" }
+    public var native_toolTitle_listProjects: String { "Wyświetl projekty" }
+    public var native_toolTitle_setProjectAvatar: String { "Ustaw awatar projektu" }
+    public var native_toolTitle_runWorkflow: String { "Uruchom przepływ pracy" }
+    public var native_toolTitle_listWorkflows: String { "Wyświetl przepływy pracy" }
+    public var native_toolTitle_checkWorkflow: String { "Sprawdź przepływ pracy" }
+    public var native_toolTitle_readWorkflowLogs: String { "Odczytaj logi przepływu pracy" }
+    public var native_toolTitle_waitForWorkflow: String { "Poczekaj na przepływ pracy" }
+    public var native_toolTitle_cancelWorkflow: String { "Anuluj przepływ pracy" }
+    public var native_toolTitle_resumeWorkflow: String { "Wznów przepływ pracy" }
+    public var native_toolTitle_wait: String { "Czekaj" }
+    public var native_toolTitle_waitUntil: String { "Czekaj do" }
+    public var native_toolTitle_scheduleMessage: String { "Zaplanuj wiadomość" }
+    public var native_toolTitle_listScheduledMessages: String { "Wyświetl zaplanowane wiadomości" }
+    public var native_toolTitle_cancelScheduledMessage: String { "Anuluj zaplanowaną wiadomość" }
+    public var native_toolTitle_readAnswer: String { "Odczytaj odpowiedź" }
+    public var native_toolTitle_cancelQuestion: String { "Anuluj pytanie" }
+    public var native_toolTitle_checkPresence: String { "Sprawdź obecność" }
+    public var native_toolTitle_listPresenceStates: String { "Wyświetl stany obecności" }
+    public var native_toolTitle_setPresence: String { "Ustaw obecność" }
+    public var native_toolTitle_listSecretReferences: String { "Wyświetl odwołania do sekretów" }
+    public var native_toolTitle_readSecretReference: String { "Odczytaj odwołanie do sekretu" }
+    public var native_toolTitle_createSecret: String { "Utwórz sekret" }
+    public var native_toolTitle_updateSecret: String { "Zaktualizuj sekret" }
+    public var native_toolTitle_attachSecret: String { "Dołącz sekret" }
+    public var native_toolTitle_detachSecret: String { "Odłącz sekret" }
+    public var native_toolTitle_listMcpServers: String { "Wyświetl serwery MCP" }
+    public var native_toolTitle_listMcpTools: String { "Wyświetl narzędzia MCP" }
+    public var native_toolTitle_listMcpResources: String { "Wyświetl zasoby MCP" }
+    public var native_toolTitle_listMcpResourceTemplates: String { "Wyświetl szablony zasobów MCP" }
+    public var native_toolTitle_listMcpPrompts: String { "Wyświetl prompty MCP" }
+    public var native_toolTitle_readMcpResource: String { "Odczytaj zasób MCP" }
+    public var native_toolTitle_readMcpPrompt: String { "Odczytaj prompt MCP" }
+    public var native_toolTitle_callMcpTool: String { "Wywołaj narzędzie MCP" }
+    public var native_toolTitle_configureMcpServer: String { "Skonfiguruj serwer MCP" }
+    public var native_toolTitle_reloadMcpServers: String { "Przeładuj serwery MCP" }
+    public var native_toolTitle_listSkills: String { "Wyświetl umiejętności" }
+    public var native_toolTitle_readSkill: String { "Odczytaj umiejętność" }
+    public var native_toolTitle_readTokenUsage: String { "Odczytaj zużycie tokenów" }
+    public var native_toolTitle_readAgentTreeUsage: String { "Odczytaj zużycie drzewa agentów" }
+    public var native_toolTitle_readAgentHistory: String { "Odczytaj historię agenta" }
+    public var native_toolTitle_createBot: String { "Utwórz bota" }
+    public var native_toolTitle_listBots: String { "Wyświetl boty" }
+    public var native_toolTitle_sendBotMessage: String { "Wyślij wiadomość do bota" }
+    public var native_toolTitle_setBotAvatar: String { "Ustaw awatar bota" }
+    public var native_toolTitle_generateImage: String { "Wygeneruj obraz" }
+    public var native_toolTitle_generateMusic: String { "Wygeneruj muzykę" }
+    public var native_toolTitle_analyzeMedia: String { "Przeanalizuj multimedia" }
+    public var native_toolTitle_runJavascript: String { "Uruchom JavaScript" }
+    public var native_toolTitle_runPython: String { "Uruchom Python" }
+    public var native_toolTitle_writeFile: String { "Zapisz plik" }
+    public var native_toolTitle_fetchUrl: String { "Pobierz URL" }
+    public var native_toolTitle_searchTheWeb: String { "Szukaj w internecie" }
+    public func native_failure_signedOut(product: String, command: String) -> String {
+        "\(product) nie jest zalogowany. Uruchom `\(command)` i spróbuj ponownie."
+    }
+    public func native_failure_authFailed(label: String) -> String {
+        "\(label) nie mógł się uwierzytelnić. Sprawdź ustawienia logowania i spróbuj ponownie."
+    }
+    public func native_failure_usageLimit(vendor: String) -> String {
+        "Osiągnięto limit użycia \(vendor)."
+    }
+    public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
+        "Osiągnięto limit użycia \(vendor) do \(until)."
+    }
+    public func native_failure_poolOut(pool: String) -> String {
+        "Wszystkie konta w „\(pool)” wyczerpały limit użycia."
+    }
+    public func native_failure_poolOutUntil(pool: String, until: String) -> String {
+        "Wszystkie konta w „\(pool)” wyczerpały limit użycia do \(until)."
+    }
+    public func native_failure_rateLimited(vendor: String) -> String {
+        "\(vendor) ogranicza liczbę żądań. Spróbuj ponownie za minutę."
+    }
+    public func native_failure_overloaded(vendor: String) -> String {
+        "\(vendor) jest teraz przeciążony. Spróbuj ponownie za chwilę."
+    }
+    public func native_failure_unreachable(vendor: String) -> String {
+        "Nie udało się połączyć z \(vendor). Sprawdź połączenie i spróbuj ponownie."
+    }
+    public func native_failure_tooLong(model: String) -> String {
+        "Ta rozmowa jest zbyt długa dla \(model), nawet po zresetowaniu."
+    }
+    public func native_failure_turnedOff(label: String) -> String {
+        "\(label) jest wyłączony. Włącz go w Ustawieniach i spróbuj ponownie."
+    }
+    public func native_failure_internal(detail: String) -> String {
+        "Coś poszło nie tak: \(detail)"
+    }
+    public func native_failure_tomorrowAt(time: String) -> String {
+        "jutro o \(time)"
+    }
+    public func native_failure_dayAt(day: String, time: String) -> String {
+        "\(day) o \(time)"
+    }
+    public func native_configurationChanges_providerChanged(from: String, to: String) -> String {
+        "Zmieniono wybór dostawcy: \(from) → \(to)"
+    }
+    public func native_cloudProviders_unreachable(vendor: String) -> String {
+        "Nie udało się połączyć z \(vendor). Spróbuj ponownie."
+    }
+    public func native_cloudProviders_refused(vendor: String) -> String {
+        "\(vendor) nie przyjął logowania. Spróbuj ponownie."
+    }
+    public func native_happyReferences_unavailableKind(kind: String) -> String {
+        "niedostępny element: \(kind)"
+    }
+    public func native_search_notJoined(kind: String) -> String {
+        "\(kind) · nie dołączono"
+    }
+    public func native_newSessionChoices_notSupportedBy(agent: String) -> String {
+        "Nieobsługiwane przez \(agent)"
+    }
+    public func native_newSessionScreenModel_ask(agent: String) -> String {
+        "Zapytaj \(agent)"
+    }
+    public func native_newSessionDraft_nameTooLong(max: Int) -> String {
+        Plural.polish(max, one: "Nazwa bota może mieć co najwyżej \(TextNumber.format(max, "pl")) znak", few: "Nazwa bota może mieć co najwyżej \(TextNumber.format(max, "pl")) znaki", many: "Nazwa bota może mieć co najwyżej \(TextNumber.format(max, "pl")) znaków", other: "Nazwa bota może mieć co najwyżej \(TextNumber.format(max, "pl")) znaku")
+    }
+    public func native_accountDetails_lastSeen(date: String) -> String {
+        "Ostatnio widziany: \(date)"
+    }
+    public func native_accountDetails_serverId(id: String) -> String {
+        "ID serwera: \(id)"
+    }
+    public func native_settingsPages_currentToken(fingerprint: String) -> String {
+        "Bieżący token \(fingerprint)"
+    }
+    public func native_sidebarArrangementStore_tooManySpaces(max: Int) -> String {
+        Plural.polish(max, one: "Maksymalna liczba Space na pasku bocznym: \(TextNumber.format(max, "pl")).", few: "Maksymalna liczba Space na pasku bocznym: \(TextNumber.format(max, "pl")).", many: "Maksymalna liczba Space na pasku bocznym: \(TextNumber.format(max, "pl")).", other: "Maksymalna liczba Space na pasku bocznym: \(TextNumber.format(max, "pl")).")
+    }
+    public func native_sidebarArrangementStore_tooManyWidgets(max: Int) -> String {
+        Plural.polish(max, one: "Maksymalna liczba przypiętych grup w Space: \(TextNumber.format(max, "pl")).", few: "Maksymalna liczba przypiętych grup w Space: \(TextNumber.format(max, "pl")).", many: "Maksymalna liczba przypiętych grup w Space: \(TextNumber.format(max, "pl")).", other: "Maksymalna liczba przypiętych grup w Space: \(TextNumber.format(max, "pl")).")
+    }
+    public func native_sidebarArrangementStore_tooManyPinned(max: Int) -> String {
+        Plural.polish(max, one: "Maksymalna liczba elementów w przypiętej grupie: \(TextNumber.format(max, "pl")).", few: "Maksymalna liczba elementów w przypiętej grupie: \(TextNumber.format(max, "pl")).", many: "Maksymalna liczba elementów w przypiętej grupie: \(TextNumber.format(max, "pl")).", other: "Maksymalna liczba elementów w przypiętej grupie: \(TextNumber.format(max, "pl")).")
+    }
+    public func native_newSessionSupport_starting(agent: String) -> String {
+        "Uruchamianie \(agent)…"
+    }
+    public func native_formPresentation_joinComputer(name: String) -> String {
+        "Działanie zablokowane: dołącz do prywatnego komputera „\(name)”"
+    }
+    public func native_formPresentation_needsUnlock(what: String) -> String {
+        "Działanie zablokowane: \(what) wymaga odblokowania"
+    }
+    public func native_formPresentation_byHappy(verb: String) -> String {
+        "\(verb) przez Happy"
+    }
+    public func native_formPresentation_canceledBecause(reason: String) -> String {
+        "Anulowano — \(reason)"
+    }
+    public func native_happyAgentChanges_showing(shown: Int, total: Int) -> String {
+        Plural.polish(total, one: "Wyświetlono \(TextNumber.format(shown, "pl")) z \(TextNumber.format(total, "pl")) zmienionego pliku. Otwórz obszar roboczy na komputerze, aby zobaczyć pełną listę.", few: "Wyświetlono \(TextNumber.format(shown, "pl")) z \(TextNumber.format(total, "pl")) zmienionych plików. Otwórz obszar roboczy na komputerze, aby zobaczyć pełną listę.", many: "Wyświetlono \(TextNumber.format(shown, "pl")) z \(TextNumber.format(total, "pl")) zmienionych plików. Otwórz obszar roboczy na komputerze, aby zobaczyć pełną listę.", other: "Wyświetlono \(TextNumber.format(shown, "pl")) z \(TextNumber.format(total, "pl")) zmienionego pliku. Otwórz obszar roboczy na komputerze, aby zobaczyć pełną listę.")
+    }
+    public func native_sessionDetails_tasks(running: Int, pending: Int) -> String {
+        "w toku: \(TextNumber.format(running, "pl")) · oczekujące: \(TextNumber.format(pending, "pl"))"
+    }
+    public var native_toolTitle_stoppingShell: String { "Zatrzymywanie powłoki" }
+    public func native_toolTitle_stoppingShellNamed(target: String) -> String {
+        "Zatrzymywanie powłoki (\(target))"
+    }
+    public var native_toolTitle_readingShell: String { "Odczytywanie wyniku powłoki" }
+    public func native_toolTitle_readingShellNamed(target: String) -> String {
+        "Odczytywanie wyniku powłoki (\(target))"
+    }
+    public var native_toolTitle_sendingShell: String { "Wysyłanie danych do powłoki" }
+    public func native_toolTitle_sendingShellNamed(target: String) -> String {
+        "Wysyłanie danych do powłoki (\(target))"
+    }
+    public var native_toolTitle_waitingShell: String { "Oczekiwanie na wynik powłoki" }
+    public func native_toolTitle_waitingShellNamed(target: String) -> String {
+        "Oczekiwanie na wynik powłoki (\(target))"
+    }
+    public func native_configurationChanges_model(from: String, to: String) -> String {
+        "Model \(from) → \(to)"
+    }
+    public func native_configurationChanges_account(from: String, to: String) -> String {
+        "Konto \(from) → \(to)"
+    }
+    public func native_configurationChanges_effort(from: String, to: String) -> String {
+        "Wysiłek \(from) → \(to)"
+    }
+    public func native_configurationChanges_permissions(from: String, to: String) -> String {
+        "Uprawnienia \(from) → \(to)"
+    }
+    public func native_configurationChanges_speed(from: String, to: String) -> String {
+        "Szybkość \(from) → \(to)"
+    }
+    public func native_accountDetails_registered(date: String) -> String {
+        "Zarejestrowano: \(date)"
+    }
+    public func native_accountDetails_token(fingerprint: String) -> String {
+        "Token: \(fingerprint)"
+    }
+    public func native_formPresentation_byPerson(verb: String, name: String) -> String {
+        "\(verb) przez \(name)"
+    }
+    public func native_sessionDetails_subagents(running: Int, queued: Int) -> String {
+        "uruchomione: \(TextNumber.format(running, "pl")) · w kolejce: \(TextNumber.format(queued, "pl"))"
+    }
+    public func native_sessionDetails_running(count: Int) -> String {
+        "uruchomione: \(TextNumber.format(count, "pl"))"
+    }
+    public var native_turns_kindExplore: String { "Przeglądanie" }
+    public var native_turns_kindType: String { "Pisanie" }
+    public var native_turns_kindWait: String { "Oczekiwanie" }
+    public var native_turns_kindCreate: String { "Tworzenie" }
+    public var native_turns_kindUpdate: String { "Aktualizacja" }
+    public func native_turns_kindsMore(count: Int) -> String {
+        Plural.polish(count, one: "+\(TextNumber.format(count, "pl")) więcej", few: "+\(TextNumber.format(count, "pl")) więcej", many: "+\(TextNumber.format(count, "pl")) więcej", other: "+\(TextNumber.format(count, "pl")) więcej")
+    }
+    public var native_library_add: String { "Dodaj" }
+    public var native_messaging_reload: String { "Wczytaj ponownie" }
+    public var native_chat_saveFailed: String { "Nie udało się zapisać wiadomości. Tekst i załączniki nadal tu są." }
+    public var native_settings_hideProjects: String { "Ukryj projekty" }
+    public var native_chat_scrollToBottom: String { "Przewiń na dół" }
+    public var native_chat_imageLabel: String { "Obraz" }
+    public func native_pipelineRun_nodeOf(node: String, run: String) -> String {
+        "Węzeł \(node) z \(run)"
+    }
+    public func native_pipelineRun_nodeOfParent(node: String) -> String {
+        "Węzeł \(node) z uruchomienia nadrzędnego"
+    }
+    public var native_happyCalls_micOff: String { "Dostęp do mikrofonu jest wyłączony. Włącz go w Ustawieniach." }
+    public var native_happyCalls_micUnavailable: String { "Mikrofon niedostępny. Spróbuj ponownie." }
+    public var native_pairing_title: String { "Połącz komputer" }
+    public var native_pairing_question: String { "Czy na komputerze widać te same cztery emoji w tej samej kolejności?" }
+    public var native_pairing_waiting: String { "Oczekiwanie na komputer…" }
+    public var native_pairing_waitingShort: String { "Oczekiwanie" }
+    public var native_pairing_dontMatch: String { "Nie pasują" }
+    public var native_pairing_emojiMatch: String { "Emoji pasują" }
+    public var native_pairing_connecting: String { "Łączenie z komputerem…" }
+    public var native_pairing_onlyIfMatch: String { "Paruj tylko wtedy, gdy wszystkie cztery pasują." }
+    public func native_pairing_emojiLabel(emoji: String) -> String {
+        "Emoji weryfikacyjne: \(emoji)"
+    }
+    public var native_pairing_couldNotPair: String { "Nie udało się sparować" }
+    public var native_language_system: String { "Systemowy" }
+    public func native_language_systemFooter(language: String) -> String {
+        "Zgodnie z językiem urządzenia: \(language)."
+    }
+    public var native_language_description: String { "Wybierz język używany przez Happy na tym telefonie. Wybór jest też zapisywany na Twoim koncie, więc Happy na innych urządzeniach może go zastosować." }
+    public func native_modelLook_triangles(count: Int) -> String {
+        Plural.polish(count, one: "\(TextNumber.format(count, "pl")) trójkąt", few: "\(TextNumber.format(count, "pl")) trójkąty", many: "\(TextNumber.format(count, "pl")) trójkątów", other: "\(TextNumber.format(count, "pl")) trójkąta")
+    }
+    public func native_modelLook_points(count: Int) -> String {
+        Plural.polish(count, one: "\(TextNumber.format(count, "pl")) punkt", few: "\(TextNumber.format(count, "pl")) punkty", many: "\(TextNumber.format(count, "pl")) punktów", other: "\(TextNumber.format(count, "pl")) punktu")
+    }
+    public func native_modelLook_segments(count: Int) -> String {
+        Plural.polish(count, one: "\(TextNumber.format(count, "pl")) segment", few: "\(TextNumber.format(count, "pl")) segmenty", many: "\(TextNumber.format(count, "pl")) segmentów", other: "\(TextNumber.format(count, "pl")) segmentu")
+    }
+    public func native_monitor_uptimeDays(days: Int, hours: Int) -> String {
+        "\(TextNumber.format(days, "pl")) d \(TextNumber.format(hours, "pl")) godz."
+    }
+    public func native_monitor_uptimeHours(hours: Int, minutes: Int) -> String {
+        "\(TextNumber.format(hours, "pl")) godz. \(TextNumber.format(minutes, "pl")) min"
+    }
+    public func native_models3d_label(name: String) -> String {
+        "Model 3D \(name)"
+    }
 }

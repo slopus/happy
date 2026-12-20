@@ -18,13 +18,13 @@ public struct ConversationRow: Equatable, Sendable, Identifiable {
             var row = ConversationRow(id: message.id, kind: .event, heading: "", text: "")
             switch message {
             case .userText(let value):
-                row.kind = .user; row.heading = value.author?.name ?? "You"
+                row.kind = .user; row.heading = value.author?.name ?? L.native_conversationPresentation_you
                 row.text = value.displayText ?? value.text
                 row.localID = value.localId
                 row.delivery = value.localId.flatMap { snapshot.delivery[$0] }
             case .agentText(let value):
                 row.kind = value.isThinking ? .thinking : .agent
-                row.heading = value.isThinking ? "Thinking" : "Agent"
+                row.heading = value.isThinking ? L.native_conversationPresentation_thinking : L.native_conversationPresentation_agent
                 row.text = value.text
             case .toolCall(let value):
                 row.kind = .tool
@@ -36,11 +36,11 @@ public struct ConversationRow: Equatable, Sendable, Identifiable {
                 switch value.event {
                 case .message(let text): row.text = text
                 case .modeSwitch(let mode): row.text = "Mode: \(mode)"
-                case .limitReached: row.text = "Usage limit reached"
+                case .limitReached: row.text = L.native_conversationPresentation_usageLimitReached
                 default: break
                 }
             case .unsupported:
-                row.kind = .unsupported; row.text = "Unsupported message"
+                row.kind = .unsupported; row.text = L.native_conversationPresentation_unsupportedMessage
             }
             return row
         }.filter { !$0.text.isEmpty || !$0.heading.isEmpty }

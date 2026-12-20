@@ -141,9 +141,9 @@ public enum BotName {
     /// Why a name is refused, or nil.
     public static func problem(_ name: String) -> String? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "Give the bot a name" }
-        if trimmed.utf16.count > maxLength { return "A bot's name is at most \(maxLength) characters" }
-        if trimmed.unicodeScalars.contains(where: isControl) { return "A bot's name cannot contain line breaks or control characters" }
+        if trimmed.isEmpty { return L.native_newSessionDraft_giveTheBotA }
+        if trimmed.utf16.count > maxLength { return L.native_newSessionDraft_nameTooLong(max: maxLength) }
+        if trimmed.unicodeScalars.contains(where: isControl) { return L.native_newSessionDraft_aBotsNameCannot }
         return nil
     }
 

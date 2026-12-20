@@ -5,11 +5,11 @@ public enum ConnectionStatus: String, Codable, Sendable {
     case connecting, connected, retrying, paused, revoked
     public var title: String {
         switch self {
-        case .connecting: "Connecting"
-        case .connected: "Connected"
-        case .retrying: "Reconnecting"
-        case .paused: "Paused"
-        case .revoked: "Pair again"
+        case .connecting: L.native_agentConnectionStorage_connecting
+        case .connected: L.native_agentConnectionStorage_connected
+        case .retrying: L.native_agentConnectionStorage_reconnecting
+        case .paused: L.native_agentConnectionStorage_paused
+        case .revoked: L.native_agentConnectionStorage_pairAgain
         }
     }
 }

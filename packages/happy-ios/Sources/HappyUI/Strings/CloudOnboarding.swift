@@ -227,7 +227,7 @@ extension Strings {
             Promotion.Perk(emoji: "🎙️", title: L.native_cloudOnboarding_text_11, detail: L.native_cloudOnboarding_text_12),
         ] }
         /// Use the available reward's amount and expiry, not the server headline.
-        static func cardBonus(_ reward: Promotion.Reward, locale: Locale = .current) -> (title: String, body: String) {
+        static func cardBonus(_ reward: Promotion.Reward, locale: Locale = AppLocalization.locale) -> (title: String, body: String) {
             let exponent = Payments.exponent(reward.credit.currency)
             var unit: Int64 = 1
             for _ in 0..<exponent { unit *= 10 }
@@ -251,11 +251,11 @@ extension Strings {
                 : L.native_cloudOnboarding_creditBody_2
         }
         /// "Add $10": the amount chosen, whole where it is.
-        static func addCredit(_ amount: Money, locale: Locale = .current) -> String {
+        static func addCredit(_ amount: Money, locale: Locale = AppLocalization.locale) -> String {
             L.native_cloudOnboarding_addCredit + amountText(amount, locale: locale)
         }
         /// "$10", or "$12.50" where it isn't whole.
-        static func amountText(_ amount: Money, locale: Locale = .current) -> String {
+        static func amountText(_ amount: Money, locale: Locale = AppLocalization.locale) -> String {
             var unit: Int64 = 1
             for _ in 0..<Payments.exponent(amount.currency) { unit *= 10 }
             return Payments.text(amount, whole: amount.minor % unit == 0, locale: locale)

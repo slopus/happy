@@ -89,13 +89,13 @@ public final class SettingsAppearanceViewController: UIViewController {
             },
         ]))
 
-        sections.append(ItemGroupView(title: Strings.SettingsLanguage.title, footer: Strings.SettingsLanguage.description, rows: [
+        sections.append(ItemGroupView(title: Strings.SettingsLanguage.title, footer: L.native_language_description, rows: [
             ItemRowView(
                 title: Strings.SettingsLanguage.currentLanguage,
                 detail: AppLanguage.displayText(
-                    preferred: settings.preferredLanguage,
+                    preferred: AppLanguage.preferred(deviceChoice: AppLanguage.deviceChoice(), account: settings.preferredLanguage),
                     deviceLanguages: Locale.preferredLanguages,
-                    automatic: Strings.SettingsLanguage.automatic
+                    automatic: L.native_language_system
                 ),
                 icon: ItemIcon(.ionicons("language-outline"), tint: Palette.iconBlue)
             ) { [weak self] in

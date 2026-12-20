@@ -69,7 +69,7 @@ final class ModelViewController: UIViewController {
         view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "model-viewer"
         stage.isHidden = true
-        stage.accessibilityLabel = "3D model \(name)"
+        stage.accessibilityLabel = L.native_models3d_label(name: name)
         view.addSubview(stage)
         notice.font = Fonts.ui(.regular, size: 15)
         notice.textColor = UIColor(Palette.textSecondary)

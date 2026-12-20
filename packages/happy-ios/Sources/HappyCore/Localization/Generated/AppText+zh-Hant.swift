@@ -5680,4 +5680,660 @@ extension TraditionalChineseText {
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 人")
     }
+    public var native_todoLibrary_theComputerRefusedIt: String { "電腦拒絕了這項操作。" }
+    public var native_modelLook_original: String { "原始" }
+    public var native_modelLook_clay: String { "黏土" }
+    public var native_modelLook_wireframe: String { "線框" }
+    public var native_modelLook_normals: String { "法線" }
+    public var native_modelLook_studio: String { "攝影棚" }
+    public var native_modelLook_soft: String { "柔和" }
+    public var native_modelLook_dramatic: String { "戲劇" }
+    public var native_modelLook_rim: String { "輪廓光" }
+    public var native_modelLook_headlight: String { "頭燈" }
+    public var native_modelLook_none: String { "無" }
+    public var native_modelLook_sky: String { "天空" }
+    public var native_modelLook_sunset: String { "日落" }
+    public var native_modelLook_dusk: String { "黃昏" }
+    public var native_modelLook_paper: String { "紙張" }
+    public var native_messagingRules_you: String { "你" }
+    public var native_messagingRules_someone: String { "某人" }
+    public var native_messagingRules_joinedTheServer: String { " 加入了伺服器。" }
+    public var native_messagingRules_leftTheServer: String { " 離開了伺服器。" }
+    public var native_messagingRows_channels: String { "頻道" }
+    public var native_messagingRows_directMessages: String { "私訊" }
+    public var native_searchShown_todoList: String { "待辦清單" }
+    public var native_searchShown_document: String { "文件" }
+    public var native_searchShown_calendar: String { "行事曆" }
+    public var native_searchShown_vault: String { "保管庫" }
+    public var native_searchShown_systemMonitor: String { "系統監控" }
+    public var native_searchShown_chat: String { "對話" }
+    public var native_searchShown_artifact: String { "成品" }
+    public var native_searchShown_bot: String { "機器人" }
+    public var native_searchShown_task: String { "任務" }
+    public var native_searchShown_shared: String { "共用" }
+    public var native_searchShown_markdown: String { "Markdown" }
+    public var native_searchShown_webPage: String { "網頁" }
+    public var native_searchShown_image: String { "圖片" }
+    public var native_searchShown_imageSeries: String { "圖片系列" }
+    public var native_searchShown_video: String { "影片" }
+    public var native_searchShown_file: String { "檔案" }
+    public var native_searchShown_genUi: String { "Gen UI" }
+    public var native_searchShown_subtask: String { "子任務" }
+    public var native_searchShown_automaton: String { "Automaton" }
+    public var native_searchShown_done: String { "完成" }
+    public var native_searchShown_agent: String { "代理" }
+    public var native_searchShown_spaceJoined: String { "空間 · 已加入" }
+    public var native_searchShown_space: String { "空間" }
+    public var native_searchShown_archived: String { "已封存" }
+    public var native_searchShown_draft: String { "草稿" }
+    public var native_searchShown_notJoined: String { "未加入" }
+    public var native_searchShown_directMessage: String { "私訊" }
+    public var native_searchShown_channel: String { "頻道" }
+    public var native_chatPrefill_changeYourNameTo: String { "將你的名稱改為 " }
+    public var native_chatPrefill_changeYourAvatarTo: String { "將你的大頭貼改為 " }
+    public var native_chatPrefill_createABotThat: String { "建立一個機器人，可以 " }
+    public var native_chatPrefill_createAnAutomationThat: String { "建立一個自動化，可以 " }
+    public var native_failure_somethingWentWrong: String { "發生錯誤。" }
+    public var native_references_anAgentYouDont: String { "你無權存取的代理" }
+    public var native_references_untitledArtifact: String { "未命名的成品" }
+    public var native_references_subagent: String { "子代理" }
+    public var native_toolFields_command: String { "指令" }
+    public var native_toolFields_file: String { "檔案" }
+    public var native_toolFields_folder: String { "資料夾" }
+    public var native_toolFields_path: String { "路徑" }
+    public var native_toolFields_workingDirectory: String { "工作目錄" }
+    public var native_toolFields_url: String { "URL" }
+    public var native_toolFields_linesAfter: String { "之後的行數" }
+    public var native_toolFields_linesBefore: String { "之前的行數" }
+    public var native_toolFields_contextLines: String { "上下文行數" }
+    public var native_toolFields_ignoreCase: String { "忽略大小寫" }
+    public var native_toolFields_lineNumbers: String { "行號" }
+    public var native_toolFields_timeoutMs: String { "逾時（毫秒）" }
+    public var native_toolFields_timeout: String { "逾時" }
+    public var native_toolFields_agent: String { "代理" }
+    public var native_toolFields_task: String { "任務" }
+    public var native_toolFields_subagentType: String { "子代理類型" }
+    public var native_toolFields_effort: String { "工作量" }
+    public var native_toolFields_inBackground: String { "在背景執行" }
+    public var native_toolFields_replaceAll: String { "全部取代" }
+    public var native_toolFields_output: String { "輸出" }
+    public var native_toolFields_limit: String { "上限" }
+    public var native_toolFields_terminal: String { "終端機" }
+    public var native_toolFields_query: String { "查詢" }
+    public var native_toolFields_searched: String { "已搜尋" }
+    public var native_toolFields_web: String { "網路" }
+    public var native_toolFields_model: String { "模型" }
+    public var native_toolFields_before: String { "之前" }
+    public var native_toolFields_after: String { "之後" }
+    public var native_toolFields_files: String { "檔案" }
+    public var native_toolFields_title: String { "標題" }
+    public var native_toolFields_type: String { "類型" }
+    public var native_toolFields_version: String { "版本" }
+    public var native_toolFields_summary: String { "摘要" }
+    public var native_models_regular: String { "一般" }
+    public var native_models_fast: String { "快速" }
+    public var native_models_ultrafast: String { "極速" }
+    public var native_models_off: String { "關閉" }
+    public var native_models_minimal: String { "最低" }
+    public var native_models_low: String { "低" }
+    public var native_models_medium: String { "中" }
+    public var native_models_high: String { "高" }
+    public var native_models_extraHigh: String { "特高" }
+    public var native_models_maximum: String { "最高" }
+    public var native_models_ultra: String { "超高" }
+    public var native_configurationChanges_accountChanged: String { "帳號已變更" }
+    public var native_configurationChanges_none: String { "無" }
+    public var native_configurationChanges_minimal: String { "最低" }
+    public var native_configurationChanges_low: String { "低" }
+    public var native_configurationChanges_medium: String { "中" }
+    public var native_configurationChanges_high: String { "高" }
+    public var native_configurationChanges_extraHigh: String { "特高" }
+    public var native_configurationChanges_maximum: String { "最高" }
+    public var native_configurationChanges_ultra: String { "超高" }
+    public var native_configurationChanges_persistent: String { "持續" }
+    public var native_configurationChanges_fullAccess: String { "完整存取" }
+    public var native_configurationChanges_auto: String { "自動" }
+    public var native_configurationChanges_default: String { "預設" }
+    public var native_configurationChanges_fast: String { "快速" }
+    public var native_cloudProviders_openaiApiKey: String { "OpenAI API 金鑰" }
+    public var native_cloudProviders_anthropicApiKey: String { "Anthropic API 金鑰" }
+    public var native_cloudProviders_credential: String { "憑證" }
+    public var native_cloudProviders_theSignInCode: String { "登入碼已過期。請重新開始。" }
+    public var native_cloudProviders_theSignInWas: String { "登入已在供應商的頁面上被拒絕。" }
+    public var native_cloudProviders_youNoLongerHave: String { "你已不再有新增此供應商的權限。" }
+    public var native_cloudProviders_theServerRestartedDuring: String { "伺服器在登入期間重新啟動。請重新開始。" }
+    public var native_cloudProviders_theSignInIs: String { "此登入屬於另一個連線。請先完成或取消，再選擇其他連線。" }
+    public var native_happyReferences_anUnavailableReference: String { "無法使用的參照" }
+    public var native_happyReferences_settings: String { "設定" }
+    public var native_happyReferences_spacePreview: String { "空間預覽" }
+    public var native_happyReferences_space: String { "空間" }
+    public var native_conversation_newerMessages: String { "較新的訊息" }
+    public var native_conversation_couldNotOpenThis: String { "無法在此裝置上開啟這個對話。" }
+    public var native_conversation_couldNotSaveThis: String { "無法在此裝置上儲存這則訊息。請在有可用儲存空間時重試。" }
+    public var native_conversation_couldNotSaveThis_2: String { "無法在此裝置上儲存這則訊息。" }
+    public var native_conversation_couldNotSaveThis_3: String { "無法在此裝置上儲存這個對話。" }
+    public var native_search_space: String { "空間" }
+    public var native_search_taskYouHaveNot: String { "你尚未加入的任務" }
+    public var native_search_spaceJoined: String { "空間 · 已加入" }
+    public var native_machineChoice_unknownMachine: String { "未知的裝置" }
+    public var native_newSessionChoices_project: String { "專案" }
+    public var native_newSessionChoices_noWorktree: String { "無 Worktree" }
+    public var native_newSessionChoices_createNewWorkspace: String { "建立新工作區" }
+    public var native_newSessionChoices_createNewWorktree: String { "建立新 Worktree" }
+    public var native_newSessionChoices_main: String { "主要" }
+    public var native_newSessionChoices_nameYourBot: String { "為你的機器人命名" }
+    public var native_newSessionChoices_askClaudeCode: String { "詢問 Claude Code" }
+    public var native_newSessionChoices_askCodex: String { "詢問 Codex" }
+    public var native_newSessionChoices_pleaseSelectAMachine: String { "請選擇一個裝置" }
+    public var native_newSessionChoices_thisSessionsComputerIs: String { "此工作階段的電腦未註冊到這個帳號，因此無法在其上啟動工作階段。請確認該電腦上的 Happy 正在執行，且已登入此帳號。" }
+    public var native_newSessionChoices_happyAgentIsNot: String { "這台電腦上的 Happy Agent 未在執行" }
+    public var native_newSessionChoices_happyCliIsNot: String { "你的電腦上沒有可用的 Happy CLI。請在電腦上執行 `happy daemon start`，然後再試一次。" }
+    public var native_newSessionChoices_machineIsOffline: String { "裝置離線" }
+    public var native_newSessionChoices_happyCliIsOffline: String { "你的電腦上的 Happy CLI 已離線。請在電腦上執行 `happy daemon start`，然後再試一次。" }
+    public var native_newSessionChoices_thisMachineCannotStart: String { "此裝置無法啟動 Happy 代理工作階段" }
+    public var native_newSessionChoices_happyAgentOnThis: String { "這台電腦上的 Happy Agent 尚無法建立機器人。請更新後再試一次。" }
+    public var native_newSessionChoices_happyAgentOnThis_2: String { "這台電腦上的 Happy Agent 尚無法建立任務。請更新後再試一次。" }
+    public var native_newSessionChoices_theSelectedAgentConfiguration: String { "所選的代理設定無法使用" }
+    public var native_newSessionChoices_onlyHappyAgentKnows: String { "只有 Happy Agent 知道此專案的位置，因此其他 harness 無法開啟。請將 harness 切換回 Happy Agent，或選擇專案的資料夾。" }
+    public var native_newSessionChoices_theSelectedWorkspaceIs: String { "所選的工作區無法使用" }
+    public var native_sessionStarter_failedToCreateWorktree: String { "無法建立 Worktree" }
+    public var native_sessionStarter_theSessionWasCreated: String { "工作階段已建立，但仍在同步中，應該很快就會出現。" }
+    public var native_sessionStarter_failedToStartSession: String { "無法啟動工作階段" }
+    public var native_rigSessionCreation_thisMachineIsNot: String { "此裝置無法用於建立 Rig 工作階段。" }
+    public var native_rigSessionCreation_aRigSessionDirectory: String { "必須提供 Rig 工作階段的目錄。" }
+    public var native_rigSessionCreation_aRigClientRequest: String { "必須提供 Rig 用戶端請求 ID。" }
+    public var native_rigSessionCreation_theSelectedRigModel: String { "所選的 Rig 模型無法使用。" }
+    public var native_rigSessionCreation_theSelectedRigPermission: String { "所選的 Rig 權限模式無法使用。" }
+    public var native_rigSessionCreation_theSelectedRigReasoning: String { "所選的 Rig 推理等級不適用於此模型。" }
+    public var native_rigSessionCreation_theSelectedHappyAgent: String { "所選的 Happy Agent 工作區已無法使用。" }
+    public var native_worktrees_notAGitRepository: String { "不是 Git 儲存庫" }
+    public var native_worktrees_failedToConnectTo: String { "無法連線到裝置" }
+    public var native_worktrees_failedToCreateWorktree: String { "無法建立 Worktree" }
+    public var native_newSessionScreenModel_selectMachine: String { "選擇裝置" }
+    public var native_newSessionScreenModel_project: String { "專案" }
+    public var native_newSessionScreenModel_createNew: String { "建立新項目" }
+    public var native_newSessionScreenModel_newWorktree: String { "新 Worktree" }
+    public var native_newSessionScreenModel_main: String { "主要" }
+    public var native_newSessionScreenModel_noWorktree: String { "無 Worktree" }
+    public var native_newSessionScreenModel_askCodex: String { "詢問 Codex" }
+    public var native_newSessionDraft_giveTheBotA: String { "為機器人取個名稱" }
+    public var native_newSessionDraft_aBotsNameCannot: String { "機器人名稱不可包含換行或控制字元" }
+    public var native_sessionActions_happyAgentOnThis: String { "這台電腦上的 Happy Agent 尚無法離開任務。請更新後再試一次。" }
+    public var native_sessionReadiness_theMessageWasNot: String { "訊息未傳送：此工作階段尚未完成同步。請再試一次。" }
+    public var native_accountDetails_otherDeviceOrStale: String { "其他裝置或過期的註冊" }
+    public var native_agentDefaults_auto: String { "自動" }
+    public var native_agentDefaults_asksWhenUnsure: String { "不確定時詢問" }
+    public var native_agentDefaults_edits: String { "編輯" }
+    public var native_agentDefaults_editsNoAsking: String { "編輯，不詢問" }
+    public var native_agentDefaults_plan: String { "計畫" }
+    public var native_agentDefaults_planFirst: String { "先規劃" }
+    public var native_agentDefaults_neverAsks: String { "從不詢問" }
+    public var native_agentDefaults_default: String { "預設" }
+    public var native_agentDefaults_harnessSetting: String { "harness 設定" }
+    public var native_agentDefaults_workspace: String { "工作區" }
+    public var native_agentDefaults_sandboxedCanEscalate: String { "沙箱化，可升級權限" }
+    public var native_agentDefaults_read: String { "讀取" }
+    public var native_agentDefaults_noWrites: String { "不可寫入" }
+    public var native_agentDefaults_fullAccess: String { "完整存取" }
+    public var native_agentDefaults_codexSetting: String { "Codex 設定" }
+    public var native_agentDefaults_notApplied: String { "未套用" }
+    public var native_agentDefaults_agySandbox: String { "agy 沙箱" }
+    public var native_agentDefaults_mostCapable: String { "能力最強" }
+    public var native_agentDefaults_latestMostCapable: String { "最新且能力最強" }
+    public var native_agentDefaults_defaultModel: String { "預設模型" }
+    public var native_agentDefaults_customModel: String { "自訂模型" }
+    public var native_agentDefaults_savedModel: String { "已儲存的模型" }
+    public var native_settingsPages_loading: String { "載入中" }
+    public var native_settingsPages_unavailable: String { "無法使用" }
+    public var native_settingsPages_allowed: String { "已允許" }
+    public var native_settingsPages_denied: String { "已拒絕" }
+    public var native_settingsPages_notRequested: String { "尚未要求" }
+    public var native_settingsPages_checkingPushNotificationPermissions: String { "正在檢查此裝置的推播通知權限。" }
+    public var native_settingsPages_pushNotificationPermissionsAre: String { "推播通知權限僅能在行動裝置上管理。" }
+    public var native_settingsPages_thisDeviceCanReceive: String { "此裝置可以接收推播通知。" }
+    public var native_settingsPages_theSystemPromptCan: String { "仍可從 App 再次顯示系統提示。" }
+    public var native_settingsPages_iosHasStoppedPrompting: String { "iOS 已停止提示。請開啟系統設定以重新啟用通知。" }
+    public var native_settingsPages_pushNotificationPermissionsAre_2: String { "推播通知權限僅適用於 iPhone 和 Android。" }
+    public var native_settingsPages_showsTheSystemPrompt: String { "若 iOS 仍允許，將再次顯示系統提示。" }
+    public var native_settingsPages_opensSystemSettingsWhen: String { "當 iOS 不會再次提示時，開啟系統設定。" }
+    public var native_settingsPages_fetchesTheCurrentExpo: String { "取得目前的 Expo 權杖並重新註冊。" }
+    public var native_sidebarArrangementRows_pinnedIcons: String { "固定的圖示" }
+    public var native_sidebarArrangementRows_pinnedList: String { "固定的列表" }
+    public var native_sidebarRows_untitled: String { "未命名" }
+    public var native_sidebarRows_inbox: String { "收件匣" }
+    public var native_sidebarRows_activity: String { "動態" }
+    public var native_sidebarRows_artifacts: String { "成品" }
+    public var native_sidebarRows_automations: String { "Automations" }
+    public var native_sidebarRows_plugins: String { "外掛程式" }
+    public var native_sidebarRows_pipelines: String { "管線" }
+    public var native_sidebarRows_bots: String { "機器人" }
+    public var native_sidebarRows_tasks: String { "任務" }
+    public var native_sidebarRows_recent: String { "最近" }
+    public var native_sidebarRows_projects: String { "專案" }
+    public var native_sidebarRows_space: String { "空間" }
+    public var native_sidebarRows_automaton: String { "Automaton" }
+    public var native_syncEngine_couldNotOpenThis: String { "無法在此裝置上開啟這個連線。" }
+    public var native_syncEngine_yourSignInTo: String { "你在此伺服器上的登入已結束。請重新登入。" }
+    public var native_syncEngine_thisDeviceWasDisconnected: String { "此裝置已中斷連線。請重新配對。" }
+    public var native_syncEngine_thisConnectionBelongsTo: String { "此連線屬於另一個人。請重新配對。" }
+    public var native_sidebarArrangementStore_aSidebarKeepsAt: String { "側邊欄至少要保留一個空間。" }
+    public var native_sidebarArrangementStore_theSidebarCouldNot: String { "無法變更側邊欄。" }
+    public var native_agentConnectionStorage_connecting: String { "正在連線" }
+    public var native_agentConnectionStorage_connected: String { "已連線" }
+    public var native_agentConnectionStorage_reconnecting: String { "正在重新連線" }
+    public var native_agentConnectionStorage_paused: String { "已暫停" }
+    public var native_agentConnectionStorage_pairAgain: String { "重新配對" }
+    public var native_modelModeOptions_default: String { "預設" }
+    public var native_modelModeOptions_claudesDefault: String { "Claude 的預設值" }
+    public var native_modelModeOptions_customModel: String { "自訂模型" }
+    public var native_modelModeOptions_savedModel: String { "已儲存的模型" }
+    public var native_modelModeOptions_defaultModel: String { "預設模型" }
+    public var native_modelModeOptions_unavailableInTheCurrent: String { "在目前的 Happy 模式目錄中無法使用" }
+    public var native_composerAutocomplete_compactTheConversationHistory: String { "壓縮對話記錄" }
+    public var native_composerAutocomplete_clearTheConversation: String { "清除對話" }
+    public var native_composerAutocomplete_setASessionGoal: String { "設定工作階段目標" }
+    public var native_composerAutocomplete_showConnectedMcpServers: String { "顯示已連線的 MCP 伺服器" }
+    public var native_composerAutocomplete_showAvailableSkills: String { "顯示可用的技能" }
+    public var native_composerAutocomplete_showAvailableCommands: String { "顯示可用的指令" }
+    public var native_composerAutocomplete_resetTheSession: String { "重設工作階段" }
+    public var native_composerAutocomplete_exportConversation: String { "匯出對話" }
+    public var native_composerAutocomplete_showDebugInformation: String { "顯示除錯資訊" }
+    public var native_composerAutocomplete_showConnectionStatus: String { "顯示連線狀態" }
+    public var native_composerAutocomplete_stopCurrentOperation: String { "停止目前的操作" }
+    public var native_composerAutocomplete_abortCurrentOperation: String { "中止目前的操作" }
+    public var native_composerAutocomplete_cancelCurrentOperation: String { "取消目前的操作" }
+    public var native_chatHistory_couldNotLoadMessages: String { "無法載入訊息。請再試一次。" }
+    public var native_conversationPresentation_you: String { "你" }
+    public var native_conversationPresentation_thinking: String { "思考中" }
+    public var native_conversationPresentation_agent: String { "代理" }
+    public var native_conversationPresentation_usageLimitReached: String { "已達用量上限" }
+    public var native_conversationPresentation_unsupportedMessage: String { "不支援的訊息" }
+    public var native_happyCallsStore_thisCallHasEnded: String { "此通話已結束。" }
+    public var native_happyCallsStore_youreNoLongerIn: String { "你已不在此通話中。" }
+    public var native_happyCallsStore_thisServerDoesntOffer: String { "此伺服器不提供通話功能。" }
+    public var native_happyCallsStore_thisChannelIsArchived: String { "此頻道已封存，因此無法通話。" }
+    public var native_happyCallsStore_theCallCouldntBe: String { "無法接通通話。請再試一次。" }
+    public var native_happyCallsStore_voiceCallsAreTurned: String { "此伺服器已關閉語音通話。" }
+    public var native_happyCallsStore_thisCallIsntHere: String { "此通話已不存在。" }
+    public var native_pendingChatLaunch_thisChatIsNo: String { "此對話已不再等待啟動" }
+    public var native_newSessionSupport_creatingWorkspace: String { "正在建立工作區…" }
+    public var native_newSessionSupport_creatingWorktree: String { "正在建立 Worktree…" }
+    public var native_newSessionSupport_creatingBot: String { "正在建立機器人…" }
+    public var native_newSessionSupport_creatingTask: String { "正在建立任務…" }
+    public var native_newSessionSupport_openingBot: String { "正在開啟機器人…" }
+    public var native_newSessionSupport_openingTask: String { "正在開啟任務…" }
+    public var native_newSessionSupport_openingSession: String { "正在開啟工作階段…" }
+    public var native_machineActions_failedToSpawnSession: String { "無法產生工作階段" }
+    public var native_machineActions_theMachineAnsweredWith: String { "裝置的回應內容 Happy 無法讀取。" }
+    public var native_machineActions_failedToListRewind: String { "無法列出回溯點" }
+    public var native_machineActions_failedToListCodex: String { "無法列出 Codex 回溯點" }
+    public var native_machineActions_failedToForkSession: String { "無法分叉工作階段" }
+    public var native_machineActions_failedToForkCodex: String { "無法分叉 Codex 執行緒" }
+    public var native_gitPreview_happyAgentReturnedAn: String { "Happy Agent 傳回了無效的 Git 狀態。" }
+    public var native_gitPreview_happyAgentReturnedAn_2: String { "Happy Agent 傳回了無效的檔案回應。" }
+    public var native_gitPreview_thisFileHasUnresolved: String { "此檔案有未解決的衝突，無法預覽。" }
+    public var native_gitPreview_submoduleChangesCannotBe: String { "無法預覽子模組的變更。" }
+    public var native_gitPreview_thisFileChangedType: String { "此檔案的類型已變更，無法預覽。" }
+    public var native_gitPreview_thisFileHasNo: String { "此檔案沒有可讀取的比較端。" }
+    public var native_gitPreview_binaryFileChangesCannot: String { "無法預覽二進位檔案的變更。" }
+    public var native_gitPreview_imageContentIsEmpty: String { "圖片內容為空。" }
+    public var native_gitPreview_thisFileIsNot: String { "此檔案不是有效的 UTF-8 文字。" }
+    public var native_gitPreview_thisFileContainsBinary: String { "此檔案含有二進位資料，無法以文字顯示。" }
+    public var native_gitPreview_thisFileHasToo: String { "此檔案的行數過多，無法在此預覽。" }
+    public var native_workspaceChanges_thisFileIsToo: String { "此檔案過大，無法在手機上預覽。" }
+    public var native_pluginStore_installed: String { "已安裝" }
+    public var native_pluginStore_madeByYourTeam: String { "由你的團隊製作" }
+    public var native_pluginStore_results: String { "結果" }
+    public var native_pluginStore_morePlugins: String { "更多外掛程式" }
+    public var native_pluginStore_allPlugins: String { "所有外掛程式" }
+    public var native_pluginStore_madeBy: String { "製作者" }
+    public var native_pluginStore_ready: String { "就緒" }
+    public var native_pluginStore_workingNow: String { "運作中" }
+    public var native_pluginStore_needsSetup: String { "需要設定" }
+    public var native_pluginStore_notConnectedYet: String { "尚未連接" }
+    public var native_pluginStore_none: String { "無" }
+    public var native_pluginStore_worksRightAway: String { "立即可用" }
+    public var native_pluginStore_signIn: String { "登入" }
+    public var native_pluginStore_connectAnAccount: String { "連接帳號" }
+    public var native_pluginStore_builtIn: String { "內建" }
+    public var native_pluginStore_yourTeam: String { "你的團隊" }
+    public var native_pluginStore_free: String { "免費" }
+    public var native_pluginStore_payPerUse: String { "依使用量付費" }
+    public var native_pluginStore_yourPlan: String { "你的方案" }
+    public var native_pluginStore_nothingToPay: String { "無需付費" }
+    public var native_pluginStore_fromYourHappyCredits: String { "從你的 Happy 點數扣除" }
+    public var native_pluginStore_usesYourOwnAccount: String { "使用你自己的帳號" }
+    public var native_networkPath_noNetwork: String { "沒有網路" }
+    public var native_networkPath_lowDataMode: String { "低數據模式" }
+    public var native_formPresentation_actionBlockedJoinA: String { "操作已封鎖：請加入一台私人電腦" }
+    public var native_formPresentation_actionBlockedNeedsUnlock: String { "操作已封鎖：需要解鎖" }
+    public var native_formPresentation_actionBlockedTheAgent: String { "操作已封鎖：代理正在等待審核" }
+    public var native_formPresentation_actionBlockedTheAgent_2: String { "操作已封鎖：代理正在等待密鑰" }
+    public var native_formPresentation_theAgentIsWaiting: String { "代理正在等待你的回答" }
+    public var native_formPresentation_actionBlockedUntilYou: String { "在你回答前，操作已封鎖" }
+    public var native_formPresentation_expiring: String { "即將到期…" }
+    public var native_formPresentation_deniedWhenTimeRuns: String { "時間到時將被拒絕" }
+    public var native_formPresentation_defaultAnswerWhenTime: String { "時間到時使用預設回答" }
+    public var native_formPresentation_canceledWhenTimeRuns: String { "時間到時將被取消" }
+    public var native_formPresentation_expiredDeniedAutomatically: String { "已到期，已自動拒絕" }
+    public var native_formPresentation_expiredDefaultAnswerUsed: String { "已到期，已使用預設回答" }
+    public var native_formPresentation_expired: String { "已到期" }
+    public var native_formPresentation_canceled: String { "已取消" }
+    public var native_formPresentation_replacedByANewer: String { "已被較新的請求取代" }
+    public var native_formPresentation_answered: String { "已回答" }
+    public var native_formPresentation_approved: String { "已批准" }
+    public var native_formPresentation_denied: String { "已拒絕" }
+    public var native_formPresentation_applied: String { "已套用" }
+    public var native_formPresentation_dismissed: String { "已略過" }
+    public var native_formPresentation_rejected: String { "已駁回" }
+    public var native_formPresentation_saved: String { "已儲存" }
+    public var native_formPresentation_desktop: String { "桌面版" }
+    public var native_formPresentation_web: String { "網頁版" }
+    public var native_formPresentation_anotherDevice: String { "另一個裝置" }
+    public var native_legacyChanges_noSessionPath: String { "沒有工作階段路徑" }
+    public var native_legacyChanges_fileIsOutsideThe: String { "檔案位於工作階段根目錄之外。" }
+    public var native_legacyChanges_failedToReadFile: String { "無法讀取檔案" }
+    public var native_legacyChanges_failedToDecodeFile: String { "無法解碼檔案" }
+    public var native_legacyChanges_failedToFetchDiff: String { "無法取得差異" }
+    public var native_happyAgentChanges_changeCountsAreApproximate: String { "此工作區的變更數量為約略值。" }
+    public var native_happyAgentChanges_thisWorkspaceHasUnresolved: String { "此工作區有未解決的合併衝突。" }
+    public var native_sessionDetailActions_connectToTheBots: String { "請連線到該機器人所在的裝置以將其封存。" }
+    public var native_sessionDetailActions_archiveTheBotInstead: String { "請封存機器人，而非刪除其對話。" }
+    public var native_sessionDetailActions_connectToTheTasks: String { "請連線到該任務所在的裝置以將其封存。" }
+    public var native_sessionDetailActions_connectToTheTasks_2: String { "請連線到該任務所在的裝置以離開。" }
+    public var native_sessionDetailActions_aTasksConversationCant: String { "無法刪除任務的對話。請改為離開該任務。" }
+    public var native_sessionDetailActions_failedToLeaveTask: String { "無法離開任務" }
+    public var native_sessionDetailActions_failedToArchiveSession: String { "無法封存工作階段" }
+    public var native_sessionDetailActions_failedToDeleteSession: String { "無法刪除工作階段" }
+    public var native_sessionInfoModel_thinking: String { "思考中" }
+    public var native_sessionInfoModel_unknownMachine: String { "未知的裝置" }
+    public var native_sessionDetails_disabled: String { "已停用" }
+    public var native_sessionDetails_enabled: String { "已啟用" }
+    public var native_sessionDetails_unknown: String { "未知" }
+    public var native_sessionDetails_provider: String { "供應商" }
+    public var native_nativeSessionModel_selectASignedIn: String { "傳送訊息前，請先選擇一個已登入的工作階段。" }
+    public var native_toolPresentation_changeTitle: String { "變更標題" }
+    public var native_toolTitle_sendShellInput: String { "傳送 Shell 輸入" }
+    public var native_toolTitle_readShellOutput: String { "讀取 Shell 輸出" }
+    public var native_toolTitle_stopShell: String { "停止 Shell" }
+    public var native_toolTitle_shellSession: String { "Shell 工作階段" }
+    public var native_toolTitle_startCollaborator: String { "啟動協作者" }
+    public var native_toolTitle_sendAgentMessage: String { "傳送代理訊息" }
+    public var native_toolTitle_interruptAgent: String { "中斷代理" }
+    public var native_toolTitle_createTask: String { "建立任務" }
+    public var native_toolTitle_listTasks: String { "列出任務" }
+    public var native_toolTitle_readTask: String { "讀取任務" }
+    public var native_toolTitle_updateTask: String { "更新任務" }
+    public var native_toolTitle_completeTask: String { "完成任務" }
+    public var native_toolTitle_removeTask: String { "移除任務" }
+    public var native_toolTitle_createGoal: String { "建立目標" }
+    public var native_toolTitle_readGoal: String { "讀取目標" }
+    public var native_toolTitle_updateGoal: String { "更新目標" }
+    public var native_toolTitle_clearGoal: String { "清除目標" }
+    public var native_toolTitle_createWorkspace: String { "建立工作區" }
+    public var native_toolTitle_listWorkspaces: String { "列出工作區" }
+    public var native_toolTitle_readWorkspace: String { "讀取工作區" }
+    public var native_toolTitle_renameWorkspace: String { "重新命名工作區" }
+    public var native_toolTitle_archiveWorkspace: String { "封存工作區" }
+    public var native_toolTitle_readBranchMetadata: String { "讀取分支中繼資料" }
+    public var native_toolTitle_listProjects: String { "列出專案" }
+    public var native_toolTitle_setProjectAvatar: String { "設定專案大頭貼" }
+    public var native_toolTitle_runWorkflow: String { "執行工作流程" }
+    public var native_toolTitle_listWorkflows: String { "列出工作流程" }
+    public var native_toolTitle_checkWorkflow: String { "檢查工作流程" }
+    public var native_toolTitle_readWorkflowLogs: String { "讀取工作流程記錄" }
+    public var native_toolTitle_waitForWorkflow: String { "等待工作流程" }
+    public var native_toolTitle_cancelWorkflow: String { "取消工作流程" }
+    public var native_toolTitle_resumeWorkflow: String { "繼續工作流程" }
+    public var native_toolTitle_wait: String { "等待" }
+    public var native_toolTitle_waitUntil: String { "等待至" }
+    public var native_toolTitle_scheduleMessage: String { "排程訊息" }
+    public var native_toolTitle_listScheduledMessages: String { "列出已排程的訊息" }
+    public var native_toolTitle_cancelScheduledMessage: String { "取消已排程的訊息" }
+    public var native_toolTitle_readAnswer: String { "讀取回答" }
+    public var native_toolTitle_cancelQuestion: String { "取消提問" }
+    public var native_toolTitle_checkPresence: String { "檢查上線狀態" }
+    public var native_toolTitle_listPresenceStates: String { "列出上線狀態" }
+    public var native_toolTitle_setPresence: String { "設定上線狀態" }
+    public var native_toolTitle_listSecretReferences: String { "列出密鑰參照" }
+    public var native_toolTitle_readSecretReference: String { "讀取密鑰參照" }
+    public var native_toolTitle_createSecret: String { "建立密鑰" }
+    public var native_toolTitle_updateSecret: String { "更新密鑰" }
+    public var native_toolTitle_attachSecret: String { "附加密鑰" }
+    public var native_toolTitle_detachSecret: String { "分離密鑰" }
+    public var native_toolTitle_listMcpServers: String { "列出 MCP 伺服器" }
+    public var native_toolTitle_listMcpTools: String { "列出 MCP 工具" }
+    public var native_toolTitle_listMcpResources: String { "列出 MCP 資源" }
+    public var native_toolTitle_listMcpResourceTemplates: String { "列出 MCP 資源範本" }
+    public var native_toolTitle_listMcpPrompts: String { "列出 MCP 提示" }
+    public var native_toolTitle_readMcpResource: String { "讀取 MCP 資源" }
+    public var native_toolTitle_readMcpPrompt: String { "讀取 MCP 提示" }
+    public var native_toolTitle_callMcpTool: String { "呼叫 MCP 工具" }
+    public var native_toolTitle_configureMcpServer: String { "設定 MCP 伺服器" }
+    public var native_toolTitle_reloadMcpServers: String { "重新載入 MCP 伺服器" }
+    public var native_toolTitle_listSkills: String { "列出技能" }
+    public var native_toolTitle_readSkill: String { "讀取技能" }
+    public var native_toolTitle_readTokenUsage: String { "讀取 Token 用量" }
+    public var native_toolTitle_readAgentTreeUsage: String { "讀取代理樹用量" }
+    public var native_toolTitle_readAgentHistory: String { "讀取代理記錄" }
+    public var native_toolTitle_createBot: String { "建立機器人" }
+    public var native_toolTitle_listBots: String { "列出機器人" }
+    public var native_toolTitle_sendBotMessage: String { "傳送機器人訊息" }
+    public var native_toolTitle_setBotAvatar: String { "設定機器人大頭貼" }
+    public var native_toolTitle_generateImage: String { "生成圖片" }
+    public var native_toolTitle_generateMusic: String { "生成音樂" }
+    public var native_toolTitle_analyzeMedia: String { "分析媒體" }
+    public var native_toolTitle_runJavascript: String { "執行 JavaScript" }
+    public var native_toolTitle_runPython: String { "執行 Python" }
+    public var native_toolTitle_writeFile: String { "寫入檔案" }
+    public var native_toolTitle_fetchUrl: String { "擷取 URL" }
+    public var native_toolTitle_searchTheWeb: String { "搜尋網路" }
+    public func native_failure_signedOut(product: String, command: String) -> String {
+        "\(product) 尚未登入。請執行 `\(command)`，然後重試。"
+    }
+    public func native_failure_authFailed(label: String) -> String {
+        "\(label) 無法驗證身分。請檢查其登入設定，然後重試。"
+    }
+    public func native_failure_usageLimit(vendor: String) -> String {
+        "已達 \(vendor) 用量上限。"
+    }
+    public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
+        "已達 \(vendor) 用量上限，將於 \(until) 恢復。"
+    }
+    public func native_failure_poolOut(pool: String) -> String {
+        "「\(pool)」中的所有帳號用量皆已用盡。"
+    }
+    public func native_failure_poolOutUntil(pool: String, until: String) -> String {
+        "「\(pool)」中的所有帳號用量皆已用盡，將於 \(until) 恢復。"
+    }
+    public func native_failure_rateLimited(vendor: String) -> String {
+        "\(vendor) 已達速率限制。請一分鐘後再試。"
+    }
+    public func native_failure_overloaded(vendor: String) -> String {
+        "\(vendor) 目前負載過高。請稍後再試。"
+    }
+    public func native_failure_unreachable(vendor: String) -> String {
+        "無法連上 \(vendor)。請檢查你的連線，然後重試。"
+    }
+    public func native_failure_tooLong(model: String) -> String {
+        "即使重設後，此對話對 \(model) 而言仍然過長。"
+    }
+    public func native_failure_turnedOff(label: String) -> String {
+        "\(label) 已關閉。請在「設定」中開啟，然後重試。"
+    }
+    public func native_failure_internal(detail: String) -> String {
+        "發生錯誤：\(detail)"
+    }
+    public func native_failure_tomorrowAt(time: String) -> String {
+        "明天 \(time)"
+    }
+    public func native_failure_dayAt(day: String, time: String) -> String {
+        "\(day) \(time)"
+    }
+    public func native_configurationChanges_providerChanged(from: String, to: String) -> String {
+        "供應商選擇已變更：\(from) → \(to)"
+    }
+    public func native_cloudProviders_unreachable(vendor: String) -> String {
+        "無法連上 \(vendor)。請再試一次。"
+    }
+    public func native_cloudProviders_refused(vendor: String) -> String {
+        "\(vendor) 未接受此登入。請再試一次。"
+    }
+    public func native_happyReferences_unavailableKind(kind: String) -> String {
+        "無法使用的\(kind)"
+    }
+    public func native_search_notJoined(kind: String) -> String {
+        "\(kind) · 未加入"
+    }
+    public func native_newSessionChoices_notSupportedBy(agent: String) -> String {
+        "\(agent) 不支援"
+    }
+    public func native_newSessionScreenModel_ask(agent: String) -> String {
+        "詢問 \(agent)"
+    }
+    public func native_newSessionDraft_nameTooLong(max: Int) -> String {
+        Plural.chinese(max, other: "機器人名稱最多 \(TextNumber.format(max, "zh-Hant")) 個字元")
+    }
+    public func native_accountDetails_lastSeen(date: String) -> String {
+        "上次上線：\(date)"
+    }
+    public func native_accountDetails_serverId(id: String) -> String {
+        "伺服器 ID：\(id)"
+    }
+    public func native_settingsPages_currentToken(fingerprint: String) -> String {
+        "目前的權杖 \(fingerprint)"
+    }
+    public func native_sidebarArrangementStore_tooManySpaces(max: Int) -> String {
+        Plural.chinese(max, other: "側邊欄最多可容納 \(TextNumber.format(max, "zh-Hant")) 個空間。")
+    }
+    public func native_sidebarArrangementStore_tooManyWidgets(max: Int) -> String {
+        Plural.chinese(max, other: "一個空間最多可容納 \(TextNumber.format(max, "zh-Hant")) 個固定群組。")
+    }
+    public func native_sidebarArrangementStore_tooManyPinned(max: Int) -> String {
+        Plural.chinese(max, other: "一個固定群組最多可容納 \(TextNumber.format(max, "zh-Hant")) 個項目。")
+    }
+    public func native_newSessionSupport_starting(agent: String) -> String {
+        "正在啟動 \(agent)…"
+    }
+    public func native_formPresentation_joinComputer(name: String) -> String {
+        "操作已封鎖：請加入私人電腦「\(name)」"
+    }
+    public func native_formPresentation_needsUnlock(what: String) -> String {
+        "操作已封鎖：\(what)需要解鎖"
+    }
+    public func native_formPresentation_byHappy(verb: String) -> String {
+        "由 Happy \(verb)"
+    }
+    public func native_formPresentation_canceledBecause(reason: String) -> String {
+        "已取消，原因：\(reason)"
+    }
+    public func native_happyAgentChanges_showing(shown: Int, total: Int) -> String {
+        Plural.chinese(total, other: "顯示 \(TextNumber.format(total, "zh-Hant")) 個已變更檔案中的 \(TextNumber.format(shown, "zh-Hant")) 個。請在你的電腦上開啟工作區以查看完整列表。")
+    }
+    public func native_sessionDetails_tasks(running: Int, pending: Int) -> String {
+        "\(TextNumber.format(running, "zh-Hant")) 項進行中 · \(TextNumber.format(pending, "zh-Hant")) 項待處理"
+    }
+    public var native_toolTitle_stoppingShell: String { "正在停止 Shell" }
+    public func native_toolTitle_stoppingShellNamed(target: String) -> String {
+        "正在停止 Shell（\(target)）"
+    }
+    public var native_toolTitle_readingShell: String { "正在讀取 Shell 輸出" }
+    public func native_toolTitle_readingShellNamed(target: String) -> String {
+        "正在讀取 Shell 輸出（\(target)）"
+    }
+    public var native_toolTitle_sendingShell: String { "正在向 Shell 傳送輸入" }
+    public func native_toolTitle_sendingShellNamed(target: String) -> String {
+        "正在向 Shell 傳送輸入（\(target)）"
+    }
+    public var native_toolTitle_waitingShell: String { "正在等待 Shell 輸出" }
+    public func native_toolTitle_waitingShellNamed(target: String) -> String {
+        "正在等待 Shell 輸出（\(target)）"
+    }
+    public func native_configurationChanges_model(from: String, to: String) -> String {
+        "模型 \(from) → \(to)"
+    }
+    public func native_configurationChanges_account(from: String, to: String) -> String {
+        "帳號 \(from) → \(to)"
+    }
+    public func native_configurationChanges_effort(from: String, to: String) -> String {
+        "工作量 \(from) → \(to)"
+    }
+    public func native_configurationChanges_permissions(from: String, to: String) -> String {
+        "權限 \(from) → \(to)"
+    }
+    public func native_configurationChanges_speed(from: String, to: String) -> String {
+        "速度 \(from) → \(to)"
+    }
+    public func native_accountDetails_registered(date: String) -> String {
+        "註冊時間：\(date)"
+    }
+    public func native_accountDetails_token(fingerprint: String) -> String {
+        "權杖：\(fingerprint)"
+    }
+    public func native_formPresentation_byPerson(verb: String, name: String) -> String {
+        "由 \(name) \(verb)"
+    }
+    public func native_sessionDetails_subagents(running: Int, queued: Int) -> String {
+        "\(TextNumber.format(running, "zh-Hant")) 項執行中 · \(TextNumber.format(queued, "zh-Hant")) 項排隊中"
+    }
+    public func native_sessionDetails_running(count: Int) -> String {
+        "\(TextNumber.format(count, "zh-Hant")) 項執行中"
+    }
+    public var native_turns_kindExplore: String { "探索" }
+    public var native_turns_kindType: String { "輸入" }
+    public var native_turns_kindWait: String { "等待" }
+    public var native_turns_kindCreate: String { "建立" }
+    public var native_turns_kindUpdate: String { "更新" }
+    public func native_turns_kindsMore(count: Int) -> String {
+        Plural.chinese(count, other: "另外 \(TextNumber.format(count, "zh-Hant")) 項")
+    }
+    public var native_library_add: String { "新增" }
+    public var native_messaging_reload: String { "重新載入" }
+    public var native_chat_saveFailed: String { "無法儲存訊息。你的文字和附件仍保留在這裡。" }
+    public var native_settings_hideProjects: String { "隱藏專案" }
+    public var native_chat_scrollToBottom: String { "捲動到底部" }
+    public var native_chat_imageLabel: String { "圖片" }
+    public func native_pipelineRun_nodeOf(node: String, run: String) -> String {
+        "\(run) 的節點 \(node)"
+    }
+    public func native_pipelineRun_nodeOfParent(node: String) -> String {
+        "其上層執行的節點 \(node)"
+    }
+    public var native_happyCalls_micOff: String { "麥克風存取已關閉。請在「設定」中開啟。" }
+    public var native_happyCalls_micUnavailable: String { "麥克風無法使用。請再試一次。" }
+    public var native_pairing_title: String { "連結你的電腦" }
+    public var native_pairing_question: String { "你的電腦是否依相同順序顯示這四個表情符號？" }
+    public var native_pairing_waiting: String { "正在等待你的電腦…" }
+    public var native_pairing_waitingShort: String { "等待中" }
+    public var native_pairing_dontMatch: String { "不相符" }
+    public var native_pairing_emojiMatch: String { "表情符號相符" }
+    public var native_pairing_connecting: String { "正在連線到你的電腦…" }
+    public var native_pairing_onlyIfMatch: String { "僅在四個全部相符時才配對。" }
+    public func native_pairing_emojiLabel(emoji: String) -> String {
+        "驗證表情符號：\(emoji)"
+    }
+    public var native_pairing_couldNotPair: String { "無法配對" }
+    public var native_language_system: String { "系統" }
+    public func native_language_systemFooter(language: String) -> String {
+        "跟隨你裝置的語言：\(language)。"
+    }
+    public var native_language_description: String { "選擇 Happy 在這支手機上使用的語言。你的選擇也會儲存到你的帳號，讓你其他裝置上的 Happy 可以跟隨。" }
+    public func native_modelLook_triangles(count: Int) -> String {
+        Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個三角形")
+    }
+    public func native_modelLook_points(count: Int) -> String {
+        Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個點")
+    }
+    public func native_modelLook_segments(count: Int) -> String {
+        Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個線段")
+    }
+    public func native_monitor_uptimeDays(days: Int, hours: Int) -> String {
+        "\(TextNumber.format(days, "zh-Hant"))天 \(TextNumber.format(hours, "zh-Hant"))小時"
+    }
+    public func native_monitor_uptimeHours(hours: Int, minutes: Int) -> String {
+        "\(TextNumber.format(hours, "zh-Hant"))小時 \(TextNumber.format(minutes, "zh-Hant"))分鐘"
+    }
+    public func native_models3d_label(name: String) -> String {
+        "3D 模型 \(name)"
+    }
 }

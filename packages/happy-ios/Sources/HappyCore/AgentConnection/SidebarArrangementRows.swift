@@ -24,9 +24,9 @@ public enum SidebarArrangementRows {
     /// avatars widget has none: it draws nothing, as desktop's.
     static func empty(_ widgetId: String, kind: SidebarArrangement.WidgetKind) -> Row {
         let label = switch kind {
-        case .list: "Pinned list"
-        case .icons: "Pinned icons"
-        case .avatars: "Large bot avatars"
+        case .list: L.native_sidebarArrangementRows_pinnedList
+        case .icons: L.native_sidebarArrangementRows_pinnedIcons
+        case .avatars: L.native_sidebarArrangementRows_largeAvatars
         }
         var row = Row(id: emptyId(widgetId), nodeId: emptyId(widgetId), kind: .space, label: label, mark: .glyph("pin"), targetKind: emptyKind)
         row.targetId = kind.rawValue

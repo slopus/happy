@@ -5680,4 +5680,660 @@ extension JapaneseText {
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 人")
     }
+    public var native_todoLibrary_theComputerRefusedIt: String { "コンピューターに拒否されました。" }
+    public var native_modelLook_original: String { "オリジナル" }
+    public var native_modelLook_clay: String { "クレイ" }
+    public var native_modelLook_wireframe: String { "ワイヤーフレーム" }
+    public var native_modelLook_normals: String { "法線" }
+    public var native_modelLook_studio: String { "スタジオ" }
+    public var native_modelLook_soft: String { "ソフト" }
+    public var native_modelLook_dramatic: String { "ドラマチック" }
+    public var native_modelLook_rim: String { "リム" }
+    public var native_modelLook_headlight: String { "ヘッドライト" }
+    public var native_modelLook_none: String { "なし" }
+    public var native_modelLook_sky: String { "空" }
+    public var native_modelLook_sunset: String { "夕焼け" }
+    public var native_modelLook_dusk: String { "夕暮れ" }
+    public var native_modelLook_paper: String { "ペーパー" }
+    public var native_messagingRules_you: String { "あなた" }
+    public var native_messagingRules_someone: String { "誰か" }
+    public var native_messagingRules_joinedTheServer: String { " がサーバーに参加しました。" }
+    public var native_messagingRules_leftTheServer: String { " がサーバーから退出しました。" }
+    public var native_messagingRows_channels: String { "チャンネル" }
+    public var native_messagingRows_directMessages: String { "ダイレクトメッセージ" }
+    public var native_searchShown_todoList: String { "ToDo リスト" }
+    public var native_searchShown_document: String { "ドキュメント" }
+    public var native_searchShown_calendar: String { "カレンダー" }
+    public var native_searchShown_vault: String { "ボールト" }
+    public var native_searchShown_systemMonitor: String { "システムモニター" }
+    public var native_searchShown_chat: String { "チャット" }
+    public var native_searchShown_artifact: String { "アーティファクト" }
+    public var native_searchShown_bot: String { "ボット" }
+    public var native_searchShown_task: String { "タスク" }
+    public var native_searchShown_shared: String { "共有" }
+    public var native_searchShown_markdown: String { "Markdown" }
+    public var native_searchShown_webPage: String { "Web ページ" }
+    public var native_searchShown_image: String { "画像" }
+    public var native_searchShown_imageSeries: String { "画像シリーズ" }
+    public var native_searchShown_video: String { "動画" }
+    public var native_searchShown_file: String { "ファイル" }
+    public var native_searchShown_genUi: String { "Gen UI" }
+    public var native_searchShown_subtask: String { "サブタスク" }
+    public var native_searchShown_automaton: String { "オートマトン" }
+    public var native_searchShown_done: String { "完了" }
+    public var native_searchShown_agent: String { "エージェント" }
+    public var native_searchShown_spaceJoined: String { "スペース · 参加済み" }
+    public var native_searchShown_space: String { "スペース" }
+    public var native_searchShown_archived: String { "アーカイブ済み" }
+    public var native_searchShown_draft: String { "下書き" }
+    public var native_searchShown_notJoined: String { "未参加" }
+    public var native_searchShown_directMessage: String { "ダイレクトメッセージ" }
+    public var native_searchShown_channel: String { "チャンネル" }
+    public var native_chatPrefill_changeYourNameTo: String { "あなたの名前を次に変更してください: " }
+    public var native_chatPrefill_changeYourAvatarTo: String { "あなたのアバターを次に変更してください: " }
+    public var native_chatPrefill_createABotThat: String { "次のようなボットを作成してください: " }
+    public var native_chatPrefill_createAnAutomationThat: String { "次のようなオートメーションを作成してください: " }
+    public var native_failure_somethingWentWrong: String { "問題が発生しました。" }
+    public var native_references_anAgentYouDont: String { "アクセス権のないエージェント" }
+    public var native_references_untitledArtifact: String { "無題のアーティファクト" }
+    public var native_references_subagent: String { "サブエージェント" }
+    public var native_toolFields_command: String { "コマンド" }
+    public var native_toolFields_file: String { "ファイル" }
+    public var native_toolFields_folder: String { "フォルダ" }
+    public var native_toolFields_path: String { "パス" }
+    public var native_toolFields_workingDirectory: String { "作業ディレクトリ" }
+    public var native_toolFields_url: String { "URL" }
+    public var native_toolFields_linesAfter: String { "後の行数" }
+    public var native_toolFields_linesBefore: String { "前の行数" }
+    public var native_toolFields_contextLines: String { "前後の行数" }
+    public var native_toolFields_ignoreCase: String { "大文字小文字を区別しない" }
+    public var native_toolFields_lineNumbers: String { "行番号" }
+    public var native_toolFields_timeoutMs: String { "タイムアウト (ms)" }
+    public var native_toolFields_timeout: String { "タイムアウト" }
+    public var native_toolFields_agent: String { "エージェント" }
+    public var native_toolFields_task: String { "タスク" }
+    public var native_toolFields_subagentType: String { "サブエージェントの種類" }
+    public var native_toolFields_effort: String { "エフォート" }
+    public var native_toolFields_inBackground: String { "バックグラウンドで実行" }
+    public var native_toolFields_replaceAll: String { "すべて置換" }
+    public var native_toolFields_output: String { "出力" }
+    public var native_toolFields_limit: String { "上限" }
+    public var native_toolFields_terminal: String { "ターミナル" }
+    public var native_toolFields_query: String { "クエリ" }
+    public var native_toolFields_searched: String { "検索済み" }
+    public var native_toolFields_web: String { "Web" }
+    public var native_toolFields_model: String { "モデル" }
+    public var native_toolFields_before: String { "変更前" }
+    public var native_toolFields_after: String { "変更後" }
+    public var native_toolFields_files: String { "ファイル" }
+    public var native_toolFields_title: String { "タイトル" }
+    public var native_toolFields_type: String { "種類" }
+    public var native_toolFields_version: String { "バージョン" }
+    public var native_toolFields_summary: String { "概要" }
+    public var native_models_regular: String { "標準" }
+    public var native_models_fast: String { "高速" }
+    public var native_models_ultrafast: String { "超高速" }
+    public var native_models_off: String { "オフ" }
+    public var native_models_minimal: String { "最小" }
+    public var native_models_low: String { "低" }
+    public var native_models_medium: String { "中" }
+    public var native_models_high: String { "高" }
+    public var native_models_extraHigh: String { "超高" }
+    public var native_models_maximum: String { "最大" }
+    public var native_models_ultra: String { "ウルトラ" }
+    public var native_configurationChanges_accountChanged: String { "アカウントを変更しました" }
+    public var native_configurationChanges_none: String { "なし" }
+    public var native_configurationChanges_minimal: String { "最小" }
+    public var native_configurationChanges_low: String { "低" }
+    public var native_configurationChanges_medium: String { "中" }
+    public var native_configurationChanges_high: String { "高" }
+    public var native_configurationChanges_extraHigh: String { "超高" }
+    public var native_configurationChanges_maximum: String { "最大" }
+    public var native_configurationChanges_ultra: String { "ウルトラ" }
+    public var native_configurationChanges_persistent: String { "永続" }
+    public var native_configurationChanges_fullAccess: String { "フルアクセス" }
+    public var native_configurationChanges_auto: String { "自動" }
+    public var native_configurationChanges_default: String { "デフォルト" }
+    public var native_configurationChanges_fast: String { "高速" }
+    public var native_cloudProviders_openaiApiKey: String { "OpenAI API キー" }
+    public var native_cloudProviders_anthropicApiKey: String { "Anthropic API キー" }
+    public var native_cloudProviders_credential: String { "認証情報" }
+    public var native_cloudProviders_theSignInCode: String { "サインインコードの有効期限が切れました。最初からやり直してください。" }
+    public var native_cloudProviders_theSignInWas: String { "サインインはベンダーのページで拒否されました。" }
+    public var native_cloudProviders_youNoLongerHave: String { "このプロバイダを追加する権限がなくなりました。" }
+    public var native_cloudProviders_theServerRestartedDuring: String { "サインイン中にサーバーが再起動しました。最初からやり直してください。" }
+    public var native_cloudProviders_theSignInIs: String { "このサインインは別の接続用です。別の接続を選ぶ前に、完了またはキャンセルしてください。" }
+    public var native_happyReferences_anUnavailableReference: String { "利用できない参照" }
+    public var native_happyReferences_settings: String { "設定" }
+    public var native_happyReferences_spacePreview: String { "スペースのプレビュー" }
+    public var native_happyReferences_space: String { "スペース" }
+    public var native_conversation_newerMessages: String { "新しいメッセージ" }
+    public var native_conversation_couldNotOpenThis: String { "このデバイスでこの会話を開けませんでした。" }
+    public var native_conversation_couldNotSaveThis: String { "このデバイスでこのメッセージを保存できませんでした。ストレージに空きができてから再試行してください。" }
+    public var native_conversation_couldNotSaveThis_2: String { "このデバイスでこのメッセージを保存できませんでした。" }
+    public var native_conversation_couldNotSaveThis_3: String { "このデバイスでこの会話を保存できませんでした。" }
+    public var native_search_space: String { "スペース" }
+    public var native_search_taskYouHaveNot: String { "未参加のタスク" }
+    public var native_search_spaceJoined: String { "スペース · 参加済み" }
+    public var native_machineChoice_unknownMachine: String { "不明なマシン" }
+    public var native_newSessionChoices_project: String { "プロジェクト" }
+    public var native_newSessionChoices_noWorktree: String { "ワークツリーなし" }
+    public var native_newSessionChoices_createNewWorkspace: String { "新しいワークスペースを作成" }
+    public var native_newSessionChoices_createNewWorktree: String { "新しいワークツリーを作成" }
+    public var native_newSessionChoices_main: String { "メイン" }
+    public var native_newSessionChoices_nameYourBot: String { "ボットに名前を付ける" }
+    public var native_newSessionChoices_askClaudeCode: String { "Claude Code に聞く" }
+    public var native_newSessionChoices_askCodex: String { "Codex に聞く" }
+    public var native_newSessionChoices_pleaseSelectAMachine: String { "マシンを選択してください" }
+    public var native_newSessionChoices_thisSessionsComputerIs: String { "このセッションのコンピューターはこのアカウントに登録されていないため、セッションを開始できません。そのコンピューターで Happy が起動し、このアカウントでサインインしていることを確認してください。" }
+    public var native_newSessionChoices_happyAgentIsNot: String { "このコンピューターでは Happy Agent が実行されていません" }
+    public var native_newSessionChoices_happyCliIsNot: String { "お使いのコンピューターで Happy CLI を利用できません。コンピューターで `happy daemon start` を実行してから、もう一度お試しください。" }
+    public var native_newSessionChoices_machineIsOffline: String { "マシンがオフラインです" }
+    public var native_newSessionChoices_happyCliIsOffline: String { "お使いのコンピューターで Happy CLI がオフラインです。コンピューターで `happy daemon start` を実行してから、もう一度お試しください。" }
+    public var native_newSessionChoices_thisMachineCannotStart: String { "このマシンでは Happy エージェントのセッションを開始できません" }
+    public var native_newSessionChoices_happyAgentOnThis: String { "このコンピューターの Happy Agent はまだボットを作成できません。アップデートしてから、もう一度お試しください。" }
+    public var native_newSessionChoices_happyAgentOnThis_2: String { "このコンピューターの Happy Agent はまだタスクを作成できません。アップデートしてから、もう一度お試しください。" }
+    public var native_newSessionChoices_theSelectedAgentConfiguration: String { "選択したエージェント構成は利用できません" }
+    public var native_newSessionChoices_onlyHappyAgentKnows: String { "このプロジェクトの場所を知っているのは Happy Agent だけなので、ほかのハーネスでは開けません。ハーネスを Happy Agent に戻すか、プロジェクトのフォルダを選んでください。" }
+    public var native_newSessionChoices_theSelectedWorkspaceIs: String { "選択したワークスペースは利用できません" }
+    public var native_sessionStarter_failedToCreateWorktree: String { "ワークツリーを作成できませんでした" }
+    public var native_sessionStarter_theSessionWasCreated: String { "セッションは作成されましたが、まだ同期中です。まもなく表示されます。" }
+    public var native_sessionStarter_failedToStartSession: String { "セッションを開始できませんでした" }
+    public var native_rigSessionCreation_thisMachineIsNot: String { "このマシンでは Rig セッションを作成できません。" }
+    public var native_rigSessionCreation_aRigSessionDirectory: String { "Rig セッションのディレクトリが必要です。" }
+    public var native_rigSessionCreation_aRigClientRequest: String { "Rig のクライアントリクエスト ID が必要です。" }
+    public var native_rigSessionCreation_theSelectedRigModel: String { "選択した Rig モデルは利用できません。" }
+    public var native_rigSessionCreation_theSelectedRigPermission: String { "選択した Rig の権限モードは利用できません。" }
+    public var native_rigSessionCreation_theSelectedRigReasoning: String { "選択した Rig の推論レベルは、このモデルでは利用できません。" }
+    public var native_rigSessionCreation_theSelectedHappyAgent: String { "選択した Happy Agent のワークスペースはもう利用できません。" }
+    public var native_worktrees_notAGitRepository: String { "Git リポジトリではありません" }
+    public var native_worktrees_failedToConnectTo: String { "マシンに接続できませんでした" }
+    public var native_worktrees_failedToCreateWorktree: String { "ワークツリーを作成できませんでした" }
+    public var native_newSessionScreenModel_selectMachine: String { "マシンを選択" }
+    public var native_newSessionScreenModel_project: String { "プロジェクト" }
+    public var native_newSessionScreenModel_createNew: String { "新規作成" }
+    public var native_newSessionScreenModel_newWorktree: String { "新しいワークツリー" }
+    public var native_newSessionScreenModel_main: String { "メイン" }
+    public var native_newSessionScreenModel_noWorktree: String { "ワークツリーなし" }
+    public var native_newSessionScreenModel_askCodex: String { "Codex に聞く" }
+    public var native_newSessionDraft_giveTheBotA: String { "ボットに名前を付けてください" }
+    public var native_newSessionDraft_aBotsNameCannot: String { "ボットの名前に改行や制御文字は使えません" }
+    public var native_sessionActions_happyAgentOnThis: String { "このコンピューターの Happy Agent はまだタスクから退出できません。アップデートしてから、もう一度お試しください。" }
+    public var native_sessionReadiness_theMessageWasNot: String { "メッセージは送信されませんでした。このセッションはまだ同期が完了していません。もう一度お試しください。" }
+    public var native_accountDetails_otherDeviceOrStale: String { "別のデバイス、または古い登録" }
+    public var native_agentDefaults_auto: String { "自動" }
+    public var native_agentDefaults_asksWhenUnsure: String { "自分で判断し、迷ったら確認します" }
+    public var native_agentDefaults_edits: String { "編集" }
+    public var native_agentDefaults_editsNoAsking: String { "編集を許可" }
+    public var native_agentDefaults_plan: String { "プラン" }
+    public var native_agentDefaults_planFirst: String { "プランモード" }
+    public var native_agentDefaults_neverAsks: String { "Yoloモード" }
+    public var native_agentDefaults_default: String { "デフォルト" }
+    public var native_agentDefaults_harnessSetting: String { "デフォルト" }
+    public var native_agentDefaults_workspace: String { "ワークスペース" }
+    public var native_agentDefaults_sandboxedCanEscalate: String { "確認なし、ワークスペースサンドボックス" }
+    public var native_agentDefaults_read: String { "読み取り" }
+    public var native_agentDefaults_noWrites: String { "書き込みなし" }
+    public var native_agentDefaults_fullAccess: String { "確認なし、フルアクセス" }
+    public var native_agentDefaults_codexSetting: String { "信頼されていないコマンドの前に確認" }
+    public var native_agentDefaults_notApplied: String { "openclaw では適用されません" }
+    public var native_agentDefaults_agySandbox: String { "agy サンドボックス、確認なし" }
+    public var native_agentDefaults_mostCapable: String { "最高性能" }
+    public var native_agentDefaults_latestMostCapable: String { "最新・最高性能" }
+    public var native_agentDefaults_defaultModel: String { "デフォルトモデル" }
+    public var native_agentDefaults_customModel: String { "カスタムモデル" }
+    public var native_agentDefaults_savedModel: String { "保存済みモデル" }
+    public var native_settingsPages_loading: String { "読み込み中" }
+    public var native_settingsPages_unavailable: String { "利用不可" }
+    public var native_settingsPages_allowed: String { "許可" }
+    public var native_settingsPages_denied: String { "拒否" }
+    public var native_settingsPages_notRequested: String { "未リクエスト" }
+    public var native_settingsPages_checkingPushNotificationPermissions: String { "このデバイスのプッシュ通知の権限を確認しています。" }
+    public var native_settingsPages_pushNotificationPermissionsAre: String { "プッシュ通知の権限はモバイルデバイスでのみ管理されます。" }
+    public var native_settingsPages_thisDeviceCanReceive: String { "このデバイスはプッシュ通知を受信できます。" }
+    public var native_settingsPages_theSystemPromptCan: String { "システムのプロンプトは、アプリからもう一度表示できます。" }
+    public var native_settingsPages_iosHasStoppedPrompting: String { "iOS は確認の表示を停止しました。通知を再び有効にするには、システム設定を開いてください。" }
+    public var native_settingsPages_pushNotificationPermissionsAre_2: String { "プッシュ通知の権限は iPhone と Android でのみ利用できます。" }
+    public var native_settingsPages_showsTheSystemPrompt: String { "iOS が許可していれば、システムのプロンプトをもう一度表示します。" }
+    public var native_settingsPages_opensSystemSettingsWhen: String { "iOS が再表示しない場合に、システム設定を開きます。" }
+    public var native_settingsPages_fetchesTheCurrentExpo: String { "現在の Expo トークンを取得し、再登録します。" }
+    public var native_sidebarArrangementRows_pinnedIcons: String { "ピン留めアイコン" }
+    public var native_sidebarArrangementRows_pinnedList: String { "ピン留めリスト" }
+    public var native_sidebarRows_untitled: String { "無題" }
+    public var native_sidebarRows_inbox: String { "受信トレイ" }
+    public var native_sidebarRows_activity: String { "アクティビティ" }
+    public var native_sidebarRows_artifacts: String { "アーティファクト" }
+    public var native_sidebarRows_automations: String { "オートメーション" }
+    public var native_sidebarRows_plugins: String { "プラグイン" }
+    public var native_sidebarRows_pipelines: String { "パイプライン" }
+    public var native_sidebarRows_bots: String { "ボット" }
+    public var native_sidebarRows_tasks: String { "タスク" }
+    public var native_sidebarRows_recent: String { "最近" }
+    public var native_sidebarRows_projects: String { "プロジェクト" }
+    public var native_sidebarRows_space: String { "スペース" }
+    public var native_sidebarRows_automaton: String { "オートマトン" }
+    public var native_syncEngine_couldNotOpenThis: String { "このデバイスでこの接続を開けませんでした。" }
+    public var native_syncEngine_yourSignInTo: String { "このサーバーへのサインインが終了しました。もう一度サインインしてください。" }
+    public var native_syncEngine_thisDeviceWasDisconnected: String { "このデバイスは切断されました。もう一度ペアリングしてください。" }
+    public var native_syncEngine_thisConnectionBelongsTo: String { "この接続は別の人のものです。もう一度ペアリングしてください。" }
+    public var native_sidebarArrangementStore_aSidebarKeepsAt: String { "サイドバーには少なくとも 1 つのスペースが必要です。" }
+    public var native_sidebarArrangementStore_theSidebarCouldNot: String { "サイドバーを変更できませんでした。" }
+    public var native_agentConnectionStorage_connecting: String { "接続中" }
+    public var native_agentConnectionStorage_connected: String { "接続済み" }
+    public var native_agentConnectionStorage_reconnecting: String { "再接続中" }
+    public var native_agentConnectionStorage_paused: String { "一時停止中" }
+    public var native_agentConnectionStorage_pairAgain: String { "再ペアリング" }
+    public var native_modelModeOptions_default: String { "デフォルト" }
+    public var native_modelModeOptions_claudesDefault: String { "Claude のデフォルト" }
+    public var native_modelModeOptions_customModel: String { "カスタムモデル" }
+    public var native_modelModeOptions_savedModel: String { "保存済みモデル" }
+    public var native_modelModeOptions_defaultModel: String { "デフォルトモデル" }
+    public var native_modelModeOptions_unavailableInTheCurrent: String { "現在の Happy モードカタログでは利用できません" }
+    public var native_composerAutocomplete_compactTheConversationHistory: String { "会話履歴をコンパクトにする" }
+    public var native_composerAutocomplete_clearTheConversation: String { "会話をクリア" }
+    public var native_composerAutocomplete_setASessionGoal: String { "セッションの目標を設定" }
+    public var native_composerAutocomplete_showConnectedMcpServers: String { "接続済みの MCP サーバーを表示" }
+    public var native_composerAutocomplete_showAvailableSkills: String { "利用可能なスキルを表示" }
+    public var native_composerAutocomplete_showAvailableCommands: String { "利用可能なコマンドを表示" }
+    public var native_composerAutocomplete_resetTheSession: String { "セッションをリセット" }
+    public var native_composerAutocomplete_exportConversation: String { "会話を書き出す" }
+    public var native_composerAutocomplete_showDebugInformation: String { "デバッグ情報を表示" }
+    public var native_composerAutocomplete_showConnectionStatus: String { "接続状況を表示" }
+    public var native_composerAutocomplete_stopCurrentOperation: String { "現在の操作を停止" }
+    public var native_composerAutocomplete_abortCurrentOperation: String { "現在の操作を中止" }
+    public var native_composerAutocomplete_cancelCurrentOperation: String { "現在の操作をキャンセル" }
+    public var native_chatHistory_couldNotLoadMessages: String { "メッセージを読み込めませんでした。もう一度お試しください。" }
+    public var native_conversationPresentation_you: String { "あなた" }
+    public var native_conversationPresentation_thinking: String { "思考中" }
+    public var native_conversationPresentation_agent: String { "エージェント" }
+    public var native_conversationPresentation_usageLimitReached: String { "使用上限に達しました" }
+    public var native_conversationPresentation_unsupportedMessage: String { "非対応のメッセージ" }
+    public var native_happyCallsStore_thisCallHasEnded: String { "この通話は終了しました。" }
+    public var native_happyCallsStore_youreNoLongerIn: String { "この通話には参加していません。" }
+    public var native_happyCallsStore_thisServerDoesntOffer: String { "このサーバーでは通話を利用できません。" }
+    public var native_happyCallsStore_thisChannelIsArchived: String { "このチャンネルはアーカイブされているため、通話できません。" }
+    public var native_happyCallsStore_theCallCouldntBe: String { "通話に接続できませんでした。もう一度お試しください。" }
+    public var native_happyCallsStore_voiceCallsAreTurned: String { "このサーバーでは音声通話がオフになっています。" }
+    public var native_happyCallsStore_thisCallIsntHere: String { "この通話はもう存在しません。" }
+    public var native_pendingChatLaunch_thisChatIsNo: String { "このチャットは開始待ちではなくなりました" }
+    public var native_newSessionSupport_creatingWorkspace: String { "ワークスペースを作成中…" }
+    public var native_newSessionSupport_creatingWorktree: String { "ワークツリーを作成中…" }
+    public var native_newSessionSupport_creatingBot: String { "ボットを作成中…" }
+    public var native_newSessionSupport_creatingTask: String { "タスクを作成中…" }
+    public var native_newSessionSupport_openingBot: String { "ボットを開いています…" }
+    public var native_newSessionSupport_openingTask: String { "タスクを開いています…" }
+    public var native_newSessionSupport_openingSession: String { "セッションを開いています…" }
+    public var native_machineActions_failedToSpawnSession: String { "セッションを起動できませんでした" }
+    public var native_machineActions_theMachineAnsweredWith: String { "マシンから、Happy が読み取れない応答が返されました。" }
+    public var native_machineActions_failedToListRewind: String { "巻き戻しポイントを取得できませんでした" }
+    public var native_machineActions_failedToListCodex: String { "Codex の巻き戻しポイントを取得できませんでした" }
+    public var native_machineActions_failedToForkSession: String { "セッションをフォークできませんでした" }
+    public var native_machineActions_failedToForkCodex: String { "Codex スレッドをフォークできませんでした" }
+    public var native_gitPreview_happyAgentReturnedAn: String { "Happy Agent から無効な Git の状態が返されました。" }
+    public var native_gitPreview_happyAgentReturnedAn_2: String { "Happy Agent から無効なファイル応答が返されました。" }
+    public var native_gitPreview_thisFileHasUnresolved: String { "このファイルには未解決の競合があるため、プレビューできません。" }
+    public var native_gitPreview_submoduleChangesCannotBe: String { "サブモジュールの変更はプレビューできません。" }
+    public var native_gitPreview_thisFileChangedType: String { "このファイルは種類が変更されたため、プレビューできません。" }
+    public var native_gitPreview_thisFileHasNo: String { "このファイルには読み取り可能な比較対象がありません。" }
+    public var native_gitPreview_binaryFileChangesCannot: String { "バイナリファイルの変更はプレビューできません。" }
+    public var native_gitPreview_imageContentIsEmpty: String { "画像の内容が空です。" }
+    public var native_gitPreview_thisFileIsNot: String { "このファイルは有効な UTF-8 テキストではありません。" }
+    public var native_gitPreview_thisFileContainsBinary: String { "このファイルにはバイナリデータが含まれるため、テキストとして表示できません。" }
+    public var native_gitPreview_thisFileHasToo: String { "このファイルは行数が多すぎて、ここではプレビューできません。" }
+    public var native_workspaceChanges_thisFileIsToo: String { "このファイルは大きすぎて、スマートフォンではプレビューできません。" }
+    public var native_pluginStore_installed: String { "インストール済み" }
+    public var native_pluginStore_madeByYourTeam: String { "チーム製" }
+    public var native_pluginStore_results: String { "結果" }
+    public var native_pluginStore_morePlugins: String { "その他のプラグイン" }
+    public var native_pluginStore_allPlugins: String { "すべてのプラグイン" }
+    public var native_pluginStore_madeBy: String { "提供元" }
+    public var native_pluginStore_ready: String { "準備完了" }
+    public var native_pluginStore_workingNow: String { "現在動作中" }
+    public var native_pluginStore_needsSetup: String { "設定が必要" }
+    public var native_pluginStore_notConnectedYet: String { "未接続" }
+    public var native_pluginStore_none: String { "なし" }
+    public var native_pluginStore_worksRightAway: String { "すぐに使えます" }
+    public var native_pluginStore_signIn: String { "サインイン" }
+    public var native_pluginStore_connectAnAccount: String { "アカウントを接続" }
+    public var native_pluginStore_builtIn: String { "内蔵" }
+    public var native_pluginStore_yourTeam: String { "あなたのチーム" }
+    public var native_pluginStore_free: String { "無料" }
+    public var native_pluginStore_payPerUse: String { "従量課金" }
+    public var native_pluginStore_yourPlan: String { "ご利用のプラン" }
+    public var native_pluginStore_nothingToPay: String { "お支払いは不要です" }
+    public var native_pluginStore_fromYourHappyCredits: String { "Happy クレジットから消費" }
+    public var native_pluginStore_usesYourOwnAccount: String { "ご自身のアカウントを使用" }
+    public var native_networkPath_noNetwork: String { "ネットワークなし" }
+    public var native_networkPath_lowDataMode: String { "データ通信量を抑制" }
+    public var native_formPresentation_actionBlockedJoinA: String { "操作はブロックされています: プライベートコンピューターに参加してください" }
+    public var native_formPresentation_actionBlockedNeedsUnlock: String { "操作はブロックされています: ロック解除が必要です" }
+    public var native_formPresentation_actionBlockedTheAgent: String { "操作はブロックされています: エージェントがレビューを待っています" }
+    public var native_formPresentation_actionBlockedTheAgent_2: String { "操作はブロックされています: エージェントがシークレットを待っています" }
+    public var native_formPresentation_theAgentIsWaiting: String { "エージェントがあなたの回答を待っています" }
+    public var native_formPresentation_actionBlockedUntilYou: String { "回答するまで操作はブロックされています" }
+    public var native_formPresentation_expiring: String { "期限切れになります…" }
+    public var native_formPresentation_deniedWhenTimeRuns: String { "時間切れの場合は拒否されます" }
+    public var native_formPresentation_defaultAnswerWhenTime: String { "時間切れの場合はデフォルトの回答になります" }
+    public var native_formPresentation_canceledWhenTimeRuns: String { "時間切れの場合はキャンセルされます" }
+    public var native_formPresentation_expiredDeniedAutomatically: String { "期限切れ — 自動的に拒否されました" }
+    public var native_formPresentation_expiredDefaultAnswerUsed: String { "期限切れ — デフォルトの回答が使われました" }
+    public var native_formPresentation_expired: String { "期限切れ" }
+    public var native_formPresentation_canceled: String { "キャンセル済み" }
+    public var native_formPresentation_replacedByANewer: String { "新しいリクエストに置き換えられました" }
+    public var native_formPresentation_answered: String { "回答済み" }
+    public var native_formPresentation_approved: String { "承認済み" }
+    public var native_formPresentation_denied: String { "拒否済み" }
+    public var native_formPresentation_applied: String { "適用済み" }
+    public var native_formPresentation_dismissed: String { "却下済み" }
+    public var native_formPresentation_rejected: String { "拒否済み" }
+    public var native_formPresentation_saved: String { "保存済み" }
+    public var native_formPresentation_desktop: String { "デスクトップ" }
+    public var native_formPresentation_web: String { "Web" }
+    public var native_formPresentation_anotherDevice: String { "別のデバイス" }
+    public var native_legacyChanges_noSessionPath: String { "セッションのパスがありません" }
+    public var native_legacyChanges_fileIsOutsideThe: String { "ファイルがセッションのルートの外にあります。" }
+    public var native_legacyChanges_failedToReadFile: String { "ファイルを読み込めませんでした" }
+    public var native_legacyChanges_failedToDecodeFile: String { "ファイルをデコードできませんでした" }
+    public var native_legacyChanges_failedToFetchDiff: String { "差分を取得できませんでした" }
+    public var native_happyAgentChanges_changeCountsAreApproximate: String { "このワークスペースの変更数は概算です。" }
+    public var native_happyAgentChanges_thisWorkspaceHasUnresolved: String { "このワークスペースには未解決のマージ競合があります。" }
+    public var native_sessionDetailActions_connectToTheBots: String { "ボットをアーカイブするには、ボットのマシンに接続してください。" }
+    public var native_sessionDetailActions_archiveTheBotInstead: String { "会話を削除する代わりに、ボットをアーカイブしてください。" }
+    public var native_sessionDetailActions_connectToTheTasks: String { "タスクをアーカイブするには、タスクのマシンに接続してください。" }
+    public var native_sessionDetailActions_connectToTheTasks_2: String { "タスクから退出するには、タスクのマシンに接続してください。" }
+    public var native_sessionDetailActions_aTasksConversationCant: String { "タスクの会話は削除できません。代わりにタスクから退出してください。" }
+    public var native_sessionDetailActions_failedToLeaveTask: String { "タスクから退出できませんでした" }
+    public var native_sessionDetailActions_failedToArchiveSession: String { "セッションをアーカイブできませんでした" }
+    public var native_sessionDetailActions_failedToDeleteSession: String { "セッションを削除できませんでした" }
+    public var native_sessionInfoModel_thinking: String { "思考中" }
+    public var native_sessionInfoModel_unknownMachine: String { "不明なマシン" }
+    public var native_sessionDetails_disabled: String { "無効" }
+    public var native_sessionDetails_enabled: String { "有効" }
+    public var native_sessionDetails_unknown: String { "不明" }
+    public var native_sessionDetails_provider: String { "プロバイダ" }
+    public var native_nativeSessionModel_selectASignedIn: String { "メッセージを送信する前に、サインイン済みのセッションを選択してください。" }
+    public var native_toolPresentation_changeTitle: String { "タイトルを変更" }
+    public var native_toolTitle_sendShellInput: String { "シェルに入力を送信" }
+    public var native_toolTitle_readShellOutput: String { "シェルの出力を読み取り" }
+    public var native_toolTitle_stopShell: String { "シェルを停止" }
+    public var native_toolTitle_shellSession: String { "シェルセッション" }
+    public var native_toolTitle_startCollaborator: String { "コラボレーターを開始" }
+    public var native_toolTitle_sendAgentMessage: String { "エージェントにメッセージを送信" }
+    public var native_toolTitle_interruptAgent: String { "エージェントを中断" }
+    public var native_toolTitle_createTask: String { "タスクを作成" }
+    public var native_toolTitle_listTasks: String { "タスクを一覧表示" }
+    public var native_toolTitle_readTask: String { "タスクを読み取り" }
+    public var native_toolTitle_updateTask: String { "タスクを更新" }
+    public var native_toolTitle_completeTask: String { "タスクを完了" }
+    public var native_toolTitle_removeTask: String { "タスクを削除" }
+    public var native_toolTitle_createGoal: String { "目標を作成" }
+    public var native_toolTitle_readGoal: String { "目標を読み取り" }
+    public var native_toolTitle_updateGoal: String { "目標を更新" }
+    public var native_toolTitle_clearGoal: String { "目標をクリア" }
+    public var native_toolTitle_createWorkspace: String { "ワークスペースを作成" }
+    public var native_toolTitle_listWorkspaces: String { "ワークスペースを一覧表示" }
+    public var native_toolTitle_readWorkspace: String { "ワークスペースを読み取り" }
+    public var native_toolTitle_renameWorkspace: String { "ワークスペースの名前を変更" }
+    public var native_toolTitle_archiveWorkspace: String { "ワークスペースをアーカイブ" }
+    public var native_toolTitle_readBranchMetadata: String { "ブランチのメタデータを読み取り" }
+    public var native_toolTitle_listProjects: String { "プロジェクトを一覧表示" }
+    public var native_toolTitle_setProjectAvatar: String { "プロジェクトのアバターを設定" }
+    public var native_toolTitle_runWorkflow: String { "ワークフローを実行" }
+    public var native_toolTitle_listWorkflows: String { "ワークフローを一覧表示" }
+    public var native_toolTitle_checkWorkflow: String { "ワークフローを確認" }
+    public var native_toolTitle_readWorkflowLogs: String { "ワークフローのログを読み取り" }
+    public var native_toolTitle_waitForWorkflow: String { "ワークフローを待機" }
+    public var native_toolTitle_cancelWorkflow: String { "ワークフローをキャンセル" }
+    public var native_toolTitle_resumeWorkflow: String { "ワークフローを再開" }
+    public var native_toolTitle_wait: String { "待機" }
+    public var native_toolTitle_waitUntil: String { "指定時刻まで待機" }
+    public var native_toolTitle_scheduleMessage: String { "メッセージを予約" }
+    public var native_toolTitle_listScheduledMessages: String { "予約済みメッセージを一覧表示" }
+    public var native_toolTitle_cancelScheduledMessage: String { "予約済みメッセージをキャンセル" }
+    public var native_toolTitle_readAnswer: String { "回答を読み取り" }
+    public var native_toolTitle_cancelQuestion: String { "質問をキャンセル" }
+    public var native_toolTitle_checkPresence: String { "在席状況を確認" }
+    public var native_toolTitle_listPresenceStates: String { "在席状況を一覧表示" }
+    public var native_toolTitle_setPresence: String { "在席状況を設定" }
+    public var native_toolTitle_listSecretReferences: String { "シークレット参照を一覧表示" }
+    public var native_toolTitle_readSecretReference: String { "シークレット参照を読み取り" }
+    public var native_toolTitle_createSecret: String { "シークレットを作成" }
+    public var native_toolTitle_updateSecret: String { "シークレットを更新" }
+    public var native_toolTitle_attachSecret: String { "シークレットを添付" }
+    public var native_toolTitle_detachSecret: String { "シークレットを切り離し" }
+    public var native_toolTitle_listMcpServers: String { "MCP サーバーを一覧表示" }
+    public var native_toolTitle_listMcpTools: String { "MCP ツールを一覧表示" }
+    public var native_toolTitle_listMcpResources: String { "MCP リソースを一覧表示" }
+    public var native_toolTitle_listMcpResourceTemplates: String { "MCP リソーステンプレートを一覧表示" }
+    public var native_toolTitle_listMcpPrompts: String { "MCP プロンプトを一覧表示" }
+    public var native_toolTitle_readMcpResource: String { "MCP リソースを読み取り" }
+    public var native_toolTitle_readMcpPrompt: String { "MCP プロンプトを読み取り" }
+    public var native_toolTitle_callMcpTool: String { "MCP ツールを呼び出し" }
+    public var native_toolTitle_configureMcpServer: String { "MCP サーバーを設定" }
+    public var native_toolTitle_reloadMcpServers: String { "MCP サーバーを再読み込み" }
+    public var native_toolTitle_listSkills: String { "スキルを一覧表示" }
+    public var native_toolTitle_readSkill: String { "スキルを読み取り" }
+    public var native_toolTitle_readTokenUsage: String { "トークン使用量を読み取り" }
+    public var native_toolTitle_readAgentTreeUsage: String { "エージェントツリーの使用量を読み取り" }
+    public var native_toolTitle_readAgentHistory: String { "エージェントの履歴を読み取り" }
+    public var native_toolTitle_createBot: String { "ボットを作成" }
+    public var native_toolTitle_listBots: String { "ボットを一覧表示" }
+    public var native_toolTitle_sendBotMessage: String { "ボットにメッセージを送信" }
+    public var native_toolTitle_setBotAvatar: String { "ボットのアバターを設定" }
+    public var native_toolTitle_generateImage: String { "画像を生成" }
+    public var native_toolTitle_generateMusic: String { "音楽を生成" }
+    public var native_toolTitle_analyzeMedia: String { "メディアを分析" }
+    public var native_toolTitle_runJavascript: String { "JavaScript を実行" }
+    public var native_toolTitle_runPython: String { "Python を実行" }
+    public var native_toolTitle_writeFile: String { "ファイルを書き込み" }
+    public var native_toolTitle_fetchUrl: String { "URL を取得" }
+    public var native_toolTitle_searchTheWeb: String { "Web を検索" }
+    public func native_failure_signedOut(product: String, command: String) -> String {
+        "\(product) にサインインしていません。`\(command)` を実行してから、もう一度お試しください。"
+    }
+    public func native_failure_authFailed(label: String) -> String {
+        "\(label) の認証に失敗しました。サインイン設定を確認してから、もう一度お試しください。"
+    }
+    public func native_failure_usageLimit(vendor: String) -> String {
+        "\(vendor) の使用上限に達しました。"
+    }
+    public func native_failure_usageLimitUntil(vendor: String, until: String) -> String {
+        "\(vendor) の使用上限に達しました（\(until) まで）。"
+    }
+    public func native_failure_poolOut(pool: String) -> String {
+        "「\(pool)」のすべてのアカウントが使用上限に達しています。"
+    }
+    public func native_failure_poolOutUntil(pool: String, until: String) -> String {
+        "「\(pool)」のすべてのアカウントが \(until) まで使用上限に達しています。"
+    }
+    public func native_failure_rateLimited(vendor: String) -> String {
+        "\(vendor) はレート制限中です。1 分ほどしてからもう一度お試しください。"
+    }
+    public func native_failure_overloaded(vendor: String) -> String {
+        "\(vendor) は現在混み合っています。しばらくしてからもう一度お試しください。"
+    }
+    public func native_failure_unreachable(vendor: String) -> String {
+        "\(vendor) に接続できませんでした。接続を確認してから、もう一度お試しください。"
+    }
+    public func native_failure_tooLong(model: String) -> String {
+        "この会話は、リセット後でも \(model) には長すぎます。"
+    }
+    public func native_failure_turnedOff(label: String) -> String {
+        "\(label) はオフになっています。設定でオンにしてから、もう一度お試しください。"
+    }
+    public func native_failure_internal(detail: String) -> String {
+        "問題が発生しました: \(detail)"
+    }
+    public func native_failure_tomorrowAt(time: String) -> String {
+        "明日の\(time)"
+    }
+    public func native_failure_dayAt(day: String, time: String) -> String {
+        "\(day)の\(time)"
+    }
+    public func native_configurationChanges_providerChanged(from: String, to: String) -> String {
+        "プロバイダの選択を変更しました: \(from) → \(to)"
+    }
+    public func native_cloudProviders_unreachable(vendor: String) -> String {
+        "\(vendor) に接続できませんでした。もう一度お試しください。"
+    }
+    public func native_cloudProviders_refused(vendor: String) -> String {
+        "\(vendor) がサインインを受け付けませんでした。もう一度お試しください。"
+    }
+    public func native_happyReferences_unavailableKind(kind: String) -> String {
+        "利用できない\(kind)"
+    }
+    public func native_search_notJoined(kind: String) -> String {
+        "\(kind) · 未参加"
+    }
+    public func native_newSessionChoices_notSupportedBy(agent: String) -> String {
+        "\(agent) では非対応"
+    }
+    public func native_newSessionScreenModel_ask(agent: String) -> String {
+        "\(agent) に聞く"
+    }
+    public func native_newSessionDraft_nameTooLong(max: Int) -> String {
+        Plural.japanese(max, other: "ボットの名前は \(TextNumber.format(max, "ja")) 文字以内にしてください")
+    }
+    public func native_accountDetails_lastSeen(date: String) -> String {
+        "最終確認: \(date)"
+    }
+    public func native_accountDetails_serverId(id: String) -> String {
+        "サーバー ID: \(id)"
+    }
+    public func native_settingsPages_currentToken(fingerprint: String) -> String {
+        "現在のトークン \(fingerprint)"
+    }
+    public func native_sidebarArrangementStore_tooManySpaces(max: Int) -> String {
+        Plural.japanese(max, other: "サイドバーに置けるスペースは最大 \(TextNumber.format(max, "ja")) 個です。")
+    }
+    public func native_sidebarArrangementStore_tooManyWidgets(max: Int) -> String {
+        Plural.japanese(max, other: "1 つのスペースに置けるピン留めグループは最大 \(TextNumber.format(max, "ja")) 個です。")
+    }
+    public func native_sidebarArrangementStore_tooManyPinned(max: Int) -> String {
+        Plural.japanese(max, other: "1 つのピン留めグループに置ける項目は最大 \(TextNumber.format(max, "ja")) 個です。")
+    }
+    public func native_newSessionSupport_starting(agent: String) -> String {
+        "\(agent) を起動中…"
+    }
+    public func native_formPresentation_joinComputer(name: String) -> String {
+        "操作はブロックされています: プライベートコンピューター「\(name)」に参加してください"
+    }
+    public func native_formPresentation_needsUnlock(what: String) -> String {
+        "操作はブロックされています: \(what) のロック解除が必要です"
+    }
+    public func native_formPresentation_byHappy(verb: String) -> String {
+        "\(verb)（Happy による）"
+    }
+    public func native_formPresentation_canceledBecause(reason: String) -> String {
+        "キャンセル — \(reason)"
+    }
+    public func native_happyAgentChanges_showing(shown: Int, total: Int) -> String {
+        Plural.japanese(total, other: "変更されたファイル \(TextNumber.format(total, "ja")) 件中 \(TextNumber.format(shown, "ja")) 件を表示しています。完全な一覧を見るには、コンピューターでワークスペースを開いてください。")
+    }
+    public func native_sessionDetails_tasks(running: Int, pending: Int) -> String {
+        "進行中 \(TextNumber.format(running, "ja")) · 保留中 \(TextNumber.format(pending, "ja"))"
+    }
+    public var native_toolTitle_stoppingShell: String { "シェルを停止中" }
+    public func native_toolTitle_stoppingShellNamed(target: String) -> String {
+        "シェルを停止中 (\(target))"
+    }
+    public var native_toolTitle_readingShell: String { "シェルの出力を読み取り中" }
+    public func native_toolTitle_readingShellNamed(target: String) -> String {
+        "シェルの出力を読み取り中 (\(target))"
+    }
+    public var native_toolTitle_sendingShell: String { "シェルに入力を送信中" }
+    public func native_toolTitle_sendingShellNamed(target: String) -> String {
+        "シェルに入力を送信中 (\(target))"
+    }
+    public var native_toolTitle_waitingShell: String { "シェルの出力を待機中" }
+    public func native_toolTitle_waitingShellNamed(target: String) -> String {
+        "シェルの出力を待機中 (\(target))"
+    }
+    public func native_configurationChanges_model(from: String, to: String) -> String {
+        "モデル \(from) → \(to)"
+    }
+    public func native_configurationChanges_account(from: String, to: String) -> String {
+        "アカウント \(from) → \(to)"
+    }
+    public func native_configurationChanges_effort(from: String, to: String) -> String {
+        "エフォート \(from) → \(to)"
+    }
+    public func native_configurationChanges_permissions(from: String, to: String) -> String {
+        "権限 \(from) → \(to)"
+    }
+    public func native_configurationChanges_speed(from: String, to: String) -> String {
+        "速度 \(from) → \(to)"
+    }
+    public func native_accountDetails_registered(date: String) -> String {
+        "登録日: \(date)"
+    }
+    public func native_accountDetails_token(fingerprint: String) -> String {
+        "トークン: \(fingerprint)"
+    }
+    public func native_formPresentation_byPerson(verb: String, name: String) -> String {
+        "\(verb)（\(name)）"
+    }
+    public func native_sessionDetails_subagents(running: Int, queued: Int) -> String {
+        "実行中 \(TextNumber.format(running, "ja")) · 待機中 \(TextNumber.format(queued, "ja"))"
+    }
+    public func native_sessionDetails_running(count: Int) -> String {
+        "実行中 \(TextNumber.format(count, "ja"))"
+    }
+    public var native_turns_kindExplore: String { "探索" }
+    public var native_turns_kindType: String { "入力" }
+    public var native_turns_kindWait: String { "待機" }
+    public var native_turns_kindCreate: String { "作成" }
+    public var native_turns_kindUpdate: String { "更新" }
+    public func native_turns_kindsMore(count: Int) -> String {
+        Plural.japanese(count, other: "ほか \(TextNumber.format(count, "ja")) 件")
+    }
+    public var native_library_add: String { "追加" }
+    public var native_messaging_reload: String { "再読み込み" }
+    public var native_chat_saveFailed: String { "メッセージを保存できませんでした。テキストと添付ファイルはそのまま残っています。" }
+    public var native_settings_hideProjects: String { "プロジェクトを非表示" }
+    public var native_chat_scrollToBottom: String { "一番下へスクロール" }
+    public var native_chat_imageLabel: String { "画像" }
+    public func native_pipelineRun_nodeOf(node: String, run: String) -> String {
+        "\(run) のノード \(node)"
+    }
+    public func native_pipelineRun_nodeOfParent(node: String) -> String {
+        "親の実行のノード \(node)"
+    }
+    public var native_happyCalls_micOff: String { "マイクへのアクセスがオフです。設定でオンにしてください。" }
+    public var native_happyCalls_micUnavailable: String { "マイクを利用できません。もう一度お試しください。" }
+    public var native_pairing_title: String { "コンピューターをリンク" }
+    public var native_pairing_question: String { "コンピューターにも同じ 4 つの絵文字が同じ順番で表示されていますか？" }
+    public var native_pairing_waiting: String { "コンピューターを待っています…" }
+    public var native_pairing_waitingShort: String { "待機中" }
+    public var native_pairing_dontMatch: String { "一致しない" }
+    public var native_pairing_emojiMatch: String { "絵文字が一致" }
+    public var native_pairing_connecting: String { "コンピューターに接続中…" }
+    public var native_pairing_onlyIfMatch: String { "4 つすべてが一致する場合のみペアリングしてください。" }
+    public func native_pairing_emojiLabel(emoji: String) -> String {
+        "確認用の絵文字: \(emoji)"
+    }
+    public var native_pairing_couldNotPair: String { "ペアリングできませんでした" }
+    public var native_language_system: String { "システム" }
+    public func native_language_systemFooter(language: String) -> String {
+        "デバイスの言語に従います: \(language)。"
+    }
+    public var native_language_description: String { "Happy がこのスマートフォンで使用する言語を選択します。選択内容はアカウントにも保存されるため、ほかのデバイスの Happy も同じ言語に切り替えられます。" }
+    public func native_modelLook_triangles(count: Int) -> String {
+        Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 個の三角形")
+    }
+    public func native_modelLook_points(count: Int) -> String {
+        Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 個の点")
+    }
+    public func native_modelLook_segments(count: Int) -> String {
+        Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 個の線分")
+    }
+    public func native_monitor_uptimeDays(days: Int, hours: Int) -> String {
+        "\(TextNumber.format(days, "ja"))日 \(TextNumber.format(hours, "ja"))時間"
+    }
+    public func native_monitor_uptimeHours(hours: Int, minutes: Int) -> String {
+        "\(TextNumber.format(hours, "ja"))時間 \(TextNumber.format(minutes, "ja"))分"
+    }
+    public func native_models3d_label(name: String) -> String {
+        "3D モデル \(name)"
+    }
 }

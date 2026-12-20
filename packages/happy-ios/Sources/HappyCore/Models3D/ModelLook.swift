@@ -10,10 +10,10 @@ public struct ModelLook: Equatable, Sendable {
 
         public var label: String {
             switch self {
-            case .original: "Original"
-            case .clay: "Clay"
-            case .wireframe: "Wireframe"
-            case .normals: "Normals"
+            case .original: L.native_modelLook_original
+            case .clay: L.native_modelLook_clay
+            case .wireframe: L.native_modelLook_wireframe
+            case .normals: L.native_modelLook_normals
             }
         }
     }
@@ -24,11 +24,11 @@ public struct ModelLook: Equatable, Sendable {
 
         public var label: String {
             switch self {
-            case .studio: "Studio"
-            case .soft: "Soft"
-            case .dramatic: "Dramatic"
-            case .rim: "Rim"
-            case .headlight: "Headlight"
+            case .studio: L.native_modelLook_studio
+            case .soft: L.native_modelLook_soft
+            case .dramatic: L.native_modelLook_dramatic
+            case .rim: L.native_modelLook_rim
+            case .headlight: L.native_modelLook_headlight
             }
         }
     }
@@ -39,12 +39,12 @@ public struct ModelLook: Equatable, Sendable {
 
         public var label: String {
             switch self {
-            case .theme: "None"
-            case .studio: "Studio"
-            case .sky: "Sky"
-            case .sunset: "Sunset"
-            case .dusk: "Dusk"
-            case .paper: "Paper"
+            case .theme: L.native_modelLook_none
+            case .studio: L.native_modelLook_studio
+            case .sky: L.native_modelLook_sky
+            case .sunset: L.native_modelLook_sunset
+            case .dusk: L.native_modelLook_dusk
+            case .paper: L.native_modelLook_paper
             }
         }
     }
@@ -162,14 +162,10 @@ public enum ModelStats: Equatable, Sendable {
 
     /// What it reads as: "12,480 triangles".
     public var label: String {
-        let format = NumberFormatter()
-        format.numberStyle = .decimal
-        format.locale = Locale(identifier: "en_US")
-        func n(_ value: Int) -> String { format.string(from: NSNumber(value: value)) ?? String(value) }
         switch self {
-        case .mesh(let triangles): return "\(n(triangles)) triangles"
-        case .points(let points): return "\(n(points)) points"
-        case .lines(let segments): return "\(n(segments)) segments"
+        case .mesh(let triangles): return L.native_modelLook_triangles(count: triangles)
+        case .points(let points): return L.native_modelLook_points(count: points)
+        case .lines(let segments): return L.native_modelLook_segments(count: segments)
         }
     }
 

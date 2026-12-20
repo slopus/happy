@@ -185,34 +185,34 @@ public enum AgentDefaults {
         switch agent {
         case .claude:
             [
-                Option("auto", "Auto", "asks when unsure"),
-                Option("acceptEdits", "Edits", "edits, no asking"),
-                Option("plan", "Plan", "plan first"),
-                Option("bypassPermissions", "Yolo", "never asks"),
-                Option("default", "Default", "harness setting"),
+                Option("auto", L.native_agentDefaults_auto, L.native_agentDefaults_asksWhenUnsure),
+                Option("acceptEdits", L.native_agentDefaults_edits, L.native_agentDefaults_editsNoAsking),
+                Option("plan", L.native_agentDefaults_plan, L.native_agentDefaults_planFirst),
+                Option("bypassPermissions", "Yolo", L.native_agentDefaults_neverAsks),
+                Option("default", L.native_agentDefaults_default, L.native_agentDefaults_harnessSetting),
             ]
         case .codex:
             [
-                Option("auto", "Auto", "asks when unsure"),
-                Option("safe-yolo", "Workspace", "sandboxed, can escalate"),
-                Option("read-only", "Read", "no writes"),
-                Option("yolo", "Yolo", "full access"),
-                Option("default", "Default", "codex setting"),
+                Option("auto", L.native_agentDefaults_auto, L.native_agentDefaults_asksWhenUnsure),
+                Option("safe-yolo", L.native_agentDefaults_workspace, L.native_agentDefaults_sandboxedCanEscalate),
+                Option("read-only", L.native_agentDefaults_read, L.native_agentDefaults_noWrites),
+                Option("yolo", "Yolo", L.native_agentDefaults_fullAccess),
+                Option("default", L.native_agentDefaults_default, L.native_agentDefaults_codexSetting),
             ]
         case .gemini:
             [
-                Option("yolo", "Yolo", "never asks"),
-                Option("default", "Default", "harness setting"),
+                Option("yolo", "Yolo", L.native_agentDefaults_neverAsks),
+                Option("default", L.native_agentDefaults_default, L.native_agentDefaults_harnessSetting),
             ]
         case .openclaw:
             [
-                Option("bypassPermissions", "Yolo", "not applied"),
-                Option("default", "Default", "not applied"),
+                Option("bypassPermissions", "Yolo", L.native_agentDefaults_notApplied),
+                Option("default", L.native_agentDefaults_default, L.native_agentDefaults_notApplied),
             ]
         case .agy:
             [
-                Option("default", "Default", "agy sandbox"),
-                Option("bypassPermissions", "Yolo", "never asks"),
+                Option("default", L.native_agentDefaults_default, L.native_agentDefaults_agySandbox),
+                Option("bypassPermissions", "Yolo", L.native_agentDefaults_neverAsks),
             ]
         }
     }
@@ -231,7 +231,7 @@ public enum AgentDefaults {
             ]
         case .codex:
             [
-                Option("gpt-6.2-astra", "GPT-6.2 Astra", "most capable"),
+                Option("gpt-6.2-astra", "GPT-6.2 Astra", L.native_agentDefaults_mostCapable),
                 Option("gpt-6.2-sol", "GPT-6.2 Sol"),
                 Option("gpt-6-astra", "GPT-6 Astra"),
                 Option("gpt-6.1-sol", "GPT-6.1 Sol"),
@@ -244,15 +244,15 @@ public enum AgentDefaults {
             ]
         case .gemini:
             [
-                Option("gemini-3.1-pro-preview", "Gemini 3.1 Pro", "latest & most capable"),
+                Option("gemini-3.1-pro-preview", "Gemini 3.1 Pro", L.native_agentDefaults_latestMostCapable),
                 Option("gemini-3-flash-preview", "Gemini 3 Flash", "latest & fast"),
                 Option("gemini-3.1-flash-lite-preview", "Gemini 3.1 Flash Lite", "latest & fastest"),
-                Option("gemini-2.5-pro", "Gemini 2.5 Pro", "most capable"),
+                Option("gemini-2.5-pro", "Gemini 2.5 Pro", L.native_agentDefaults_mostCapable),
                 Option("gemini-2.5-flash", "Gemini 2.5 Flash", "fast & efficient"),
                 Option("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", "fastest"),
             ]
         case .openclaw:
-            [Option("default", "Default model")]
+            [Option("default", L.native_agentDefaults_defaultModel)]
         case .agy:
             [
                 Option("Gemini 4 Neon", "Gemini 4 Neon"),
@@ -278,7 +278,7 @@ public enum AgentDefaults {
         if agent == .claude || agent == .codex || agent == .agy,
            let key, key != "default", !models.contains(where: { $0.key == key }) {
             let name = agent == .claude && key == "claude-sonnet-5" ? "Sonnet 5" : key
-            models.append(Option(key, name, agent == .codex ? "custom model" : "saved model"))
+            models.append(Option(key, name, agent == .codex ? L.native_agentDefaults_customModel : L.native_agentDefaults_savedModel))
         }
         return models.filter { $0.key != "default" }
     }

@@ -74,14 +74,14 @@ public enum FormBlocked {
         let params = form.serverAction?.params ?? [:]
         switch form.kind {
         case .joinComputer:
-            if let name = params["computerName"]?.stringValue { return "Action blocked: join private computer “\(name)”" }
-            return "Action blocked: join a private computer"
+            if let name = params["computerName"]?.stringValue { return L.native_formPresentation_joinComputer(name: name) }
+            return L.native_formPresentation_actionBlockedJoinA
         case .permission:
-            if let what = params["command"]?.stringValue { return "Action blocked: \(what) needs unlock" }
-            return "Action blocked: needs unlock"
-        case .handbookApply: return "Action blocked: the agent waits for the review"
-        case .secret: return "Action blocked: the agent waits for the secret"
-        default: return form.origin == .agent ? "The agent is waiting for your answer" : "Action blocked until you answer"
+            if let what = params["command"]?.stringValue { return L.native_formPresentation_needsUnlock(what: what) }
+            return L.native_formPresentation_actionBlockedNeedsUnlock
+        case .handbookApply: return L.native_formPresentation_actionBlockedTheAgent
+        case .secret: return L.native_formPresentation_actionBlockedTheAgent_2
+        default: return form.origin == .agent ? L.native_formPresentation_theAgentIsWaiting : L.native_formPresentation_actionBlockedUntilYou
         }
     }
 }
@@ -97,7 +97,7 @@ public enum FormClock {
     /// is up and until the server says how it ended.
     public static func text(seconds: Double) -> String {
         let whole = Int(seconds.rounded(.up))
-        if whole <= 0 { return "Expiring…" }
+        if whole <= 0 { return L.native_formPresentation_expiring }
         if whole < 3600 { return "\(whole / 60):\(String(format: "%02d", whole % 60))" }
         return "\(whole / 3600)h\u{00a0}\(String(format: "%02d", (whole % 3600) / 60))m"
     }
@@ -108,9 +108,9 @@ public enum FormClock {
     /// What happens when it runs out, said under the countdown.
     public static func onTimeout(_ form: FormRequest) -> String? {
         switch form.onTimeout?.action {
-        case .deny?: "Denied when time runs out"
-        case .default?: "Default answer when time runs out"
-        case .cancel?: "Canceled when time runs out"
+        case .deny?: L.native_formPresentation_deniedWhenTimeRuns
+        case .default?: L.native_formPresentation_defaultAnswerWhenTime
+        case .cancel?: L.native_formPresentation_canceledWhenTimeRuns
         case nil: nil
         }
     }
@@ -140,7 +140,7 @@ public struct FormRecord: Equatable, Sendable {
     }
 
     /// The record of a resolved form; nil while it is pending.
-    public init?(_ form: FormRequest, timeZone: TimeZone = .current, locale: Locale = .current) {
+    public init?(_ form: FormRequest, timeZone: TimeZone = .current, locale: Locale = AppLocalization.locale) {
         guard !form.isPending else { return nil }
         let time: (Double) -> String = { ms in
             let formatter = DateFormatter()
@@ -157,10 +157,10 @@ public struct FormRecord: Equatable, Sendable {
         case .answered where form.response?.by == .timeout, .expired:
             outcome = .expired
             switch form.onTimeout?.action {
-            case .deny?: line = "Expired — denied automatically"
-            case .default?: line = "Expired — default answer used"
+            case .deny?: line = L.native_formPresentation_expiredDeniedAutomatically
+            case .default?: line = L.native_formPresentation_expiredDefaultAnswerUsed
             case .cancel?: line = "Expired — canceled"
-            case nil: line = "Expired"
+            case nil: line = L.native_formPresentation_expired
             }
         case .answered:
             let response = form.response
@@ -170,17 +170,17 @@ public struct FormRecord: Equatable, Sendable {
             outcome = form.outcome.map(Self.outcome(of:)) ?? (asks ? .answered : Self.outcome(id: response?.action ?? "", style: action?.style))
             let verb = form.outcome.flatMap(Self.verb(of:)) ?? Self.verb(id: response?.action ?? "", label: action?.label, outcome: outcome)
             var parts: [String]
-            if response?.by == .system { parts = ["\(verb) by Happy"] }
-            else { parts = [response?.answeredBy.map { "\(verb) by \($0.name)" } ?? verb] }
+            if response?.by == .system { parts = [L.native_formPresentation_byHappy(verb: verb)] }
+            else { parts = [response?.answeredBy.map { L.native_formPresentation_byPerson(verb: verb, name: $0.name) } ?? verb] }
             if let response { parts.append(time(response.answeredAt)) }
             if let device = response?.device { parts.append(Self.device(device)) }
             line = parts.joined(separator: " · ")
         case .canceled:
             outcome = .canceled
-            line = form.resolution.map { "Canceled — \($0)" } ?? "Canceled"
+            line = form.resolution.map { L.native_formPresentation_canceledBecause(reason: $0) } ?? L.native_formPresentation_canceled
         case .superseded:
             outcome = .canceled
-            line = "Replaced by a newer request"
+            line = L.native_formPresentation_replacedByANewer
         case .pending:
             return nil
         }
@@ -196,10 +196,10 @@ public struct FormRecord: Equatable, Sendable {
         let outcome = Self.outcome(of: word)
         let line: String
         switch word {
-        case "expired": line = "Expired"
-        case "canceled": line = "Canceled"
-        case "superseded": line = "Replaced by a newer request"
-        default: line = Self.verb(of: word) ?? "Answered"
+        case "expired": line = L.native_formPresentation_expired
+        case "canceled": line = L.native_formPresentation_canceled
+        case "superseded": line = L.native_formPresentation_replacedByANewer
+        default: line = Self.verb(of: word) ?? L.native_formPresentation_answered
         }
         self.init(formId: ref.formId, title: ref.title ?? "", line: line, outcome: outcome, trusted: false, at: at)
     }
@@ -217,11 +217,11 @@ public struct FormRecord: Equatable, Sendable {
 
     static func verb(of word: String) -> String? {
         switch word {
-        case "approved": "Approved"
-        case "denied": "Denied"
-        case "applied": "Applied"
-        case "dismissed": "Dismissed"
-        case "answered": "Answered"
+        case "approved": L.native_formPresentation_approved
+        case "denied": L.native_formPresentation_denied
+        case "applied": L.native_formPresentation_applied
+        case "dismissed": L.native_formPresentation_dismissed
+        case "answered": L.native_formPresentation_answered
         default: nil
         }
     }
@@ -234,12 +234,12 @@ public struct FormRecord: Equatable, Sendable {
 
     static func verb(id: String, label: String?, outcome: Outcome) -> String {
         switch id {
-        case "approve", "allow": return "Approved"
-        case "deny": return "Denied"
-        case "reject": return "Rejected"
-        case "apply": return "Applied"
-        case "save": return "Saved"
-        default: return outcome == .denied ? "Denied" : outcome == .approved ? "Approved" : "Answered"
+        case "approve", "allow": return L.native_formPresentation_approved
+        case "deny": return L.native_formPresentation_denied
+        case "reject": return L.native_formPresentation_rejected
+        case "apply": return L.native_formPresentation_applied
+        case "save": return L.native_formPresentation_saved
+        default: return outcome == .denied ? L.native_formPresentation_denied : outcome == .approved ? L.native_formPresentation_approved : L.native_formPresentation_answered
         }
     }
 
@@ -248,9 +248,9 @@ public struct FormRecord: Equatable, Sendable {
         switch device.platform {
         case .ios: device.name?.localizedCaseInsensitiveContains("iPad") == true ? "iPad" : "iPhone"
         case .android: "Android"
-        case .desktop: "Desktop"
-        case .web: "Web"
-        case .unknown: device.name ?? "another device"
+        case .desktop: L.native_formPresentation_desktop
+        case .web: L.native_formPresentation_web
+        case .unknown: device.name ?? L.native_formPresentation_anotherDevice
         }
     }
 }

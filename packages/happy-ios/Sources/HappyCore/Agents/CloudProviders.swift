@@ -53,10 +53,10 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
             case ("codex", _): return "ChatGPT"
             case ("claude-code", "oauth_token"): return "Claude (setup token)"
             case ("claude-code", _): return "Claude"
-            case ("openai", _): return "OpenAI API key"
-            case ("anthropic", _): return "Anthropic API key"
+            case ("openai", _): return L.native_cloudProviders_openaiApiKey
+            case ("anthropic", _): return L.native_cloudProviders_anthropicApiKey
             case ("grok", _): return "Grok API key"
-            default: return vendor ?? "Credential"
+            default: return vendor ?? L.native_cloudProviders_credential
             }
         }
     }
@@ -305,12 +305,12 @@ public struct CloudSignIn: Equatable, Sendable {
         if let errorMessage, !errorMessage.isEmpty { return errorMessage }
         let vendor = cli == .codex ? "ChatGPT" : "Claude"
         switch errorCode {
-        case "expired": return "The sign-in code expired. Start again."
-        case "denied": return "The sign-in was declined on the vendor’s page."
-        case "not_authorized": return "You no longer have permission to add this provider."
-        case "interrupted": return "The server restarted during the sign-in. Start again."
-        case "unavailable": return "\(vendor) couldn’t be reached. Try again."
-        default: return "\(vendor) didn’t accept the sign-in. Try again."
+        case "expired": return L.native_cloudProviders_theSignInCode
+        case "denied": return L.native_cloudProviders_theSignInWas
+        case "not_authorized": return L.native_cloudProviders_youNoLongerHave
+        case "interrupted": return L.native_cloudProviders_theServerRestartedDuring
+        case "unavailable": return L.native_cloudProviders_unreachable(vendor: vendor)
+        default: return L.native_cloudProviders_refused(vendor: vendor)
         }
     }
 }
@@ -373,7 +373,7 @@ public struct CloudCredentialRefusal: Error, Equatable, Sendable {
 
 public struct CloudSignInDestinationConflict: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
-        "The sign-in is for a different connection. Finish or cancel it before choosing another connection."
+        L.native_cloudProviders_theSignInIs
     }
 }
 

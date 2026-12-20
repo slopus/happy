@@ -92,7 +92,7 @@ public struct SessionInfoModel: Equatable, Sendable {
     /// seen against `now` (ms; the clock's when nil), and its thinking as
     /// `vibingWord`, as the chat's header does.
     public init(session: SessionRecord, machine: MachineRecord?, settings: AccountSettings, gitStatus: GitStatus?, permissionMode: String?,
-                now: Int64? = nil, vibingWord: String = "Thinking") {
+                now: Int64? = nil, vibingWord: String = AppLocalization.text.native_sessionInfoModel_thinking) {
         let metadata = session.metadata
         let string = { (key: String) in metadata?[key]?.stringValue }
         sessionId = session.id
@@ -254,7 +254,7 @@ public struct MachineDetailsModel: Equatable, Sendable {
         let metadata = machine.metadata
         let string = { (key: String) in SessionDetails.truthy(metadata?[key]) }
         machineId = machine.id
-        name = string("displayName") ?? string("host") ?? "unknown machine"
+        name = string("displayName") ?? string("host") ?? L.native_sessionInfoModel_unknownMachine
         online = machine.active
         displayName = string("displayName") ?? ""
         hostPlaceholder = string("host")
@@ -326,7 +326,7 @@ public struct MachineDetailsModel: Equatable, Sendable {
 
 extension SessionDetails {
     /// `new Date(ms).toLocaleString()`: "10/13/2026, 3:04:05 PM" in en-US.
-    public static func localeDateTime(_ milliseconds: Int64, locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) -> String {
+    public static func localeDateTime(_ milliseconds: Int64, locale: Locale = AppLocalization.locale, timeZone: TimeZone = .autoupdatingCurrent) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = timeZone

@@ -169,7 +169,7 @@ extension ChatItem {
             let sorted = counts.enumerated().sorted { ($0.element.count, -$0.offset) > ($1.element.count, -$1.offset) }.map(\.element)
             let named = sorted.count > 4 ? Array(sorted.prefix(3)) : sorted
             let rest = sorted.dropFirst(named.count).reduce(0) { $0 + $1.count }
-            return named.map { $0.count > 1 ? "\($0.name) \($0.count)" : $0.name } + (rest > 0 ? ["+\(rest) more"] : [])
+            return named.map { $0.count > 1 ? "\($0.name) \($0.count)" : $0.name } + (rest > 0 ? [L.native_turns_kindsMore(count: rest)] : [])
         }
     }
 

@@ -301,8 +301,8 @@ enum MonitorListItems {
         let seconds = history.count > 1 ? Int((((history.last?.sampledAt ?? 0) - (history.first?.sampledAt ?? 0)) / 1000).rounded()) : nil
         let time = sample.map { sample -> String in
             let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US")
-            formatter.dateFormat = "h:mm:ss a"
+            formatter.locale = AppLocalization.locale
+            formatter.setLocalizedDateFormatFromTemplate("jmmss")
             return formatter.string(from: Date(timeIntervalSince1970: sample.sampledAt / 1000))
         }
         let text = "\(Strings.Monitor.activity(seconds: seconds)) · \(Strings.Monitor.sampled(time, every: (sample?.intervalMs ?? 1000) / 1000))"

@@ -715,7 +715,7 @@ public actor SyncEngine {
             // What this phone keeps could not be read: nothing to do with the link.
             // No bootstrap will come: whoever waits for health asks.
             client.servedHealth.letGo()
-            snapshot.error = "Could not open this connection on this device."
+            snapshot.error = L.native_syncEngine_couldNotOpenThis
             publish()
             return
         }
@@ -957,7 +957,7 @@ public actor SyncEngine {
                 let revokedStream = eventStream; eventStream = nil
                 await revokedStream?.close()
                 snapshot.live = false; snapshot.reconnecting = false
-                snapshot.error = client.signsIn ? "Your sign-in to this server has ended. Sign in again." : "This device was disconnected. Pair it again."
+                snapshot.error = client.signsIn ? L.native_syncEngine_yourSignInTo : L.native_syncEngine_thisDeviceWasDisconnected
                 publish()
                 // A sign-in's ending is its authorization's to say.
                 if !client.signsIn { await heard?(.revoked) }
@@ -1179,7 +1179,7 @@ public actor SyncEngine {
         if let owner = value["profile"]?["userId"], owner == .null || owner.stringValue != nil {
             let bound = try await database.checkpoint("owner")?.value
             if let bound, bound != owner {
-                let message = "This connection belongs to a different person. Pair it again."
+                let message = L.native_syncEngine_thisConnectionBelongsTo
                 stopped = true; verified = false; self.generation += 1
                 [runner, refresh, delivery, messageDelivery, messageBackoff].forEach { $0?.cancel() }
                 for worker in messageWorkers.values { worker.task.cancel() }

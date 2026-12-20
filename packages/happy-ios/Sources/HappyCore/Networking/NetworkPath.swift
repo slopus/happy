@@ -161,10 +161,10 @@ public struct NetworkPathDetails: Equatable, Sendable {
 
     /// "Wi-Fi", "Cellular · expensive · Low Data Mode", "No network".
     public var text: String {
-        guard satisfied else { return "No network" }
+        guard satisfied else { return L.native_networkPath_noNetwork }
         var parts = [interface.rawValue]
         if expensive { parts.append("expensive") }
-        if constrained { parts.append("Low Data Mode") }
+        if constrained { parts.append(L.native_networkPath_lowDataMode) }
         return parts.joined(separator: " · ")
     }
 }

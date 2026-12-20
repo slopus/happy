@@ -22,9 +22,9 @@ public struct ModelCatalog: Equatable, Sendable {
         /// The server's word for a tier it named in no menu (`service_tiers::label`).
         public static func defaultLabel(_ id: String?) -> String {
             switch id {
-            case nil: "Regular"
-            case "priority": "Fast"
-            case ultrafast: "Ultrafast"
+            case nil: L.native_models_regular
+            case "priority": L.native_models_fast
+            case ultrafast: L.native_models_ultrafast
             case let id?: id.prefix(1).uppercased() + id.dropFirst()
             }
         }
@@ -453,15 +453,15 @@ public struct ModelMenus: Equatable, Sendable {
     /// `happyAgentThinkingLabel`.
     public static func effortName(_ level: String) -> String {
         switch level {
-        case "off": "Off"
+        case "off": L.native_models_off
         case "on": "On"
-        case "minimal": "Minimal"
-        case "low": "Low"
-        case "medium": "Medium"
-        case "high": "High"
-        case "xhigh": "Extra High"
-        case "max": "Maximum"
-        case "ultra": "Ultra"
+        case "minimal": L.native_models_minimal
+        case "low": L.native_models_low
+        case "medium": L.native_models_medium
+        case "high": L.native_models_high
+        case "xhigh": L.native_models_extraHigh
+        case "max": L.native_models_maximum
+        case "ultra": L.native_models_ultra
         default: level.prefix(1).uppercased() + level.dropFirst()
         }
     }

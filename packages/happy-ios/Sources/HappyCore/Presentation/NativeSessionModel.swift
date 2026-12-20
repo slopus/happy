@@ -96,5 +96,5 @@ public final class NativeSessionModel {
 
 public enum NativeSessionModelError: LocalizedError {
     case noSession
-    public var errorDescription: String? { "Select a signed-in session before sending a message." }
+    public var errorDescription: String? { L.native_nativeSessionModel_selectASignedIn }
 }
