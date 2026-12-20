@@ -91,6 +91,10 @@ export function hasFailedChecks(checks: ReviewVerdictChecks | undefined): boolea
     return checks?.build === 'fail' || checks?.typecheck === 'fail' || checks?.tests === 'fail';
 }
 
+export function hasSkippedChecks(checks: ReviewVerdictChecks | undefined): boolean {
+    return checks?.build === 'skipped' || checks?.typecheck === 'skipped' || checks?.tests === 'skipped';
+}
+
 function chooseRecommendedAction(options: {
     counts: VerdictSeverityCounts;
     checksFailed: boolean;
@@ -148,18 +152,40 @@ export function evaluateTaskConvergence(input: {
 } {
     const counts = countVerdictSeverities(input.verdict);
     const checksFailed = hasFailedChecks(input.verdict?.checks);
-    const blockingFindings = (input.verdict?.findings ?? [])
+    const checksSkipped = hasSkippedChecks(input.verdict?.checks);
+    const allBlockingFindings = (input.verdict?.findings ?? [])
         .filter(finding => isFindingBlocking(finding, input.severityGate))
-        .sort((a, b) => (a.severity === 'P0' ? 0 : 1) - (b.severity === 'P0' ? 0 : 1))
-        .slice(0, 10);
+        .sort((a, b) => (a.severity === 'P0' ? 0 : 1) - (b.severity === 'P0' ? 0 : 1));
+    const blockingCount = allBlockingFindings.length;
+    const blockingFindings = allBlockingFindings.slice(0, 10);
     const advisoryFindings = (input.verdict?.findings ?? [])
         .filter(finding => !isFindingBlocking(finding, input.severityGate))
         .slice(0, 20);
-    const blockingCount = blockingFindings.length;
+    const emptyRequestChanges = Boolean(
+        input.verdict
+        && input.verdict.decision === 'request-changes'
+        && input.verdict.findings.length === 0,
+    );
+    const contradictoryApprove = Boolean(
+        input.verdict
+        && (input.verdict.decision === 'approve' || input.verdict.decision === 'approve-with-notes')
+        && (blockingCount > 0 || checksFailed),
+    );
+    const skippedBlocksAutoApprove = Boolean(
+        input.verdict
+        && checksSkipped
+        && input.verdict.decision === 'request-changes',
+    );
 
     let normalizedVerdict: ReviewVerdict | undefined;
     if (input.verdict) {
-        if (!checksFailed && blockingCount === 0 && input.verdict.decision !== 'blocked') {
+        if (
+            !checksFailed
+            && !checksSkipped
+            && !emptyRequestChanges
+            && blockingCount === 0
+            && input.verdict.decision !== 'blocked'
+        ) {
             const effectiveDecision = advisoryFindings.length > 0 ? 'approve-with-notes' : 'approve';
             const p2OnlyAutoApproved = input.verdict.decision === 'request-changes' && advisoryFindings.length > 0;
             normalizedVerdict = {
@@ -167,20 +193,31 @@ export function evaluateTaskConvergence(input: {
                 effectiveDecision,
                 ...(p2OnlyAutoApproved ? { p2OnlyAutoApproved: true } : {}),
             };
+        } else if (checksSkipped && !checksFailed && blockingCount === 0 && (input.verdict.decision === 'approve' || input.verdict.decision === 'approve-with-notes')) {
+            normalizedVerdict = {
+                ...input.verdict,
+                effectiveDecision: 'approve-with-notes',
+            };
         } else {
             normalizedVerdict = {
                 ...input.verdict,
-                effectiveDecision: input.verdict.decision,
+                effectiveDecision: input.verdict.decision === 'blocked' ? 'blocked' : 'request-changes',
             };
         }
     }
 
     let reason: DecisionGateReason | undefined;
+    let overrideSummary = normalizedVerdict?.summary;
     if (normalizedVerdict?.decision === 'blocked') {
         reason = 'worker-blocked';
+    } else if (emptyRequestChanges) {
+        reason = 'worker-blocked';
+        overrideSummary = normalizedVerdict?.summary
+            ? `Reviewer requested changes without findings: ${normalizedVerdict.summary}`
+            : 'Reviewer requested changes without providing findings';
     } else if (input.diffStats?.bloatWarning) {
         reason = 'bloat-warning';
-    } else if ((blockingCount > 0 || checksFailed) && input.versionCount >= input.effectiveMaxVersions) {
+    } else if ((blockingCount > 0 || checksFailed || skippedBlocksAutoApprove) && input.versionCount >= input.effectiveMaxVersions) {
         reason = 'revision-limit-reached';
     } else if (blockingCount > 0 && input.previousVerdicts.length > 0) {
         const previous = input.previousVerdicts.at(-1);
@@ -188,6 +225,12 @@ export function evaluateTaskConvergence(input: {
         if (prevBlocking > 0 && blockingCount >= prevBlocking) {
             reason = 'oscillation-detected';
         }
+    }
+    if (!reason && contradictoryApprove) {
+        reason = 'worker-blocked';
+        overrideSummary = normalizedVerdict?.summary
+            ? `Contradictory approve verdict with blocking issues or failed checks: ${normalizedVerdict.summary}`
+            : 'Contradictory approve verdict with blocking issues or failed checks';
     }
 
     if (!reason) {
@@ -210,7 +253,7 @@ export function evaluateTaskConvergence(input: {
             versionCount: input.versionCount,
             effectiveMaxVersions: input.effectiveMaxVersions,
             diffStats: input.diffStats,
-            verdictSummary: normalizedVerdict?.summary,
+            verdictSummary: overrideSummary,
         }),
         ...(normalizedVerdict?.checks ? { checks: normalizedVerdict.checks } : {}),
         ...(input.diffStats ? { diffStats: input.diffStats } : {}),

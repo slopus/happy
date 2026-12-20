@@ -135,4 +135,97 @@ describe('delegation review verdict parsing and convergence', () => {
             recommendedAction: 'accept',
         });
     });
+
+    it('never normalizes empty-findings request-changes into approve and opens worker-blocked gate', () => {
+        const verdict = parseReviewVerdict('```paws-verdict\n' + JSON.stringify({
+            decision: 'request-changes',
+            summary: 'Missing details',
+            checks: { build: 'pass', typecheck: 'pass', tests: 'pass' },
+            findings: [],
+        }) + '\n```')!;
+
+        const outcome = evaluateTaskConvergence({
+            verdict,
+            previousVerdicts: [],
+            severityGate: 'p0-p1-block',
+            versionCount: 1,
+            effectiveMaxVersions: 3,
+            now: 500,
+            gateId: 'gate-empty-rc',
+        });
+
+        expect(outcome.normalizedVerdict?.effectiveDecision).toBe('request-changes');
+        expect(outcome.gate?.reason).toBe('worker-blocked');
+    });
+
+    it('blocks contradictory approve verdicts carrying P1 findings or failed checks', () => {
+        const verdict = parseReviewVerdict('```paws-verdict\n' + JSON.stringify({
+            decision: 'approve',
+            summary: 'Looks okay despite failing test',
+            checks: { build: 'pass', tests: 'fail' },
+            findings: [{ id: 'P1-1', severity: 'P1', title: 'Auth bypass', impact: 'Unauthenticated call succeeds' }],
+        }) + '\n```')!;
+
+        const outcome = evaluateTaskConvergence({
+            verdict,
+            previousVerdicts: [],
+            severityGate: 'p0-p1-block',
+            versionCount: 1,
+            effectiveMaxVersions: 3,
+            now: 600,
+            gateId: 'gate-contradict',
+        });
+
+        expect(outcome.normalizedVerdict?.effectiveDecision).toBe('request-changes');
+        expect(outcome.gate?.reason).toBe('worker-blocked');
+    });
+
+    it('does not auto-approve skipped checks as full approve and detects oscillation beyond 10 blocking findings', () => {
+        const skippedVerdict = parseReviewVerdict('```paws-verdict\n' + JSON.stringify({
+            decision: 'request-changes',
+            summary: 'Tests were skipped',
+            checks: { build: 'pass', tests: 'skipped' },
+            findings: [{ id: 'P2-1', severity: 'P2', title: 'Nit', impact: 'Style' }],
+        }) + '\n```')!;
+        const skippedOutcome = evaluateTaskConvergence({
+            verdict: skippedVerdict,
+            previousVerdicts: [],
+            severityGate: 'p0-p1-block',
+            versionCount: 3,
+            effectiveMaxVersions: 3,
+            now: 700,
+            gateId: 'gate-skipped',
+        });
+        expect(skippedOutcome.normalizedVerdict?.effectiveDecision).toBe('request-changes');
+        expect(skippedOutcome.normalizedVerdict?.p2OnlyAutoApproved).toBeUndefined();
+        expect(skippedOutcome.gate?.reason).toBe('revision-limit-reached');
+
+        const makeFindings = (n: number) => Array.from({ length: n }, (_, i) => ({
+            id: `P1-${i + 1}`,
+            severity: 'P1' as const,
+            title: `Issue ${i + 1}`,
+            impact: `Impact ${i + 1}`,
+        }));
+        const r1 = parseReviewVerdict('```paws-verdict\n' + JSON.stringify({
+            decision: 'request-changes',
+            summary: '12 P1 issues',
+            findings: makeFindings(12),
+        }) + '\n```')!;
+        const r2 = parseReviewVerdict('```paws-verdict\n' + JSON.stringify({
+            decision: 'request-changes',
+            summary: 'Still 12 P1 issues',
+            findings: makeFindings(12),
+        }) + '\n```')!;
+        const oscOutcome = evaluateTaskConvergence({
+            verdict: r2,
+            previousVerdicts: [r1],
+            severityGate: 'p0-p1-block',
+            versionCount: 2,
+            effectiveMaxVersions: 4,
+            now: 800,
+            gateId: 'gate-osc-12',
+        });
+        expect(oscOutcome.gate?.reason).toBe('oscillation-detected');
+        expect(oscOutcome.gate?.blockingFindings).toHaveLength(10);
+    });
 });

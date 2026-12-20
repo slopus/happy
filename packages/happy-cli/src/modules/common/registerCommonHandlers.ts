@@ -179,8 +179,10 @@ export interface SpawnSessionOptions {
     forkedFromMessageId?: string;
     /** Daemon-internal marker for linked child sessions spawned via start_session (depth=1). */
     linkedChildSession?: boolean;
-    /** Daemon-internal authorized Goal First scope path for a Project Small Steward Bot session. */
+    /** Daemon-internal authorized Goal First or global Bot scope path for a Steward Bot session. */
     stewardBotScopePath?: string;
+    /** Daemon-internal explicit Steward Bot session metadata binding (e.g. Global Steward Bot). */
+    stewardBotBinding?: import('@slopus/happy-wire').StewardBotSessionBinding;
     independentSelection?: import('@/daemon/independentSelection').IndependentSelection;
 }
 

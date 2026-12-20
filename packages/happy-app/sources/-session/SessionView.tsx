@@ -101,6 +101,9 @@ import { RightSwipePanelHost } from '@/components/RightSwipePanelHost';
 import { ChatList } from '@/components/ChatList';
 import { Deferred } from '@/components/Deferred';
 import { EmptyMessages } from '@/components/EmptyMessages';
+import { StewardBotEmptyState } from '@/components/bots/StewardBotEmptyState';
+import { StewardBotWorkbench } from '@/components/bots/StewardBotWorkbench';
+import { isStewardBotSession } from '@/components/bots/stewardBotUtils';
 import { useDraft } from '@/hooks/useDraft';
 import { useComposerPrediction, type ComposerPredictionSource } from '@/hooks/useComposerPrediction';
 import { useImagePicker } from '@/hooks/useImagePicker';
@@ -2811,7 +2814,9 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             projectPath={directMotionProject.projectPath}
             visible
             onClose={async () => { if (await closeDirectMotionProject()) setRightDrawerOpen(false); }}
-        /> : subagentSelection ? inspectorPanel : (
+        /> : subagentSelection ? inspectorPanel : (session && isStewardBotSession(session)) ? (
+            <StewardBotWorkbench session={session} />
+        ) : (
             <SessionRightPanelContent
                 composerHandleRef={sessionComposerHandleRef}
                 sessionId={sessionId}
@@ -2862,11 +2867,12 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         );
     }
 
+    const isStewardBot = Boolean(session && isStewardBotSession(session));
     const desktopPanelTabs = [
         {
             key: 'capabilities',
-            label: t('rightPanelCapabilityHub.title'),
-            icon: 'sparkles-outline' as const,
+            label: isStewardBot ? t('stewardBot.workbenchTab') : t('rightPanelCapabilityHub.title'),
+            icon: isStewardBot ? 'paw-outline' as const : 'sparkles-outline' as const,
         },
         ...(canShowFilePanel ? [{
             key: 'files',
@@ -2908,12 +2914,16 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     } : undefined;
     const renderSplitCapabilitiesPane = (options?: { active?: boolean }) => (
         (options?.active ?? true) ? (
-            <SessionRightPanelContent
-                composerHandleRef={sessionComposerHandleRef}
-                onRevealMain={revealMainForComposer}
-                sessionId={sessionId}
-                spaceAgent={null}
-            />
+            isStewardBot && session ? (
+                <StewardBotWorkbench session={session} />
+            ) : (
+                <SessionRightPanelContent
+                    composerHandleRef={sessionComposerHandleRef}
+                    onRevealMain={revealMainForComposer}
+                    sessionId={sessionId}
+                    spaceAgent={null}
+                />
+            )
         ) : null
     );
 
@@ -3152,6 +3162,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                                     onTransferAnnotationsToTarget={transferAnnotationsToSideChat}
                                     onReturnAnnotationsToParent={returnAnnotationsToParent}
                                 />
+                            ) : isStewardBot && session ? (
+                                <StewardBotWorkbench session={session} />
                             ) : (
                                 <SessionRightPanelContent
                                     composerHandleRef={sessionComposerHandleRef}
@@ -4218,7 +4230,11 @@ function SessionViewLoaded({
     const placeholder = !hasTranscript ? (
         <>
             {isLoaded ? (
-                typeof emptyState === 'function' ? emptyState(appendEmptyStateDraft) : emptyState ?? <EmptyMessages session={session} />
+                typeof emptyState === 'function'
+                    ? emptyState(appendEmptyStateDraft)
+                    : emptyState ?? (isStewardBotSession(session)
+                        ? <StewardBotEmptyState session={session} onPickStarter={appendEmptyStateDraft} />
+                        : <EmptyMessages session={session} />)
             ) : (
                 <ActivityIndicator size="small" color={theme.colors.textSecondary} />
             )}

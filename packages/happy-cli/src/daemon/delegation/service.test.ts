@@ -1444,4 +1444,75 @@ describe('persistent delegation coordinator', () => {
         expect(sealedRead.task?.history[0].result?.text).toBe('Secret unsealed reviewer draft');
         expect(sealedRead.task?.resultAvailable).toBe(true);
     });
+
+    it('safely reuses a settled worktree via reuseWorkspaceFromTaskId and blocks concurrent reuse', async () => {
+        const f = await fixture();
+        const workspace = {
+            mode: 'worktree' as const,
+            directory: '/project--wt-shared',
+            sourceDirectory: '/project',
+            worktreeRoot: '/project--wt-shared',
+            gitCommonDir: '/project/.git',
+            branch: 'paws/task-shared-1',
+            baseCommit: 'abcdef1234567',
+        };
+        const cleanupWorkspace = vi.fn(async () => ({ removed: true }));
+        f.deps.prepareWorkspace = vi.fn(async () => ({ workspace, created: true }));
+        f.deps.cleanupWorkspace = cleanupWorkspace;
+
+        const first = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            requestId: 'req-wt-owner',
+            intent: 'explicit',
+            route: { agent: 'codex' },
+            prompt: 'Write backend changes',
+            workspaceIsolation: 'worktree',
+            wait: false,
+        });
+        expect(first.success).toBe(true);
+        const firstSent = await f.nextSent(0);
+
+        // Concurrent reuse while first task is still running MUST be rejected.
+        const blocked = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            requestId: 'req-wt-concurrent',
+            intent: 'explicit',
+            route: { agent: 'codex' },
+            prompt: 'Review while still writing',
+            reuseWorkspaceFromTaskId: first.task!.id,
+            wait: false,
+        });
+        expect(blocked.success).toBe(false);
+        expect(blocked.error).toContain('Wait for the active task');
+
+        // Settle the first task, then reuse its worktree without calling prepareWorkspace again.
+        finish(firstSent, 'Backend done');
+        const reused = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            requestId: 'req-wt-followup',
+            intent: 'explicit',
+            route: { agent: 'codex' },
+            prompt: 'Read-only review of backend changes',
+            reuseWorkspaceFromTaskId: first.task!.id,
+            wait: false,
+        });
+        expect(reused.success).toBe(true);
+        expect(reused.task?.workspace).toMatchObject({
+            ...workspace,
+            reusedFromTaskId: first.task!.id,
+        });
+        const reusedSent = await f.nextSent(1);
+        expect(f.deps.prepareWorkspace).toHaveBeenCalledTimes(1);
+        expect(reusedSent.options.workspace).toMatchObject({
+            directory: workspace.directory,
+            reusedFromTaskId: first.task!.id,
+        });
+        expect(cleanupWorkspace).not.toHaveBeenCalled();
+    });
 });

@@ -13,6 +13,8 @@ it('resolves explicit project disable, override, inheritance and immutable defau
     expect(stewardRoute(disabled, '/p2', 'review')).toEqual(STEWARD_ROUTES.planning);
     expect(stewardRoute(changeStewardRouting(disabled, { action: 'reset', project: '/p', work: 'review' }), '/p', 'review')).toEqual(STEWARD_ROUTES.planning);
     expect(stewardRoute(undefined, null, 'review')?.model).toBe('gpt-6.3-astra');
+    expect(stewardRoute(undefined, null, 'frontend')).toEqual({ connection: 'antigravity', model: 'gemini-4-neon', effort: 'high' });
+    expect(stewardRoute(undefined, null, 'visual')).toEqual({ connection: 'antigravity', model: 'gemini-4-neon', effort: 'high' });
 });
 it('excludes broken aliases and scopes user exclusions to one connection', () => {
     expect(stewardBlocked(undefined, { connection: 'magpie', model: 'deepseek/DeepSeek-V4.1-Flash' })).toBe(true);

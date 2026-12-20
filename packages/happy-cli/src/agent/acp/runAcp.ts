@@ -29,7 +29,7 @@ import { selectCode, SelectionError, selectionError, takeIndependentSelection, t
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { createDelegationRetireHandler, finishDelegationRetirement } from '@/daemon/delegation/journal';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
-import { consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
+import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import type { RoleSaveObserver } from '@/delegation/roleSaveReceipt';
 import { createAcpSteerHandler, type AcpSteerRequest, type AcpSteerResponse } from './acpSteerRpc';
@@ -953,6 +953,7 @@ export async function runAcp(opts: {
 }): Promise<void> {
   const verbose = opts.verbose === true;
   const stewardBotLaunchScope = consumeStewardBotLaunchScope();
+  const stewardBotLaunchBinding = consumeStewardBotLaunchBinding();
   const sessionTag = randomUUID();
   connectionState.setBackend(opts.agentName);
 
@@ -990,11 +991,18 @@ export async function runAcp(opts: {
   } else if (process.env.HAPPY_LINKED_CHILD_SESSION === '1') {
     metadata.linkedChildSession = true;
   } else if (stewardBotLaunchScope && !metadata.parentSessionId) {
-    metadata.goalBoard = {
-      ...metadata.goalBoard,
-      featurePath: stewardBotLaunchScope,
-      stewardBot: true,
-    };
+    if (stewardBotLaunchBinding) {
+      metadata.stewardBot = {
+        ...stewardBotLaunchBinding,
+        scopePath: stewardBotLaunchScope,
+      };
+    } else {
+      metadata.goalBoard = {
+        ...metadata.goalBoard,
+        featurePath: stewardBotLaunchScope,
+        stewardBot: true,
+      };
+    }
   }
   if (opts.agentName === 'antigravity') metadata.capabilities = { ...metadata.capabilities, acpPermissionPolicy: true };
   const response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });

@@ -165,6 +165,7 @@ type MachineRpcHandlers = {
     delegationBatch?: (request: DelegationBatchRequest) => Promise<DelegationBatchResponse>;
     delegationRoles?: (request: MachineDelegationRolesRequest) => Promise<DelegationResponse>;
     steward?: (request: StewardRpcRequest) => Promise<StewardRpcResponse>;
+    stewardBots?: import('@/daemon/steward/globalBotService').GlobalStewardBotService;
     delegationConnected?: () => void;
     queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
     conversationInputConnected?: () => void;
@@ -200,6 +201,7 @@ export class ApiMachineClient {
     private delegationAvailable = false;
     private delegationRolesAvailable = false;
     private stewardAvailable = false;
+    private stewardBotsAvailable = false;
     private delegationConnected?: () => void;
     private conversationInputConnected?: () => void;
     private conversationInputAvailable = false;
@@ -325,6 +327,7 @@ export class ApiMachineClient {
         delegationBatch,
         delegationRoles,
         steward,
+        stewardBots,
         delegationConnected,
         queueConversationInput,
         conversationInputConnected,
@@ -374,6 +377,7 @@ export class ApiMachineClient {
         this.delegationAvailable = !!delegation;
         this.delegationRolesAvailable = !!delegationRoles;
         this.stewardAvailable = !!steward;
+        this.stewardBotsAvailable = !!stewardBots;
         this.delegationConnected = delegationConnected;
         this.conversationInputAvailable = !!queueConversationInput;
         this.conversationInputConnected = conversationInputConnected;
@@ -396,6 +400,15 @@ export class ApiMachineClient {
                 }), { timeoutMs: 8_000 }))
                 : Promise.resolve({ success: false as const, error: 'Invalid steward request', errorCode: 'invalid-request' });
         });
+        for (const method of ['stewardBotList', 'stewardBotConfigRead', 'stewardBotConfigWrite', 'stewardBotLaunch']) {
+            if (this.rpcHandlerManager.hasHandler(method)) this.rpcHandlerManager.unregisterHandler(method);
+        }
+        if (stewardBots) {
+            this.rpcHandlerManager.registerHandler('stewardBotList', (input: unknown) => stewardBots.list(input));
+            this.rpcHandlerManager.registerHandler('stewardBotConfigRead', (input: unknown) => stewardBots.configRead(input));
+            this.rpcHandlerManager.registerHandler('stewardBotConfigWrite', (input: unknown) => stewardBots.configWrite(input));
+            this.rpcHandlerManager.registerHandler('stewardBotLaunch', (input: unknown) => stewardBots.launch(input));
+        }
         if (this.socket?.connected) {
             this.advertiseDelegation();
             this.delegationConnected?.();
@@ -1152,11 +1165,13 @@ export class ApiMachineClient {
         if ((this.delegationAvailable && (this.machine.metadata?.delegation !== 1 || this.machine.metadata?.delegationGovernance !== 1))
             || (this.delegationRolesAvailable && this.machine.metadata?.delegationRoles !== 1)
             || (this.stewardAvailable !== (this.machine.metadata?.steward === 1))
+            || (this.stewardBotsAvailable !== (this.machine.metadata?.stewardBots === 1))
             || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))) {
             void this.updateMachineMetadata(metadata => ({ ...(metadata ?? this.machine.metadata),
                 ...(this.delegationAvailable ? { delegation: 1 as const, delegationGovernance: 1 as const } : {}),
                 ...(this.delegationRolesAvailable ? { delegationRoles: 1 as const } : {}),
                 steward: this.stewardAvailable ? 1 as const : undefined,
+                stewardBots: this.stewardBotsAvailable ? 1 as const : undefined,
                 conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
             }))
                 .catch(error => logger.debug('[API MACHINE] Failed to advertise delegation:', error));

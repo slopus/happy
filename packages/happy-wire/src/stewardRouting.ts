@@ -29,8 +29,8 @@ export const StewardRoutingChangeSchema = z.discriminatedUnion('action', [
 const astra = (effort: string): StewardRoute => ({ connection: 'codex', model: 'gpt-6.3-astra', effort });
 const neon = (effort: string): StewardRoute => ({ connection: 'antigravity', model: 'gemini-4-neon', effort });
 export const STEWARD_ROUTES: Record<StewardWork, StewardRoute> = {
-    product: neon('high'), planning: neon('xhigh'), writing: neon('high'), visual: astra('high'),
-    frontend: { connection: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
+    product: neon('high'), planning: neon('xhigh'), writing: neon('high'), visual: neon('high'),
+    frontend: neon('high'),
     backend: astra('max'), review: astra('max'), debug: astra('ultra'),
     browser: { connection: 'codex', model: 'gpt-6.1-terra', effort: 'high' },
 };

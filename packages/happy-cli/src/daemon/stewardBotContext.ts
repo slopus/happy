@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { DelegatedTaskSummary } from '@slopus/happy-wire';
+import { StewardBotSessionBindingSchema, type DelegatedTaskSummary, type StewardBotSessionBinding } from '@slopus/happy-wire';
 import {
     STEWARD_BOT_COMMIT_JOURNAL_FILE,
     STEWARD_BOT_DIR_NAME,
@@ -16,6 +16,7 @@ import { listLinkedDaemonSessions } from '@/daemon/controlClient';
 import type { Metadata } from '@/api/types';
 
 export const STEWARD_BOT_SCOPE_ENV = 'HAPPY_STEWARD_BOT_SCOPE_PATH';
+export const STEWARD_BOT_BINDING_ENV = 'HAPPY_STEWARD_BOT_BINDING_JSON';
 
 const O_NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 const O_NONBLOCK = constants.O_NONBLOCK ?? 0;
@@ -39,6 +40,8 @@ function isPidAlive(pid: number): boolean {
 
 let consumedLaunchScope = false;
 let launchScopePath: string | null = null;
+let consumedLaunchBinding = false;
+let launchBinding: StewardBotSessionBinding | null = null;
 
 function sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -74,10 +77,35 @@ export function consumeStewardBotLaunchScope(): string | null {
     return launchScopePath;
 }
 
+/**
+ * Consume the daemon-trusted steward bot session binding once on worker startup and
+ * immediately delete it from `process.env` BEFORE any child subprocesses spawn.
+ */
+export function consumeStewardBotLaunchBinding(): StewardBotSessionBinding | null {
+    if (!consumedLaunchBinding) {
+        consumedLaunchBinding = true;
+        const raw = process.env[STEWARD_BOT_BINDING_ENV];
+        delete process.env[STEWARD_BOT_BINDING_ENV];
+        if (typeof raw === 'string' && raw.trim() && raw.length <= 16_384) {
+            try {
+                const parsed = StewardBotSessionBindingSchema.safeParse(JSON.parse(raw));
+                launchBinding = parsed.success ? parsed.data : null;
+            } catch {
+                launchBinding = null;
+            }
+        } else {
+            launchBinding = null;
+        }
+    }
+    return launchBinding;
+}
+
 /** Test-only helper to reset consumed launch scope between unit test cases. */
 export function resetStewardBotLaunchScopeForTest(): void {
     consumedLaunchScope = false;
     launchScopePath = null;
+    consumedLaunchBinding = false;
+    launchBinding = null;
 }
 
 export interface PinnedScopeIdentity {

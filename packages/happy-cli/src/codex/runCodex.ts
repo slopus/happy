@@ -96,7 +96,7 @@ import { createCodexDelegationAbortHandler, createCodexDelegationPreparation } f
 import { prepareCodexConversationConfiguration } from './codexConversationPreparation';
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
-import { consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
+import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
 import { isRecordedStewardBotIdentity, recordStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 
 /**
@@ -412,6 +412,7 @@ export async function runCodex(opts: {
     delete process.env[EXPECT_MAGPIE_CONNECTION_ENV];
     // Consume and remove daemon-trusted Steward Bot scope before ANY child subprocess (including codex --version) spawns.
     const stewardBotLaunchScope = consumeStewardBotLaunchScope();
+    const stewardBotLaunchBinding = consumeStewardBotLaunchBinding();
     // Share ONE overall 30s deadline from the VERY START of Magpie worker entry (covering machine/session
     // creation, reconnect sync, MCP init, client.connect(), model catalog, config read, thread/start, and metadata sync).
     const magpieStartupDeadline = expectMagpieConnection ? Date.now() + 30_000 : undefined;
@@ -586,11 +587,18 @@ export async function runCodex(opts: {
     } else if (process.env.HAPPY_LINKED_CHILD_SESSION === '1') {
         hydratedMetadata.linkedChildSession = true;
     } else if (stewardBotLaunchScope && !hydratedMetadata.parentSessionId) {
-        hydratedMetadata.goalBoard = {
-            ...hydratedMetadata.goalBoard,
-            featurePath: stewardBotLaunchScope,
-            stewardBot: true,
-        };
+        if (stewardBotLaunchBinding) {
+            hydratedMetadata.stewardBot = {
+                ...stewardBotLaunchBinding,
+                scopePath: stewardBotLaunchScope,
+            };
+        } else {
+            hydratedMetadata.goalBoard = {
+                ...hydratedMetadata.goalBoard,
+                featurePath: stewardBotLaunchScope,
+                stewardBot: true,
+            };
+        }
     }
     let codexPawsOriginToken = hydratedMetadata.codexPawsOriginToken ?? randomUUID();
     const metadata = {

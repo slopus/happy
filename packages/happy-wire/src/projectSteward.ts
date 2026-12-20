@@ -69,11 +69,15 @@ const boundedUtf8 = (maxBytes: number, fieldName: string) =>
         { message: `${fieldName} exceeds maximum size of ${maxBytes} UTF-8 bytes` },
     );
 
+export const StewardBotAvatarSchema = z.enum(['steward', 'reviewer', 'cleanup', 'bug', 'project', 'release']);
+export type StewardBotAvatar = z.infer<typeof StewardBotAvatarSchema>;
+
 export const StewardBotProfileSchema = z.object({
     version: z.literal(1).default(1),
     name: z.string().trim().min(1).max(120),
     templateId: ProjectStewardTemplateIdSchema,
     defaultAgent: GoalAuthorAgentSchema,
+    avatar: StewardBotAvatarSchema.optional(),
     engineeringPath: z.string().max(8192).optional(),
     proactivePush: z.boolean().default(true),
     updatedAt: z.number().int().nonnegative(),
@@ -84,6 +88,7 @@ export const StewardBotProfileInputSchema = z.object({
     name: z.string().trim().min(1).max(120),
     templateId: ProjectStewardTemplateIdSchema,
     defaultAgent: GoalAuthorAgentSchema,
+    avatar: StewardBotAvatarSchema.optional(),
     engineeringPath: z.string().max(8192).optional(),
     proactivePush: z.boolean().default(true),
 });

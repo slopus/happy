@@ -667,6 +667,9 @@ export async function createDelegationService(options: {
     function isTaskWorkspaceReclaimableShape(task: StoredDelegationTask): boolean {
         if (task.workspaceOwnedByBatch) return false;
         if (!task.workspaceCreatedByTask || task.workspace?.mode !== 'worktree' || !deps.cleanupWorkspace) return false;
+        for (const other of tasks.values()) {
+            if (other.id !== task.id && other.workspace?.reusedFromTaskId === task.id) return false;
+        }
         if (task.versions.some(item => item.phase === 'sent' || item.status === 'completed')) return false;
         // Case 1: Crash right after prepareWorkspace before any spawn ever started (zero child processes).
         const neverSpawned = task.versions.every(item =>
@@ -1087,15 +1090,19 @@ export async function createDelegationService(options: {
             ...(request.attachParentHistory !== undefined ? { attachParentHistory: request.attachParentHistory } : {}),
             ...(request.pinnedItemIds !== undefined ? { pinnedItemIds: request.pinnedItemIds } : {}),
             ...(request.workspaceIsolation !== undefined ? { workspaceIsolation: request.workspaceIsolation } : {}),
+            ...(request.reuseWorkspaceFromTaskId !== undefined ? { reuseWorkspaceFromTaskId: request.reuseWorkspaceFromTaskId } : {}),
             ...(request.maxRevisions !== undefined ? { maxRevisions: request.maxRevisions } : {}),
             ...(request.severityGate !== undefined ? { severityGate: request.severityGate } : {}),
         });
         const protocolVersion = request.protocolVersion ?? 1;
-        const usesPhase1Capabilities = request.attachParentHistory === true || (request.workspaceIsolation !== undefined && request.workspaceIsolation !== 'shared');
+        const usesPhase1Capabilities = request.attachParentHistory === true
+            || Boolean(request.reuseWorkspaceFromTaskId)
+            || (request.workspaceIsolation !== undefined && request.workspaceIsolation !== 'shared');
         let prepared!: { task: StoredDelegationTask; version: number; dispatch: boolean; reusedChild: boolean };
         for (;;) {
-            if (request.taskId) {
-                const pendingReclaim = reclaimingTasks.get(request.taskId);
+            const reclaimTargetId = request.taskId ?? request.reuseWorkspaceFromTaskId;
+            if (reclaimTargetId) {
+                const pendingReclaim = reclaimingTasks.get(reclaimTargetId);
                 if (pendingReclaim) {
                     await pendingReclaim;
                     continue;
@@ -1105,8 +1112,8 @@ export async function createDelegationService(options: {
                 | { waitForReclaim: Promise<void> }
                 | { result: { task: StoredDelegationTask; version: number; dispatch: boolean; reusedChild: boolean } }
             > => {
-                if (request.taskId) {
-                    const pendingReclaim = reclaimingTasks.get(request.taskId);
+                if (reclaimTargetId) {
+                    const pendingReclaim = reclaimingTasks.get(reclaimTargetId);
                     if (pendingReclaim) return { waitForReclaim: pendingReclaim };
                 }
                 const key = JSON.stringify([parent.id, request.requestId]);
@@ -1125,6 +1132,8 @@ export async function createDelegationService(options: {
                 if (request.route && !parent.delegationRoutes) throw new Error('Temporary routes require an updated parent worker');
                 if (request.pinnedItemIds?.length && !request.attachParentHistory) throw new Error('pinnedItemIds requires attachParentHistory: true');
                 if (request.taskId && request.workspaceIsolation !== undefined) throw new Error('workspaceIsolation cannot be changed on a task revision');
+                if (request.taskId && request.reuseWorkspaceFromTaskId !== undefined) throw new Error('reuseWorkspaceFromTaskId cannot be used on a task revision');
+                if (request.reuseWorkspaceFromTaskId && request.workspaceIsolation !== undefined) throw new Error('reuseWorkspaceFromTaskId cannot be combined with workspaceIsolation');
                 if (request.taskId && (request.maxRevisions !== undefined || request.severityGate !== undefined)) throw new Error('maxRevisions and severityGate cannot be changed on a task revision');
                 if (usesPhase1Capabilities && request.intent !== 'explicit') throw new Error('Parent history attachment and isolated worktrees require explicit delegation intent');
                 if (usesPhase1Capabilities && protocolVersion < 3) throw new Error('Parent history attachment and isolated worktrees require delegation protocolVersion 3');
@@ -1211,6 +1220,33 @@ export async function createDelegationService(options: {
                     if (savedRole && !savedRole.model && !parent.delegationRoutes) throw new Error('Native-default roles require an updated parent worker');
                     if (request.intent === 'automatic' && !savedRole?.autoDelegate) throw new Error('Automatic delegation is disabled for this role');
                     if (tasks.size >= 1000) throw new Error('Delegation task limit reached');
+                    let reusedWorkspace: DelegatedTaskWorkspace | undefined;
+                    if (request.reuseWorkspaceFromTaskId) {
+                        const sourceTask = getTask(parent.id, request.reuseWorkspaceFromTaskId);
+                        if (sourceTask.batchId || sourceTask.workspace?.mode !== 'worktree' || sourceTask.workspace.detached) {
+                            throw new Error('reuseWorkspaceFromTaskId requires a non-detached Git worktree task owned by this session');
+                        }
+                        const targetRoot = sourceTask.workspace.worktreeRoot ?? sourceTask.workspace.directory;
+                        for (const candidate of tasks.values()) {
+                            const candidateRoot = candidate.workspace?.worktreeRoot ?? candidate.workspace?.directory;
+                            if (candidateRoot !== targetRoot) continue;
+                            if (activeDispatches.has(candidate.id)) {
+                                throw new Error('Wait for the active task in this worktree to finish before reusing its workspace');
+                            }
+                            const currentVer = candidate.versions.at(-1);
+                            if (currentVer && !final(currentVer.status)) {
+                                const report = readDelegationReport(store.journalDirectory, `report-${candidate.id}-${currentVer.version}.json`);
+                                if (report) applyReport(report);
+                            }
+                            if (currentVer && !final(currentVer.status)) {
+                                throw new Error('Wait for the active task in this worktree to finish before reusing its workspace');
+                            }
+                        }
+                        reusedWorkspace = {
+                            ...sourceTask.workspace,
+                            reusedFromTaskId: sourceTask.id,
+                        };
+                    }
                     const taskId = randomUUID(), now = Date.now();
                     const role: DelegationRole = savedRole ? clone(savedRole) : {
                         id: `temporary-${taskId}`, name: request.title?.slice(0, 100) ?? 'Temporary delegation',
@@ -1229,6 +1265,7 @@ export async function createDelegationService(options: {
                         } : {}),
                         role, ...(request.route ? { temporaryRoute: true } : {}),
                         ...(request.workspaceIsolation ? { workspaceIsolation: request.workspaceIsolation } : {}),
+                        ...(reusedWorkspace ? { workspace: reusedWorkspace, workspaceCreatedByTask: false } : {}),
                         budget,
                         nonce: randomBytes(32).toString('hex'), createdAt: now, versions: [] };
                     tasks.set(task.id, task);

@@ -1,0 +1,371 @@
+import * as React from 'react';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { DrawerActions } from '@react-navigation/native';
+import { useNavigation } from 'expo-router';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { v4 as uuid } from 'uuid';
+import { GLOBAL_STEWARD_BOT_ID, type StewardBotSummary } from '@slopus/happy-wire';
+import { Text } from '@/components/StyledText';
+import { Typography } from '@/constants/Typography';
+import { storage, useAllMachines } from '@/sync/storage';
+import { machineLaunchStewardBot, machineListStewardBots } from '@/sync/ops';
+import { useNavigateToSession } from '@/hooks/useNavigateToSession';
+import { isMachineOnline } from '@/utils/machineUtils';
+import { useIsTablet } from '@/utils/responsive';
+import { getCurrentLanguage, t } from '@/text';
+import {
+    collectBotMatters,
+    findActiveSessionForBot,
+    getBotAvatarIonicon,
+    getStewardBotDriverLabel,
+} from './stewardBotUtils';
+
+/**
+ * Native `/bots` hub screen replacing the legacy external iframe BotsScreen entry.
+ * Surfaces the built-in Global Steward Bot and any saved global bots with 1-click jump/launch.
+ */
+export function StewardBotsHubScreen() {
+    const { theme } = useUnistyles();
+    const styles = stylesheet;
+    const navigateToSession = useNavigateToSession();
+    const navigation = useNavigation();
+    const tablet = useIsTablet();
+    const machines = useAllMachines();
+    const sessions = storage(state => state.sessions);
+
+    const botMachine = React.useMemo(() => {
+        const online = machines.filter(m => isMachineOnline(m));
+        return online.find(m => m.metadata?.stewardBots === 1) ?? online[0] ?? null;
+    }, [machines]);
+    const machineId = botMachine?.id ?? null;
+    const supportsStewardBots = botMachine?.metadata?.stewardBots === 1;
+
+    const [bots, setBots] = React.useState<StewardBotSummary[]>([]);
+    const [loading, setLoading] = React.useState(false);
+    const [launchingBotId, setLaunchingBotId] = React.useState<string | null>(null);
+    const [error, setError] = React.useState<string | null>(null);
+    const aliveRef = React.useRef(true);
+    const refreshSeqRef = React.useRef(0);
+    const launchLockRef = React.useRef<string | null>(null);
+    const machineIdRef = React.useRef<string | null>(null);
+    machineIdRef.current = machineId;
+
+    React.useEffect(() => {
+        aliveRef.current = true;
+        return () => {
+            aliveRef.current = false;
+        };
+    }, []);
+
+    const refresh = React.useCallback(async () => {
+        const seq = ++refreshSeqRef.current;
+        if (!machineId || !supportsStewardBots) {
+            setBots([]);
+            setLoading(false);
+            return;
+        }
+        setLoading(true);
+        setError(null);
+        try {
+            const res = await machineListStewardBots(machineId, { language: getCurrentLanguage() });
+            if (!aliveRef.current || refreshSeqRef.current !== seq) return;
+            if (res.success) setBots(res.bots);
+            else setError(res.error);
+        } finally {
+            if (aliveRef.current && refreshSeqRef.current === seq) {
+                setLoading(false);
+            }
+        }
+    }, [machineId, supportsStewardBots]);
+
+    React.useEffect(() => {
+        void refresh();
+    }, [refresh]);
+
+    const visibleBots = React.useMemo<StewardBotSummary[]>(() => {
+        if (bots.length > 0) return bots;
+        return [{
+            botId: GLOBAL_STEWARD_BOT_ID,
+            scope: 'global',
+            name: t('stewardBot.globalDefaultName'),
+            avatar: 'steward',
+            templateId: 'multi-model-dev',
+            defaultAgent: 'antigravity',
+            scopePath: '',
+            proactivePush: true,
+            initialized: false,
+            updatedAt: 0,
+        }];
+    }, [bots]);
+
+    const handleOpenOrLaunch = React.useCallback(async (bot: StewardBotSummary) => {
+        const existing = findActiveSessionForBot(sessions, machineId, bot);
+        if (existing) {
+            navigateToSession(existing.id);
+            return;
+        }
+        if (!machineId || !supportsStewardBots || launchLockRef.current) return;
+        const targetMachineId = machineId;
+        const lockKey = `${targetMachineId}:${bot.botId}`;
+        launchLockRef.current = lockKey;
+        setLaunchingBotId(bot.botId);
+        setError(null);
+        try {
+            const res = await machineLaunchStewardBot(targetMachineId, {
+                botId: bot.botId,
+                requestId: uuid(),
+                language: getCurrentLanguage(),
+            });
+            if (!aliveRef.current || machineIdRef.current !== targetMachineId) return;
+            if (res.success) {
+                navigateToSession(res.sessionId);
+            } else {
+                setError(res.error);
+            }
+        } finally {
+            if (launchLockRef.current === lockKey) {
+                launchLockRef.current = null;
+            }
+            if (aliveRef.current) {
+                setLaunchingBotId(null);
+            }
+        }
+    }, [machineId, navigateToSession, sessions, supportsStewardBots]);
+
+    return (
+        <View style={styles.screen} testID="steward-bots-hub-screen">
+            <View style={styles.header}>
+                {!tablet ? (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('bots.openMenu')}
+                        onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+                        style={styles.iconBtn}
+                    >
+                        <Ionicons name="menu-outline" size={22} color={theme.colors.text} />
+                    </Pressable>
+                ) : null}
+                <Ionicons name="paw-outline" size={20} color={theme.colors.accent} />
+                <Text style={styles.headerTitle}>{t('bots.title')}</Text>
+                <View style={styles.spacer} />
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('stewardBot.refreshBots')}
+                    onPress={() => { void refresh(); }}
+                    testID="steward-bots-hub-refresh"
+                    style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: theme.colors.surfacePressed }]}
+                >
+                    <Ionicons name="refresh-outline" size={18} color={theme.colors.textSecondary} />
+                </Pressable>
+            </View>
+
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+                <Text style={styles.subtitle}>{t('stewardBot.hubSubtitle')}</Text>
+
+                {!supportsStewardBots ? (
+                    <View style={[styles.noticeCard, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
+                        <Ionicons name="information-circle-outline" size={18} color={theme.colors.textSecondary} />
+                        <Text style={styles.noticeText}>{t('stewardBot.offlineHint')}</Text>
+                    </View>
+                ) : null}
+
+                {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+                {loading && bots.length === 0 ? (
+                    <View style={styles.loadingWrap}>
+                        <ActivityIndicator color={theme.colors.textSecondary} />
+                    </View>
+                ) : (
+                    <View style={styles.cardGrid}>
+                        {visibleBots.map(bot => {
+                            const existing = findActiveSessionForBot(sessions, machineId, bot);
+                            const { pendingCount, runningCount } = collectBotMatters(existing, sessions);
+                            const isLaunching = launchingBotId === bot.botId;
+                            let status = t('stewardBot.statusIdle');
+                            if (pendingCount > 0 && runningCount > 0) {
+                                status = t('stewardBot.statusRunningAndNeedsYou', { running: runningCount, pending: pendingCount });
+                            } else if (pendingCount > 0) {
+                                status = t('stewardBot.statusNeedsYou', { count: pendingCount });
+                            } else if (runningCount > 0) {
+                                status = t('stewardBot.statusRunning', { count: runningCount });
+                            }
+
+                            return (
+                                <View
+                                    key={bot.botId}
+                                    style={[styles.botCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}
+                                    testID={`steward-hub-card-${bot.botId}`}
+                                >
+                                    <View style={styles.cardTop}>
+                                        <View style={[styles.avatarBox, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
+                                            <Ionicons name={getBotAvatarIonicon(bot.avatar)} size={24} color={theme.colors.accent} />
+                                        </View>
+                                        <View style={styles.cardMeta}>
+                                            <Text style={styles.botTitle}>{bot.name}</Text>
+                                            <Text style={styles.botSub}>{getStewardBotDriverLabel(bot.defaultAgent)} · {status}</Text>
+                                        </View>
+                                        {pendingCount > 0 ? (
+                                            <View style={[styles.badge, { backgroundColor: theme.colors.activityBadge.notificationBackground }]}>
+                                                <Text style={[styles.badgeText, { color: theme.colors.activityBadge.notificationText }]}>{pendingCount}</Text>
+                                            </View>
+                                        ) : null}
+                                    </View>
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        disabled={isLaunching || (!existing && !supportsStewardBots)}
+                                        onPress={() => { void handleOpenOrLaunch(bot); }}
+                                        testID={`steward-hub-launch-${bot.botId}`}
+                                        style={({ pressed }) => [
+                                            styles.primaryBtn,
+                                            {
+                                                backgroundColor: theme.colors.button.primary.background,
+                                                opacity: (isLaunching || (!existing && !supportsStewardBots)) ? 0.5 : pressed ? 0.85 : 1,
+                                            },
+                                        ]}
+                                    >
+                                        <Text style={[styles.primaryBtnText, { color: theme.colors.button.primary.tint }]}>
+                                            {isLaunching ? t('stewardBot.launching') : t('stewardBot.launchAction')}
+                                        </Text>
+                                    </Pressable>
+                                </View>
+                            );
+                        })}
+                    </View>
+                )}
+            </ScrollView>
+        </View>
+    );
+}
+
+const stylesheet = StyleSheet.create((theme) => ({
+    screen: {
+        flex: 1,
+        minWidth: 0,
+        backgroundColor: theme.colors.groupped.background,
+    },
+    header: {
+        height: 56,
+        paddingHorizontal: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        backgroundColor: theme.colors.header.background,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: theme.colors.divider,
+    },
+    headerTitle: {
+        fontSize: 17,
+        color: theme.colors.text,
+        ...Typography.default('semiBold'),
+    },
+    spacer: {
+        flex: 1,
+    },
+    iconBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    scroll: {
+        flex: 1,
+    },
+    body: {
+        padding: 20,
+        gap: 16,
+        maxWidth: 720,
+        width: '100%',
+        alignSelf: 'center',
+    },
+    subtitle: {
+        fontSize: 13.5,
+        lineHeight: 20,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    noticeCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: StyleSheet.hairlineWidth,
+    },
+    noticeText: {
+        flex: 1,
+        fontSize: 12.5,
+        lineHeight: 18,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    errorText: {
+        fontSize: 12.5,
+        color: theme.colors.textDestructive,
+        ...Typography.default(),
+    },
+    loadingWrap: {
+        paddingVertical: 32,
+        alignItems: 'center',
+    },
+    cardGrid: {
+        gap: 12,
+    },
+    botCard: {
+        borderRadius: 14,
+        borderWidth: StyleSheet.hairlineWidth,
+        padding: 16,
+        gap: 14,
+    },
+    cardTop: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    avatarBox: {
+        width: 44,
+        height: 44,
+        borderRadius: 12,
+        borderWidth: StyleSheet.hairlineWidth,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    cardMeta: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+    },
+    botTitle: {
+        fontSize: 15.5,
+        color: theme.colors.text,
+        ...Typography.default('semiBold'),
+    },
+    botSub: {
+        fontSize: 12.5,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    badge: {
+        minWidth: 20,
+        height: 20,
+        borderRadius: 10,
+        paddingHorizontal: 6,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    badgeText: {
+        fontSize: 11,
+        ...Typography.default('semiBold'),
+    },
+    primaryBtn: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 10,
+        borderRadius: 10,
+    },
+    primaryBtnText: {
+        fontSize: 13.5,
+        ...Typography.default('semiBold'),
+    },
+}));

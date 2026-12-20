@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('@/sync/sync', () => ({ sync: { bootstrapSessions: mocks.bootstrap, loadNextSessionHistoryPage: mocks.history } }));
+vi.mock('@/components/bots/SidebarBotsSection', () => ({ SidebarBotsSection: () => null }));
 
 vi.mock('react-native', async () => {
     const ReactModule = await import('react');

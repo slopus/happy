@@ -42,7 +42,7 @@ import { join } from 'node:path';
 import { RawJSONLinesSchema, type RawJSONLines } from './types';
 import { registerSessionTitleWorker } from '@/title/sessionTitleWorker';
 import type { WorkerSessionStartupLifecycle } from '@/api/sessionStartupTrace';
-import { consumeStewardBotLaunchScope, loadStewardBotTurnContext, pinStewardScope } from '@/daemon/stewardBotContext';
+import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, loadStewardBotTurnContext, pinStewardScope } from '@/daemon/stewardBotContext';
 import { hasRecordedStewardBotSessions, isRecordedStewardBotIdentity, recordStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 
 /** JavaScript runtime to use for spawning Claude Code */
@@ -165,6 +165,7 @@ export async function runClaude(
     
     const independent = takeIndependentSelection();
     const stewardBotLaunchScope = consumeStewardBotLaunchScope();
+    const stewardBotLaunchBinding = consumeStewardBotLaunchBinding();
     const workingDirectory = process.cwd();
     const resolvedResume = resolveAndPinClaudeResumeArgs(options.claudeArgs, workingDirectory);
     const cliResumeClaudeSessionId = resolvedResume.resumeId;
@@ -266,7 +267,11 @@ export async function runClaude(
         flavor: 'claude',
         capabilities: { conversationNativeResume: 1 },
         ...(applicationPolicy ? { application: { appId: applicationPolicy.binding.appId, bindingId: applicationPolicy.binding.id } } : {}),
-        ...(stewardBotLaunchScope && !isLinkedClaudeChild && !forkedFromSessionId && !applicationPolicy ? { goalBoard: { featurePath: stewardBotLaunchScope, stewardBot: true } } : {}),
+        ...(stewardBotLaunchScope && !isLinkedClaudeChild && !forkedFromSessionId && !applicationPolicy
+            ? (stewardBotLaunchBinding
+                ? { stewardBot: { ...stewardBotLaunchBinding, scopePath: stewardBotLaunchScope } }
+                : { goalBoard: { featurePath: stewardBotLaunchScope, stewardBot: true } })
+            : {}),
         sandbox: sandboxConfig?.enabled ? sandboxConfig : null,
         dangerouslySkipPermissions,
         ...(forkedFromSessionId ? { parentSessionId: forkedFromSessionId } : {}),

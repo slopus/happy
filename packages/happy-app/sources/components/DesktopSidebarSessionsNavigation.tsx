@@ -74,6 +74,7 @@ import { CompactSessionRow } from './ActiveSessionsGroupCompact';
 import { useSessionManagementPreferences } from '@/hooks/useSessionManagementPreferences';
 import { SessionHistoryList } from './SessionHistoryList';
 import { SessionListRecovery } from './SessionListRecovery';
+import { SidebarBotsSection } from './bots/SidebarBotsSection';
 import { isSidebarGroupExpanded, setSidebarGroupExpanded } from '@/utils/sidebarGroupExpansion';
 
 const AGENT_TYPES = supportedCodingAgentIds satisfies readonly NewSessionAgentType[];
@@ -474,6 +475,7 @@ function SidebarSessionsNavigationContent({ transparentSidebar, desktopHeader, o
                 </View>
             ) : null}
             {mode !== 'archive' ? <SessionListRecovery /> : null}
+            {mode !== 'archive' ? <SidebarBotsSection transparentSidebar={transparentSidebar} /> : null}
             {mode === 'archive'
                 ? <SessionHistoryList variant="sidebar" />
                 : mode === 'lists'

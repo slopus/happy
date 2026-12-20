@@ -170,6 +170,7 @@ export const DelegatedTaskWorkspaceSchema = z.object({
     detached: z.literal(true).optional(),
     expectedCommit: z.string().regex(/^[a-f0-9]{7,64}$/).optional(),
     expectedPatchSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    reusedFromTaskId: id.optional(),
 }).strict();
 export type DelegatedTaskWorkspace = z.infer<typeof DelegatedTaskWorkspaceSchema>;
 
@@ -312,6 +313,7 @@ export const DelegateTaskInputSchema = z.object({
     attachParentHistory: z.boolean().optional(),
     pinnedItemIds: z.array(z.string().trim().min(1).max(1024)).max(20).optional(),
     workspaceIsolation: DelegationWorkspaceIsolationSchema.optional(),
+    reuseWorkspaceFromTaskId: id.optional(),
     maxRevisions: z.number().int().min(0).max(DELEGATION_MAX_CONFIGURABLE_REVISIONS).optional(),
     severityGate: DelegationSeverityGateSchema.optional(),
 }).strict().refine(value => [value.roleId, value.taskId, value.route].filter(Boolean).length === 1, {
@@ -320,6 +322,10 @@ export const DelegateTaskInputSchema = z.object({
     message: 'pinnedItemIds requires attachParentHistory: true',
 }).refine(value => !value.taskId || value.workspaceIsolation === undefined, {
     message: 'workspaceIsolation cannot be changed on a task revision',
+}).refine(value => !value.taskId || value.reuseWorkspaceFromTaskId === undefined, {
+    message: 'reuseWorkspaceFromTaskId cannot be used on a task revision',
+}).refine(value => !value.reuseWorkspaceFromTaskId || value.workspaceIsolation === undefined, {
+    message: 'reuseWorkspaceFromTaskId cannot be combined with workspaceIsolation',
 }).refine(value => !value.taskId || (value.maxRevisions === undefined && value.severityGate === undefined), {
     message: 'maxRevisions and severityGate cannot be changed on a task revision',
 });
@@ -327,7 +333,7 @@ export type DelegateTaskInput = z.infer<typeof DelegateTaskInputSchema>;
 /** explicit is the caller's intent classification, not a claim of separately collected human approval. */
 export const DelegateTaskToolInputSchema = DelegateTaskInputSchema.safeExtend({ intent: DelegationIntentSchema })
     .refine(value => value.intent !== 'automatic' || Boolean(value.roleId), 'Automatic delegation requires a saved role; temporary routes and revisions require explicit intent')
-    .refine(value => value.intent !== 'automatic' || (value.attachParentHistory !== true && (value.workspaceIsolation === undefined || value.workspaceIsolation === 'shared')),
+    .refine(value => value.intent !== 'automatic' || (value.attachParentHistory !== true && !value.reuseWorkspaceFromTaskId && (value.workspaceIsolation === undefined || value.workspaceIsolation === 'shared')),
         'Parent history attachment and isolated worktrees require explicit delegation intent');
 export const DelegatedTaskTargetInputSchema = z.object({ taskId: id }).strict();
 export type DelegatedTaskTargetInput = z.infer<typeof DelegatedTaskTargetInputSchema>;

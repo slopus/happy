@@ -2,7 +2,7 @@ import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNotice
 import type { DelegationGovernanceSnapshotV1, DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2, DelegationBatchesSnapshotV1 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary, PortableContextAttachmentsRetained, SessionHistoryDependencyEdge } from '@slopus/happy-wire';
 import { z } from 'zod'
-import type { AsyncQuestionResponse, GoalBoardBinding, GoalBoardSnapshot, Update, UpdateMachineBody, SessionStreamEnvelope } from '@slopus/happy-wire';
+import type { AsyncQuestionResponse, GoalBoardBinding, GoalBoardSnapshot, StewardBotSessionBinding, Update, UpdateMachineBody, SessionStreamEnvelope } from '@slopus/happy-wire';
 import { UsageSchema } from '@/claude/types'
 import { AgentUsageSnapshotSchema } from '@/usage/agentUsageTypes'
 import type { SandboxConfig } from '@/persistence'
@@ -145,6 +145,7 @@ export const MachineMetadataSchema = z.object({
   delegationRoles: z.literal(1).optional(),
   delegationGovernance: z.literal(1).optional(),
   steward: z.literal(1).optional(),
+  stewardBots: z.literal(1).optional(),
   goalAssociations: z.literal(1).optional(),
   motionAssociationCatalog: z.literal(1).optional(),
   scheduledTasks: z.literal(1).optional(),
@@ -426,6 +427,7 @@ export type Metadata = {
   delegatedReadOnly?: boolean;
   codexAsyncQuestionResponses?: Record<string, AsyncQuestionResponse>;
   goalBoard?: GoalBoardBinding;
+  stewardBot?: StewardBotSessionBinding;
   goalAssociationRevision?: number;
   goalAssociationSuppressed?: boolean;
   goalBoardSnapshot?: GoalBoardSnapshot;

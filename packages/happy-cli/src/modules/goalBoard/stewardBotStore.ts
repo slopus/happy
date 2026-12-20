@@ -15,6 +15,7 @@ import {
     type GoalProjectStewardConfigResponse,
     type GoalProjectStewardConfigWriteRequest,
     type ProjectStewardTemplateId,
+    type StewardBotAvatar,
     type StewardBotProfile,
 } from '@slopus/happy-wire';
 
@@ -52,8 +53,11 @@ export interface StewardBotFallbackMeta {
     featureTitle?: string;
     templateId?: ProjectStewardTemplateId;
     defaultAgent?: GoalAuthorAgent;
+    avatar?: StewardBotAvatar;
     engineeringPath?: string;
     botName?: string;
+    defaultSoul?: string;
+    defaultMemory?: string;
     /** Only overwrite existing profile fields on relaunch when explicitly set by caller. */
     explicitTemplateId?: boolean;
     explicitDefaultAgent?: boolean;
@@ -841,11 +845,12 @@ function buildFallbackData(scopePath: string, meta: StewardBotFallbackMeta): Goa
         name,
         templateId,
         defaultAgent,
+        ...(meta.avatar ? { avatar: meta.avatar } : {}),
         ...(meta.engineeringPath ? { engineeringPath: meta.engineeringPath } : {}),
         proactivePush: true,
         updatedAt: 0,
     };
-    const soul = buildDefaultStewardSoul({
+    const soul = meta.defaultSoul ?? buildDefaultStewardSoul({
         templateId,
         botName: name,
         projectTitle: meta.projectTitle,
@@ -854,7 +859,7 @@ function buildFallbackData(scopePath: string, meta: StewardBotFallbackMeta): Goa
         engineeringPath: meta.engineeringPath,
         language: meta.language,
     });
-    const memory = buildDefaultStewardMemory({
+    const memory = meta.defaultMemory ?? buildDefaultStewardMemory({
         projectTitle: meta.projectTitle,
         featureTitle: meta.featureTitle,
         language: meta.language,
@@ -1106,6 +1111,7 @@ export async function writeStewardBotConfig(
                 name: input.profile.name.trim().slice(0, 120),
                 templateId: input.profile.templateId,
                 defaultAgent: input.profile.defaultAgent,
+                ...(input.profile.avatar ?? current.profile.avatar ? { avatar: input.profile.avatar ?? current.profile.avatar } : {}),
                 ...(resolvedEngineeringPath ? { engineeringPath: resolvedEngineeringPath } : {}),
                 proactivePush: input.profile.proactivePush,
                 updatedAt: Date.now(),

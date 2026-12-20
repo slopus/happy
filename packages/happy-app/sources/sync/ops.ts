@@ -560,6 +560,110 @@ export async function machineWriteGoalStewardConfig(
     }
 }
 
+export async function machineListStewardBots(
+    machineId: string,
+    input: { language?: string } = {},
+): Promise<import('@slopus/happy-wire').StewardBotListResponse> {
+    const { StewardBotListResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, { language?: string }>(
+            machineId,
+            'stewardBotList',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = StewardBotListResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bots response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to load Steward Bots',
+        };
+    }
+}
+
+export async function machineReadStewardBotConfig(
+    machineId: string,
+    input: import('@slopus/happy-wire').StewardBotConfigReadRequest,
+): Promise<import('@slopus/happy-wire').StewardBotConfigResponse> {
+    const { StewardBotConfigResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotConfigReadRequest>(
+            machineId,
+            'stewardBotConfigRead',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = StewardBotConfigResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bot config response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to read Steward Bot config',
+        };
+    }
+}
+
+export async function machineWriteStewardBotConfig(
+    machineId: string,
+    input: import('@slopus/happy-wire').StewardBotConfigWriteRequest,
+): Promise<import('@slopus/happy-wire').StewardBotConfigResponse> {
+    const { StewardBotConfigResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotConfigWriteRequest>(
+            machineId,
+            'stewardBotConfigWrite',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = StewardBotConfigResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bot config write response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to save Steward Bot config',
+        };
+    }
+}
+
+export async function machineLaunchStewardBot(
+    machineId: string,
+    input: import('@slopus/happy-wire').StewardBotLaunchRequest,
+): Promise<import('@slopus/happy-wire').StewardBotLaunchResponse> {
+    const { StewardBotLaunchResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotLaunchRequest>(
+            machineId,
+            'stewardBotLaunch',
+            input,
+            { timeoutMs: 30_000 },
+        );
+        const parsed = StewardBotLaunchResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bot launch response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to launch Steward Bot',
+        };
+    }
+}
+
 /** Every final process launch goes through here; grants never enter persisted App state. */
 async function machineStartSession(
     machineId: string,

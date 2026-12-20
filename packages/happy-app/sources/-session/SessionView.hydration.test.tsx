@@ -27,6 +27,8 @@ vi.mock('@/components/goalBoard/SessionWorkspaceLink', () => ({ SessionWorkspace
 vi.mock('@/components/delegation/DelegationPanel', () => ({ DelegationAssistantBar: () => null, DelegationInspectorPanel: 'DelegationInspectorPanel' }));
 vi.mock('@/components/steward/StewardContextMenuSection', () => ({ StewardContextMenuSection: 'StewardContextMenuSection' }));
 vi.mock('@/components/steward/StewardSuggestionCapsule', () => ({ StewardSuggestionCapsule: () => null }));
+vi.mock('@/components/bots/StewardBotWorkbench', () => ({ StewardBotWorkbench: 'StewardBotWorkbench' }));
+vi.mock('@/components/bots/StewardBotEmptyState', () => ({ StewardBotEmptyState: 'StewardBotEmptyState' }));
 vi.mock('@/hooks/useSessionSteward', () => ({
     useSessionSteward: () => ({
         supported: false,

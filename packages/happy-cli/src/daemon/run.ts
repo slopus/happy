@@ -43,8 +43,9 @@ import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyVersion, stop
 import { SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
+import { createGlobalStewardBotService, type GlobalStewardBotService } from './steward/globalBotService';
 import { createStewardService, type StewardService } from './steward/service';
-import { STEWARD_BOT_SCOPE_ENV } from './stewardBotContext';
+import { STEWARD_BOT_BINDING_ENV, STEWARD_BOT_SCOPE_ENV } from './stewardBotContext';
 import { isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
 import { discoverRoots as discoverGoalRoots, readProjects as readGoalProjects } from '@/modules/goalBoard/catalog';
 import { createMotionSessionResolver } from './motionSessionAuthority';
@@ -541,9 +542,11 @@ export async function startDaemon(): Promise<void> {
 
       // Prevent bypassing native fork restrictions via raw spawn-happy-session + resumeCodexThreadId/resumeClaudeSessionId on a Steward Bot.
       if ((options.resumeCodexThreadId || options.resumeClaudeSessionId) && !options.crossAgentHistory && !options.conversationNative) {
+        const parentMeta = options.parentSessionId
+          ? findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook
+          : undefined;
         const parentIsStewardMeta = Boolean(
-          options.parentSessionId
-          && findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook?.goalBoard?.stewardBot === true,
+          parentMeta?.goalBoard?.stewardBot === true || parentMeta?.stewardBot,
         );
         let recordedSteward = false;
         try {
@@ -611,11 +614,16 @@ export async function startDaemon(): Promise<void> {
         }
         delete extraEnv.HAPPY_LINKED_CHILD_SESSION;
         if (options.linkedChildSession) extraEnv.HAPPY_LINKED_CHILD_SESSION = '1';
-        // Never allow untrusted callers or ${VAR} expansion to inject or alter the Steward Bot scope path.
+        // Never allow untrusted callers or ${VAR} expansion to inject or alter the Steward Bot scope path or binding.
         delete extraEnv[STEWARD_BOT_SCOPE_ENV];
+        delete extraEnv[STEWARD_BOT_BINDING_ENV];
         const trustedStewardBotScopePath =
           options.stewardBotScopePath && !options.linkedChildSession && !options.parentSessionId
             ? options.stewardBotScopePath
+            : undefined;
+        const trustedStewardBotBindingJson =
+          trustedStewardBotScopePath && options.stewardBotBinding
+            ? JSON.stringify(options.stewardBotBinding)
             : undefined;
         const inheritedSourceAgent = options.conversationNative?.source.metadata.crossAgentSourceAgent
           ?? (!options.beforeConversationSpawn && options.parentSessionId ? findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook?.crossAgentSourceAgent : undefined);
@@ -751,8 +759,12 @@ export async function startDaemon(): Promise<void> {
           // BEFORE injecting the one-time token and RAM-only control secret into the private 0600 launch env file.
           stripUntrustedProcessInjectionEnv(sessionEnv, process.env);
           delete sessionEnv[STEWARD_BOT_SCOPE_ENV];
+          delete sessionEnv[STEWARD_BOT_BINDING_ENV];
           if (trustedStewardBotScopePath && !isDelegatedTmuxChild) {
             sessionEnv[STEWARD_BOT_SCOPE_ENV] = trustedStewardBotScopePath;
+            if (trustedStewardBotBindingJson) {
+              sessionEnv[STEWARD_BOT_BINDING_ENV] = trustedStewardBotBindingJson;
+            }
           }
           if (tmuxAttestationToken) {
             sessionEnv[SCHEDULED_ATTESTATION_ENV] = tmuxAttestationToken;
@@ -932,8 +944,12 @@ export async function startDaemon(): Promise<void> {
                 'regular', process.env, extraEnv, trace?.traceId,
               );
               delete workerEnv[STEWARD_BOT_SCOPE_ENV];
+              delete workerEnv[STEWARD_BOT_BINDING_ENV];
               if (trustedStewardBotScopePath && !workerEnv[DELEGATION_REPORTER_ENV]) {
                 workerEnv[STEWARD_BOT_SCOPE_ENV] = trustedStewardBotScopePath;
+                if (trustedStewardBotBindingJson) {
+                  workerEnv[STEWARD_BOT_BINDING_ENV] = trustedStewardBotBindingJson;
+                }
               }
               return codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(workerEnv)) : workerEnv;
             })(),
@@ -1315,27 +1331,40 @@ export async function startDaemon(): Promise<void> {
           codexThreadId: metadata.codexThreadId,
           claudeSessionId: metadata.claudeSessionId,
         });
-        const expectsStewardBot = isRecordedStewardBot || metadata.goalBoard?.stewardBot === true;
+        const expectsStewardBot = isRecordedStewardBot || metadata.goalBoard?.stewardBot === true || Boolean(metadata.stewardBot);
         let resumedStewardScope: string | undefined;
+        let resumedStewardBindingJson: string | undefined;
         if (
           !metadata.delegatedTask
           && !metadata.parentSessionId
           && !isLinkedChild
           && expectsStewardBot
-          && typeof metadata.goalBoard?.featurePath === 'string'
-          && metadata.goalBoard.featurePath.trim()
         ) {
-          try {
-            const candidate = await fs.realpath(metadata.goalBoard.featurePath.trim());
-            const roots = await discoverGoalRoots(process.cwd(), os.homedir());
-            const projects = await readGoalProjects(roots);
-            const rawAllowed = projects.flatMap(project => [project.projectPath, ...project.features.map(feature => feature.featurePath)]);
-            const allowed = new Set(await Promise.all(rawAllowed.map(entry => fs.realpath(entry).catch(() => entry))));
-            if (allowed.has(candidate)) {
-              resumedStewardScope = candidate;
+          if (metadata.stewardBot?.scope === 'global' && metadata.stewardBot.botId) {
+            const authorized = await globalStewardBotService?.authorizeBotScope(metadata.stewardBot.botId).catch(() => null);
+            if (authorized) {
+              resumedStewardScope = authorized.scopePath;
+              resumedStewardBindingJson = JSON.stringify({
+                botId: metadata.stewardBot.botId,
+                scope: 'global',
+                name: authorized.name,
+                avatar: authorized.avatar,
+                scopePath: authorized.scopePath,
+              });
             }
-          } catch {
-            // Handled by fail-closed gate below.
+          } else if (typeof metadata.goalBoard?.featurePath === 'string' && metadata.goalBoard.featurePath.trim()) {
+            try {
+              const candidate = await fs.realpath(metadata.goalBoard.featurePath.trim());
+              const roots = await discoverGoalRoots(process.cwd(), os.homedir());
+              const projects = await readGoalProjects(roots);
+              const rawAllowed = projects.flatMap(project => [project.projectPath, ...project.features.map(feature => feature.featurePath)]);
+              const allowed = new Set(await Promise.all(rawAllowed.map(entry => fs.realpath(entry).catch(() => entry))));
+              if (allowed.has(candidate)) {
+                resumedStewardScope = candidate;
+              }
+            } catch {
+              // Handled by fail-closed gate below.
+            }
           }
         }
         if (expectsStewardBot && !resumedStewardScope) {
@@ -1400,8 +1429,12 @@ export async function startDaemon(): Promise<void> {
           env.HAPPY_LINKED_CHILD_SESSION = '1';
         }
         delete env[STEWARD_BOT_SCOPE_ENV];
+        delete env[STEWARD_BOT_BINDING_ENV];
         if (resumedStewardScope) {
           env[STEWARD_BOT_SCOPE_ENV] = resumedStewardScope;
+          if (resumedStewardBindingJson) {
+            env[STEWARD_BOT_BINDING_ENV] = resumedStewardBindingJson;
+          }
         }
         return spawnTrackedHappyProcess({
           agent,
@@ -1495,6 +1528,7 @@ export async function startDaemon(): Promise<void> {
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
     let delegationBatchRuntime: DelegationBatchService | undefined;
     let stewardService: StewardService | undefined;
+    let globalStewardBotService: GlobalStewardBotService | undefined;
     let conversationSubmissions: Awaited<ReturnType<typeof createDaemonConversationSubmissionRuntime>> | undefined;
     let scheduledTasksMcpHandler: ReturnType<typeof createScheduledTaskMcpControlHandler> | undefined;
 
@@ -1781,6 +1815,11 @@ export async function startDaemon(): Promise<void> {
     stewardService = createStewardService({
       baseDir: join(configuration.happyHomeDir, 'steward', daemonAccountScope),
       hasStewardAssignment: (sessionId, logId) => delegationRuntime!.hasStewardAssignment(sessionId, logId),
+    });
+    globalStewardBotService = createGlobalStewardBotService({
+      botsRoot: join(configuration.happyHomeDir, 'bots', daemonAccountScope),
+      defaultWorkingDirectory: process.cwd() === '/' ? os.homedir() : process.cwd(),
+      spawn: spawnSession,
     });
     const nativeHooks = createOwnerNativeSessionHooks({
       serverUrl: configuration.serverUrl, credentials, machine,
@@ -2462,7 +2501,7 @@ export async function startDaemon(): Promise<void> {
       verifyNative: async candidate => {
         const metadata = candidate.metadata;
         // Steward Bot sessions must never reuse raw native rollouts into a new non-Bot segment; fall back to clean portable history.
-        if (metadata.goalBoard?.stewardBot === true) return false;
+        if (metadata.goalBoard?.stewardBot === true || Boolean(metadata.stewardBot)) return false;
         const recordedSteward = await isRecordedStewardBotIdentity({
           sessionId: candidate.id,
           codexThreadId: metadata.codexThreadId,
@@ -2660,6 +2699,7 @@ export async function startDaemon(): Promise<void> {
       delegationBatch: request => delegationBatchRuntime!.handle(request),
       delegationRoles: request => delegationRuntime!.handleRoles(request),
       steward: request => stewardService!.handle(request),
+      stewardBots: globalStewardBotService,
       delegationConnected: () => {
         delegationRuntime?.republish();
         delegationBatchRuntime?.onRelayConnected();

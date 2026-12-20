@@ -1,1 +1,1 @@
-export { BotsScreen as default } from '@/components/bots/BotsScreen';
+export { StewardBotsHubScreen as default } from '@/components/bots/StewardBotsHubScreen';

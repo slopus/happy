@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MotionMachineCapabilitySchema, MotionWorkbenchChangeSchema, MotionProjectLinkSchema, PortableContextDescriptorSchema, PortableContextBoundarySchema, PortableContextAttachmentsRetainedSchema } from '@slopus/happy-wire';
 import { messageOptionResponseSchema } from './messageOptionResponses';
-import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema, DelegationGovernanceSnapshotV1Schema, SideChatMetadataSchema } from "@slopus/happy-wire";
+import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, StewardBotSessionBindingSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema, DelegationGovernanceSnapshotV1Schema, SideChatMetadataSchema } from "@slopus/happy-wire";
 
 //
 // Agent states
@@ -17,6 +17,7 @@ export const MetadataSchema = z.object({
     delegationGovernanceV1: DelegationGovernanceSnapshotV1Schema.optional(),
     application: ApplicationSessionMetadataSchema.optional(),
     goalBoard: GoalBoardBindingSchema.optional(),
+    stewardBot: StewardBotSessionBindingSchema.optional(),
     goalAssociationRevision: z.number().int().nonnegative().optional(),
     goalAssociationSuppressed: z.boolean().optional(),
     goalBoardSnapshot: GoalBoardSnapshotSchema.optional(),
@@ -274,6 +275,7 @@ export const MachineMetadataSchema = z.object({
     delegation: z.literal(1).optional(),
     delegationRoles: z.literal(1).optional(),
     steward: z.literal(1).optional(),
+    stewardBots: z.literal(1).optional(),
     delegationGovernance: z.literal(1).optional(),
     scheduledTasks: z.literal(1).optional(),
     scheduledTasksGenericWebhook: z.literal(1).optional(),

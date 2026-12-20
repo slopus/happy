@@ -229,6 +229,8 @@ vi.mock('@/components/delegation/DelegationPanel', () => ({
     DelegationInspectorPanel: () => null,
 }));
 vi.mock('@/components/delegation/DelegatedTaskGroup', () => ({ DelegatedTaskGroup: () => null }));
+vi.mock('@/components/bots/StewardBotWorkbench', () => ({ StewardBotWorkbench: () => null }));
+vi.mock('@/components/bots/StewardBotEmptyState', () => ({ StewardBotEmptyState: () => null }));
 vi.mock('@/hooks/useGroupedMessages', () => ({
     useGroupedMessages: (messages: any[]) => messages.map(message => ({ type: 'message', id: message.id, message })),
     isSessionTurnActive: () => false,
