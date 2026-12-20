@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_tool_detail.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="tool_open">Ouvrir les détails</string>
+    <string name="tool_open_file">Ouvrir le fichier</string>
+    <string name="tool_unavailable">Cet appel d’outil ne figure plus dans la conversation.</string>
+    <string name="tool_reading_whole">Lecture de l’appel complet…</string>
+    <string name="tool_whole_failed">Impossible de lire l’appel complet. Voici ce que contenait la discussion.</string>
+    <string name="tool_kind_file_edit">Modification de fichier</string>
+    <string name="tool_kind_exploration">Exploration</string>
+    <string name="tool_kind_x_search">Recherche X</string>
+    <string name="tool_kind_web_page">Page web</string>
+    <string name="tool_kind_plan">Plan</string>
+    <string name="tool_kind_media">Affiché pour vous</string>
+    <string name="tool_kind_tool_call">Appel d’outil</string>
+    <string name="tool_status_running">En cours</string>
+    <string name="tool_section_arguments">Arguments</string>
+    <string name="tool_section_result">Résultat</string>
+    <string name="tool_section_sources">Sources</string>
+    <string name="tool_section_steps">Étapes</string>
+    <string name="tool_section_instructions">Instructions</string>
+    <string name="tool_section_review">Examen</string>
+    <string name="tool_section_raw">Données brutes</string>
+    <string name="tool_field_query">Requête</string>
+    <string name="tool_field_explanation">Explication</string>
+    <string name="tool_field_title">Titre</string>
+    <string name="tool_field_model">Modèle</string>
+    <string name="tool_field_to">Destinataire</string>
+    <string name="tool_field_address">Adresse</string>
+    <string name="tool_field_prompt">Prompt</string>
+    <string name="tool_field_running">En cours</string>
+    <string name="tool_op_list">Lister</string>
+    <string name="tool_op_in">dans %1$s</string>
+    <string name="tool_review_decision">Décision</string>
+    <string name="tool_review_allowed">Autorisé</string>
+    <string name="tool_review_denied">Refusé</string>
+    <string name="tool_review_unproven">Non examiné</string>
+    <string name="tool_review_why">Raison</string>
+    <string name="tool_review_timed_out">L’examen a expiré</string>
+    <string name="tool_review_unavailable">L’examinateur n’était pas disponible</string>
+    <string name="tool_review_risk">Risque</string>
+    <string name="tool_review_asked">Demande</string>
+    <string name="tool_review_access">Accès</string>
+    <string name="tool_review_full_access">Exécuté avec l’accès complet</string>
+    <string name="tool_review_sandbox">Resté dans la sandbox</string>
+    <string name="tool_level_low">Faible</string>
+    <string name="tool_level_medium">Moyen</string>
+    <string name="tool_level_high">Élevé</string>
+    <string name="tool_level_critical">Critique</string>
+    <string name="tool_level_unknown">Inconnu</string>
+    <plurals name="tool_diff_more_lines">
+        <item quantity="one">%1$d autre ligne de %2$s n’est pas affichée</item>
+        <item quantity="many">%1$d autres lignes de %2$s ne sont pas affichées</item>
+        <item quantity="other">%1$d autres lignes de %2$s ne sont pas affichées</item>
+    </plurals>
+    <plurals name="tool_diff_more_files">
+        <item quantity="one">%1$d autre fichier n’est pas affiché</item>
+        <item quantity="many">%1$d autres fichiers ne sont pas affichés</item>
+        <item quantity="other">%1$d autres fichiers ne sont pas affichés</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="one">plan · %1$d sur %2$d étape terminée</item>
+        <item quantity="many">plan · %1$d sur %2$d étapes terminées</item>
+        <item quantity="other">plan · %1$d sur %2$d étapes terminées</item>
+    </plurals>
+</resources>

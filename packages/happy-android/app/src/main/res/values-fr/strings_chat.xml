@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_chat.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="chat_send_failed">Échec de l’envoi du message.</string>
+    <string name="chat_no_messages">Aucun message pour l’instant</string>
+    <string name="chat_created">Créée %1$s</string>
+    <string name="chat_permissions_in_terminal">Les autorisations ne s’affichent que dans le terminal. Réinitialisez ou envoyez un message pour les gérer depuis l’app.</string>
+    <string name="chat_stop">Arrêter</string>
+    <string name="chat_send">Envoyer</string>
+    <string name="chat_markdown_image">Image Markdown</string>
+    <string name="chat_remove_image">Retirer %1$s</string>
+    <string name="chat_add_photo">Ajouter une photo</string>
+    <string name="diff_badge_new">NOUVEAU</string>
+    <string name="diff_badge_deleted">SUPPRIMÉ</string>
+    <string name="diff_badge_renamed">RENOMMÉ</string>
+    <string name="files_no_session_path">Aucun chemin de session</string>
+    <string name="files_outside_root">Le fichier est hors de la racine de la session.</string>
+    <string name="files_decode_failed">Impossible de décoder le fichier</string>
+    <string name="files_diff_failed">Impossible de récupérer le diff</string>
+    <string name="files_load_failed">Impossible de charger le fichier</string>
+    <string name="files_contents_match">Le contenu du fichier est identique à la base de comparaison.</string>
+    <string name="files_truncated">%1$s fichiers modifiés affichés sur %2$s. Ouvrez l’espace de travail sur votre ordinateur pour voir la liste complète.</string>
+    <string name="files_counts_approximate">Le nombre de modifications est approximatif pour cet espace de travail.</string>
+    <string name="files_conflicted">Cet espace de travail comporte des conflits de fusion non résolus.</string>
+    <string name="files_changes_failed">Impossible de charger les modifications depuis Happy Agent.</string>
+    <string name="files_file_failed">Impossible de charger ce fichier. Rechargez les modifications pour réessayer.</string>
+    <string name="files_update_agent">Mettez à jour Happy Agent sur votre ordinateur pour voir les modifications de cette session.</string>
+    <string name="files_no_comparison">Aucune comparaison avec origin/main n’est disponible pour cet espace de travail.</string>
+    <string name="files_no_details">Aucun détail de fichier n’est disponible pour cette comparaison.</string>
+    <string name="link_status_updating">mise à jour…</string>
+    <string name="link_status_connecting">connexion…</string>
+    <string name="link_status_waiting_for_network">en attente du réseau…</string>
+    <string name="link_status_restarting">redémarrage de l’agent…</string>
+    <string name="message_select">Sélectionner</string>
+</resources>

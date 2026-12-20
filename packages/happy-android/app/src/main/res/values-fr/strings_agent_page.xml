@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_agent_page.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="agent_page_started">Démarrage</string>
+    <string name="agent_page_media">Médias</string>
+    <string name="agent_page_links">Liens</string>
+    <string name="agent_page_family">Famille</string>
+    <string name="agent_page_show_more">Afficher plus</string>
+    <string name="agent_page_completed">Terminées</string>
+    <string name="agent_page_subtask">Sous-tâche</string>
+    <string name="agent_page_subagent">Sous-agent</string>
+    <string name="agent_page_awaiting_answer">En attente de réponse</string>
+    <string name="agent_page_started_today">Aujourd’hui, %1$s</string>
+    <string name="agent_page_started_yesterday">Hier, %1$s</string>
+    <string name="agent_page_age_just_now">À l’instant</string>
+    <string name="agent_page_status_closed">fermé</string>
+    <string name="agent_page_status_done">terminé</string>
+    <string name="agent_page_status_thinking">réflexion</string>
+    <string name="agent_page_status_running_tools">exécution d’outils</string>
+    <string name="agent_page_status_working">au travail</string>
+    <string name="agent_page_terminal_running">en cours</string>
+    <string name="agent_page_tokens">%1$s tokens</string>
+    <string name="agent_page_details">Détails</string>
+    <string name="agent_page_provider">Fournisseur</string>
+    <string name="agent_page_parent">Lancé par</string>
+    <string name="agent_page_context">Contexte</string>
+    <string name="agent_page_context_value">%1$s sur %2$s</string>
+    <string name="agent_page_expanded">Développé</string>
+    <string name="agent_page_collapsed">Réduit</string>
+    <plurals name="agent_page_age_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="many">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <plurals name="agent_page_age_hours">
+        <item quantity="one">%1$d heure</item>
+        <item quantity="many">%1$d heures</item>
+        <item quantity="other">%1$d heures</item>
+    </plurals>
+    <plurals name="agent_page_age_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <plurals name="agent_page_age_months">
+        <item quantity="one">%1$d mois</item>
+        <item quantity="many">%1$d mois</item>
+        <item quantity="other">%1$d mois</item>
+    </plurals>
+    <plurals name="agent_page_age_years">
+        <item quantity="one">%1$d an</item>
+        <item quantity="many">%1$d ans</item>
+        <item quantity="other">%1$d ans</item>
+    </plurals>
+</resources>
