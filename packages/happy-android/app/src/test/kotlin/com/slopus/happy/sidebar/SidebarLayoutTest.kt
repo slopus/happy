@@ -316,6 +316,27 @@ class SidebarLayoutTest {
         assertFalse((items[4] as AgentHomeItem.Gap).tight)
     }
 
+    @Test fun anEmptyAvatarsWidgetIsNothingAtRestAndAPlaceToLandWhileCarrying() {
+        val blocks = HomeLayoutBlocks.of(feed())
+        val space = space(
+            widgets = listOf(
+                SidebarWidget("wa", SidebarWidgetKind.Avatars, emptyList()),
+                SidebarWidget("w1", SidebarWidgetKind.List, listOf("nav:activity")),
+            ),
+            recents = listOf("bot:a", "task:1"),
+        )
+        val sections = homeLayoutSections(space, blocks)
+        val rest = homeLayoutItems(sections, blocks, places = false)
+        assertEquals(listOf("layout-w1", "feed"), rest.map { it.key }.take(2))
+        assertTrue((rest[0] as AgentHomeItem.LayoutGap).first)
+        assertFalse(rest.any { it.key.endsWith("-wa") })
+        val carrying = homeLayoutItems(sections, blocks, places = false, folded = "bot:a")
+        assertEquals(listOf("layout-wa", "layout-empty-wa", "layout-w1"), carrying.map { it.key }.take(3))
+        // An empty list or icons widget keeps its hint card.
+        val list = space(widgets = listOf(SidebarWidget("w2", SidebarWidgetKind.Icons, emptyList())))
+        assertTrue(homeLayoutItems(homeLayoutSections(list, blocks), blocks, places = false).any { it.key == "layout-empty-w2" })
+    }
+
     @Test fun theServerRefusesWhatAnAvatarsWidgetCannotTake() = runTest {
         val server = SidebarFixtureServer(listOf("bot:a", "bot:b", "bot:c", "bot:d", "task:1"))
         server.call("GET", SidebarOp.PATH, null)

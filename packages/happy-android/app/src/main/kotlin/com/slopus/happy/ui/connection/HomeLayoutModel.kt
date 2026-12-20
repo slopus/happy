@@ -159,8 +159,10 @@ fun List<HomeLayoutSection>.placeOf(key: String): Pair<HomeLayoutSection, Int>? 
  * large bot avatars, or a quiet card saying how to fill an empty one), the
  * recents under their title, then the projects. A grid of tiles stands as
  * close to what is before and after it as its tiles to each other (the gaps
- * around it are [AgentHomeItem.Gap.tight]). [folded]'s nested rows are left
- * out: an entry being carried travels alone.
+ * around it are [AgentHomeItem.Gap.tight]). [folded] is the entry being
+ * carried: its nested rows are left out, as it travels alone, and only then
+ * does an empty avatars widget show, as a card to drop a bot on; at rest it
+ * takes no room at all.
  */
 fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks, places: Boolean, folded: String? = null): List<AgentHomeItem> {
     val out = ArrayList<AgentHomeItem>()
@@ -182,6 +184,8 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks,
             rows(section.keys)
             continue
         }
+        // An empty avatars widget is nothing at rest, as on desktop; while an entry is carried it is a place to land.
+        if (section.keys.isEmpty() && section.large && folded == null) continue
         out += AgentHomeItem.LayoutGap(widget.id, first = out.isEmpty())
         when {
             section.keys.isEmpty() -> out += AgentHomeItem.LayoutEmpty(widget.id, widget.kind)
