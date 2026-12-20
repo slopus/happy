@@ -871,7 +871,8 @@ fun AgentSearchResults(
                         when (val local = result.local) {
                             is AgentSearchResult.Home -> when (val row = local.item.row) {
                                 is AgentFeedRow.Conversation -> AgentSearchEntryRow(
-                                    result.title.ifBlank { untitled }, Ionicon.ChatbubbleEllipsesOutline, result.place, tag, result.detail,
+                                    result.title.ifBlank { draftTitle(row.draft, null, untitled) }, Ionicon.ChatbubbleEllipsesOutline, result.place, tag, result.detail,
+                                    placeholder = result.title.isBlank() && row.draft,
                                     onClick = { onOpenConversation(row.agentId) },
                                     mark = { if (AgentHomeSpec.hasMark(row.kind)) ConversationMark(row, AgentHomeSpec.mark) else Icon(Ionicon.ChatbubbleEllipsesOutline, 22.dp, colors.text) },
                                 )

@@ -14,14 +14,17 @@
     <string name="new_tab_find_channel">Find a channel or type a new name…</string>
     <string name="new_tab_new_channel">New channel</string>
     <string name="new_tab_create_channel">Create #%1$s</string>
-    <string name="new_tab_find_dm">Find a person, bot or agent…</string>
+    <string name="new_tab_find_dm">Find a person…</string>
     <string name="new_tab_new_group_dm">New group DM</string>
     <string name="new_tab_pick_channel">Pick a channel</string>
     <string name="new_tab_pick_person">Pick someone</string>
     <string name="new_tab_thread_description">Talk to an agent</string>
     <string name="new_tab_channel_description">Post to your team</string>
-    <string name="new_tab_dm_description">Message a person or bot</string>
+    <string name="new_tab_dm_description">Message a person</string>
     <string name="new_tab_spaces_description">Build and open apps</string>
     <string name="new_tab_plugins_description">Add tools and skills</string>
     <string name="new_tab_automations_description">Run on a schedule</string>
+    <string name="new_tab_widgets_description">Glance at live info</string>
+    <string name="new_tab_artifacts_description">Docs, pages and files</string>
+    <string name="new_tab_activity_description">What your agents are doing</string>
 </resources>

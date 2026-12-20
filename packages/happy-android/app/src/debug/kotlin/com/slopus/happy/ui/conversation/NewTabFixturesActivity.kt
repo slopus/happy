@@ -23,8 +23,6 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.slopus.happy.agent.AgentFeedRow
-import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.config.NewTabStart
 import com.slopus.happy.config.NewTabStartSetting
@@ -35,7 +33,6 @@ import com.slopus.happy.ui.RetainedNavHost
 import com.slopus.happy.ui.backdrop
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
-import com.slopus.happy.ui.connection.ConversationMark
 import com.slopus.happy.ui.connection.PersonMark
 import com.slopus.happy.ui.layout.ProvideWindowLayout
 import com.slopus.happy.ui.page
@@ -124,8 +121,6 @@ class NewTabFixturesActivity : ComponentActivity() {
         val others = people.drop(2).map { user ->
             NewTabItem("person-${user.id}", user.name, NewTabTarget.Person(user.id, user.name)) { PersonMark(user.id, null, NewTabSpec.rowMark) }
         }
-        val bot = AgentFeedRow.Conversation("a-release", "Release bot", ConversationKind.Bot, 0, seed = "a-release")
-        val bots = listOf(NewTabItem("bot-a-release", "Release bot", NewTabTarget.Bot("a-release", "Release bot")) { ConversationMark(bot, NewTabSpec.rowMark) })
         val names = setOf("general", "design", "launch", "random")
         val target = if (start == NewTabStart.Dm) dm else channel
         val shown = NewTabShown(
@@ -136,11 +131,14 @@ class NewTabFixturesActivity : ComponentActivity() {
                 NewTabGoTo("spaces", "Spaces", "Build and open apps", NewTabAnimation.Spaces, true) { replace("Spaces") },
                 NewTabGoTo("plugins", "Plugins", "Add tools and skills", NewTabAnimation.Plugins, true) { replace("Plugins") },
                 NewTabGoTo("automations", "Automations", "Run on a schedule", NewTabAnimation.Automations, true) { replace("Automations") },
+                NewTabGoTo("widgets", "Widgets", "Glance at live info", NewTabAnimation.Widgets, true) { replace("Widgets") },
+                NewTabGoTo("artifacts", "Artifacts", "Docs, pages and files", NewTabAnimation.Artifacts, true) { replace("Artifacts") },
+                NewTabGoTo("activity", "Activity", "What your agents are doing", NewTabAnimation.Activity, true) { replace("Activity") },
             ),
             channels = NewTabFinder(
                 "Find a channel or type a new name…", "New channel", { replace("Create channel") }, channels, channels,
             ) { typed -> com.slopus.happy.messaging.ChannelNames.normalize(typed.removePrefix("#")).takeIf { it.isNotEmpty() && it !in names }?.let { NewTabTarget.NewChannel(it) } },
-            dms = NewTabFinder("Find a person, bot or agent…", "New group DM", { replace("New message") }, dms, dms + others + bots),
+            dms = NewTabFinder("Find a person…", "New group DM", { replace("New message") }, dms, dms + others),
             target = target,
             onTarget = { if (start == NewTabStart.Dm) dm = it else channel = it },
             sending = false,

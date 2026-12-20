@@ -694,6 +694,8 @@ internal fun AgentSearchEntryRow(
     detail: String? = null,
     /** What stands in the mark's lane in place of [glyph]: a found home row's own mark. */
     mark: (@Composable () -> Unit)? = null,
+    /** [title] is a draft's placeholder ([draftTitle]): italic, secondary. */
+    placeholder: Boolean = false,
     onClick: (() -> Unit)?,
 ) {
     val colors = HappyTheme.colors
@@ -714,8 +716,8 @@ internal fun AgentSearchEntryRow(
             if (detail == null) {
                 Text(
                     title,
-                    style = AgentHomeSpec.title,
-                    color = colors.text,
+                    style = AgentHomeSpec.title.placeholder(placeholder),
+                    color = placeholderColor(placeholder, colors.text),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -727,7 +729,7 @@ internal fun AgentSearchEntryRow(
             } else {
                 // What the daemon found it by, a line under its name.
                 Column(Modifier.padding(start = AgentHomeSpec.markGap).weight(1f)) {
-                    Text(title, style = AgentHomeSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, style = AgentHomeSpec.title.placeholder(placeholder), color = placeholderColor(placeholder, colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(detail, style = AgentHomeSpec.detail, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -783,7 +785,8 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
     // Where the row is, for the preview to grow out of; read only when held.
     val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val marked = AgentHomeSpec.hasMark(row.kind)
-    val title = row.title ?: stringResource(R.string.session_new_chat)
+    val title = row.shownTitle()
+    val placeholder = row.untitledDraft
     val working = stringResource(R.string.agent_home_working)
     // The call's press of this row ([VoiceTouch]): its light in the card's shape, which clips it, and the ripple.
     val voice = rememberVoiceTouchSource()
@@ -821,8 +824,8 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
             if (forms == null) {
                 ShimmerText(
                     text = title,
-                    style = AgentHomeSpec.title,
-                    baseColor = colors.text,
+                    style = AgentHomeSpec.title.placeholder(placeholder),
+                    baseColor = placeholderColor(placeholder, colors.text),
                     highlightColor = ShimmerSpec.sheen(colors.text, colors.surfaceHigh),
                     shimmering = row.running,
                     fade = true,
@@ -831,7 +834,7 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
             } else {
                 // A form waits: the title over the server's top label ("Security · Approval needed").
                 Column {
-                    Text(title, style = AgentHomeSpec.title, color = colors.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(title, style = AgentHomeSpec.title.placeholder(placeholder), color = placeholderColor(placeholder, colors.text), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     com.slopus.happy.ui.forms.FormListLabel(forms)
                 }
             }

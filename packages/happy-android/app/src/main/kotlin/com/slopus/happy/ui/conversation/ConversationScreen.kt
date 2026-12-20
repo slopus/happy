@@ -493,11 +493,14 @@ fun ConversationScreen(
                     Column(Modifier.onGloballyPositioned { headerBottom = it.boundsInRoot().bottom.roundToInt() }) {
                     ConversationBar(
                         // An existing chat is never "New chat", not even before it's read: blank until then.
-                        title = state.title ?: when {
+                        title = state.title?.takeIf { it.isNotBlank() } ?: when {
+                            // A draft's placeholder, never its title: italic and secondary ([placeholder]).
+                            draft -> stringResource(R.string.agent_search_new_task)
                             !state.created -> stringResource(R.string.session_new_chat)
                             state.loaded -> stringResource(R.string.conversation_untitled)
                             else -> ""
                         },
+                        placeholder = draft && state.title.isNullOrBlank(),
                         status = BarStatus(
                             linkWords ?: working ?: stringResource(if (draft) R.string.pins_draft else R.string.status_online),
                             dot.takeUnless { draft && linkWords == null && working == null },

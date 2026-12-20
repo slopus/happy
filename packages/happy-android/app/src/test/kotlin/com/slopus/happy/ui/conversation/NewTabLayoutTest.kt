@@ -20,6 +20,7 @@ import com.slopus.happy.ui.chat.NewWorkTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,9 +50,12 @@ class NewTabLayoutTest {
             NewTabGoTo("spaces", "Spaces", "Build and open apps", NewTabAnimation.Spaces, true) { opened += "spaces" },
             NewTabGoTo("plugins", "Plugins", "Add tools and skills", NewTabAnimation.Plugins, true) { opened += "plugins" },
             NewTabGoTo("automations", "Automations", "Run on a schedule", NewTabAnimation.Automations, true) { opened += "automations" },
+            NewTabGoTo("widgets", "Widgets", "Glance at live info", NewTabAnimation.Widgets, true) { opened += "widgets" },
+            NewTabGoTo("artifacts", "Artifacts", "Docs, pages and files", NewTabAnimation.Artifacts, true) { opened += "artifacts" },
+            NewTabGoTo("activity", "Activity", "What your agents are doing", NewTabAnimation.Activity, false) { opened += "activity" },
         ),
         channels = NewTabFinder("Find a channel or type a new name…", "New channel", {}, emptyList(), emptyList()) { NewTabTarget.NewChannel(it) },
-        dms = NewTabFinder("Find a person, bot or agent…", "New group DM", {}, emptyList(), emptyList()),
+        dms = NewTabFinder("Find a person…", "New group DM", {}, emptyList(), emptyList()),
         target = null,
         onTarget = {},
         sending = false,
@@ -79,7 +83,15 @@ class NewTabLayoutTest {
         show()
         assertDp("card", NewTabSpec.card, rule.node(NewTabTags.start(NewTabStart.Thread)).bounds.height)
         assertDp("go to card", NewTabSpec.card, rule.node(NewTabTags.goTo("spaces")).bounds.height)
-        assertDp("slot", NewTabSpec.slot, rule.node(NewTabTags.SLOT).bounds.height)
+        // Six in two rows of three, Widgets under Spaces and Activity under Automations, and the slot just holds them.
+        val spaces = rule.node(NewTabTags.goTo("spaces")).bounds
+        val widgets = rule.node(NewTabTags.goTo("widgets")).bounds
+        val slot = rule.node(NewTabTags.SLOT).bounds
+        assertDp("slot holds both rows", widgets.bottom - spaces.top, slot.height)
+        assertTrue("slot at least two cards' height", slot.height >= NewTabSpec.slot - com.slopus.happy.ui.TOLERANCE)
+        assertDp("second row's left", spaces.left, widgets.left)
+        assertDp("second row's top", spaces.bottom + NewTabSpec.cardGap, widgets.top)
+        assertDp("activity's left", rule.node(NewTabTags.goTo("automations")).bounds.left, rule.node(NewTabTags.goTo("activity")).bounds.left)
         val block = rule.node(NewWorkTags.PANEL).bounds
         assertDp("cards under the block", block.bottom + NewTabSpec.blockToCards, rule.node(NewTabTags.start(NewTabStart.Thread)).bounds.top)
         rule.onNodeWithText("Talk to an agent").assertExists()
@@ -114,7 +126,10 @@ class NewTabLayoutTest {
     @Test fun `go to opens its section`() {
         show()
         rule.node(NewTabTags.goTo("plugins")).performClick()
-        assertEquals(listOf("plugins"), opened)
+        rule.node(NewTabTags.goTo("artifacts")).performClick()
+        // Activity is dimmed where the connection has none: it opens nothing.
+        rule.node(NewTabTags.goTo("activity")).performClick()
+        assertEquals(listOf("plugins", "artifacts"), opened)
     }
 }
 

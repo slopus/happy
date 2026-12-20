@@ -16,14 +16,12 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentSession
-import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.config.NewTabStart
 import com.slopus.happy.messaging.ChannelNames
 import com.slopus.happy.messaging.ChannelVisibility
 import com.slopus.happy.messaging.MessagingException
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.connection.ConversationMark
 import com.slopus.happy.ui.connection.PersonMark
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.messaging.ChannelRoute
@@ -33,13 +31,11 @@ import com.slopus.happy.ui.messaging.dmTitle
 import com.slopus.happy.ui.messaging.mayCreateChannels
 import com.slopus.happy.ui.messaging.messagingRefusalText
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 
 /**
  * The New Tab page's cards and sends for new work opened at [entry]: the
- * connection's channels, DMs, team and bots, Go to's sections where the
+ * connection's channels, DMs with people and team, Go to's sections where the
  * connection has them, and Thread, Channel or DM as this phone last picked
  * ([AppGraph.newTabStart]). Whatever the page leads to takes its place on
  * the stack ([replace]): Back from there goes where the New Tab came from.
@@ -51,7 +47,6 @@ internal fun rememberNewTab(
     session: AgentSession,
     entry: NavBackStackEntry,
     connectionId: String,
-    typesetter: com.slopus.happy.conversation.RowTypesetter,
 ): NewTabShown {
     val context = LocalContext.current
     val saved by graph.newTabStart.start.collectAsStateWithLifecycle()
@@ -82,7 +77,6 @@ internal fun rememberNewTab(
     val lastMessage: (String) -> Long = { id -> list?.get(id)?.channel?.lastMessageAt ?: 0L }
     val channelRows = feed.rows.filterIsInstance<AgentFeedRow.Channel>().sortedByDescending { lastMessage(it.channelId) }
     val dmRows = feed.rows.filterIsInstance<AgentFeedRow.DirectMessage>().sortedByDescending { lastMessage(it.channelId) }
-    val bots = feed.rows.filterIsInstance<AgentFeedRow.Conversation>().filter { it.kind == ConversationKind.Bot && it.depth == 0 }.distinctBy { it.agentId }
 
     val channelItems = channelRows.map { row ->
         NewTabItem("channel-${row.channelId}", row.name, NewTabTarget.Existing(row.channelId, "#${row.name}", dm = false)) { NewTabChannelMark(row.private) }
@@ -102,10 +96,6 @@ internal fun rememberNewTab(
         val name = user.name.ifBlank { someone }
         NewTabItem("person-${user.id}", name, NewTabTarget.Person(user.id, name)) { PersonMark(user.id, user.photo, NewTabSpec.rowMark) }
     }
-    val botItems = bots.mapNotNull { row ->
-        val name = row.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        NewTabItem("bot-${row.agentId}", name, NewTabTarget.Bot(row.agentId, name)) { ConversationMark(row, NewTabSpec.rowMark) }
-    }
     val names = channelRows.mapTo(HashSet()) { it.name }
 
     val channels = NewTabFinder(
@@ -123,7 +113,8 @@ internal fun rememberNewTab(
         newLabel = stringResource(R.string.new_tab_new_group_dm),
         onNew = { replace(NewDirectMessageRoute(connectionId)) },
         recent = dmItems,
-        all = dmItems + personItems + botItems,
+        // People only: their DMs, and teammates by name. No bots or agents.
+        all = dmItems + personItems,
     )
 
     val goTo = listOf(
@@ -135,6 +126,16 @@ internal fun rememberNewTab(
         },
         NewTabGoTo("automations", stringResource(R.string.automations_title), stringResource(R.string.new_tab_automations_description), NewTabAnimation.Automations, AgentFeedRow.Automations in feed.rows) {
             replace(com.slopus.happy.ui.automations.AutomationsRoute(connectionId))
+        },
+        // Each as home's drawer opens it, dimmed where the connection has no such place.
+        NewTabGoTo("widgets", stringResource(R.string.widgets_title), stringResource(R.string.new_tab_widgets_description), NewTabAnimation.Widgets, AgentFeedRow.Widgets in feed.rows) {
+            replace(com.slopus.happy.ui.widgets.WidgetsRoute(connectionId))
+        },
+        NewTabGoTo("artifacts", stringResource(R.string.artifacts_title), stringResource(R.string.new_tab_artifacts_description), NewTabAnimation.Artifacts, AgentFeedRow.Artifacts in feed.rows) {
+            replace(com.slopus.happy.ui.artifacts.AgentArtifactsRoute(connectionId))
+        },
+        NewTabGoTo("activity", stringResource(R.string.feed_title), stringResource(R.string.new_tab_activity_description), NewTabAnimation.Activity, feed.rows.any { it is AgentFeedRow.Feed }) {
+            replace(com.slopus.happy.ui.feed.AgentFeedRoute(connectionId))
         },
     )
 
@@ -157,18 +158,6 @@ internal fun rememberNewTab(
         notice = null
         try {
             when (to) {
-                is NewTabTarget.Bot -> {
-                    // Sent in the bot's own conversation, held until its page holds it too.
-                    if (words.isNotBlank() || attachments.isNotEmpty()) {
-                        val hold = session.conversations.hold(to.agentId) { session.makeConversation(to.agentId, typesetter) }
-                        hold.conversation.send(words, attachments)
-                        session.conversationScope.launch {
-                            delay(HOLD_MILLIS)
-                            hold.release()
-                        }
-                    }
-                    replace(ConversationRoute(connectionId, to.agentId))
-                }
                 is NewTabTarget.Existing -> handOff(to.channelId, words, attachments)
                 is NewTabTarget.NewChannel -> {
                     val mutationId = mutations.getOrPut(to.name) { AgentClient.newId() }
@@ -215,6 +204,3 @@ internal fun rememberNewTab(
         onSend = send,
     )
 }
-
-/** How long the New Tab keeps a bot's conversation it sent in, so its page takes it over still sending. */
-private const val HOLD_MILLIS = 10_000L

@@ -159,6 +159,7 @@ class SidebarFixturesActivity : ComponentActivity() {
                 AgentFeedRow.Conversation("a-t2", "Ship the Android sidebar", ConversationKind.Task, 0, blocked = true, taskId = "t2", seed = "t2"),
                 AgentFeedRow.Conversation("a-t3", "Write the release notes", ConversationKind.Task, 0, taskId = "t3", seed = "t3"),
                 AgentFeedRow.Conversation("a-t4", "Onboarding copy", ConversationKind.Task, 0, taskId = "t4", seed = "t4", draft = true),
+                AgentFeedRow.Conversation("a-t5", null, ConversationKind.Task, 0, taskId = "t5", seed = "t5", draft = true),
             ),
         )
     }

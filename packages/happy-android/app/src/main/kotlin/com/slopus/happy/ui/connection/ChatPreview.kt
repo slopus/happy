@@ -298,7 +298,7 @@ fun BoxScope.ChatPreviewOverlay(
     if (screen == Size.Zero) return
     // The card grows from the row: its centre from the row's, its scale from nothing.
     val distance = card.center.y - held.source.center.y
-    val title = held.row.title ?: stringResource(R.string.session_new_chat)
+    val title = held.row.shownTitle()
     Box(
         Modifier
             .offset { IntOffset(card.left.toInt(), card.top.toInt()) }

@@ -9,14 +9,17 @@
     <string name="new_tab_find_channel">Найдите канал или введите новое название…</string>
     <string name="new_tab_new_channel">Новый канал</string>
     <string name="new_tab_create_channel">Создать #%1$s</string>
-    <string name="new_tab_find_dm">Найдите человека, бота или агента…</string>
+    <string name="new_tab_find_dm">Найдите человека…</string>
     <string name="new_tab_new_group_dm">Новый групповой чат</string>
     <string name="new_tab_pick_channel">Выберите канал</string>
     <string name="new_tab_pick_person">Выберите, кому</string>
     <string name="new_tab_thread_description">Поговорить с агентом</string>
     <string name="new_tab_channel_description">Написать команде</string>
-    <string name="new_tab_dm_description">Написать человеку или боту</string>
+    <string name="new_tab_dm_description">Написать человеку</string>
     <string name="new_tab_spaces_description">Создавайте и открывайте приложения</string>
     <string name="new_tab_plugins_description">Добавьте инструменты и навыки</string>
     <string name="new_tab_automations_description">Запуск по расписанию</string>
+    <string name="new_tab_widgets_description">Живые данные с одного взгляда</string>
+    <string name="new_tab_artifacts_description">Документы, страницы и файлы</string>
+    <string name="new_tab_activity_description">Чем заняты ваши агенты</string>
 </resources>

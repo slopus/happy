@@ -39,7 +39,7 @@ class NewTabShortScreenTest {
                 start = start, onStart = {}, messaging = true,
                 goTo = listOf(NewTabGoTo("spaces", "Spaces", "Build and open apps", NewTabAnimation.Spaces, true) {}),
                 channels = NewTabFinder("Find a channel or type a new name…", "New channel", {}, emptyList(), emptyList()),
-                dms = NewTabFinder("Find a person, bot or agent…", "New group DM", {}, emptyList(), emptyList()),
+                dms = NewTabFinder("Find a person…", "New group DM", {}, emptyList(), emptyList()),
                 target = null, onTarget = {}, sending = false, notice = null, onSend = { _, _ -> false },
             ),
         )

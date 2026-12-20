@@ -111,6 +111,9 @@ import com.slopus.happy.ui.components.barInsetTop
 import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
+import com.slopus.happy.ui.connection.shownTitle
+import com.slopus.happy.ui.connection.untitledDraft
+import com.slopus.happy.ui.connection.placeholder
 import com.slopus.happy.ui.connection.AgentHomeSpec
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.connection.ConversationMark
@@ -515,9 +518,9 @@ private fun FamilyRow(member: AgentFamily.Member, last: Boolean, actions: AgentP
         ) {
             if (marked) Box(Modifier.size(AgentHomeSpec.mark)) { ConversationMark(row, AgentHomeSpec.mark) }
             ShimmerText(
-                text = row.title ?: stringResource(R.string.session_new_chat),
-                style = AgentHomeSpec.title,
-                baseColor = colors.text,
+                text = row.shownTitle(),
+                style = AgentHomeSpec.title.placeholder(row.untitledDraft),
+                baseColor = com.slopus.happy.ui.connection.placeholderColor(row.untitledDraft, colors.text),
                 highlightColor = ShimmerSpec.sheen(colors.text, ground),
                 shimmering = row.running,
                 modifier = Modifier

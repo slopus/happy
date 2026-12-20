@@ -14,14 +14,17 @@
     <string name="new_tab_find_channel">Kanal suchen oder neuen Namen eingeben…</string>
     <string name="new_tab_new_channel">Neuer Kanal</string>
     <string name="new_tab_create_channel">#%1$s erstellen</string>
-    <string name="new_tab_find_dm">Person, Bot oder Agent suchen…</string>
+    <string name="new_tab_find_dm">Person suchen…</string>
     <string name="new_tab_new_group_dm">Neue Gruppen-DM</string>
     <string name="new_tab_pick_channel">Kanal auswählen</string>
     <string name="new_tab_pick_person">Person auswählen</string>
     <string name="new_tab_thread_description">Mit einem Agenten sprechen</string>
     <string name="new_tab_channel_description">An dein Team posten</string>
-    <string name="new_tab_dm_description">Einer Person oder einem Bot schreiben</string>
+    <string name="new_tab_dm_description">Einer Person schreiben</string>
     <string name="new_tab_spaces_description">Apps bauen und öffnen</string>
     <string name="new_tab_plugins_description">Tools und Skills hinzufügen</string>
     <string name="new_tab_automations_description">Nach Zeitplan ausführen</string>
+    <string name="new_tab_widgets_description">Live-Infos auf einen Blick</string>
+    <string name="new_tab_artifacts_description">Dokumente, Seiten und Dateien</string>
+    <string name="new_tab_activity_description">Was deine Agenten gerade tun</string>
 </resources>

@@ -73,6 +73,8 @@ internal fun ConversationBar(
     running: Boolean = false,
     /** A private task's: a lock before the title. */
     locked: Boolean = false,
+    /** [title] is a draft's placeholder, "New Tab": italic and secondary, in the same line, so nothing moves when it gets one. */
+    placeholder: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = HappyTheme.colors
@@ -115,8 +117,8 @@ internal fun ConversationBar(
                             }
                             ShimmerText(
                                 title,
-                                style = LocalTextStyle.current,
-                                baseColor = colors.text,
+                                style = LocalTextStyle.current.let { if (placeholder) it.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) else it },
+                                baseColor = if (placeholder) colors.textSecondary else colors.text,
                                 highlightColor = ShimmerSpec.sheen(colors.text, colors.surface),
                                 shimmering = running,
                                 // The bar stays while the agent works: its sweep runs on the RenderThread, the main thread idle.

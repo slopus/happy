@@ -20,6 +20,9 @@ enum class NewTabAnimation(@RawRes val raw: Int, val restsOnFirstFrame: Boolean 
     Spaces(R.raw.state_magic_wand, restsOnFirstFrame = true),
     Plugins(R.raw.state_sparkles),
     Automations(R.raw.state_owl),
+    Widgets(R.raw.state_tickets),
+    Artifacts(R.raw.state_cloud_variation),
+    Activity(R.raw.state_llama),
 }
 
 object NewTabAnimationTags {

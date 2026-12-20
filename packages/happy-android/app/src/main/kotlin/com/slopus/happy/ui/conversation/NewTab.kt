@@ -115,8 +115,11 @@ object NewTabSpec {
     val markToName = 6.dp
     /** Between Start's cards and the slot. */
     val groupGap = 12.dp
-    /** The slot's fixed height; a finder's list scrolls inside it. */
-    val slot = 200.dp
+    /**
+     * The slot's least height, whichever is picked: Go to's two rows of cards. A larger font makes
+     * those taller, and the slot with them ([NewTabRoom] measures them); a finder's list scrolls inside it.
+     */
+    val slot = card * 2 + cardGap
     /** Between new work's block and Start's cards. */
     val blockToCards = 20.dp
     val field = 40.dp
@@ -164,9 +167,6 @@ sealed interface NewTabTarget {
     /** A person, their DM opened (or made) as the message is sent. */
     data class Person(val userId: String, override val title: String) : NewTabTarget
 
-    /** A bot: the message goes to its conversation. */
-    data class Bot(val agentId: String, override val title: String) : NewTabTarget
-
     companion object {
         val saver: Saver<NewTabTarget?, List<String>> = Saver(
             save = { target ->
@@ -175,7 +175,6 @@ sealed interface NewTabTarget {
                     is Existing -> listOf("existing", target.channelId, target.title, target.dm.toString())
                     is NewChannel -> listOf("new", target.name)
                     is Person -> listOf("person", target.userId, target.title)
-                    is Bot -> listOf("bot", target.agentId, target.title)
                 }
             },
             restore = { saved ->
@@ -183,7 +182,6 @@ sealed interface NewTabTarget {
                     "existing" -> Existing(saved[1], saved[2], saved[3].toBoolean())
                     "new" -> NewChannel(saved[1])
                     "person" -> Person(saved[1], saved[2])
-                    "bot" -> Bot(saved[1], saved[2])
                     else -> null
                 }
             },
@@ -337,6 +335,8 @@ fun NewTabRoom(
             { Box(Modifier.part(BLOCK).then(if (blockShown) Modifier else Modifier.inert())) { above() } },
             { Box(Modifier.part(START)) { NewTabStartRow(shown) } },
             { Box(Modifier.part(SLOT)) { NewTabSlot(shown, onFinderFocus = { finderFocused = it }) } },
+            // Go to's cards, only measured: the slot is as tall as they are whichever is picked.
+            { Box(Modifier.clearAndSetSemantics {}) { NewTabGoToGrid(shown.goTo, still = true) } },
         ),
         // Swiping down over the page takes the keyboard down with the finger (Android 11+).
         modifier = modifier.fillMaxSize().clipToBounds()
@@ -345,7 +345,7 @@ fun NewTabRoom(
             .imeNestedScroll()
             .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
             .testTag(NewTabTags.PANEL),
-    ) { (aboveM, startM, slotM), constraints ->
+    ) { (aboveM, startM, slotM, gridM), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val cardsWidth = com.slopus.happy.ui.chat.NewWorkSpec.blockWidth(width.toDp()).roundToPx()
@@ -353,7 +353,7 @@ fun NewTabRoom(
         val toCards = NewTabSpec.blockToCards.roundToPx()
         val gap = NewTabSpec.groupGap.roundToPx()
         val fade = NewTabSpec.fade.roundToPx().toFloat()
-        val slotFull = NewTabSpec.slot.roundToPx()
+        val slotFull = maxOf(NewTabSpec.slot.roundToPx(), gridM.single().measure(Constraints.fixedWidth(cardsWidth)).height)
         val block = aboveM.single().measure(if (aboveFillsBlock) Constraints.fixedWidth(cardsWidth) else Constraints(maxWidth = width))
         val start = startM.single().measure(Constraints.fixedWidth(cardsWidth))
         // A finder keeping the keyboard gives up its list's foot to the room the keyboard leaves, frame by frame.
@@ -428,8 +428,20 @@ fun NewTabStartRow(shown: NewTabShown, modifier: Modifier = Modifier) {
 fun NewTabSlot(shown: NewTabShown, modifier: Modifier = Modifier, onFinderFocus: (Boolean) -> Unit = {}) {
     Box(modifier.fillMaxSize().testTag(NewTabTags.SLOT)) {
         when (shown.start) {
-            NewTabStart.Thread -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
-                for (place in shown.goTo) {
+            NewTabStart.Thread -> NewTabGoToGrid(shown.goTo)
+            NewTabStart.Channel -> NewTabFinderView(shown.channels, shown.target, shown.onTarget, key = "channel", onFocus = onFinderFocus)
+            NewTabStart.Dm -> NewTabFinderView(shown.dms, shown.target, shown.onTarget, key = "dm", onFocus = onFinderFocus)
+        }
+    }
+}
+
+/** Go to's cards in rows of three, each row as tall as its tallest card. [still] only measures them. */
+@Composable
+private fun NewTabGoToGrid(goTo: List<NewTabGoTo>, still: Boolean = false) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
+        for (row in goTo.chunked(GO_TO_ROW)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
+                for (place in row) {
                     NewTabCard(
                         label = place.label,
                         description = place.description,
@@ -437,17 +449,19 @@ fun NewTabSlot(shown: NewTabShown, modifier: Modifier = Modifier, onFinderFocus:
                         selected = false,
                         enabled = place.enabled,
                         onClick = place.onOpen,
-                        tag = NewTabTags.goTo(place.key),
+                        tag = if (still) "" else NewTabTags.goTo(place.key),
                         modifier = Modifier.weight(1f),
                         role = Role.Button,
+                        still = still,
                     )
                 }
+                repeat(GO_TO_ROW - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            NewTabStart.Channel -> NewTabFinderView(shown.channels, shown.target, shown.onTarget, key = "channel", onFocus = onFinderFocus)
-            NewTabStart.Dm -> NewTabFinderView(shown.dms, shown.target, shown.onTarget, key = "dm", onFocus = onFinderFocus)
         }
     }
 }
+
+private const val GO_TO_ROW = 3
 
 private val NewTabStart.label: Int
     get() = when (this) {
@@ -498,6 +512,8 @@ private fun NewTabCard(
     tag: String,
     modifier: Modifier = Modifier,
     role: Role = Role.Tab,
+    /** Only measured, never shown: no picture to play. */
+    still: Boolean = false,
 ) {
     val colors = HappyTheme.colors
     val shape = RoundedCornerShape(NewTabSpec.cardRadius)
@@ -520,7 +536,7 @@ private fun NewTabCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        NewTabAnimated(animation, plays, NewTabSpec.cardMark)
+        if (still) Spacer(Modifier.size(NewTabSpec.cardMark)) else NewTabAnimated(animation, plays, NewTabSpec.cardMark)
         Spacer(Modifier.height(NewTabSpec.markToName))
         Text(label, style = NewTabSpec.name, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(NewTabSpec.nameToDescription))

@@ -543,7 +543,7 @@ private fun BoxScope.TileStatus(row: AgentFeedRow) {
 /** What a tile is called, said for TalkBack since it shows only a mark. */
 @Composable
 private fun tileLabel(row: AgentFeedRow): String = when (row) {
-    is AgentFeedRow.Conversation -> row.title ?: stringResource(R.string.session_new_chat)
+    is AgentFeedRow.Conversation -> row.shownTitle()
     is AgentFeedRow.Channel -> "#${row.name}"
     is AgentFeedRow.DirectMessage -> com.slopus.happy.ui.messaging.dmTitle(row.people)
     is AgentFeedRow.OpenSpace -> row.title

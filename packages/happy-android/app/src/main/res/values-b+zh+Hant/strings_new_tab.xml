@@ -9,14 +9,17 @@
     <string name="new_tab_find_channel">尋找頻道或輸入新名稱…</string>
     <string name="new_tab_new_channel">新增頻道</string>
     <string name="new_tab_create_channel">建立 #%1$s</string>
-    <string name="new_tab_find_dm">尋找人員、機器人或代理…</string>
+    <string name="new_tab_find_dm">尋找人員…</string>
     <string name="new_tab_new_group_dm">新增群組私訊</string>
     <string name="new_tab_pick_channel">選擇頻道</string>
     <string name="new_tab_pick_person">選擇對象</string>
     <string name="new_tab_thread_description">與代理對話</string>
     <string name="new_tab_channel_description">發佈給團隊</string>
-    <string name="new_tab_dm_description">傳訊息給人員或機器人</string>
+    <string name="new_tab_dm_description">傳訊息給某人</string>
     <string name="new_tab_spaces_description">建置並開啟應用程式</string>
     <string name="new_tab_plugins_description">新增工具和技能</string>
     <string name="new_tab_automations_description">依排程執行</string>
+    <string name="new_tab_widgets_description">快速瀏覽即時資訊</string>
+    <string name="new_tab_artifacts_description">文件、頁面和檔案</string>
+    <string name="new_tab_activity_description">你的代理正在做什麼</string>
 </resources>

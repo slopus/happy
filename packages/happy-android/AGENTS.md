@@ -4226,19 +4226,21 @@ Steve's New Tab (the same on desktop and iOS): every "New thread" entry is
 (`ConversationRoute` with no agent) with two groups of cards under its block
 (`ui/conversation/NewTab.kt`, `NewTabRoutes.kt`): Start's Thread, Channel and
 DM, one picked and remembered on this phone (`NewTabStartSetting`, Thread
-when none), and under them one fixed-height slot: Go to's Spaces, Plugins
-and Automations under Thread, a channel's finder under Channel ("+ New
-channel", Recent, "Create #name"), a person's, bot's or DM's under DM ("+ New
+when none), and under them one fixed-height slot: Go to's six cards under Thread, in
+two rows of three (Spaces, Plugins, Automations; Widgets, Artifacts on its
+own tab, Activity, the `AgentFeedRoute`; each dimmed where the connection
+has no such place), the slot as tall as those two rows whichever is picked
+(measured from an unshown copy, so it grows with the font), a channel's finder under Channel ("+ New
+channel", Recent, "Create #name"), a person's or a DM with people under DM, people only, no bots or agents ("+ New
 group DM", Recent). Channel and DM add the In: / To: row over the composer,
 whose room is kept with Thread too: switching moves nothing and nothing
 animates but the cards' pictures: the app's own state animations, untinted
 (`NewTabAnimation`: robot, mirror ball, open hands, magic wand, sparkles,
-owl, as on desktop and iOS), through `SceneAnimation` in a fixed 32 box,
+owl, tickets, cloud, llama, as on desktop and iOS), through `SceneAnimation` in a fixed 32 box,
 once as the page shows and again on a tap, a still with animations off.
 Each card is at least 112 high: picture, name, two lines of what it is. Wherever the page leads, it is replaced (popUpTo
 inclusive). A channel's or DM's words go to `ChannelRoute(send)`, which
 sends them once as its own composer would; pictures wait in its composer.
-A bot's go in its own conversation.
 
 The cards only ever use the room between the header's foot and the
 composer's top, never under the header. The foot is measured, not assumed:
@@ -4266,6 +4268,12 @@ third line). `NewTabLayoutTest` and `NewTabShortScreenTest` check nothing
 shown intersects the header, with the pill and home cards at font 1.3 too.
 `NewTabFixturesActivity` takes `--ez newTab.private true` (the pill) and
 `--ez newTab.cards true` (home cards).
+
+A draft task with no title of its own is called "New Tab" wherever it is
+listed or titled (home's rows, the agent page, search, the bar), italic in
+the secondary colour, a placeholder never stored as its title
+(`ui/connection/DraftTitle.kt`); its real title then shows upright in the
+same line, which italic leaves the same height, so nothing moves.
 
 ### Hide subtasks
 

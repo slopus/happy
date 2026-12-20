@@ -9,14 +9,17 @@
     <string name="new_tab_find_channel">查找频道或输入新名称…</string>
     <string name="new_tab_new_channel">新建频道</string>
     <string name="new_tab_create_channel">创建 #%1$s</string>
-    <string name="new_tab_find_dm">查找人员、机器人或智能体…</string>
+    <string name="new_tab_find_dm">查找人员…</string>
     <string name="new_tab_new_group_dm">新建群组私信</string>
     <string name="new_tab_pick_channel">选择频道</string>
     <string name="new_tab_pick_person">选择对象</string>
     <string name="new_tab_thread_description">与智能体对话</string>
     <string name="new_tab_channel_description">发布给团队</string>
-    <string name="new_tab_dm_description">给人员或机器人发消息</string>
+    <string name="new_tab_dm_description">给某人发消息</string>
     <string name="new_tab_spaces_description">构建并打开应用</string>
     <string name="new_tab_plugins_description">添加工具和技能</string>
     <string name="new_tab_automations_description">按计划运行</string>
+    <string name="new_tab_widgets_description">速览实时信息</string>
+    <string name="new_tab_artifacts_description">文档、页面和文件</string>
+    <string name="new_tab_activity_description">你的智能体在做什么</string>
 </resources>

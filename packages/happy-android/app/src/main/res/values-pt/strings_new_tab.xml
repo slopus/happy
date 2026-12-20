@@ -9,14 +9,17 @@
     <string name="new_tab_find_channel">Encontre um canal ou digite um novo nome…</string>
     <string name="new_tab_new_channel">Novo canal</string>
     <string name="new_tab_create_channel">Criar #%1$s</string>
-    <string name="new_tab_find_dm">Encontre uma pessoa, bot ou agente…</string>
+    <string name="new_tab_find_dm">Encontre uma pessoa…</string>
     <string name="new_tab_new_group_dm">Nova DM em grupo</string>
     <string name="new_tab_pick_channel">Escolha um canal</string>
     <string name="new_tab_pick_person">Escolha alguém</string>
     <string name="new_tab_thread_description">Converse com um agente</string>
     <string name="new_tab_channel_description">Publique para sua equipe</string>
-    <string name="new_tab_dm_description">Envie mensagem a uma pessoa ou bot</string>
+    <string name="new_tab_dm_description">Envie mensagem a uma pessoa</string>
     <string name="new_tab_spaces_description">Crie e abra apps</string>
     <string name="new_tab_plugins_description">Adicione ferramentas e habilidades</string>
     <string name="new_tab_automations_description">Execute em um horário</string>
+    <string name="new_tab_widgets_description">Informações ao vivo num relance</string>
+    <string name="new_tab_artifacts_description">Documentos, páginas e arquivos</string>
+    <string name="new_tab_activity_description">O que seus agentes estão fazendo</string>
 </resources>

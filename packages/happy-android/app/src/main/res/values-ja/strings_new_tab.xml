@@ -9,14 +9,17 @@
     <string name="new_tab_find_channel">チャンネルを検索、または新しい名前を入力…</string>
     <string name="new_tab_new_channel">新しいチャンネル</string>
     <string name="new_tab_create_channel">#%1$s を作成</string>
-    <string name="new_tab_find_dm">人、ボット、エージェントを検索…</string>
+    <string name="new_tab_find_dm">人を検索…</string>
     <string name="new_tab_new_group_dm">新しいグループDM</string>
     <string name="new_tab_pick_channel">チャンネルを選択</string>
     <string name="new_tab_pick_person">相手を選択</string>
     <string name="new_tab_thread_description">エージェントと話す</string>
     <string name="new_tab_channel_description">チームに投稿</string>
-    <string name="new_tab_dm_description">人やボットにメッセージ</string>
+    <string name="new_tab_dm_description">人にメッセージ</string>
     <string name="new_tab_spaces_description">アプリを作って開く</string>
     <string name="new_tab_plugins_description">ツールとスキルを追加</string>
     <string name="new_tab_automations_description">スケジュールで実行</string>
+    <string name="new_tab_widgets_description">ライブ情報をひと目で</string>
+    <string name="new_tab_artifacts_description">ドキュメント、ページ、ファイル</string>
+    <string name="new_tab_activity_description">エージェントの動き</string>
 </resources>
