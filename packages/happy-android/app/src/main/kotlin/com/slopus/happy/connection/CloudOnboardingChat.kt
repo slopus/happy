@@ -67,6 +67,34 @@ sealed interface ChatAttachment {
     data class Link(val url: String, val title: String? = null, val file: Boolean = false) : ChatAttachment
 }
 
+/** What a setup step came to: done, or [skipped]. */
+data class ChatStepResult(val id: String, val skipped: Boolean)
+
+/** Whose face the agent's turns have: the server's A/B, the same on every read. */
+enum class ChatAvatar {
+    Founder, Happy;
+
+    companion object {
+        fun from(value: String?): ChatAvatar? = when (value) {
+            "founder" -> Founder
+            "happy" -> Happy
+            else -> null
+        }
+    }
+}
+
+/** One look the theme input offers: [id] is the synced theme setting's own value (`ui.theme`). */
+data class ChatLook(val id: String, val label: String) {
+    companion object {
+        /** What `ui.theme` takes from this input; a server that names no looks offers these. */
+        val STANDARD = listOf(ChatLook("system", "System"), ChatLook("light", "Light"), ChatLook("dark", "Dark"))
+        private val known = STANDARD.mapTo(HashSet()) { it.id }
+
+        /** The looks of [offered] this app can show, else the standard ones. */
+        fun usable(offered: List<ChatLook>): List<ChatLook> = offered.filter { it.id in known }.ifEmpty { STANDARD }
+    }
+}
+
 /** One option; [image]: a picture shown as its tile, the label under it (a Chief of Staff's face to pick). */
 data class ChatOption(val id: String, val label: String, val image: ChatImage? = null)
 
