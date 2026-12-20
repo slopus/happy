@@ -39,7 +39,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     )
     /// Prominent in the round button's fill, black in light and white in
     /// dark, as the iPad sidebar's New Tab is; at the end of the
-    /// toolbar, or last up a vertical bar.
+    /// toolbar.
     private lazy var composeItem: UIBarButtonItem = {
         let item = HeaderBar.composeItem { [weak self] in self?.compose() }
         item.sharesBackground = false
@@ -47,7 +47,26 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         item.tintColor = UIColor(Palette.roundButtonFill)
         return item
     }()
-    /// Search up a vertical bar, between the call and compose.
+    /// Compose beside a vertical bar: home's own "+" at the foot of the
+    /// bar's column, under search (`RailComposeLayout`), in compose's
+    /// prominent glass. Up the bar, UIKit moved it to the top after a push
+    /// and back. It stands in the navigation's view, over the bar and under
+    /// the drawer, so a push doesn't carry it off with home: it fades where
+    /// it is as the bar's own buttons do (`fadeRailCompose`), and while
+    /// search is open, whose close takes its place.
+    private lazy var railCompose: UIButton = {
+        let button = UIButton(configuration: .prominentGlass())
+        button.configuration?.image = .icon(.ionicons("add"), size: 24)
+        button.configuration?.cornerStyle = .capsule
+        button.configuration?.baseForegroundColor = UIColor(Palette.roundButtonText)
+        button.tintColor = UIColor(Palette.roundButtonFill)
+        button.accessibilityLabel = Strings.newWork
+        button.accessibilityIdentifier = "compose"
+        button.addAction(UIAction { [weak self] _ in self?.compose() }, for: .primaryActionTriggered)
+        button.isHidden = true
+        return button
+    }()
+    /// Search up a vertical bar, under the call.
     /// Its own glass, not the call's.
     private lazy var railSearchItem: UIBarButtonItem = {
         let item = HeaderBar.searchItem { [weak self] in self?.beginRailSearch() }
@@ -176,7 +195,10 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         announcement = HomeAnnouncementSlot(in: view, context: context)
         navigationItem.largeTitleDisplayMode = .never
         HeaderBar.edge(v2.list, in: self)
-        search.onBegin = { [weak self] in self?.v2.beginSearch() }
+        search.onBegin = { [weak self] in
+            self?.v2.beginSearch()
+            self?.fadeRailCompose(in: false)
+        }
         search.onChange = { [weak self] query in self?.searched(query) }
         search.onEnd = { [weak self] in self?.searchEnded() }
         sidebarSearch.onBegin = { [weak self] in
@@ -256,6 +278,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     private func searchEnded() {
         v2.endSearch()
+        fadeRailCompose(in: true)
         updateEdge()
         // Beside a vertical bar the field goes with the search, and the
         // rail's button stays.
@@ -400,9 +423,11 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         switcher.buttonsAside = upTheSide
         shownSpaces = Self.spacesShown && v2.arrangement != nil && !showsSignedOut
         let spaces = shownSpaces ? spacesItem : nil
+        railCompose.isHidden = !(upTheSide && mayWrite)
         if upTheSide {
-            // Down the vertical bar under ☰: the call, spaces, search, compose.
-            navigationItem.rightBarButtonItems = (mayWrite ? [composeItem, railSearchItem] : [railSearchItem]) + [spaces].compactMap { $0 } + (mayWrite ? [callItem] : [])
+            // Down the vertical bar under ☰: the call, spaces, search.
+            // Compose is home's own, at the bar's foot (`railCompose`).
+            navigationItem.rightBarButtonItems = [railSearchItem] + [spaces].compactMap { $0 } + (mayWrite ? [callItem] : [])
         } else {
             navigationItem.rightBarButtonItems = HeaderBar.trailing([
                 .spaces: spaces,
@@ -470,6 +495,12 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         HomeToolbar.show(for: self, animated: animated)
+        if let navigation = navigationController, railCompose.superview !== navigation.view {
+            navigation.view.insertSubview(railCompose, aboveSubview: navigation.navigationBar)
+            railCompose.alpha = 0
+            placeRailCompose()
+        }
+        fadeRailCompose(in: !isSearching)
         if usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self {
             PhoneDrawer.attach(home: self, context: context, id: id, to: navigation)
         }
@@ -532,8 +563,37 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         standing = false
+        fadeRailCompose(in: false)
         onboardingFlow?.homeDisappearing()
         HomeToolbar.leave(self, animated: animated)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if navigationController?.topViewController !== self { railCompose.removeFromSuperview() }
+    }
+
+    /// Compose's "+" at the foot of the bar, in the navigation's view.
+    private func placeRailCompose() {
+        guard !railCompose.isHidden, let host = railCompose.superview else { return }
+        railCompose.setLayoutFrame(RailComposeLayout(size: host.bounds.size, safeArea: LayoutInsets(host.safeAreaInsets)).button)
+    }
+
+    /// The "+" comes and goes in place, with a push or pop (interactive
+    /// too: a cancelled swipe puts it back) or with search.
+    private func fadeRailCompose(in shown: Bool) {
+        let alpha: CGFloat = shown ? 1 : 0
+        if let coordinator = transitionCoordinator, coordinator.isAnimated {
+            coordinator.animate(alongsideTransition: { [weak self] _ in
+                self?.railCompose.alpha = alpha
+            }, completion: { [weak self] context in
+                if context.isCancelled { self?.railCompose.alpha = 1 - alpha }
+            })
+        } else if railCompose.window != nil {
+            UIView.animate(withDuration: 0.2) { self.railCompose.alpha = alpha }
+        } else {
+            railCompose.alpha = alpha
+        }
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -559,6 +619,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         self.room = room
         announcement?.place(in: view)
         var insets = room.insets
+        placeRailCompose()
         // Its announcement over the list's top: the rows start under it.
         insets.contentTop += announcement?.card.room ?? 0
         var searchInsets = room.insets
