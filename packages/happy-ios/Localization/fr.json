@@ -110,7 +110,7 @@
   "native.desktopMigration.desktopBody": "Multijoueur pour les serveurs distants, latence réduite, meilleure prise en charge des pièces jointes et bien plus. Passez à la nouvelle version ! Comptez environ 5 minutes, un peu plus si vous avez plusieurs machines.",
   "native.desktopMigration.agentConnectionTitle": "Passer à la connexion directe",
   "native.desktopMigration.agentConnectionBody": "Vous utilisez Happy Agent via le serveur Happy. Connectez-vous directement pour une latence minimale et les dernières nouveautés.",
-  "native.desktopMigration.settingsStep": "Allez dans Settings › Mobile access.",
+  "native.desktopMigration.settingsStep": "Allez dans Settings › Mobile access.",
   "native.desktopMigration.serverStep": "Vous utilisez Happy sur un serveur ?",
   "native.desktopMigration.serverStepDetail": "Sélectionnez-le dans Happy Desktop et scannez son code.\nPour configurer un nouveau serveur distant, demandez simplement au bot Chief of Staff dans Happy Desktop.",
   "native.desktopMigration.learnMore": "En savoir plus",

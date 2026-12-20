@@ -35,7 +35,7 @@ final class AccountKindNamingTests: XCTestCase {
         "zh-Hant": #"(?i)legacy|舊版帳戶|傳統帳戶|遺留"#,
         "ja": #"(?i)legacy|レガシー|旧アカウント|従来のアカウント"#,
         "de": #"(?i)legacy|(altes|veraltetes) konto|alt-konto"#,
-        "ko": #"(?i)legacy|레거시|구형 계정|기존 계정"#,
+        "ko": #"(?i)legacy|레거시|구형 계정|구식 계정"#,
         "fr": #"(?i)legacy|compte (hérité|ancien)|ancien compte"#,
     ]
 

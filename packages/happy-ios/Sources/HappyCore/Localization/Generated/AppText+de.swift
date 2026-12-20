@@ -1236,7 +1236,7 @@ extension GermanText {
     public var native_desktopMigration_desktopBody: String { "Multiplayer für Remote-Server, geringere Latenz, bessere Unterstützung für Anhänge und vieles mehr. Bitte wechsle! Das dauert etwa 5 Minuten, etwas länger bei mehreren Computern." }
     public var native_desktopMigration_agentConnectionTitle: String { "Auf direkte Verbindung umstellen" }
     public var native_desktopMigration_agentConnectionBody: String { "Du nutzt Happy Agent über den Happy-Server. Verbinde dich direkt für die geringste Latenz und die neuesten Funktionen." }
-    public var native_desktopMigration_settingsStep: String { "Gehe zu Settings › Mobile access." }
+    public var native_desktopMigration_settingsStep: String { "Gehe zu Settings › Mobile access." }
     public var native_desktopMigration_serverStep: String { "Nutzt du Happy auf einem Server?" }
     public var native_desktopMigration_serverStepDetail: String { "Wähle ihn in Happy Desktop aus und scanne seinen Code.\nUm einen neuen Remote-Server einzurichten, frag einfach den Chief of Staff in Happy Desktop." }
     public var native_desktopMigration_learnMore: String { "Mehr erfahren" }
@@ -1642,20 +1642,20 @@ extension GermanText {
     public var native_subscriptions_billing: String { "Abrechnung" }
     public var native_toolSections_title: String { "Tool-Aufrufe gruppieren" }
     public var native_toolSections_description: String { "Im Chat eines Agents ist jede Folge von Tool-Aufrufen eine Zeile: der neueste Aufruf, solange der Agent arbeitet, danach eine Zusammenfassung. Ist die Option aus, steht jeder Aufruf in einer eigenen Zeile." }
-    public var native_accountKind_addCLIAccount: String { "Happy-CLI-Account hinzufügen" }
+    public var native_accountKind_addCLIAccount: String { "Happy CLI-Account hinzufügen" }
     public var native_accountKind_connectAgent: String { "Happy Agent verbinden" }
-    public var native_accountKind_restoreCLIAccount: String { "Happy-CLI-Account wiederherstellen" }
-    public var native_accountKind_cliServer: String { "Happy-CLI-Server" }
+    public var native_accountKind_restoreCLIAccount: String { "Happy CLI-Account wiederherstellen" }
+    public var native_accountKind_cliServer: String { "Happy CLI-Server" }
     public var native_accountKind_disconnectAgentTitle: String { "Happy Agent trennen?" }
     public var native_accountKind_signOutCLITitle: String { "Von Happy CLI abmelden?" }
-    public var native_accountKind_deviceNeedsCLIAccount: String { "Dieser Code verlangt einen Happy-CLI-Account. Füge zuerst einen auf diesem iPhone hinzu." }
-    public var native_accountKind_accountNotShareable: String { "Dieser Account wurde für deinen Computer erstellt, und sein Schlüssel verlässt dieses iPhone nie. Nur ein Happy-CLI-Account mit einem zu sichernden geheimen Schlüssel kann mit einem anderen Gerät verknüpft werden." }
+    public var native_accountKind_deviceNeedsCLIAccount: String { "Dieser Code verlangt einen Happy CLI-Account. Füge zuerst einen auf diesem iPhone hinzu." }
+    public var native_accountKind_accountNotShareable: String { "Dieser Account wurde für deinen Computer erstellt, und sein Schlüssel verlässt dieses iPhone nie. Nur ein Happy CLI-Account mit einem zu sichernden geheimen Schlüssel kann mit einem anderen Gerät verknüpft werden." }
     public var native_accountKind_enterLinkMessage: String { "Füge den Link aus Happy CLI auf deinem Computer oder aus Happy Agent ein." }
     public func native_accountKind_agentUnreachable(name: String) -> String {
         "\(name) ist nicht erreichbar.\nPrüfe die Verbindung zu Happy Agent und lade dann neu."
     }
-    public var native_accountKind_restoreAnotherCLIAccount: String { "Happy-CLI-Account wiederherstellen" }
-    public var native_accountKind_restoreAnotherFooter: String { "Melde dich mit dem geheimen Schlüssel oder mit einem iPhone, das ihn hat, bei einem anderen Happy-CLI-Account an. Dieser Account bleibt hier." }
+    public var native_accountKind_restoreAnotherCLIAccount: String { "Happy CLI-Account wiederherstellen" }
+    public var native_accountKind_restoreAnotherFooter: String { "Melde dich mit dem geheimen Schlüssel oder mit einem iPhone, das ihn hat, bei einem anderen Happy CLI-Account an. Dieser Account bleibt hier." }
     public func native_slashCommands_unavailable(name: String) -> String {
         "/\(name) ist nicht mehr verfügbar."
     }
@@ -1674,7 +1674,7 @@ extension GermanText {
     public var native_slashCommands_kindSkill: String { "Skill" }
     public var native_slashCommands_kindCompaction: String { "Komprimierung" }
     public var native_settingsAccount_analyticsNotSaved: String { "Analytics ist vorerst aus, aber die Einstellung konnte nicht gespeichert werden. Beim nächsten Start von Happy ist es wieder an." }
-    public var native_settingsAccount_analyticsFooter: String { "Happy sendet Produktanalysen an PostHog, damit wir sehen, welche Funktionen genutzt werden, wo beim Onboarding Leute abspringen und wo die App Probleme hat. Erfasst werden Aktionen wie Onboarding-Schritte, Anmeldungen, gesendete Nachrichten (nicht deren Inhalt), erstellte Aufgaben und geöffnete Bildschirme sowie App, Betriebssystem und Gerätetyp. Jede Installation hat eine zufällige ID, und Ereignisse tragen außerdem IDs für den Account, den du verwendest. Bei Happy Cloud: einen Hash aus der ID deines Servers und deiner Account-ID, den Happy deinem Happy-Cloud-Account zuordnen kann und der deine Aktivität dort über Desktop und iPhone hinweg verknüpft; einen separaten Hash der Server-ID, um Ereignisse zu gruppieren und Personen pro Server zu zählen; und deine Rolle dort (Person mit Inhaberrechten oder Mitglied). Bei einem Happy-CLI-Account: eine aus seinem geheimen Schlüssel abgeleitete ID, die Happy nicht deinem Account zuordnen kann. Auf deinem eigenen Computer: einen Hash der ID seines Agents und einen separaten Hash, um Ereignisse nach Computer zu gruppieren. Bei einem selbst gehosteten Team-Server: keine Account- oder Server-ID. Bis du dein Profil auf einem Happy-Cloud-Server speicherst, tragen Ereignisse statt des Account-Hashs die Installations-ID, aber weiterhin den Server-Hash. Happy-Cloud-Ereignisse, die noch zu keinem Server gehören, etwa die Anmeldung, tragen die Installations-ID und keinen Server-Hash. Auf einem Computer, dessen Happy Agent zu alt ist, um eine ID zu melden, tragen Ereignisse die Installations-ID und keinen Hash. Weil die Installations-ID gleich bleibt, kann PostHog sehen, welche Accounts auf diesem Gerät verwendet werden. Nie gesendet werden: Nachrichteninhalte, Prompts, Code, Dateinamen oder -pfade, Namen, E-Mail-Adressen sowie Namen von Projekten, Bots oder Accounts. Deine IP-Adresse wird nicht zur Standortbestimmung verwendet (PostHog erhält die IP-Adresse jeder Anfrage). Wenn du das ausschaltest, wird sofort nichts mehr gesendet und die Installations-ID gelöscht. Happy Agent, der Agents auf deinem Computer ausführt, sendet keine Analytics." }
+    public var native_settingsAccount_analyticsFooter: String { "Happy sendet Produktanalysen an PostHog, damit wir sehen, welche Funktionen genutzt werden, wo beim Onboarding Leute abspringen und wo die App Probleme hat. Erfasst werden Aktionen wie Onboarding-Schritte, Anmeldungen, gesendete Nachrichten (nicht deren Inhalt), erstellte Aufgaben und geöffnete Bildschirme sowie App, Betriebssystem und Gerätetyp. Jede Installation hat eine zufällige ID, und Ereignisse tragen außerdem IDs für den Account, den du verwendest. Bei Happy Cloud: einen Hash aus der ID deines Servers und deiner Account-ID, den Happy deinem Happy Cloud-Account zuordnen kann und der deine Aktivität dort über Desktop und iPhone hinweg verknüpft; einen separaten Hash der Server-ID, um Ereignisse zu gruppieren und Personen pro Server zu zählen; und deine Rolle dort (Person mit Inhaberrechten oder Mitglied). Bei einem Happy CLI-Account: eine aus seinem geheimen Schlüssel abgeleitete ID, die Happy nicht deinem Account zuordnen kann. Auf deinem eigenen Computer: einen Hash der ID seines Agents und einen separaten Hash, um Ereignisse nach Computer zu gruppieren. Bei einem selbst gehosteten Team-Server: keine Account- oder Server-ID. Bis du dein Profil auf einem Happy Cloud-Server speicherst, tragen Ereignisse statt des Account-Hashs die Installations-ID, aber weiterhin den Server-Hash. Happy Cloud-Ereignisse, die noch zu keinem Server gehören, etwa die Anmeldung, tragen die Installations-ID und keinen Server-Hash. Auf einem Computer, dessen Happy Agent zu alt ist, um eine ID zu melden, tragen Ereignisse die Installations-ID und keinen Hash. Weil die Installations-ID gleich bleibt, kann PostHog sehen, welche Accounts auf diesem Gerät verwendet werden. Nie gesendet werden: Nachrichteninhalte, Prompts, Code, Dateinamen oder -pfade, Namen, E-Mail-Adressen sowie Namen von Projekten, Bots oder Accounts. Deine IP-Adresse wird nicht zur Standortbestimmung verwendet (PostHog erhält die IP-Adresse jeder Anfrage). Wenn du das ausschaltest, wird sofort nichts mehr gesendet und die Installations-ID gelöscht. Happy Agent, der Agents auf deinem Computer ausführt, sendet keine Analytics." }
     public var native_rating_title: String { "Gefällt dir Happy bisher?" }
     public var native_rating_yes: String { "Ja!" }
     public var native_rating_no: String { "Nicht wirklich" }
@@ -1893,7 +1893,7 @@ extension GermanText {
     public var native_agents_couldNotRemove: String { "Entfernen nicht möglich" }
     public var native_agents_nothingFound: String { "Nichts gefunden" }
     public var native_agents_qrCode: String { "QR-Code" }
-    public var native_agents_qrText: String { "Scanne einen Happy-Agent-Kopplungscode oder einen Happy-CLI-Code aus dem Terminal oder von einem anderen Gerät." }
+    public var native_agents_qrText: String { "Scanne einen Happy Agent-Kopplungscode oder einen Happy CLI-Code aus dem Terminal oder von einem anderen Gerät." }
     public var native_agents_scanQRCode: String { "QR-Code scannen" }
     public var native_agents_enterLink: String { "Link manuell eingeben" }
     public var native_agents_model: String { "Modell" }
@@ -2666,7 +2666,7 @@ extension GermanText {
     public var native_cloudConnect_photoFailed: String { "Dein Foto wurde nicht hochgeladen. Du kannst es später unter Einstellungen › Profil hinzufügen." }
     public var native_cloudEmail_action: String { "Weiter mit E-Mail" }
     public var native_cloudEmail_emailTitle: String { "Mit E-Mail anmelden" }
-    public var native_cloudEmail_emailMessage: String { "Wir senden dir einen Code per E-Mail, mit dem du dich anmeldest oder deinen Happy-Cloud-Account erstellst." }
+    public var native_cloudEmail_emailMessage: String { "Wir senden dir einen Code per E-Mail, mit dem du dich anmeldest oder deinen Happy Cloud-Account erstellst." }
     public var native_cloudEmail_send: String { "Code senden" }
     public var native_cloudEmail_emailMissing: String { "Gib deine E-Mail-Adresse ein." }
     public var native_cloudEmail_codeTitle: String { "Prüfe dein Postfach" }
@@ -2937,7 +2937,7 @@ extension GermanText {
     public var native_cloudPush_messageSound: String { "Nachrichtenton" }
     public var native_cloudPush_messageSoundFooter: String { "Wird abgespielt, wenn dir jemand in einem Kanal oder einer Direktnachricht schreibt, die dich benachrichtigt. Folgt dem Stummschalter." }
     public var native_happyCloud_bannedTitle: String { "Dieser Server ist nicht verfügbar" }
-    public var native_happyCloud_bannedBody: String { "Dieser Happy-Cloud-Server wurde gesperrt. Wende dich an den Support, wenn du das für einen Fehler hältst." }
+    public var native_happyCloud_bannedBody: String { "Dieser Happy Cloud-Server wurde gesperrt. Wende dich an den Support, wenn du das für einen Fehler hältst." }
     public var native_cloudWaitlist_title: String { "Server-Handle reservieren" }
     public var native_cloudWaitlist_body: String { "Happy Cloud ist in der Beta, und ich nehme Teams einzeln auf. Reserviere dein Handle, ich halte es für dich frei, bis du dran bist." }
     public func native_cloudWaitlist_contact(email: String) -> String {
@@ -3031,7 +3031,7 @@ extension GermanText {
     public var native_computerSignIn_rejectedTitle: String { "Es wurde nichts angemeldet" }
     public var native_computerSignIn_rejected: String { "Die Anmeldung wurde auf deinem Computer abgebrochen. Wenn du sie nicht gestartet hast, kannst du sie ignorieren." }
     public var native_computerSignIn_failedTitle: String { "Computer konnte nicht angemeldet werden" }
-    public var native_computerSignIn_noServer: String { "Öffne auf diesem iPhone den Happy-Cloud-Server, dem dein Computer beitreten soll, und scanne den Code dann erneut." }
+    public var native_computerSignIn_noServer: String { "Öffne auf diesem iPhone den Happy Cloud-Server, dem dein Computer beitreten soll, und scanne den Code dann erneut." }
     public var native_computerSignIn_failed_claimed: String { "Ein anderes Gerät hat diesen Code zuerst gescannt. Zeige auf deinem Computer einen neuen QR-Code an und scanne ihn." }
     public var native_computerSignIn_failed_expired: String { "Der Code ist abgelaufen. Zeige auf deinem Computer einen neuen QR-Code an und scanne ihn." }
     public var native_computerSignIn_failed_cancelled: String { "Der Vorgang wurde auf deinem Computer abgebrochen. Zeige dort einen neuen QR-Code an, um es erneut zu versuchen." }
@@ -3113,7 +3113,7 @@ extension GermanText {
         "Zählung läuft seit \(duration), seit dieser Account geöffnet wurde."
     }
     public var native_connection_tailcatUp: String { "Tailcat" }
-    public var native_connection_happyServer: String { "Happy-CLI-Server" }
+    public var native_connection_happyServer: String { "Happy CLI-Server" }
     public var native_connection_httpsSocketIO: String { "HTTPS + Socket.IO" }
     public var native_connection_httpSocketIO: String { "HTTP + Socket.IO" }
     public var native_connection_relayed: String { "Über Relay (DERP)" }
@@ -3379,7 +3379,7 @@ extension GermanText {
     public var native_happyCloud_failure_CloudAccountError_2: String { "Deine Anmeldung bei Happy Cloud ist beendet. Melde dich erneut an." }
     public var native_happyCloud_failure_CloudAccountError_3: String { "Happy Cloud hat unerwartet geantwortet. Versuche es erneut oder aktualisiere Happy." }
     public func native_homeAnnouncements_letInTitle(handle: String) -> String {
-        "Dein Happy-Cloud-Server \(handle) ist bereit!"
+        "Dein Happy Cloud-Server \(handle) ist bereit!"
     }
     public var native_homeAnnouncements_letInBody: String { "Du bist nicht mehr auf der Warteliste. Tippe, um die Einrichtung abzuschließen." }
     public var native_home_noComputerTitle: String { "Computer verbinden" }
@@ -3966,21 +3966,21 @@ extension GermanText {
     public var native_onboardingScanSwitch_prompt_local: String { "Zu „Selbst gehostet“ wechseln?" }
     public var native_onboardingScanSwitch_prompt_local_2: String { "Dieser Code koppelt dein iPhone direkt mit deinem Computer." }
     public var native_onboardingScanSwitch_prompt_cloud: String { "Zu Happy Cloud wechseln?" }
-    public var native_onboardingScanSwitch_prompt_cloud_2: String { "Dieser Link öffnet deine Happy-Cloud-Server." }
+    public var native_onboardingScanSwitch_prompt_cloud_2: String { "Dieser Link öffnet deine Happy Cloud-Server." }
     public var native_onboardingScanSwitch_prompt_phone: String { "Zu Happy Cloud wechseln?" }
     public var native_onboardingScanSwitch_prompt_phone_2: String { "Dieser Code meldet dieses iPhone bei Happy Cloud an. Du bestätigst auf deinem Computer." }
     public var native_onboardingScanSwitch_prompt_computer: String { "Zur Anmeldung des Computers wechseln?" }
-    public var native_onboardingScanSwitch_prompt_computer_2: String { "Dieser Code fordert dich auf, deinen Computer bei einem Happy-Cloud-Server anzumelden, der auf diesem iPhone geöffnet ist." }
-    public var native_onboardingScanSwitch_prompt_invite: String { "Zu einer Happy-Cloud-Einladung wechseln?" }
-    public var native_onboardingScanSwitch_prompt_invite_2: String { "Dieser Code öffnet eine Einladung zu einem Happy-Cloud-Server." }
+    public var native_onboardingScanSwitch_prompt_computer_2: String { "Dieser Code fordert dich auf, deinen Computer bei einem Happy Cloud-Server anzumelden, der auf diesem iPhone geöffnet ist." }
+    public var native_onboardingScanSwitch_prompt_invite: String { "Zu einer Happy Cloud-Einladung wechseln?" }
+    public var native_onboardingScanSwitch_prompt_invite_2: String { "Dieser Code öffnet eine Einladung zu einem Happy Cloud-Server." }
     public var native_onboardingScanSwitch_prompt_team: String { "Zu einem Team-Server wechseln?" }
     public var native_onboardingScanSwitch_prompt_team_2: String { "Dieser Code öffnet einen Team-Server oder fordert dich auf, dich dort anzumelden." }
     public var native_onboardingScanSwitch_prompt_newCLI: String { "Zu Happy CLI wechseln?" }
-    public var native_onboardingScanSwitch_prompt_newCLI_2: String { "Dieser Code erstellt ein Happy-CLI-Konto und verbindet deinen Computer damit." }
+    public var native_onboardingScanSwitch_prompt_newCLI_2: String { "Dieser Code erstellt ein Happy CLI-Konto und verbindet deinen Computer damit." }
     public var native_onboardingScanSwitch_prompt_connectCLI: String { "Zu Happy CLI wechseln?" }
-    public var native_onboardingScanSwitch_prompt_connectCLI_2: String { "Dieser Code verbindet deinen Computer mit deinem Happy-CLI-Konto." }
+    public var native_onboardingScanSwitch_prompt_connectCLI_2: String { "Dieser Code verbindet deinen Computer mit deinem Happy CLI-Konto." }
     public var native_onboardingScanSwitch_prompt_device: String { "Zum Koppeln eines Geräts wechseln?" }
-    public var native_onboardingScanSwitch_prompt_device_2: String { "Dieser Code gibt einem anderen Gerät Zugriff auf dein Happy-CLI-Konto." }
+    public var native_onboardingScanSwitch_prompt_device_2: String { "Dieser Code gibt einem anderen Gerät Zugriff auf dein Happy CLI-Konto." }
     public var native_onboardingScanSwitch_prompt_sharedLink: String { "Zu einem Happy-Link wechseln?" }
     public var native_onboardingScanSwitch_prompt_sharedLink_2: String { "Dieser Code öffnet geteilte Inhalte auf einem Happy-Server." }
     public var native_phonePairing_title: String { "Auf deinem Computer bestätigen" }
@@ -5830,7 +5830,7 @@ extension GermanText {
     public var native_newSessionChoices_happyCliIsNot: String { "Happy CLI ist auf deinem Computer nicht verfügbar. Führe `happy daemon start` auf deinem Computer aus und versuche es dann erneut." }
     public var native_newSessionChoices_machineIsOffline: String { "Computer ist offline" }
     public var native_newSessionChoices_happyCliIsOffline: String { "Happy CLI ist auf deinem Computer offline. Führe `happy daemon start` auf deinem Computer aus und versuche es dann erneut." }
-    public var native_newSessionChoices_thisMachineCannotStart: String { "Dieser Computer kann keine Happy-Agent-Sitzungen starten" }
+    public var native_newSessionChoices_thisMachineCannotStart: String { "Dieser Computer kann keine Happy Agent-Sitzungen starten" }
     public var native_newSessionChoices_happyAgentOnThis: String { "Happy Agent auf diesem Computer kann noch keine Bots erstellen. Aktualisiere ihn und versuche es erneut." }
     public var native_newSessionChoices_happyAgentOnThis_2: String { "Happy Agent auf diesem Computer kann noch keine Aufgaben erstellen. Aktualisiere ihn und versuche es erneut." }
     public var native_newSessionChoices_theSelectedAgentConfiguration: String { "Die ausgewählte Agent-Konfiguration ist nicht verfügbar" }
@@ -5845,7 +5845,7 @@ extension GermanText {
     public var native_rigSessionCreation_theSelectedRigModel: String { "Das ausgewählte Rig-Modell ist nicht verfügbar." }
     public var native_rigSessionCreation_theSelectedRigPermission: String { "Der ausgewählte Rig-Berechtigungsmodus ist nicht verfügbar." }
     public var native_rigSessionCreation_theSelectedRigReasoning: String { "Die ausgewählte Rig-Reasoning-Stufe ist für dieses Modell nicht verfügbar." }
-    public var native_rigSessionCreation_theSelectedHappyAgent: String { "Der ausgewählte Happy-Agent-Workspace ist nicht mehr verfügbar." }
+    public var native_rigSessionCreation_theSelectedHappyAgent: String { "Der ausgewählte Happy Agent-Workspace ist nicht mehr verfügbar." }
     public var native_worktrees_notAGitRepository: String { "Kein Git-Repository" }
     public var native_worktrees_failedToConnectTo: String { "Verbindung zum Computer fehlgeschlagen" }
     public var native_worktrees_failedToCreateWorktree: String { "Worktree konnte nicht erstellt werden" }

@@ -160,6 +160,12 @@ final class GenUIActionsTests: XCTestCase {
             "native.genuiClusterSecret.method.token", "native.genuiClusterSecret.portLabel", "native.genuiClusterSecret.portsLabel",
             "native.genuiClusterSecret.prefixLabel", "native.genuiClusterSecret.reposLabel", "native.genuiClusterSecret.passphraseLabel",
         ]
+        // Words a language spells as English does: German's Name and
+        // Optional, French's Description.
+        let cognates: [String: Set<String>] = [
+            "de": ["native.genuiSecret.name", "native.genuiClusterSecret.optional"],
+            "fr": ["native.genuiSecret.description"],
+        ]
         func values(_ text: String) -> [String] { text.matches(of: /\$\{\w+\}/).map { String($0.output) }.sorted() }
         for (sources, count) in [(LocalizationSources.native(prefix: "native.genuiSecret."), 36), (LocalizationSources.native(prefix: "native.genuiClusterSecret."), 79)] {
             let english = sources["en"] ?? [:]
@@ -174,7 +180,7 @@ final class GenUIActionsTests: XCTestCase {
                     let given = Dictionary(values(text).map { (String($0.dropFirst(2).dropLast()), TranslationValue.text($0)) }) { first, _ in first }
                     XCTAssertEqual(catalog(key, given), text, "\(language) \(key)")
                     XCTAssertEqual(values(text), values(english[key] ?? ""), "\(language) \(key)")
-                    if language != "en", !alike.contains(key) { XCTAssertNotEqual(text, english[key], "\(language) \(key) is English") }
+                    if language != "en", !alike.contains(key), !(cognates[language] ?? []).contains(key) { XCTAssertNotEqual(text, english[key], "\(language) \(key) is English") }
                 }
             }
         }
