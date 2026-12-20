@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DrawerActions } from '@react-navigation/native';
 import { useNavigation } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { v4 as uuid } from 'uuid';
 import { GLOBAL_STEWARD_BOT_ID, type StewardBotSummary } from '@slopus/happy-wire';
@@ -17,9 +18,11 @@ import { getCurrentLanguage, t } from '@/text';
 import {
     collectBotMatters,
     findActiveSessionForBot,
-    getBotAvatarIonicon,
     getStewardBotDriverLabel,
+    subscribeStewardBotsChanged,
 } from './stewardBotUtils';
+import { StewardBotAvatar } from './StewardBotAvatar';
+import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
 
 /**
  * Native `/bots` hub screen replacing the legacy external iframe BotsScreen entry.
@@ -28,6 +31,7 @@ import {
 export function StewardBotsHubScreen() {
     const { theme } = useUnistyles();
     const styles = stylesheet;
+    const insets = useSafeAreaInsets();
     const navigateToSession = useNavigateToSession();
     const navigation = useNavigation();
     const tablet = useIsTablet();
@@ -45,6 +49,7 @@ export function StewardBotsHubScreen() {
     const [loading, setLoading] = React.useState(false);
     const [launchingBotId, setLaunchingBotId] = React.useState<string | null>(null);
     const [error, setError] = React.useState<string | null>(null);
+    const [templateModalOpen, setTemplateModalOpen] = React.useState(false);
     const aliveRef = React.useRef(true);
     const refreshSeqRef = React.useRef(0);
     const launchLockRef = React.useRef<string | null>(null);
@@ -58,8 +63,13 @@ export function StewardBotsHubScreen() {
         };
     }, []);
 
+    const prevMachineIdRef = React.useRef<string | null>(machineId);
     const refresh = React.useCallback(async () => {
         const seq = ++refreshSeqRef.current;
+        if (prevMachineIdRef.current !== machineId) {
+            prevMachineIdRef.current = machineId;
+            setBots([]);
+        }
         if (!machineId || !supportsStewardBots) {
             setBots([]);
             setLoading(false);
@@ -82,6 +92,10 @@ export function StewardBotsHubScreen() {
     React.useEffect(() => {
         void refresh();
     }, [refresh]);
+
+    React.useEffect(() => subscribeStewardBotsChanged(() => {
+        void refresh();
+    }), [refresh]);
 
     const visibleBots = React.useMemo<StewardBotSummary[]>(() => {
         if (bots.length > 0) return bots;
@@ -114,6 +128,7 @@ export function StewardBotsHubScreen() {
         try {
             const res = await machineLaunchStewardBot(targetMachineId, {
                 botId: bot.botId,
+                agent: bot.defaultAgent,
                 requestId: uuid(),
                 language: getCurrentLanguage(),
             });
@@ -135,7 +150,7 @@ export function StewardBotsHubScreen() {
 
     return (
         <View style={styles.screen} testID="steward-bots-hub-screen">
-            <View style={styles.header}>
+            <View style={[styles.header, { paddingTop: insets.top, height: 56 + insets.top }]}>
                 {!tablet ? (
                     <Pressable
                         accessibilityRole="button"
@@ -151,6 +166,22 @@ export function StewardBotsHubScreen() {
                 <View style={styles.spacer} />
                 <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel={t('stewardBot.createBotAction')}
+                    onPress={() => setTemplateModalOpen(true)}
+                    testID="steward-bots-hub-create"
+                    style={({ pressed }) => [
+                        styles.createHeaderBtn,
+                        {
+                            backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh,
+                            borderColor: theme.colors.divider,
+                        },
+                    ]}
+                >
+                    <Ionicons name="add" size={16} color={theme.colors.accent} />
+                    <Text style={styles.createHeaderText}>{t('stewardBot.createBotAction')}</Text>
+                </Pressable>
+                <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel={t('stewardBot.refreshBots')}
                     onPress={() => { void refresh(); }}
                     testID="steward-bots-hub-refresh"
@@ -160,7 +191,7 @@ export function StewardBotsHubScreen() {
                 </Pressable>
             </View>
 
-            <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+            <ScrollView style={styles.scroll} contentContainerStyle={[styles.body, { paddingBottom: 20 + insets.bottom }]}>
                 <Text style={styles.subtitle}>{t('stewardBot.hubSubtitle')}</Text>
 
                 {!supportsStewardBots ? (
@@ -198,9 +229,7 @@ export function StewardBotsHubScreen() {
                                     testID={`steward-hub-card-${bot.botId}`}
                                 >
                                     <View style={styles.cardTop}>
-                                        <View style={[styles.avatarBox, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
-                                            <Ionicons name={getBotAvatarIonicon(bot.avatar)} size={24} color={theme.colors.accent} />
-                                        </View>
+                                        <StewardBotAvatar avatar={bot.mascot ?? bot.avatar} size={44} />
                                         <View style={styles.cardMeta}>
                                             <Text style={styles.botTitle}>{bot.name}</Text>
                                             <Text style={styles.botSub}>{getStewardBotDriverLabel(bot.defaultAgent)} · {status}</Text>
@@ -234,6 +263,21 @@ export function StewardBotsHubScreen() {
                     </View>
                 )}
             </ScrollView>
+
+            <BotTemplateGalleryModal
+                visible={templateModalOpen}
+                machineId={machineId}
+                supportsStewardBots={supportsStewardBots}
+                existingBots={bots}
+                onBotCreated={createdBot => {
+                    setBots(prev => (prev.some(item => item.botId === createdBot.botId) ? prev : [...prev, createdBot]));
+                    void handleOpenOrLaunch(createdBot);
+                }}
+                onOpenExistingBot={existingBot => {
+                    void handleOpenOrLaunch(existingBot);
+                }}
+                onClose={() => setTemplateModalOpen(false)}
+            />
         </View>
     );
 }
@@ -261,6 +305,20 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     spacer: {
         flex: 1,
+    },
+    createHeaderBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 9,
+        borderWidth: StyleSheet.hairlineWidth,
+    },
+    createHeaderText: {
+        fontSize: 12.5,
+        color: theme.colors.text,
+        ...Typography.default('semiBold'),
     },
     iconBtn: {
         width: 36,

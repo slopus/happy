@@ -17,8 +17,10 @@ import {
     collectProjectBotsFromSessions,
     collectSessionsForBot,
     getBotThreadTitle,
+    subscribeStewardBotsChanged,
 } from './stewardBotUtils';
 import { StewardBotAvatar } from './StewardBotAvatar';
+import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
 
 export interface SidebarBotsSectionProps {
     transparentSidebar?: boolean;
@@ -53,6 +55,8 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
     const [expandedBotIds, setExpandedBotIds] = React.useState<Record<string, boolean>>({});
     const [launchingBotId, setLaunchingBotId] = React.useState<string | null>(null);
     const [launchError, setLaunchError] = React.useState<string | null>(null);
+    const [templateModalOpen, setTemplateModalOpen] = React.useState(false);
+    const [botsRevision, setBotsRevision] = React.useState(0);
     const launchLockRef = React.useRef<string | null>(null);
     const aliveRef = React.useRef(true);
     const machineIdRef = React.useRef<string | null>(null);
@@ -68,9 +72,18 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         };
     }, []);
 
+    React.useEffect(() => subscribeStewardBotsChanged(() => {
+        setBotsRevision(value => value + 1);
+    }), []);
+
+    const prevMachineIdRef = React.useRef<string | null>(machineId);
     React.useEffect(() => {
         let cancelled = false;
         setLaunchError(null);
+        if (prevMachineIdRef.current !== machineId) {
+            prevMachineIdRef.current = machineId;
+            setBots([]);
+        }
         if (!machineId || !supportsStewardBots) {
             setBots([]);
             return;
@@ -83,7 +96,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         return () => {
             cancelled = true;
         };
-    }, [machineId, supportsStewardBots]);
+    }, [machineId, supportsStewardBots, botsRevision]);
 
     const displayBots = React.useMemo<StewardBotSummary[]>(() => {
         const globalBots: StewardBotSummary[] = bots.length > 0
@@ -115,14 +128,16 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
             router.push('/bots' as any);
             return;
         }
-        if (launchLockRef.current === bot.botId) return;
+        if (launchLockRef.current) return;
         const targetMachineId = machineId;
-        launchLockRef.current = bot.botId;
+        const lockKey = `${targetMachineId}:${bot.botId}`;
+        launchLockRef.current = lockKey;
         setLaunchingBotId(bot.botId);
         setLaunchError(null);
         try {
             const res = await machineLaunchStewardBot(targetMachineId, {
                 botId: bot.botId,
+                agent: bot.defaultAgent,
                 requestId: uuid(),
                 language: getCurrentLanguage(),
             });
@@ -134,9 +149,11 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                 setLaunchError(res.error);
             }
         } finally {
-            launchLockRef.current = null;
-            if (aliveRef.current) {
-                setLaunchingBotId(null);
+            if (launchLockRef.current === lockKey) {
+                launchLockRef.current = null;
+                if (aliveRef.current) {
+                    setLaunchingBotId(null);
+                }
             }
         }
     }, [machineId, navigateToSession, router, supportsStewardBots]);
@@ -172,15 +189,30 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         >
             <View style={styles.header}>
                 <Text style={styles.headerTitle}>{t('stewardBot.sectionTitle')}</Text>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('bots.title')}
-                    onPress={() => router.push('/bots' as any)}
-                    testID="sidebar-bots-open-hub"
-                    style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}
-                >
-                    <Ionicons name="apps-outline" size={14} color={theme.colors.textSecondary} />
-                </Pressable>
+                <View style={styles.headerActions}>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('stewardBot.createBotAction')}
+                        onPress={() => setTemplateModalOpen(true)}
+                        testID="sidebar-bots-create"
+                        style={({ pressed }) => [
+                            styles.headerIcon,
+                            styles.headerAddIcon,
+                            { backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh },
+                        ]}
+                    >
+                        <Ionicons name="add" size={15} color={theme.colors.accent} />
+                    </Pressable>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('bots.title')}
+                        onPress={() => router.push('/bots' as any)}
+                        testID="sidebar-bots-open-hub"
+                        style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}
+                    >
+                        <Ionicons name="apps-outline" size={14} color={theme.colors.textSecondary} />
+                    </Pressable>
+                </View>
             </View>
 
             <View style={styles.list}>
@@ -233,7 +265,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                                     !hasActiveThread && pressed && { backgroundColor: theme.colors.surfacePressed },
                                 ]}
                             >
-                                <StewardBotAvatar avatar={bot.avatar} size={32} />
+                                <StewardBotAvatar avatar={bot.mascot ?? bot.avatar} size={32} />
                                 <View style={styles.meta}>
                                     <View style={styles.nameRow}>
                                         <Text numberOfLines={1} style={styles.name}>{bot.name}</Text>
@@ -337,6 +369,22 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                     {launchError}
                 </Text>
             ) : null}
+
+            <BotTemplateGalleryModal
+                visible={templateModalOpen}
+                machineId={machineId}
+                supportsStewardBots={supportsStewardBots}
+                existingBots={bots}
+                onBotCreated={createdBot => {
+                    setBots(prev => (prev.some(item => item.botId === createdBot.botId) ? prev : [...prev, createdBot]));
+                    setExpandedBotIds(prev => ({ ...prev, [createdBot.botId]: true }));
+                    void launchNewThread(createdBot);
+                }}
+                onOpenExistingBot={existingBot => {
+                    void handleBotRowPress(existingBot);
+                }}
+                onClose={() => setTemplateModalOpen(false)}
+            />
         </View>
     );
 });
@@ -361,12 +409,20 @@ const stylesheet = StyleSheet.create((theme) => ({
         color: theme.colors.groupped.sectionTitle,
         ...Typography.default('semiBold'),
     },
+    headerActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+    },
     headerIcon: {
         width: 26,
         height: 26,
         borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    headerAddIcon: {
+        borderRadius: 7,
     },
     pressed: {
         backgroundColor: theme.colors.surfacePressed,

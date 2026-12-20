@@ -34,6 +34,8 @@ import { buildDirectMessageForkOptions, resolveCodexMessageForkRewindPointId, ty
 import { describeSpawnSessionError } from '@/utils/spawnSessionError';
 import { resolveSessionResumeAvailability } from '@/utils/sessionResumeAvailability';
 import { getConversationRootSessionId, resolveConversationRootSessionId, resolveConversationSessionId } from '@/sync/conversationSession';
+import { canHandoffSessionToStewardBot } from '@/components/bots/stewardBotUtils';
+import { handoffSessionToStewardBot } from '@/components/bots/stewardBotHandoff';
 import { BulkSessionActionError, bulkArchiveSessions, bulkDeleteSessions, refreshConversationActionAuthority, resolveSessionsForBulkAction } from './bulkSessionActions';
 
 export interface SessionActionItem {
@@ -245,6 +247,24 @@ export function useSessionQuickActions(
         hapticsSuccess(); navigateToSession(id);
     });
     const continueWithAgent = React.useCallback(() => { performContinueWithAgent(); }, [performContinueWithAgent]);
+
+    const quickActionsAliveRef = React.useRef(true);
+    React.useEffect(() => {
+        quickActionsAliveRef.current = true;
+        return () => {
+            quickActionsAliveRef.current = false;
+        };
+    }, []);
+    const canHandoffToStewardBot = executionReady && canHandoffSessionToStewardBot(session, machine);
+    const [handingOffToStewardBot, performHandoffToStewardBot] = useHappyAction(async () => {
+        const current = requireExecutionSession();
+        const currentMachine = storage.getState().machines[current.metadata?.machineId ?? ''];
+        const result = await handoffSessionToStewardBot(current, currentMachine);
+        if (!quickActionsAliveRef.current) return;
+        hapticsSuccess();
+        navigateToSession(result.sessionId);
+    });
+    const handoffToStewardBot = React.useCallback(() => { performHandoffToStewardBot(); }, [performHandoffToStewardBot]);
 
 
     const openDetails = React.useCallback(() => {
@@ -651,6 +671,9 @@ export function useSessionQuickActions(
         return buildSessionQuickActionItems({
             labels: {
                 snooze: t('snooze.later'),
+                handoffToStewardBot: handingOffToStewardBot
+                    ? t('stewardBot.handoffLaunching')
+                    : t('stewardBot.handoffAction'),
                 pin: t('sessionInfo.pinSession'),
                 unpin: t('sessionInfo.unpinSession'),
                 details: t('profile.details'),
@@ -670,6 +693,7 @@ export function useSessionQuickActions(
             },
             callbacks: {
                 openSnooze: canSnooze ? openSnooze : undefined,
+                handoffToStewardBot: canHandoffToStewardBot ? handoffToStewardBot : undefined,
                 togglePinSession,
                 openDetails,
                 resumeSession,
@@ -686,6 +710,7 @@ export function useSessionQuickActions(
                 deleteSession,
                 selectSession: onSelectSession,
             },
+            canHandoffToStewardBot,
             canShowResume: resumeAvailability.canShowResume,
             canContinue,
             canContinueWithAgent: !!crossAgentTarget,
@@ -700,6 +725,9 @@ export function useSessionQuickActions(
     }, [
         canSnooze,
         openSnooze,
+        canHandoffToStewardBot,
+        handingOffToStewardBot,
+        handoffToStewardBot,
         crossAgentTarget,
         continuingWithAgent,
         continueWithAgent,
@@ -743,6 +771,9 @@ export function useSessionQuickActions(
     return {
         canSnooze,
         openSnooze,
+        canHandoffToStewardBot,
+        handingOffToStewardBot,
+        handoffToStewardBot,
         actionItems,
         groupActionFailure,
         canRetryConversationDelete,

@@ -69,15 +69,73 @@ const boundedUtf8 = (maxBytes: number, fieldName: string) =>
         { message: `${fieldName} exceeds maximum size of ${maxBytes} UTF-8 bytes` },
     );
 
-export const StewardBotAvatarSchema = z.enum(['steward', 'reviewer', 'cleanup', 'bug', 'project', 'release']);
+/**
+ * Legacy 6-value wire avatar enum kept strictly stable so older shipped clients
+ * never fail `MetadataSchema.safeParse` or `StewardBotListResponseSchema.safeParse`.
+ */
+export const StewardBotAvatarSchema = z.enum([
+    'steward',
+    'reviewer',
+    'cleanup',
+    'bug',
+    'project',
+    'release',
+]);
 export type StewardBotAvatar = z.infer<typeof StewardBotAvatarSchema>;
+
+/** Forward-compatible read schema that falls back to 'steward' on unknown future wire values. */
+export const StewardBotAvatarReadSchema = StewardBotAvatarSchema.catch('steward');
+
+/** Richer M2b+ mascot identifier carried as an optional additive field (safely ignored by older clients). */
+export const StewardBotMascotSchema = z.enum([
+    'steward',
+    'reviewer',
+    'designer',
+    'creator',
+    'ops',
+    'radar',
+    'secretary',
+    'cleanup',
+    'bug',
+    'project',
+    'release',
+]);
+export type StewardBotMascot = z.infer<typeof StewardBotMascotSchema>;
+
+/** Forward-compatible mascot read schema that degrades cleanly to 'steward' on unknown future values. */
+export const StewardBotMascotReadSchema = StewardBotMascotSchema.catch('steward');
+
+/** Map any rich mascot value onto a legacy 6-value wire avatar for older clients. */
+export function toLegacyStewardBotAvatar(mascot: StewardBotMascot | undefined): StewardBotAvatar {
+    switch (mascot) {
+        case 'reviewer':
+        case 'radar':
+            return 'reviewer';
+        case 'ops':
+        case 'release':
+            return 'release';
+        case 'secretary':
+        case 'cleanup':
+            return 'cleanup';
+        case 'bug':
+            return 'bug';
+        case 'designer':
+        case 'creator':
+        case 'project':
+            return 'project';
+        case 'steward':
+        default:
+            return 'steward';
+    }
+}
 
 export const StewardBotProfileSchema = z.object({
     version: z.literal(1).default(1),
     name: z.string().trim().min(1).max(120),
     templateId: ProjectStewardTemplateIdSchema,
     defaultAgent: GoalAuthorAgentSchema,
-    avatar: StewardBotAvatarSchema.optional(),
+    avatar: StewardBotAvatarReadSchema.optional(),
+    mascot: StewardBotMascotReadSchema.optional(),
     engineeringPath: z.string().max(8192).optional(),
     proactivePush: z.boolean().default(true),
     updatedAt: z.number().int().nonnegative(),
@@ -89,6 +147,7 @@ export const StewardBotProfileInputSchema = z.object({
     templateId: ProjectStewardTemplateIdSchema,
     defaultAgent: GoalAuthorAgentSchema,
     avatar: StewardBotAvatarSchema.optional(),
+    mascot: StewardBotMascotSchema.optional(),
     engineeringPath: z.string().max(8192).optional(),
     proactivePush: z.boolean().default(true),
 });

@@ -1,12 +1,28 @@
 import * as React from 'react';
 import { Image, View, type ImageSourcePropType } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import type { StewardBotAvatar as StewardBotAvatarKind } from '@slopus/happy-wire';
+import type { StewardBotMascot as StewardBotAvatarKind } from '@slopus/happy-wire';
 import { getMascotImage, getStewardMascotImage, type MascotId } from '@/components/mascots';
+
+export const STEWARD_BOT_SELECTABLE_AVATARS: readonly StewardBotAvatarKind[] = [
+    'steward',
+    'reviewer',
+    'designer',
+    'creator',
+    'ops',
+    'radar',
+    'secretary',
+    'bug',
+] as const;
 
 function resolveBotAvatarSource(avatar?: StewardBotAvatarKind): ImageSourcePropType {
     const mascotMap: Partial<Record<StewardBotAvatarKind, MascotId>> = {
         reviewer: 'scientist',
+        designer: 'florist',
+        creator: 'barista',
+        ops: 'astro',
+        radar: 'explorer',
+        secretary: 'ninja',
         bug: 'hoodie',
         release: 'astro',
         project: 'explorer',

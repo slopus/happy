@@ -6,6 +6,7 @@ import TestRenderer from 'react-test-renderer';
 import { GLOBAL_STEWARD_BOT_ID } from '@slopus/happy-wire';
 import type { Session } from '@/sync/storageTypes';
 import {
+    canHandoffSessionToStewardBot,
     collectAttachableOrdinarySessions,
     collectBotManagedWorkers,
     collectBotMatters,
@@ -17,15 +18,19 @@ import {
 import { StewardBotEmptyState } from './StewardBotEmptyState';
 import { SidebarBotsSection } from './SidebarBotsSection';
 import { StewardBotWorkbench } from './StewardBotWorkbench';
+import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
+import { handoffSessionToStewardBot, matchGoalProjectForDirectory } from './stewardBotHandoff';
 import { resetStewardBotThreadContextCacheForTest } from './useStewardBotThreadContext';
 
 const mocks = vi.hoisted(() => ({
     pathname: '/',
+    windowWidth: 1280,
     push: vi.fn(),
     navigateToSession: vi.fn(),
     machines: [] as any[],
     sessions: {} as Record<string, Session>,
     listBots: vi.fn(),
+    createBot: vi.fn(),
     launchBot: vi.fn(),
     readConfig: vi.fn(),
     writeConfig: vi.fn(),
@@ -39,14 +44,19 @@ vi.mock('react-native', async () => {
     return {
         Platform: { OS: 'web', select: (values: any) => values.web ?? values.default },
         View: 'View',
+        KeyboardAvoidingView: 'KeyboardAvoidingView',
         Image: 'Image',
         ScrollView: 'ScrollView',
         TextInput: 'TextInput',
         ActivityIndicator: 'ActivityIndicator',
+        useWindowDimensions: () => ({ width: mocks.windowWidth, height: 800 }),
         Modal: ({ visible, children }: any) => (visible ? R.createElement('Modal', null, children) : null),
         Pressable: ({ children, ...props }: any) => R.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children),
     };
 });
+vi.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock('react-native-unistyles', async () => {
     const { appThemes } = await import('@/themePacks');
     return {
@@ -79,6 +89,7 @@ vi.mock('@/sync/storage', () => ({
 }));
 vi.mock('@/sync/ops', () => ({
     machineListStewardBots: (...args: any[]) => mocks.listBots(...args),
+    machineCreateStewardBot: (...args: any[]) => mocks.createBot(...args),
     machineLaunchStewardBot: (...args: any[]) => mocks.launchBot(...args),
     machineReadStewardBotConfig: (...args: any[]) => mocks.readConfig(...args),
     machineWriteStewardBotConfig: (...args: any[]) => mocks.writeConfig(...args),
@@ -571,5 +582,264 @@ describe('Steward Bot UI & utilities (M1)', () => {
         await act(async () => { memTab.props.onPress(); });
         expect(tree.root.findByProps({ testID: 'steward-bot-memory-layer1-banner' })).toBeTruthy();
         expect(tree.root.findByProps({ testID: 'steward-bot-memory-layer2-card' })).toBeTruthy();
+    });
+
+    it('opens Orca 5+1 BotTemplateGalleryModal from SidebarBotsSection +, creates specialist & blank bots, and launches immediately', async () => {
+        mocks.windowWidth = 1280;
+        mocks.listBots.mockResolvedValue({
+            success: true,
+            botsRoot: '/tmp/bots',
+            bots: [{
+                botId: GLOBAL_STEWARD_BOT_ID,
+                scope: 'global',
+                name: '大总管',
+                avatar: 'steward',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                scopePath: '/tmp/bots/global-steward',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 1000,
+            }],
+        });
+        mocks.createBot.mockResolvedValue({
+            success: true,
+            created: true,
+            bot: {
+                botId: 'arch-reviewer',
+                scope: 'global',
+                name: '架构审稿 & 排障官',
+                avatar: 'reviewer',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'codex',
+                scopePath: '/tmp/bots/arch-reviewer',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 2000,
+            },
+        });
+        mocks.launchBot.mockResolvedValue({
+            success: true,
+            sessionId: 'sess-arch-rev-1',
+            bot: {
+                botId: 'arch-reviewer',
+                scope: 'global',
+                name: '架构审稿 & 排障官',
+                avatar: 'reviewer',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'codex',
+                scopePath: '/tmp/bots/arch-reviewer',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 2000,
+            },
+        });
+
+        await act(async () => {
+            tree = TestRenderer.create(<SidebarBotsSection />);
+        });
+
+        const addBtn = tree.root.findByProps({ testID: 'sidebar-bots-create' });
+        await act(async () => { addBtn.props.onPress(); });
+
+        expect(tree.root.findByProps({ testID: 'steward-bot-template-modal' })).toBeTruthy();
+        expect(tree.root.findByProps({ testID: 'steward-bot-template-row-arch-reviewer' })).toBeTruthy();
+        expect(tree.root.findByProps({ testID: 'steward-bot-template-row-ui-designer' })).toBeTruthy();
+        expect(tree.root.findByProps({ testID: 'steward-bot-template-row-knowledge-sec' })).toBeTruthy();
+
+        const useBtn = tree.root.findByProps({ testID: 'steward-bot-template-cta-arch-reviewer' });
+        await act(async () => { await useBtn.props.onPress(); });
+
+        expect(mocks.createBot).toHaveBeenCalledWith('machine-1', expect.objectContaining({
+            templateId: 'arch-reviewer',
+            language: 'zh-Hans',
+        }));
+        expect(mocks.launchBot).toHaveBeenCalledWith('machine-1', expect.objectContaining({
+            botId: 'arch-reviewer',
+        }));
+        expect(mocks.navigateToSession).toHaveBeenCalledWith('sess-arch-rev-1');
+
+        // Also test standalone + Blank Bot creation & mobile drill-in view.
+        const onCreated = vi.fn();
+        const onOpenExisting = vi.fn();
+        const onClose = vi.fn();
+        mocks.windowWidth = 390;
+        mocks.createBot.mockResolvedValueOnce({
+            success: true,
+            created: true,
+            bot: {
+                botId: 'custom-12345678',
+                scope: 'global',
+                name: '值班管家',
+                avatar: 'release',
+                mascot: 'ops',
+                templateId: 'blank',
+                defaultAgent: 'codex',
+                scopePath: '/tmp/bots/custom-12345678',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 3000,
+            },
+        });
+
+        await act(async () => {
+            tree.update(
+                <BotTemplateGalleryModal
+                    visible
+                    machineId="machine-1"
+                    supportsStewardBots
+                    existingBots={[]}
+                    onBotCreated={onCreated}
+                    onOpenExistingBot={onOpenExisting}
+                    onClose={onClose}
+                />,
+            );
+        });
+
+        const blankBtn = tree.root.findByProps({ testID: 'steward-bot-open-blank' });
+        await act(async () => { blankBtn.props.onPress(); });
+        expect(tree.root.findByProps({ testID: 'steward-bot-blank-form' })).toBeTruthy();
+
+        await act(async () => {
+            tree.root.findByProps({ testID: 'steward-bot-blank-name-input' }).props.onChangeText('值班管家');
+            tree.root.findByProps({ testID: 'steward-bot-blank-avatar-ops' }).props.onPress();
+            tree.root.findByProps({ testID: 'steward-bot-blank-engine-codex' }).props.onPress();
+        });
+        await act(async () => {
+            await tree.root.findByProps({ testID: 'steward-bot-blank-submit' }).props.onPress();
+        });
+        expect(mocks.createBot).toHaveBeenLastCalledWith('machine-1', expect.objectContaining({
+            name: '值班管家',
+            avatar: 'release',
+            mascot: 'ops',
+            defaultAgent: 'codex',
+        }));
+        expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ botId: 'custom-12345678' }));
+    });
+
+    it('supports one-click ordinary session lossless handoff with goal-first-ops auto-matching and empty-state handoff status', async () => {
+        const machine = { id: 'machine-1', active: true, metadata: { stewardBots: 1 } } as any;
+        const ordinarySession: Session = {
+            ...makeBotSession(),
+            id: 'sess-ordinary-handoff',
+            metadata: {
+                path: '/code/happy--feature-branch',
+                host: 'macbook',
+                machineId: 'machine-1',
+                flavor: 'antigravity',
+                summary: { text: '修复侧栏交互方案', updatedAt: 4000 },
+            },
+        };
+        const botSession = makeBotSession();
+
+        expect(canHandoffSessionToStewardBot(ordinarySession, machine)).toBe(true);
+        expect(canHandoffSessionToStewardBot(botSession, machine)).toBe(false);
+        expect(canHandoffSessionToStewardBot(ordinarySession, { ...machine, active: false })).toBe(false);
+
+        const projects = [
+            {
+                projectPath: '/goals/projects/happy',
+                title: 'Happy / Paws',
+                engineeringPath: '/code/happy',
+                features: [],
+            },
+        ] as any[];
+        expect(matchGoalProjectForDirectory(projects, '/code/happy--feature-branch')).toEqual({
+            projectPath: '/goals/projects/happy',
+            title: 'Happy / Paws',
+            engineeringPath: '/code/happy',
+        });
+        expect(matchGoalProjectForDirectory(projects, '/other/repo')).toBeNull();
+
+        mocks.loadGoalProjects.mockResolvedValue(projects);
+        mocks.launchBot.mockResolvedValue({
+            success: true,
+            sessionId: 'sess-steward-handoff-1',
+            bot: {
+                botId: GLOBAL_STEWARD_BOT_ID,
+                scope: 'global',
+                name: '大总管',
+                avatar: 'steward',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                scopePath: '/tmp/bots/global-steward',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 5000,
+            },
+            handoff: {
+                sourceSessionId: 'sess-ordinary-handoff',
+                status: 'mounted',
+                snapshotId: 'snap-1',
+                itemCount: 14,
+                attachmentCount: 2,
+                mountedAt: 5000,
+            },
+        });
+
+        const handoffResult = await handoffSessionToStewardBot(ordinarySession, machine);
+        expect(handoffResult.sessionId).toBe('sess-steward-handoff-1');
+        expect(handoffResult.handoff?.status).toBe('mounted');
+        expect(mocks.launchBot).toHaveBeenCalledWith('machine-1', expect.objectContaining({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            handoffSourceSessionId: 'sess-ordinary-handoff',
+            goalProject: {
+                projectPath: '/goals/projects/happy',
+                title: 'Happy / Paws',
+                engineeringPath: '/code/happy',
+            },
+            attachedSessions: [{ sessionId: 'sess-ordinary-handoff', title: '修复侧栏交互方案' }],
+        }));
+
+        // Session titles > 256 chars must be clamped so StewardBotAttachedSessionSchema never rejects handoff.
+        const longTitleSession: Session = {
+            ...ordinarySession,
+            id: 'sess-long-title',
+            metadata: {
+                ...ordinarySession.metadata!,
+                summary: { text: '长'.repeat(320), updatedAt: 4500 },
+            },
+        };
+        await handoffSessionToStewardBot(longTitleSession, machine);
+        expect(mocks.launchBot).toHaveBeenLastCalledWith('machine-1', expect.objectContaining({
+            attachedSessions: [{ sessionId: 'sess-long-title', title: '长'.repeat(256) }],
+            threadTitle: expect.any(String),
+        }));
+
+        // Empty state shows truthful lossless handoff status caption when mounted.
+        mocks.readThreadContext.mockResolvedValue({
+            success: true,
+            context: {
+                sessionId: 'sess-bot-handoff-ui',
+                goalProject: {
+                    projectPath: '/goals/projects/happy',
+                    title: 'Happy / Paws',
+                    engineeringPath: '/code/happy',
+                },
+                attachedSessions: [{ sessionId: 'sess-ordinary-handoff', title: '修复侧栏交互方案' }],
+                handoffSnapshot: {
+                    sourceSessionId: 'sess-ordinary-handoff',
+                    status: 'mounted',
+                    snapshotId: 'snap-1',
+                    itemCount: 14,
+                    attachmentCount: 2,
+                    mountedAt: 5000,
+                },
+                updatedAt: 5000,
+            },
+        });
+        const onPickStarter = vi.fn();
+        await act(async () => {
+            tree = TestRenderer.create(
+                <StewardBotEmptyState
+                    session={makeBotSession({ id: 'sess-bot-handoff-ui' })}
+                    onPickStarter={onPickStarter}
+                />,
+            );
+        });
+        expect(tree.root.findByProps({ testID: 'steward-bot-empty-handoff-status' })).toBeTruthy();
+        const firstStarter = tree.root.findByProps({ testID: 'steward-bot-starter-0' });
+        await act(async () => { firstStarter.props.onPress(); });
+        expect(onPickStarter).toHaveBeenCalledWith('stewardBot.handoffStarter');
     });
 });

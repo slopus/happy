@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Platform, Pressable, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { createPortal } from 'react-dom';
-import { Feather, Octicons } from '@expo/vector-icons';
+import { Feather, Ionicons, Octicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Text } from '@/components/StyledText';
 import { Typography } from '@/constants/Typography';
@@ -383,6 +383,15 @@ function InlineSessionRowActions({ session, statusLabel, visible, onDeleteConfir
             <Text numberOfLines={1} style={styles.actionStatus} testID="session-row-hover-status">
                 {statusLabel}
             </Text>
+            {quickActions.canHandoffToStewardBot ? (
+                <SessionRowActionButton
+                    disabled={quickActions.handingOffToStewardBot}
+                    ionicon="paw-outline"
+                    label={t('stewardBot.handoffAction')}
+                    onPress={handleAction(quickActions.handoffToStewardBot)}
+                    testID="session-row-handoff-steward-action"
+                />
+            ) : null}
             <SessionRowActionButton
                 active={quickActions.sessionPinned}
                 icon="pin"
@@ -427,13 +436,15 @@ const SessionRowActionButton = React.memo(function SessionRowActionButton({
     active = false,
     disabled = false,
     icon,
+    ionicon,
     label,
     onPress,
     testID,
 }: {
     active?: boolean;
     disabled?: boolean;
-    icon: React.ComponentProps<typeof Octicons>['name'];
+    icon?: React.ComponentProps<typeof Octicons>['name'];
+    ionicon?: React.ComponentProps<typeof Ionicons>['name'];
     label: string;
     onPress: NonNullable<PressableProps['onPress']>;
     testID: string;
@@ -462,13 +473,23 @@ const SessionRowActionButton = React.memo(function SessionRowActionButton({
                 ]}
                 testID={testID}
             >
-                <Octicons
-                    color={active ? theme.colors.accent : theme.colors.textSecondary}
-                    dataSet={{ iconName: icon }}
-                    name={icon}
-                    size={17}
-                    testID={`${testID}-icon`}
-                />
+                {ionicon ? (
+                    <Ionicons
+                        color={active ? theme.colors.accent : theme.colors.textSecondary}
+                        dataSet={{ iconName: ionicon }}
+                        name={ionicon}
+                        size={17}
+                        testID={`${testID}-icon`}
+                    />
+                ) : (
+                    <Octicons
+                        color={active ? theme.colors.accent : theme.colors.textSecondary}
+                        dataSet={{ iconName: icon }}
+                        name={icon!}
+                        size={17}
+                        testID={`${testID}-icon`}
+                    />
+                )}
             </Pressable>
             <DesktopShortcutTooltip
                 align="right"

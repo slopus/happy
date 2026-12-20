@@ -1,5 +1,42 @@
-import type { DelegatedTaskSummary, StewardBotAvatar, StewardBotSummary } from '@slopus/happy-wire';
-import type { Session } from '@/sync/storageTypes';
+import type { DelegatedTaskSummary, StewardBotAvatar, StewardBotMascot, StewardBotSummary } from '@slopus/happy-wire';
+import type { Machine, Session } from '@/sync/storageTypes';
+import { isMachineOnline } from '@/utils/machineUtils';
+
+const stewardBotsChangeListeners = new Set<() => void>();
+
+/** Notify mounted Bot lists (sidebar + hub) after creating or mutating a Steward Bot. */
+export function notifyStewardBotsChanged(): void {
+    for (const listener of stewardBotsChangeListeners) {
+        try {
+            listener();
+        } catch {
+            // Isolate listener errors.
+        }
+    }
+}
+
+export function subscribeStewardBotsChanged(listener: () => void): () => void {
+    stewardBotsChangeListeners.add(listener);
+    return () => {
+        stewardBotsChangeListeners.delete(listener);
+    };
+}
+
+/** True when an ordinary Paws session can be handed off 1-click to the Global Steward Bot. */
+export function canHandoffSessionToStewardBot(
+    session: Session | null | undefined,
+    machine: Machine | null | undefined,
+): boolean {
+    if (!session?.metadata) return false;
+    if (isStewardBotSession(session)) return false;
+    if (session.metadata.delegatedTask || session.metadata.parentSessionId || session.metadata.application) return false;
+    if (session.metadata.conversationDeletePlan || session.metadata.conversationSwitch) return false;
+    const lifecycle = session.metadata.lifecycleState;
+    if (lifecycle === 'archived' || lifecycle === 'archiveRequested') return false;
+    if (!machine || !isMachineOnline(machine)) return false;
+    if (session.metadata.machineId && machine.id !== session.metadata.machineId) return false;
+    return machine.metadata?.stewardBots === 1;
+}
 
 export interface StewardBotMatter {
     id: string;
@@ -38,13 +75,20 @@ export function getStewardBotDisplayName(session: Session | null | undefined, fa
     return fallbackName;
 }
 
-export function getStewardBotAvatar(session: Session | null | undefined): StewardBotAvatar {
-    return session?.metadata?.stewardBot?.avatar ?? 'steward';
+export function getStewardBotAvatar(session: Session | null | undefined): StewardBotMascot {
+    return session?.metadata?.stewardBot?.mascot ?? session?.metadata?.stewardBot?.avatar ?? 'steward';
 }
 
-export function getBotAvatarIonicon(avatar?: StewardBotAvatar): 'paw-outline' | 'shield-checkmark-outline' | 'trash-outline' | 'bug-outline' | 'layers-outline' | 'rocket-outline' {
+export function getBotAvatarIonicon(
+    avatar?: StewardBotMascot | StewardBotAvatar,
+): 'paw-outline' | 'shield-checkmark-outline' | 'color-palette-outline' | 'film-outline' | 'server-outline' | 'compass-outline' | 'book-outline' | 'trash-outline' | 'bug-outline' | 'layers-outline' | 'rocket-outline' {
     switch (avatar) {
         case 'reviewer': return 'shield-checkmark-outline';
+        case 'designer': return 'color-palette-outline';
+        case 'creator': return 'film-outline';
+        case 'ops': return 'server-outline';
+        case 'radar': return 'compass-outline';
+        case 'secretary': return 'book-outline';
         case 'cleanup': return 'trash-outline';
         case 'bug': return 'bug-outline';
         case 'project': return 'layers-outline';

@@ -2,14 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
     GLOBAL_STEWARD_BOT_ID,
     StewardBotConfigWriteRequestSchema,
+    StewardBotCreateRequestSchema,
+    StewardBotCreateResponseSchema,
+    StewardBotHandoffSnapshotSchema,
     StewardBotLaunchRequestSchema,
+    StewardBotLaunchResponseSchema,
     StewardBotListResponseSchema,
     StewardBotSessionBindingSchema,
     StewardBotThreadContextReadRequestSchema,
     StewardBotThreadContextResponseSchema,
     StewardBotThreadContextSchema,
     StewardBotThreadContextWriteRequestSchema,
+    buildBlankStewardBotDefaults,
     buildGlobalStewardSeedDefaults,
+    getStewardBotTemplate,
+    listStewardBotTemplateCategories,
+    listStewardBotTemplates,
 } from './stewardBot';
 import { DelegateTaskInputSchema, DelegateTaskToolInputSchema } from './delegation';
 
@@ -168,5 +176,100 @@ describe('stewardBot wire contracts', () => {
             prompt: 'Revise',
             reuseWorkspaceFromTaskId: 'task-1',
         }).success).toBe(false);
+    });
+
+    it('provides localized 5+1 specialist templates, blank defaults, create RPC schemas, and handoff snapshot metadata', () => {
+        const zhTemplates = listStewardBotTemplates('zh-Hans');
+        const enTemplates = listStewardBotTemplates('en');
+        expect(zhTemplates).toHaveLength(6);
+        expect(enTemplates).toHaveLength(6);
+        expect(zhTemplates.map(t => t.id)).toEqual([
+            'arch-reviewer',
+            'ui-designer',
+            'visual-creator',
+            'infra-ops',
+            'oss-radar',
+            'knowledge-sec',
+        ]);
+        expect(listStewardBotTemplateCategories('zh-Hans')).toHaveLength(5);
+        expect(getStewardBotTemplate('ui-designer', 'zh-Hans')?.avatar).toBe('project');
+        expect(getStewardBotTemplate('ui-designer', 'zh-Hans')?.mascot).toBe('designer');
+        // Every template keeps wire avatar strictly within legacy 6 values for shipped M2a clients.
+        const legacyAvatars = new Set(['steward', 'reviewer', 'cleanup', 'bug', 'project', 'release']);
+        for (const tpl of zhTemplates) {
+            expect(legacyAvatars.has(tpl.avatar)).toBe(true);
+        }
+        // Forward-compatible read schemas fall back gracefully on unknown future avatar/mascot values.
+        expect(StewardBotSessionBindingSchema.parse({
+            botId: 'future-bot',
+            scope: 'global',
+            name: 'Future Bot',
+            avatar: 'future-avatar',
+            mascot: 'future-mascot',
+        })).toMatchObject({ avatar: 'steward', mascot: 'steward' });
+        expect(getStewardBotTemplate('unknown-id', 'zh-Hans')).toBeNull();
+        expect(buildBlankStewardBotDefaults('zh-Hans').name).toBe('自定义专岗 Bot');
+        expect(buildBlankStewardBotDefaults('en').name).toBe('Custom Specialist Bot');
+
+        expect(StewardBotCreateRequestSchema.parse({
+            requestId: 'req-create-1',
+            templateId: 'arch-reviewer',
+            language: 'zh-Hans',
+        })).toMatchObject({ requestId: 'req-create-1', templateId: 'arch-reviewer' });
+
+        expect(StewardBotCreateRequestSchema.parse({
+            requestId: 'req-create-blank',
+            name: '发布助手',
+            mascot: 'ops',
+            defaultAgent: 'codex',
+        })).toMatchObject({ name: '发布助手', mascot: 'ops', defaultAgent: 'codex' });
+
+        expect(StewardBotCreateResponseSchema.parse({
+            success: true,
+            created: true,
+            bot: {
+                botId: 'arch-reviewer',
+                scope: 'global',
+                name: '架构审稿 & 排障官',
+                avatar: 'reviewer',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'codex',
+                scopePath: '/tmp/bots/arch-reviewer',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 100,
+            },
+        }).success).toBe(true);
+
+        const handoff = StewardBotHandoffSnapshotSchema.parse({
+            sourceSessionId: 'sess-src-1',
+            status: 'mounted',
+            snapshotId: 'snap-1',
+            itemCount: 18,
+            attachmentCount: 2,
+            mountedAt: 200,
+        });
+        expect(StewardBotLaunchRequestSchema.parse({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            requestId: 'req-handoff-1',
+            handoffSourceSessionId: 'sess-src-1',
+        }).handoffSourceSessionId).toBe('sess-src-1');
+        expect(StewardBotLaunchResponseSchema.parse({
+            success: true,
+            sessionId: 'sess-bot-2',
+            bot: {
+                botId: GLOBAL_STEWARD_BOT_ID,
+                scope: 'global',
+                name: '大总管',
+                avatar: 'steward',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                scopePath: '/tmp/bots/global-steward',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 100,
+            },
+            handoff,
+        }).success).toBe(true);
     });
 });

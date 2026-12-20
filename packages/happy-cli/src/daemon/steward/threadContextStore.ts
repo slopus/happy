@@ -8,6 +8,7 @@ import {
     StewardBotThreadContextSchema,
     type StewardBotAttachedSession,
     type StewardBotGoalProjectRef,
+    type StewardBotHandoffSnapshot,
     type StewardBotThreadContext,
 } from '@slopus/happy-wire';
 import { STEWARD_BOT_DIR_NAME } from '@/modules/goalBoard/stewardBotStore';
@@ -179,6 +180,7 @@ export interface StewardBotThreadContextPatch {
     goalProject?: StewardBotGoalProjectRef | null;
     attachedSessions?: StewardBotAttachedSession[];
     threadTitle?: string | null;
+    handoffSnapshot?: StewardBotHandoffSnapshot | null;
 }
 
 export async function writeStewardBotThreadContext(
@@ -220,12 +222,16 @@ export async function writeStewardBotThreadContext(
         const nextThreadTitle = patch.threadTitle !== undefined
             ? (patch.threadTitle?.trim() || undefined)
             : base.threadTitle;
+        const nextHandoffSnapshot = patch.handoffSnapshot !== undefined
+            ? (patch.handoffSnapshot ?? undefined)
+            : base.handoffSnapshot;
 
         const next: StewardBotThreadContext = StewardBotThreadContextSchema.parse({
             sessionId: parsedId,
             goalProject: nextGoalProject,
             attachedSessions: nextAttachedSessions,
             ...(nextThreadTitle ? { threadTitle: nextThreadTitle } : {}),
+            ...(nextHandoffSnapshot ? { handoffSnapshot: nextHandoffSnapshot } : {}),
             updatedAt: Date.now(),
         });
 

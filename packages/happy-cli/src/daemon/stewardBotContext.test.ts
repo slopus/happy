@@ -274,6 +274,15 @@ describe('stewardBotContext', () => {
                 engineeringPath: '/code/happy',
             },
             attachedSessions: [{ sessionId: 'chat-99', title: 'UI prototype review' }],
+            handoffSnapshot: {
+                sourceSessionId: 'chat-99',
+                status: 'mounted',
+                snapshotId: 'snap-99',
+                itemCount: 12,
+                attachmentCount: 1,
+                previewExcerpt: 'Touched: SidebarBotsSection.tsx',
+                mountedAt: 1000,
+            },
         });
 
         const afterBind = await lifecycle.getUpdate();
@@ -281,6 +290,8 @@ describe('stewardBotContext', () => {
         expect(afterBind!.prompt).toContain('Bound Goal First project: Happy / Paws');
         expect(afterBind!.prompt).toContain('Target engineering repository: /code/happy');
         expect(afterBind!.prompt).toContain('UI prototype review (chat-99)');
+        expect(afterBind!.prompt).toContain('Lossless handoff archive mounted from prior session chat-99 (snapshot=snap-99, items=12, attachments=1)');
+        expect(afterBind!.prompt).toContain('Touched: SidebarBotsSection.tsx');
         lifecycle.markSent(afterBind!.hash);
         expect(await lifecycle.getUpdate()).toBeUndefined();
 

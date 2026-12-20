@@ -5,12 +5,18 @@ import {
     ProjectStewardTemplateIdSchema,
     STEWARD_BOT_MAX_MEMORY_BYTES,
     STEWARD_BOT_MAX_SOUL_BYTES,
+    StewardBotAvatarReadSchema,
     StewardBotAvatarSchema,
+    StewardBotMascotReadSchema,
+    StewardBotMascotSchema,
     StewardBotProfileInputSchema,
     type GoalAuthorAgent,
     type ProjectStewardTemplateId,
     type StewardBotAvatar,
 } from './projectSteward';
+import { StewardBotSpecialistTemplateIdSchema } from './stewardBotTemplates';
+
+export * from './stewardBotTemplates';
 
 export const GLOBAL_STEWARD_BOT_ID = 'global-steward' as const;
 
@@ -49,12 +55,26 @@ export const StewardBotAttachedSessionSchema = z.object({
 });
 export type StewardBotAttachedSession = z.infer<typeof StewardBotAttachedSessionSchema>;
 
+/** Lossless handoff verification metadata persisted on a Steward Bot thread when handed off from an ordinary session. */
+export const StewardBotHandoffSnapshotSchema = z.object({
+    sourceSessionId: StewardBotSessionIdSchema,
+    status: z.enum(['mounted', 'metadata-only']),
+    snapshotId: z.string().trim().min(1).max(128).optional(),
+    itemCount: z.number().int().nonnegative().optional(),
+    attachmentCount: z.number().int().nonnegative().optional(),
+    previewExcerpt: z.string().max(4096).optional(),
+    reason: z.string().max(512).optional(),
+    mountedAt: z.number().int().nonnegative(),
+});
+export type StewardBotHandoffSnapshot = z.infer<typeof StewardBotHandoffSnapshotSchema>;
+
 /** Per-thread Layer 2 mounted context persisted by the daemon separately from Layer 1 SOUL/MEMORY. */
 export const StewardBotThreadContextSchema = z.object({
     sessionId: StewardBotSessionIdSchema,
     goalProject: StewardBotGoalProjectRefSchema.nullable().default(null),
     attachedSessions: z.array(StewardBotAttachedSessionSchema).max(STEWARD_BOT_MAX_ATTACHED_SESSIONS).default([]),
     threadTitle: z.string().trim().max(200).optional(),
+    handoffSnapshot: StewardBotHandoffSnapshotSchema.optional(),
     updatedAt: z.number().int().nonnegative(),
 });
 export type StewardBotThreadContext = z.infer<typeof StewardBotThreadContextSchema>;
@@ -64,7 +84,8 @@ export const StewardBotSessionBindingSchema = z.object({
     botId: StewardBotIdSchema,
     scope: StewardBotScopeSchema,
     name: z.string().trim().min(1).max(120),
-    avatar: StewardBotAvatarSchema.default('steward'),
+    avatar: StewardBotAvatarReadSchema.default('steward'),
+    mascot: StewardBotMascotReadSchema.optional(),
     scopePath: z.string().min(1).max(8192).optional(),
     goalProject: StewardBotGoalProjectRefSchema.optional(),
     attachedSessions: z.array(StewardBotAttachedSessionSchema).max(STEWARD_BOT_MAX_ATTACHED_SESSIONS).optional(),
@@ -76,7 +97,8 @@ export const StewardBotSummarySchema = z.object({
     botId: StewardBotIdSchema,
     scope: StewardBotScopeSchema,
     name: z.string().trim().min(1).max(120),
-    avatar: StewardBotAvatarSchema.default('steward'),
+    avatar: StewardBotAvatarReadSchema.default('steward'),
+    mascot: StewardBotMascotReadSchema.optional(),
     templateId: ProjectStewardTemplateIdSchema,
     defaultAgent: GoalAuthorAgentSchema,
     scopePath: z.string().min(1).max(8192),
@@ -124,7 +146,8 @@ export type StewardBotConfigWriteRequest = z.infer<typeof StewardBotConfigWriteR
 export const StewardBotConfigDataSchema = GoalProjectStewardConfigDataSchema.extend({
     botId: StewardBotIdSchema,
     scope: StewardBotScopeSchema,
-    avatar: StewardBotAvatarSchema.default('steward'),
+    avatar: StewardBotAvatarReadSchema.default('steward'),
+    mascot: StewardBotMascotReadSchema.optional(),
 });
 export type StewardBotConfigData = z.infer<typeof StewardBotConfigDataSchema>;
 
@@ -141,13 +164,45 @@ export const StewardBotConfigResponseSchema = z.union([
 ]);
 export type StewardBotConfigResponse = z.infer<typeof StewardBotConfigResponseSchema>;
 
+export const StewardBotCreateRequestSchema = z.object({
+    requestId: z.string().trim().min(1).max(128),
+    templateId: StewardBotSpecialistTemplateIdSchema.optional(),
+    botId: StewardBotIdSchema.optional(),
+    name: z.string().trim().min(1).max(120).optional(),
+    avatar: StewardBotAvatarSchema.optional(),
+    mascot: StewardBotMascotSchema.optional(),
+    defaultAgent: GoalAuthorAgentSchema.optional(),
+    engineeringPath: z.string().max(8192).optional(),
+    soul: boundedUtf8(STEWARD_BOT_MAX_SOUL_BYTES, 'SOUL.md').optional(),
+    memory: boundedUtf8(STEWARD_BOT_MAX_MEMORY_BYTES, 'MEMORY.md').optional(),
+    language: z.string().max(32).optional(),
+});
+export type StewardBotCreateRequest = z.infer<typeof StewardBotCreateRequestSchema>;
+
+export const StewardBotCreateResponseSchema = z.union([
+    z.object({
+        success: z.literal(false),
+        error: z.string().max(2048),
+        code: z.enum(['ALREADY_EXISTS', 'INVALID', 'FORBIDDEN']).optional(),
+        existing: StewardBotSummarySchema.optional(),
+    }),
+    z.object({
+        success: z.literal(true),
+        created: z.boolean(),
+        bot: StewardBotSummarySchema,
+    }),
+]);
+export type StewardBotCreateResponse = z.infer<typeof StewardBotCreateResponseSchema>;
+
 export const StewardBotLaunchRequestSchema = z.object({
     botId: StewardBotIdSchema,
     requestId: z.string().trim().min(1).max(128),
     agent: GoalAuthorAgentSchema.optional(),
+    codexSessionGrant: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
     directory: z.string().max(8192).optional(),
     goalProject: StewardBotGoalProjectRefSchema.optional(),
     attachedSessions: z.array(StewardBotAttachedSessionSchema).max(STEWARD_BOT_MAX_ATTACHED_SESSIONS).optional(),
+    handoffSourceSessionId: StewardBotSessionIdSchema.optional(),
     threadTitle: z.string().trim().max(200).optional(),
     language: z.string().max(32).optional(),
 });
@@ -162,6 +217,7 @@ export const StewardBotLaunchResponseSchema = z.union([
         success: z.literal(true),
         sessionId: z.string().min(1).max(256),
         bot: StewardBotSummarySchema,
+        handoff: StewardBotHandoffSnapshotSchema.optional(),
     }),
 ]);
 export type StewardBotLaunchResponse = z.infer<typeof StewardBotLaunchResponseSchema>;

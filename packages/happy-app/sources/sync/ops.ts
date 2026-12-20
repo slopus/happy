@@ -586,6 +586,32 @@ export async function machineListStewardBots(
     }
 }
 
+export async function machineCreateStewardBot(
+    machineId: string,
+    input: import('@slopus/happy-wire').StewardBotCreateRequest,
+): Promise<import('@slopus/happy-wire').StewardBotCreateResponse> {
+    const { StewardBotCreateResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotCreateRequest>(
+            machineId,
+            'stewardBotCreate',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = StewardBotCreateResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bot create response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to create Steward Bot',
+        };
+    }
+}
+
 export async function machineReadStewardBotConfig(
     machineId: string,
     input: import('@slopus/happy-wire').StewardBotConfigReadRequest,
@@ -643,23 +669,45 @@ export async function machineLaunchStewardBot(
     input: import('@slopus/happy-wire').StewardBotLaunchRequest,
 ): Promise<import('@slopus/happy-wire').StewardBotLaunchResponse> {
     const { StewardBotLaunchResponseSchema } = await import('@slopus/happy-wire');
+    let grant = input.codexSessionGrant;
+    const redact = (msg: string) => (grant ? msg.replaceAll(grant, '[redacted]') : msg);
     try {
+        if (input.agent === 'codex' && !grant) {
+            const { TokenStorage } = await import('@/auth/tokenStorage');
+            const credentials = await TokenStorage.getCredentials().catch(() => null);
+            if (credentials) {
+                try {
+                    const authorization = await createCodexSessionGrant(credentials, machineId);
+                    grant = authorization.grant;
+                } catch (error) {
+                    if (!(error instanceof CodexAccountError) || error.code !== 'codex-account-unbound') {
+                        throw error;
+                    }
+                }
+            }
+        }
+        const payload: import('@slopus/happy-wire').StewardBotLaunchRequest = grant
+            ? { ...input, codexSessionGrant: grant }
+            : input;
+        const timeoutMs = input.handoffSourceSessionId
+            ? Math.max(SESSION_START_RPC_TIMEOUT_MS, 150_000)
+            : Math.max(SESSION_START_RPC_TIMEOUT_MS, 120_000);
         const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotLaunchRequest>(
             machineId,
             'stewardBotLaunch',
-            input,
-            { timeoutMs: 30_000 },
+            payload,
+            { timeoutMs },
         );
         const parsed = StewardBotLaunchResponseSchema.safeParse(raw);
         if (parsed.success) return parsed.data;
         const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
-            ? (raw as { error: string }).error
+            ? redact((raw as { error: string }).error)
             : 'Invalid steward bot launch response';
         return { success: false, error: errText };
     } catch (error) {
         return {
             success: false,
-            error: error instanceof Error ? error.message : 'Failed to launch Steward Bot',
+            error: redact(error instanceof Error ? error.message : 'Failed to launch Steward Bot'),
         };
     }
 }

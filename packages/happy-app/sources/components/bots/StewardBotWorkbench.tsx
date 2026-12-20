@@ -11,6 +11,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import {
     STEWARD_BOT_MAX_MEMORY_BYTES,
     STEWARD_BOT_MAX_SOUL_BYTES,
+    toLegacyStewardBotAvatar,
     type GoalAuthorAgent,
     type GoalProjectStewardConfigData,
     type ProjectStewardTemplateId,
@@ -232,11 +233,13 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
         setError(null);
         setConflictConfig(null);
         try {
+            const effectiveMascot = loadedConfig.profile.mascot ?? avatar;
             const nextProfile = {
                 name: botNameDraft.trim() || displayName,
                 templateId: templateIdDraft,
                 defaultAgent: defaultAgentDraft,
-                avatar,
+                avatar: toLegacyStewardBotAvatar(effectiveMascot),
+                mascot: effectiveMascot,
                 ...(engineeringPathDraft.trim() ? { engineeringPath: engineeringPathDraft.trim() } : {}),
                 proactivePush: loadedConfig.profile.proactivePush,
             };

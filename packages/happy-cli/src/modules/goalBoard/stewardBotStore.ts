@@ -16,6 +16,7 @@ import {
     type GoalProjectStewardConfigWriteRequest,
     type ProjectStewardTemplateId,
     type StewardBotAvatar,
+    type StewardBotMascot,
     type StewardBotProfile,
 } from '@slopus/happy-wire';
 
@@ -48,17 +49,30 @@ class StewardPathChangedError extends Error {
     }
 }
 
+export class StewardBotAlreadyExistsError extends Error {
+    readonly current: GoalProjectStewardConfigData;
+    constructor(current: GoalProjectStewardConfigData) {
+        super('Steward Bot configuration already exists on disk.');
+        this.name = 'StewardBotAlreadyExistsError';
+        this.current = current;
+    }
+}
+
 export interface StewardBotFallbackMeta {
     projectTitle: string;
     featureTitle?: string;
     templateId?: ProjectStewardTemplateId;
     defaultAgent?: GoalAuthorAgent;
     avatar?: StewardBotAvatar;
+    mascot?: StewardBotMascot;
     engineeringPath?: string;
     botName?: string;
     defaultSoul?: string;
     defaultMemory?: string;
+    /** Fail closed inside cross-process write lock if profile/config is already initialized on disk. */
+    createOnly?: boolean;
     /** Only overwrite existing profile fields on relaunch when explicitly set by caller. */
+    explicitBotName?: boolean;
     explicitTemplateId?: boolean;
     explicitDefaultAgent?: boolean;
     explicitEngineeringPath?: boolean;
@@ -846,6 +860,7 @@ function buildFallbackData(scopePath: string, meta: StewardBotFallbackMeta): Goa
         templateId,
         defaultAgent,
         ...(meta.avatar ? { avatar: meta.avatar } : {}),
+        ...(meta.mascot ? { mascot: meta.mascot } : {}),
         ...(meta.engineeringPath ? { engineeringPath: meta.engineeringPath } : {}),
         proactivePush: true,
         updatedAt: 0,
@@ -973,12 +988,16 @@ export async function ensureStewardBotInitialized(
         const verified = await ensureVerifiedStewardDir(scope);
         return withCrossProcessDirLock(verified, async () => {
             const { data: current, raw } = await readStewardBotConfigUnlocked(scope, meta, true);
+            if (meta.createOnly && (current.initialized || raw.profile !== null)) {
+                throw new StewardBotAlreadyExistsError(current);
+            }
             const now = Date.now();
             let nextProfile: StewardBotProfile;
+            const shouldApplyBotName = meta.explicitBotName !== false && Boolean(meta.botName?.trim());
             if (raw.profile !== null) {
                 nextProfile = {
                     ...current.profile,
-                    ...(meta.botName?.trim() ? { name: meta.botName.trim().slice(0, 120) } : {}),
+                    ...(shouldApplyBotName && meta.botName?.trim() ? { name: meta.botName.trim().slice(0, 120) } : {}),
                     ...(meta.explicitTemplateId && meta.templateId ? { templateId: meta.templateId } : {}),
                     ...(meta.explicitDefaultAgent && meta.defaultAgent ? { defaultAgent: meta.defaultAgent } : {}),
                     updatedAt: now,
@@ -998,7 +1017,7 @@ export async function ensureStewardBotInitialized(
             }
 
             const profileChanged = raw.profile === null
-                || Boolean(meta.botName?.trim() && nextProfile.name !== current.profile.name)
+                || Boolean(shouldApplyBotName && nextProfile.name !== current.profile.name)
                 || Boolean(meta.explicitTemplateId && nextProfile.templateId !== current.profile.templateId)
                 || Boolean(meta.explicitDefaultAgent && nextProfile.defaultAgent !== current.profile.defaultAgent)
                 || Boolean(meta.explicitEngineeringPath && (nextProfile.engineeringPath ?? '') !== (current.profile.engineeringPath ?? ''));
@@ -1112,6 +1131,7 @@ export async function writeStewardBotConfig(
                 templateId: input.profile.templateId,
                 defaultAgent: input.profile.defaultAgent,
                 ...(input.profile.avatar ?? current.profile.avatar ? { avatar: input.profile.avatar ?? current.profile.avatar } : {}),
+                ...(input.profile.mascot ?? current.profile.mascot ? { mascot: input.profile.mascot ?? current.profile.mascot } : {}),
                 ...(resolvedEngineeringPath ? { engineeringPath: resolvedEngineeringPath } : {}),
                 proactivePush: input.profile.proactivePush,
                 updatedAt: Date.now(),

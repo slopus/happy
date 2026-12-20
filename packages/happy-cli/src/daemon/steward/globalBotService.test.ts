@@ -292,4 +292,241 @@ describe('globalBotService', () => {
             expect(forbiddenWrite.code).toBe('FORBIDDEN');
         }
     });
+
+    it('creates specialist template bots and custom blank bots idempotently, preserves custom names on relaunch, and blocks duplicates/symlinks', async () => {
+        const root = await makeTempDir();
+        const workDir = await makeTempDir();
+        const repoDir = await makeTempDir();
+        const spawn = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'sess-spec-1' });
+        const service = createGlobalStewardBotService({ botsRoot: root, defaultWorkingDirectory: workDir, spawn });
+
+        // Create a specialist template bot.
+        const created = await service.create({
+            requestId: 'req-create-rev',
+            templateId: 'arch-reviewer',
+            language: 'zh-Hans',
+        });
+        expect(created.success).toBe(true);
+        if (!created.success) return;
+        expect(created.created).toBe(true);
+        expect(created.bot).toMatchObject({
+            botId: 'arch-reviewer',
+            name: '架构审稿 & 排障官',
+            avatar: 'reviewer',
+            defaultAgent: 'codex',
+            initialized: true,
+        });
+
+        // Retrying with the exact same requestId deduplicates cleanly.
+        const retrySame = await service.create({
+            requestId: 'req-create-rev',
+            templateId: 'arch-reviewer',
+            language: 'zh-Hans',
+        });
+        expect(retrySame).toEqual(created);
+
+        // Reusing requestId with different params fails closed.
+        const retryMismatch = await service.create({
+            requestId: 'req-create-rev',
+            templateId: 'ui-designer',
+            language: 'zh-Hans',
+        });
+        expect(retryMismatch.success).toBe(false);
+
+        // Creating the same specialist bot again with a new requestId returns ALREADY_EXISTS with existing summary.
+        const duplicate = await service.create({
+            requestId: 'req-create-rev-2',
+            templateId: 'arch-reviewer',
+            language: 'zh-Hans',
+        });
+        expect(duplicate.success).toBe(false);
+        if (!duplicate.success) {
+            expect(duplicate.code).toBe('ALREADY_EXISTS');
+            expect(duplicate.existing?.botId).toBe('arch-reviewer');
+        }
+
+        // Cannot recreate or overwrite built-in global-steward.
+        const overwriteGlobal = await service.create({
+            requestId: 'req-overwrite-global',
+            botId: GLOBAL_STEWARD_BOT_ID,
+            name: 'Fake',
+        });
+        expect(overwriteGlobal.success).toBe(false);
+        if (!overwriteGlobal.success) {
+            expect(overwriteGlobal.code).toBe('FORBIDDEN');
+        }
+
+        // Create a blank custom bot with explicit mascot, name, and engineeringPath.
+        const blank = await service.create({
+            requestId: 'req-create-blank-1',
+            name: '发布值班助手',
+            mascot: 'ops',
+            defaultAgent: 'codex',
+            engineeringPath: repoDir,
+            language: 'zh-Hans',
+        });
+        expect(blank.success).toBe(true);
+        if (!blank.success) return;
+        expect(blank.bot.botId).toMatch(/^custom-[a-f0-9]{8}$/);
+        expect(blank.bot.name).toBe('发布值班助手');
+        // Wire avatar stays strictly within legacy 6 values while mascot preserves 'ops'.
+        expect(blank.bot.avatar).toBe('release');
+        expect(blank.bot.mascot).toBe('ops');
+        expect(blank.bot.defaultAgent).toBe('codex');
+
+        // Launching the custom Codex bot preserves its saved custom name and forwards codexSessionGrant!
+        const validGrant = 'a'.repeat(43);
+        const launched = await service.launch({
+            botId: blank.bot.botId,
+            requestId: 'req-launch-custom-1',
+            codexSessionGrant: validGrant,
+            language: 'zh-Hans',
+        });
+        expect(launched.success).toBe(true);
+        if (!launched.success) return;
+        expect(launched.bot.name).toBe('发布值班助手');
+        expect(spawn).toHaveBeenLastCalledWith(expect.objectContaining({
+            agent: 'codex',
+            codexSessionGrant: validGrant,
+            stewardBotBinding: expect.objectContaining({
+                avatar: 'release',
+                mascot: 'ops',
+            }),
+        }));
+        const configAfterLaunch = await service.configRead({ botId: blank.bot.botId, language: 'zh-Hans' });
+        expect(configAfterLaunch.success).toBe(true);
+        if (configAfterLaunch.success) {
+            expect(configAfterLaunch.profile.name).toBe('发布值班助手');
+        }
+
+        // List returns global-steward first plus both created bots.
+        const listed = await service.list({ language: 'zh-Hans' });
+        expect(listed.success).toBe(true);
+        if (listed.success) {
+            expect(listed.bots[0].botId).toBe(GLOBAL_STEWARD_BOT_ID);
+            expect(listed.bots.map(b => b.botId)).toContain('arch-reviewer');
+            expect(listed.bots.map(b => b.botId)).toContain(blank.bot.botId);
+        }
+
+        // Reject symlink squatting on a target botId directory.
+        const outside = await makeTempDir();
+        await symlink(outside, join(root, 'symlink-bot'));
+        const symlinkCreate = await service.create({
+            requestId: 'req-symlink-bot',
+            botId: 'symlink-bot',
+            name: 'Evil',
+        });
+        expect(symlinkCreate.success).toBe(false);
+        if (!symlinkCreate.success) {
+            expect(symlinkCreate.code).toBe('FORBIDDEN');
+        }
+    });
+
+    it('mounts lossless handoff history on launch and degrades honestly to metadata-only on mount failure', async () => {
+        const root = await makeTempDir();
+        const workDir = await makeTempDir();
+        const spawn = vi.fn()
+            .mockResolvedValueOnce({ type: 'success', sessionId: 'sess-handoff-bot-1' })
+            .mockResolvedValueOnce({ type: 'success', sessionId: 'sess-handoff-bot-2' });
+        const mountHandoffHistory = vi.fn()
+            .mockResolvedValueOnce({
+                sourceSessionId: 'ord-session-1',
+                status: 'mounted' as const,
+                snapshotId: 'snap-lossless-1',
+                itemCount: 24,
+                attachmentCount: 3,
+                previewExcerpt: 'Context map preview',
+                mountedAt: 123456,
+            })
+            .mockRejectedValueOnce(new Error('Source session key evicted'));
+
+        const service = createGlobalStewardBotService({
+            botsRoot: root,
+            defaultWorkingDirectory: workDir,
+            spawn,
+            mountHandoffHistory,
+        });
+
+        const mountedLaunch = await service.launch({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            requestId: 'req-handoff-ok',
+            handoffSourceSessionId: 'ord-session-1',
+            attachedSessions: [{ sessionId: 'ord-session-1', title: 'Old discussion' }],
+            threadTitle: '接手 · Old discussion',
+            language: 'zh-Hans',
+        });
+        expect(mountedLaunch.success).toBe(true);
+        if (!mountedLaunch.success) return;
+        expect(mountedLaunch.handoff).toMatchObject({
+            sourceSessionId: 'ord-session-1',
+            status: 'mounted',
+            snapshotId: 'snap-lossless-1',
+            itemCount: 24,
+            attachmentCount: 3,
+        });
+        expect(mountHandoffHistory).toHaveBeenCalledWith({
+            sourceSessionId: 'ord-session-1',
+            targetSessionId: 'sess-handoff-bot-1',
+        });
+
+        const persistedCtx = await service.threadContextRead({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            sessionId: 'sess-handoff-bot-1',
+        });
+        expect(persistedCtx.success).toBe(true);
+        if (persistedCtx.success) {
+            expect(persistedCtx.context.handoffSnapshot?.status).toBe('mounted');
+            expect(persistedCtx.context.attachedSessions).toEqual([{ sessionId: 'ord-session-1', title: 'Old discussion' }]);
+        }
+
+        // Mount failure must NOT fail the already-spawned launch; records honest metadata-only fallback.
+        const fallbackLaunch = await service.launch({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            requestId: 'req-handoff-fallback',
+            handoffSourceSessionId: 'ord-session-2',
+            language: 'zh-Hans',
+        });
+        expect(fallbackLaunch.success).toBe(true);
+        if (!fallbackLaunch.success) return;
+        expect(fallbackLaunch.handoff).toMatchObject({
+            sourceSessionId: 'ord-session-2',
+            status: 'metadata-only',
+            reason: 'Source session key evicted',
+        });
+        const fallbackCtx = await service.threadContextRead({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            sessionId: 'sess-handoff-bot-2',
+        });
+        expect(fallbackCtx.success).toBe(true);
+        if (fallbackCtx.success) {
+            expect(fallbackCtx.context.attachedSessions).toEqual([{ sessionId: 'ord-session-2' }]);
+            expect(fallbackCtx.context.handoffSnapshot?.status).toBe('metadata-only');
+        }
+
+        // Ineligible handoff source rejected by authorizeHandoffSource must NOT leak into attachedSessions or call mount.
+        const spawnBlocked = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'sess-handoff-bot-3' });
+        const mountBlocked = vi.fn();
+        const guarded = createGlobalStewardBotService({
+            botsRoot: root,
+            defaultWorkingDirectory: workDir,
+            spawn: spawnBlocked,
+            authorizeHandoffSource: async () => ({ allowed: false, reason: 'Privileged delegated worker cannot be handed off.' }),
+            mountHandoffHistory: mountBlocked,
+        });
+        const blockedLaunch = await guarded.launch({
+            botId: GLOBAL_STEWARD_BOT_ID,
+            requestId: 'req-handoff-blocked',
+            handoffSourceSessionId: 'delegated-secret-1',
+            attachedSessions: [{ sessionId: 'delegated-secret-1', title: 'Secret' }],
+        });
+        expect(blockedLaunch.success).toBe(true);
+        if (!blockedLaunch.success) return;
+        expect(mountBlocked).not.toHaveBeenCalled();
+        expect(blockedLaunch.handoff).toMatchObject({
+            sourceSessionId: 'delegated-secret-1',
+            status: 'metadata-only',
+            reason: 'Privileged delegated worker cannot be handed off.',
+        });
+        expect(spawnBlocked.mock.calls[0][0].stewardBotBinding?.attachedSessions).toBeUndefined();
+    });
 });

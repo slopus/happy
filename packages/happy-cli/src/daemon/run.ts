@@ -44,6 +44,7 @@ import { SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
 import { createGlobalStewardBotService, type GlobalStewardBotService } from './steward/globalBotService';
+import { buildFrozenParentArchive, mountFrozenArchiveToChild } from './delegation/portableHistory';
 import { createStewardService, type StewardService } from './steward/service';
 import { STEWARD_BOT_BINDING_ENV, STEWARD_BOT_SCOPE_ENV } from './stewardBotContext';
 import { getRecordedStewardBotScope, isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
@@ -1943,6 +1944,168 @@ export async function startDaemon(): Promise<void> {
       ]);
       return realRecorded === realExpected;
     };
+    const verifyHandoffSourceForBot = async (sourceSessionId: string): Promise<{
+      allowed: true;
+      tracked: TrackedSession & { encryption: SessionEncryptionData };
+      snapshot: NonNullable<Awaited<ReturnType<typeof fetchServerSessionSnapshot>>>;
+    } | { allowed: false; reason: string }> => {
+      const sourceTracked = findTrackedSessionById(sourceSessionId);
+      if (!sourceTracked || sourceTracked.happySessionId !== sourceSessionId || !sourceTracked.encryption) {
+        return { allowed: false, reason: 'Source session history is not retained in this daemon instance.' };
+      }
+      const sourceSnapshot = await fetchServerSessionSnapshot(
+        sourceSessionId,
+        sourceTracked.encryption.encryptionKey,
+        sourceTracked.encryption.encryptionVariant,
+        true,
+      );
+      if (!sourceSnapshot) {
+        return { allowed: false, reason: 'Unable to read encrypted source session snapshot.' };
+      }
+      const sm = sourceSnapshot.metadata;
+      if (
+        sm.machineId !== machineId
+        || sm.lifecycleState === 'archived'
+        || sm.lifecycleState === 'archiveRequested'
+        || sm.application
+        || sm.sandbox?.enabled
+        || sm.stewardBot
+        || sm.goalBoard?.stewardBot
+        || sm.delegatedTask
+        || sm.parentSessionId
+        || sm.linkedChildSession
+        || sm.conversationSwitch
+        || sm.conversationDeletePlan
+      ) {
+        return { allowed: false, reason: 'Source session is ineligible for lossless handoff mounting.' };
+      }
+      const recordedSteward = await isRecordedStewardBotIdentity({
+        sessionId: sourceSessionId,
+        codexThreadId: sm.codexThreadId,
+        claudeSessionId: sm.claudeSessionId,
+      }).catch(() => true);
+      if (recordedSteward) {
+        return { allowed: false, reason: 'Steward Bot sessions cannot be mounted as ordinary handoff sources.' };
+      }
+      return {
+        allowed: true,
+        tracked: sourceTracked as TrackedSession & { encryption: SessionEncryptionData },
+        snapshot: sourceSnapshot,
+      };
+    };
+    const authorizeHandoffSourceForBot = async (sourceSessionId: string): Promise<{ allowed: boolean; reason?: string }> => {
+      const check = await verifyHandoffSourceForBot(sourceSessionId);
+      return check.allowed ? { allowed: true } : { allowed: false, reason: check.reason };
+    };
+    const mountHandoffHistoryForBot = async (input: {
+      sourceSessionId: string;
+      targetSessionId: string;
+    }): Promise<import('@slopus/happy-wire').StewardBotHandoffSnapshot> => {
+      const metadataOnly = (reason: string): import('@slopus/happy-wire').StewardBotHandoffSnapshot => ({
+        sourceSessionId: input.sourceSessionId,
+        status: 'metadata-only',
+        reason,
+        mountedAt: Date.now(),
+      });
+      if (input.sourceSessionId === input.targetSessionId) {
+        return metadataOnly('Source and target sessions are identical.');
+      }
+      const sourceCheck = await verifyHandoffSourceForBot(input.sourceSessionId);
+      if (!sourceCheck.allowed) {
+        return metadataOnly(sourceCheck.reason);
+      }
+
+      const targetTracked = findTrackedSessionById(input.targetSessionId);
+      if (!targetTracked || targetTracked.happySessionId !== input.targetSessionId || !targetTracked.encryption || !targetTracked.pid) {
+        return metadataOnly('Target Steward Bot worker encryption is unavailable.');
+      }
+      const targetPid = targetTracked.pid;
+      let targetSnapshot: Awaited<ReturnType<typeof fetchServerSessionSnapshot>> = null;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        targetSnapshot = await fetchServerSessionSnapshot(
+          input.targetSessionId,
+          targetTracked.encryption.encryptionKey,
+          targetTracked.encryption.encryptionVariant,
+          true,
+        );
+        if (targetSnapshot?.metadata.portableContextProtocol === 1) break;
+        await new Promise(resolveWait => setTimeout(resolveWait, 250));
+      }
+      if (
+        !targetSnapshot
+        || targetSnapshot.metadata.portableContextProtocol !== 1
+        || targetSnapshot.metadata.machineId !== machineId
+        || targetSnapshot.metadata.hostPid !== targetPid
+        || targetSnapshot.metadata.lifecycleState === 'archived'
+        || targetSnapshot.metadata.lifecycleState === 'archiveRequested'
+        || !targetSnapshot.metadata.stewardBot
+      ) {
+        return metadataOnly('Target Steward Bot worker identity or portableContextProtocol=1 could not be verified.');
+      }
+
+      const assertHandoffCurrent = async () => {
+        const currentSource = await verifyHandoffSourceForBot(input.sourceSessionId);
+        if (!currentSource.allowed) {
+          throw new Error(currentSource.reason);
+        }
+        const currentTarget = findTrackedSessionById(input.targetSessionId);
+        if (!currentTarget || currentTarget.happySessionId !== input.targetSessionId || currentTarget.pid !== targetPid || !currentTarget.encryption) {
+          throw new Error('Target Steward Bot worker changed during handoff mount.');
+        }
+        const freshTarget = await fetchServerSessionSnapshot(
+          input.targetSessionId,
+          currentTarget.encryption.encryptionKey,
+          currentTarget.encryption.encryptionVariant,
+          true,
+        );
+        if (
+          !freshTarget
+          || freshTarget.metadata.machineId !== machineId
+          || freshTarget.metadata.hostPid !== targetPid
+          || freshTarget.metadata.lifecycleState === 'archived'
+          || freshTarget.metadata.lifecycleState === 'archiveRequested'
+          || !freshTarget.metadata.stewardBot
+        ) {
+          throw new Error('Target Steward Bot session identity changed during handoff mount.');
+        }
+      };
+
+      const prepared = await buildFrozenParentArchive({
+        happyHomeDir: configuration.happyHomeDir,
+        serverUrl: configuration.serverUrl,
+        token: credentials.token,
+        parentId: input.sourceSessionId,
+        parentMetadata: sourceCheck.snapshot.metadata,
+        encryptionKey: sourceCheck.tracked.encryption.encryptionKey,
+        encryptionVariant: sourceCheck.tracked.encryption.encryptionVariant,
+        previewByteCap: 3600,
+        assertCurrent: assertHandoffCurrent,
+      });
+      const mounted = await mountFrozenArchiveToChild({
+        serverUrl: configuration.serverUrl,
+        token: credentials.token,
+        parentId: input.sourceSessionId,
+        childId: input.targetSessionId,
+        childPid: targetPid,
+        childMetadata: targetSnapshot.metadata,
+        childEncryption: targetTracked.encryption,
+        archive: prepared.archive,
+        sha256: prepared.sha256,
+        callSessionRpc: (id, enc, method, body, timeoutMs) =>
+          apiMachine.callSessionRpc(id, enc, method, body, timeoutMs),
+        assertCurrent: assertHandoffCurrent,
+      });
+      const trimmedPreview = prepared.previewText.trim();
+      return {
+        sourceSessionId: input.sourceSessionId,
+        status: 'mounted',
+        snapshotId: mounted.descriptor.id,
+        itemCount: prepared.summary.itemCount,
+        attachmentCount: prepared.summary.attachmentCount,
+        ...(trimmedPreview ? { previewExcerpt: trimmedPreview.slice(0, 3800) } : {}),
+        mountedAt: Date.now(),
+      };
+    };
     globalStewardBotService = createGlobalStewardBotService({
       botsRoot: join(configuration.happyHomeDir, 'bots', daemonAccountScope),
       defaultWorkingDirectory: os.homedir(),
@@ -1950,6 +2113,8 @@ export async function startDaemon(): Promise<void> {
       authorizeGoalProject: authorizeGoalProjectForBot,
       authorizeProjectScope: authorizeProjectScopeForBot,
       authorizeThreadSession: authorizeThreadSessionForBot,
+      authorizeHandoffSource: authorizeHandoffSourceForBot,
+      mountHandoffHistory: mountHandoffHistoryForBot,
     });
     const nativeHooks = createOwnerNativeSessionHooks({
       serverUrl: configuration.serverUrl, credentials, machine,

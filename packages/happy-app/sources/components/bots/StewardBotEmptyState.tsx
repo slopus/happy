@@ -2,11 +2,12 @@ import * as React from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { getStewardBotTemplate } from '@slopus/happy-wire';
 import { Typography } from '@/constants/Typography';
 import { Text } from '@/components/StyledText';
 import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
 import type { Session } from '@/sync/storageTypes';
-import { t } from '@/text';
+import { getCurrentLanguage, t } from '@/text';
 import {
     getStewardBotAvatar,
     getStewardBotDisplayName,
@@ -46,10 +47,8 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
     const avatar = getStewardBotAvatar(session);
     const engineId = session.metadata?.flavor || 'antigravity';
     const engine = getStewardBotDriverLabel(engineId);
-    const starters = React.useMemo(
-        () => [t('stewardBot.starter1'), t('stewardBot.starter2'), t('stewardBot.starter3')],
-        [],
-    );
+    const botId = session.metadata?.stewardBot?.botId;
+    const language = getCurrentLanguage();
 
     const {
         context,
@@ -67,7 +66,25 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
 
     const boundProject = context?.goalProject ?? null;
     const attachedSessions = context?.attachedSessions ?? [];
+    const handoffSnapshot = context?.handoffSnapshot ?? null;
     const canEditContext = !offline && supportsContextRpc && !saving;
+
+    const starters = React.useMemo(() => {
+        const templateStarters = getStewardBotTemplate(botId, language)?.starters;
+        const base = templateStarters
+            ? [...templateStarters]
+            : [t('stewardBot.starter1'), t('stewardBot.starter2'), t('stewardBot.starter3')];
+        if (attachedSessions.length > 0) {
+            const firstTitle = attachedSessions[0]?.title?.trim() || attachedSessions[0]?.sessionId;
+            if (firstTitle) {
+                return [
+                    t('stewardBot.handoffStarter', { title: firstTitle }),
+                    ...base.slice(0, 2),
+                ];
+            }
+        }
+        return base;
+    }, [attachedSessions, botId, language]);
 
     return (
         <View style={styles.root} testID="steward-bot-empty-state">
@@ -145,6 +162,16 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                                 ? t('stewardBot.emptyCheckSessionsBound', { count: attachedSessions.length })
                                 : t('stewardBot.emptyCheckSessionsUnbound')}
                         </Text>
+                        {handoffSnapshot ? (
+                            <Text numberOfLines={1} style={styles.monoCaption} testID="steward-bot-empty-handoff-status">
+                                {handoffSnapshot.status === 'mounted'
+                                    ? t('stewardBot.handoffStatusMounted', {
+                                        items: handoffSnapshot.itemCount ?? 0,
+                                        attachments: handoffSnapshot.attachmentCount ?? 0,
+                                    })
+                                    : t('stewardBot.handoffStatusMetadataOnly')}
+                            </Text>
+                        ) : null}
                     </View>
                     {supportsContextRpc ? (
                         <Pressable

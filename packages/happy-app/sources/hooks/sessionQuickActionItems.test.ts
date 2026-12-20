@@ -167,3 +167,37 @@ it('offers the cross-agent action independently of native fork experiments', () 
   canShowResume: false, canContinueWithAgent: true, canRegenerateTitle: false, canFork: false, canCopySessionMetadata: false, sessionPinned: false, sessionActive: false, sessionArchived: true });
  const action = items.find(x => x.id === 'continue-with-agent'); expect(action?.label).toBe('New Claude session'); action?.onPress(); expect(onPress).toHaveBeenCalledOnce();
 });
+
+it('offers one-click handoff to Steward Bot only when eligible', () => {
+    const onHandoff = vi.fn();
+    const withHandoff = buildSessionQuickActionItems({
+        labels: { ...labels, handoffToStewardBot: '交给大总管' },
+        callbacks: { ...callbacks, handoffToStewardBot: onHandoff },
+        canHandoffToStewardBot: true,
+        canShowResume: false,
+        canRegenerateTitle: false,
+        canFork: false,
+        canCopySessionMetadata: false,
+        sessionPinned: false,
+        sessionActive: true,
+        sessionArchived: false,
+    });
+    const item = withHandoff.find(x => x.id === 'handoff-steward-bot');
+    expect(item).toMatchObject({ id: 'handoff-steward-bot', icon: 'paw-outline', label: '交给大总管' });
+    item!.onPress();
+    expect(onHandoff).toHaveBeenCalledOnce();
+
+    const withoutHandoff = buildSessionQuickActionItems({
+        labels: { ...labels, handoffToStewardBot: '交给大总管' },
+        callbacks: { ...callbacks, handoffToStewardBot: onHandoff },
+        canHandoffToStewardBot: false,
+        canShowResume: false,
+        canRegenerateTitle: false,
+        canFork: false,
+        canCopySessionMetadata: false,
+        sessionPinned: false,
+        sessionActive: true,
+        sessionArchived: false,
+    });
+    expect(withoutHandoff.some(x => x.id === 'handoff-steward-bot')).toBe(false);
+});

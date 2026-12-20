@@ -104,7 +104,8 @@ import { Deferred } from '@/components/Deferred';
 import { EmptyMessages } from '@/components/EmptyMessages';
 import { StewardBotEmptyState } from '@/components/bots/StewardBotEmptyState';
 import { StewardBotWorkbench } from '@/components/bots/StewardBotWorkbench';
-import { isStewardBotSession } from '@/components/bots/stewardBotUtils';
+import { canHandoffSessionToStewardBot, isStewardBotSession } from '@/components/bots/stewardBotUtils';
+import { handoffSessionToStewardBot } from '@/components/bots/stewardBotHandoff';
 import { useDraft } from '@/hooks/useDraft';
 import { useComposerPrediction, type ComposerPredictionSource } from '@/hooks/useComposerPrediction';
 import { useImagePicker } from '@/hooks/useImagePicker';
@@ -2544,6 +2545,46 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             props: { sessionId, title: headerProps.title },
         });
     };
+    const canHandoffCurrentSession = Boolean(session && canHandoffSessionToStewardBot(session, sessionMachine));
+    const [handingOffToSteward, setHandingOffToSteward] = React.useState(false);
+    const handoffLockRef = React.useRef<string | null>(null);
+    const handoffActiveSessionIdRef = React.useRef(sessionId);
+    handoffActiveSessionIdRef.current = sessionId;
+    const handoffAliveRef = React.useRef(true);
+    React.useEffect(() => {
+        handoffAliveRef.current = true;
+        return () => {
+            handoffAliveRef.current = false;
+        };
+    }, []);
+    React.useEffect(() => {
+        setHandingOffToSteward(handoffLockRef.current === sessionId);
+    }, [sessionId]);
+    const handoffCurrentSessionToSteward = React.useCallback(async () => {
+        if (!session || handoffLockRef.current || !canHandoffSessionToStewardBot(session, sessionMachine)) return;
+        const sourceId = session.id;
+        handoffLockRef.current = sourceId;
+        setHandingOffToSteward(true);
+        try {
+            const result = await handoffSessionToStewardBot(session, sessionMachine);
+            if (!handoffAliveRef.current || handoffActiveSessionIdRef.current !== sourceId) return;
+            setInfoPanelOpen(false);
+            navigateToTaskSession(result.sessionId);
+        } catch (error) {
+            if (!handoffAliveRef.current || handoffActiveSessionIdRef.current !== sourceId) return;
+            Modal.alert(
+                t('common.error'),
+                error instanceof Error ? error.message : t('stewardBot.handoffFailed'),
+            );
+        } finally {
+            if (handoffLockRef.current === sourceId) {
+                handoffLockRef.current = null;
+                if (handoffAliveRef.current) {
+                    setHandingOffToSteward(false);
+                }
+            }
+        }
+    }, [navigateToTaskSession, session, sessionMachine]);
     const workspaceLink = showChip ? <SessionWorkspaceLink id={sessionId} metadata={session?.metadata} embedded={props.embedded} focused={isFocused}
         compact={Platform.OS === 'web' ? compactSessionHeader || !!props.embedded : !isTablet || compactSessionHeader || !!props.embedded} floating={!showSessionHeader} beforeNavigate={() => {
             // Save the imperative textarea before the destination composer renders.
@@ -2773,6 +2814,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     top={safeArea.top + headerHeight}
                     canCopySessionId={CAN_COPY_SESSION_ID}
                     onClose={() => setInfoPanelOpen(false)}
+                    onHandoffToStewardBot={canHandoffCurrentSession ? () => { void handoffCurrentSessionToSteward(); } : undefined}
+                    handingOffToStewardBot={handingOffToSteward}
                     onShareSession={shareSession}
                     onViewDetails={() => {
                         setInfoPanelOpen(false);

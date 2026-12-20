@@ -8,7 +8,7 @@ import { SessionActionsPopover } from './SessionActionsPopover';
 
 const mocks = vi.hoisted(() => ({
     os: 'android', width: 400,
-    fullSession: vi.fn(), actions: vi.fn(), snooze: vi.fn(), pin: vi.fn(), archive: vi.fn(), remove: vi.fn(), confirmRemove: vi.fn(),
+    fullSession: vi.fn(), actions: vi.fn(), snooze: vi.fn(), handoff: vi.fn(), pin: vi.fn(), archive: vi.fn(), remove: vi.fn(), confirmRemove: vi.fn(),
     session: { id: 'session-1', metadata: {} } as any,
 }));
 vi.mock('react-native', () => ({
@@ -35,6 +35,7 @@ vi.mock('@/hooks/useSessionQuickActions', () => ({ useSessionQuickActions: () =>
     mocks.actions();
     return {
         canSnooze: true, openSnooze: mocks.snooze,
+        canHandoffToStewardBot: true, handingOffToStewardBot: false, handoffToStewardBot: mocks.handoff,
         togglePinSession: mocks.pin, archiveSession: mocks.archive, deleteSession: mocks.remove, confirmDeleteSession: mocks.confirmRemove,
         actionItems: [{ id: 'pin', label: 'Pin', icon: 'pin', onPress: mocks.pin }],
     };
@@ -94,6 +95,8 @@ describe('session row action initialization', () => {
         act(() => renderer.update(<SessionRowActions {...props} visible />));
         act(() => host('session-row-pin-action').props.onPress({ stopPropagation() {} }));
         expect(mocks.pin).toHaveBeenCalledOnce();
+        act(() => host('session-row-handoff-steward-action').props.onPress({ stopPropagation() {} }));
+        expect(mocks.handoff).toHaveBeenCalledOnce();
         act(() => host('session-row-snooze-action').props.onPress({ stopPropagation() {} }));
         expect(mocks.snooze).toHaveBeenCalledOnce();
         expect(host('session-row-delete-action')).toBeDefined();

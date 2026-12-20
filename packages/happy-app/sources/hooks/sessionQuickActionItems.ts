@@ -2,6 +2,7 @@ import type { SessionActionItem } from './useSessionQuickActions';
 
 interface SessionQuickActionLabels {
     snooze?: string;
+    handoffToStewardBot?: string;
     pin: string;
     unpin: string;
     details: string;
@@ -22,6 +23,7 @@ interface SessionQuickActionLabels {
 
 interface SessionQuickActionCallbacks {
     openSnooze?: () => void;
+    handoffToStewardBot?: () => void;
     togglePinSession: () => void;
     openDetails: () => void;
     resumeSession: () => void;
@@ -42,6 +44,7 @@ interface SessionQuickActionCallbacks {
 interface BuildSessionQuickActionItemsOptions {
     labels: SessionQuickActionLabels;
     callbacks: SessionQuickActionCallbacks;
+    canHandoffToStewardBot?: boolean;
     canShowResume: boolean;
     canContinue?: boolean;
     canContinueWithAgent?: boolean;
@@ -57,6 +60,7 @@ interface BuildSessionQuickActionItemsOptions {
 export function buildSessionQuickActionItems({
     labels,
     callbacks,
+    canHandoffToStewardBot,
     canShowResume,
     canContinue,
     canContinueWithAgent,
@@ -83,6 +87,15 @@ export function buildSessionQuickActionItems({
 
     if (sessionActive && callbacks.openSnooze && labels.snooze) {
         items.push({ id: 'snooze', icon: 'time-outline', label: labels.snooze, onPress: callbacks.openSnooze });
+    }
+
+    if (canHandoffToStewardBot && callbacks.handoffToStewardBot && labels.handoffToStewardBot) {
+        items.push({
+            id: 'handoff-steward-bot',
+            icon: 'paw-outline',
+            label: labels.handoffToStewardBot,
+            onPress: callbacks.handoffToStewardBot,
+        });
     }
 
     items.push(

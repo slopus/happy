@@ -18,6 +18,7 @@ const IONICON_TO_SF_SYMBOL: Record<string, string> = {
     'checkmark-circle-outline': 'checkmark.circle',
     'git-branch-outline': 'arrow.triangle.branch',
     'information-circle-outline': 'info.circle',
+    'paw-outline': 'pawprint',
     'pencil-outline': 'pencil',
     'pin': 'pin.fill',
     'pin-outline': 'pin',

@@ -80,11 +80,13 @@ interface SessionInfoDropdownProps {
     top: number;
     canCopySessionId?: boolean;
     onClose: () => void;
+    onHandoffToStewardBot?: () => void;
+    handingOffToStewardBot?: boolean;
     onShareSession?: () => void;
     onViewDetails: () => void;
 }
 
-export const SessionInfoDropdown = React.memo(({ session, machineName, online, top, canCopySessionId = false, onClose, onShareSession, onViewDetails }: SessionInfoDropdownProps) => {
+export const SessionInfoDropdown = React.memo(({ session, machineName, online, top, canCopySessionId = false, onClose, onHandoffToStewardBot, handingOffToStewardBot = false, onShareSession, onViewDetails }: SessionInfoDropdownProps) => {
     const { theme } = useUnistyles();
     const panelRef = React.useRef<View>(null);
     // This panel is mounted only while open. Android Back dismisses it
@@ -449,6 +451,22 @@ export const SessionInfoDropdown = React.memo(({ session, machineName, online, t
                                 >
                                     <Ionicons name="copy-outline" size={16} color={theme.colors.text} />
                                     <Text style={styles.actionLabel} numberOfLines={1}>{t('sessionInfo.happySessionId')}</Text>
+                                </Pressable>
+                            ) : null}
+                            {onHandoffToStewardBot ? (
+                                <Pressable
+                                    accessibilityLabel={t('stewardBot.handoffAction')}
+                                    accessibilityRole="button"
+                                    disabled={handingOffToStewardBot}
+                                    style={(p) => [styles.actionRow, p.pressed && styles.rowPressed, handingOffToStewardBot && { opacity: 0.5 }]}
+                                    onPress={onHandoffToStewardBot}
+                                    testID="session-agent-panel-handoff-steward"
+                                >
+                                    <Ionicons name="paw-outline" size={16} color={theme.colors.accent} />
+                                    <Text style={styles.actionLabel} numberOfLines={1}>
+                                        {handingOffToStewardBot ? t('stewardBot.handoffLaunching') : t('stewardBot.handoffAction')}
+                                    </Text>
+                                    <Ionicons name="chevron-forward" size={14} color={theme.colors.textSecondary} />
                                 </Pressable>
                             ) : null}
                             {onShareSession ? (

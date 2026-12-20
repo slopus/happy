@@ -520,8 +520,26 @@ export async function loadStewardBotTurnContext(input: {
     } else {
         mountedLines.push('Bound Goal First project: none (if code changes are needed, confirm the target repository briefly first).');
     }
+    if (threadContext?.handoffSnapshot) {
+        const hs = threadContext.handoffSnapshot;
+        if (hs.status === 'mounted') {
+            mountedLines.push(
+                `Lossless handoff archive mounted from prior session ${hs.sourceSessionId}`
+                + ` (snapshot=${hs.snapshotId ?? 'verified'}, items=${hs.itemCount ?? 0}, attachments=${hs.attachmentCount ?? 0}).`
+                + ' Call thread_read and thread_attachment to inspect the complete history, files, and images before making assumptions.',
+            );
+            if (hs.previewExcerpt?.trim()) {
+                mountedLines.push('Handoff context map excerpt:', hs.previewExcerpt.trim());
+            }
+        } else {
+            mountedLines.push(
+                `Handoff reference from prior session ${hs.sourceSessionId} (metadata-only: ${hs.reason || 'full encrypted history was not retained by this daemon instance'}).`
+                + ' Do not claim you read the full prior transcript unless the user provides details or you inspect the bound repository/Goal First archive.',
+            );
+        }
+    }
     if (threadContext?.attachedSessions && threadContext.attachedSessions.length > 0) {
-        mountedLines.push('Attached prior Paws sessions (inspect via thread_read when needed):');
+        mountedLines.push('Attached prior Paws sessions:');
         for (const attached of threadContext.attachedSessions) {
             const label = attached.title?.trim() ? `${attached.title.trim()} (${attached.sessionId})` : attached.sessionId;
             mountedLines.push(`- ${label}`);
